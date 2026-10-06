@@ -239,8 +239,8 @@ every affected consumer, not only provide a no-op mock.
 | Mobile   | `apps/mobile/maestro/` | Native launch, route guards, authenticated shells, selected real-content flows, and isolated mutations. |
 | Desktop  | `apps/desktop/`        | Electron-only preload, IPC, sidecar, security, and packaged-runtime behavior.                           |
 
-Web Playwright defaults to two browser workers against the shared Vite server.
-CPU-derived fan-out can saturate cold module transforms and cause unrelated
+Web Playwright defaults to one browser worker against the shared Vite server,
+including the local pre-commit gate and CI. CPU-derived fan-out can saturate cold module transforms and cause unrelated
 bootstrap/reader timeouts. Keep assertions/deadlines intact; use `--workers` only
 when deliberately verifying a different host capacity. For stale optimized-worker
 504s, use the isolated-port workflow in

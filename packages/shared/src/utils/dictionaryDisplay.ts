@@ -1,3 +1,5 @@
+import { selectDictionaryTranslations } from "./dictionaryTranslations";
+
 export interface DictionaryDisplayAudio {
   label?: string;
   original_path?: string;
@@ -52,7 +54,7 @@ export interface DictionaryDisplayPhrase {
   phrase?: string;
   type?: string;
   definition?: string;
-  definition_cn?: string;
+  primaryTranslation?: string;
   definitions: DictionaryDisplayDefinition[];
   translations: string[];
   examples: DictionaryDisplayExample[];
@@ -65,7 +67,7 @@ export interface DictionaryDisplaySense {
   part_of_speech?: string;
   domain?: string;
   definition?: string;
-  definition_cn?: string;
+  primaryTranslation?: string;
   definitions: DictionaryDisplayDefinition[];
   translations: string[];
   examples: DictionaryDisplayExample[];
@@ -235,7 +237,7 @@ const toDisplayAudio = (
 
 const toDisplayDefinitions = (
   definitions: unknown,
-  options: { stripEcdictPosPrefix?: boolean } = {},
+  options: { stripEcdictPosPrefix?: boolean; explanationLocale?: string } = {},
 ): DictionaryDisplayDefinition[] =>
   asArray(definitions)
     .map((definition) => {
@@ -247,7 +249,12 @@ const toDisplayDefinitions = (
           text,
           Boolean(options.stripEcdictPosPrefix),
         ),
-        translation: nonEmptyString(item.translation),
+        translation: firstText(
+          selectDictionaryTranslations(
+            item.translations,
+            options.explanationLocale,
+          ),
+        ),
         language: nonEmptyString(item.language),
         labels: compactStrings(asArray(item.labels)),
       };
@@ -262,19 +269,25 @@ const getPrimaryDefinition = (
 const getTranslations = (
   translations: unknown,
   definitions: DictionaryDisplayDefinition[],
+  explanationLocale = "en-US",
 ): string[] =>
   compactStrings([
-    ...asArray(translations),
+    ...selectDictionaryTranslations(translations, explanationLocale),
     ...definitions.map((definition) => definition.translation),
   ]);
 
-const toDisplayExamples = (examples: unknown): DictionaryDisplayExample[] =>
+const toDisplayExamples = (
+  examples: unknown,
+  explanationLocale = "en-US",
+): DictionaryDisplayExample[] =>
   asArray(examples)
     .map((example) => {
       const item = asRecord(example);
       const metadata = asRecord(item.metadata);
       const text = nonEmptyString(item.text);
-      const translation = nonEmptyString(item.translation);
+      const translation = firstText(
+        selectDictionaryTranslations(item.translations, explanationLocale),
+      );
       const audio =
         toDisplayAudio(item.audio) ||
         toDisplayAudio(
@@ -301,6 +314,7 @@ const toDisplayExamples = (examples: unknown): DictionaryDisplayExample[] =>
 
 const toDisplayRelatedTerms = (
   terms: unknown,
+  explanationLocale = "en-US",
 ): DictionaryDisplayRelatedTerm[] =>
   asArray(terms)
     .map((term) => {
@@ -311,19 +325,33 @@ const toDisplayRelatedTerms = (
         term: text,
         relation: nonEmptyString(item.relation),
         definition: nonEmptyString(item.definition),
-        translation: nonEmptyString(item.translation),
+        translation: firstText(
+          selectDictionaryTranslations(
+            item.definition_translations,
+            explanationLocale,
+          ),
+        ),
         labels: compactStrings(asArray(item.labels)),
       };
     })
     .filter(Boolean) as DictionaryDisplayRelatedTerm[];
 
-const toDisplayLinks = (links: unknown): DictionaryDisplayLink[] =>
+const toDisplayLinks = (
+  links: unknown,
+  explanationLocale = "en-US",
+): DictionaryDisplayLink[] =>
   asArray(links)
     .map((link) => {
       const item = asRecord(link);
       const target = nonEmptyString(item.target);
       const href = nonEmptyString(item.href);
-      const label = nonEmptyString(item.label);
+      const label =
+        firstText(
+          selectDictionaryTranslations(
+            item.label_translations,
+            explanationLocale,
+          ),
+        ) || nonEmptyString(item.label);
       const sourceText = nonEmptyString(item.source_text);
       if (!target && !href && !label && !sourceText) return null;
       return {
@@ -337,13 +365,22 @@ const toDisplayLinks = (links: unknown): DictionaryDisplayLink[] =>
     })
     .filter(Boolean) as DictionaryDisplayLink[];
 
-const toDisplayAssets = (assets: unknown): DictionaryDisplayAsset[] =>
+const toDisplayAssets = (
+  assets: unknown,
+  explanationLocale = "en-US",
+): DictionaryDisplayAsset[] =>
   asArray(assets)
     .map((asset) => {
       const item = asRecord(asset);
       const apiUrl = nonEmptyString(item.api_url);
       const originalPath = nonEmptyString(item.original_path);
-      const caption = nonEmptyString(item.caption);
+      const caption =
+        firstText(
+          selectDictionaryTranslations(
+            item.caption_translations,
+            explanationLocale,
+          ),
+        ) || nonEmptyString(item.caption);
       if (!apiUrl && !originalPath && !caption) return null;
       return {
         type: nonEmptyString(item.type),
@@ -357,7 +394,10 @@ const toDisplayAssets = (assets: unknown): DictionaryDisplayAsset[] =>
     })
     .filter(Boolean) as DictionaryDisplayAsset[];
 
-const toDisplayPhrases = (phrases: unknown): DictionaryDisplayPhrase[] =>
+const toDisplayPhrases = (
+  phrases: unknown,
+  explanationLocale = "en-US",
+): DictionaryDisplayPhrase[] =>
   asArray(phrases)
     .map((phrase) => {
       if (typeof phrase === "string") {
@@ -365,7 +405,7 @@ const toDisplayPhrases = (phrases: unknown): DictionaryDisplayPhrase[] =>
           phrase,
           type: "phrase",
           definition: undefined,
-          definition_cn: undefined,
+          primaryTranslation: undefined,
           definitions: [],
           translations: [],
           examples: [],
@@ -374,26 +414,31 @@ const toDisplayPhrases = (phrases: unknown): DictionaryDisplayPhrase[] =>
       }
 
       const item = asRecord(phrase);
-      const definitions = toDisplayDefinitions(item.definitions);
-      const translations = getTranslations(item.translations, definitions);
+      const definitions = toDisplayDefinitions(item.definitions, {
+        explanationLocale,
+      });
+      const translations = getTranslations(
+        item.translations,
+        definitions,
+        explanationLocale,
+      );
       const phraseText = nonEmptyString(item.phrase);
       const definition =
         nonEmptyString(item.definition) ||
         getPrimaryDefinition(definitions) ||
         (phraseText ? undefined : firstText(translations));
-      const definitionCn =
-        nonEmptyString(item.definition_cn) || firstText(translations);
+      const primaryTranslation = firstText(translations);
 
-      if (!phraseText && !definition && !definitionCn) return null;
+      if (!phraseText && !definition && !primaryTranslation) return null;
 
       return {
         phrase: phraseText,
         type: nonEmptyString(item.type),
         definition,
-        definition_cn: definitionCn,
+        primaryTranslation,
         definitions,
         translations,
-        examples: toDisplayExamples(item.examples),
+        examples: toDisplayExamples(item.examples, explanationLocale),
         labels: compactStrings(asArray(item.labels)),
       };
     })
@@ -410,6 +455,7 @@ const getDomain = (sense: Record<string, any>): string | undefined => {
 
 const getNote = (
   sense: Record<string, any>,
+  explanationLocale: string,
 ): {
   text?: string;
   translation?: string;
@@ -423,16 +469,19 @@ const getNote = (
       nonEmptyString(sense.note) ||
       nonEmptyString(metadata.note) ||
       nonEmptyString(metadata.usage_note),
-    translation:
-      nonEmptyString(structuredNote.translation) ||
-      nonEmptyString(sense.note_translation) ||
-      nonEmptyString(metadata.note_translation),
-    examples: toDisplayExamples(structuredNote.examples),
+    translation: firstText(
+      selectDictionaryTranslations(
+        structuredNote.translations,
+        explanationLocale,
+      ),
+    ),
+    examples: toDisplayExamples(structuredNote.examples, explanationLocale),
   };
 };
 
 const toDisplaySenses = (
   entry: Record<string, any>,
+  explanationLocale: string,
 ): DictionaryDisplaySense[] => {
   const stripEcdictPosPrefix = isEcdictEntry(entry);
   const senses = asArray(entry.senses);
@@ -447,10 +496,14 @@ const toDisplaySenses = (
         : null;
       const definitions = toDisplayDefinitions(sense.definitions, {
         stripEcdictPosPrefix,
+        explanationLocale,
       });
-      const translations = getTranslations(sense.translations, definitions);
-      const primaryTranslation =
-        nonEmptyString(sense.definition_cn) || firstText(translations);
+      const translations = getTranslations(
+        sense.translations,
+        definitions,
+        explanationLocale,
+      );
+      const primaryTranslation = firstText(translations);
       const senseDefinition = nonEmptyString(sense.definition);
       const primaryDefinition =
         (senseDefinition
@@ -458,23 +511,32 @@ const toDisplaySenses = (
           : undefined) ||
         getPrimaryDefinition(definitions) ||
         primaryTranslation;
-      const relatedTerms = toDisplayRelatedTerms(sense.related_terms);
-      const note = getNote(sense);
+      const relatedTerms = toDisplayRelatedTerms(
+        sense.related_terms,
+        explanationLocale,
+      );
+      const note = getNote(sense, explanationLocale);
 
       return {
         index: sense.index ?? index + 1,
-        grammar: nonEmptyString(sense.grammar),
+        grammar:
+          firstText(
+            selectDictionaryTranslations(
+              sense.grammar_translations,
+              explanationLocale,
+            ),
+          ) || nonEmptyString(sense.grammar),
         part_of_speech:
           nonEmptyString(sense.part_of_speech) || ecdictPrefix?.partOfSpeech,
         domain: getDomain(sense),
         definition: primaryDefinition,
-        definition_cn:
+        primaryTranslation:
           primaryTranslation && primaryTranslation !== primaryDefinition
             ? primaryTranslation
             : undefined,
         definitions,
         translations,
-        examples: toDisplayExamples(sense.examples),
+        examples: toDisplayExamples(sense.examples, explanationLocale),
         synonyms: compactStrings([
           ...asArray(sense.synonyms),
           ...relatedTerms
@@ -488,23 +550,28 @@ const toDisplaySenses = (
         note_translation: note.translation,
         note_examples: [
           ...note.examples,
-          ...toDisplayExamples(sense.note_examples),
+          ...toDisplayExamples(sense.note_examples, explanationLocale),
         ],
-        collocations: toDisplayPhrases(sense.collocations),
+        collocations: toDisplayPhrases(sense.collocations, explanationLocale),
       };
     });
   }
 
   const definitions = toDisplayDefinitions(entry.definitions, {
     stripEcdictPosPrefix,
+    explanationLocale,
   });
-  const translations = getTranslations(entry.translations, definitions);
-  const examples = toDisplayExamples(entry.examples);
+  const translations = getTranslations(
+    entry.translations,
+    definitions,
+    explanationLocale,
+  );
+  const examples = toDisplayExamples(entry.examples, explanationLocale);
   if (definitions.length > 0) {
     return definitions.map((definition, index) => ({
       index: index + 1,
       definition: definition.text,
-      definition_cn: definition.translation,
+      primaryTranslation: definition.translation,
       definitions: [definition],
       translations: definition.translation ? [definition.translation] : [],
       examples,
@@ -591,6 +658,7 @@ const toTopLevelAudio = (
 
 export const toDictionaryDisplayEntry = (
   rawEntry: unknown,
+  explanationLocale = "en-US",
 ): DictionaryDisplayEntry | null => {
   if (!rawEntry) return null;
 
@@ -605,18 +673,23 @@ export const toDictionaryDisplayEntry = (
   const primaryPronunciation = asRecord(pronunciations[0]);
   const ukPronunciationRecord = asRecord(ukPronunciation);
   const usPronunciationRecord = asRecord(usPronunciation);
-  const senses = toDisplaySenses(entry);
+  const senses = toDisplaySenses(entry, explanationLocale);
   const definitions = toDisplayDefinitions(entry.definitions, {
     stripEcdictPosPrefix: isEcdictEntry(entry),
+    explanationLocale,
   });
-  const translations = getTranslations(entry.translations, definitions);
-  const phrases = toDisplayPhrases(entry.phrases);
+  const translations = getTranslations(
+    entry.translations,
+    definitions,
+    explanationLocale,
+  );
+  const phrases = toDisplayPhrases(entry.phrases, explanationLocale);
   const phrasalVerbs = [
-    ...toDisplayPhrases(entry.phrasal_verbs),
+    ...toDisplayPhrases(entry.phrasal_verbs, explanationLocale),
     ...phrases.filter((phrase) => phrase.type === "phrasal_verb"),
   ];
   const collocations = [
-    ...toDisplayPhrases(entry.collocations),
+    ...toDisplayPhrases(entry.collocations, explanationLocale),
     ...senses.flatMap((sense) => sense.collocations),
   ];
   const audio = toTopLevelAudio(entry);
@@ -658,15 +731,21 @@ export const toDictionaryDisplayEntry = (
     labels: compactStrings(asArray(entry.labels)),
     phrasal_verbs: phrasalVerbs,
     phrases: phrases.filter((phrase) => phrase.type !== "phrasal_verb"),
-    idioms: toDisplayPhrases(entry.idioms),
+    idioms: toDisplayPhrases(entry.idioms, explanationLocale),
     collocations,
-    related_terms: toDisplayRelatedTerms(entry.related_terms),
-    links: toDisplayLinks(entry.links),
-    assets: toDisplayAssets(entry.assets),
-    etymology: entry.etymology,
+    related_terms: toDisplayRelatedTerms(
+      entry.related_terms,
+      explanationLocale,
+    ),
+    links: toDisplayLinks(entry.links, explanationLocale),
+    assets: toDisplayAssets(entry.assets, explanationLocale),
+    etymology: undefined,
     verb_table: entry.verb_table,
     thesaurus: entry.thesaurus,
-    extra_examples: toDisplayExamples(entry.extra_examples || entry.examples),
+    extra_examples: toDisplayExamples(
+      entry.extra_examples || entry.examples,
+      explanationLocale,
+    ),
     metadata: asRecord(entry.metadata),
   };
 };

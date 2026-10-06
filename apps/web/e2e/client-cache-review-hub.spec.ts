@@ -5,6 +5,10 @@ import {
   installAuthenticatedSession,
   installStrictApiMock,
 } from "./helpers/apiMock";
+import {
+  readPersistedClientCacheEntries,
+  reloadWithControlledCacheRestoration,
+} from "./helpers/clientCache";
 
 test("review hub silently restores previews before held reads, retains transient failures, withdraws denied data and launches from a fresh queue", async ({
   page,
@@ -93,9 +97,35 @@ test("review hub silently restores previews before held reads, retains transient
     page.getByRole("heading", { name: "Saved review chapter", exact: true }),
   ).toBeVisible();
   await expect.poll(() => calls.length).toBe(4);
+  // UI publication does not await optional persistence. Establish all three
+  // durable previews before exercising the fast-restoration branch on restart.
+  await expect
+    .poll(async () =>
+      (await readPersistedClientCacheEntries(page))
+        .filter(
+          (entry) =>
+            entry.domain === "review-preview" && entry.etag === '"review-v1"',
+        )
+        .map((entry) => entry.representation)
+        .sort(),
+    )
+    .toEqual([
+      "review-hub-podcast-v1",
+      "review-hub-reading-v1",
+      "review-hub-sentence-v1",
+    ]);
   // Fresh disk hits stay silent, even after the independent live read settles.
   phase = "warm";
-  await page.reload({ waitUntil: "domcontentloaded" });
+  await reloadWithControlledCacheRestoration(
+    page,
+    async () => ({
+      saved: await page
+        .getByRole("heading", { name: "Saved review chapter", exact: true })
+        .isVisible(),
+      reads: calls.filter((call) => call.phase === "warm").length,
+    }),
+    { saved: true, reads: 1 },
+  );
   await expect(
     page.getByRole("heading", { name: "Updated review chapter", exact: true }),
   ).toHaveCount(0);
@@ -114,7 +144,11 @@ test("review hub silently restores previews before held reads, retains transient
   await page.clock.fastForward(6_000);
   phase = "held";
   try {
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await reloadWithControlledCacheRestoration(
+      page,
+      () => calls.filter((call) => call.phase === "held").length,
+      4,
+    );
     await expect
       .poll(() => calls.filter((call) => call.phase === "held").length)
       .toBe(4);

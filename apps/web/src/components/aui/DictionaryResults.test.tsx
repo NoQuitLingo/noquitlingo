@@ -432,7 +432,7 @@ describe("DictionaryResults", () => {
                 {
                   index: 1,
                   definition: "When you simmer food, you cook it gently.",
-                  definition_cn: "用文火炖",
+                  primaryTranslation: "用文火炖",
                   part_of_speech: "V-ERG",
                   domain: "COOKING",
                   examples: [
@@ -510,7 +510,7 @@ describe("DictionaryResults", () => {
       source_id: "free_wiktextract_en",
       word: "humanities",
       headword: "humanities",
-      translations: ["translation-only gloss"],
+      translations: [{ text: "translation-only gloss", language: "en" }],
       audio: [
         {
           api_url: "/dictionary/humanities.mp3",
@@ -621,7 +621,7 @@ describe("DictionaryResults", () => {
       source_id: "free_ecdict",
       word: "karezza",
       headword: "karezza",
-      translations: ["translation-only gloss"],
+      translations: [{ text: "translation-only gloss", language: "en" }],
     });
 
     const html = renderToStaticMarkup(

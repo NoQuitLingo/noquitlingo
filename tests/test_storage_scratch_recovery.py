@@ -17,6 +17,10 @@ from uuid import uuid4
 import psutil
 import pytest
 
+if __name__ == "__main__":
+    # A direct file launch adds tests/, not the repository root, to sys.path.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from app.services.core import storage_scratch as scratch
 from app.services.core.managed_storage import (
     FilesystemObjectStore,
@@ -500,6 +504,26 @@ async def test_materialization_download_and_shutdown_keep_lock_through_repeated_
             store.close()
         assert budget.used_bytes == 0
         assert not cache.root.exists() and not cache._scratch._marker.exists()
+
+
+def test_standalone_scratch_child_imports_from_a_fresh_working_directory(tmp_path):
+    environment = os.environ.copy()
+    environment.pop("PYTHONPATH", None)
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(Path(__file__).resolve()),
+            "restart-preparation",
+            str(tmp_path),
+        ],
+        cwd=tmp_path,
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=25,
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"closed": True}
 
 
 @contextmanager

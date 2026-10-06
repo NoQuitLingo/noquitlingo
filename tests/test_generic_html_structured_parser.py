@@ -38,9 +38,12 @@ def test_generic_html_parser_extracts_new_oxford_style_senses() -> None:
     assert entry is not None
     assert entry.senses[0].part_of_speech == "adjective"
     assert entry.senses[0].definitions[0].text == "very pleasing aesthetically"
-    assert entry.senses[0].definitions[0].translation == "\u7f8e\u7684\uff1a"
+    assert entry.senses[0].definitions[0].translations[0].text == "\u7f8e\u7684\uff1a"
     assert entry.senses[0].examples[0].text == "beautiful poetry"
-    assert entry.senses[0].examples[0].translation == "\u4f18\u7f8e\u7684\u8bd7\u6b4c"
+    assert (
+        entry.senses[0].examples[0].translations[0].text
+        == "\u4f18\u7f8e\u7684\u8bd7\u6b4c"
+    )
 
 
 def test_generic_html_parser_extracts_webster_style_senses() -> None:
@@ -70,9 +73,12 @@ def test_generic_html_parser_extracts_webster_style_senses() -> None:
     assert entry is not None
     assert entry.pronunciations[0].value == "\u02c8 bju\u02d0t\u026af\u0259l"
     assert entry.senses[0].definitions[0].text == "having beauty"
-    assert entry.senses[0].definitions[0].translation == "\u7f8e\u7684"
+    assert entry.senses[0].definitions[0].translations[0].text == "\u7f8e\u7684"
     assert entry.senses[0].examples[0].text == "a beautiful garden"
-    assert entry.senses[0].examples[0].translation == "\u7f8e\u4e3d\u7684\u82b1\u56ed"
+    assert (
+        entry.senses[0].examples[0].translations[0].text
+        == "\u7f8e\u4e3d\u7684\u82b1\u56ed"
+    )
 
 
 def test_generic_html_parser_extracts_oald_style_senses_and_collocations() -> None:
@@ -131,9 +137,15 @@ def test_generic_html_parser_extracts_olcc_numbered_senses() -> None:
     assert entry.senses[0].definitions[0].text == (
         "having beauty; pleasing to the senses or to the mind"
     )
-    assert entry.senses[0].definitions[0].translation == "\u7f8e\u4e3d\u7684\uff1b\u7f8e\u597d\u7684"
+    assert (
+        entry.senses[0].definitions[0].translations[0].text
+        == "\u7f8e\u4e3d\u7684\uff1b\u7f8e\u597d\u7684"
+    )
     assert entry.senses[0].examples[0].text == "a beautiful woman"
-    assert entry.senses[0].examples[0].translation == "\u6f02\u4eae\u7684\u5973\u4eba"
+    assert (
+        entry.senses[0].examples[0].translations[0].text
+        == "\u6f02\u4eae\u7684\u5973\u4eba"
+    )
     assert entry.senses[1].definitions[0].text == "very good or skilful"
 
 
@@ -169,10 +181,16 @@ def test_generic_html_parser_extracts_olcc_collins_blocks() -> None:
     assert entry.senses[0].definitions[0].text == (
         "If you give up something, you stop doing it."
     )
-    assert entry.senses[0].definitions[0].translation == "\u653e\u5f03\uff1b\u6212\u9664"
-    assert entry.senses[0].grammar == "\u3010\u8bed\u6cd5\u4fe1\u606f\u3011\uff1aV P n/-ing"
+    assert (
+        entry.senses[0].definitions[0].translations[0].text
+        == "\u653e\u5f03\uff1b\u6212\u9664"
+    )
+    assert (
+        entry.senses[0].grammar
+        == "\u3010\u8bed\u6cd5\u4fe1\u606f\u3011\uff1aV P n/-ing"
+    )
     assert entry.senses[0].examples[0].text == "Coastguards had given up hope."
-    assert entry.senses[0].examples[0].translation == (
+    assert entry.senses[0].examples[0].translations[0].text == (
         "\u6d77\u5cb8\u8b66\u536b\u961f\u5df2\u7ecf\u4e0d\u62b1\u5e0c\u671b\u3002"
     )
 

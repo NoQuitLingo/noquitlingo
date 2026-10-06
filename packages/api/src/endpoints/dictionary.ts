@@ -5,6 +5,11 @@
  */
 
 import { apiGet, apiPost } from "../auth";
+import type { components } from "../schema";
+
+export type DictionaryEntry = components["schemas"]["DictionaryEntry"];
+export type DictionaryTranslation =
+  components["schemas"]["DictionaryTranslation"];
 
 export interface DictionarySourceSummary {
   source_id: string;
@@ -15,6 +20,8 @@ export interface DictionarySourceSummary {
   status: "ready" | "missing" | "error";
   entry_count?: number | null;
   artifact_version: number;
+  translation_languages?: string[];
+  is_synthetic?: boolean;
   license?: {
     name?: string | null;
     url?: string | null;
@@ -23,10 +30,7 @@ export interface DictionarySourceSummary {
 }
 
 export type DictionaryRuntimeState =
-  | "ready"
-  | "unconfigured"
-  | "invalid"
-  | "unavailable";
+  "ready" | "unconfigured" | "invalid" | "unavailable";
 
 export interface DictionaryRuntimeStatus {
   state: DictionaryRuntimeState;
@@ -44,7 +48,7 @@ export interface DictionaryLookupResponse {
   source_id: string;
   word: string;
   found: boolean;
-  entry?: any | null;
+  entry?: DictionaryEntry | null;
   artifact_version?: number | null;
   source_record_hash?: string | null;
   payload_size_bytes?: number | null;
@@ -249,5 +253,4 @@ export const dictionaryApi = {
       {},
     );
   },
-
 };

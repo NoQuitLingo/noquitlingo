@@ -1,10 +1,25 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
   installAuthenticatedSession,
   installStrictApiMock,
 } from "./helpers/apiMock";
+import {
+  readPersistedClientCacheEntries,
+  reloadWithControlledCacheRestoration,
+} from "./helpers/clientCache";
+
+async function expectPersistedStats(page: Page, etag: string) {
+  await expect
+    .poll(
+      async () =>
+        (await readPersistedClientCacheEntries(page)).filter(
+          (row) => row.domain === "statistics" && row.etag === etag,
+        ).length,
+    )
+    .toBe(4);
+}
 
 test.use({ timezoneId: "UTC" });
 
@@ -124,38 +139,18 @@ test("statistics survives restart, renders all four saved representations before
     await expectAnnualMinutes("10m");
     // Painted data precedes the optional disk commit. Establish the restart
     // precondition before advancing the storage deadline or reloading.
-    await expect
-      .poll(() =>
-        page.evaluate(async () => {
-          const db = await new Promise<IDBDatabase>((resolve, reject) => {
-            const request = indexedDB.open("lumoralingo-client-read-cache");
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error);
-          });
-          try {
-            const rows = await new Promise<
-              Array<{ domain: string; etag?: string }>
-            >((resolve, reject) => {
-              const request = db
-                .transaction("entries", "readonly")
-                .objectStore("entries")
-                .getAll();
-              request.onsuccess = () => resolve(request.result);
-              request.onerror = () => reject(request.error);
-            });
-            return rows.filter(
-              (row) => row.domain === "statistics" && row.etag === '"stats-v1"',
-            ).length;
-          } finally {
-            db.close();
-          }
-        }),
-      )
-      .toBe(4);
+    await expectPersistedStats(page, '"stats-v1"');
     await page.clock.fastForward(61_000);
     phase = "held";
     try {
-      await page.reload({ waitUntil: "domcontentloaded" });
+      await reloadWithControlledCacheRestoration(
+        page,
+        () =>
+          requests
+            .filter((item) => item.phase === "held")
+            .map((item) => item.etag),
+        Array(4).fill('"stats-v1"'),
+      );
       await expect
         .poll(() => requests.filter((item) => item.phase === "held").length)
         .toBe(4);
@@ -186,6 +181,7 @@ test("statistics survives restart, renders all four saved representations before
       }),
     ).toBeVisible();
     await expectAnnualMinutes("20m");
+    await expectPersistedStats(page, '"stats-v2"');
     await page.clock.fastForward(61_000);
     phase = "error";
     await page.reload();

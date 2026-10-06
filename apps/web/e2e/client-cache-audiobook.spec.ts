@@ -7,37 +7,18 @@ import {
   installStrictApiMock,
   readJsonBody,
 } from "./helpers/apiMock";
+import {
+  readPersistedClientCacheEntries,
+  reloadWithControlledCacheRestoration,
+} from "./helpers/clientCache";
 
 async function readPersistedPlayerRevisions(page: Page) {
-  return page.evaluate(async () => {
-    const name = "lumoralingo-client-read-cache";
-    const databases = await indexedDB.databases();
-    if (!databases.some((database) => database.name === name)) return [];
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(name);
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(new Error("Cache snapshot unavailable"));
-    });
-    try {
-      const transaction = db.transaction("entries", "readonly");
-      const request = transaction.objectStore("entries").getAll();
-      const rows = await new Promise<typeof request.result>(
-        (resolve, reject) => {
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () =>
-            reject(new Error("Cache snapshot unavailable"));
-        },
-      );
-      return rows
-        .filter((row) => row.domain === "player-core")
-        .map((row) => ({
-          key: row.key,
-          revision: JSON.parse(row.payload).metadata?.subtitle_revision,
-        }));
-    } finally {
-      db.close();
-    }
-  });
+  return (await readPersistedClientCacheEntries(page))
+    .filter((row) => row.domain === "player-core")
+    .map((row) => ({
+      key: row.key,
+      revision: JSON.parse(row.payload).metadata?.subtitle_revision,
+    }));
 }
 
 const playerKey = JSON.stringify([
@@ -50,6 +31,7 @@ const playerKey = JSON.stringify([
 test("casual audiobook restores subtitles before metadata/progress and refreshes a changed revision in place", async ({
   page,
 }) => {
+  await page.clock.install();
   await installAuthenticatedSession(page);
   await installPodcastTestAudio(page);
   let phase = "warm";
@@ -143,12 +125,27 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
   await expect(
     page.getByText("Saved words before the network.", { exact: true }),
   ).toBeVisible();
-  expect(await readPersistedPlayerRevisions(page)).toEqual([
-    { key: playerKey, revision: "a".repeat(64) },
-  ]);
+  await expect
+    .poll(() => readPersistedPlayerRevisions(page))
+    .toEqual([{ key: playerKey, revision: "a".repeat(64) }]);
   phase = "held";
   try {
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await reloadWithControlledCacheRestoration(
+      page,
+      async () =>
+        (await page
+          .getByText("Saved words before the network.", { exact: true })
+          .isVisible())
+          ? [
+              ...new Set(
+                calls
+                  .filter((call) => call.phase === "held")
+                  .map((call) => call.lane),
+              ),
+            ].sort()
+          : [],
+      ["progress", "status"],
+    );
     await expect
       .poll(() => {
         const heldLanes = calls
@@ -177,12 +174,26 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
   await expect(
     page.getByText("Updated words after transcription.", { exact: true }),
   ).toBeVisible();
-  // A successful core read commits before publication. Assert that boundary
-  // directly: polling disk could hide a later, unintended duplicate fetch.
-  expect(await readPersistedPlayerRevisions(page)).toEqual([
-    { key: playerKey, revision: "b".repeat(64) },
-  ]);
-  await page.reload({ waitUntil: "domcontentloaded" });
+  // Publication does not wait for optional persistence. Establish the updated
+  // restart precondition; exact fetch counts still guard against duplicate reads.
+  expect(calls.filter((call) => call.lane === "core")).toHaveLength(2);
+  await expect
+    .poll(() => readPersistedPlayerRevisions(page))
+    .toEqual([{ key: playerKey, revision: "b".repeat(64) }]);
+  await reloadWithControlledCacheRestoration(
+    page,
+    async () =>
+      (await page
+        .getByText("Updated words after transcription.", { exact: true })
+        .isVisible())
+        ? calls
+            .filter(
+              (call) => call.phase === "updated" && call.lane === "status",
+            )
+            .map((call) => call.lane)
+        : [],
+    ["status"],
+  );
   await expect
     .poll(
       () =>

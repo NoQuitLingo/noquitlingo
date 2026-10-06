@@ -257,7 +257,10 @@ async def test_legacy_sqlite_structured_compiler_writes_ldoce_entry_artifact(
 
     assert entry.found is True
     assert entry.entry is not None
-    assert entry.entry.senses[0].definitions[0].translation == "跑"
+    assert entry.entry.senses[0].definitions[0].translations[0].model_dump() == {
+        "text": "跑",
+        "language": "zh",
+    }
 
 
 @pytest.mark.asyncio

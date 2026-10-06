@@ -20,6 +20,9 @@ from .artifact import (
     DictionarySourceSummary,
 )
 from .entry import (
+    ENTRY_SCHEMA_VERSION,
+    DictionaryTranslation,
+    DictionaryBody,
     DictionaryAudioRef,
     DictionaryAssetRef,
     DictionaryDefinition,
@@ -35,6 +38,9 @@ from .entry import (
 )
 
 __all__ = [
+    "ENTRY_SCHEMA_VERSION",
+    "DictionaryTranslation",
+    "DictionaryBody",
     "CollinsEntry",
     "CollinsExample",
     "CollinsInflection",

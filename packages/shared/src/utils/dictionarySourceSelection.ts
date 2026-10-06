@@ -5,12 +5,16 @@ export type DictionarySourceSelectionSummary = {
   kind?: string;
   capabilities?: string[];
   status?: string;
+  translation_languages?: string[];
+  is_synthetic?: boolean;
   license?: {
     redistributable?: boolean;
   } | null;
 };
 
-const isReadyEntryDictionarySource = (source: DictionarySourceSelectionSummary) =>
+const isReadyEntryDictionarySource = (
+  source: DictionarySourceSelectionSummary,
+) =>
   source.status === "ready" &&
   Array.isArray(source.capabilities) &&
   source.capabilities.includes("entry");
@@ -22,13 +26,22 @@ export const getDefaultDictionarySourceIds = (
   const freeSourceIds = readySources
     .filter(
       (source) =>
-        source.kind === "free" || source.license?.redistributable === true,
+        (source.kind === "free" || source.license?.redistributable === true) &&
+        !source.is_synthetic &&
+        !source.translation_languages?.length,
     )
     .map((source) => source.source_id);
 
   return freeSourceIds.length > 0
     ? freeSourceIds
-    : readySources.map((source) => source.source_id);
+    : readySources
+        .filter(
+          (source) =>
+            !source.is_synthetic &&
+            source.kind !== "free" &&
+            source.license?.redistributable !== true,
+        )
+        .map((source) => source.source_id);
 };
 
 export const normalizeDictionarySourceSelection = (

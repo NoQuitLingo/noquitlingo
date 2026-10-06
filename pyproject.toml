@@ -29,7 +29,7 @@ dependencies = [
     "feedparser>=6.0.12",
     "lxml>=6.1.0",
     "passlib[bcrypt]>=1.7.4",
-    "pyjwt>=2.13.0",
+    "pyjwt>=2.14.0",
     "email-validator>=2.3.0",
     "bcrypt>=4.0.0,<5.0.0",
     "rich>=15.0.0,<16.0.0",
@@ -60,7 +60,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dictionary-build = [
-    "lumoralingo-dictionary[mdict-import]",
+    "lumoralingo-dictionary[mdict-import,parquet-import]",
 ]
 # Prefer the engine-specific extra when only one local engine is needed.
 local-asr-faster-whisper = [
@@ -117,6 +117,8 @@ dev = [
 ]
 
 [tool.uv]
+# GHSA-82r6-8w77-94w6: enforce the TLS hostname fix for transitive consumers.
+constraint-dependencies = ["anyio>=4.14.2"]
 conflicts = [
     [
         { extra = "local-asr-aligned" },

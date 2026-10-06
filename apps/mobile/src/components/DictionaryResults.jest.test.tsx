@@ -62,7 +62,7 @@ const entries = [
     senses: [
       {
         definition: "a large amount",
-        definition_cn: "很多",
+        primaryTranslation: "很多",
         examples: [
           { text: "There is much to do.", translation: "有很多事要做。" },
         ],
@@ -768,7 +768,7 @@ describe("DictionaryResults rendering", () => {
       source_id: "free_ecdict",
       word: "karezza",
       headword: "karezza",
-      translations: ["translation-only gloss"],
+      translations: [{ text: "translation-only gloss", language: "en" }],
     });
 
     render(

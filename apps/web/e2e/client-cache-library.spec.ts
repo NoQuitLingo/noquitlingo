@@ -1,10 +1,33 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
   installAuthenticatedSession,
   installStrictApiMock,
 } from "./helpers/apiMock";
+import {
+  readPersistedClientCacheEntries,
+  reloadWithControlledCacheRestoration,
+} from "./helpers/clientCache";
+
+async function expectPersistedShelf(page: Page, etag: string, tail: boolean) {
+  await expect
+    .poll(async () => {
+      const rows = (await readPersistedClientCacheEntries(page)).filter(
+        (row) =>
+          row.etag === etag && row.representation.startsWith("source-library-"),
+      );
+      return rows
+        .map((row) => `${row.representation}:${row.pageIndex ?? "single"}`)
+        .sort();
+    })
+    .toEqual([
+      "source-library-directory-v1:single",
+      "source-library-page-v1:0",
+      ...(tail ? ["source-library-page-v1:1"] : []),
+      "source-library-state-v1:single",
+    ]);
+}
 
 test("the actual shelf restores before remote validation, replaces old tails and clears denied content", async ({
   page,
@@ -100,6 +123,7 @@ test("the actual shelf restores before remote validation, replaces old tails and
   await expect(
     page.getByText("Cached book 0", { exact: true }).first(),
   ).toBeVisible();
+  await expectPersistedShelf(page, '"library-v1"', false);
   await page
     .getByRole("button", { name: "Open Cached book 35 details", exact: true })
     .scrollIntoViewIfNeeded();
@@ -107,10 +131,18 @@ test("the actual shelf restores before remote validation, replaces old tails and
     page.getByText("Cached book 36", { exact: true }).first(),
   ).toBeVisible();
   expect(calls.filter((call) => call.limit === 0)).toHaveLength(2);
+  await expectPersistedShelf(page, '"library-v1"', true);
   await page.clock.fastForward(61_000);
   phase = "validating";
   try {
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await reloadWithControlledCacheRestoration(
+      page,
+      () =>
+        calls
+          .filter((call) => call.phase === "validating")
+          .map((call) => call.etag),
+      Array(3).fill('"library-v1"'),
+    );
     await expect
       .poll(() => calls.filter((call) => call.phase === "validating").length)
       .toBe(3);
@@ -137,6 +169,7 @@ test("the actual shelf restores before remote validation, replaces old tails and
     page.getByText("Updated book 0", { exact: true }).first(),
   ).toBeVisible();
   await expect(page.getByText("Cached book 0", { exact: true })).toHaveCount(0);
+  await expectPersistedShelf(page, '"library-v2"', false);
   await page
     .getByRole("button", { name: "Open Updated book 35 details", exact: true })
     .scrollIntoViewIfNeeded();
@@ -149,6 +182,7 @@ test("the actual shelf restores before remote validation, replaces old tails and
   expect(
     calls.find((call) => call.phase === "updated" && call.offset === 36)?.etag,
   ).toBeUndefined();
+  await expectPersistedShelf(page, '"library-v2"', true);
   await page.clock.fastForward(61_000);
   phase = "denied";
   await page.reload({ waitUntil: "domcontentloaded" });

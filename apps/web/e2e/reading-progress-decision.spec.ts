@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import {
   fulfillCommonAuthenticatedRoute,
@@ -6,6 +7,14 @@ import {
   installStrictApiMock,
   readJsonBody,
 } from "./helpers/apiMock";
+import { readPersistedClientCacheEntries } from "./helpers/clientCache";
+
+const bindingModule = `/@fs/${fileURLToPath(
+  new URL(
+    "../../../packages/shared/src/utils/readingProgressBinding.ts",
+    import.meta.url,
+  ),
+).replaceAll("\\", "/")}`;
 
 for (const scenario of [
   { screen: "reading", race: false },
@@ -229,34 +238,54 @@ for (const scenario of [
     try {
       await page.goto(route);
       await expect(controls()).toBeVisible();
-      // Populate actual IndexedDB, leave its writer, then seed an old device
-      // receipt in the actual scoped localStorage adapter. This is not Query data.
+      // Painted content is not the optional IndexedDB commit acknowledgement.
+      await expect
+        .poll(
+          async () =>
+            (await readPersistedClientCacheEntries(page)).filter(
+              (row) =>
+                row.domain === "reading-core" && row.etag === '"decision-core"',
+            ).length,
+        )
+        .toBe(1);
+      // Restoring and leaving Reading without navigation deliberately creates no
+      // new cursor. Seed the old receipt with the actual admitted scope/binding,
+      // not by requiring a layout-driven write that the product now forbids.
       await page.goto("/");
       await expect(
         page.getByRole("button", { name: "Open account menu for e2e" }),
       ).toBeVisible();
+      if (scenario.screen === "reading") expect(ordinaryWrites).toBe(0);
       const seeded = await page.evaluate(
-        async ({ oldId, originalIndex, sourceType, id }) => {
+        async ({ oldId, originalIndex, sourceType, bindingModule }) => {
           const storagePath = "/src/utils/webReadingProgressStorage.ts";
+          const cachePath = "/src/lib/webClientCache.ts";
           const { getWebReadingProgressStorage } = await import(
             /* @vite-ignore */ storagePath
           );
-          const storage = getWebReadingProgressStorage();
-          const existing = (await storage.readReadingProgressKeys()).find(
-            (key: string) =>
-              key.startsWith("lumoralingo:content-progress-pending:v1:") &&
-              key.endsWith(`:${encodeURIComponent(id)}`),
+          const { getWebClientCache } = await import(
+            /* @vite-ignore */ cachePath
           );
-          if (!existing)
-            throw new Error("Exiting reader did not persist its scoped cursor");
-          const prefix = existing.split(":").slice(0, 5).join(":") + ":";
+          const { createReadingProgressBinding } = await import(
+            /* @vite-ignore */ bindingModule
+          );
+          const cache = getWebClientCache();
+          const scope = cache.getScope();
+          if (!scope)
+            throw new Error("Expected the real admitted reader scope");
+          const binding = createReadingProgressBinding(
+            scope,
+            () => cache.getScope() === scope,
+          );
+          const storage = getWebReadingProgressStorage();
+          const prefix = binding.pendingPrefix;
           for (const key of await storage.readReadingProgressKeys())
             if (key.startsWith(prefix))
               await storage.removeReadingProgressIfEqual(
                 key,
                 await storage.getItem(key),
               );
-          const key = `${prefix}${sourceType}:${encodeURIComponent(oldId)}`;
+          const key = binding.pendingKey(sourceType, oldId);
           const foreign = key
             .split(":")
             .map((value, index) => (index === 3 ? "other-account" : value))
@@ -272,7 +301,7 @@ for (const scenario of [
           await storage.setItem(foreign, raw);
           return { key, foreign, raw };
         },
-        { oldId, originalIndex, sourceType, id },
+        { oldId, originalIndex, sourceType, bindingModule },
       );
       phase = "held";
       await page.goto(route);

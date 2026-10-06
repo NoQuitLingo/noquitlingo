@@ -130,6 +130,7 @@ describe("useWordExplainer lookup logging", () => {
                     source_id: "free_demo",
                     word: "hello",
                     headword: "hello",
+                    language: "en",
                     definitions: [{ text: definition }],
                   },
                 },

@@ -197,6 +197,15 @@ async function expectStableFold(
   pageNumber: number,
   delta: number,
 ) {
+  // The canvas exists at its default intrinsic size before PDF.js finishes.
+  // This fixture's text layer is published only after the real render task, so
+  // use decoded page content as the fold baseline, not an empty canvas element.
+  await expect(
+    page.getByText(
+      pageNumber === 1 ? "Cached PDF first page" : "Cached PDF second page",
+      { exact: true },
+    ),
+  ).toBeVisible();
   const frames = await page.evaluate(
     async ({ rootSelector, pageNumber, delta }) => {
       const root = document.querySelector<HTMLElement>(rootSelector)!;
@@ -230,7 +239,17 @@ async function expectStableFold(
   );
   for (const frame of frames)
     frame.forEach((value, index) =>
-      expect(Math.abs(value - frames[0][index])).toBeLessThan(0.5),
+      expect(
+        Math.abs(value - frames[0][index]),
+        [
+          "viewport top",
+          "viewport height",
+          "scroll top",
+          "canvas top",
+          "canvas width",
+          "canvas height",
+        ][index],
+      ).toBeLessThan(0.5),
     );
   await expect(page.locator("[data-reader-chrome]")).toHaveAttribute(
     "data-reader-chrome",

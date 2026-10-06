@@ -46,6 +46,7 @@ def _write_fixture_artifact(root: Path, source_id: str = "free_ecdict") -> Path:
         "parser_version": "test",
         "entry_count": 1,
         "capabilities": ["entry"],
+        "metadata": {"entry_schema_version": "entry.v2"},
         "license": {"name": "Fixture", "redistributable": True},
     }
     (source_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -118,7 +119,7 @@ def _write_fixture_artifact(root: Path, source_id: str = "free_ecdict") -> Path:
             1,
             payload_json,
             len(payload_json),
-            "entry.v1",
+            "entry.v2",
             "test",
             "hash-run",
             json.dumps(coverage),
@@ -194,6 +195,7 @@ def _write_cross_reference_fixture_artifact(
         "parser_version": "test",
         "entry_count": 2,
         "capabilities": ["entry"],
+        "metadata": {"entry_schema_version": "entry.v2"},
         "license": {"name": "Fixture", "redistributable": False},
     }
     (source_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -263,7 +265,7 @@ def _write_cross_reference_fixture_artifact(
                 entry_id,
                 payload_json,
                 len(payload_json),
-                "entry.v1",
+                "entry.v2",
                 "test",
                 f"hash-{entry_id}",
                 None,
@@ -301,7 +303,9 @@ def test_parse_source_concurrency_limits() -> None:
         parse_source_concurrency_limits("../bad=1")
 
 
-def test_dictionary_entry_payload_serialization_prunes_empty_defaults() -> None:
+def test_dictionary_entry_payload_serialization_prunes_defaults_and_preserves_metadata() -> (
+    None
+):
     entry = DictionaryEntry(
         source_id="free_fixture",
         word="run",
@@ -322,11 +326,8 @@ def test_dictionary_entry_payload_serialization_prunes_empty_defaults() -> None:
 
     assert "pronunciations" not in data
     assert "senses" not in data
-    assert "empty_list" not in data["metadata"]
-    assert "empty_dict" not in data["metadata"]
-    assert "none_value" not in data["metadata"]
-    assert data["metadata"]["nested"] == {"keep_false": False}
-    assert data["metadata"]["zero"] == 0
+    assert data["metadata"] == entry.metadata
+    assert round_trip.metadata == entry.metadata
     assert round_trip.pronunciations == []
     assert round_trip.senses == []
 
@@ -650,6 +651,7 @@ async def test_dictionary_source_registry_marks_missing_artifact(tmp_path: Path)
                 "format": "fixture",
                 "artifact_file": "dictionary.db",
                 "capabilities": ["entry"],
+                "metadata": {"entry_schema_version": "entry.v2"},
             }
         ),
         encoding="utf-8",
@@ -809,6 +811,7 @@ async def test_dictionary_artifact_lookup_prefers_exact_key_case(tmp_path: Path)
                 "artifact_file": "dictionary.db",
                 "entry_count": 2,
                 "capabilities": ["entry"],
+                "metadata": {"entry_schema_version": "entry.v2"},
             }
         ),
         encoding="utf-8",
@@ -861,7 +864,7 @@ async def test_dictionary_artifact_lookup_prefers_exact_key_case(tmp_path: Path)
                 entry_id,
                 payload,
                 len(payload),
-                "entry.v1",
+                "entry.v2",
                 "test",
                 f"hash-{word}",
                 None,

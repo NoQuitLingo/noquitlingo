@@ -96,9 +96,7 @@ def build_import_plan_report(
     plan_dicts = [plan.to_dict() for plan in plans]
     for status in root_statuses:
         root_path = Path(str(status["root"]))
-        status["source_count"] = sum(
-            1 for plan in plans if plan.root_path == root_path
-        )
+        status["source_count"] = sum(1 for plan in plans if plan.root_path == root_path)
     return {
         "roots": [str(Path(root).resolve()) for root in root_values],
         "root_statuses": root_statuses,
@@ -271,7 +269,7 @@ def _dedupe_source_id(source_id: str, used_source_ids: set[str]) -> str:
         return source_id
     for index in range(2, 1000):
         suffix = f"_{index}"
-        candidate = f"{source_id[:80 - len(suffix)]}{suffix}"
+        candidate = f"{source_id[: 80 - len(suffix)]}{suffix}"
         if candidate not in used_source_ids:
             return candidate
     raise ValueError(f"unable to generate unique source_id for {source_id}")

@@ -29,8 +29,7 @@ HTML_SEMANTIC_SELECTORS: dict[str, str] = {
     ),
     "collocations": ".collocation, .colloc, .collo, .COLLO, .collocs_list",
     "phrase_idiom_blocks": (
-        ".phrase, .idiom, .idioms, .phrasal_verb, .PhrVbEntry, "
-        ".phrvbentry, .pv, .idm"
+        ".phrase, .idiom, .idioms, .phrasal_verb, .PhrVbEntry, .phrvbentry, .pv, .idm"
     ),
     "related_cross_reference_links": (
         "a[href]:not([href^='sound://']):not([href$='.mp3']):"
@@ -47,7 +46,9 @@ def count_html_semantic_elements(html: str) -> dict[str, int]:
         name: len(soup.select(selector))
         for name, selector in HTML_SEMANTIC_SELECTORS.items()
     }
-    olcc_senses = extract_olcc_numbered_senses(soup) if _looks_like_olcc_html(soup) else []
+    olcc_senses = (
+        extract_olcc_numbered_senses(soup) if _looks_like_olcc_html(soup) else []
+    )
     if olcc_senses:
         counts["definitions"] = max(
             counts.get("definitions", 0),
@@ -69,7 +70,9 @@ def _looks_like_olcc_html(soup: BeautifulSoup) -> bool:
     )
 
 
-def count_entry_semantic_elements(entry: DictionaryEntry | Mapping[str, Any]) -> dict[str, int]:
+def count_entry_semantic_elements(
+    entry: DictionaryEntry | Mapping[str, Any],
+) -> dict[str, int]:
     data = entry.model_dump() if isinstance(entry, DictionaryEntry) else dict(entry)
     metadata = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
     senses = _as_list(data.get("senses"))
@@ -126,7 +129,9 @@ def count_entry_semantic_elements(entry: DictionaryEntry | Mapping[str, Any]) ->
         "forms_inflections": len(forms),
         "collocations": len(collocations) + sense_collocations,
         "phrase_idiom_blocks": len(phrases) + len(idioms),
-        "related_cross_reference_links": len(related_terms) + sense_related + len(links),
+        "related_cross_reference_links": len(related_terms)
+        + sense_related
+        + len(links),
     }
     supplement = metadata.get(HTML_SEMANTIC_SUPPLEMENT_KEY)
     if isinstance(supplement, dict):
@@ -270,9 +275,7 @@ def build_html_text_completeness_report(
     source_length = len(source_text)
     extracted_length = len(extracted_text)
     retained_text_ratio = (
-        1.0
-        if source_length == 0
-        else min(1.0, extracted_length / source_length)
+        1.0 if source_length == 0 else min(1.0, extracted_length / source_length)
     )
     suspicious_empty_entry = source_length > 0 and extracted_length == 0
     return {

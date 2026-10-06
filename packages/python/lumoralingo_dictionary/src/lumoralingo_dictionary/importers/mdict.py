@@ -119,13 +119,10 @@ def _normalize_encrypted_header(reader: Any) -> None:
                 encrypted_bits = int(normalized, 10)
             except ValueError as exc:
                 raise ValueError(
-                    "Unsupported MDict Encrypted header value "
-                    f"{raw_value!r}"
+                    f"Unsupported MDict Encrypted header value {raw_value!r}"
                 ) from exc
     if encrypted_bits < 0:
-        raise ValueError(
-            f"Unsupported MDict Encrypted header value {raw_value!r}"
-        )
+        raise ValueError(f"Unsupported MDict Encrypted header value {raw_value!r}")
     headers["Encrypted"] = str(encrypted_bits)
 
 

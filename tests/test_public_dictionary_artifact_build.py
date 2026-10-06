@@ -174,7 +174,7 @@ async def test_build_public_dictionary_artifacts_smoke(tmp_path: Path):
     report = await build_public_artifacts(
         SimpleNamespace(
             output_root=output_root,
-            source=None,
+            source=["free_ecdict", "free_wiktextract_en"],
             ecdict_source_db=ecdict_source,
             wiktextract_jsonl=wiktextract_jsonl,
             word=None,
@@ -239,12 +239,12 @@ async def test_build_public_dictionary_artifacts_smoke(tmp_path: Path):
         "per_source_lookup": True,
         "expected_source_versions": {
             "free_ecdict": {
-                "compiler_version": "ecdict.v2",
-                "parser_version": "ecdict.v2",
+                "compiler_version": "ecdict.v3",
+                "parser_version": "ecdict.v3",
             },
             "free_wiktextract_en": {
-                "compiler_version": "wiktextract.v3",
-                "parser_version": "wiktextract.v3",
+                "compiler_version": "wiktextract.v4",
+                "parser_version": "wiktextract.v4",
             },
         },
     }
@@ -254,8 +254,12 @@ async def test_build_public_dictionary_artifacts_smoke(tmp_path: Path):
     assert set(deployable_files) == {
         "free_ecdict/dictionary.db",
         "free_ecdict/manifest.json",
+        "free_ecdict/LICENSE.md",
+        "free_ecdict/NOTICE.md",
         "free_wiktextract_en/dictionary.db",
         "free_wiktextract_en/manifest.json",
+        "free_wiktextract_en/LICENSE.md",
+        "free_wiktextract_en/NOTICE.md",
         "registry.json",
     }
     for relative_path, item in deployable_files.items():
@@ -291,7 +295,7 @@ async def test_public_release_audit_passes_for_public_build(tmp_path: Path):
     assert audit_report["status"] == "ok"
     assert audit_report["issues"] == []
     assert stored_audit["status"] == "ok"
-    assert audit_report["deployable_file_count"] == 3
+    assert audit_report["deployable_file_count"] == 5
 
 
 @pytest.mark.asyncio
@@ -440,8 +444,9 @@ async def test_build_public_artifacts_can_fail_on_narrow_benchmark_corpus(
 
     assert report["status"] == "failed"
     assert report["benchmark"]["corpus_diversity_failed"] is True
-    assert "short_simple_words" in (
-        report["benchmark"]["corpus_diversity"]["missing_categories"]
+    assert (
+        "short_simple_words"
+        in (report["benchmark"]["corpus_diversity"]["missing_categories"])
     )
 
 
@@ -607,14 +612,14 @@ async def test_public_build_can_reuse_matching_existing_artifact(
         _build_args(tmp_path, ecdict_source_db=ecdict_source)
     )
 
-    class FailingCompiler:
-        def __init__(self, **_: object) -> None:
-            pass
+    from scripts import build_dictionary_entry_v2
 
-        def compile(self, **_: object) -> None:
-            raise AssertionError("compile should not run when artifact is reusable")
+    def fail_compile(*args, **kwargs):
+        raise AssertionError("compile should not run when artifact is reusable")
 
-    monkeypatch.setattr(public_build, "ECDICTCompiler", FailingCompiler)
+    monkeypatch.setattr(
+        build_dictionary_entry_v2, "build_source_artifacts", fail_compile
+    )
 
     second_report = await build_public_artifacts(
         _build_args(
@@ -626,9 +631,12 @@ async def test_public_build_can_reuse_matching_existing_artifact(
 
     assert first_report["status"] == "ok"
     assert second_report["status"] == "ok"
-    assert second_report["preflight"]["sources"]["free_ecdict"][
-        "existing_artifact_reusable"
-    ] is True
+    assert (
+        second_report["preflight"]["sources"]["free_ecdict"][
+            "existing_artifact_reusable"
+        ]
+        is True
+    )
     assert second_report["compile"]["free_ecdict"]["reused_existing"] is True
     assert second_report["compile"]["free_ecdict"]["entry_count"] == 1
 
@@ -662,7 +670,7 @@ async def test_public_build_does_not_reuse_stale_compiler_version(
     assert second_report["status"] == "ok"
     assert source_preflight["existing_artifact_reusable"] is False
     assert source_preflight["existing_artifact_reuse_blockers"] == [
-        "existing_compiler_version_mismatch:ecdict.legacy!=ecdict.v2"
+        "existing_compiler_version_mismatch:ecdict.legacy!=ecdict.v3"
     ]
     assert "reused_existing" not in second_report["compile"]["free_ecdict"]
-    assert second_manifest["compiler_version"] == "ecdict.v2"
+    assert second_manifest["compiler_version"] == "ecdict.v3"

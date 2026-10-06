@@ -444,8 +444,13 @@ def _attest_unchanged_source_components(
                     (source_path,),
                 ).fetchone()
                 if source_content is None:
-                    raise ValueError(f"source resource disappeared during attestation: {path}")
-                if hashlib.sha256(bytes(source_content[0])).hexdigest() != row["content_hash"]:
+                    raise ValueError(
+                        f"source resource disappeared during attestation: {path}"
+                    )
+                if (
+                    hashlib.sha256(bytes(source_content[0])).hexdigest()
+                    != row["content_hash"]
+                ):
                     raise ValueError(
                         f"source resource content differs for {path}; run a full rebuild"
                     )

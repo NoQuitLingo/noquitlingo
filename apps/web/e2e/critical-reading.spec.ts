@@ -710,6 +710,7 @@ test("dictionary restores persisted definitions before held source and term vali
                 source_id: "free_ecdict",
                 word: "precise",
                 headword: "precise",
+                language: "en",
                 definitions: [
                   {
                     text:

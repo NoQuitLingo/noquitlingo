@@ -135,14 +135,14 @@ def test_wiktextract_records_to_entry_aggregates_pos_and_filters_translations():
     assert entry.definitions == []
     assert entry.examples == []
     assert [
-        definition.text
-        for sense in entry.senses
-        for definition in sense.definitions
+        definition.text for sense in entry.senses for definition in sense.definitions
     ] == [
         "To move swiftly.",
         "Act of running.",
     ]
-    assert entry.translations == ["跑"]
+    assert [t.model_dump() for t in entry.translations] == [
+        {"text": "跑", "language": "zh"}
+    ]
     assert entry.forms[0].form == "running"
     assert entry.pronunciations[0].value == "/rʌn/"
     assert entry.audio[0].api_url == "https://example.test/run.mp3"
@@ -301,9 +301,7 @@ async def test_wiktextract_compiler_writes_compact_sense_first_payload(
     assert hit.entry.examples == []
     assert hit.entry.related_terms == []
     assert hit.entry.tags == []
-    assert (
-        hit.entry.metadata["omitted_duplicate_top_level_related_term_count"] == 1
-    )
+    assert hit.entry.metadata["omitted_duplicate_top_level_related_term_count"] == 1
     assert word_report["potential_duplicate_fields"] == []
     assert word_report["entry_counts"].get("definitions", 0) == 0
     assert word_report["entry_counts"].get("examples", 0) == 0
@@ -341,7 +339,10 @@ async def test_wiktextract_compiler_writes_grouped_artifact(tmp_path: Path):
     assert len(hit.entry.senses) == 2
     assert hit.entry.definitions == []
     assert hit.entry.examples == []
-    assert hit.entry.translations == ["跑", "跑步"]
+    assert [t.model_dump() for t in hit.entry.translations] == [
+        {"text": "跑", "language": "zh"},
+        {"text": "跑步", "language": "zh"},
+    ]
     assert hit.coverage is not None
     assert all(metric["passed"] for metric in hit.coverage["metrics"])
     assert alias.found is True

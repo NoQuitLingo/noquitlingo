@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { ClientReadCache } from "./clientReadCache";
+import {
+  CACHE_RESTORE_HEAD_START_MS,
+  ClientReadCache,
+} from "./clientReadCache";
 import { CacheReadError, cacheReadErrorForStatus } from "./errors";
 import { createCacheKey, createCacheScope, utf8ByteLength } from "./identity";
 import { createMemoryCacheStorage } from "./memoryStorage";
@@ -647,6 +650,75 @@ describe("client read cache", () => {
       source: "network",
     });
   });
+
+  it.each(["disk-first", "network-first"] as const)(
+    "does not retroactively add validators when restoration finishes after the head start (%s)",
+    async (winner) => {
+      vi.useFakeTimers();
+      const base = createMemoryCacheStorage();
+      const warm = harness(base);
+      const value = resource();
+      await warm.cache.read(value);
+      const snapshot = await base.read(
+        scopeA,
+        createCacheKey(value),
+        1_000_000,
+      );
+      expect(snapshot.entry?.etag).toBe('"v1"');
+      warm.cache.dispose();
+      const restoration = deferred<typeof snapshot>();
+      const response = deferred<CacheFetchResult<Data>>();
+      const fetch = vi.fn<CacheResource<Data>["fetch"]>(() => response.promise);
+      const onCached = vi.fn();
+      const { cache, advance } = harness({
+        ...base,
+        read: () => restoration.promise,
+      });
+      advance(61_000);
+      try {
+        const read = cache.read(resource(fetch), { onCached });
+        await vi.advanceTimersByTimeAsync(CACHE_RESTORE_HEAD_START_MS - 1);
+        expect(fetch).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(fetch).toHaveBeenCalledOnce();
+        expect(fetch.mock.calls[0][0].validators).toEqual({});
+        expect(onCached).not.toHaveBeenCalled();
+        if (winner === "network-first") {
+          response.resolve(changed("updated", '"v2"'));
+          await expect(read).resolves.toMatchObject({
+            data: { title: "updated" },
+            source: "network",
+          });
+        }
+        restoration.resolve(snapshot);
+        await vi.advanceTimersByTimeAsync(0);
+        if (winner === "disk-first") {
+          expect(onCached).toHaveBeenCalledOnce();
+          expect(onCached).toHaveBeenCalledWith(
+            expect.objectContaining({
+              data: { title: "first" },
+              source: "disk",
+              stale: true,
+            }),
+          );
+          response.resolve(changed("updated", '"v2"'));
+          await expect(read).resolves.toMatchObject({
+            data: { title: "updated" },
+            source: "network",
+          });
+        } else {
+          expect(onCached).not.toHaveBeenCalled();
+        }
+        expect(fetch).toHaveBeenCalledOnce();
+        expect(fetch.mock.calls[0][0].validators).toEqual({});
+      } finally {
+        restoration.resolve(snapshot);
+        response.resolve(changed("updated", '"v2"'));
+        cache.dispose();
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("coalesces readers and publishes to late subscribers without sharing mutable results", async () => {
     const { cache, advance } = harness();

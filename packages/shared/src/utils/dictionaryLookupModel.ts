@@ -30,6 +30,8 @@ export interface DictionarySourceSummary {
   format?: string;
   capabilities?: string[];
   status?: string;
+  translation_languages?: string[];
+  is_synthetic?: boolean;
   license?: {
     redistributable?: boolean;
   } | null;
@@ -79,8 +81,12 @@ const isReadyEntrySource = (source: DictionarySourceSummary) =>
 export const toInspectorSourceData = (
   lookup: any,
   sourceMeta?: any,
+  explanationLocale = "en-US",
 ): InspectorSourceData => {
-  const displayEntry = toDictionaryDisplayEntry(lookup?.entry);
+  const displayEntry = toDictionaryDisplayEntry(
+    lookup?.entry,
+    explanationLocale,
+  );
   return {
     sourceId: lookup?.source_id || sourceMeta?.source_id || "",
     displayName:

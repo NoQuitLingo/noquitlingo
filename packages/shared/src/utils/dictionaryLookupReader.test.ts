@@ -50,6 +50,7 @@ const lookup = (
             source_id: id,
             word,
             headword: word,
+            language: "en",
             definitions: [{ text: definition }],
           }
         : null,

@@ -110,11 +110,14 @@ def test_mdict_import_dependencies_are_offline_only():
     )
 
     assert root_data["project"]["optional-dependencies"]["dictionary-build"] == [
-        "lumoralingo-dictionary[mdict-import]"
+        "lumoralingo-dictionary[mdict-import,parquet-import]"
     ]
     assert package_data["project"]["optional-dependencies"]["mdict-import"] == [
         "lzokay>=2.1.0,<3",
         "mdict-py==0.1a4",
+    ]
+    assert package_data["project"]["optional-dependencies"]["parquet-import"] == [
+        "pyarrow>=21,<24"
     ]
     for dependencies in (
         root_data["project"]["dependencies"],
@@ -122,7 +125,7 @@ def test_mdict_import_dependencies_are_offline_only():
     ):
         assert not any(
             dependency.lower().startswith(
-                ("mdict-py", "lzokay", "python-lzo", "readmdict")
+                ("mdict-py", "lzokay", "python-lzo", "readmdict", "pyarrow")
             )
             for dependency in dependencies
         )

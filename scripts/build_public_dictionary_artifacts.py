@@ -5,6 +5,8 @@ import asyncio
 import hashlib
 import json
 import shutil
+import tempfile
+import os
 import sqlite3
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -12,8 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from lumoralingo_dictionary.compilers.ecdict import ECDICTCompiler
-from lumoralingo_dictionary.compilers.wiktextract import WiktextractCompiler
+from lumoralingo_dictionary.schemas.entry import ENTRY_SCHEMA_VERSION
 from lumoralingo_dictionary.schemas.artifact import DictionaryArtifactManifest
 
 try:
@@ -24,17 +25,42 @@ except ModuleNotFoundError:
     from validate_dictionary_artifact import run_validation
 
 
-PUBLIC_SOURCE_IDS = ("free_ecdict", "free_wiktextract_en")
-PUBLIC_ARTIFACT_ALLOWED_FILES = {"manifest.json", "dictionary.db"}
+PUBLIC_SOURCE_IDS = (
+    "free_ecdict",
+    "free_ecdict_zh",
+    "free_wiktextract_en",
+    "free_wiktextract_en_zh",
+    "free_wordnet_en",
+    "free_opengloss_en",
+)
+PUBLIC_ARTIFACT_ALLOWED_FILES = {
+    "manifest.json",
+    "dictionary.db",
+    "LICENSE.md",
+    "NOTICE.md",
+}
 PUBLIC_FORBIDDEN_SUFFIXES = {".jsonl", ".mdx", ".mdd", ".html", ".htm"}
 PUBLIC_EXPECTED_SOURCE_VERSIONS = {
     "free_ecdict": {
-        "compiler_version": "ecdict.v2",
-        "parser_version": "ecdict.v2",
+        "compiler_version": "ecdict.v3",
+        "parser_version": "ecdict.v3",
     },
     "free_wiktextract_en": {
-        "compiler_version": "wiktextract.v3",
-        "parser_version": "wiktextract.v3",
+        "compiler_version": "wiktextract.v4",
+        "parser_version": "wiktextract.v4",
+    },
+    "free_ecdict_zh": {"compiler_version": "ecdict.v3", "parser_version": "ecdict.v3"},
+    "free_wiktextract_en_zh": {
+        "compiler_version": "wiktextract.v4",
+        "parser_version": "wiktextract.v4",
+    },
+    "free_wordnet_en": {
+        "compiler_version": "wordnet.v1",
+        "parser_version": "wordnet.v1",
+    },
+    "free_opengloss_en": {
+        "compiler_version": "opengloss.v1",
+        "parser_version": "opengloss.v1",
     },
 }
 DEFAULT_PUBLIC_WORDS = [
@@ -104,6 +130,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--source", action="append", choices=PUBLIC_SOURCE_IDS)
     parser.add_argument("--ecdict-source-db", type=Path, default=None)
     parser.add_argument("--wiktextract-jsonl", type=Path, default=None)
+    parser.add_argument("--wordnet-xml", type=Path, default=None)
+    parser.add_argument("--opengloss-path", type=Path, default=None)
+    parser.add_argument("--code-identity", default=None)
     parser.add_argument("--word", action="append", default=None)
     parser.add_argument("--ecdict-limit", type=int, default=None)
     parser.add_argument("--wiktextract-limit-records", type=int, default=None)
@@ -310,9 +339,7 @@ async def build_public_artifacts(args: argparse.Namespace) -> dict[str, Any]:
         if checks_passed
         and not coverage_failed
         and not (fail_on_validation_completeness and completeness_failed)
-        and not (
-            fail_on_benchmark_corpus_diversity and benchmark_corpus_failed
-        )
+        and not (fail_on_benchmark_corpus_diversity and benchmark_corpus_failed)
         else "failed"
     )
     report = {
@@ -418,8 +445,7 @@ def build_public_preflight_report(
     disk_usage = shutil.disk_usage(output_parent)
     min_free_disk_bytes = int(getattr(args, "min_free_disk_bytes", 0) or 0)
     sources = {
-        source_id: _preflight_source(args, source_id)
-        for source_id in selected_sources
+        source_id: _preflight_source(args, source_id) for source_id in selected_sources
     }
     issues = []
     if min_free_disk_bytes and disk_usage.free < min_free_disk_bytes:
@@ -447,8 +473,12 @@ def build_public_preflight_report(
             "reuse_existing": bool(getattr(args, "reuse_existing", False)),
             "release_candidate": bool(getattr(args, "release_candidate", False)),
             "ecdict_limit": getattr(args, "ecdict_limit", None),
-            "wiktextract_limit_records": getattr(args, "wiktextract_limit_records", None),
-            "wiktextract_limit_entries": getattr(args, "wiktextract_limit_entries", None),
+            "wiktextract_limit_records": getattr(
+                args, "wiktextract_limit_records", None
+            ),
+            "wiktextract_limit_entries": getattr(
+                args, "wiktextract_limit_entries", None
+            ),
             "word_count": len(getattr(args, "word", None) or []),
             "use_artifact_sample_words": bool(
                 getattr(args, "use_artifact_sample_words", False)
@@ -471,6 +501,18 @@ def _preflight_source(args: argparse.Namespace, source_id: str) -> dict[str, Any
         issues.append("source_input_not_configured")
     elif not source_path.exists():
         issues.append(f"source_input_missing:{source_path}")
+    elif source_id == "free_opengloss_en" and source_path.is_dir():
+        from lumoralingo_dictionary.compilers.build_utils import (
+            input_inventory,
+            inventory_hash,
+        )
+
+        shards = sorted(source_path.rglob("*.parquet"))
+        if not shards:
+            issues.append("source_input_no_parquet_shards")
+        else:
+            source_hash = inventory_hash(input_inventory(shards, root=source_path))
+            source_size = sum(path.stat().st_size for path in shards)
     elif not source_path.is_file():
         issues.append(f"source_input_not_file:{source_path}")
     else:
@@ -498,6 +540,38 @@ def _preflight_source(args: argparse.Namespace, source_id: str) -> dict[str, Any
             source_id=source_id,
             prefix="existing_",
         )
+        wanted_words = set(getattr(args, "word", None) or [])
+        limit = (
+            getattr(
+                args,
+                "ecdict_limit"
+                if source_id.startswith("free_ecdict")
+                else "wiktextract_limit_entries",
+                None,
+            )
+            if source_id.startswith(("free_ecdict", "free_wiktextract"))
+            else None
+        )
+        expected_scope = {
+            "kind": "words" if wanted_words else "limit" if limit else "full",
+            "word_count": len(wanted_words) if wanted_words else None,
+            "limit": limit,
+            "words_sha256": hashlib.sha256(
+                "\n".join(sorted(wanted_words)).encode()
+            ).hexdigest()
+            if wanted_words
+            else None,
+        }
+        if existing_manifest.metadata.get("processing_scope") != expected_scope:
+            reuse_blockers.append("existing_processing_scope_mismatch")
+        if existing_manifest.metadata.get("code_identity") != (
+            getattr(args, "code_identity", None) or _dictionary_code_identity()
+        ):
+            reuse_blockers.append("existing_code_identity_mismatch")
+        if existing_manifest.translation_languages != (
+            ["zh"] if source_id.endswith("_zh") else []
+        ):
+            reuse_blockers.append("existing_translation_languages_mismatch")
         if existing_manifest.source_hash and source_hash:
             reusable = (
                 existing_manifest.source_hash == source_hash
@@ -507,8 +581,10 @@ def _preflight_source(args: argparse.Namespace, source_id: str) -> dict[str, Any
             )
         elif source_hash and not existing_manifest.source_hash:
             issues.append("existing_manifest_missing_source_hash")
-        if existing_manifest.source_hash and source_hash and (
-            existing_manifest.source_hash != source_hash
+        if (
+            existing_manifest.source_hash
+            and source_hash
+            and (existing_manifest.source_hash != source_hash)
         ):
             reuse_blockers.append("existing_source_hash_mismatch")
         if not artifact_path.exists() or not artifact_path.is_file():
@@ -576,7 +652,9 @@ def _release_candidate_issues(
     if not getattr(args, "fail_on_validation_completeness", False):
         issues.append("fail_on_validation_completeness_required_for_release_candidate")
     if not getattr(args, "fail_on_benchmark_corpus_diversity", False):
-        issues.append("fail_on_benchmark_corpus_diversity_required_for_release_candidate")
+        issues.append(
+            "fail_on_benchmark_corpus_diversity_required_for_release_candidate"
+        )
     if preflight.get("failed"):
         issues.extend(preflight.get("issues", []))
     return issues
@@ -676,9 +754,15 @@ def _public_deployable_files(
             files.append(manifest_path)
         if _is_file_under_root(artifact_path, artifact_root):
             files.append(artifact_path)
+        for notice_name in ("LICENSE.md", "NOTICE.md"):
+            notice = source_dir / notice_name
+            if _is_file_under_root(notice, artifact_root):
+                files.append(notice)
 
     deployable_files = []
-    for path in sorted(set(files), key=lambda item: item.relative_to(artifact_root).as_posix()):
+    for path in sorted(
+        set(files), key=lambda item: item.relative_to(artifact_root).as_posix()
+    ):
         stat = path.stat()
         deployable_files.append(
             {
@@ -738,53 +822,93 @@ def _compile_selected_sources(
     selected_sources: list[str],
     preflight: dict[str, Any],
 ) -> dict[str, Any]:
-    report: dict[str, Any] = {}
-    words = args.word
-    if "free_ecdict" in selected_sources:
-        if _can_reuse_existing(args, preflight, "free_ecdict"):
-            report["free_ecdict"] = _reuse_result_dict(args, "free_ecdict", preflight)
-        else:
-            if args.ecdict_source_db is None:
-                raise ValueError("--ecdict-source-db is required unless --skip-compile")
-            result = ECDICTCompiler(
-                source_db_path=args.ecdict_source_db,
-                output_root=args.output_root,
-                source_id="free_ecdict",
-                display_name="ECDICT",
-            ).compile(
-                limit=args.ecdict_limit,
-                words=words,
-                progress_every=args.progress_every,
-                progress_callback=_print_ecdict_progress,
+    try:
+        from scripts.build_dictionary_entry_v2 import build_source_artifacts
+    except ModuleNotFoundError:
+        from build_dictionary_entry_v2 import build_source_artifacts
+    report = {}
+    groups = {
+        "ecdict": {"free_ecdict", "free_ecdict_zh"},
+        "wiktextract": {"free_wiktextract_en", "free_wiktextract_en_zh"},
+        "wordnet": {"free_wordnet_en"},
+        "opengloss": {"free_opengloss_en"},
+    }
+    for source, identities in groups.items():
+        selected = [identity for identity in selected_sources if identity in identities]
+        pending = []
+        for identity in selected:
+            if _can_reuse_existing(args, preflight, identity):
+                report[identity] = _reuse_result_dict(args, identity, preflight)
+            else:
+                pending.append(identity)
+        if not pending:
+            continue
+        if source == "wiktextract" and getattr(args, "wiktextract_limit_records", None):
+            raise ValueError(
+                "Use complete-headword samples or --wiktextract-limit-entries; record limits can truncate senses"
             )
-            report["free_ecdict"] = _compile_result_dict(result)
-
-    if "free_wiktextract_en" in selected_sources:
-        if _can_reuse_existing(args, preflight, "free_wiktextract_en"):
-            report["free_wiktextract_en"] = _reuse_result_dict(
-                args, "free_wiktextract_en", preflight
+        limit = getattr(
+            args,
+            "ecdict_limit" if source == "ecdict" else "wiktextract_limit_entries",
+            None,
+        )
+        staging = Path(
+            tempfile.mkdtemp(prefix=f".{source}-entry-v2-", dir=args.output_root.parent)
+        )
+        completed = build_source_artifacts(
+            SimpleNamespace(
+                source=source,
+                source_ids=pending,
+                input=_source_input_path(args, pending[0]),
+                output=staging,
+                word=args.word,
+                words_file=None,
+                limit=limit if source in {"ecdict", "wiktextract"} else None,
+                inventory=None,
+                code_identity=getattr(args, "code_identity", None)
+                or _dictionary_code_identity(),
+                report=args.report_json.with_name(
+                    args.report_json.stem + "-" + source + ".json"
+                ),
             )
-        else:
-            if args.wiktextract_jsonl is None:
-                raise ValueError("--wiktextract-jsonl is required unless --skip-compile")
-            result = WiktextractCompiler(
-                jsonl_path=args.wiktextract_jsonl,
-                output_root=args.output_root,
-                source_id="free_wiktextract_en",
-                display_name="Wiktextract",
-                translation_lang_codes=args.translation_lang_code or ("cmn", "zh", "yue"),
-            ).compile(
-                limit_records=args.wiktextract_limit_records,
-                limit_entries=args.wiktextract_limit_entries,
-                words=words,
-                progress_every=args.progress_every,
-                progress_callback=_print_wiktextract_progress,
-            )
-            report["free_wiktextract_en"] = _compile_result_dict(result)
+        )
+        for manifest in completed:
+            destination = args.output_root / manifest.source_id
+            previous = staging / (manifest.source_id + ".previous")
+            if destination.exists():
+                os.replace(destination, previous)
+            os.replace(staging / manifest.source_id, destination)
+            report[manifest.source_id] = {
+                "source_id": manifest.source_id,
+                "entry_count": manifest.entry_count,
+                "import_error_count": 0,
+                "output_dir": str(args.output_root / manifest.source_id),
+                "db_path": str(
+                    args.output_root / manifest.source_id / manifest.artifact_file
+                ),
+                "manifest_path": str(
+                    args.output_root / manifest.source_id / "manifest.json"
+                ),
+                "elapsed_seconds": manifest.metadata["build_stats"]["elapsed_seconds"],
+            }
+        shutil.rmtree(staging)
     return report
 
 
-def _inspect_public_source(artifact_root: Path, source_id: str) -> PublicSourceInspection:
+def _dictionary_code_identity() -> str:
+    package = (
+        Path(__file__).resolve().parents[1] / "packages/python/lumoralingo_dictionary"
+    )
+    digest = hashlib.sha256()
+    for path in sorted(package.rglob("*.py")):
+        digest.update(path.relative_to(package).as_posix().encode())
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()
+
+
+def _inspect_public_source(
+    artifact_root: Path, source_id: str
+) -> PublicSourceInspection:
     source_dir = artifact_root / source_id
     manifest_path = source_dir / "manifest.json"
     issues: list[str] = []
@@ -827,7 +951,9 @@ def _inspect_public_source(artifact_root: Path, source_id: str) -> PublicSourceI
         if path.name not in PUBLIC_ARTIFACT_ALLOWED_FILES:
             issues.append(f"unexpected_file:{path.relative_to(source_dir).as_posix()}")
         if path.suffix.lower() in PUBLIC_FORBIDDEN_SUFFIXES:
-            issues.append(f"forbidden_raw_file:{path.relative_to(source_dir).as_posix()}")
+            issues.append(
+                f"forbidden_raw_file:{path.relative_to(source_dir).as_posix()}"
+            )
 
     return PublicSourceInspection(
         source_id=source_id,
@@ -879,16 +1005,21 @@ def _selected_sources(args: argparse.Namespace) -> list[str]:
 
 def _source_input_path(args: argparse.Namespace, source_id: str) -> Path | None:
     value = None
-    if source_id == "free_ecdict":
+    if source_id in {"free_ecdict", "free_ecdict_zh"}:
         value = getattr(args, "ecdict_source_db", None)
-    elif source_id == "free_wiktextract_en":
+    elif source_id in {"free_wiktextract_en", "free_wiktextract_en_zh"}:
         value = getattr(args, "wiktextract_jsonl", None)
+    elif source_id == "free_wordnet_en":
+        value = getattr(args, "wordnet_xml", None)
+    elif source_id == "free_opengloss_en":
+        value = getattr(args, "opengloss_path", None)
     return Path(value) if value is not None else None
 
 
 def _source_file_fingerprint(path: Path) -> str:
-    stat = path.stat()
-    return f"size:{stat.st_size}:mtime_ns:{stat.st_mtime_ns}"
+    from lumoralingo_dictionary.compilers.build_utils import sha256_file
+
+    return "sha256:" + sha256_file(path)
 
 
 def _nearest_existing_parent(path: Path) -> Path:
@@ -985,9 +1116,9 @@ def _manifest_compatibility_issues(
     prefix: str = "",
 ) -> list[str]:
     issues: list[str] = []
-    expected_compiler_version = _expected_source_version(
-        source_id, "compiler_version"
-    )
+    if manifest.metadata.get("entry_schema_version") != ENTRY_SCHEMA_VERSION:
+        issues.append(f"{prefix}entry_schema_version_mismatch")
+    expected_compiler_version = _expected_source_version(source_id, "compiler_version")
     expected_parser_version = _expected_source_version(source_id, "parser_version")
     if (
         expected_compiler_version
@@ -1035,14 +1166,10 @@ def main() -> int:
     benchmark = report.get("benchmark", {})
     if args.fail_on_coverage and validation.get("coverage_failed"):
         return 2
-    if (
-        args.fail_on_validation_completeness
-        and validation.get("completeness_failed")
-    ):
+    if args.fail_on_validation_completeness and validation.get("completeness_failed"):
         return 2
-    if (
-        args.fail_on_benchmark_corpus_diversity
-        and benchmark.get("corpus_diversity_failed")
+    if args.fail_on_benchmark_corpus_diversity and benchmark.get(
+        "corpus_diversity_failed"
     ):
         return 2
     return 0
