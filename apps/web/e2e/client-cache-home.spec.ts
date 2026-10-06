@@ -6,6 +6,7 @@ import {
   installAuthenticatedSession,
   installStrictApiMock,
 } from "./helpers/apiMock";
+import { readPersistedClientCacheEntries } from "./helpers/clientCache";
 
 const summary = (title: string) => ({
   schema_version: "1.0",
@@ -44,37 +45,12 @@ const resume = (title: string) => ({
 });
 
 async function readResumeValidatedAt(page: Page) {
-  return page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("lumoralingo-client-read-cache");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(new Error("Cannot inspect test cache"));
-    });
-    try {
-      const request = db
-        .transaction("entries", "readonly")
-        .objectStore("entries")
-        .getAll();
-      const rows = await new Promise<typeof request.result>(
-        (resolve, reject) => {
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () =>
-            reject(new Error("Cannot inspect test cache"));
-        },
-      );
-      const rowsForResume = rows.filter(
-        (row) => row.domain === "user-state-preview",
-      );
-      if (
-        rowsForResume.length !== 1 ||
-        !Number.isFinite(rowsForResume[0].validatedAt)
-      )
-        throw new Error("Expected one persisted resume preview");
-      return rowsForResume[0].validatedAt as number;
-    } finally {
-      db.close();
-    }
-  });
+  const rows = (await readPersistedClientCacheEntries(page)).filter(
+    (row) => row.domain === "user-state-preview",
+  );
+  if (rows.length !== 1 || !Number.isFinite(rows[0].validatedAt))
+    throw new Error("Expected one persisted resume preview");
+  return rows[0].validatedAt;
 }
 
 test("home JSON survives a page restart, paints before delayed validation, and replaces deleted old cards", async ({
@@ -121,6 +97,14 @@ test("home JSON survives a page restart, paints before delayed validation, and r
   await expect(
     page.getByText("Cached Resume Chapter", { exact: true }).first(),
   ).toBeVisible();
+  await expect
+    .poll(async () =>
+      (await readPersistedClientCacheEntries(page))
+        .filter((row) => row.etag === '"home-v1"')
+        .map((row) => row.domain)
+        .sort(),
+    )
+    .toEqual(["navigation", "user-state-preview"]);
   const restartAt = (await readResumeValidatedAt(page)) + 30 * 60_000;
   // Restart beyond the old fifteen-minute display cutoff using the original
   // persisted timestamp. Authentication remains within its independent lease.
@@ -129,17 +113,21 @@ test("home JSON survives a page restart, paints before delayed validation, and r
   try {
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect
-      .poll(async () => {
-        // Run bootstrap's scheduled callbacks without letting host wall time
-        // advance the lease while modules load or this worker is descheduled.
-        await page.clock.runFor(100);
-        return revalidations.length;
-      })
+      .poll(
+        async () => {
+          // Run bootstrap's scheduled callbacks without letting host wall time
+          // advance the lease while modules load or this worker is descheduled.
+          await page.clock.runFor(5);
+          return revalidations.length;
+        },
+        { intervals: [25] },
+      )
       .toBe(2);
     expect(await page.evaluate(() => Date.now())).toBeGreaterThanOrEqual(
       restartAt,
     );
     expect(revalidations).toEqual(['"home-v1"', '"home-v1"']);
+    await page.clock.runFor(100);
     await expect(
       page.getByText("Cached Shelf Book", { exact: true }).first(),
     ).toBeVisible();

@@ -887,9 +887,11 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
 
     await screen.findByLabelText("PDF page 1 canvas");
 
-    expect(
-      document.querySelector('img[alt="Page 1 thumbnail"]'),
-    ).toHaveAttribute("src", "/asset/pdf%3Asample-pdf%3A0/pages%2F0");
+    // The fallback image has the same asynchronous admission as thumbnails.
+    expect(await screen.findByAltText("Page 1 thumbnail")).toHaveAttribute(
+      "src",
+      "/asset/pdf%3Asample-pdf%3A0/pages%2F0",
+    );
   });
 
   it("does not eagerly load every desktop thumbnail for large PDFs", async () => {
