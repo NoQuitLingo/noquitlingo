@@ -1,8 +1,8 @@
 # ruff: noqa: F811 -- shared SQLite/opt-in PostgreSQL fixture
 """Live delivery admission over real SQL, typed publications and managed bytes.
 
-Only the provider SDK is synthetic. Public resolution/server reads and the
-service-only authority use the real owners and verified, nonzero-epoch JWTs.
+Only the provider SDK is synthetic. Public issuance/server reads use the real
+owners and verified, nonzero-epoch JWTs; ticket verification is offline.
 No Worker, live B2, or production migration qualification is claimed here.
 """
 
@@ -37,7 +37,6 @@ from app.models.auth.user_orm import User
 from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
 from app.models.content.content_delivery_schemas import (
     BookCoverSelection,
-    DeliveryAuthorityRequest,
     DeliveryResolveRequest,
 )
 from app.models.content.content_publication_orm import (
@@ -59,7 +58,7 @@ from app.models.core.managed_storage_orm import (
     ManagedObjectReference,
 )
 from app.services.content.core.content_delivery import ContentDelivery, DeliveryActor
-from app.services.content.core import content_delivery_security
+from app.services.content.core.content_delivery_security import DeliverySecurityError
 from app.services.content.core.content_publications import (
     activate_content_publication,
     prepare_content_publication,
@@ -76,7 +75,6 @@ from tests.integration.test_library_entries import library_database  # noqa: F40
 pytestmark = pytest.mark.integration
 
 PREFIX = "/api/content/delivery"
-SERVICE_SECRET = "synthetic-delivery-service-credential-0001"
 BACKEND_SECRET = "synthetic-backend-only-signing-key-0000001"
 SIGNED_URL = "https://provider.example.invalid/exact?signature=synthetic-private"
 B2_ORIGIN = "https://s3.us-west-004.backblazeb2.com"
@@ -162,9 +160,6 @@ async def delivery(library_database, request, tmp_path, monkeypatch):
         CONTENT_DELIVERY_BACKEND="edge",
         CONTENT_DELIVERY_CLOUDFLARE_URL="https://delivery.example.test",
         CONTENT_DELIVERY_DEPLOYMENT_ID="synthetic-deployment-0001",
-        CONTENT_DELIVERY_SERVICE_SECRET=SecretStr(SERVICE_SECRET),
-        CONTENT_DELIVERY_SERVICE_SECRET_PREVIOUS=SecretStr(""),
-        CONTENT_DELIVERY_SERVICE_SECRET_PREVIOUS_EXPIRES_AT=0,
         LUMORALINGO_LOCAL_DATABASE_PATH="",
         LUMORALINGO_LOCAL_PROFILE_ID="",
     )
@@ -371,19 +366,6 @@ def resolved(response):
     return response.json()
 
 
-async def authority(runtime, resolution, *, method="GET", **fields):
-    return await runtime.client.post(
-        PREFIX + "/authority",
-        headers={"X-Lumora-Delivery-Service": SERVICE_SECRET},
-        json={
-            "version": 1,
-            "capability": resolution["read"]["capability"],
-            "method": method,
-            **fields,
-        },
-    )
-
-
 def assert_public_projection(response, runtime, book, auth_headers):
     value = resolved(response)
     assert set(value) == {"version", "selection", "validator", "read", "server"}
@@ -401,7 +383,6 @@ def assert_public_projection(response, runtime, book, auth_headers):
     }
     encoded = response.text + str(response.headers)
     forbidden = [
-        SERVICE_SECRET,
         BACKEND_SECRET,
         SIGNED_URL,
         B2_ORIGIN,
@@ -419,17 +400,49 @@ def assert_public_projection(response, runtime, book, auth_headers):
     return value
 
 
-def mint_scope(runtime, resolution, **changes):
-    """Mint only to challenge live admission, never to replace that admission."""
-    scope = {
-        **resolution["selection"],
-        "user_id": runtime.users[0].id,
-        "token_version": runtime.users[0].token_version,
-        "token_expires_at": int(time.time()) + 600,
-        "validator": resolution["validator"],
-        **changes,
+def assert_signed_ticket(runtime, resolution, receipt, *, member=None, signings=None):
+    """Issuance signs one immutable source, never a live backend callback."""
+    capability = resolution["read"]["capability"]
+    assert capability.isascii() and len(capability) <= 32 * 1024
+    ticket = runtime.owner.security.verify(capability)
+    assert ticket.version == 2
+    assert 0 < ticket.expires_at - ticket.issued_at <= 300
+    assert ticket.expires_at == resolution["read"]["expires_at"]
+    assert ticket.validator == resolution.get("validator", resolution.get("binding"))
+    for field in ("kind", "item_id", "variant", "revision"):
+        assert getattr(ticket, field) == resolution["selection"][field]
+    signings = runtime.provider.signings if signings is None else signings
+    assert len(signings) == 1
+    operation, params, ttl, method = signings[0]
+    exact = {
+        "Bucket": receipt.bucket,
+        "Key": receipt.key,
+        "VersionId": receipt.version_id,
+        "IfMatch": receipt.etag,
     }
-    return runtime.owner.security.mint(**scope).value.get_secret_value()
+    headers = {"If-Match": receipt.etag}
+    if member is not None and member.kind != "object":
+        exact["Range"] = headers["Range"] = (
+            f"bytes={member.offset}-{member.offset + member.length - 1}"
+        )
+    assert (operation, params, method) == ("get_object", exact, "GET")
+    assert 0 < ttl <= 300
+    source = ticket.authority.source
+    assert source.headers == headers
+    assert source.method == "GET"
+    assert source.etag == receipt.etag and source.version_id == receipt.version_id
+    assert source.url.startswith(SIGNED_URL + "&")
+    query = parse_qs(urlsplit(source.url).query)
+    assert query["X-Amz-Expires"] == [str(ttl)]
+    signed_at = int(
+        datetime.strptime(query["X-Amz-Date"][0], "%Y%m%dT%H%M%SZ")
+        .replace(tzinfo=timezone.utc)
+        .timestamp()
+    )
+    assert source.expires_at == ticket.expires_at == signed_at + ttl
+    assert ticket.authority.object_size == receipt.size_bytes
+    assert ticket.authority.object_sha256 == receipt.sha256
+    return ticket
 
 
 @pytest.mark.asyncio
@@ -464,17 +477,22 @@ async def test_resolution_uses_verified_jwt_and_only_known_s3_profiles_are_edge_
             assert result["read"]["url"] == "https://delivery.example.test/v1/read"
             claims = rt.owner.security.verify(result["read"]["capability"])
             assert (claims.user_id, claims.token_version) == (rt.users[0].id, 7)
-            assert (
-                claims.expires_at == verified.expires_at == result["read"]["expires_at"]
-            )
+            assert claims.expires_at == result["read"]["expires_at"]
+            assert 0 <= verified.expires_at - claims.expires_at <= 2
             assert (
                 claims.item_id,
                 claims.variant,
                 claims.revision,
                 claims.validator,
             ) == (book.item_id, variant, book.revision, result["validator"])
+            ticket = assert_signed_ticket(rt, result, book.objects[variant].receipt)
+            assert ticket.context is None
         else:
             assert result["read"] == result["server"]
+            assert not rt.provider.signings
+        assert not rt.provider.calls
+        # Issuance is complete; forced server/HEAD/304 must do no extra work.
+        rt.provider.signings.clear()
         forced = resolved(await resolve(rt, book, variant, preference="server"))
         assert forced["read"] == forced["server"] == result["server"]
         assert not rt.provider.calls and not rt.provider.signings
@@ -497,12 +515,13 @@ async def test_resolution_uses_verified_jwt_and_only_known_s3_profiles_are_edge_
         await resolve(rt, book, headers={"Authorization": "Bearer " + legacy})
     )
     assert result["read"] == result["server"]
+    assert not rt.provider.calls and not rt.provider.signings
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("variant", ["cover-thumb", "document"])
 @pytest.mark.parametrize("delivery", ["b2", "cos"], indirect=True)
-async def test_authority_matches_server_http_plan_and_signs_exact_receipt_only_after_sql(
+async def test_ticket_plan_and_server_http_results_bind_the_same_exact_receipt(
     delivery,
     variant,
 ):
@@ -512,7 +531,22 @@ async def test_authority_matches_server_http_plan_and_signs_exact_receipt_only_a
     etag = '"' + result["validator"] + '"'
     payload = book.payloads[variant]
     receipt = book.objects[variant].receipt
-    # Expected outcomes come from HTTP behavior, not the product's plan helper.
+    ticket = assert_signed_ticket(rt, result, receipt)
+    plan = ticket.authority.model_dump(mode="json")
+    assert plan["status_code"] == 200 and plan["body_length"] == len(payload)
+    assert plan["object_size"] == len(payload)
+    assert plan["object_sha256"] == sha256(payload).hexdigest()
+    assert plan["representation"] == (
+        "whole-pdf-v1" if variant == "document" else "whole-object-v1"
+    )
+    assert plan["cache_mode"] == (
+        "bypass" if variant == "document" else "complete-image"
+    )
+    assert plan["headers"]["ETag"] == etag
+    assert plan["headers"]["Content-Length"] == str(len(payload))
+    assert not rt.provider.calls
+    rt.provider.signings.clear()
+    # Expected server outcomes are independent of the immutable complete-GET plan.
     cases = [
         ("GET", {}, 200, None, None),
         ("HEAD", {}, 200, None, None),
@@ -542,16 +576,6 @@ async def test_authority_matches_server_http_plan_and_signs_exact_receipt_only_a
     for method, headers, status, start, end in cases:
         rt.provider.calls.clear()
         rt.provider.signings.clear()
-        internal = await authority(
-            rt,
-            result,
-            method=method,
-            range_header=headers.get("Range"),
-            if_range=headers.get("If-Range"),
-            if_none_match=headers.get("If-None-Match"),
-        )
-        assert_private(internal)
-        assert not rt.provider.calls  # Authority never opens a provider body, even GET.
         public = await rt.client.request(
             method,
             result["server"]["url"],
@@ -559,33 +583,24 @@ async def test_authority_matches_server_http_plan_and_signs_exact_receipt_only_a
         )
         assert_private(public)
         assert public.status_code == status
+        assert (
+            rt.owner.security.verify(result["read"]["capability"]).authority
+            == ticket.authority
+        )
+        assert not rt.provider.signings
         if status == 416:
-            assert internal.status_code == 416
-            assert internal.json()["error"] == "content.range.not.satisfiable"
-            assert (
-                internal.headers["content-range"]
-                == public.headers["content-range"]
-                == f"bytes */{len(payload)}"
-            )
-            assert not rt.provider.calls and not rt.provider.signings
+            if method == "GET":
+                assert public.json()["error"] == "content.range.not.satisfiable"
+            assert public.headers["content-range"] == f"bytes */{len(payload)}"
+            assert not rt.provider.calls
             continue
-        assert internal.status_code == 200, internal.text
-        plan = internal.json()
-        assert plan["status_code"] == status
-        assert plan["object_size"] == len(payload)
-        assert plan["object_sha256"] == sha256(payload).hexdigest()
-        assert plan["representation"] == (
-            "whole-pdf-v1" if variant == "document" else "whole-object-v1"
-        )
-        assert plan["cache_mode"] == (
-            "complete-image" if status == 200 and variant != "document" else "bypass"
-        )
-        for key, value in plan["headers"].items():
-            assert public.headers[key] == value
-        assert plan["headers"]["ETag"] == etag
-        assert plan["headers"]["Content-Encoding"] == "identity"
-        assert plan["headers"]["X-Content-Type-Options"] == "nosniff"
-        assert plan["headers"]["Accept-Ranges"] == "bytes"
+        for key, value in {
+            "ETag": etag,
+            "Content-Encoding": "identity",
+            "X-Content-Type-Options": "nosniff",
+            "Accept-Ranges": "bytes",
+        }.items():
+            assert plan["headers"][key] == public.headers[key] == value
         expected = (
             b""
             if status == 304
@@ -593,45 +608,25 @@ async def test_authority_matches_server_http_plan_and_signs_exact_receipt_only_a
             if start is None
             else payload[start : end + 1]
         )
-        assert plan["body_length"] == len(expected)
         assert public.content == (expected if method == "GET" else b"")
         if status == 304:
             assert "content-length" not in public.headers
             assert "content-range" not in public.headers
         else:
-            assert plan["headers"]["Content-Length"] == str(len(expected))
-            assert plan["headers"]["Content-Type"] == (
-                "application/pdf" if variant == "document" else "image/webp"
+            assert public.headers["Content-Length"] == str(len(expected))
+            assert (
+                public.headers["Content-Type"]
+                == plan["headers"]["Content-Type"]
+                == ("application/pdf" if variant == "document" else "image/webp")
             )
-        if method == "HEAD" or status == 304:
-            assert plan["source"] is None
-            assert not rt.provider.calls and not rt.provider.signings
-        else:
-            assert len(rt.provider.signings) == 1
-            operation, params, ttl, signed_method = rt.provider.signings[0]
-            exact = {
-                "Bucket": receipt.bucket,
-                "Key": receipt.key,
-                "VersionId": receipt.version_id,
-                "IfMatch": receipt.etag,
-            }
-            signed_headers = {"If-Match": receipt.etag}
             if start is not None:
-                exact["Range"] = signed_headers["Range"] = f"bytes={start}-{end}"
                 assert (
-                    plan["headers"]["Content-Range"]
+                    public.headers["Content-Range"]
                     == f"bytes {start}-{end}/{len(payload)}"
                 )
-            assert (operation, params, signed_method) == ("get_object", exact, "GET")
-            assert 0 < ttl <= 60
-            assert plan["source"]["headers"] == signed_headers
-            assert plan["source"]["url"].startswith(SIGNED_URL + "&")
-            source_query = parse_qs(urlsplit(plan["source"]["url"]).query)
-            assert source_query["X-Amz-Expires"] == [str(ttl)]
-            assert plan["source"]["method"] == "GET"
-            assert plan["source"]["etag"] == receipt.etag
-            assert plan["source"]["version_id"] == receipt.version_id
-            assert plan["source"]["expires_at"] <= result["read"]["expires_at"]
+        if method == "HEAD" or status == 304:
+            assert not rt.provider.calls
+        else:
             assert [call[0] for call in rt.provider.calls] == ["get"]
         assert not rt.files._readers and rt.engine.pool.checkedout() == 0
 
@@ -658,12 +653,14 @@ async def test_accounts_select_independently_share_cache_identity_and_withdraw_i
     bob = resolved(await resolve(rt, book, variant, headers=user_headers(rt.users[1])))
     assert alice["read"]["capability"] != bob["read"]["capability"]
     assert alice["validator"] == bob["validator"]
-    left = resolved(await authority(rt, alice))
-    right = resolved(await authority(rt, bob))
+    left = rt.owner.security.verify(alice["read"]["capability"]).authority.model_dump()
+    right = rt.owner.security.verify(bob["read"]["capability"]).authority.model_dump()
     assert left["cache_key"] == right["cache_key"]
     assert len(left["cache_key"]) == 64
     different_variant = resolved(await resolve(rt, book, "cover-large"))
-    other = resolved(await authority(rt, different_variant))
+    other = rt.owner.security.verify(
+        different_variant["read"]["capability"]
+    ).authority.model_dump()
     assert other["cache_key"] != left["cache_key"]
     async with rt.sessions() as db:
         await withdraw_content_entry(
@@ -671,12 +668,15 @@ async def test_accounts_select_independently_share_cache_identity_and_withdraw_i
         )
         await db.commit()
     calls, signs = list(rt.provider.calls), list(rt.provider.signings)
+    assert (await resolve(rt, book, variant)).status_code == 404
+    # The issued immutable ticket remains verifiable until expiry; new grants
+    # and session fallback must independently reject the withdrawn account.
+    assert (
+        rt.owner.security.verify(alice["read"]["capability"]).authority.model_dump()
+        == left
+    )
     for method in ("GET", "HEAD"):
         for conditional in (None, '"' + alice["validator"] + '"'):
-            denied = await authority(
-                rt, alice, method=method, if_none_match=conditional
-            )
-            assert denied.status_code == 404
             headers = user_headers(rt.users[0])
             if conditional:
                 headers["If-None-Match"] = conditional
@@ -685,8 +685,12 @@ async def test_accounts_select_independently_share_cache_identity_and_withdraw_i
             )
             assert fallback.status_code == 404
             assert_private(fallback)
-        allowed = await authority(rt, bob, method=method, if_none_match="*")
-        assert resolved(allowed)["status_code"] == 304
+        allowed = await rt.client.request(
+            method,
+            bob["server"]["url"],
+            headers={**user_headers(rt.users[1]), "If-None-Match": "*"},
+        )
+        assert allowed.status_code == 304 and not allowed.content
     assert rt.provider.calls == calls and rt.provider.signings == signs
 
 
@@ -712,6 +716,9 @@ async def test_live_admission_precedes_get_head_and_conditional_results(
     rt = delivery
     book = await publish_book(rt)
     result = resolved(await resolve(rt, book))
+    assert_signed_ticket(rt, result, book.objects["cover-thumb"].receipt)
+    assert not rt.provider.calls
+    rt.provider.signings.clear()  # Measure only live denial below.
     headers = user_headers(rt.users[0])
     url = result["server"]["url"]
     request = {"version": 1, "selection": selection(book)}
@@ -744,13 +751,9 @@ async def test_live_admission_precedes_get_head_and_conditional_results(
         await db.commit()
     if change == "foreign":
         headers = user_headers(rt.users[2])
-        result["read"]["capability"] = mint_scope(
-            rt, result, user_id=rt.users[2].id, token_version=rt.users[2].token_version
-        )
     elif change in {"wrong-revision", "wrong-validator"}:
         field = "revision" if change == "wrong-revision" else "validator"
         value = "sha256:" + "f" * 64 if field == "revision" else "f" * 64
-        result["read"]["capability"] = mint_scope(rt, result, **{field: value})
         url = (
             url.split("?")[0]
             + "?"
@@ -771,11 +774,6 @@ async def test_live_admission_precedes_get_head_and_conditional_results(
     assert_private(rejected)
     for method in ("GET", "HEAD"):
         for conditional in (None, "*"):
-            denied = await authority(
-                rt, result, method=method, if_none_match=conditional
-            )
-            assert denied.status_code == status, denied.text
-            assert_private(denied)
             fallback = await rt.client.request(
                 method,
                 url,
@@ -797,10 +795,18 @@ async def test_pdf_inactive_unit_denies_before_conditional_or_edge_eligibility(
     book = await publish_book(rt)
     result = resolved(await resolve(rt, book, "document"))
     assert result["read"]["authorization"] == "capability"
-    active = await authority(rt, result, method="HEAD")
-    assert active.status_code == 200
-    assert active.json()["representation"] == "whole-pdf-v1"
-    assert active.json()["source"] is None
+    assert_signed_ticket(rt, result, book.objects["document"].receipt)
+    assert not rt.provider.calls
+    rt.provider.signings.clear()
+    assert (
+        rt.owner.security.verify(result["read"]["capability"]).authority.representation
+        == "whole-pdf-v1"
+    )
+    active = await rt.client.head(
+        result["server"]["url"], headers=user_headers(rt.users[0])
+    )
+    assert active.status_code == 200 and not active.content
+    assert not rt.provider.signings and not rt.provider.calls
     async with rt.sessions() as db:
         unit = await db.scalar(
             select(SourceItemUnit).where(SourceItemUnit.source_item_id == book.item_id)
@@ -810,10 +816,6 @@ async def test_pdf_inactive_unit_denies_before_conditional_or_edge_eligibility(
     assert (await resolve(rt, book, "document")).status_code == 409
     for method in ("GET", "HEAD"):
         for conditional in (None, "*"):
-            denied = await authority(
-                rt, result, method=method, if_none_match=conditional
-            )
-            assert denied.status_code == 409
             server = await rt.client.request(
                 method,
                 result["server"]["url"],
@@ -842,6 +844,9 @@ async def test_edge_requires_the_exact_configured_s3_receipt_before_even_304(
     rt = delivery
     book = await publish_book(rt)
     result = resolved(await resolve(rt, book))
+    assert_signed_ticket(rt, result, book.objects["cover-thumb"].receipt)
+    assert not rt.provider.calls
+    rt.provider.signings.clear()  # Receipt mismatch must reject before signing.
     async with rt.sessions() as db:
         obj = await db.get(ManagedObject, book.objects["cover-thumb"].object_id)
         obj.receipt_json = replace(
@@ -851,9 +856,14 @@ async def test_edge_requires_the_exact_configured_s3_receipt_before_even_304(
     response = await resolve(rt, book)
     assert response.status_code == 502
     for method in ("GET", "HEAD"):
-        denied = await authority(rt, result, method=method, if_none_match="*")
+        denied = await rt.client.request(
+            method,
+            result["server"]["url"],
+            headers={**user_headers(rt.users[0]), "If-None-Match": "*"},
+        )
         assert denied.status_code == 502
-        assert denied.json()["error"] == "content.resource.integrity.failed"
+        if method == "GET":
+            assert denied.json()["error"] == "content.resource.integrity.failed"
         assert value not in denied.text
     assert not rt.provider.calls and not rt.provider.signings
 
@@ -879,11 +889,14 @@ async def test_non_whole_or_non_webp_covers_never_get_capabilities(
 @pytest.mark.parametrize("retirement", ["disabled", "expired"])
 @pytest.mark.parametrize("denial", ["withdrawn", "foreign", "stale"])
 async def test_retired_edge_fallback_requires_fresh_independent_user_admission(
-    delivery, monkeypatch, retirement, denial
+    delivery, retirement, denial
 ):
     rt = delivery
     book = await publish_book(rt)
     result = resolved(await resolve(rt, book))
+    assert_signed_ticket(rt, result, book.objects["cover-thumb"].receipt)
+    assert not rt.provider.calls
+    rt.provider.signings.clear()  # Session fallback never issues a source.
     capability = result["read"]["capability"]
     if retirement == "disabled":
         retired = ContentDelivery(
@@ -893,19 +906,16 @@ async def test_retired_edge_fallback_requires_fresh_independent_user_admission(
         )
         rt.owners.append(retired)
         rt.app.state.content_runtime.delivery = retired
+        with pytest.raises(DeliverySecurityError, match="route_retired"):
+            retired.security.verify(capability)
     else:
-        monkeypatch.setattr(
-            content_delivery_security,
-            "time",
-            SimpleNamespace(time=lambda: result["read"]["expires_at"] + 1),
-        )
-    denied = await authority(rt, result)
-    assert denied.status_code == (410 if retirement == "disabled" else 401)
+        with pytest.raises(DeliverySecurityError, match="capability_expired"):
+            rt.owner.security.verify(capability, now=result["read"]["expires_at"])
     assert not rt.provider.calls and not rt.provider.signings
     for unauthorized in (
         {},
         {"Authorization": "Bearer " + capability},
-        {"X-Lumora-Delivery-Service": SERVICE_SECRET},
+        {"X-Lumora-Delivery-Service": "removed-callback-credential"},
     ):
         response = await rt.client.get(result["server"]["url"], headers=unauthorized)
         assert response.status_code == 401
@@ -932,12 +942,13 @@ async def test_retired_edge_fallback_requires_fresh_independent_user_admission(
 
 
 @pytest.mark.asyncio
-async def test_expired_invalid_or_jwt_capabilities_do_no_sql_or_provider_work(
-    delivery, monkeypatch
-):
+async def test_expired_invalid_or_jwt_capabilities_do_no_sql_or_provider_work(delivery):
     rt = delivery
     book = await publish_book(rt)
     result = resolved(await resolve(rt, book))
+    assert_signed_ticket(rt, result, book.objects["cover-thumb"].receipt)
+    assert not rt.provider.calls
+    rt.provider.signings.clear()
     token = user_headers(rt.users[0])["Authorization"].removeprefix("Bearer ")
     statements = []
 
@@ -947,22 +958,29 @@ async def test_expired_invalid_or_jwt_capabilities_do_no_sql_or_provider_work(
     event.listen(rt.engine.sync_engine, "before_cursor_execute", observe)
     try:
         for cap in ("invalid.synthetic-capability", token):
-            denied = await rt.client.post(
-                PREFIX + "/authority",
-                headers={"X-Lumora-Delivery-Service": SERVICE_SECRET},
-                json={"version": 1, "capability": cap, "method": "GET"},
+            with pytest.raises(
+                DeliverySecurityError, match="invalid_capability"
+            ) as caught:
+                rt.owner.security.verify(cap)
+            assert cap not in str(caught.value)
+        with pytest.raises(DeliverySecurityError, match="capability_expired"):
+            rt.owner.security.verify(
+                result["read"]["capability"], now=result["read"]["expires_at"]
             )
-            assert denied.status_code == 401
-            assert cap not in denied.text
-        monkeypatch.setattr(
-            content_delivery_security,
-            "time",
-            SimpleNamespace(time=lambda: result["read"]["expires_at"]),
-        )
-        for method in ("GET", "HEAD"):
-            denied = await authority(rt, result, method=method, if_none_match="*")
-            assert denied.status_code == 401
-            assert denied.json()["error"] == "content.delivery.capability.expired"
+        # Removed callback routes never authenticate, query SQL, sign or read.
+        for path in ("/authority", "/chapter/context"):
+            for method in ("GET", "HEAD", "POST"):
+                denied = await rt.client.request(
+                    method,
+                    PREFIX + path,
+                    headers={
+                        **user_headers(rt.users[0]),
+                        "X-Lumora-Delivery-Service": "removed-callback-credential",
+                    },
+                    json={"capability": result["read"]["capability"]},
+                )
+                assert denied.status_code == 404
+                assert result["read"]["capability"] not in denied.text
         assert not statements
     finally:
         event.remove(rt.engine.sync_engine, "before_cursor_execute", observe)
@@ -976,8 +994,10 @@ async def test_routes_reject_unsupported_scope_body_identity_and_oversized_input
     rt = delivery
     book = await publish_book(rt)
     result = resolved(await resolve(rt, book))
+    assert_signed_ticket(rt, result, book.objects["cover-thumb"].receipt)
+    assert not rt.provider.calls
+    rt.provider.signings.clear()
     headers = user_headers(rt.users[0])
-    token = headers["Authorization"].removeprefix("Bearer ")
     sentinel = "never-echo-private-input-https://private.example.invalid/object"
     valid = {"version": 1, "selection": selection(book)}
     malformed = [
@@ -1006,44 +1026,18 @@ async def test_routes_reject_unsupported_scope_body_identity_and_oversized_input
         assert denied.status_code == 422
         assert_private(denied)
         assert sentinel not in denied.text
-    base = {"version": 1, "capability": result["read"]["capability"], "method": "HEAD"}
-    for service_headers in (
-        {},
-        headers,
-        {"X-Lumora-Delivery-Service": token},
-        {"X-Lumora-Delivery-Service": "Bearer " + SERVICE_SECRET},
+    for content, status in (
+        (b'{"capability":"' + sentinel.encode() + b'",', 422),
+        (sentinel.encode() * ((24 * 1024) // len(sentinel) + 1), 413),
     ):
         denied = await rt.client.post(
-            PREFIX + "/authority", headers=service_headers, json=base
+            PREFIX + "/resolve",
+            headers={**headers, "Content-Type": "application/json"},
+            content=content,
         )
-        assert denied.status_code == 401
+        assert denied.status_code == status
         assert_private(denied)
-        assert token not in denied.text and SERVICE_SECRET not in denied.text
-    service = {"X-Lumora-Delivery-Service": SERVICE_SECRET}
-    for body in (
-        {**base, "user_id": sentinel},
-        {**base, "version": True},
-        {**base, "method": "POST"},
-        {**base, "capability": sentinel * 100},
-        {**base, "range_header": sentinel * 30},
-    ):
-        denied = await rt.client.post(PREFIX + "/authority", headers=service, json=body)
-        assert denied.status_code == 422
-        assert_private(denied)
-        assert sentinel not in denied.text and base["capability"] not in denied.text
-    for path, identity in (("/resolve", headers), ("/authority", service)):
-        for content, status in (
-            (b'{"capability":"' + sentinel.encode() + b'",', 422),
-            (sentinel.encode() * 500, 413),
-        ):
-            denied = await rt.client.post(
-                PREFIX + path,
-                headers={**identity, "Content-Type": "application/json"},
-                content=content,
-            )
-            assert denied.status_code == status
-            assert_private(denied)
-            assert sentinel not in denied.text and len(denied.content) < 1024
+        assert sentinel not in denied.text and len(denied.content) < 1024
     read_path = result["server"]["url"].split("?")[0]
     for url in (
         read_path,
@@ -1132,6 +1126,7 @@ async def test_cancellation_drains_real_sql_checkout_before_releasing_operation(
         assert len(rt.owner._operations) == 1
         assert rt.engine.pool.checkedout() == 1
         assert not rt.files._readers and not rt.provider.calls
+        assert not rt.provider.signings
         release.set()
         with pytest.raises(asyncio.CancelledError):
             await asyncio.wait_for(operation, 5)
@@ -1143,7 +1138,23 @@ async def test_cancellation_drains_real_sql_checkout_before_releasing_operation(
         )
     assert not rt.owner._operations and not rt.files._readers
     assert rt.engine.pool.checkedout() == 0
-    assert not rt.provider.calls and not rt.provider.signings
+    assert not rt.provider.calls
+    # Cancellation drains the whole admitted operation, including issuance after
+    # SQL releases. It may sign that one source, never open its provider body.
+    assert len(rt.provider.signings) == 1
+    operation, params, ttl, method = rt.provider.signings[0]
+    receipt = book.objects["cover-thumb"].receipt
+    assert (operation, params, method) == (
+        "get_object",
+        {
+            "Bucket": receipt.bucket,
+            "Key": receipt.key,
+            "VersionId": receipt.version_id,
+            "IfMatch": receipt.etag,
+        },
+        "GET",
+    )
+    assert 0 < ttl <= 300
 
 
 @pytest.mark.asyncio
@@ -1153,6 +1164,9 @@ async def test_cancelled_signing_and_shutdown_keep_lease_and_worker_until_actual
     rt = delivery
     book = await publish_book(rt)
     result = resolved(await resolve(rt, book))
+    assert_signed_ticket(rt, result, book.objects["cover-thumb"].receipt)
+    assert not rt.provider.calls
+    rt.provider.signings.clear()  # The barrier below owns one fresh issuance.
     entered, release = Event(), Event()
     original = rt.provider.generate_presigned_url
 
@@ -1163,12 +1177,11 @@ async def test_cancelled_signing_and_shutdown_keep_lease_and_worker_until_actual
         return original(*args, **kwargs)
 
     monkeypatch.setattr(rt.provider, "generate_presigned_url", blocked)
-    request = DeliveryAuthorityRequest(
-        capability=result["read"]["capability"], method="GET", range_header="bytes=2-14"
+    request = DeliveryResolveRequest(
+        selection=BookCoverSelection(item_id=book.item_id, variant="cover-thumb")
     )
-    operation = asyncio.create_task(
-        rt.owner.authorize(request, service_credential=SERVICE_SECRET)
-    )
+    actor = DeliveryActor(str(rt.users[0].id), 7, int(time.time()) + 600)
+    operation = asyncio.create_task(rt.owner.resolve(actor, request))
     shutdown = None
     try:
         assert await asyncio.to_thread(entered.wait, 5)
@@ -1186,7 +1199,7 @@ async def test_cancelled_signing_and_shutdown_keep_lease_and_worker_until_actual
         await asyncio.sleep(0)
         assert not shutdown.done()
         with pytest.raises(ApplicationError) as busy:
-            await rt.owner.authorize(request, service_credential=SERVICE_SECRET)
+            await rt.owner.resolve(actor, request)
         assert busy.value.status_code == 503 and busy.value.retryable
         assert not rt.provider.calls
         release.set()
@@ -1202,7 +1215,8 @@ async def test_cancelled_signing_and_shutdown_keep_lease_and_worker_until_actual
     assert rt.files.work._admitted == 0 and rt.engine.pool.checkedout() == 0
     assert not rt.provider.calls
     assert len(rt.provider.signings) == 1
-    assert rt.provider.signings[0][1]["Range"] == "bytes=2-14"
+    assert "Range" not in rt.provider.signings[0][1]
+    assert 0 < rt.provider.signings[0][2] <= 300
     assert (
         rt.provider.signings[0][1]["IfMatch"]
         == book.objects["cover-thumb"].receipt.etag
@@ -1232,8 +1246,12 @@ async def test_admission_is_finite_at_32_and_shutdown_drains_already_owned_opera
     owner = ContentDelivery(rt.files, opening_sessions, rt.config)
     rt.owners.append(owner)
     actor = DeliveryActor(str(rt.users[0].id), 7, int(time.time()) + 600)
+    # This test owns concurrent admission/SQL drain. Source signing has separate
+    # pool-boundary tests; its global pool-zero spy cannot distinguish another
+    # operation's legitimate checkout from the signer's own transaction.
     request = DeliveryResolveRequest(
-        selection=BookCoverSelection(item_id=book.item_id, variant="cover-thumb")
+        selection=BookCoverSelection(item_id=book.item_id, variant="cover-thumb"),
+        preference="server",
     )
     operations = [asyncio.create_task(owner.resolve(actor, request)) for _ in range(32)]
     shutdown = None
@@ -1353,7 +1371,12 @@ async def test_one_native_pdf_preparation_publishes_the_same_cover_and_document_
         rt.provider.signings.clear()
         result = resolved(await resolve(rt, book, variant))
         assert result["selection"]["revision"] == summary.revision
-        assert not rt.provider.calls and not rt.provider.signings
+        async with rt.sessions() as db:
+            resource = await db.get(ContentPublicationResource, (publication, variant))
+        async with rt.files.lease(resource.object_id) as receipt:
+            assert_signed_ticket(rt, result, receipt)
+        assert not rt.provider.calls
+        rt.provider.signings.clear()
         response = await rt.client.get(
             result["server"]["url"], headers=user_headers(rt.users[0])
         )
@@ -1362,7 +1385,9 @@ async def test_one_native_pdf_preparation_publishes_the_same_cover_and_document_
             assert result["read"]["authorization"] == "capability"
             assert response.content == source.read_bytes()
             rt.provider.calls.clear()
-            plan = resolved(await authority(rt, result))
+            plan = rt.owner.security.verify(
+                result["read"]["capability"]
+            ).authority.model_dump()
             assert plan["representation"] == "whole-pdf-v1"
             assert plan["cache_mode"] == "bypass"
             assert plan["object_sha256"] == sha256(response.content).hexdigest()
@@ -1373,6 +1398,8 @@ async def test_one_native_pdf_preparation_publishes_the_same_cover_and_document_
                 assert image.format == "WEBP"
                 image.load()
             rt.provider.calls.clear()
-            plan = resolved(await authority(rt, result))
+            plan = rt.owner.security.verify(
+                result["read"]["capability"]
+            ).authority.model_dump()
             assert plan["object_sha256"] == sha256(response.content).hexdigest()
             assert not rt.provider.calls

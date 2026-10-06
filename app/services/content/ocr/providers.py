@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
+
+from app.services.core.storage_work import StorageWork
 
 from app.models.content.content_schemas import (
     ContentOcrBBox,
@@ -8,6 +11,18 @@ from app.models.content.content_schemas import (
     ContentOcrLine,
     ContentOcrRegion,
 )
+
+
+@dataclass(frozen=True)
+class ContentOcrFileInput:
+    """Borrowed exact page; the caller holds its workspace until scan drains.
+
+    Blocking reads use the App's bounded worker owner. Providers must neither
+    delete this file nor retain it beyond scan_image's actual completion.
+    """
+
+    path: Path
+    work: StorageWork
 
 
 @dataclass(frozen=True)
@@ -29,7 +44,7 @@ class ContentOcrProviderResult:
 class FakeContentOcrProvider:
     async def scan_image(
         self,
-        image_bytes: bytes,
+        image_bytes: bytes | ContentOcrFileInput,
         media_type: str,
         *,
         language_hint: str | None = None,

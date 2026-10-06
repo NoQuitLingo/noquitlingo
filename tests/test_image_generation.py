@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -7,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.services.ai_tools.image_generation import ImageGenerationService
 from app.services.core.managed_byte_response import ManagedByteRead
-from app.services.core.observability import ApplicationError
+from app.services.core.observability import ApplicationError, StructuredJsonFormatter
 
 READ = ManagedByteRead("a" * 32, 10, "b" * 64, "image/png", ("image",))
 
@@ -152,6 +153,60 @@ async def test_unknown_provider_failure_is_safe_and_new_request_can_try_again(se
     service._generate.side_effect = None
     service._generate.return_value = READ
     assert await service.get_or_generate_image("word", "sentence", "p") is READ
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cancelled", [False, True])
+async def test_abandonment_failure_keeps_primary_error_and_safe_phase_evidence(
+    service, tmp_path, caplog, cancelled
+):
+    @asynccontextmanager
+    async def workspace():
+        yield SimpleNamespace(root=tmp_path)
+
+    service.files = SimpleNamespace(
+        workspaces=SimpleNamespace(acquire=lambda *_: workspace()),
+        read_cache=SimpleNamespace(reserve=lambda *_: nullcontext()),
+    )
+    primary = (asyncio.CancelledError if cancelled else RuntimeError)(
+        "private primary URL"
+    )
+    secondary = OSError(5, "private abandonment SQL")
+    service._call_zhipu_api = AsyncMock(side_effect=primary)
+    service._abandon = AsyncMock(side_effect=secondary)
+    caplog.set_level("INFO", logger="app.services.ai_tools.image_generation")
+    with pytest.raises(type(primary)) as caught:
+        await service._generate(
+            ("private word", "private context"), "private sentence", "private prompt"
+        )
+    assert caught.value is primary
+    records = [
+        r for r in caplog.records if r.name == "app.services.ai_tools.image_generation"
+    ]
+    assert [r.event for r in records] == [
+        "image.generation.failed",
+        "image.generation.cleanup_failed",
+    ]
+    assert [r.diagnostic_fields["phase"] for r in records] == [
+        "provider",
+        "abandonment",
+    ]
+    assert records[1].diagnostic_fields["failure_chain"][0]["errno"] == 5
+    assert all(
+        r.exc_info is None and "private" not in StructuredJsonFormatter().format(r)
+        for r in records
+    )
+    service._abandon.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_successful_generation_does_not_hide_cleanup_failure(service):
+    service._cached.return_value = READ
+    failure = OSError(5, "private cleanup")
+    service._abandon = AsyncMock(side_effect=failure)
+    with pytest.raises(OSError) as caught:
+        await service._generate(("word", "context"), "sentence", "prompt")
+    assert caught.value is failure
 
 
 @pytest.mark.parametrize("wrapped", [False, True])

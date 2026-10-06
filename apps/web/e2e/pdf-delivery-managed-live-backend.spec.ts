@@ -199,7 +199,7 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
     const entry = {
       method: request.method(),
       range: Boolean(headers.range),
-      negotiated: headers["x-lumora-accept-delivery"] === "v1",
+      negotiated: headers["x-lumora-accept-delivery"] === "v2",
     };
     if (requests.length >= 128) throw new Error("PDF request budget exceeded");
     requests.push(entry);
@@ -279,7 +279,7 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
     const beforeMetadata = await streamCounts();
     const head = await fetchSafe(probes, hint, {
       method: "HEAD",
-      headers: { ...alice.headers, "X-Lumora-Accept-Delivery": "v1" },
+      headers: { ...alice.headers, "X-Lumora-Accept-Delivery": "v2" },
     });
     expect(head.status()).toBe(200);
     expect(head.headers()["content-length"]).toBe(String(bytes.length));
@@ -305,7 +305,7 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
           ...alice.headers,
           Range: range,
           "If-Range": etag,
-          "X-Lumora-Accept-Delivery": "v1",
+          "X-Lumora-Accept-Delivery": "v2",
         },
       });
       expect(response.status()).toBe(206);
@@ -384,7 +384,7 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
           ...alice.headers,
           Range: "bytes=0-31",
           "If-None-Match": etag,
-          "X-Lumora-Accept-Delivery": "v1",
+          "X-Lumora-Accept-Delivery": "v2",
         },
       });
       expect(response.status()).toBe(404);

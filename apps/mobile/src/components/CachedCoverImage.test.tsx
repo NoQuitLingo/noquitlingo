@@ -470,7 +470,7 @@ it("uses one negotiated authenticated request and no native cache for managed se
   expect(fixture.authFetch).toHaveBeenCalledOnce();
   const [url, init] = fixture.authFetch.mock.calls[0]!;
   expect(url).toBe(managedCoverUri);
-  expect(new Headers(init.headers).get("X-Lumora-Accept-Delivery")).toBe("v1");
+  expect(new Headers(init.headers).get("X-Lumora-Accept-Delivery")).toBe("v2");
   expect(fixture.fetch).not.toHaveBeenCalled();
   expect(screen.getByTestId("cover").props.cachePolicy).toBe("none");
 });
@@ -506,7 +506,7 @@ it("uses credential-free streaming transport for the selected capability hop", a
     expect(headers.has(name)).toBe(false);
   expect(init).toMatchObject({
     credentials: "omit",
-    redirect: "error",
+    redirect: "manual",
     referrerPolicy: "no-referrer",
   });
 });

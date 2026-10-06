@@ -1,5 +1,6 @@
 import asyncio
 from io import BytesIO
+from pathlib import Path
 import threading
 
 import pytest
@@ -7,6 +8,8 @@ from PIL import Image
 
 from app.services.content.ocr.paddle_vl_local import PaddleOcrVlLocalProvider
 from app.services.content.ocr import paddle_vl_local
+from app.services.content.ocr.providers import ContentOcrFileInput
+from app.services.core.storage_work import StorageWork
 
 
 class _Runtime:
@@ -165,8 +168,9 @@ async def test_local_provider_keeps_all_blocking_phases_off_event_loop(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("first_fails", [False, True])
+@pytest.mark.parametrize("borrowed", [False, True])
 async def test_local_provider_cancel_keeps_worker_owned_until_native_completion(
-    tmp_path, first_fails
+    tmp_path, first_fails, borrowed
 ):
     started = threading.Event()
     release = threading.Event()
@@ -195,26 +199,72 @@ async def test_local_provider_cancel_keeps_worker_owned_until_native_completion(
         ),
         temp_dir=tmp_path,
     )
-    first = asyncio.create_task(provider.scan_image(_png_bytes(), "image/png"))
+    work = StorageWork()
+    page = tmp_path / "original.png"
+    image = _png_bytes()
+    if borrowed:
+        page.write_bytes(image)
+        image = ContentOcrFileInput(page, work)
+    first = asyncio.create_task(provider.scan_image(image, "image/png"))
     second = None
     try:
         assert await asyncio.to_thread(started.wait, 2)
         first.cancel()
         await asyncio.sleep(0)
         first.cancel()
-        second = asyncio.create_task(provider.scan_image(_png_bytes(), "image/png"))
+        second = asyncio.create_task(provider.scan_image(image, "image/png"))
         await asyncio.sleep(0.02)
         assert not first.done(), "Cancellation must wait for native completion"
         assert len(calls) == 1, "A following scan must not reuse an active pipeline"
+        assert Path(calls[0]).is_file(), (
+            "The canceled native worker still owns its input"
+        )
         release.set()
         with pytest.raises(asyncio.CancelledError):
             await first
         result = await second
         assert result.regions[0].text == "HELLO"
         assert len(calls) == 2
-        assert not list(tmp_path.iterdir())
+        assert list(tmp_path.iterdir()) == ([page] if borrowed else [])
     finally:
         release.set()
         await asyncio.gather(
             *[task for task in (first, second) if task], return_exceptions=True
         )
+        await work.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("borrowed", [False, True])
+async def test_local_provider_keeps_input_through_lazy_prediction(tmp_path, borrowed):
+    payload = _png_bytes()
+    path = tmp_path / "leased.png"
+    paths = []
+    event_loop_thread = threading.get_ident()
+
+    class Pipeline:
+        def predict(self, input, **kwargs):
+            paths.append(Path(input))
+            assert threading.get_ident() != event_loop_thread
+            assert Path(input).read_bytes() == payload
+            yield {
+                "parsing_res_list": ["label: text\nbbox: [1, 2, 11, 12]\ncontent: LAZY"]
+            }
+            assert Path(input).exists()
+
+    async with StorageWork() as work:
+        if borrowed:
+            path.write_bytes(payload)
+        provider = PaddleOcrVlLocalProvider(
+            runtime=_Runtime(gpu_available=False),
+            pipeline_factory=Pipeline,
+            temp_dir=tmp_path,
+        )
+        result = await provider.scan_image(
+            ContentOcrFileInput(path, work) if borrowed else payload, "image/png"
+        )
+    assert result.regions[0].text == "LAZY"
+    assert len(paths) == 1
+    assert list(tmp_path.iterdir()) == ([path] if borrowed else [])
+    if borrowed:
+        assert paths == [path] and path.read_bytes() == payload

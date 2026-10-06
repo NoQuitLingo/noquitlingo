@@ -46,8 +46,16 @@ credentials are introduced.
 
 Managed Comic status/jobs resolve the imported directory and exact revision;
 scans read only the qualified/prepared **original** page, never a display-optimized
-image or full archive. Original byte/model reservations stay live through the OCR
-provider call. After a queue wait the service freshly resolves access before
+image or full archive. Each original page is streamed into a private, disk-budgeted
+workspace with fixed-size buffers; do not require a complete compressed image RAM
+reservation. The workspace and bounded transfer reservation stay live until the
+OCR consumer actually drains. Local Paddle receives the borrowed path without
+copying it and retains it through lazy prediction normalization. Official API
+multipart encoding advances off-loop in at most 64 KiB chunks on the App's bounded
+worker owner; cancellation drains reads before closing handles and deleting the
+workspace. Providers must not delete or retain borrowed files after returning.
+This bounds input transfer, not Paddle's native model/pixel memory or provider
+result size. After a queue wait the service freshly resolves access before
 fetching the image, then keeps the existing final item-lock/revocation check before
 saving results. Warm completed-result caches do not bypass current access.
 

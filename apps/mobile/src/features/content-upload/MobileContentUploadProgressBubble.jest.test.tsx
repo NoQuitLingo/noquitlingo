@@ -94,10 +94,12 @@ function snapshot(
   items: readonly ContentUploadQueueItem[],
 ): ContentUploadQueueSnapshot {
   const readyCount = items.filter((entry) => entry.phase === "ready").length;
-  const failedCount = items.filter(
-    (entry) => entry.phase === "failed" || entry.phase === "removed",
+  const failedCount = items.filter((entry) =>
+    ["failed", "removed", "expired"].includes(entry.phase),
   ).length;
-  const finishedCount = readyCount + failedCount;
+  const finishedCount = items.filter((entry) =>
+    ["ready", "failed", "removed", "expired", "canceled"].includes(entry.phase),
+  ).length;
   return {
     items,
     totalCount: items.length,
@@ -161,6 +163,64 @@ describe("MobileContentUploadProgressBubble", () => {
         includeHiddenElements: true,
       }),
     ).toBeNull();
+  });
+
+  it.each([
+    ["canceled"],
+    ["ready", "canceled"],
+    ["canceled", "ready"],
+  ] as const)("treats a canceled batch neutrally: %j", (...phases) => {
+    const dismiss = jest.fn();
+    render(
+      <MobileContentUploadProgressCard
+        onChooseFiles={noop}
+        onDismiss={dismiss}
+        onRetry={noop}
+        snapshot={snapshot(
+          phases.map((phase, index) =>
+            item(String(index), `Book ${index}`, phase),
+          ),
+        )}
+      />,
+    );
+    expect(screen.getByText(/^Canceled/)).toBeTruthy();
+    expect(screen.queryByText("Files added")).toBeNull();
+    expect(screen.queryByText("Try again")).toBeNull();
+    expect(screen.queryByText("Try another file")).toBeNull();
+    expect(
+      screen.getByTestId("mobile-content-upload-canceled-icon", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByTestId("mobile-content-upload-failed-icon", {
+        includeHiddenElements: true,
+      }),
+    ).toBeNull();
+    expect(
+      screen.queryByTestId("mobile-content-upload-complete-icon", {
+        includeHiddenElements: true,
+      }),
+    ).toBeNull();
+    fireEvent.press(screen.getByLabelText("Dismiss upload status"));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a real failure visible before a canceled item", () => {
+    render(
+      <MobileContentUploadProgressCard
+        onChooseFiles={noop}
+        onDismiss={noop}
+        onRetry={noop}
+        snapshot={snapshot([
+          item("canceled", "Canceled book.zip", "canceled"),
+          item("failed", "Failed book.epub", "failed", true),
+        ])}
+      />,
+    );
+    expect(screen.getByText("Failed book.epub")).toBeTruthy();
+    expect(screen.getByText("Try again")).toBeTruthy();
+    expect(screen.queryByText(/^Canceled$/)).toBeNull();
   });
 
   it("keeps retry and dismissal actions in the floating failure card", () => {

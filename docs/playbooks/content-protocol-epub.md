@@ -203,7 +203,7 @@ Callers should not access private EPUB internals outside the provider:
   images keep the existing server asset path. Clients must use the shared scoped
   image transport and the same owned display lease for probes/previews, never
   put a negotiated endpoint directly into an image element. See
-  [S3 delivery profiles](s3-storage-foundation.md#optional-delivery-authority-bounded-image-profiles).
+  [S3 delivery profiles](s3-storage-foundation.md#optional-ticket-delivery-images-chapter-cores-and-pdf-bytes).
 - Managed projection reuses `EpubProvider.project_admitted_article` and the
   canonical codec. An explicit admitted identity prevents mutable-file fallback.
   `epub/core_projection.py` owns the pure bundle/anchor projection and
@@ -256,18 +256,21 @@ miss. The versioned fixture under `tests/fixtures/content_delivery/` keeps ordin
 and independent span-backed JSON as projection oracles.
 
 An eligible unconditional managed EPUB `/reading/core` GET may opt in with
-`X-Lumora-Accept-Delivery: v1`. It returns
+`X-Lumora-Accept-Delivery: v2` (the sole supported edge opt-in). It returns
 `application/vnd.lumora.chapter-delivery+json` with a strict chapter selection,
 output-control binding, capability read route and independently session-authorized
 server route. Nonparticipants, Plain Text, conditional reads and valid large or
 unqualified inputs retain the existing core owner. Plain Text headers remain
-unchanged. Negotiation never returns personal state or provider receipts.
+unchanged. Negotiation never returns personal learning state. Its signed opaque
+ticket contains the short-lived exact S3 grant; it is not encrypted and must not
+be logged, persisted, or used by clients as a direct provider fetch URL.
 
-`content/core/content_delivery.py` owns chapter admission, capability authority
-and the protected context endpoint. `reading/epub_core_delivery.py` retains context
-byte-cache leases through final send/disconnect. SQL closes before byte/signing/
-projection work; account epoch, publication/maps and output-varying controls are
-checked again before output. The deployment-neutral public `binding` is not an
+`content/core/content_delivery.py` owns chapter admission and ticket issuance.
+It acquires the immutable byte-cache context, compresses it under bounded work
+ownership and embeds it in the signed ticket, without reading the chapter. SQL
+closes before byte/signing/projection work; account epoch, publication/maps and
+output-varying controls are checked again before ticket output. There is no
+separate context HTTP endpoint or Worker-to-backend callback. The deployment-neutral public `binding` is not an
 ETag. Context/cache identities remain deployment-scoped, and completed-body hashes
 alone determine HTTP validators.
 
@@ -279,9 +282,11 @@ or returns normal core JSON when edge is disabled. This allows rollback without
 requiring old edge settings or weakening revision/alias/control checks.
 
 The sibling Worker uses private `CompletedChapter`, one shared four-fill owner,
-bounded context/member JSON and pure core projection. It checks live authority
-both before cache acquisition and after the completed result, including HIT,
-HEAD and 304. TOC/image-alias resolution stays in Python; actual body bytes determine
+bounded context/member JSON and pure core projection. It verifies the Ed25519
+ticket locally before cache acquisition and rechecks expiry before output,
+including HIT, HEAD and 304. A MISS verifies the embedded gzip context's exact
+length/hash. Existing tickets last at most 300 seconds; withdrawal stops new
+grants immediately but cannot revoke an unexpired ticket at the edge. TOC/image-alias resolution stays in Python; actual body bytes determine
 its weak core ETag. Valid portable-profile refusal permits the independently
 authorized server lane; corrupt or mismatched content does not. Local tests and
 cache doubles do not establish live cloud/native/cross-client qualification.
@@ -378,37 +383,65 @@ complete raw driver results from one-row JSON/Unicode normalization, rather than
 charging every historical record as a simultaneously expanded final model.
 `reading/epub_study_projection.py` reduces detached rows into request-private
 SQLite scratch with a page quota and fixed working admission. It reuses the
-ordinary per-record normalization, lookup provenance/cap and unclear-event policy;
+ordinary lexical normalization, lookup provenance/cap and unclear-event policy;
 no mandatory records are silently omitted. The existing three selections keep
 their filters/limits and short-session grouping on the ordinary transport path.
 Scratch preparation drops raw input references and releases their charge before
-separately admitting the deduplicated output. Only reduced output survives through
-response teardown; scratch is not a persistent/shared account cache.
+mastery pages or output encoding. First-pass token/provenance rows also retain
+second-pass canonical text/type in an indexed column pair; do not assume Unicode
+normalization is idempotent. Exact candidate pages are byte-measured before
+hydration, queried against only that account's matching mastery keys, then marked
+in private scratch after the short SQL phase closes. No complete candidate set or
+mastery-result list is retained. Marking never changes factual lookup counts.
+The scratch database is request-private, not a persistent/shared account cache.
 
 When complete raw transport refuses preflight admission, `epub_study_pages.py`
 uses a demand-only alternative. A metadata-only SQL inventory freezes selected
 IDs, order and byte ceilings: latest 3000 global click records, latest 3000
 unit/alias lookups, and every canonical-unit unclear record. Guarded ID pages
 re-admit the publication, adapt count only on untouched preflight refusal, and
-close SQL before appending to a bounded private raw spool. Missing/ineligible or
-grown pages fail retryably rather than omitting state. Both reduction passes
-replay that one sealed spool; they do not read the database twice. Page work
+close SQL before appending to a bounded private raw spool. That undecoded transport
+explicitly defers JSON/normalization admission; it does not remove the SQL byte or
+race guards. Missing/ineligible or grown pages fail retryably rather than omitting
+state. Both reduction passes replay that one sealed spool; they do not read the
+database twice. Page work
 drains before releasing its input charge, and raw files/inventories retire before
 final output admission.
+
+Click normalization uses batches of at most 128 values/16 KiB of input text, with
+one larger scalar kept intact rather than truncated or split across Unicode
+normalization boundaries. Scratch primary keys deduplicate across batches and
+records. The sealed-spool path first admits framing/one decoded JSON row, measures
+the largest batch without normalizing, then separately admits its conservative
+Unicode expansion. A large array of ordinary words therefore does not reserve all
+normalized identities simultaneously. These are working-set bounds, not history
+acceptance limits; no mandatory highlight is dropped or total RAM budget raised.
+Individual raw rows and genuinely huge lexical scalars still require admission.
 
 The fallback freezes membership, not values across pages: selected records may
 contribute values observed by different short SQL phases; later inserts do not
 extend the selection. It is not a cross-page transaction snapshot. The ordinary
-path is unchanged. The identity inventory, largest individual row, scratch and
-actual final output still need admission; this is not an arbitrary-field/output
-or SQLite-native-memory guarantee.
-JSON remains text until the session closes; domain normalization/mastery and final
-model serialization run in the bounded worker. Unicode expansion and repeated mastery
-normalization belong in the charge. Mastery exclusion derives the exact second-pass
-candidate keys through the overlay owner, queries only those typed keys in bounded
-bind batches, and reuses that normalization during filtering. An unrelated large
-mastery inventory never becomes reader data; empty candidates perform no mastery
-query, and factual lookup counts stay unchanged. Each result still has its byte gate.
+history selection is unchanged. Mastery pages likewise observe live short-session
+values, rechecking the admitted item before each query; they do not introduce a
+cross-page snapshot promise. The identity inventory and largest individual values
+still need RAM admission, and scratch/final files need disk admission. This is not
+an arbitrary-field or SQLite-native-memory guarantee.
+Study interaction SQL projects only `simplify_stage` events and their optional
+`stage` value before the existing byte gate. Unused event diagnostics and unrelated
+well-formed events never enter driver memory. Order, JSON scalar types, missing
+versus null stage values, and malformed-event failure behavior remain unchanged;
+this is not a size contract for consumed stages or click arrays.
+JSON remains text until the session closes. Domain normalization, scratch filtering
+and encoding run on the bounded worker. Unicode expansion belongs in per-row/page
+admission. Empty candidates perform no mastery query; unrelated mastery data never
+becomes reader working data. Each selected result still has its byte gate.
+Mandatory highlight/unclear arrays are emitted directly from ordered scratch
+cursors into private JSON files, not reconstructed as aggregate Python/Pydantic
+lists. State validates each unclear row with `ReadingUnclearSentence` and omits
+null fields; bundle retains its existing extensible/null semantics. Both preserve
+sorting, deduplication, typed mastery exclusion, lookup provenance and unclear row
+order. A complete validated file precedes headers; partial encoding is never retried
+or emitted.
 Study lookup equivalence selects the exact active indexed unit's accessible item;
 its source-book ID is not the 64-character canonical artifact digest. Managed
 state also pins the admitted item ID, so a colliding unit cannot supply another
@@ -425,8 +458,9 @@ consumed controls still require admission; this is not arbitrary-size alias/outp
 streaming.
 The response bypasses the legacy overlay
 cache, preserves indexed neighbor titles and exact resume totals, rechecks the
-unit/publication again before headers, and owns all account reservations through
-final send/cancellation. Insufficient account admission is a retryable failure,
+unit/publication again before headers, and retains only completed private output
+and bounded send buffers through final send/cancellation. Account models and
+reduction scratch retire before that final recheck. Insufficient admission is a retryable failure,
 never empty successful state. A row/window count alone is not a byte bound.
 Optional collocations reuse the same raw spool and the existing anchor policy.
 `epub_collocation_read.py` reads only the selected durable cache rows, not the
@@ -434,8 +468,9 @@ legacy process cache, with guarded JSON admission and off-loop normalization.
 Missing/cached-empty sentences need no text load or tokenization. Nonempty hits
 use the existing Sentence Study normalizer under a separate charge for tokens,
 possible occurrence expansion and repeated phrase output. It never returns raw
-cached JSON as normalized collocations or starts generation. Temporary files are
-removed before headers; output/account reservations remain through final send.
+cached JSON as normalized collocations or starts generation. Temporary input and
+reduction files are removed before headers; the completed private response file
+and send-buffer reservations remain through final send.
 Capacity can omit the optional snapshot under its existing fail-open contract,
 not fabricate a cached empty result; integrity errors still fail the response.
 Before ordinary sentence tokenization, refused RAM admission selects
@@ -451,8 +486,13 @@ English eligibility. Existing reasoning/key-word/difficulty/confidence and
 low-value/nested filtering remain shared with the ordinary normalizer. Missing
 extent tails/invalid UTF-8 still fail even after an early match or when all cached
 items are rejected. Worker frames drain and retire before scanner RAM is released.
-Cached JSON and actual pre-nested candidate/results still need separate admission;
-this does not yet handle a huge intermediate set that only later filters small.
+Cached JSON and retained results keep separate admission. If the measured
+pre-nested candidate list cannot fit, the span reader reduces it in request-private
+SQLite scratch instead: first occurrence wins for equal span/text keys, while all
+candidate difficulties participate in contained-harder-phrase filtering. Only the
+surviving result is RAM-admitted and decoded. Candidate count/bytes are checked
+against the sizing pass; no partial result, live SQL session, retry after failed
+work, or larger shared memory limit is introduced.
 
 `reading/epub_bundle_response.py` composes every admitted managed decorated
 `/bundle` response from the same three verified raw files and separately admitted live

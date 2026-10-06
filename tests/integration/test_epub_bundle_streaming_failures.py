@@ -180,7 +180,7 @@ async def test_required_state_does_not_overlap_article_projection_ram(
     # Reproduce the real-book boundary without copying private learning data.
     monkeypatch.setattr(
         epub_study_projection.StudyOutputSizing,
-        "memory_bytes",
+        "working_bytes",
         property(lambda self: 52 * 1024**2),
     )
     refs, observed = [], []

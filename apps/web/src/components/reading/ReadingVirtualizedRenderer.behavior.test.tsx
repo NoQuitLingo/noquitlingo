@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import { createRef, type ComponentType, type ReactNode } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ListRange, VirtuosoHandle } from "react-virtuoso";
@@ -69,7 +69,9 @@ vi.mock("react-virtuoso", async () => {
   };
 });
 
-import ReadingVirtualizedRenderer from "./ReadingVirtualizedRenderer";
+import ReadingVirtualizedRenderer, {
+  type ReadingVirtualizedRendererHandle,
+} from "./ReadingVirtualizedRenderer";
 
 describe("ReadingVirtualizedRenderer resume behavior", () => {
   const frames: FrameRequestCallback[] = [];
@@ -327,71 +329,106 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
     expect(onSentenceClick).not.toHaveBeenCalled();
   });
 
-  it("republishes the final visible anchor after resume settles without scrolling", () => {
-    const tracker: ReadingTrackerRef = {
-      setAnchor: vi.fn(),
-      setProgressSuppressed: vi.fn(),
-      flushProgress: vi.fn().mockResolvedValue(undefined),
-      flushActivity: vi.fn().mockResolvedValue(undefined),
-      onSentenceView: vi.fn(),
-      recordInteraction: vi.fn(),
-      onWordClick: vi.fn(),
-      onInteraction: vi.fn(),
-    };
-    const trackerRef = { current: tracker };
-    const onInitialPositionReady = vi.fn();
+  it.each(["wheel", "touch", "keyboard", "scrollbar", "jump", "top"])(
+    "preserves the restored bookmark until intentional %s navigation",
+    (navigation) => {
+      const reader = createRef<ReadingVirtualizedRendererHandle>();
+      const tracker: ReadingTrackerRef = {
+        setAnchor: vi.fn(),
+        setProgressSuppressed: vi.fn(),
+        flushProgress: vi.fn().mockResolvedValue(undefined),
+        flushActivity: vi.fn().mockResolvedValue(undefined),
+        onSentenceView: vi.fn(),
+        recordInteraction: vi.fn(),
+        onWordClick: vi.fn(),
+        onInteraction: vi.fn(),
+      };
+      const trackerRef = { current: tracker };
+      const onInitialPositionReady = vi.fn();
 
-    render(
-      <ReadingVirtualizedRenderer
-        articleId="epub:book:110"
-        title="Short Chapter"
-        sentenceCount={2}
-        blocks={[{ type: "paragraph", sentences: ["First.", "Final."] }]}
-        initialSentenceIndex={1}
-        trackerRef={trackerRef}
-        onInitialPositionReady={onInitialPositionReady}
-        onWordClick={() => undefined}
-        onImageClick={() => undefined}
-      />,
-    );
+      render(
+        <ReadingVirtualizedRenderer
+          ref={reader}
+          articleId="epub:book:110"
+          title="Restored Chapter"
+          sentenceCount={2}
+          blocks={[{ type: "paragraph", sentences: ["First.", "Final."] }]}
+          initialSentenceIndex={1}
+          trackerRef={trackerRef}
+          onInitialPositionReady={onInitialPositionReady}
+          onWordClick={() => undefined}
+          onImageClick={() => undefined}
+        />,
+      );
 
-    expect(virtuosoMock.initialPosition).toEqual({ index: 0, align: "center" });
-    const scroller = screen.getByTestId("virtuoso-scroller");
-    Object.defineProperties(scroller, {
-      scrollTop: { configurable: true, value: 0 },
-      scrollHeight: { configurable: true, value: 200 },
-      clientHeight: { configurable: true, value: 600 },
-    });
-    vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue({
-      top: 0,
-      bottom: 600,
-    } as DOMRect);
-    Array.from(
-      scroller.querySelectorAll<HTMLElement>("[data-sentence-idx]"),
-    ).forEach((element, index) => {
-      vi.spyOn(element, "getBoundingClientRect").mockReturnValue({
-        top: 100 + index * 60,
-        bottom: 140 + index * 60,
+      expect(virtuosoMock.initialPosition).toEqual({
+        index: 0,
+        align: "center",
+      });
+      const scroller = screen.getByTestId("virtuoso-scroller");
+      Object.defineProperties(scroller, {
+        scrollTop: { configurable: true, value: 0 },
+        scrollHeight: { configurable: true, value: 1000 },
+        clientHeight: { configurable: true, value: 600 },
+        clientWidth: { configurable: true, value: 580 },
+        clientLeft: { configurable: true, value: 0 },
+      });
+      vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue({
+        top: 0,
+        bottom: 600,
+        left: 0,
+        right: 600,
       } as DOMRect);
-    });
+      Array.from(
+        scroller.querySelectorAll<HTMLElement>("[data-sentence-idx]"),
+      ).forEach((element, index) => {
+        vi.spyOn(element, "getBoundingClientRect").mockReturnValue({
+          top: 100 + index * 60,
+          bottom: 140 + index * 60,
+        } as DOMRect);
+      });
 
-    act(() => {
-      virtuosoMock.rangeChanged?.({ startIndex: 0, endIndex: 0 });
-      flushFrames();
-    });
-    expect(tracker.setAnchor).not.toHaveBeenCalled();
-    expect(onInitialPositionReady).not.toHaveBeenCalled();
+      act(() => {
+        virtuosoMock.rangeChanged?.({ startIndex: 0, endIndex: 0 });
+        flushFrames();
+      });
+      expect(tracker.setAnchor).not.toHaveBeenCalled();
+      expect(onInitialPositionReady).not.toHaveBeenCalled();
 
-    act(() => {
-      vi.advanceTimersByTime(180);
-      flushFrames();
-    });
+      act(() => {
+        vi.advanceTimersByTime(180);
+        flushFrames();
+      });
 
-    expect(tracker.setProgressSuppressed).toHaveBeenCalledWith(false);
-    expect(onInitialPositionReady).toHaveBeenCalledTimes(1);
-    expect(tracker.setAnchor).toHaveBeenLastCalledWith({
-      kind: "sentence",
-      index: 1,
-    });
-  });
+      expect(tracker.setProgressSuppressed).toHaveBeenCalledWith(false);
+      expect(onInitialPositionReady).toHaveBeenCalledTimes(1);
+      // Centered restoration can expose an earlier sentence. Neither settling,
+      // later virtual-list layout, nor a plain programmatic scroll is navigation.
+      act(() => {
+        virtuosoMock.rangeChanged?.({ startIndex: 0, endIndex: 0 });
+        fireEvent.scroll(scroller);
+        flushFrames();
+      });
+      expect(tracker.setAnchor).not.toHaveBeenCalled();
+
+      act(() => {
+        if (navigation === "wheel") fireEvent.wheel(scroller, { deltaY: -100 });
+        if (navigation === "touch") fireEvent.touchMove(scroller);
+        if (navigation === "keyboard")
+          fireEvent.keyDown(scroller, { key: "PageUp" });
+        if (navigation === "scrollbar")
+          fireEvent.pointerDown(scroller, { button: 0, clientX: 590 });
+        if (navigation === "jump")
+          reader.current?.scrollToSentence(0, "start", "auto");
+        if (navigation === "top") reader.current?.scrollToTop();
+        fireEvent.scroll(scroller);
+        flushFrames();
+      });
+      // A deliberate backward move is valid; do not mask this bug with max(index).
+      expect(tracker.setAnchor).toHaveBeenLastCalledWith({
+        kind: "sentence",
+        index: 0,
+      });
+    },
+  );
 });

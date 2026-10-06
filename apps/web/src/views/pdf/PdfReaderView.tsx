@@ -252,6 +252,10 @@ export default function PdfReaderView() {
     readerViewportWidth > 0 &&
     !basePageWidth,
   );
+  const initialPageReady = Boolean(
+    (reader.data.resume && appliedResumeIdentity === reader.data.identity) ||
+    navigationIntent === reader.data.identity,
+  );
   const handleNavigationPageChange = useCallback(
     (nextPageIndex: number) => {
       setNavigationIntent(reader.data.identity);
@@ -268,6 +272,7 @@ export default function PdfReaderView() {
       jumpToPageFromPanel,
       selectReaderMode: selectNavigationReaderMode,
       shouldRenderThumbnailImage,
+      settleThumbnailImage,
       shouldMountScrollPage,
       handleGutterPointerDown,
       handleGutterPointerUp,
@@ -279,6 +284,10 @@ export default function PdfReaderView() {
     },
   } = usePdfContinuousNavigation({
     sourceId,
+    // The read-model identity includes account/backend admission epoch as well
+    // as source/revision, so a retired A -> B -> A queue cannot resume.
+    scopeKey: reader.data.identity,
+    thumbnailsReady: Boolean(pdfDocument) && initialPageReady,
     progressReady: reader.actions.canWrite(),
     saveProgress: reader.actions.saveProgress,
     documentRevision: bundle?.metadata?.document_revision ?? null,
@@ -286,11 +295,7 @@ export default function PdfReaderView() {
     pageIndex,
     onPageIndexChange: handleNavigationPageChange,
     scrollLayoutReady:
-      Boolean(
-        (reader.data.resume &&
-          appliedResumeIdentity === reader.data.identity) ||
-        navigationIntent === reader.data.identity,
-      ) &&
+      initialPageReady &&
       !loading &&
       !error &&
       !shouldWaitForPdfDocument &&
@@ -1039,6 +1044,7 @@ export default function PdfReaderView() {
       <main className="relative flex min-h-0 flex-1 flex-col">
         {sourceId && pageCount > 0 ? (
           <nav
+            key={reader.data.identity}
             ref={registerThumbnailNav}
             style={{
               paddingTop: "calc(var(--reader-chrome-height, 0px) + 0.5rem)",
@@ -1088,6 +1094,8 @@ export default function PdfReaderView() {
                       })}
                       className="mb-1 aspect-[4/5] w-full rounded-sm border border-border-default bg-surface-card object-cover"
                       draggable={false}
+                      onLoad={() => settleThumbnailImage(thumbnailIndex)}
+                      onError={() => settleThumbnailImage(thumbnailIndex)}
                     />
                   ) : (
                     <div

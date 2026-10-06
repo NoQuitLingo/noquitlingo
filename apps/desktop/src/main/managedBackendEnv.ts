@@ -1,4 +1,10 @@
+import {
+  normalizeDesktopNetworkSettings,
+  type DesktopNetworkSettings,
+} from "./outboundNetworkPolicy";
+
 export type ManagedBackendLocalDatabaseOptions = {
+  network?: DesktopNetworkSettings;
   desktopRuntimeMode?: string;
   localDatabasePath?: string;
   providerSettings?: DesktopProviderSettings;
@@ -185,6 +191,14 @@ export function buildManagedBackendContentEnv(
   localDatabaseOptions: ManagedBackendLocalDatabaseOptions = {},
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...baseEnv };
+  if (localDatabaseOptions.network !== undefined) {
+    // Only spawned, Desktop-owned processes receive this local policy. An
+    // explicit empty list withdraws trust; absent settings preserve operator env.
+    env.PODCAST_TRUSTED_DNS_CIDRS = JSON.stringify(
+      normalizeDesktopNetworkSettings(localDatabaseOptions.network)
+        .trustedDnsCidrs,
+    );
+  }
   const normalizedDir = contentDownloadDir.trim();
   if (normalizedDir) {
     env.CONTENT_ROOT = normalizedDir;

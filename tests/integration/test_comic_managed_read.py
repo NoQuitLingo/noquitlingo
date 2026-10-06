@@ -78,7 +78,9 @@ async def library_database(shared_database):
         await engine.dispose()
 
 
-async def _publish(publications, tmp_path, kind="zip", *, large=False):
+async def _publish(
+    publications, tmp_path, kind="zip", *, large=False, large_bytes=8 * 1024**2 + 1
+):
     files, sessions, ids, _ = publications
     source, images = comic_input(
         tmp_path / "input.upload",
@@ -88,8 +90,14 @@ async def _publish(publications, tmp_path, kind="zip", *, large=False):
     if large:
         # A valid small PNG with incompressible trailing bytes gives an exact ZIP
         # span >8 MiB, without a huge native pixel allocation in this lean gate.
-        images["2.png"] = image_bytes() + random.Random(17).randbytes(8 * 1024**2 + 1)
-        with ZipFile(source, "w", compression=ZIP_DEFLATED) as archive:
+        images["2.png"] = image_bytes() + random.Random(17).randbytes(large_bytes)
+        with ZipFile(
+            source,
+            "w",
+            compression={"stored": ZIP_STORED, "prepared": ZIP_BZIP2}.get(
+                kind, ZIP_DEFLATED
+            ),
+        ) as archive:
             for name, value in images.items():
                 archive.writestr(name, value)
     async with sessions() as db:

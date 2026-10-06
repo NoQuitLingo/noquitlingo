@@ -14,7 +14,7 @@ export interface ChapterDeliveryTransport {
 }
 
 const DELIVERY_TYPE = "application/vnd.lumora.chapter-delivery+json";
-const CONTROL_LIMIT = 24 * 1024;
+const CONTROL_LIMIT = 64 * 1024;
 const CORE_LIMIT = 4 * 1024 * 1024;
 // Fetch chunks can come from another JS realm. Use the intrinsic typed-array
 // brand, not instanceof or a caller-spoofable Symbol.toStringTag property.
@@ -137,7 +137,7 @@ function edgeRoute(value: unknown) {
     typeof value.url !== "string" ||
     value.url.length > 2048 ||
     typeof value.capability !== "string" ||
-    value.capability.length > 4096 ||
+    value.capability.length > 32 * 1024 ||
     !/^[\x21-\x7e]+$/.test(value.capability) ||
     !Number.isSafeInteger(value.expires_at)
   )
@@ -455,7 +455,7 @@ export async function fetchChapterDelivery(options: {
         let response = await accept(
           await options.initialRequest({
             signal,
-            headers: { "X-Lumora-Accept-Delivery": "v1" },
+            headers: { "X-Lumora-Accept-Delivery": "v2" },
           }),
           signal,
         );
@@ -562,7 +562,7 @@ export async function fetchChapterDelivery(options: {
               signal,
               headers: {
                 Accept: DELIVERY_TYPE,
-                "X-Lumora-Accept-Delivery": "v1",
+                "X-Lumora-Accept-Delivery": "v2",
               },
             }),
             signal,

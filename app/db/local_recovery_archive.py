@@ -100,6 +100,15 @@ def _inventory(
             check()
             for name in directories:
                 _regular_stat(Path(directory) / name)
+            if key == "content" and Path(directory) == root:
+                # This fixed runtime-owned subtree contains leased parser scratch,
+                # materialization caches and lifetime locks, not durable content.
+                # A live lock cannot be copied on Windows; a copied lock would not
+                # establish ownership on restore. Keep link rejection above and
+                # do not omit similarly named directories inside imported books.
+                directories[:] = [
+                    name for name in directories if name != ".managed-work"
+                ]
             for name in sorted(files):
                 check()
                 path = Path(directory) / name
@@ -204,7 +213,13 @@ def create_recovery_archive(
     if "content" not in roots or not set(roots) <= ROOT_KEYS:
         raise RecoveryArchiveError("recovery.invalid_root")
     roots = {key: path.absolute() for key, path in roots.items()}
-    if any(len(root.resolve().parts) < 2 for root in roots.values()):
+    # Reject a linked root itself before canonicalizing allowed ancestor aliases
+    # (e.g. macOS /var). Managed local receipts use this same resolved binding.
+    for root in roots.values():
+        if not stat.S_ISDIR(_regular_stat(root).st_mode):
+            raise RecoveryArchiveError("recovery.invalid_root")
+    roots = {key: root.resolve(strict=True) for key, root in roots.items()}
+    if any(len(root.parts) < 2 for root in roots.values()):
         raise RecoveryArchiveError("recovery.invalid_root")
     destination = destination.absolute()
     if destination.exists() or destination.is_symlink():

@@ -425,6 +425,46 @@ describe("Web content upload experience", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("shows intentional upload cancellation without a failure or success claim", async () => {
+    const user = userEvent.setup();
+    let signal: AbortSignal | undefined;
+    const executor = vi.fn(
+      (
+        _source: WebContentUploadSource,
+        options: ContentUploadQueueExecutionOptions,
+      ) => {
+        signal = options.signal;
+        return new Promise<ContentUpload>((_resolve, reject) => {
+          options.signal?.addEventListener("abort", () =>
+            reject(new DOMException("Canceled", "AbortError")),
+          );
+        });
+      },
+    );
+    renderExperience(executor);
+    fireEvent(window, fileDragEvent("drop", [new File(["pages"], "book.cbz")]));
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(signal?.aborted).toBe(true);
+    expect(await screen.findByText("Canceled")).toBeVisible();
+    expect(screen.getByTestId("content-upload-progress")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Files added")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Try another file" }),
+    ).toBeNull();
+    expect(
+      contentUploadAdapterMocks.notifyBatchCompleted,
+    ).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", { name: "Dismiss upload status" }),
+    );
+    expect(screen.queryByTestId("content-upload-progress")).toBeNull();
+  });
+
   it("cancels an ambiguous selection without uploading any file", async () => {
     const executor = vi.fn(async () => upload("ready"));
     renderExperience(executor);

@@ -68,8 +68,12 @@ Owner: Web Reading bootstrap/tracker and local-bookmark integration.
 
 - Plain-text deep links are rejected by `apps/web/src/components/reading/bootstrap.ts`
   and open the EPUB list instead of the requested reader.
-- Actual Electron EPUB entry can show an earlier paragraph and persist a
-  layout-driven position instead of exactly restoring the saved sentence.
+- Exact Electron EPUB placement still needs broader qualification. The
+  layout-driven bookmark overwrite was fixed in the local candidate during
+  [fresh S3/server lifecycle acceptance](2026-09-27-s3-product-storage-implementation.md#fresh-s3server-lifecycle-checkpoint--local-candidate-2026-10-03):
+  a centered restore no longer saves an earlier visible sentence without
+  intentional navigation. Actual Chromium/Electron retained sentence 7 through
+  exit, removal and reimport; this does not complete local-first integration.
 - Closing/reopening Electron can lose the position saved by a genuine wheel
   gesture despite an available SQLite content cache.
 - Backend-disconnected Electron restart blocks interactive local-first resume

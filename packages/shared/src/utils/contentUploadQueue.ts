@@ -132,9 +132,11 @@ function buildSnapshot<TSource extends ContentUploadQueueSource>(
   const items = entries.map(({ source: _source, ...item }) => item);
   const readyCount = items.filter((item) => item.phase === "ready").length;
   const failedCount = items.filter((item) =>
-    ["failed", "removed", "canceled", "expired"].includes(item.phase),
+    ["failed", "removed", "expired"].includes(item.phase),
   ).length;
-  const finishedCount = readyCount + failedCount;
+  const finishedCount = items.filter((item) =>
+    TERMINAL_PHASES.has(item.phase),
+  ).length;
   const activeCount = items.length - finishedCount;
 
   return {
@@ -161,6 +163,7 @@ export class ContentUploadQueue<TSource extends ContentUploadQueueSource> {
   private entries: InternalContentUploadQueueItem<TSource>[] = [];
   private snapshot: ContentUploadQueueSnapshot = EMPTY_SNAPSHOT;
   private activeRun: ActiveRun | null = null;
+  private readonly pendingCancels = new Set<string>();
   private batchActive = false;
   private batchFailedCount = 0;
   private batchReadyCount = 0;
@@ -323,6 +326,10 @@ export class ContentUploadQueue<TSource extends ContentUploadQueueSource> {
     if (!entry || TERMINAL_PHASES.has(entry.phase)) return false;
     if (entry.session && !this.cancelSession) return false;
 
+    const generation = this.generation;
+    // Keep batch settlement and the next intake behind the cancellation reply.
+    // Aborting the executor may otherwise settle first and hide a failed cancel.
+    this.pendingCancels.add(id);
     const run = this.activeRun?.id === id ? this.activeRun : null;
     if (run) {
       run.intent = "cancel";
@@ -334,22 +341,27 @@ export class ContentUploadQueue<TSource extends ContentUploadQueueSource> {
       retryable: false,
       failure: undefined,
     }));
-    this.batchFailedCount += 1;
-
-    if (entry.session && this.cancelSession) {
-      try {
+    try {
+      if (entry.session && this.cancelSession) {
         const session = await this.cancelSession(entry.session, {});
+        if (generation !== this.generation) return false;
         this.replaceEntry(id, (item) => ({ ...item, session }));
-      } catch (failure) {
-        this.replaceEntry(id, (item) => ({
-          ...item,
-          phase: "failed",
-          retryable: isRetryableFailure(failure),
-          failure,
-        }));
+      }
+    } catch (failure) {
+      if (generation !== this.generation) return false;
+      this.replaceEntry(id, (item) => ({
+        ...item,
+        phase: "failed",
+        retryable: isRetryableFailure(failure),
+        failure,
+      }));
+      this.batchFailedCount += 1;
+    } finally {
+      if (generation === this.generation) {
+        this.pendingCancels.delete(id);
+        this.pump();
       }
     }
-    this.pump();
     return true;
   }
 
@@ -409,6 +421,7 @@ export class ContentUploadQueue<TSource extends ContentUploadQueueSource> {
     this.generation += 1;
     this.activeRun?.controller.abort();
     this.activeRun = null;
+    this.pendingCancels.clear();
     this.batchActive = false;
     this.batchFailedCount = 0;
     this.batchReadyCount = 0;
@@ -541,7 +554,7 @@ export class ContentUploadQueue<TSource extends ContentUploadQueueSource> {
   }
 
   private pump(): void {
-    if (this.activeRun) return;
+    if (this.activeRun || this.pendingCancels.size > 0) return;
     const entry = this.entries.find(
       (item) =>
         item.phase === "waiting" ||

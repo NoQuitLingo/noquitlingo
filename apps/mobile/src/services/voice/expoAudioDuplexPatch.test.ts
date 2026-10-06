@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const expoPatchPath = resolve(
   process.cwd(),
-  "../../patches/expo-audio@57.0.4.patch",
+  "../../patches/expo-audio@57.0.5.patch",
 );
 const rnaaPatchPath = resolve(
   process.cwd(),

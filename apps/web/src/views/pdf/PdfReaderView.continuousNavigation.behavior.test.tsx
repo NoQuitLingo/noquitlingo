@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -129,6 +135,44 @@ import {
   chooseReaderMode,
 } from "./pdfReaderTestHarness";
 
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((complete) => {
+    resolve = complete;
+  });
+  return { promise, resolve };
+};
+
+const controlThumbnailObserver = () => {
+  const observers: Array<{
+    observe: ReturnType<typeof vi.fn>;
+    trigger: (targets: Element[]) => void;
+  }> = [];
+  vi.stubGlobal(
+    "IntersectionObserver",
+    vi.fn(function (callback: IntersectionObserverCallback) {
+      const observer = {
+        observe: vi.fn(),
+        unobserve: vi.fn(),
+        disconnect: vi.fn(),
+        trigger: (targets: Element[]) => {
+          callback(
+            targets.map((target) => ({
+              target,
+              isIntersecting: true,
+              intersectionRatio: 1,
+            })) as IntersectionObserverEntry[],
+            observer as unknown as IntersectionObserver,
+          );
+        },
+      };
+      observers.push(observer);
+      return observer;
+    }),
+  );
+  return observers;
+};
+
 describe("PdfReaderView continuous navigation and thumbnails", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -226,6 +270,134 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
       status: "missing",
       source_id: "pdf:sample-pdf:0",
     });
+  });
+
+  it.each(["document", "resume"])(
+    "admits no thumbnails until document and resume are ready (%s first)",
+    async (first) => {
+      const documentLoad = deferred<ReturnType<typeof createPdfDocumentMock>>();
+      const progressRead = deferred<{
+        source_type: string;
+        source_id: string;
+        anchor: { kind: string; index: number };
+        updated_at: null;
+      }>();
+      pdfApiMocks.getPdfBundle.mockResolvedValueOnce(createPdfBundleMock(302));
+      pdfApiMocks.getPdfProgress.mockReturnValueOnce(progressRead.promise);
+      pdfDocumentLoaderMocks.loadPdfDocument.mockReturnValueOnce(
+        documentLoad.promise,
+      );
+      renderReader();
+      const thumbnailNav = await screen.findByRole("navigation", {
+        name: "PDF page thumbnails",
+      });
+      await waitFor(() => {
+        expect(pdfDocumentLoaderMocks.loadPdfDocument).toHaveBeenCalledTimes(1);
+        expect(pdfApiMocks.getPdfProgress).toHaveBeenCalledTimes(1);
+      });
+      expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(0);
+
+      const readyDocument = () =>
+        documentLoad.resolve(createPdfDocumentMock(302));
+      const readyResume = () =>
+        progressRead.resolve({
+          source_type: "pdf",
+          source_id: "pdf:sample-pdf:0",
+          anchor: { kind: "page", index: 138 },
+          updated_at: null,
+        });
+      await act(async () => {
+        if (first === "document") readyDocument();
+        else readyResume();
+      });
+      expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(0);
+
+      await act(async () => {
+        if (first === "document") readyResume();
+        else readyDocument();
+      });
+      expect(await screen.findByLabelText("PDF page 139 canvas")).toBeVisible();
+      await waitFor(() =>
+        expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(2),
+      );
+      expect(
+        within(thumbnailNav).getByAltText("Page 139 thumbnail"),
+      ).toHaveAttribute(
+        "src",
+        "/asset/pdf%3Asample-pdf%3A0/page-thumbnails%2Fv1%2F138",
+      );
+      expect(
+        within(thumbnailNav).queryByAltText("Page 1 thumbnail"),
+      ).toBeNull();
+    },
+  );
+
+  it("allows thumbnail navigation while document and resume are pending", async () => {
+    const user = userEvent.setup();
+    const documentLoad = deferred<ReturnType<typeof createPdfDocumentMock>>();
+    const progressRead = deferred<Record<string, unknown>>();
+    pdfApiMocks.getPdfBundle.mockResolvedValueOnce(createPdfBundleMock(12));
+    pdfApiMocks.getPdfProgress.mockReturnValueOnce(progressRead.promise);
+    pdfDocumentLoaderMocks.loadPdfDocument.mockReturnValueOnce(
+      documentLoad.promise,
+    );
+    renderReader();
+    const thumbnailNav = await screen.findByRole("navigation", {
+      name: "PDF page thumbnails",
+    });
+    await user.click(screen.getByRole("button", { name: "Page thumbnail 10" }));
+    expect(screen.getByText("Page 10 of 12")).toBeVisible();
+    expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(0);
+
+    await act(async () => documentLoad.resolve(createPdfDocumentMock(12)));
+    expect(await screen.findByLabelText("PDF page 10 canvas")).toBeVisible();
+    expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(2);
+
+    await act(async () => {
+      progressRead.resolve({
+        source_type: "pdf",
+        source_id: "pdf:sample-pdf:0",
+        anchor: { kind: "page", index: 5 },
+        updated_at: null,
+      });
+    });
+    expect(screen.getByText("Page 10 of 12")).toBeVisible();
+  });
+
+  it("keeps only two thumbnail loads unresolved after a large observer batch", async () => {
+    const observers = controlThumbnailObserver();
+    pdfApiMocks.getPdfBundle.mockResolvedValueOnce(createPdfBundleMock(100));
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(100),
+    );
+    renderReader();
+    await screen.findByLabelText("PDF page 1 canvas");
+    const thumbnailNav = screen.getByRole("navigation", {
+      name: "PDF page thumbnails",
+    });
+    const buttons = within(thumbnailNav).getAllByRole("button");
+    const observer = observers.find((candidate) =>
+      candidate.observe.mock.calls.some(([target]) => target === buttons[0]),
+    );
+    expect(observer).toBeDefined();
+    act(() => observer?.trigger(buttons));
+    const initialImages = Array.from(thumbnailNav.querySelectorAll("img[src]"));
+    expect(initialImages).toHaveLength(2);
+
+    fireEvent.load(initialImages[0]);
+    expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(3);
+    fireEvent.error(initialImages[1]);
+    expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(4);
+    fireEvent.load(initialImages[0]);
+    fireEvent.error(initialImages[1]);
+    act(() => observer?.trigger(buttons));
+    expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(4);
+    expect(initialImages[0]).toBeVisible();
+    expect(initialImages[1]).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(buttons[99]);
+    expect(await screen.findByLabelText("PDF page 100 canvas")).toBeVisible();
+    expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(4);
   });
 
   it("scrolls restored continuous PDF reading progress into view", async () => {
@@ -639,6 +811,9 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
       "/asset/pdf%3Asample-pdf%3A0/page-thumbnails%2Fv1%2F0",
     );
 
+    const firstThumbnailImage =
+      within(thumbnailNav).getByAltText("Page 1 thumbnail");
+    fireEvent.load(firstThumbnailImage);
     const tenthPageSlot = document.querySelector(
       '[data-pdf-scroll-page-index="9"]',
     );
@@ -658,6 +833,9 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     await waitFor(() =>
       expect(screen.getByText("Page 10 of 12")).toBeVisible(),
     );
+    expect(within(thumbnailNav).getByAltText("Page 1 thumbnail")).toBe(
+      firstThumbnailImage,
+    );
     expect(
       thumbnailNav.querySelector('img[alt="Page 1 thumbnail"]'),
     ).toHaveAttribute(
@@ -675,9 +853,9 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     expect(
       screen.getByRole("navigation", { name: "PDF page thumbnails" }),
     ).toBeVisible();
-    expect(
-      document.querySelector('img[alt="Page 2 thumbnail"]'),
-    ).toHaveAttribute(
+    // Thumbnail admission follows document/resume effects; a mounted canvas
+    // does not mean the thumbnail queue has committed its image yet.
+    expect(await screen.findByAltText("Page 2 thumbnail")).toHaveAttribute(
       "src",
       "/asset/pdf%3Asample-pdf%3A0/page-thumbnails%2Fv1%2F1",
     );
@@ -730,9 +908,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     expect(
       within(thumbnailNav).getAllByRole("button", { name: /Page thumbnail/ }),
     ).toHaveLength(370);
-    expect(
-      thumbnailNav.querySelectorAll("img[src]").length,
-    ).toBeLessThanOrEqual(9);
+    expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(2);
     expect(
       thumbnailNav.querySelector('img[alt="Page 1 thumbnail"]'),
     ).toHaveAttribute(
@@ -775,6 +951,25 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     renderReader();
 
     await screen.findByLabelText("PDF page 1 canvas");
+    const thumbnailNav = screen.getByRole("navigation", {
+      name: "PDF page thumbnails",
+    });
+    const completed = new Set<HTMLImageElement>();
+    const completeAdmittedLoads = () => {
+      for (let batch = 0; batch < 100; batch += 1) {
+        const loading = Array.from(
+          thumbnailNav.querySelectorAll<HTMLImageElement>("img[src]"),
+        ).filter((image) => !completed.has(image));
+        if (loading.length === 0) return;
+        expect(loading.length).toBeLessThanOrEqual(2);
+        loading.forEach((image) => {
+          completed.add(image);
+          fireEvent.load(image);
+        });
+      }
+    };
+    // jsdom does not load images: drain the initial window before dragging.
+    completeAdmittedLoads();
     const thumbnail = screen.getByRole("button", {
       name: "Page thumbnail 50",
     });
@@ -784,13 +979,16 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     );
     expect(thumbnailObserver).toBeDefined();
 
-    thumbnailObserver?.trigger([
-      {
-        target: thumbnail,
-        isIntersecting: true,
-        intersectionRatio: 1,
-      },
-    ]);
+    act(() => {
+      thumbnailObserver?.trigger([
+        {
+          target: thumbnail,
+          isIntersecting: true,
+          intersectionRatio: 1,
+        },
+      ]);
+    });
+    completeAdmittedLoads();
 
     await waitFor(() =>
       expect(

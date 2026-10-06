@@ -1,4 +1,4 @@
-"""Logical resolution and service-only live authority; no provider proxy routes."""
+"""Account-authorized ticket issuance and independent server byte fallback."""
 
 from typing import Literal
 
@@ -26,10 +26,7 @@ from app.api.deps.content_runtime import get_content_delivery
 from app.api.security.auth_deps import AuthenticatedPrincipal, get_current_user
 from app.models.content.content_delivery_schemas import (
     BookCoverSelection,
-    ChapterContextRequest,
     ChapterCoreSelection,
-    DeliveryAuthorityRequest,
-    DeliveryAuthorityResult,
     DeliveryResolution,
     DeliveryResolveRequest,
     Digest,
@@ -79,8 +76,9 @@ class _PrivateDeliveryRoute(APIRoute):
             # values in validation errors, including when mounted in a small App.
             if request.method == "POST":
                 body = bytearray()
+                limit = 24 * 1024
                 async for chunk in request.stream():
-                    if len(body) + len(chunk) > 24 * 1024:
+                    if len(body) + len(chunk) > limit:
                         raise delivery_error("content.delivery.invalid_request", 413)
                     body.extend(chunk)
                 request._body = bytes(body)
@@ -104,6 +102,10 @@ class _PrivateDeliveryRoute(APIRoute):
                 }
                 raise
             response.headers["Cache-Control"] = "private, no-store"
+            if self.path.endswith("/resolve"):
+                # Match negotiated GET controls: Fetch's decoded body must have
+                # the same bounded length advertised on the wire.
+                response.headers["Content-Encoding"] = "identity"
             return response
 
         return private_handler
@@ -223,7 +225,7 @@ async def read_cover_delivery(
     v: str | None = Query(
         None, min_length=1, max_length=256, pattern=r"^[a-zA-Z0-9:_@.\-]+$"
     ),
-    accept_delivery: Literal["v1"] | None = Header(None, alias=_ACCEPT_DELIVERY),
+    accept_delivery: Literal["v2"] | None = Header(None, alias=_ACCEPT_DELIVERY),
     principal: AuthenticatedAssetPrincipal = Depends(get_current_asset_principal),
     owner: ContentDelivery | None = Depends(get_content_delivery),
     range_header: str | None = Header(None, alias="Range", max_length=1024),
@@ -248,7 +250,7 @@ async def read_cover_delivery(
         ),
         BookCoverSelection(item_id=int(item_id), variant=variant, revision=revision),
         validator=validator,
-        negotiate=accept_delivery == "v1",
+        negotiate=accept_delivery == "v2",
         method=request.method,
         range_header=range_header,
         if_none_match=if_none_match,
@@ -263,7 +265,7 @@ async def read_pdf_delivery(
     revision: Revision,
     item_id: str = Path(..., pattern=r"^[1-9][0-9]{0,9}$", max_length=10),
     validator: Digest | None = None,
-    accept_delivery: Literal["v1"] | None = Header(None, alias=_ACCEPT_DELIVERY),
+    accept_delivery: Literal["v2"] | None = Header(None, alias=_ACCEPT_DELIVERY),
     principal: AuthenticatedAssetPrincipal = Depends(get_current_asset_principal),
     owner: ContentDelivery | None = Depends(get_content_delivery),
     range_header: str | None = Header(None, alias="Range", max_length=1024),
@@ -278,7 +280,7 @@ async def read_pdf_delivery(
         ),
         PdfDocumentSelection(item_id=int(item_id), revision=revision),
         validator=validator,
-        negotiate=accept_delivery == "v1",
+        negotiate=accept_delivery == "v2",
         method=request.method,
         range_header=range_header,
         if_none_match=if_none_match,
@@ -296,7 +298,7 @@ async def read_original_image_delivery(
     revision: Revision,
     item_id: str = Path(..., pattern=r"^[1-9][0-9]{0,9}$", max_length=10),
     validator: Digest | None = None,
-    accept_delivery: Literal["v1"] | None = Header(None, alias=_ACCEPT_DELIVERY),
+    accept_delivery: Literal["v2"] | None = Header(None, alias=_ACCEPT_DELIVERY),
     principal: AuthenticatedAssetPrincipal = Depends(get_current_asset_principal),
     owner: ContentDelivery | None = Depends(get_content_delivery),
     range_header: str | None = Header(None, alias="Range", max_length=1024),
@@ -313,7 +315,7 @@ async def read_original_image_delivery(
             item_id=int(item_id), variant=variant, revision=revision
         ),
         validator=validator,
-        negotiate=accept_delivery == "v1",
+        negotiate=accept_delivery == "v2",
         method=request.method,
         range_header=range_header,
         if_none_match=if_none_match,
@@ -329,7 +331,7 @@ async def read_chapter_delivery(
     item_id: str = Path(..., pattern=r"^[1-9][0-9]{0,9}$", max_length=10),
     source_id: str = Query(..., min_length=1, max_length=1024),
     requested_source_id: str = Query(..., min_length=1, max_length=1024),
-    accept_delivery: Literal["v1"] | None = Header(None, alias=_ACCEPT_DELIVERY),
+    accept_delivery: Literal["v2"] | None = Header(None, alias=_ACCEPT_DELIVERY),
     user_id: str = Depends(get_current_user_id),
     principal: AuthenticatedPrincipal | None = Depends(get_current_user),
     owner: ContentDelivery | None = Depends(get_content_delivery),
@@ -350,29 +352,5 @@ async def read_chapter_delivery(
         selection,
         binding=binding,
         if_none_match=if_none_match,
-        negotiate=accept_delivery == "v1",
+        negotiate=accept_delivery == "v2",
     )
-
-
-@router.post("/chapter/context", response_class=Response, include_in_schema=False)
-async def read_chapter_context(
-    payload: ChapterContextRequest,
-    service_credential: str | None = Header(None, alias="X-Lumora-Delivery-Service"),
-    owner: ContentDelivery | None = Depends(get_content_delivery),
-):
-    return await _owner(owner).chapter_context_response(
-        payload, service_credential=service_credential
-    )
-
-
-@router.post(
-    "/authority", response_model=DeliveryAuthorityResult, include_in_schema=False
-)
-async def authorize_delivery(
-    payload: DeliveryAuthorityRequest,
-    service_credential: str | None = Header(None, alias="X-Lumora-Delivery-Service"),
-    owner: ContentDelivery | None = Depends(get_content_delivery),
-):
-    # This is not ordinary account authentication. Both the deployment credential
-    # and the scope-bound capability are required, followed by live SQL admission.
-    return await _owner(owner).authorize(payload, service_credential=service_credential)

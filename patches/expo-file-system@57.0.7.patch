@@ -1,0 +1,33 @@
+diff --git a/android/src/main/java/expo/modules/filesystem/FileSystemFileHandle.kt b/android/src/main/java/expo/modules/filesystem/FileSystemFileHandle.kt
+index a39dfeb96731d8c75afa084742573ae0cebb0bc7..6d75035326cf99f8e3d7b5d6874ecf13b968c167 100644
+--- a/android/src/main/java/expo/modules/filesystem/FileSystemFileHandle.kt
++++ b/android/src/main/java/expo/modules/filesystem/FileSystemFileHandle.kt
+@@ -2,12 +2,11 @@ package expo.modules.filesystem
+ 
+ import android.content.ContentResolver
+ import android.net.Uri
++import android.os.ParcelFileDescriptor
+ import expo.modules.kotlin.exception.Exceptions
+ import expo.modules.kotlin.sharedobjects.SharedRef
+ import expo.modules.kotlin.types.Enumerable
+ import java.io.File
+-import java.io.FileInputStream
+-import java.io.FileOutputStream
+ import java.io.RandomAccessFile
+ import java.nio.ByteBuffer
+ import java.nio.channels.FileChannel
+@@ -75,9 +74,12 @@ class FileSystemFileHandle private constructor(
+       val pfd = contentResolver.openFileDescriptor(uri, mode.descriptor)
+         ?: throw Exceptions.IllegalStateException("Could not open file descriptor for uri: $uri")
+ 
++      // The stream must own pfd, not just its raw FileDescriptor. Otherwise
++      // pfd can be finalized during an async caller's wait and close a live
++      // channel. AutoClose streams retain it and retire both handles together.
+       val channel = when (mode) {
+-        FileMode.READ -> FileInputStream(pfd.fileDescriptor).channel
+-        FileMode.WRITE, FileMode.APPEND, FileMode.TRUNCATE -> FileOutputStream(pfd.fileDescriptor).channel
++        FileMode.READ -> ParcelFileDescriptor.AutoCloseInputStream(pfd).channel
++        FileMode.WRITE, FileMode.APPEND, FileMode.TRUNCATE -> ParcelFileDescriptor.AutoCloseOutputStream(pfd).channel
+         else -> throw Exceptions.IllegalArgument("Unsupported file mode: '$mode'")
+       }
+ 

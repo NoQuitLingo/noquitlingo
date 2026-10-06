@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { stopOwnedProcess } from "../out/main/ownedProcess.js";
 import { once } from "node:events";
 import {
@@ -280,10 +281,60 @@ async function api(profile, path, body, method = "POST", expectedStatus = 200) {
   return result;
 }
 
+async function uploadManagedBook(profile) {
+  const input = join(directory, "managed-recovery.epub");
+  const seeded = spawnSync(
+    "uv",
+    [
+      "run",
+      "--no-sync",
+      "python",
+      "-c",
+      "from pathlib import Path; import sys; from scripts.seed_mobile_e2e_content import _write_epub; _write_epub(Path(sys.argv[1]), force=False)",
+      input,
+    ],
+    { cwd: resolve(desktopRoot, "../.."), encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(seeded.status, 0, "Synthetic EPUB preparation failed");
+  const form = new FormData();
+  form.append(
+    "file",
+    new Blob([readFileSync(input)], { type: "application/epub+zip" }),
+    "managed-recovery.epub",
+  );
+  const response = await fetch(`${origin}/api/content/uploads`, {
+    method: "POST",
+    headers: { "X-Lumora-Local-Profile-Id": profile.localProfileId },
+    body: form,
+    signal: AbortSignal.timeout(30_000),
+  });
+  assert.equal(response.status, 202);
+  let upload = await response.json();
+  await waitUntil(async () => {
+    upload = await api(profile, `/api/content/uploads/${upload.upload_id}`);
+    assert.notEqual(upload.status, "failed", JSON.stringify(upload.error));
+    return upload.status === "ready";
+  }, "managed EPUB publication");
+  const units = await api(
+    profile,
+    `/api/content/units/epub?item_id=${encodeURIComponent(upload.item_id)}&mode=reading`,
+  );
+  assert.equal(units.units.length, 1);
+  return units.units[0].source_id;
+}
+
 try {
   prepareProfile(sourceData, "source");
   prepareProfile(targetData, "target");
   const source = await start(sourceData);
+  const managedSourceId = await uploadManagedBook(source);
+  const managedBundlePath = `/api/content/bundle?source_id=${encodeURIComponent(managedSourceId)}`;
+  const managedBefore = await api(source, managedBundlePath);
+  assert.ok(
+    JSON.stringify(managedBefore).includes(
+      "The seeded reader opens a real EPUB chapter.",
+    ),
+  );
   const imported = await api(source, "/api/content/plain-text/import", {
     title: "Recovery acceptance reading",
     text: "A quiet morning invites careful reading. Notes and identity must survive recovery.",
@@ -474,6 +525,9 @@ try {
     existsSync(join(targetData, "local/recovery-install-intent.json")),
     false,
   );
+  const managedAfter = await api(restored, managedBundlePath);
+  assert.deepEqual(managedAfter.blocks, managedBefore.blocks);
+  assert.equal(managedAfter.id, managedBefore.id);
   const restoredNote = await api(restored, `/api/content/notes/${note.id}`);
   assert.equal(restoredNote.body, note.body);
   assert.equal(restoredNote.version, note.version);
@@ -516,9 +570,16 @@ try {
     .getByText("A quiet morning invites careful reading.", { exact: true })
     .first()
     .waitFor({ state: "visible" });
+  await page.goto(
+    `${origin}/reading?source_id=${encodeURIComponent(managedSourceId)}`,
+  );
+  await page
+    .getByText("The seeded reader opens a real EPUB chapter.", { exact: false })
+    .first()
+    .waitFor({ state: "visible" });
   await stop();
   console.log(
-    "Packaged recovery: real settings backup, native cancel/confirm, frozen worker, owner shutdown, cross-profile restart, notes/outbox/content and safety copy passed.",
+    "Packaged recovery: real settings backup, native cancel/confirm, frozen worker, owner shutdown, cross-profile restart, managed EPUB, notes/outbox/content and safety copy passed.",
   );
   succeeded = true;
 } catch (error) {

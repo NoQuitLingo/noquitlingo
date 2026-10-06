@@ -151,6 +151,84 @@ def _rebase_content_metadata(
         database.commit()
 
 
+def _rebase_managed_object_locations(
+    database_path: Path,
+    old_root: dict,
+    new_root: Path,
+    *,
+    verified_files: dict[str, tuple[str, int]],
+) -> None:
+    """Rebind only local journal locations in the private installation copy.
+
+    Archive staging has already verified all included file hashes. Object IDs,
+    immutable keys, byte identities, lifecycle evidence and S3 receipts stay put.
+    A non-ready journal may legitimately have no bytes after a crash/deletion.
+    """
+    from app.services.core.managed_storage import ObjectReceipt, StorageError
+
+    path_type = (
+        PureWindowsPath if old_root["path_style"] == "windows" else PurePosixPath
+    )
+    original = path_type(old_root["original_path"]) / ".managed-objects"
+    destination = str(new_root / ".managed-objects")
+    with closing(sqlite3.connect(database_path)) as database:
+        database.execute("PRAGMA trusted_schema=OFF")
+        database.execute("PRAGMA foreign_keys=ON")
+        database.execute("PRAGMA synchronous=FULL")
+        database.execute("BEGIN IMMEDIATE")
+        for row_id, sha256, size, state, raw_intent, raw_receipt in database.execute(
+            "SELECT id, sha256, size_bytes, state, intent_json, receipt_json "
+            "FROM managed_objects WHERE backend = 'local'"
+        ):
+            try:
+                intent = ObjectReceipt.from_dict(json.loads(raw_intent))
+                receipt_value = (
+                    json.loads(raw_receipt) if raw_receipt is not None else None
+                )
+                receipt = (
+                    ObjectReceipt.from_dict(receipt_value)
+                    if receipt_value is not None
+                    else None
+                )
+            except (TypeError, ValueError, StorageError) as exc:
+                raise RecoveryArchiveError("recovery.invalid_database") from exc
+            for reference in (intent, receipt):
+                if reference is None:
+                    continue
+                if (
+                    reference.backend != "local"
+                    or reference.sha256 != sha256
+                    or reference.size_bytes != size
+                    or reference.key != intent.key
+                ):
+                    raise RecoveryArchiveError("recovery.invalid_database")
+                if path_type(reference.location) != original:
+                    raise RecoveryArchiveError("recovery.external_content")
+            if state in {"ready", "retired"}:
+                if receipt is None:
+                    raise RecoveryArchiveError("recovery.invalid_database")
+                recorded = verified_files.get(f".managed-objects/{receipt.key}")
+                if recorded is None:
+                    raise RecoveryArchiveError("recovery.missing_content")
+                if recorded != (sha256, size):
+                    raise RecoveryArchiveError("recovery.checksum_mismatch")
+            changed_intent = {**intent.to_dict(), "location": destination}
+            changed_receipt = (
+                {**receipt.to_dict(), "location": destination} if receipt else None
+            )
+            database.execute(
+                "UPDATE managed_objects SET intent_json=?, receipt_json=? WHERE id=?",
+                (
+                    json.dumps(changed_intent, ensure_ascii=False),
+                    json.dumps(changed_receipt, ensure_ascii=False)
+                    if changed_receipt is not None
+                    else raw_receipt,
+                    row_id,
+                ),
+            )
+        database.commit()
+
+
 def _stage_path(root: Path, stage_id: str) -> Path:
     if not isinstance(stage_id, str) or not _STAGE_ID.fullmatch(stage_id):
         raise RecoveryArchiveError("recovery.invalid_request")
@@ -269,6 +347,19 @@ def install_local_recovery(user_data: Path, stage_id: str) -> dict:
             manifest["roots"]["content"],
             content,
             available_root=stage / "files/content",
+        )
+        _rebase_managed_object_locations(
+            prepared_business,
+            manifest["roots"]["content"],
+            content,
+            verified_files={
+                entry["path"].removeprefix("files/content/"): (
+                    entry["sha256"],
+                    entry["byte_size"],
+                )
+                for entry in manifest["files"]
+                if entry["path"].startswith("files/content/")
+            },
         )
         prepared_settings = prepared / "settings.json"
         _write_json(prepared_settings, settings)

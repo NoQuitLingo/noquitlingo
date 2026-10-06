@@ -467,7 +467,7 @@ async def test_account_capacity_failure_never_becomes_empty_success(state_book):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("failure", ["send", "cancel"])
 @pytest.mark.parametrize("include_collocation_bootstrap", [False, True])
-async def test_state_retains_account_reservations_through_final_send(
+async def test_state_retains_only_completed_file_and_buffers_through_final_send(
     state_book, failure, include_collocation_bootstrap
 ):
     book = state_book
@@ -486,8 +486,12 @@ async def test_state_retains_account_reservations_through_final_send(
     task = asyncio.create_task(run_response(response, send=send))
     try:
         await asyncio.wait_for(final.wait(), 15)
-        assert book.files.read_cache.used_bytes > 0
-        assert book.budget.used_bytes == 0
+        assert book.files.read_cache.used_bytes == 3 * 64 * 1024
+        assert book.budget.used_bytes > 0
+        outputs = [path / "state.json" for path in book.files.workspaces._owned]
+        assert len(outputs) == 1 and outputs[0].is_file()
+        assert outputs[0].stat().st_size == int(response.headers["Content-Length"])
+        assert list(outputs[0].parent.iterdir()) == outputs
         assert book.sessions.kw["bind"].pool.checkedout() == 0
         if failure == "cancel":
             task.cancel()
@@ -504,6 +508,60 @@ async def test_state_retains_account_reservations_through_final_send(
         if not task.done():
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+    assert_released(book)
+    assert book.files.read_cache.used_bytes == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("worker_phase", ["encoding", "mastery"])
+async def test_cancel_during_file_state_work_drains_before_scratch_release(
+    state_book, monkeypatch, worker_phase
+):
+    from app.services.content.reading import epub_state_read
+
+    book = state_book
+    started, release = threading.Event(), threading.Event()
+    paths = []
+    module, name = (
+        (delivery, "_write_state")
+        if worker_phase == "encoding"
+        else (epub_state_read, "mark_mastered_study_keys")
+    )
+    original = getattr(module, name)
+
+    def blocked(*args):
+        result = original(*args)
+        path = result.path if worker_phase == "encoding" else args[0].path
+        paths.append(path)
+        assert path.is_file()
+        assert book.sessions.kw["bind"].pool.checkedout() == 0
+        started.set()
+        assert release.wait(15)
+        return result
+
+    monkeypatch.setattr(module, name, blocked)
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    task = asyncio.create_task(run_response(make_response(book), send=send))
+    try:
+        assert await asyncio.to_thread(started.wait, 15)
+        task.cancel()
+        await asyncio.sleep(0)
+        task.cancel()
+        await asyncio.sleep(0)
+        assert not task.done() and not sent
+        assert book.budget.used_bytes > 0 and paths[0].is_file()
+        assert book.files.read_cache.used_bytes > 0
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert not paths[0].exists() and not sent
+    finally:
+        release.set()
+        await asyncio.gather(task, return_exceptions=True)
     assert_released(book)
     assert book.files.read_cache.used_bytes == 0
 

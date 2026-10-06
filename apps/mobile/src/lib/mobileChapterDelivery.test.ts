@@ -153,7 +153,7 @@ describe("Mobile chapter transports", () => {
     const controller = new AbortController();
     const init = {
       signal: controller.signal,
-      headers: { "X-Lumora-Accept-Delivery": "v1" },
+      headers: { "X-Lumora-Accept-Delivery": "v2" },
     };
     const response = await mobileReadingRequest(
       "/api/content/reading/core",

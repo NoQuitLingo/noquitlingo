@@ -275,7 +275,7 @@ it.each([
     expect(request.mock.calls[0][0]).toBe(original);
     const init = request.mock.calls[0][1]!;
     expect(new Headers(init.headers).get("X-Lumora-Accept-Delivery")).toBe(
-      "v1",
+      "v2",
     );
     expect(init.redirect).toBe("error");
     expect(blobs.get(image.src)).toMatchObject({
@@ -355,7 +355,7 @@ it("uses the real negotiation owner for one bound renewal and authenticated fall
     expect(url).toBe("https://edge.test/v1/read");
     expect(init).toMatchObject({
       credentials: "omit",
-      redirect: "error",
+      redirect: "manual",
       referrerPolicy: "no-referrer",
     });
     const headers = new Headers(init?.headers);

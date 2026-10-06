@@ -720,6 +720,17 @@ export function useUnifiedPlayerContent({
     segments,
     adjustedSegments,
     playbackUrl,
+    playbackSessionKey: JSON.stringify([
+      scope,
+      epoch,
+      normalizedSourceType,
+      contentId,
+      audiobookTrackIndex,
+      coreData?.metadata?.track_id ?? null,
+      coreData?.metadata?.source_revision ??
+        coreData?.metadata?.media_revision ??
+        null,
+    ]),
     downloadedPodcastAudioPath,
     artworkUrl,
   };

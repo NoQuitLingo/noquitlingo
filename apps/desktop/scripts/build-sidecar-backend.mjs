@@ -12,6 +12,9 @@ const isWin = process.platform === "win32";
 const sidecarDir = join(repoRoot, "apps", "desktop", "resources", "backend");
 const tmpDir = join(repoRoot, "apps", "desktop", ".tmp", "pyinstaller");
 const webDistDir = join(repoRoot, "apps", "web", "dist");
+// Never freeze optional local GPU/OCR engines from a developer's existing .venv.
+// The standard sidecar contains locked runtime dependencies, not development extras.
+const uvRuntimeArgs = ["run", "--isolated", "--no-default-groups", "--locked"];
 
 const buildTargets = [
   {
@@ -68,7 +71,7 @@ function main() {
   runCommand("uv", ["--version"]);
   if (isWin) {
     runCommand("uv", [
-      "run",
+      ...uvRuntimeArgs,
       "python",
       "-m",
       "scripts.prepare_desktop_sqlite_runtime",
@@ -78,7 +81,7 @@ function main() {
     const outputFileName = isWin ? `${target.name}.exe` : target.name;
     const outputPath = join(sidecarDir, outputFileName);
     const args = [
-      "run",
+      ...uvRuntimeArgs,
       "--with",
       "pyinstaller",
       "pyinstaller",

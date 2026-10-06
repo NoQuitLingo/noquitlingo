@@ -1,5 +1,5 @@
 # ruff: noqa: F811 -- reuse hermetic security fixtures
-"""Optional chapter DTOs and signed scope; no dotenv, credentials, IO or routes."""
+"""Strict chapter selection, embedded plans/context and Ed25519 ticket binding."""
 
 import json
 
@@ -7,10 +7,8 @@ from pydantic import TypeAdapter, ValidationError
 import pytest
 
 from app.models.content.content_delivery_schemas import (
-    ChapterContextRequest,
     ChapterCoreProjectionControls,
     ChapterCoreResolution,
-    ChapterCoreScope,
     ChapterCoreSelection,
     DeliveryAuthorityResponse,
     DeliveryAuthorityResult,
@@ -20,21 +18,21 @@ from app.models.content.content_delivery_schemas import (
     PackedChapterCoreAuthorityResponse,
 )
 from app.models.content.content_publication_schemas import GzipMemberDelivery
-from app.services.content.core.content_delivery_security import DeliveryCapabilityClaims
+from app.services.content.core.content_delivery_tickets import (
+    DeliveryTicketClaims,
+    DeliveryTicketScope,
+    prepare_ticket_context,
+)
 from tests.test_content_delivery_security import (
     BACKEND_KEY,
-    CURRENT,
     EXPIRED,
     INVALID,
     NOW,
     assert_failure,
-    claim_values,
     configured,  # noqa: F401
-    mint,
     security,  # noqa: F401
     settings_type,  # noqa: F401
-    sign_claims,
-    sign_raw,
+    scope_values as ticket_scope_values,
 )
 
 REVISION = "a" * 64
@@ -45,7 +43,7 @@ MAX_SAFE_INT = 2**53 - 1
 MAX_MEMBER = 1024 * 1024
 
 
-def scope_values(**changes):
+def identities(**changes):
     return {
         "source_id": "epub:29@u8:7",
         "requested_source_id": "epub:requested-book-alias:7",
@@ -59,7 +57,7 @@ def selection_values(**changes):
         "item_id": 29,
         "variant": "core",
         "revision": REVISION,
-        **scope_values(),
+        **identities(),
         **changes,
     }
 
@@ -70,7 +68,7 @@ def controls_values(**changes):
         "item_id": 29,
         "filename": "synthetic book.epub",
         "chapter_index": 7,
-        **scope_values(),
+        **identities(),
         "classification_sentence_count": 17,
         "include_sentences": False,
         **changes,
@@ -100,7 +98,7 @@ def authority_values(**changes):
             "headers": {"If-Match": "private-test-etag", "Range": "bytes=50-129"},
             "etag": "private-test-etag",
             "version_id": "private-test-version",
-            "expires_at": NOW + 60,
+            "expires_at": NOW + 17,
         },
         **changes,
     }
@@ -115,7 +113,7 @@ def resolution_values(**changes):
             "url": "https://delivery.example.workers.dev/read",
             "authorization": "capability",
             "capability": "private-test-capability",
-            "expires_at": NOW + 300,
+            "expires_at": NOW + 17,
         },
         "server": {
             "url": "/api/content/reading/core?source_id=synthetic",
@@ -127,21 +125,10 @@ def resolution_values(**changes):
     }
 
 
-def context_values(**changes):
-    return {
-        "version": 1,
-        "capability": "private-test-capability",
-        "context_key": CONTEXT_KEY,
-        **changes,
-    }
-
-
 MODEL_CASES = [
-    pytest.param(ChapterCoreScope, scope_values, id="scope"),
     pytest.param(ChapterCoreSelection, selection_values, id="selection"),
     pytest.param(ChapterCoreProjectionControls, controls_values, id="controls"),
     pytest.param(ChapterCoreResolution, resolution_values, id="resolution"),
-    pytest.param(ChapterContextRequest, context_values, id="context"),
     pytest.param(PackedChapterCoreAuthorityResponse, authority_values, id="authority"),
 ]
 
@@ -166,7 +153,7 @@ def test_models_are_exact_frozen_strict_and_require_their_declared_inputs(
                 )
 
 
-@pytest.mark.parametrize("model,values", MODEL_CASES[:3])
+@pytest.mark.parametrize("model,values", MODEL_CASES[:2])
 @pytest.mark.parametrize("field", ["source_id", "requested_source_id"])
 @pytest.mark.parametrize(
     "value",
@@ -191,7 +178,7 @@ def test_source_ids_preserve_exact_unicode_and_aliases(model, values, field, val
     assert getattr(model.model_validate_json(parsed.model_dump_json()), field) == value
 
 
-@pytest.mark.parametrize("model,values", MODEL_CASES[:3])
+@pytest.mark.parametrize("model,values", MODEL_CASES[:2])
 @pytest.mark.parametrize("field", ["source_id", "requested_source_id"])
 @pytest.mark.parametrize(
     "value",
@@ -302,16 +289,7 @@ def test_include_sentences_is_only_a_boolean(value):
 
 
 def test_controls_keep_exact_field_set_and_both_sentence_variants():
-    assert set(ChapterCoreProjectionControls.model_fields) == {
-        "artifact_key",
-        "item_id",
-        "filename",
-        "chapter_index",
-        "source_id",
-        "requested_source_id",
-        "classification_sentence_count",
-        "include_sentences",
-    }
+    assert set(ChapterCoreProjectionControls.model_fields) == set(controls_values())
     for value in (True, False):
         assert (
             ChapterCoreProjectionControls(
@@ -325,7 +303,7 @@ def test_controls_keep_exact_field_set_and_both_sentence_variants():
         )
 
 
-@pytest.mark.parametrize("model,values", MODEL_CASES[3:])
+@pytest.mark.parametrize("model,values", MODEL_CASES[2:])
 @pytest.mark.parametrize("version", [True, False, "1", 1.0, 2, None])
 def test_version_is_exact_integer_one(model, values, version):
     with pytest.raises(ValidationError):
@@ -338,7 +316,6 @@ def test_version_is_exact_integer_one(model, values, version):
         (ChapterCoreSelection, selection_values, "revision"),
         (ChapterCoreProjectionControls, controls_values, "artifact_key"),
         (ChapterCoreResolution, resolution_values, "binding"),
-        (ChapterContextRequest, context_values, "context_key"),
         (PackedChapterCoreAuthorityResponse, authority_values, "cache_key"),
         (PackedChapterCoreAuthorityResponse, authority_values, "context_key"),
         (PackedChapterCoreAuthorityResponse, authority_values, "object_sha256"),
@@ -364,26 +341,19 @@ def test_digests_are_required_lowercase_sha256(model, values, field):
 @pytest.mark.parametrize(
     "changes",
     [
-        {"variant": "document"},
-        {"variant": "cover-thumb"},
-        {"variant": "core "},
-        {"variant": "CORE"},
-        {"variant": None},
-        {"variant": b"core"},
-        {"kind": "book-cover"},
-        {"kind": "chapters"},
-        {"kind": b"chapter-core"},
-    ],
+        {"variant": value}
+        for value in ("document", "cover-thumb", "core ", "CORE", None, b"core")
+    ]
+    + [{"kind": value} for value in ("book-cover", "chapters", b"chapter-core")],
 )
 def test_selection_has_only_chapter_core_representations(changes):
     with pytest.raises(ValidationError):
         ChapterCoreSelection(**selection_values(**changes))
 
 
-def test_chapter_selection_stays_out_of_existing_generic_read_and_resolve():
+def test_chapter_selection_stays_out_of_generic_read_and_resolve():
     raw = selection_values()
-    selection = ChapterCoreSelection(**raw)
-    for candidate in (raw, selection):
+    for candidate in (raw, ChapterCoreSelection(**raw)):
         with pytest.raises(ValidationError):
             TypeAdapter(DeliverySelection).validate_python(candidate)
         with pytest.raises(ValidationError):
@@ -394,16 +364,17 @@ def test_chapter_selection_stays_out_of_existing_generic_read_and_resolve():
     binding = resolution.pop("binding")
     with pytest.raises(ValidationError):
         DeliveryResolution(**resolution, validator=binding)
-    # A descriptor binding is not the HTTP body validator used by old DTOs.
     with pytest.raises(ValidationError):
         ChapterCoreResolution(**{**resolution, "validator": binding})
 
 
-def test_packed_plan_adds_only_an_authority_representation_with_exact_member_names():
+def test_packed_plan_has_exact_member_names_and_no_projected_http_metadata():
     raw = authority_values()
     plan = TypeAdapter(DeliveryAuthorityResult).validate_python(raw)
-    assert isinstance(plan, PackedChapterCoreAuthorityResponse)
-    assert plan.model_dump() == raw
+    assert (
+        isinstance(plan, PackedChapterCoreAuthorityResponse)
+        and plan.model_dump() == raw
+    )
     assert isinstance(plan.member, GzipMemberDelivery)
     assert set(plan.member.model_dump()) == {
         "kind",
@@ -450,7 +421,7 @@ def test_packed_member_may_end_exactly_at_bounded_object_end(
         {"status_code": 200},
         {"headers": {}},
         {"body_length": 100},
-        {"controls": {**controls_values(), "include_sentences": 1}},
+        {"controls": controls_values(include_sentences=1)},
     ],
 )
 def test_packed_plan_rejects_wrong_extents_and_projected_http_metadata(changes):
@@ -468,18 +439,11 @@ def test_packed_plan_rejects_wrong_extents_and_projected_http_metadata(changes):
         {"offset": "50"},
         {"offset": 50.0},
         {"offset": MAX_SAFE_INT},
-        {"length": 0},
-        {"length": -1},
-        {"length": MAX_MEMBER + 1},
-        {"length": True},
-        {"length": "80"},
-        {"length": 80.0},
-        {"decoded_length": 0},
-        {"decoded_length": -1},
-        {"decoded_length": MAX_MEMBER + 1},
-        {"decoded_length": True},
-        {"decoded_length": "100"},
-        {"decoded_length": 100.0},
+        *(
+            {field: value}
+            for field in ("length", "decoded_length")
+            for value in (0, -1, MAX_MEMBER + 1, True, "80", 80.0)
+        ),
         {"sha256": "a" * 63},
         {"sha256": "A" * 64},
         {"sha256": b"a" * 64},
@@ -494,264 +458,116 @@ def test_gzip_member_is_strict_and_both_lengths_are_independently_bounded(change
         PackedChapterCoreAuthorityResponse(**raw)
 
 
-def test_context_request_retains_full_capability_budget_and_redacts_repr():
-    for size in (1, 4096):
-        capability = "x" * size
-        request = ChapterContextRequest(**context_values(capability=capability))
-        assert request.capability == capability
-        assert "capability=" not in repr(request)
-    for value in ("", "x" * 4097, b"token", True, None):
-        with pytest.raises(ValidationError):
-            ChapterContextRequest(**context_values(capability=value))
-
-
-def chapter_claim_values(**changes):
-    return claim_values(
+def chapter_claims(**changes):
+    return DeliveryTicketClaims(
         **{
-            "kind": "chapter-core",
-            "variant": "core",
-            "revision": REVISION,
-            "chapter": scope_values(),
+            **ticket_scope_values(
+                kind="chapter-core",
+                variant="core",
+                revision=REVISION,
+                validator=BINDING,
+                expires_at=NOW + 17,
+            ),
+            "authority": authority_values(),
+            "context": prepare_ticket_context(b'{"articles":[],"toc":[]}'),
             **changes,
         }
     )
 
 
-def mint_chapter(security, **changes):
-    return mint(
-        security,
-        **{
-            "kind": "chapter-core",
-            "variant": "core",
-            "revision": REVISION,
-            "chapter": ChapterCoreScope(**scope_values()),
-            **changes,
-        },
+def mint_chapter(security, claims):
+    return security.mint(
+        DeliveryTicketScope(**claims.model_dump(exclude={"authority", "context"})),
+        claims.authority,
+        context=claims.context,
     )
 
 
 @pytest.mark.parametrize("variant", ["core", "core-sentences"])
-def test_scoped_capability_round_trip_binds_both_ids_and_preserves_auth_expiry(
-    security, variant
-):
-    issued = mint_chapter(security, variant=variant, token_expires_at=NOW + 17)
+def test_chapter_ticket_binds_both_ids_context_and_source_expiry(security, variant):
+    claims = chapter_claims(
+        variant=variant,
+        authority=authority_values(
+            controls=controls_values(include_sentences=variant == "core-sentences")
+        ),
+    )
+    issued = mint_chapter(security, claims)
     token = issued.value.get_secret_value()
-    expected = chapter_claim_values(variant=variant, expires_at=NOW + 17)
-    assert token == sign_claims(expected)
-    assert len(token) <= 4096 and issued.expires_at == NOW + 17
-    claims = security.verify(token, now=NOW)
-    assert claims.model_dump() == expected
-    assert isinstance(claims.chapter, ChapterCoreScope)
-    assert claims.chapter.source_id != claims.chapter.requested_source_id
+    assert len(token) <= 32 * 1024 and issued.expires_at == NOW + 17
+    assert security.verify(token, now=NOW) == claims
+    assert (
+        claims.authority.controls.source_id
+        != claims.authority.controls.requested_source_id
+    )
     assert security.verify(token, now=NOW + 16) == claims
     assert_failure(EXPIRED, security.verify, token, now=NOW + 17)
     with pytest.raises(ValidationError):
-        claims.chapter.source_id = "different"
+        claims.authority.controls.source_id = "different"
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("source_id", "epub:changed-canonical@u8:7"),
+        ("requested_source_id", "epub:changed-alias:7"),
+        ("filename", "different.epub"),
+        ("classification_sentence_count", 18),
+        ("chapter_index", 8),
+    ],
+)
+def test_every_projection_control_is_ed25519_bound(security, field, value):
+    token = mint_chapter(security, chapter_claims()).value.get_secret_value()
+    changed = chapter_claims(
+        authority=authority_values(controls=controls_values(**{field: value}))
+    )
+    replacement = mint_chapter(security, changed).value.get_secret_value()
+    assert security.verify(replacement, now=NOW) == changed and replacement != token
+    header, payload, _signature = replacement.split(".")
+    assert_failure(
+        INVALID, security.verify, f"{header}.{payload}.{token.split('.')[2]}", now=NOW
+    )
 
 
 @pytest.mark.parametrize(
     "changes",
     [
-        {"chapter": scope_values(source_id="epub:changed-canonical@u8:7")},
-        {"chapter": scope_values(requested_source_id="epub:changed-alias:7")},
-        {
-            "chapter": scope_values(
-                source_id=scope_values()["requested_source_id"],
-                requested_source_id=scope_values()["source_id"],
-            )
-        },
-        {"variant": "core-sentences"},
+        {"context": None},
+        {"variant": "document"},
+        {"variant": "cover-thumb"},
         {"item_id": 30},
         {"revision": "d" * 64},
-        {"validator": "e" * 64},
-    ],
-    ids=[
-        "canonical",
-        "requested-alias",
-        "swapped-identities",
-        "sentences",
-        "item",
-        "revision",
-        "binding",
+        {"expires_at": NOW + 18},
+        {
+            "authority": authority_values(
+                controls=controls_values(include_sentences=True)
+            )
+        },
     ],
 )
-def test_every_output_varying_scope_is_hmac_bound(security, changes):
-    token = mint_chapter(security).value.get_secret_value()
-    replacement = sign_claims(chapter_claim_values(**changes))
-    assert replacement != token
-    assert security.verify(replacement, now=NOW).model_dump() == chapter_claim_values(
-        **changes
-    )
-    tampered = replacement.split(".")[0] + "." + token.split(".")[1]
-    assert_failure(INVALID, security.verify, tampered, now=NOW)
-
-
-@pytest.mark.parametrize(
-    "changes",
-    [
-        {"chapter": None},
-        {"chapter": {}},
-        {"chapter": {"source_id": "canonical"}},
-        {"chapter": {"requested_source_id": "alias"}},
-        {"chapter": scope_values(extra="foreign")},
-        {"chapter": scope_values(source_id="")},
-        {"chapter": scope_values(requested_source_id="")},
-        {"chapter": scope_values(source_id="é" * 513)},
-        {"chapter": scope_values(requested_source_id="a" * 1025)},
-        {"chapter": scope_values(source_id="\ud800")},
-        {"chapter": scope_values(requested_source_id="\udfff")},
-        {"chapter": scope_values(source_id=True)},
-        {"chapter": "scope"},
-        {"item_id": 0},
-        {"item_id": MAX_ITEM_ID + 1},
-        {"item_id": True},
-        {"item_id": "29"},
-        {"item_id": 29.0},
-        {"revision": "publication-revision-1"},
-        {"revision": "A" * 64},
-        {"revision": "sha256:" + REVISION},
-        {"revision": REVISION + "\n"},
-        {"variant": "cover-thumb"},
-        {"variant": "document"},
-        {"variant": "pages/0"},
-    ],
-)
-def test_invalid_chapter_scopes_fail_as_finite_errors_for_mint_and_verify(
-    security, changes
-):
-    assert_failure(INVALID, mint_chapter, security, **changes)
-    values = chapter_claim_values(**changes)
+def test_chapter_claims_reject_inconsistent_signed_plan(changes):
     with pytest.raises(ValidationError):
-        DeliveryCapabilityClaims.model_validate(values)
-    assert_failure(INVALID, security.verify, sign_claims(values), now=NOW)
+        chapter_claims(**changes)
 
 
-def test_missing_scope_is_invalid_for_signed_chapters_and_old_mint_signature(security):
-    values = chapter_claim_values()
-    del values["chapter"]
-    assert_failure(INVALID, security.verify, sign_claims(values), now=NOW)
-    assert_failure(
-        INVALID, mint, security, kind="chapter-core", variant="core", revision=REVISION
-    )
-    issued = mint_chapter(security, item_id=MAX_ITEM_ID)
-    assert (
-        security.verify(issued.value.get_secret_value(), now=NOW).item_id == MAX_ITEM_ID
-    )
-
-
-@pytest.mark.parametrize(
-    "kind,variant",
-    [
-        ("book-cover", "cover-thumb"),
-        ("book-cover", "cover-large"),
-        ("pdf-document", "document"),
-        ("original-image", "pages/0"),
-        ("original-image", "images/" + "a" * 64),
-    ],
-)
-def test_legacy_payload_stays_byte_identical_and_cannot_acquire_chapter_scope(
-    security, kind, variant
-):
-    values = claim_values(kind=kind, variant=variant)
-    # An independent pre-chapter payload has no chapter key at all.
-    legacy_token = sign_claims(values)
-    claims = security.verify(legacy_token, now=NOW)
-    assert claims.chapter is None and claims.model_dump() == values
-    assert (
-        mint(security, kind=kind, variant=variant).value.get_secret_value()
-        == legacy_token
-    )
-    assert (
-        mint(
-            security, kind=kind, variant=variant, chapter=None
-        ).value.get_secret_value()
-        == legacy_token
-    )
-    assert "chapter" not in json.loads(claims.model_dump_json())
-    assert_failure(
-        INVALID,
-        mint,
-        security,
-        kind=kind,
-        variant=variant,
-        chapter=ChapterCoreScope(**scope_values()),
-    )
-    for scope in (None, scope_values()):
-        # Even a correctly signed explicit null is noncanonical legacy JSON.
-        assert_failure(
-            INVALID, security.verify, sign_claims({**values, "chapter": scope}), now=NOW
-        )
-    for chapter_variant in ("core", "core-sentences"):
-        assert_failure(INVALID, mint, security, kind=kind, variant=chapter_variant)
-
-
-def test_scoped_tokens_keep_the_entire_4096_budget_and_fail_closed_above_it(security):
-    scope = scope_values(source_id="é" * 300, requested_source_id="a")
-    values = chapter_claim_values(chapter=scope)
-    raw = json.dumps(
-        values, sort_keys=True, separators=(",", ":"), ensure_ascii=True
-    ).encode("ascii")
-    # Base64url payload plus one dot and the 43-character SHA-256 signature.
-    target_raw_size = (4096 - 44) * 3 // 4
-    scope["requested_source_id"] = "a" * (target_raw_size - len(raw) + 1)
-    assert 1 <= len(scope["requested_source_id"]) < 1024
-    issued = mint_chapter(security, chapter=ChapterCoreScope(**scope))
+def test_credential_bearing_models_do_not_expose_ticket_or_source(security):
+    issued = mint_chapter(security, chapter_claims())
     token = issued.value.get_secret_value()
-    assert len(token) == 4096
-    assert token == sign_claims(chapter_claim_values(chapter=scope))
-    assert security.verify(token, now=NOW).chapter.model_dump() == scope
-    scope["requested_source_id"] += "a"
-    over_budget = ChapterCoreScope(**scope)  # Valid DTO, optional route cannot mint.
-    assert_failure(INVALID, mint_chapter, security, chapter=over_budget)
-    assert_failure(
-        INVALID,
-        security.verify,
-        sign_claims(chapter_claim_values(chapter=scope)),
-        now=NOW,
-    )
-
-
-def test_signed_nested_scope_retains_unique_key_and_ascii_canonical_rules(security):
-    values = chapter_claim_values(chapter=scope_values(source_id="epub:é@u8:7"))
-    raw = json.dumps(
-        values, sort_keys=True, separators=(",", ":"), ensure_ascii=True
-    ).encode("ascii")
-    assert security.verify(sign_raw(raw), now=NOW).chapter.source_id == "epub:é@u8:7"
-    duplicate = raw.replace(
-        b'"chapter":{', b'"chapter":{"source_id":"epub:fake@u8:7",', 1
-    )
-    literal_utf8 = json.dumps(
-        values, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
-    for noncanonical in (duplicate, literal_utf8, raw + b"\n", b" " + raw):
-        assert_failure(INVALID, security.verify, sign_raw(noncanonical), now=NOW)
-
-
-def test_new_credential_bearing_models_and_failures_do_not_expose_secrets_in_repr(
-    security,
-):
-    issued = mint_chapter(security)
-    token = issued.value.get_secret_value()
-    request = ChapterContextRequest(**context_values(capability=token))
     resolution_raw = resolution_values()
     resolution_raw["read"]["capability"] = token
     resolution = ChapterCoreResolution(**resolution_raw)
-    authority = PackedChapterCoreAuthorityResponse(**authority_values())
-    failure = assert_failure(INVALID, mint_chapter, security, chapter=token)
+    claims = security.verify(token, now=NOW)
     for model in (
         security,
         issued,
-        request,
         resolution,
         resolution.read,
-        authority,
-        authority.source,
-        failure,
+        claims,
+        claims.authority,
+        claims.authority.source,
     ):
         for representation in (repr(model), str(model)):
             for secret in (
                 token,
-                CURRENT,
                 BACKEND_KEY,
                 "private-test-source",
                 "private-test-etag",

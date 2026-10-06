@@ -18,21 +18,1877 @@ Keep gzip level 6 initially. Up to three members/128 KiB is the starting chapter
 
 Implement coherent slices with tests alongside completed behavior, not a rigid test-first ritual or one giant unverified rewrite. These phases are development/commit boundaries, **not independently deployable partial privacy/storage rollouts**. Run the complete matching gates over the final change range before handoff/push. Do not run a production upgrade until separately requested.
 
+### Production storage checkpoint — 2026-10-02
+
+The authorized storage cutover is applied on Release **v0.6.32**, Runtime
+**2.1.9**, Alembic **5fb8c1d3a6e7**. Tencent COS stores the managed content.
+The cutover initially selected server delivery; the later transport rollout is
+recorded below. This migration is complete and must not be replayed.
+
+- Migrated 269 books/private Library Entries and one avatar, with 3,177 verified
+  managed objects (5,164,082,651 bytes) in the main move. Audio stays server-served.
+  Original files and dictionaries were retained; dictionaries were not uploaded.
+- The prepared restore and actual production matched across 93 tables, 210,255
+  rows and 68 sequences. Existing account/learning state was preserved, apart
+  from the explicitly reviewed publication/index/cursor-link changes.
+- Real browser verification exposed four publications whose retained thumbnail
+  metadata lacked managed variants. An additional fresh-backup/transaction-
+  rollback rehearsal preceded their correction: eight exact retained WebP
+  variants, three distinct hashes, no re-encoding or source/unit replacement.
+  All pre-existing resource mappings were preserved, including one original cover.
+  The supplement preserved 91 guarded tables, 195,304 rows and all 68 sequences.
+- The supplement passed 32 real server requests: eight exact GET bodies, eight
+  HEADs, eight foreign-account 404s and eight conditional 304s. No advertised
+  managed thumbnail remains unmapped. Fresh strict-TLS Chromium showed 12/12
+  visible covers ready and successful EPUB, PDF Range, Comic, audiobook Range
+  and avatar reads, with no page errors, HTTP errors or mutating API requests.
+  Four request failures were counted without causal classification; this is not
+  a claim of complete client lifecycle acceptance.
+- Thirty-six protected/unreadable AZW3 sources and three inactive missing-source
+  records remain explicitly unactivated; their originals/history were not
+  discarded or silently declared migrated/readable. The owner accepts these
+  records remaining inactive; their recovery does not block implementation closure.
+
+### Production ticket delivery checkpoint — 2026-10-03
+
+**Release v0.6.38 was qualified with `CONTENT_DELIVERY_BACKEND=edge`.** The
+operator subsequently selected server delivery; see the current setting below.
+Runtime remains **2.1.9**, Alembic remains **5fb8c1d3a6e7**, maintenance is off, and the existing
+PostgreSQL image is unchanged. Worker commit **84406b7** locally verifies Ed25519
+tickets and reads exact Tencent COS objects. **There is no Tunnel, backend
+permission/context callback, HMAC compatibility path, or Worker service secret.**
+The application continues to use its working IP-based HTTPS backend.
+
+- The backend checks current permission when issuing/renewing tickets; the Worker
+  verifies signature, scope and expiry on every request, including cache hits.
+  Previously issued tickets can remain valid for at most **300 seconds** after
+  withdrawal, account revocation or disabling edge. Emergency revocation retires
+  the verification key/deployment. Audio remains server-delivered; PDF blocks
+  remain disabled.
+- Two real-runtime defects were fixed before this successful enablement: cold
+  Settings validation importing database models, and middleware gzip making a
+  ticket envelope's wire `Content-Length` differ from Fetch-decoded bytes.
+  Configuration validation is now model-free; finite control JSON is identity-
+  encoded without relaxing client bounds or ordinary content compression.
+- The final backend fast gate at **6ec2e2c61** passed **11,037** tests with
+  **2,313** explicitly classified environment/opt-in skips and no failures.
+  Separate ticket integration passed **402** cases, including **200 real
+  PostgreSQL** cases. The complete frontend fast gate passed **17/17** tasks;
+  the sibling gate passed **250 operator + 1,140 Worker** tests, typecheck and
+  both dry builds. These counts are scoped evidence, not native acceptance.
+- A disposable live Cloudflare/COS probe passed exact image/PDF/chapter reads,
+  independent chapter parity, real cache MISS/HIT and expired/tampered-ticket
+  denial, with all four test objects and its Worker removed.
+- After v0.6.38 deployment, actual production Chromium loaded **12/12 visible
+  shelf covers**, then checked cover/EPUB/PDF Range/Comic edge-to-server parity,
+  HEAD, conditionals and anonymous denial: **28 edge requests**, including
+  **20 cache hits**, with no page errors, leaked credentials, capability URLs
+  or unexpected mutations.
+- Post-deployment sandboxed Electron, using a private profile and an already
+  permitted loopback origin, loaded **12/12 covers**, verified cross-origin Comic
+  bytes against the authenticated server and rendered PDF cold/reopen journeys:
+  **35 successful edge requests**, including **20 PDF ranges** and **13 cache hits**.
+  No user profile, production CORS configuration or renderer security was changed.
+  Earlier desktop attempts used a disallowed origin and seeded credentials after
+  application bootstrap; their failed receipts are retained, not product fixes.
+- Native diagnosis reproduced the PDF error on settled opens and explicit retry,
+  not only rapid Back/reopen. The hosted WebView returned valid HEAD metadata with
+  a non-null Fetch stream; the client incorrectly rejected the stream object before
+  any document GET. The correction cancels that unused stream without reading it,
+  preserves metadata checks and drains cleanup before releasing the request queue.
+  Four new regressions, the complete 17-task client gate and the real PDF-worker
+  build contract passed. Deployed v0.6.37 then passed actual Android cold-open,
+  background/resume and settled reopen at page 139: real canvas plus populated
+  text, with the executing module pinned to the corrected build. Both opens
+  consumed 12/12 exact-length Cloudflare ranges to EOF. CDP still emitted some
+  `ERR_ABORTED` events; those did not imply consumer truncation. Full-document
+  and independent upstream/writer teardown accounting remain separate gates.
+- A separate Electron PDF-open attempt returned backend 503 for ticket issuance
+  and page thumbnails. An isolated production-byte diagnostic reproduced its
+  admission mechanism: a 32-thumbnail burst filled the 16 reader leases and
+  12 storage-work slots; idle/drained ticket reads passed. The correction bounds
+  thumbnail demand instead of increasing backend limits. The two-in-flight,
+  document/resume-gated queue passed the complete frontend gate and actual
+  sandboxed Electron cold/reopen at page 139. It is deployed in v0.6.38; a fresh
+  post-deployment Electron run again verified 62 thumbnail requests with at most
+  two active, 20 exact Range EOFs, two drained initial-stream cancellations and
+  zero 503s. Both opens rendered real canvas and text, with no page errors,
+  credential leaks or unexpected mutations. Backend admission limits are unchanged.
+
+The transport rollout did not repeat file migration, rewrite learning rows or
+upload dictionaries. The original plan owns this change; no second plan is needed.
+The deployed source is **e5c137136**. Private live receipts are under
+`offline-ticket-release-20261003-08`,
+`offline-ticket-product-browser-20261003-04`,
+`offline-ticket-product-desktop-20261003-07` and
+`android-pdf-head-qualified-20261003-03`; earlier receipts and failed attempts
+remain retained. The Android receipt qualifies the shared HEAD fix in v0.6.37;
+v0.6.38 adds the Web/Electron thumbnail queue without changing that native path.
+
+Private operator evidence and recovery inputs remain outside Git. The main
+cutover is recorded under `production-offline-copy-20261002-01`; the cover
+supplement and browser check are under `production-cover-repair-20261002-03` and
+`production-browser-server-20261002-02`, respectively. No original/provider
+reclamation was performed as part of this acceptance.
+
+### Current operator setting — 2026-10-03
+
+The owner changed `CONTENT_DELIVERY_BACKEND` to `server`. A read-only check of
+the running production App confirmed **delivery `server`, storage `s3`**. Preserve
+that choice: ongoing acceptance must not reenable edge or recreate the service
+unnecessarily. Tencent COS continues to hold the same managed publications;
+server delivery does not copy them back, rerun migration or rewrite learning
+state. Historical edge qualification above remains evidence, not the current
+routing mode. Already-issued tickets retain their bounded expiry.
+
+### Fresh S3/server lifecycle checkpoint — local candidate, 2026-10-03
+
+A fresh, disposable SQLite App with real Tencent COS passed actual Chromium
+upload → Ready → second-account identical-byte upload → browser reading progress
+→ sandboxed Electron resume → account-only removal → explicit reimport → Electron
+resume. Item, unit and artifact identities stayed stable; withdrawing one account
+immediately denied its core/progress reads without affecting the other owner.
+The saved sentence remained **7** before/after Electron Back and after reimport.
+All four test-owned COS objects were deleted after the App drained; private client
+profiles were removed. No production database/configuration, original files or
+dictionaries were changed. Both built clients and product sources were pinned.
+
+This acceptance found and fixed a client defect, not migration loss: centered
+virtual Reading restoration exposed earlier sentences and saved a layout-driven
+position when leaving the reader. Restored viewports now wait for intentional
+wheel, touch, keyboard, scrollbar or imperative navigation before saving progress;
+deliberate backward navigation remains valid. Six focused regression variants,
+the complete client gate (**17/17 tasks; 13 cached**), Web build and the maintained
+real-browser removal/reimport test passed. The corrected source is **local, not
+part of deployed v0.6.38**. Evidence: `s3-server-lifecycle-20261003-04`.
+
+This is fresh EPUB intake/lifecycle evidence for Web and remote Desktop with
+SQLite and real COS. It does not close PostgreSQL races, native upload/account
+switching/downloads/background audio, Desktop Local-Only, or crash/outage/collection
+acceptance. The separate Web/Desktop local-first Reading work is not complete.
+
+### Native picker checkpoint — local candidate, 2026-10-03
+
+A physical Android with a fresh isolated SQLite App and real Tencent COS passed
+native DocumentsUI EPUB selection → upload → native Reading → account-only
+removal → explicit picker reimport. The original source hash, item identity and
+saved sentence **8** survived reimport. The second test account's catalog remained
+empty. All four owned COS objects were deleted after App drain; the phone's
+original active account, saved sessions, manual sign-in backend setting and
+unrelated ADB mappings were restored. Production remains S3/server and was not
+migrated or reconfigured. Evidence: `s3-native-lifecycle-20261003-03`.
+
+The candidate fixes two measured transport boundaries: Expo's native File is not
+a global Blob, so multipart's third filename argument did not preserve the
+picker name; Expo's default fetch then rejected the correct native URI part.
+Native one-shot intake now passes the URI/name/type through a lazy native XHR
+transport under the existing shared auth/account owner. Browser File transport
+is unchanged. The complete client gate passed **17/17 tasks (13 cached)**,
+including **1,934 Mobile Vitest and 891 Mobile Jest tests**. The unrelated
+playlist-removal test now awaits its asynchronous user event without weakening
+assertions or extending deadlines. This is local code/device evidence, not a
+production deployment.
+
+The first run also found a shelf defect: the populated page could not override
+the admitted empty source directory. The correction refreshes directory
+membership and state alongside only the fixed Books page. Empty/loaded and
+foreign-account regressions pass; the subsequent physical-device run displayed
+the first uploaded book **without manual Refresh**.
+
+### Bounded native session checkpoint — local candidate, 2026-10-03
+
+Comic/Audiobook sessions no longer call Expo File.slice, which hydrates the whole
+source. Native transfers use one explicitly read-only FileHandle, read at most
+**4 MiB** at a time regardless of the advertised server maximum, and check source
+size, actual post-read position and exact committed acknowledgements. The handle
+closes after outstanding transfer work settles, including cancellation/account
+retirement, and before completion. Browser Blob slicing is unchanged. Focused
+cases cover virtual 2 GiB resume, early/padded EOF, malformed controls/ACKs and
+cleanup. The complete client gate passed **17/17 tasks (5 cached)**, including
+**1,959 Mobile Vitest and 891 Mobile Jest tests**.
+
+A freshly built physical Android selected a **7,680,461-byte** two-track WAV ZIP
+through DocumentsUI. The real App received exactly **4,194,304 + 3,486,157 bytes**
+in two successful PATCHes, then published Ready to real COS. Both original audio
+component hashes matched; the native shelf showed two tracks. Chapter switching
+and a short background/resume advanced the second track from 3s to 42s; paused
+progress persisted at 44.498s. Another account's Reading and Audiobook catalogs
+remained empty. All eight test-owned COS objects were deleted after App drain;
+the original phone accounts, backend and unrelated ADB mappings were restored.
+Evidence: `s3-native-lifecycle-20261003-04`.
+
+This is **not full native lifecycle acceptance**. The checkpoints below add
+pause/reselect/resume, account transitions during transfer and native Comic ZIP
+evidence. Device peak memory at 2 GiB, long background playback, offline downloads,
+crash/outage and PostgreSQL acceptance remain separate. These changes are local
+and are not deployed to production; production remains S3/server.
+
+### Native interrupted-transfer checkpoint — local candidate, 2026-10-03
+
+The physical Android resumed the same **7,680,461-byte** audiobook ZIP after
+Pause → process restart → real DocumentsUI reselection. The authoritative session
+and file IDs stayed unchanged. Its first **4,194,304 bytes** were not resent;
+only the remaining **3,486,157 bytes** committed after reselection. The two-track
+shelf appeared automatically, without manual Refresh.
+
+A second distinct ZIP exercised account A → B → A during transfer. Switching to
+B canceled the actual native request, removed A's pending status, and showed an
+empty B audiobook library. Returning to A required source reselection and retained
+exactly the same committed 4 MiB offset. Explicit Cancel then persisted `canceled`
+without publishing another book. Two test-only transport barriers delayed one
+second-chunk request each before the real App; they observed actual client
+disconnects, never fabricated acknowledgements or changed product offsets.
+
+All four resulting COS objects were read and hash-verified, including both exact
+original recordings (**7,681,475 total object bytes**), then deleted after App
+drain. The original four saved phone accounts, active account, manual backend,
+Library route and unrelated ADB mappings were restored; APK/source hashes were
+unchanged. Owned fixture files and secret placeholders were removed. No production
+database/configuration, dictionaries or original user files changed. Evidence:
+`s3-native-resume-20261003-06/qualification-result.json` and `cleanup-result.json`.
+This proves the tested SQLite/real-COS/native interruption paths, not a 2 GiB
+physical-device memory measurement or full network/power-loss coverage.
+
+The journey also exposed incorrect cancellation feedback: a successfully canceled
+upload was presented as a failed upload. Web/Mobile now render the existing
+localized canceled status neutrally, without failure/replacement actions or an
+all-files-added claim. Actual failures still take priority. The shared queue waits
+for cancellation replies before advancing/settling and ignores retired-account
+replies. The complete client gate passed **17/17 tasks (10 executed, 7 cached)**,
+including fresh shared, DOM and native-component cancellation regressions. Receipt:
+`final-1g8b67d7`. A subsequent commit gate exposed an unrelated PDF test race:
+canvas presence was incorrectly treated as thumbnail readiness. The test now
+awaits the actual thumbnail and retains the exact source/navigation assertions;
+reader behavior and deadlines are unchanged. The final full client gate passed
+**17/17 tasks (8 executed, 9 cached)**, including all 18 continuous-navigation
+cases (`final-_psck2n2`). The presentation correction is local code/component
+evidence, not a claim that a newly rebuilt APK has been installed.
+
+### Transcript runtime checkpoint — local candidate, 2026-10-03
+
+Actual sandboxed Electron with real COS/server delivery passed private transcript
+selection during playback: the audio element/source stayed unchanged, playback
+continued without reset/pause, both choices survived reload, and the second
+account's choice was unchanged. Physical Android also persisted both choices and
+retained the new choice after process restart, without additional ASR work.
+However, it exposed two real gaps: Library had no visible Intensive entry, and
+playing audio reset to paused/zero during the journey. The latter's trace shows
+progress saves feeding audio initialization before the selection request, not a
+proven failure of the text-refresh callback. Native acceptance is **not complete**.
+
+The isolated test used two controlled synthetic ASR results, real App/SQL/media
+and four exact hash-verified COS objects (7,681,475 bytes). All four objects were
+deleted after owner drain; the phone's original four accounts, backend, route,
+APK and unrelated ADB mappings were restored. No production configuration/data or
+dictionaries changed. Evidence: `s3-transcript-clients-20261003-07`; external ASR,
+RSS publisher availability and native playback continuity are not claimed passed.
+
+The local correction adds a visible Now Playing → Intensive action, including the
+existing missing/failed-transcript generation/retry surface without automatic ASR.
+A domain progress hook now saves observed native positions instead of feeding ACKs
+back into audio creation. Initial resume is scoped to account/chapter/recording;
+text refresh and renewed audiobook grants keep the existing player, while denial,
+recording replacement and explicit retry retain their separate lifecycles. Late
+initial seeks are drained without installing stale handles. External Podcast
+URL-replacement behavior is unchanged. The final full client gate passed **17/17
+tasks (4 fresh, 13 cached)**, including **921 Mobile Jest** and **1,959 Mobile
+Vitest** cases (`final-ct_0qz0g`). The composed playback/progress regressions are
+native-handle simulations, not yet a rebuilt-device acceptance claim.
+
+The rebuilt physical Android subsequently passed the real COS/server journey
+(`s3-transcript-clients-20261003-08`): tap-only Library → Now Playing → Intensive,
+missing-transcript generation entry without auto-generation, advancing playback
+at 19 → 42 → 66 → 116 seconds across progress saves, transcript selection and
+background/foreground, and paused restart at the same 117-second cursor. Both
+private choices persisted; the other account's selection/progress stayed unchanged.
+Twenty-eight progress writes succeeded, with only the two fixture ASR calls.
+All four exact COS objects were verified and deleted; original accounts/settings
+and unrelated ADB mappings were restored. The candidate was installed in place
+using the existing development signer, with identical application payload and no
+app-data clearing. Production remains unchanged.
+
+This journey found one further navigation defect: Intensive retires normal playback,
+but Back could revisit its empty Now Playing screen. The follow-up replaces that
+route rather than pushing it. Its complete client gate passed **17/17 tasks**,
+including all **17 Now Playing cases**, **921 Mobile Jest** and **1,959 Mobile
+Vitest** tests (`final-tzlv9g80`). Rebuilt Android **45b0dfad3** then passed both
+missing-transcript header Back and ready-transcript Android system Back to the
+Audiobooks shelf, without the retired-player error. Twenty-two progress writes
+succeeded and exit preserved the cursor; the other account stayed unchanged.
+All four exact objects were independently verified/deleted and the original four
+accounts, backend, route and ADB mappings restored. Evidence:
+`s3-transcript-clients-20261003-09`. This closes the observed native entry,
+progress-reset and return-navigation defects; external ASR/RSS publisher,
+explicit-download and unattended long-audio breadth remains separate.
+
+### Configured provider check — 2026-10-03
+
+The owner confirmed revocation of the temporary `lumoralingo-prob` Cloudflare
+credential and authorized a few small synthetic OCR/ASR calls. No new edge
+credential, Tunnel, production configuration change or personal book upload was
+needed. Production still reports **S3 storage / server delivery**.
+
+The current file-backed OCR adapter successfully sent one generated **1,400 × 450**
+PNG to the configured PaddleOCR official API. All **17 expected words** were
+recognized in three regions; the call took **178.912 seconds**. The borrowed
+input stayed intact and all temporary files were removed. Production's two OCR
+adapter modules predate this implementation, so the current modules were loaded
+only in a separate temporary process; the running App/image was not replaced.
+This is real-provider input/output evidence, not deployed end-to-end OCR, native
+model memory or large-result qualification.
+
+The configured remote ASR could not accept the **5.745-second** generated speech
+clip: its hostname returns **EAI_NONAME** from production, while the OCR control
+hostname resolves. No transcription job was submitted. This is a worker-address/
+DNS blocker, **not evidence of an invalid account or API key**. The owner then
+clarified that this hostname points to the local machine and authorized using
+that machine directly instead of requiring the public address for qualification.
+
+The existing Windows GPU runtime subsequently passed one real HTTP multipart
+upload → async job → polling → Cohere recognition → Qwen forced-alignment journey.
+All **13 spoken words** were present in **two valid timed segments**; the job took
+**33.018 seconds**, including cold model loading. Both pinned models were already
+cached; network access outside loopback and model downloads were disabled. The
+current worker's missing/invalid/valid-key boundaries returned **401/403/404** for
+an unknown job with the loopback-auth shortcut disabled. The worker drained and
+its listener/upload/chunk files were removed; the borrowed input was unchanged.
+An independent receipt check corrected only the helper's precision label: the
+unchanged engine selects native **FP16**, not emulated BF16. No inference rerun,
+online ASR charge, database access or learning-state change was required.
+
+**The synthetic provider checks now pass; production-to-worker reachability does
+not.** The temporary local worker was stopped, and production's unresolved public
+hostname/configuration was not changed. An always-on reachable worker remains an
+operational requirement if production later uses that worker, separate from the
+passed model/adapter check and remaining RSS/long-audio acceptance. The owner has
+explicitly authorized the local machine and already-configured online ASR for
+implementation tests; repairing the old public hostname or adding permanent
+worker infrastructure is not a prerequisite for this implementation. Safe evidence:
+`live-provider-acceptance-20261003-01`, `-02`, and
+`local-asr-acceptance-20261003-01` (including independent receipt verification).
+
+### Native Comic lifecycle checkpoint — local candidate, 2026-10-03
+
+The same physical Android passed real DocumentsUI Comic ZIP selection → automatic
+shelf → page 2 → settled reopen → account-only removal → explicit picker reimport
+→ page-2 resume against isolated SQLite and real Tencent COS, with delivery
+`server`. Both 590-byte uploads completed through native session PATCHes. The
+reader's original-image URLs returned the two exact source PNGs; an unrelated
+account received 404 for the bundle and both pages. Removal hid the shelf item and
+denied those reads without changing the complete saved progress row. Last-owner
+removal retired the three objects; reimport reattached them with unchanged item,
+unit and object identities and retained the same learning row.
+
+All three test-owned COS objects were deleted after App drain. The original four
+saved accounts, active account, manual sign-in backend, Beta-off preference and
+unrelated ADB mappings were restored; the installed APK and product sources were
+unchanged. No production cutover, configuration change or dictionary upload ran.
+Evidence: `s3-native-lifecycle-20261003-05`. The probe's incorrect variant-URL and
+last-owner-state expectations were corrected against the existing contracts;
+this did not require product changes. This qualifies the ZIP journey, not all
+native compression formats, OCR execution, 2 GiB device memory, downloads,
+Local-Only, long-background playback or PostgreSQL races.
+
+### Bounded Comic OCR input checkpoint — local candidate, 2026-10-03
+
+Managed Comic OCR now streams only the admitted original page into an existing
+private, disk-budgeted workspace. Local Paddle borrows that path through lazy
+prediction/normalization; Official API uploads use at most **64 KiB** multipart
+chunks on the App's bounded workers. Repeated cancellation drains active reads
+and native inference before closing handles or deleting the page. Queue-time and
+final-publication access/revision checks are unchanged; no archive materialization,
+image optimization, new storage pool or larger RAM budget was added.
+
+The grouped local/fake-S3 matrix passed **197/197**: **66 PostgreSQL, 66 SQLite**
+and 65 provider/service regressions, with no skips. A **24 MiB+ original** succeeded
+under the unchanged **64 MiB** reader budget, with exact-byte/extent checks;
+withdrawal, provider failure and repeated-cancellation cleanup passed. Owned test
+schemas, container and listener were removed. Evidence:
+`ocr-files-postgres-20261003-01`. This qualifies bounded input transfer, not an
+actual Paddle model's native memory, live external OCR, or unbounded result data.
+Production remains S3/server and was not changed.
+
+### Bounded mandatory study-output checkpoint — local candidate, 2026-10-03
+
+Managed Reading state and bundle responses no longer rebuild complete mandatory
+highlight/unclear arrays in RAM. Existing request-private SQLite retains exact
+second-pass canonical keys and lookup provenance; byte-admitted mastery pages
+mark only matching typed keys after short account-scoped SQL phases. Ordered
+cursors encode the mandatory arrays into private JSON files. State keeps its
+per-row Pydantic/null policy; bundle keeps its extensible/null policy. Account
+models and reduction scratch retire before the final live admission check;
+only completed output and bounded send buffers survive through delivery.
+
+The grouped matrix passed **368/368**, with **174 PostgreSQL, 174 SQLite and
+20 unparameterized cases**, no skips. Both ordinary and paged histories served
+**8,000 distinct terms** when the previous aggregate output charge exceeded the
+unchanged reader budget. Separate encoding of 20,000 highlights plus 6,000 unclear
+rows stayed below 1 MiB of traced Python allocations; this is not native/RSS
+measurement. Lookup facts, mastery, parity, no-SQL-during-file-work, repeatedly
+cancelled mastery/encoding and failed/final sends passed. Owned PostgreSQL/schema/
+listener cleanup completed. Evidence: `study-output-postgres-20261003-01`.
+The complete backend fast gate then passed **11,063 tests**, with **2,331
+explicit environment/opt-in skips** and no failures/errors; all 1,363 source/test
+file hashes stayed unchanged. This fast gate does not replace the separate
+PostgreSQL matrix. Read-only ownership review found no actionable defects.
+
+The interaction-controls follow-up removes unused event payloads and unrelated
+well-formed events inside SQL, before guarded driver transport. Simplify-stage
+order, scalar types, absent/null distinctions and malformed-event failures are
+preserved; nonstandard SQLite JSON remains with the existing decoder rather than
+silently converting NaN to null. Both ordinary and paged responses preserve all
+unclear records despite multi-megabyte unused event data. Its grouped matrix
+passed **393/393** (**186 PostgreSQL, 186 SQLite, 21 unparameterized**), no skips;
+source hashes and owned-database cleanup passed. Evidence:
+`study-controls-postgres-20261003-02`. The final backend fast gate at `9bd094321`
+then passed **11,075 tests**, with **2,343 explicit environment/opt-in skips**,
+zero failures/errors and unchanged hashes for all 1,365 source/test files. The
+skips include unavailable PostgreSQL URLs; the separate 393-case matrix supplies
+real-PostgreSQL evidence for this slice.
+
+These changes close aggregate mandatory-output hydration and unused interaction
+payload transport, **not all of #81**. Individually huge consumed values, alias
+inventories/navigation, wordbook and optional collocation admission still need
+explicit solutions. Production remains unchanged at S3/server.
+
+### Single-record study working-set correction — local candidate, 2026-10-03
+
+A concrete remaining refusal was reproduced with **8,000 ordinary clicked words
+in one learning record**. Paging records alone could not help because the old
+reservation expanded the entire array for Unicode normalization. Undecoded SQL
+spooling now defers that working charge; replay admits one decoded row and
+normalizes small measured batches into the existing private SQLite reduction.
+Complete highlights, second-pass Unicode/mastery behavior, lookup counts and
+unclear records are preserved. No history limit, truncation, larger global
+budget, migration or compatibility layer was added.
+
+The real state/bundle regressions return the complete result under **32 MiB**.
+A separate synthetic allocation check measured approximately **1.17 MB** traced
+Python peak for 8,000 distinct words and **4.83 MB** for a large Unicode-expansion
+value, below their respective working reservations. This is not native RSS or
+whole-process concurrency evidence.
+
+Independent review caught a transient two-row overlap in the first sizing pass:
+Python obtains the next decoded row before rebinding loop variables. The
+reproducer measured **15.21 MB** against a **12.87 MB** reservation. Explicitly
+retiring the row and last batch before advancing reduced the same peak to
+**8.01 MB** without increasing admission. Three weak-reference regressions cover
+sizing, measuring and writing; all 17 projection unit tests passed. The corrected
+12-module matrix passed **490 tests**: **234 SQLite, 232 PostgreSQL and 24
+unparameterized**. Two PostgreSQL-only U+0000 cases were explicitly skipped;
+there were no failures/errors. Source hashes, drained clients and owned database/
+schema/listener cleanup passed. Evidence: `study-batches-postgres-20261003-02`;
+private allocation evidence: `study-batch-memory-20261003-01`. The complete backend
+fast gate then passed **11,103 tests**, with **2,353 classified environment/opt-in
+skips**, zero failures/errors and unchanged hashes for all **1,366** source/test
+files (`final-4_g21tg7`). PostgreSQL evidence comes from the separate matrix, not
+those skips. The plan was updated during validation; executable sources stayed
+frozen.
+
+This addresses large arrays of ordinary values, not arbitrary-size raw SQL rows,
+single lexical scalars, or all alias/navigation/wordbook/collocation inventories.
+Those boundaries remain explicit; production remains unchanged at S3/server.
+The verified correction is committed as **9fffff738** on `dev`, without a push.
+
+### Collocation intermediate reduction — local candidate, 2026-10-03
+
+A selected cached phrase can expand to many duplicate candidate occurrences even
+when its final useful output is small. After measured candidate RAM refusal, the
+span reader now applies the existing deduplication/nested-noise policy in private
+SQLite scratch and admits only surviving results. First payload wins, but later
+harder duplicates still participate in filtering enclosing phrases. Ordinary
+small reads stay unchanged; no shared RAM increase, partial response, generation,
+new publication format or legacy-serving layer is added.
+
+The real SQL integration case reduces **8,000 candidates to 200 exact results**,
+reused at two sentence positions under the unchanged **16 MiB** test allowance.
+It verifies closed SQL during file work and released scratch before return.
+Repeated cancellation during reduction/result reading drains the worker before
+RAM/disk release. Independent interval cases preserve ordinary policy and reject
+changed sizing before returning output. The grouped gate passed **535 tests**,
+including **66 PostgreSQL and 66 SQLite** cases, with no failures/errors/skips;
+all **1,367** source files were unchanged and owned PostgreSQL/schema/listener
+cleanup passed. Evidence: `collocation-reduction-postgres-20261003-02`.
+Earlier attempts exposed a non-closing unit fixture and missing test workspaces;
+both were corrected. A controller-only startup failure ran zero tests; the final
+controller explicitly waits for PostgreSQL TCP readiness. Whole-process/native
+memory and genuinely oversized final results remain distinct from this successful
+intermediate-reduction check. The final-range backend gate below covers this change.
+
+### Image failure ownership and current journeys — local candidate, 2026-10-03
+
+The two historical image 503s do not have enough retained evidence to identify
+an initiating cause. Passing reruns are not a causal explanation. Current image
+owners now emit request-correlated, finite phase/type/code facts without prompts,
+paths, URLs, provider messages or SQL parameters. Generation abandonment failures
+are logged separately and cannot replace a primary failure or cancellation;
+otherwise-successful work still reports a failed cleanup rather than hiding it.
+
+The focused gate passed **466 tests**, including **130 PostgreSQL and 130 SQLite**
+cases, with no failures/errors/skips. Injected real member-file failures preserve
+safe HTTP errors and release owners; concurrent generated-image publication and
+connection lifecycle cases also passed. All 1,369 sources were unchanged and the
+owned PostgreSQL schemas/container/listener were removed. Evidence:
+`image-diagnostics-postgres-20261003-01`.
+
+Both actual Chromium journeys then passed: generated-image shared cache and
+revoked-session access, plus original-image private bytes and withdrawal. The
+first browser attempt exposed two stale **v1** test expectations; they now assert
+**v2**, without weakening the required negotiation. The corrected run passed
+**2/2**, with 1,431 sources unchanged and owned processes/listeners/workspaces
+closed (`final-r74i2r3s`). Production is unchanged. These are verified diagnostic
+and failure-ownership corrections plus current acceptance, not a claim that the
+historical intermittent 503 causes are known. The final-range backend gate below
+includes these changes.
+
+### Real RSS and offline native checkpoint — local candidate, 2026-10-04
+
+Two separate checks now cover the real public publisher rather than a substituted
+feed or trimmed audio fixture:
+
+- The actual RSS/transcription owners subscribed two private accounts to a
+  15-chapter LibriVox edition and downloaded a complete **696-second,
+  5,569,158-byte** chapter. The cached local Cohere GPU engine produced 144 timed
+  segments; normalized SQL publication, private selection, explicit second-account
+  reuse without another inference, and account-only unsubscribe passed. No model
+  download, production access or S3 publication occurred. This is owner-level
+  integration, not one combined browser-to-ASR-to-phone journey or an ASR accuracy
+  score. Evidence: `rss-live-publisher-20261003-02`.
+- Actual Chromium preview/subscription and publisher playback passed against a
+  fresh App. A physical Android downloaded the same chapter; its computed file
+  digest matched the independently downloaded original. With Wi-Fi/cellular off,
+  the test backend's ADB reverse removed and the App process restarted, the
+  retained library opened and played locally. Offline seeking and background
+  playback advanced **137 → 265 seconds over 127 seconds**, with the same process
+  and **zero backend requests**. After reconnect/reopen, download-only removal
+  retained the cursor; a fresh Chromium resumed at **299.008 seconds**. The other
+  account's shelf remained empty and its book request returned 404.
+
+The physical-device memory sample was 298,960 KiB PSS / 467,480 KiB RSS, **not a
+peak or 2 GiB-device qualification**. This also does not establish multi-hour
+playthrough. The phone's four original accounts, active account, manual backend,
+radio settings, route and unrelated ADB mappings were restored. The owned App,
+client profiles and listeners drained; no managed provider objects were created.
+Production storage/delivery and dictionaries were unchanged. Client evidence:
+`rss-client-acceptance-20261003-01`.
+
+Windows Electron download acceptance remains **blocked**, not passed: the real
+IPC returned `invalid_request`, and its approved source manifest returned 200.
+The system resolver supplied a `198.18.x.x` fake-IP answer for the publisher;
+calling the exact product transport independently confirmed `unsafe_url` before
+HTTP. The existing public-DNS guard was not weakened. Ubuntu/macOS test hosts
+also supplied fake-IP answers; the JP host had public DNS but lacked the Desktop
+runtime prerequisites. Earlier publisher 522/525 failures and two controller
+locator mistakes remain in the evidence; later passes do not repair those
+upstream failures or turn the failed Desktop journey into acceptance.
+
+The final source-range gates at **7b64ed6d6** pass: backend **11,122 passed,
+2,359 explicitly classified skips, zero failures/errors**, with all 1,369 monitored
+files unchanged; `pnpm test:ci` **17/17 tasks, 7 cached and 10 uncached**, clean HEAD
+before/after. The backend skips include PostgreSQL opt-ins, platform-only cases
+and absent dictionary/EPUB fixtures; separate real PostgreSQL results above remain
+necessary. Gate evidence: `final-7ykycyam` and `final-client-range-20261004.log`.
+
+### Native 2 GiB upload and long-recording checkpoint — local candidate, 2026-10-04
+
+The physical Android journey exposed and corrected three distinct boundaries:
+
+- Android's Downloads provider labels WAV as `audio/x-wav`. Mobile now admits that
+  picker alias alongside `audio/wav`; filename and backend codec validation remain
+  unchanged. The original disabled-file attempt transferred no bytes.
+- Expo FileSystem 57.0.6 constructed content-URI channels without retaining their
+  `ParcelFileDescriptor` owner. Independent device read/write probes reproduced
+  descriptor collection closing live channels. The pinned pnpm patch uses
+  `AutoCloseInputStream`/`AutoCloseOutputStream`; both survived 60 forced-GC rounds
+  and closed with their channel. Earlier real uploads stopped after one or two
+  4 MiB chunks. The exact JavaScript guard that threw was not instrumented.
+- A successful patched-source APK build still selected Expo's precompiled Maven
+  AAR. Actual DEX inspection proved the old constructors remained. Mobile now
+  selects `expo-file-system` through `expo.autolinking.android.buildFromSource`.
+  The final build executed its Kotlin/Java compilation, and the exact candidate
+  DEX contained both AutoClose constructors before installation. The earlier
+  two-chunk failure therefore did **not** test the native patch.
+
+At **d6b0ff8b1**, an in-place same-signer update preserved all four original
+accounts and settings; 1,704 non-signature APK entries were unchanged by local
+re-signing. The actual picker then uploaded **2,147,483,648 bytes in 512 separate
+4 MiB chunks**, with exact offsets and cumulative 200 acknowledgements. The
+session linked to one Ready asset. Stored managed bytes matched the original
+SHA-256, and the verified accepted-package manifest described **11,184.8104375
+seconds** of stereo PCM. The other account had an empty shelf and book-detail 404. This was a fresh **Local/server** App with SQLite, 64 MiB reader RAM and an
+explicit **8 GiB scratch allowance**, not default-capacity or real-S3 qualification.
+
+Actual native playback discovered the three-hour duration, sought beyond 2h39m,
+then advanced **120.976 seconds over 120.479 seconds** while backgrounded; all
+nine observations were playing in the same process. After foreground checkpoint,
+a cold process restart resumed at **9,928.855 seconds**. The final server-acknowledged
+cursor was **9,974.423 seconds**. Native late reads received 206 ranges starting at
+bytes **1,836,663,596** and **1,905,629,036** of the same 2 GiB object.
+
+Across cold start, picker, complete upload, playback and restart, **905 passive
+samples over 1,379.609 seconds** recorded kernel process RSS high-water
+**556,028 KiB** and maximum sampled PSS **457,430 KiB**. Sampling used
+`dumpsys meminfo --local`, not the earlier app-callback/explicit-GC sampler.
+This qualifies the tested 2 GiB **input**, not a constrained 2 GiB-RAM device,
+an instantaneous PSS maximum, real publisher material, or an uninterrupted
+multi-hour playthrough. The fixture is synthetic PCM silence. The upload-process
+logcat buffer had rotated before final collection; do not claim complete absence
+of logged errors from that buffer.
+
+Two controller failures remain preserved: the initial checker incorrectly
+required nullable local-book fields populated by the RSS projection, and a later
+controller token expired. Verified manifest/byte receipts replaced the former
+assumption; renewing only the disposable controller sessions restored admission.
+Neither correction repeated the upload or changed product permissions.
+
+Focused MIME tests passed **99 cases**. The final native-patch/autolinking focused
+set passed **69 cases**, and `LUMORA_TEST_VERBOSE=1 pnpm test:ci` passed **17/17
+tasks: 13 cached, four freshly executed Mobile tasks** (1,964 Vitest tests,
+921 Jest tests, typecheck and lint; seven tooling tests were reported separately).
+The final client audit verified 5,150 tracked working-file hashes; nine dotenv
+paths were deliberately not read, while all 5,159 tracked index entries stayed
+unchanged. Normal commit gates passed. Build inputs and all 1,898 monitored
+source hashes were independently checked before the update.
+
+The owned native session, phone fixture, backend, memory observer, listener,
+ADB reverse and credential placeholders were removed or drained. Original active
+account, four-account inventory, manual server/custom flag, Books route and
+unrelated ADB mappings were restored without clearing app data. Exact owned
+runtime/failed-attempt evidence remains retained. Production and dictionaries
+were unchanged. Evidence: `native-handle-apk-20261004-02`,
+`native-source-client-gate-20261004-01`, and
+`native-large-audio-20261004-04/{qualification-result,cleanup-result}.json`.
+
+### Retained-data reader audit — 2026-10-03
+
+A read-only audit restored the verified **2026-10-02 10:55:29 UTC** backup into
+an owned disposable PostgreSQL instance. It compared all **147,276 original rows
+across 83 tables** before/after; every value was unchanged. This is historical
+backup evidence, **not a current production inventory or full reader journey**.
+
+- All **299** audited alias-item projections fit the unchanged **64 MiB** budget.
+  The largest consumed payload was **522,775 bytes**, with a 50,253,216-byte
+  reservation; the slowest measured equivalence resolution took **49.367 ms**.
+- The larger account's conservative largest-3,000 lookup selection contained
+  2,329 rows and reserved **5,095,168 bytes**. The backup had no global-click or
+  unclear-interaction rows, so it supplies no real-data coverage for those paths.
+- Maximum title, lookup-word and shared-wordbook-word lengths were respectively
+  **246, 87 and 36 UTF-8 bytes**. The worst 24 cached-collocation JSON values
+  reserved **7,767,296 bytes**; this sizes input, not every possible output.
+
+No observed admission failure justified a new alias-revision framework, arbitrary
+input limits or a compatibility layer. Individual oversized values and optional
+result aggregation remain explicit design/coverage gaps rather than being marked
+solved by this audit. Prioritize serving real workflows and reproduce a concrete
+failure before broadening the abstraction. Evidence: `reader-data-audit-20261003-01`;
+all 1,365 monitored source/test files, backup and helpers stayed unchanged. SQL
+clients drained; the owned container/listener were removed. No production/provider
+access, configuration change or dictionary upload occurred.
+
+### Live journal and native crash checkpoint — 2026-10-03
+
+An isolated SQLite journal and **three small synthetic Tencent COS objects**
+qualified real process exits after PUT/before receipt save, after receipt save/
+before Ready, and after provider DELETE/before SQL completion. Restart recovered
+both receipt cases under the same identities without another PUT. An ambiguous
+write explicitly marked failed stayed failed and was retired for cleanup, not
+silently retried. Typed-reference withdrawal, the 30-day grace and active reader
+leases prevented premature collection. Restart completed the interrupted exact
+receipt deletion; another sweep did nothing. Across these cases there were
+**three SDK PUT calls and four idempotent SDK DELETE calls**, with all three
+objects independently confirmed absent and no pooled SQL connection held during
+provider calls. This does not assert the SDK made no internal network retries.
+
+A separate real FFmpeg process survived its Windows workspace owner's forced
+exit. Startup recovery retained the exposed workspace while FFmpeg was alive,
+and still retained it after native death until explicit owner review. After
+confirmed native drain, exact test-owned cleanup removed the workspace/marker.
+No PID/age guessing, broad scratch/bucket sweep or new supervision framework was
+added. An initial harness attempt timed out waiting for buffered FFmpeg output
+and violated its own drain-before-release obligation; its failure receipt is
+preserved. Explicit output flushing and failure-path native drain corrected the
+harness, without repeating the already-passed S3 operations or changing product
+code.
+
+Evidence: `live-s3-crash-20261003-01` plus
+`native-scratch-crash-20261003-01/qualification-result.json`. Sources were
+unchanged; owned processes, scratch and cloud objects were cleaned up. Production
+configuration/data and dictionaries were untouched. This closes the specific live
+journal/deletion and exposed-workspace review gates in #72, not live PostgreSQL
+concurrency, Linux/macOS native crashes or hardware power-loss certification.
+
+### Local-Only recovery correction — local candidate, 2026-10-03
+
+Self-verification reproduced a concrete restore defect: managed files were copied,
+but their journal receipts still named the old machine's absolute storage root.
+The private installation copy now rebinds only local intent/receipt locations to
+its new approved `.managed-objects` root. Ready/retired byte identities must match
+verified archive entries; absent non-ready bytes remain recovery evidence. S3
+receipts, object/publication identity, keys, hashes, timestamps and learning data
+are unchanged. Backup roots now use the same canonical binding as managed storage,
+without accepting a symlink/reparse root itself; ancestor aliases remain portable.
+No ordinary-read security check or compatibility layer was relaxed/added.
+
+A second runtime audit reproduced Windows `PermissionError` when backup copied
+an idle owner's locked scratch marker. Archives now omit only the content-root
+`.managed-work` subtree, leaving live owners alone and retaining all durable
+`.managed-objects`, originals and nested same-named imported directories. Links
+remain rejected. The initially running full gate/build were deliberately stopped
+before this correction; those interrupted runs are not acceptance evidence.
+
+The four-module recovery gate passed **77/77** tests, no skips. It includes a full
+managed archive/install/read/replay round trip, unchanged S3 rows and learning,
+missing non-ready bytes, rejected external/corrupt references before installation,
+real ancestor aliases, and backup with a live scratch lock. Read-only review
+identified the canonical/lexical root mismatch, which is now covered. The packaged
+Electron recovery journey uploads and reopens an actual managed EPUB. Both fresh
+packaged Windows journeys now pass: ordinary restore and restore with a damaged
+read cache. They drive the real Settings backup, native cancel/confirm, closed-
+owner installation and cross-profile restart; the restored managed EPUB, private
+note, outbox, content and retained safety copy remain available. Damaged-cache
+recovery quarantines only disposable cache data and preserves explicit downloads.
+Owned sidecars, listeners and extraction directories drain on normal exit.
+
+The complete backend fast gate at `abb437e51` passed **11,090 tests**, with
+**2,343 explicit environment/opt-in skips** and zero failures/errors; all 1,366
+monitored source/test files were unchanged. This is not additional PostgreSQL
+qualification. Final-collector packaged receipts are `final-6euwoq_g` and
+`final-f_oepnyg` under the private `lumora-owned-qualification` evidence root.
+
+Packaging exposed independent toolchain defects. The pinned pnpm 11 collector
+selection uses electron-builder's existing declared-dependency traversal, avoiding
+both unused-manifest file-handle exhaustion and four incorrect dependency versions.
+Its regression runs with Node's isolated test runner so cleanup hooks cannot hide
+a failed assertion behind exit zero. No replacement collector was invented.
+More importantly, freezing the developer's existing
+Python environment had bundled optional Torch/CUDA libraries: a **3.82 GB**
+backend spent most startup time extracting them. The build now uses an isolated,
+locked runtime environment, without modifying the developer's environment or
+increasing startup deadlines. The rebuilt backend is **95,778,144 bytes**; archive
+metadata confirms no optional GPU libraries, and built/packaged hashes match.
+The frozen SQLite 3.53.4 probe passed WAL/FULL, 200 concurrent updates, foreign-key
+and integrity checks. Final Desktop smoke and E2E passed; independent ASAR
+inspection matched **all 53 runtime dependency versions** against the installed
+tree. The final client gate passed **17/17 cached tasks**, with seven freshly
+executed runner checks; it is not a fresh rerun of every client test. No
+dictionaries were uploaded; production remains unchanged at S3/server. Build
+inventory evidence: `frozen-runtime-isolation-20261003-01`.
+
+### Demand-only lookup aliases — 2026-10-04
+
+A real Reading-state regression with **4,000 ordinary historical aliases** exceeded
+whole-graph admission under the unchanged **64 MiB** budget. On that preflight
+refusal only, the reader now pages this account's possible history source IDs and
+loads just their consumed paths. The existing resolver still owns chained-anchor,
+cycle, unmapped and eight-hop behavior. SQL phases close before decoding/resolution;
+path batches split only on preflight refusal, and workers drain before their RAM
+loans retire. No persistent alias index, revision framework, larger budget or
+legacy-serving path was added.
+
+Candidate paging uses stable source identity, not mutable lookup timestamps.
+Every candidate page is inspected and every retained matching ID is charged.
+The existing final SQL query still selects the **global latest 3,000 matching
+rows**, rather than a pruned set of sources or the first 3,000 unrelated histories.
+Factual bootstrap counts remain counts of unique normalized terms. Repeated
+lookups and concurrent deletions have explicit regressions; managed publication
+rechecks retain the existing alias-revision fence.
+
+The first PostgreSQL attempt hit the unchanged statement deadline while testing
+membership against repeatedly reconstructed nested JSONB. An uncorrelated alias-key
+relation replaces that expression. Self-review also reproduced an empty-key
+discrepancy with the authoritative resolver; the narrow path now ignores blank
+alias keys, with real-state/path regressions. The final seven-module matrix passed
+**204/204**: **101 SQLite, 101 parameterized PostgreSQL and two PostgreSQL lifecycle
+tests**, with no skips/errors. All **1,373** source hashes and owned SQL/schema/
+container/listener cleanup passed (`alias-demand-postgres-20261004-03`).
+
+The first complete-gate invocation accidentally included a trailing `.` and
+collected a dictionary utility outside `tests/`; its missing `mdx_path` fixture
+caused a setup error. That failed receipt is retained, not reported as a green
+gate, and the utility was not changed or quarantined. The replacement launcher
+pins the intended `pytest tests --ignore=tests/e2e` scope. That exact C:-volume
+run then reported **11,139 passed, 2,381 skipped, five failures and one teardown
+error**, involving an invalid worker workspace, PDF scratch cleanup and Comic
+snapshot-directory disappearance. Sources were unchanged. All five failing nodes
+passed a single four-worker observational follow-up; that does **not** establish
+the earlier failures' cause. The exact full gate on an owned E: temporary root,
+with passive directory observations and unchanged guards/budgets/test selection,
+reported **11,142 passed, 2,381 skipped, two failures and no teardown errors**.
+The RAR rebuild exceeded its existing 120-second process limit; the EPUB
+session-boundary test timed out awaiting worker entry, before its pool assertion
+or concurrent replacement ran. Read-only SQL inspection of the retained synthetic
+fixture supports eventual materialization, but does not identify the delayed
+phase. Earlier directory failures did not recur; their cause remains unknown.
+These Windows runs are not green gates; their causes remain open under #177/#178.
+
+The exact full backend fast gate then passed once on the existing Linux runner:
+**11,162 passed, 2,363 classified skips, zero failures/errors** in 1,755.42 seconds
+(`alias-demand-linux-20261004-01`). Selection remained `pytest tests
+--ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4
+--dist=loadfile`. Skips comprise 2,298 PostgreSQL-dependent cases, 37 missing
+LDOCE fixtures, 12 missing real-converter cases, nine platform-specific cases,
+one missing EPUB fixture, four optional `lzokay` cases and two opt-in dictionary
+performance cases. The separate 204-case matrix supplies focused PostgreSQL
+coverage, not every skipped PostgreSQL workflow.
+
+The frozen source, all seven current code/test overlays, Python/native/JS tools
+and controller inputs remained unchanged; generated test/build additions were
+recorded separately. The owned process group drained and the temporary remote
+root was removed after evidence retrieval. Python matched the current `uv.lock`;
+the reused API-generator closure was unchanged, while the cached whole JS lock
+has reviewed Mobile/Desktop-only differences. This is **backend-only** validation,
+not new client or native qualification. The Linux pass does not explain or close
+either Windows failure group.
+
+This closes the reproduced whole-graph admission pattern, **not all of #81**.
+Very large matching-ID sets, whole unclear-row inventories, indivisible raw values
+and other result bounds still need separate qualification/alternatives. Existing
+indexed navigation already bounds ordinary neighbors. No native/whole-process
+memory or unlimited-history latency claim is made. Production remains unchanged
+at S3/server; failed attempts and detailed evidence stay in the private
+`alias-demand-20261004` qualification directory.
+
+### Compact frozen reader inventories — 2026-10-04
+
+Frozen study membership now streams **numeric controls only** in at most 128-row
+driver pages into fixed-width ID/size pairs. Slices are views; count/sum/max and
+uniqueness checks remain in the data statement's own snapshot. Shared SQL relations
+project numbers before materialization, rather than spooling the selected JSON
+bodies. SQL still closes before decoding/file work; repeated cancellation drains
+the cursor before its RAM loan retires. No staging table, migration or larger
+reader budget was added.
+
+A real **150,000-row** regression exceeds the former whole-inventory reservation
+at 64 MiB, retains every row with less than 16 MiB charged, and checks Python peak
+allocation against that loan on SQLite and PostgreSQL. This is not unlimited
+inventory or database-native/whole-process memory qualification. Matching-ID bind
+representation, indivisible values and the remaining reader bounds stay open.
+The broader preceding matrix passed **497 tests with three PostgreSQL-only NUL
+skips**. After projecting numeric controls before the shared SQL relation, the
+final focused inventory/study-page matrix passed **77 with one PostgreSQL NUL
+skip**, including duplicate/growth/cancellation checks; all 1,373 source hashes
+and owned PostgreSQL cleanup passed. Full backend results over this slice and the
+following membership slice are recorded in the full reader-bounds checkpoint.
+
+**Evidence-retention correction:** later inspection found the earlier C:-TEMP
+qualification directories missing, including their raw logs/JUnit. The deleting
+actor and its relationship to historical failures are not established. Surviving
+controller summaries and extracted failure texts remain available; surviving E:
+receipts were copied outside TEMP. New gates immediately retain logs, JUnit and
+source manifests in the ignored qualification directory. Do not describe the old
+C: raw artifacts as still retained. Detailed observations live in
+`windows-directory-investigation-20261004`; current SQL receipts are in
+`compact-inventory-postgres-20261004-02`.
+
+### Compact lookup membership — 2026-10-04
+
+Demand-only alias selection now appends bounded source-ID pages into one admitted
+JSON byte bind. The final SQL query consumes an uncorrelated membership relation,
+not one bind per source or a retained Python set. Exact IDs, account isolation,
+resolver semantics and the global latest-3,000 matching-row policy are unchanged;
+duplicate membership cannot multiply result rows. Encoding, buffer growth,
+freezing and driver-copy allowances remain charged through use, with worker drain
+before cancellation releases the loan. No staging schema or larger budget was
+introduced.
+
+The five-module SQLite/PostgreSQL matrix passed **86/86 with no skips**. Its real
+50,000-source/50,003-row case fits the unchanged 64 MiB budget, uses at most four
+SQL parameters, preserves the exact 3,000-row result window and keeps measured
+Python peak inside the membership loan. Unicode, quoting, SQLite NUL, empty
+membership, admission refusal and cancellation are covered. Existing real-route
+4,000-alias growth and concurrent timestamp/deletion tests also pass. This is not
+50,000-path resolver-latency, database-native-memory or unlimited-history proof;
+indivisible raw values and the broader reader qualification remain open. All
+1,375 inventoried source hashes and owned PostgreSQL cleanup passed. Receipts:
+`lookup-membership-postgres-20261004-01`. See the following full-gate checkpoint.
+
+**Desktop environment follow-up:** namespace-only public DNS works on the owned
+Ubuntu probe, but verified vendor Electron 43.1.0 cannot start its sandbox there.
+The secure user-namespace probe also fails; no unsafe sandbox flag, privileged
+host change or product guard relaxation was used. A read-only JP probe confirms
+public publisher DNS but lacks required Desktop libraries and display/runtime
+tools. Neither prerequisite probe is an RSS download/offline acceptance pass.
+
+### Full reader-bounds gates — 2026-10-04
+
+The frozen **56f1c6316** Linux backend fast gate passed **11,170 tests**, with
+**2,371 classified skips**, no failures/errors. It used the exact four-worker
+selection in the verification commands below. All 5,156 archived source records,
+runtime/tool inventories and staged inputs remained unchanged; the owned process
+group drained and its exact remote root was removed after evidence retrieval.
+Skips comprise 2,306 PostgreSQL-dependent cases, 38 missing fixture cases,
+16 missing optional dependency cases, nine platform-specific cases and two
+opt-in performance cases. The separate focused SQLite/PostgreSQL matrices above
+are not a substitute for every skipped PostgreSQL workflow.
+
+The same candidate's Windows full gate finished **11,151 passed, 2,389 skipped,
+one failure, no errors**. Its sole failure was the CLI test's empty-stderr
+assertion: the private diagnostic observer used PID-only exclusive filenames, and
+Windows reused a PID whose earlier receipt remained. The collision happened in
+`sitecustomize`, not the product CLI. All 1,375 source hashes remained unchanged;
+1,633 copied artifacts are retained. The full run remains red; correcting the
+observer and passing a focused check cannot retrospectively turn it green or
+explain the older directory-disappearance/native-timeout failures. Evidence:
+`reader-bounds-{linux,windows}-20261004-01`. A deterministic same-PID observer
+reentry then reproduced the original collision and preserved two complete records
+with per-interpreter nonce filenames. The exact formerly failing CLI node passed
+with both empty-stderr assertions intact; all 1,375 source hashes and 13 retained
+receipt hashes matched. This private harness correction is verified, but the
+corrected full Windows gate was still pending at that checkpoint
+(`observer-reuse-20261004-01`).
+
+The corrected-observer full Windows run subsequently finished **11,151 passed,
+2,389 skipped, one failure, no errors** across 13,541 cases. Its sole failure was
+`test_audiobook_refresh_releases_single_connection_pool`: the 10-second wait for
+entry into the paused indexing phase expired **before the pool assertions ran**.
+The preceding real native WAV validation envelope took 13,109 ms; subsequent
+indexing completed after the test's `finally` released the barrier. This establishes
+slow phase entry, not the specific cause inside worker setup/validation/cleanup.
+It does not demonstrate connection retention or explain older native timeouts.
+All 1,375 source hashes and 2,285 original/copied evidence hashes were verified.
+The gate remains red; evidence is retained in
+`reader-bounds-windows-20261004-02`.
+
+The focused pool-boundary test now injects the real `validate_audiobook_package`
+through `asyncio.to_thread`, matching the existing generation-integration seam.
+It preserves zero-checkout, entry/query/completion deadlines and Ready assertions;
+the neighboring resumable-session test still uses the supervised native worker.
+The two-module focused gate passed **18 tests**, with **13 explicit PostgreSQL
+opt-in skips** and no failures/errors. The changed test took 1.515 seconds and
+the unchanged native-worker neighbor 8.589 seconds. All 1,375 source hashes and
+five retained receipt hashes matched (`audiobook-pool-phase-20261004-01`). This is
+a test-boundary correction, not a product timeout increase or a causal explanation
+of earlier slow workers. The next complete Windows backend gate remains required.
+
+### Sealed oversized click-array reads — 2026-10-04
+
+Oversized saved click arrays now use bounded SQL element pages and private scratch
+frames instead of whole-row hydration. Frozen row identity/byte ceilings and
+independent data-statement guards remain. Before reduction, one complete SQL
+observation must reproduce the length-framed fingerprint of every captured
+marker/value: same-size changes and ABA edits cannot publish a mixed logical row.
+SQL closes before file/JSON worker operations; repeated cancellation drains work
+and retires payloads before releasing their memory loans. Physical spool frames
+are counted separately from logical history rows. No schema, larger reader-RAM
+budget or new JSON parser was introduced.
+
+The real SQLite/PostgreSQL × Local/deterministic-S3 matrix passed **135 tests**,
+with **two expected SQLite-only skips** for the actual asyncpg buffer check and
+no failures/errors. Both PostgreSQL buffer cases passed: the adapter fetches at
+least 50 rows even with a one-row iterator request, and its real ≥3 MiB payload
+is covered by the corrected reservation. All eight 40,000-distinct-phrase cases
+passed through state/bundle with unchanged **64 MiB reader RAM** and explicitly
+owned **1 GiB test scratch**. This is not a production scratch-limit change,
+request-latency benchmark, native-database-memory bound or live-provider test.
+
+Coverage includes JSON null/empty/non-string values, Unicode/escaping, same-size
+and ABA changes, deletion/ownership/growth/withdrawal races, and cancellation with
+automatic GC enabled and disabled. Plain PostgreSQL JSON can retain escaped NUL,
+whereas TEXT cannot bind/store it. The reader now excludes only impossible NUL
+mastery lookups there, preserving the saved highlight and pagination cursor;
+SQLite's exact persisted-NUL mastery matching remains intact. Whole-row and paged
+regressions both pass, including one-candidate pages.
+
+Earlier failed receipts remain: whole-row RAM refusal; a separately diagnosed
+128 MiB test-scratch shortage; an invalid SQL-NULL fixture; and PostgreSQL NUL
+TEXT binds. These are distinct mechanisms, not one retrospectively green run.
+All **1,379** source hashes and five original/copied receipt hashes matched;
+owned PostgreSQL clients, schemas, container and listener were drained/removed.
+Evidence: `reader-array-postgres-20261004-03`, with failures in preceding scopes.
+The oversized-array paging fallback refuses individual raw JSON elements above
+64 KiB; this is not a universal schema limit on the ordinary whole-row path.
+Other indivisible values and broader reader performance/resource qualification
+remained separate at this checkpoint; see the residual admission decision below.
+
+The complete Windows gate at **197c10b2a** then finished **11,170 passed,
+12 failed, 2,423 skipped, no errors**. The failures were eight aggregate-output
+and four mastery-batch cases. Two exact-node private diagnostics reproduced
+`TypeError` in their existing batch-size observers: the NUL-filter change supplied
+a generator where the previous bounded tuple was available. The follow-up keeps
+SQLite's original tuple and a bounded filtered PostgreSQL tuple, without weakening
+assertions, NUL behavior or admission. This is separate from historical storage
+503s and native timeout causes.
+
+The expanded **seven-module** SQLite/PostgreSQL matrix—including both root and
+integration study-projection suites plus state mastery—passed **239 tests** with
+the same **two expected SQLite asyncpg-only skips**, no failures/errors. It covers
+the formerly failing batches and explicitly asserts tuple size, empty NUL-only
+PostgreSQL pages and continued traversal. All 1,379 source hashes, retained
+receipts and exact owned PostgreSQL cleanup matched. Failed full-gate evidence is
+retained in `reader-array-windows-final-20261004-01`; diagnostics and the passing
+expanded matrix are in `mastery-sequence-diagnostic-20261004-01` and
+`reader-array-postgres-20261004-04`.
+
+The complete Windows backend fast gate then passed once at **df7a4a9d5**:
+**11,182 passed, 2,423 classified skips, no failures/errors**, across 13,605 cases
+(152 warnings; 1,655.80 seconds pytest). It used the maintained
+`-n auto --maxprocesses=4 --dist=loadfile` command. Skips were 2,338 unconfigured
+PostgreSQL cases, eight PostgreSQL-specific cases, 37 Linux/POSIX cases,
+37 missing dictionary goldens, one missing EPUB fixture and two opt-in dictionary
+performance cases. This does not substitute for the separate PostgreSQL matrix.
+All 1,379 source hashes and 2,283 original/copied evidence hashes matched;
+`reader-array-windows-final-20261004-02/evidence/parent-verified.json` records the
+parent audit. Earlier failed runs and unknown historical causes remain retained.
+
+### Residual reader admission decision — 2026-10-05
+
+The remaining admission assessment distinguishes ordinary accumulated history
+from an arbitrarily large indivisible value. Indexed navigation, demand-only
+alias paths, compact row inventories and lookup membership, streamed mandatory
+outputs and sealed distinct-click pages now address the reproduced aggregate
+failures without increasing the **64 MiB** reader budget or truncating results.
+
+Keep finite admission for a single value or consumed interaction-control row
+that cannot fit. The **64 KiB element ceiling belongs to the oversized click-array
+paging fallback**, not a universal word-length schema limit; a whole row admitted
+by the ordinary path remains governed by that path's measured reservation.
+Required data is never silently dropped to return a partial success. Refusal
+before payload hydration and complete loan/workspace retirement are intentional
+resource boundaries, not support for unlimited JSON strings.
+
+No additional interaction-log parser or SQL maximum shortcut is justified by
+normal repeated study requests: `record_learning_command` creates a new record
+for each request, rather than appending events to an old row. Existing row paging
+handles that growth. Current handwritten Web/Mobile/shared API callers do not
+produce `interaction_events`; arbitrary direct API submissions still require
+finite admission. A generic incremental JSON reducer or compact stage-only SQL
+shortcut would need independent malformed-value, duplicate-key, ordering and
+numeric-type parity. Neither is introduced merely to accept an unbounded
+single submission. Revisit this decision if a concrete supported workflow
+reproduces an indivisible-value failure, rather than raising limits or refusing
+ordinary aggregate history.
+
+The unchanged-source focused gate at **e12728a69** passed **71 tests**, with
+**75 classified skips** (73 unconfigured PostgreSQL cases and two SQLite skips
+of asyncpg-only checks), no failures/errors. It covers giant-value refusal without
+truncation, projected controls, distinct-array growth, same-size/ABA/eligibility
+changes, cancellation and pre-driver accounting. All **1,379** source hashes
+matched. The preceding actual PostgreSQL matrix and complete Windows gate remain
+separate evidence; this run does not repeat them. Private receipt:
+`final-euu8hdja` under the owned native qualification directory.
+
+This completes the residual admission assessment for **#81**, not unlimited
+individual-value/event-list support or a database-native/whole-process memory
+claim. Actual server-to-provider read-ahead, resource and OCR qualification
+remain **#69**; earlier checkpoint statements of remaining admission work are
+superseded only to this stated extent.
+
+### Real small-asset client acceptance — 2026-10-04
+
+A fresh real COS/server App and SQLite fixture exercised the actual sandboxed
+Electron 43.1.0 shell and existing Android APK. Electron avatar acceptance passed
+all eight phases: three real picker uploads, normalized 512×512 WebP bytes,
+replacement, private/anonymous denial, saved-account changes, sign-out and Blob
+retirement (40 independent HTTP probes and 11 authenticated renderer reads).
+Temporary profiles were removed; no sandbox-disabling switch was admitted.
+
+Electron generated-image lifecycle acceptance also passed: real reader lookup
+and visualization controls, exact fixture PNG bytes, two decoded Blob images,
+close/reopen retirement, shared authenticated cache without book membership, and
+revoked-session denial. Only external image/LLM synthesis was controlled; auth,
+SSE delivery, image validation, storage and rendering were real. This image run
+observed explanation HTTP/renderer behavior, **not raw SSE-body protocol events**.
+Two earlier observation attempts remain failed: DevTools had no response body,
+then a completion predicate never finished. The product reader intentionally
+cancels after its terminal event; the later image-specific case does not erase
+those failed observation receipts.
+
+Android used API-admitted fixture content, not a native content picker, then real
+reader lookup/generation controls. The decoded image was observed on-device;
+close/reopen and background/resume re-admitted it with a fresh successful read.
+Independent HTTP probes verified exact bytes, private headers, conditional/HEAD
+semantics, anonymous denial and shared access by an account without the book.
+There was one controlled image-provider invocation across both clients. A strict
+screenshot RGB comparison failed and is retained; visible decode and HTTP-byte
+equality do not claim exact display-color parity or a native byte hash.
+
+**Native avatar failure and correction:** the real Photo picker/crop returned a
+sanitized `TypeError` before any avatar POST reached the server. Source diagnosis
+points to calling `AbortSignal.throwIfAborted` on React Native's smaller signal
+interface. The installed `abort-controller` package lacks that method, and a
+focused real-AuthService regression reproduced the exact pre-fetch `TypeError`.
+The shared client now checks `aborted`, preserves an available cancellation reason
+and otherwise emits `AbortError`; entry/body and host-renewal guards retain their
+runtime fences. Native-style live/pre-aborted/during-JSON/host-renewal cases and
+existing browser/runtime ownership cases passed (27 focused tests).
+
+The complete client gate passed **17/17 tasks: 12 freshly executed, five cached**;
+7,636 tests passed in the executed API/Shared/Web/Mobile suites. Both changed
+source hashes and HEAD remained unchanged during the run. Evidence:
+`avatar-native-abort-20261004-01`. These tests did not themselves establish device
+acceptance; the corrected-APK journey below supplies that separate evidence.
+Multipart transport and global fetch were not changed.
+
+The fixture is closed: all four original accounts, active account, manual backend,
+Books route and permissions were restored; original account/library UI trees
+matched exactly. Only the two owned photo records/files, owned reverse mapping,
+listener and seven fresh-database COS objects were removed. Source/APK hashes were
+unchanged; production and dictionaries were untouched. Evidence, including failed
+oracles and exact cleanup receipts, is retained under
+`small-assets-native-desktop-20261004-01`. Review-clip, native transport-policy,
+OCR and remaining reader/intake resource journeys are separate outstanding scopes.
+
+The corrected **23214ad71** ARM64 APK then passed actual native avatar acceptance
+against a fresh real COS/server fixture. Same-signer installation retained app
+data and all four original accounts; the built DEX still contained the corrected
+file-descriptor owners. Three real picker/crop uploads produced normalized
+512×512 WebP avatars. **40 independent HTTP checks** covered exact body equality,
+private headers, GET/HEAD/conditional behavior, anonymous/foreign denial and
+retired-key rejection. Alice's and Bob's identical red inputs produced identical
+normalized bytes at distinct private URLs. Six owned screenshot crops verified
+native presentation, not exact display-color parity or a native byte hash.
+
+A 29.48-second background interval had no avatar reads; foreground re-entry kept
+the same process and made fresh successful reads. The empty Bob account did not
+read/display Alice's avatar. Saved-account switching, Alice logout, placeholder
+presentation and Bob's saved-session re-entry completed. The final execution-only
+runner reused already-recorded Bob upload/switch/logout evidence rather than
+repeating those mutations; it performed saved-session re-entry and restoration.
+
+The parent independently verified HTTP/crop hashes, exact original account,
+manual-backend and ready-Library UI trees, unchanged source/APK hashes, listener
+closure and owned reverse/directory removal. Both owned photo records and both
+remaining fresh-database COS objects were removed; permissions, all four original
+accounts and their active account were preserved. Evidence:
+`native-avatar-acceptance-20261004-02` and
+`pi-deepseek-mobile-20261004-01/parent-verified.json`. Earlier picker-order oracle
+and tool-access failures remain retained. Native avatar acceptance is closed;
+other client/provider scopes are not implied complete.
+
+The APK build succeeded, but Expo Doctor's version-alignment phase reported
+20 patch-version mismatches (20/21 checks passed), including the pinned/patched
+`expo-file-system@57.0.6` versus recommended `~57.0.7`. This is a separate dependency
+health item, not an all-green Doctor result; no exclusions or incidental SDK
+upgrades were introduced to qualify this storage fix.
+
+### Explicit Desktop fake-IP DNS trust — local candidate, 2026-10-04
+
+The owner selected an explicit trusted-TUN option rather than changing machines
+or weakening the default public-address guard. Desktop now reads the host-local
+`network.trustedDnsCidrs` setting, accepting canonical IPv4 subnets within
+`198.18.0.0/15`; the requested pool is `198.18.0.0/16`. It is not an audiobook
+preference, an account-synced setting, or a field accepted from RSS/capabilities.
+Invalid writes are refused; invalid on-disk network settings disable additional
+trust without resetting the other settings. Empty trust remains the default.
+
+Publisher requests retain signed-source approval, credential isolation, DNS
+pinning and per-redirect checks. Trust never permits literal fake/private IPs,
+local hostnames, unsafe IPv6 forms, or HTTPS downgrades. The hidden destination
+behind a trusted TUN is the operator's responsibility. The same explicit setting
+is passed only to Desktop-owned backend processes as the existing
+`PODCAST_TRUSTED_DNS_CIDRS`, already consumed by Podcast and RSS audiobook audio.
+An absent Desktop setting preserves the operator environment; an explicit empty
+list withdraws additional trust. Remote backend policy is never changed.
+
+Focused typecheck, publisher/IPC, settings and environment checks pass, as do
+both complete Desktop smoke and E2E gates over the final source. Actual Electron
+IPC verifies settings persistence, rejection without replacement, and clearing;
+all 143 monitored Desktop source/script hashes stayed unchanged during the final
+gates and were independently checked afterward. The initial E2E expected a
+thrown error instead of the existing IPC contract's `null` refusal; its failed
+receipt is retained separately. The corrected gate asserts both refusal and
+unchanged saved trust. Evidence: `desktop-dns-trust-20261004-01` through `03`.
+This implementation gate is separate from the real publisher journey below.
+No production configuration changed.
+
+### Desktop RSS with explicit DNS trust — local candidate, 2026-10-04
+
+Source **585197c38** passed a fresh real App/SQLite fixture configured for
+COS/server and actual sandboxed Electron **43.1.0**. The real LibriVox feed
+returned preview/subscription 200s and a private fifteen-chapter library. The
+696-second chapter first failed with the expected default-deny IPC result;
+explicit host-local `198.18.0.0/16` trust then permitted its actual publisher
+redirects and download. Original IPC, the retained download record and an
+independent local-protocol read matched **5,569,158 bytes**, SHA-256
+`8c24694f4c0c59bb07ead129e715d303966a4ea6aa7972872e63439806faf1ac`.
+
+- Warm Chromium-offline playback advanced from the retained local file; actual
+  keyboard seeking and pause saved **45.029865 seconds**.
+- A new sandboxed Electron process reconstructed the download and resumed at
+  that exact cursor. Before product window creation, an owned session-level
+  guard denied HTTP API/external requests, including service-worker traffic;
+  the existing local static Web shell remained available. Local-protocol playback
+  advanced to **46.592447 seconds**. Independent server receipts counted **zero
+  API requests**, and the Node observer counted **zero publisher requests**
+  during the cold phase. This is not whole-machine or Node network disconnection.
+- The other account had an empty library and received book-detail 404. Separately,
+  real typed preload owner revocation/readmission produced local-protocol
+  **404/206**; this assertion is not UI account-switch acceptance.
+- Download-only removal emptied the local manifest while preserving server
+  membership and acknowledged progress at **46.632093 seconds**. No renderer
+  page errors or observed publisher credential leaks occurred.
+
+All **2,272** inventoried source/build files were independently rehashed without
+change. The owned App drained; its listener, two Electron processes and private
+profile were absent afterward. No managed objects were allocated: RSS media
+remains publisher-owned, so this is not a managed-object upload gate. No phone,
+real account, production setting, original or dictionary was changed. Evidence:
+`rss-desktop-trusted-dns-20261004-03`, including the parent audit receipt.
+
+Earlier receipts remain separate: attempt 01 failed after two redirects without
+capturing the final IPC failure; a later transport pass does not explain it.
+Attempt 02 completed the exact download/warm playback but stopped on the
+harness's incorrect assumption that no service worker existed. Attempt 03 used
+pre-window Electron session denial and independent server accounting rather than
+removing that safety assertion without a replacement.
+
+### Real Electron review-clip checkpoint — local candidate, 2026-10-04
+
+Actual sandboxed Electron **43.1.0**, a fresh SQLite App and real COS/server
+passed nine phases: manual evidence → plan → confirmation → AAC cutting and
+multipart upload → native validation/managed publication → private HTTP → review
+playback → first answer/schedule → authoritative reload. The actual **34,316-byte**
+canonical upload matched its source/canonical hashes and independent server GET
+bytes. Nineteen HTTP probes covered GET/HEAD, 304, exact 206 Range, 416 and
+foreign/anonymous denial. Playback advanced, the completed session and schedule
+survived reload, and exactly one upload occurred with zero source fallback
+requests or page errors.
+
+The 4.108-second WebM source was seeded into the isolated renderer's CacheStorage
+through current account-scope helpers. This qualifies the real Electron cutter,
+transport, managed asset and review lifecycle—not the download UI, Desktop file
+IPC or Android Media3 exporter. No API/media responses or playback methods were
+mocked; the fixture's unrelated controlled ASR seam was unused.
+
+The single actual test passed with zero retries/skips. Parent checks rehashed
+**2,527** source/build files, including **59** Desktop output files, and verified
+owned process/profile/listener absence, empty managed scratch and deletion of the
+one allocated COS object. No production or original account state changed.
+Evidence: `review-clip-desktop-live-20261004-03`.
+
+The earlier failures remain recorded: scope 01 failed collection because its
+copied spec's `import.meta` was compiled as CommonJS outside the Web package.
+Scope 02 completed the product journey but its teardown queried Playwright's
+process dispatcher after closing it. Its leftover profile was removed only after
+independent owned-process absence checks. Scope 03 retained the ChildProcess
+handle before close and passed both the journey and cleanup. Android clip
+qualification remains separate.
+
+### Native review clips — local candidate, 2026-10-05
+
+The unchanged **23214ad71** Android APK passed a fresh real App/SQLite/COS-server
+journey against source **21e44a9cf**. Actual native controls downloaded the
+publisher MP3, played/paused it, marked one manual Clip and saved once. Media3
+exported **483,748 bytes** of 22,050 Hz stereo AAC. The real backend normalized
+that already-cut input to **43,035 bytes** of 32,000 Hz mono AAC LC, lasting
+5.036 seconds. Independent multipart, retained-file, SQL, protected GET and
+FFprobe checks verified source and canonical identities separately; normalization
+must not be mistaken for byte-identical source reuse.
+
+**38 independent HTTP checks** before and after review covered owner
+GET/HEAD/304/206/416, anonymous 401, foreign-account 404 and an empty foreign
+inventory. Actual native playback changed to the Pause control and paused again.
+A 7.78-second paused background/foreground interval retained the process and
+playable review item. One Understood answer completed the session and scheduled
+the Clip; reopening remained complete. Removing only the source download through
+the native UI retained the managed asset and schedule, with no duplicate upload.
+The synthetic transcript and seeded subscription do not qualify ASR or RSS
+subscription UI; button callbacks do not establish measured playback advancement
+or a native byte hash.
+
+The parent rechecked **3,271** source/build hashes, the unchanged APK, permissions,
+radios and exact original account/backend/ready-Library trees. All four original
+accounts were restored. The owned listener/process/reverse were drained, prior
+reverse mappings preserved, and the single allocated COS object deleted.
+Evidence: `review-clip-native-live-20261005-02/parent-verified.json`.
+
+The earlier native scope's 503 remains preserved. A controlled paired probe
+identified an invalid qualification environment: replacing Windows Store Python's
+`USERPROFILE` disabled its base-interpreter launch path, causing WinError 6 at the
+multiprocessing start gate before Clip preparation. Inheriting that OS variable
+made the unchanged worker normalize successfully; the corrected fixture also
+passed a native-process preflight before device mutations. No product supervisor
+or resource limit was relaxed. The original 503's initiating exception was not
+captured, so this reproduction is not independent stack attribution for that
+request or an explanation of the separate historical incidents. Source-download
+removal is proven; deletion of every failed app-private staging file is not.
+
+### Native image-page EPUB and CBR picker — local candidate, 2026-10-05
+
+The unchanged **23214ad71** Android APK passed an actual system-picker import of
+an image-page EPUB against source **6cc5a85e8** and a fresh App/SQLite/COS-server
+fixture. The 15,378-byte input reached Ready; native navigation visited pages
+1 → 2 → 3 → 2 and reopened on page 2. Independent SQL and protected HTTP checks
+verified all three original page hashes in OPF spine order, not filename order.
+The other account's shelf was empty and its bundle/page requests returned 404.
+These checks do not establish exact display-pixel parity or OCR acceptance.
+
+A genuinely compressed CBR was disabled in the actual Android picker before any
+upload. A read-only provider query identified `application/x-cbr`, which was
+missing from the picker filter. The correction adds only that observed alias;
+filename/destination checks and server validation remain unchanged. **68 focused
+tests** and the full client gate passed: **17/17 tasks**, **4 newly executed** and
+**13 cached**, including **2,887 fresh Mobile tests**. A rebuilt-APK CBR journey is
+still required; source tests alone do not qualify native selection or delivery.
+
+All four original accounts, the manual backend, ready Library, beta-feature
+preference, APK, permissions and radios were restored or verified unchanged.
+The owned listener/process/reverse, two exact staged input files and four COS
+objects were removed; independent fixture originals and failure evidence remain.
+Evidence: `native-comic-formats-20261005-01/` and
+`native-cbr-mime-20261005-01/`. The first credential helper had a stale ownership
+prefix and refused before typing; that harness failure is retained separately
+from the later successful EPUB journey and the observed CBR picker refusal.
+
+### Expo patch alignment — local candidate, 2026-10-05
+
+The 20 SDK 57 patch-version mismatches reported by the earlier APK's Doctor phase
+are aligned to Expo's recommended versions. `expo install --check` now passes;
+React Native 0.86.3 and Worklets 0.10.1 remain pinned. The file-system 57.0.7 patch
+is byte-identical to the prior ownership fix. The audio 57.0.5 patch changes only
+the removed publication-version context and its base hash; all **11 installed
+patched-file postimages** match the existing fixes. Source-built FileSystem and
+audio's disabled precompiled publication remain intact. No upstream ownership fix
+was assumed merely from a patch-version bump.
+
+The focused patch/picker gate passed **73 tests**. The full client gate passed
+**17/17 tasks**, with **6 newly executed** and **11 cached**; **5,349 fresh tests**
+passed across Mobile and Web. Only the Mobile lockfile importer changed, together
+with its Expo dependency graph. Evidence: `expo-patch-align-20261005-01/`.
+The subsequent **d710af92c** ARM64 build passed **21/21 Doctor checks** and
+executed all **1,126 Gradle tasks**, including native FileSystem/audio compilation.
+The parent verified all **1,898 source/build hashes** and the APK's actual
+`AutoCloseInputStream`/`AutoCloseOutputStream` instructions before installation.
+The existing authorized local signer matched the installed app; all **1,704
+non-signature APK entries** remained identical through signing. An in-place
+`install -r` preserved the four original accounts, manual backend, preferences,
+permissions and radios. No uninstall, data clearing or key transfer occurred.
+Evidence: `native-cbr-expo-apk-20261005-01/`.
+
+### Compressed CBR native acceptance — local candidate, 2026-10-05
+
+The rebuilt **d710af92c** APK passed a fresh Android/App/SQLite/COS-server
+journey. Through the actual system picker, the 60,029-byte CBR became selectable
+and was selected **once**. Its single upload returned 201/200/202 and reached
+Ready. The original RAR contains a genuinely compressed JPEG, not only stored
+members. The reader opened and, with controls visible, reopened settled on
+**PAGE 1/1**. This single-page fixture proves neither nonfirst-page progress nor
+multipage ordering; the separate image-page EPUB journey covers ordering.
+
+**Six independent HTTP checks** verified an empty foreign shelf, foreign
+bundle/page 404s and the exact **40,372-byte** original JPEG. The protected page
+was independently observed fetching its prepared S3 object, with **zero source
+archive reads** during that check; this is not inferred from a cache hit. The
+parent verified **3,271 source/build hashes**, restored all four original
+accounts and the exact backend/preferences/ready-Library state, and verified the
+APK, permissions and radios unchanged during the journey. The owned process,
+listener, reverse mapping, single staged input and **five COS objects** were
+removed; fixture originals and evidence remain.
+
+Preserved harness failures include a Windows text-decoding error, an unsupported
+CLI help command and an empty virtual Downloads-provider view. Navigating the
+actual device storage's `Download` directory exposed the already staged file;
+no filter relaxation, MediaStore injection or upload retry was needed. An initial
+page-counter wait also missed hidden reader controls; the later visible-controls
+open/reopen evidence is separate. Parent-completed native actions and cleanup
+are recorded in `native-cbr-formats-20261005-02/parent-verified.json`; the earlier
+partial child receipts are not relabeled as passes. OCR and reader resource
+qualification remain separate.
+
+### Live S3/server reader resource trace — 2026-10-05
+
+Three fresh App/SQLite/COS profiles each imported the same synthetic twelve-chapter
+EPUB through HTTP, then requested **0 → 1 → 2 → 6 → 7**. Valid forward-navigation
+hints accompanied consecutive moves; the first open and jump remained exact.
+Every one of the five successful responses matched an independent whole-canonical
+projection. This is an actual HTTP client → App → bucket measurement, **not** a
+browser/native navigation journey or exhaustive reading of all twelve chapters.
+
+| Retention profile         | Reader provider GETs | Transferred bytes | Unused chapter-member bytes | Maximum charged reader RAM |
+| ------------------------- | -------------------: | ----------------: | --------------------------: | -------------------------: |
+| Normal 32 MiB             |                    6 |            11,204 |                       3,240 |                    704,989 |
+| Disabled                  |                   15 |            17,803 |                           0 |                    692,663 |
+| Synthetically full 32 MiB |                   15 |            17,803 |                           0 |                 34,247,095 |
+
+The normal profile batched chapters 1–3 and 7–9; chapter 2 needed no provider GET,
+and unused members were exactly **3, 8 and 9**. Its additional span gaps cost
+**84 bytes**. Counts exclude one independent oracle GET per profile. Disabled
+retention and a deliberately retained 32 MiB test-only cache entry both preserved
+bounded successful foreground reads, with no optional expansion; the full cache
+entry remained retained throughout. This controlled pressure is not an observed
+customer workload or a change to the **64 MiB** global allowance.
+
+All reader phases reserved **zero disk-work bytes**, with empty scratch at the
+observed snapshots. Charged RAM is not process memory: sampled process-lifetime
+working-set peaks were **288,763,904 / 288,608,256 / 289,013,760 bytes**, respectively,
+and include startup/import. Physical scratch observations are samples, not peak
+measurements. Each profile's slowest observed chapter response was below 0.28s;
+these five-request synthetic traces are not latency SLOs or user-capacity claims.
+
+Every observed provider stream reached exact-length EOF and closed; open/read/
+close observations had no checked-out SQL connection. Hot foreign-account and
+withdrawn-owner reads returned 404 before provider access. All three Apps and
+engines drained with zero active leases/charges, all listeners closed, and all
+**twelve exact owned COS objects** were deleted. The parent independently checked
+**1,379 unchanged source hashes** and the receipts. Evidence:
+`reader-live-s3-20261005-02/parent-verified.json`.
+
+The preceding scope failed before App import: its minimal Windows environment
+omitted `SYSTEMDRIVE`, and interpreter startup created a literal `%SystemDrive%`
+directory that violated the harness preflight. A paired `python -c pass` probe
+reproduced that behavior and eliminated it by inheriting only that variable.
+The corrected scope changed no product source or ownership guard. The failed
+receipt and paired probe remain preserved. Actual-client OCR and any remaining
+client navigation-policy qualification are separate.
+
+### Actual-client official OCR qualification — 2026-10-05
+
+A fresh real Chromium → App/SQLite → COS journey imported one explicitly titled
+synthetic CBZ through the file chooser, observed automatic Ready shelf refresh,
+and rendered the exact **23,942-byte, 1400 × 450 PNG**. One actual **OCR Scan**
+click invoked the configured official PaddleOCR API once: **2.227 seconds**, three
+normalized regions and **104 UTF-8 text bytes**. All expected fixture words and
+three visible original-coordinate region controls passed. The browser did not
+redownload its displayed original merely because OCR completed.
+
+A new Chromium context logged in normally and reopened the reader through real
+HTTP. The full normalized result, including identity, revision, engine and
+`generated_at`, matched without another scan. The independent SQLite audit found
+exactly that private persisted result. The foreign account had an empty shelf,
+status 404 and scan 404; no second provider invocation occurred. Actual removal
+UI named retained learning state, supported Cancel, then withdrew only the owned
+entry. The old-revision OCR request and reopened reader were denied, with no stale
+regions or original image remaining. This is new-context online reopen, not an
+offline cache-first or native OCR claim.
+
+The official provider received a leased original file and preserved it until
+return. Provider entry/return observed zero SQL checkouts; scan charged high-water
+was **802,331 RAM bytes / 23,942 disk bytes**. The workspace then returned to zero.
+Process-lifetime working-set peak was **300,785,664 bytes**, including startup and
+import, not an isolated OCR peak or remote-model memory bound. All owners, streams,
+App/engine and browser processes drained; the listener closed and all **four exact
+owned COS objects** were deleted. The parent checked **2,902 source/build hashes**.
+There were no page errors; five hashed browser request failures were recorded
+without causal classification, rather than called a zero-failure network trace.
+
+The browser journey itself passed. Its enclosing controller then failed a test
+oracle that compared integer `User.id` with textual auth/OCR owner identity.
+A separate **read-only** audit used the actual string identity contract and passed
+full SQL/result/privacy/resource/cleanup parity, without replaying the browser or
+provider. All 34 prior receipts/helpers remained unchanged. Authority:
+`ocr-live-client-20261005-03/parent-verified.json`; the original controller exit 2
+remains recorded, not overwritten.
+
+Earlier scopes remain separate: an untitled fixture's incorrect title assumption
+and an unscoped storage-init script failed before OCR; a later real scan succeeded
+but an unbounded browser observation wait timed out before reopen. That wait did
+not record its exact pending operation. A controlled Blob-response probe refuted
+one proposed explanation. The final helper restricts observation to required finite
+bodies, bounds drains and records phase receipts; its pass is not a retrospective
+explanation of the old timeout. Production and the phone were not accessed.
+
+This completes the finite **#69** server-resource/actual-OCR qualification. The
+thin Web/Android UI-navigation-to-provider join and native delivery-policy cases
+remain explicit **#73** client acceptance, not evidence supplied by the HTTP trace.
+
+### Actual Web navigation-to-provider qualification — 2026-10-05
+
+A real Chromium UI joined the existing server trace: ordinary login, actual TOC
+selection **0 → 1 → 2 → 0 → 6 → 7**, Back to the article list, then direct reopen
+of chapter 7. The fixture had twelve chapters, imported through the real App into
+COS. No route interception, auth seeding or client-supplied test navigation hints
+were used. All **seven core and seven personal-state GETs** returned 200; all
+seven cores matched the independent whole-canonical `include_sentences=false`
+projection.
+
+Only consecutive foreground moves supplied the correct previous source/revision.
+Cold open, backward movement, jump and reopen supplied neither hint. Each action
+had one core demand and an explicitly measured **1.7-second negative-observation
+window after readiness**, without further chapter demand. Observed learning
+mutations referenced only visited units. This finite window is not a claim that
+no later unrelated application task can run.
+
+Across core and personal-state delivery, **27 provider GETs transferred 36,129
+bytes**. Exactly two multichapter batches covered **1–3 and 7–9**; the containing
+hit for chapter 2 did not advance the batch. Cold/back/jump/reopen reads had no
+multichapter expansion, and every stream reached exact-length EOF and closed.
+Personal-state reads can duplicate exact streams: this is not the HTTP-only
+six-GET benchmark. Concurrent short core/state SQL phases also mean aggregate
+pool samples are not proof of one request holding a connection across provider
+I/O; the separate session-boundary evidence remains authoritative.
+
+Browser, App, engine, streams and charges drained, the listener/process closed,
+and all **four exact owned COS objects** were deleted. The parent verified
+**2,902 unchanged source/build hashes**. There were no observed page, reading
+request, observer or cleanup errors. Authority:
+`reader-ui-s3-20261005-04/parent-verified.json`.
+
+Three earlier harness failures remain preserved: a chapter-1 prefix also matched
+10/11; exact button-name matching missed appended progress text; and an exit
+assertion wrongly expected a URL change although Reading renders its article list
+within the same route. The last failed run also recorded a browser-close deadline.
+The passing helper uses the actual title span and list-state contract, with no
+product changes. This closes the **Web** navigation join only; Android navigation,
+native transport and the finite recovery-policy cases remain **#73**.
+
+### Actual Android Fetch transport qualification — 2026-10-05
+
+The existing SDK57 Android development client ran the current product
+`mobileChapterDelivery.edgeRequest` through actual `expo/fetch`, not a mocked
+Fetch implementation. This used production-mode, fully bundled JavaScript,
+React Native **0.86.3**, and an owned HTTP-loopback observer. No application build,
+installation, account seeding or data clearing was needed.
+
+A positive control first proved that the native runtime stored and sent a unique
+dummy cookie, authorization header and referrer. The product transport then
+received deliberately hostile headers and caller options. Both its ordinary
+request and manual-redirect request omitted cookies, authorization, referrer and
+the extra non-allowlisted header, while retaining Accept and the dummy capability.
+Exactly one of each request occurred. The redirect returned **302** and the
+independent target ledger recorded **zero follow-up requests**.
+
+Expo reported **`redirected: true`** on that unfollowed 302. Its Android response
+implementation derives the property from OkHttp's `response.isRedirect`, so a
+strict false-value test was an incorrect oracle. The shared consumer already
+rejects redirect status/flags; it was not relaxed. Keep the native flag and the
+independent no-follow observation distinct.
+
+The exact dummy cookie was expired once and its absence verified. Both original
+developer-launcher preference files were restored byte-for-byte, all owned Metro/
+HTTP processes and listeners closed, and the owned emulator was shut down without
+wiping its data. **1,773 source hashes** remained unchanged. Authority:
+`native-network-probe-20261005-06/parent-verified.json`.
+
+Earlier isolated harness failures remain preserved: Metro readiness, private-root
+lazy-chunk resolution, production-mode chunk location, and the incorrect redirect
+flag assertion. `--no-dev` alone did not remove lazy loading; the final private
+harness used Expo's supported `EXPO_NO_METRO_LAZY=1`, without substituting product
+transport code. This is actual **Android transport** evidence, not a production
+HTTPS, iOS, release-APK or full consumer negotiation/recovery claim. Those policy
+transitions and the Android UI navigation join remain scoped **#73** work;
+production delivery was not changed from S3/server.
+
+### Actual Android navigation join and restoration — 2026-10-05
+
+The installed release APK on the physical Android phone opened the twelve-chapter
+owned COS book through Library → Reading, then selected **0 → 1 → 2** through the
+native TOC. All **three core and three personal-state GETs** completed with 200,
+matching admitted identity/revision; all cores matched the independent canonical
+projection. Cold open supplied no navigation hint; the two forward entries supplied
+previous chapters 0 and 1 with the correct revision. Native titles, tokenized prose
+and TOC controls were observed, with **1.7-second negative-observation windows**
+after each forward readiness check.
+
+The complete core/state sequence used **13 provider GETs / 17,524 bytes**, including
+one **3,281-byte batch for chapters 1–3**. The containing hit for chapter 2 did not
+advance that batch. Reader RAM high-water was **6,842 bytes**, reader disk high-water
+was zero, and all streams reached EOF and closed. This is not the HTTP-only six-GET
+profile, native back/jump/reopen coverage, or evidence of learning mutations; none
+were recorded by this scoped observer. Concurrent short SQL phases preclude a
+global-zero-pool claim during all provider observations.
+
+**The controller remained failed:** its supervised 2,400-second deadline expired
+before restoration finished. It nevertheless drained the actual App and engine
+and deleted all **four exact owned COS objects**. The parent subsequently verified
+closed processes/listener, zero final charges, and **3,152 unchanged source hashes**.
+The original four accounts, active account, manual backend, custom-backend toggle,
+preferences, Library/Books route and unrelated ADB mappings were restored exactly;
+only the owned account/reverse was removed, with no app-data clearing. The late
+restoration receipt does not change the original controller exit code **2**.
+Authority: `reader-native-s3-20261005-01/parent-verified.json`.
+
+Earlier input/readiness failures remain preserved: an accessibility placeholder
+was mistaken for a field value; one ADB text command retained only a prefix;
+Back discarded an unsaved Add Account server draft; and an idle-wait result was
+mistaken for a fresh UI tree. During restoration, a retained Accounts screen was
+stale; a cold app restart showed all four original saved accounts before the owned
+account was removed. Its initiating cause is not established. These observations
+do not turn the failed controller into a passing end-to-end run. The scoped native
+forward-hint join is demonstrated; finite delivery recovery transitions remain
+**#73**, separately from **#57** optional-edge teardown.
+
+### Actual browser chapter recovery qualification — 2026-10-05
+
+Eleven cases ran the unchanged `readingCoreResource`, Web delivery adapter and
+`authService.login/authFetch` in Chromium against an isolated real App/SQLite/COS
+fixture. A process-local, certificate-pinned TLS fault origin supplied controlled
+edge responses; it was **not Cloudflare**, a provider proxy, or production delivery.
+The successful edge body came from the independent canonical oracle. Negotiation,
+renewal and fallback used actual authenticated App routes, without Fetch/Response
+mocks or route interception.
+
+The cases covered valid bytes, eligible transport fallback, classified expiration
+followed by edge success or capacity fallback, refusal of a second renewal,
+terminal denial/integrity/cancellation, a bad body digest, actual caller abort, and
+edge switch-off after descriptor issuance. Per flight, observations showed at most
+**one renewal and one independently authenticated fallback transition**, unchanged
+selection/revision/binding, and no fallback after terminal refusal or abort.
+Session credentials stayed off all **14 edge requests**; independent pinned-route
+checks returned **401 without a session, 404 for the other account, and 409 for a
+changed binding**. Successful cores matched the independent projection.
+
+Switch-off used a genuinely new App process with the same owned database, origin
+and secret, started with server delivery. To keep the test inside the unchanged
+15-second client deadline, its imports were prepared beforehand under a guard
+that observed **zero database checkouts and no App creation**. Only after the first
+App drained was the second allowed to create/start. The handoff took **2.406
+seconds**; the admitted chapter request completed in **4.527 seconds**, with one
+renewal returning ordinary pinned server JSON, not another descriptor.
+
+Both Apps, engines, all **11 provider streams**, browser and TLS listener drained;
+all **four exact owned objects** were deleted. The parent independently verified
+**2,723 source hashes** and ten helper hashes unchanged. Authority:
+`chapter-recovery-live-20261005-04/parent-verified.json`. Earlier scope 01
+misclassified a fallback path ending in `/core` as an initial request. Scope 03
+passed ten cases but failed the switch-off check after a **14.169-second cold
+restart**; its renewed request did not complete, and its exact client error was
+not retained. Both failures remain preserved; the staged pass does not establish
+the latter's initiating cause.
+
+This closes the scoped **browser chapter recovery** check, not actual wall-clock
+capability expiry, native policy, PDF/cover policy, or independent live edge
+teardown. Those distinct remaining **#73/#57** boundaries are not inferred from
+these eleven cases. No production setting or product source changed.
+
+### Actual browser media recovery corrections — 2026-10-05
+
+The controlled-TLS media matrix exposed two product defects, not merely test
+expectation differences. A real PDF **304** completed with zero wire bytes while
+Chromium exposed a non-null empty stream; the shared owner incorrectly rejected
+that stream's presence. An actual image **302** under `redirect: "error"` became a
+Fetch TypeError, which incorrectly permitted authenticated fallback. No redirect
+target was followed, but that alone did not establish terminal refusal.
+
+The PDF owner now retains its conditional ETag, length, range, encoding and MIME
+guards, cancels the control stream without reading it, and returns a bodyless
+response only after cancellation settles. A deferred-cancellation regression
+also verifies header-queue ownership. The shared image edge hop now uses manual
+redirects so its existing redirect guard can refuse them terminally; authenticated
+request options remain unchanged. Cover and original-image tests, including
+Web/Mobile transport assertions, cover the same shared correction.
+
+The fresh real Chromium/shared-owner → authenticated App/SQLite/COS matrix passed
+**15/15 cases**, with **24 backend requests and 16 external requests** across the
+cases. It verified exact cover/PDF bytes, conditional reads, one bound renewal and
+one authorized fallback, terminal denial/integrity/cancellation, and actual caller
+abort. The same PDF owner retained server-only fallback across exact **0–63** and
+**64–127** ranges and its final empty 304; Range/If-Range/If-None-Match and validators
+were preserved. The present-but-empty browser 304 stream was observed again and
+accepted correctly. The image redirect was terminal, with **zero target requests
+and zero fallback requests**. Both independent foreign-account reads returned 404.
+
+All **eight provider streams** closed, all **ten exact owned objects** were deleted,
+and cache/disk/pool charges, owned processes and App/TLS listeners drained. The
+parent independently matched **2,723 source hashes and eight helper hashes**.
+Authority: `media-recovery-live-20261005-05/parent-verified.json`. The earlier
+13-pass/two-failure runtime and all preceding harness failures remain preserved.
+No production setting or device state changed.
+
+Shared focused tests passed **266 cases**, Mobile focused tests passed **45**, and
+`pnpm test:ci` passed **17/17 tasks: thirteen cached, four freshly executed**.
+Earlier full-gate failures remain recorded: four platform expectations still
+required the old edge option, and a separate watcher control could finish before
+observing its injected output-lock error. That test fixture now awaits its exact
+error under the unchanged deadline; all four focused watcher controls and the
+complete gate pass, without changing product watcher settings.
+
+This is actual browser **consumer-policy** qualification using controlled TLS,
+not actual Cloudflare, a provider proxy, UI/native policy execution, hot-cache
+wall-clock expiry/key retirement, denied backend renewal, or independent upstream
+termination. Those remaining **#73/#57** scopes are not inferred from these cases.
+
+### Actual backend-denied renewal qualification — 2026-10-05
+
+Three actual Chromium consumer owners—chapter core, cover and PDF—were qualified
+against real App/SQLite/COS admission after withdrawal. The chapter and cover
+obtained separate descriptors for one owned Reading book. The controlled TLS
+origin held their classified-expiry responses while the actual
+`libraryEntriesApi.remove` call removed that account's entry using its **public
+catalog ID**, not a shared storage ID. Releasing the responses caused both owners
+to attempt renewal; the backend returned **404**, and neither owner fell back.
+The separate owned PDF entry followed the same sequence through its document owner.
+
+Across the two phases there were **six authenticated consumer GETs, two successful
+owned-entry DELETEs, and three credential-free external GETs**. Each consumer made
+one initial request and exactly one denied renewal. Chapter binding, media revision/
+validator and PDF Range/If-Range/If-None-Match remained unchanged. Capability hashes
+correlated each external request with its actual descriptor; no session header,
+cookie or referrer reached the external origin. Foreign-account 404 checks occurred
+before withdrawal, and both removal responses retained the learning-data contract.
+The phases ended with 250 ms negative-observation windows and no extra requests.
+
+All **three cases passed** in the single automation invocation. The parent then
+independently verified the original wire receipts, **2,723 source and eight helper
+hashes**, all **ten owned objects deleted**, all **five provider streams closed**,
+zero final charges, and absent owned processes/App/TLS listeners. Authority:
+`renewal-withdrawal-live-20261005-01/parent-verified.json`. Post-run verifier mistakes
+(nullable state PID and an inline audit method name) remain recorded; correcting
+those read-only checks did not repeat the journey or change its successful exit.
+
+This closes the scoped **real backend-denied renewal** check. Expiration was a
+controlled HTTP classification, not elapsed ticket lifetime or Cloudflare cache/key
+retirement. No product source, production configuration or device state changed;
+independent optional-edge termination is qualified separately in the **#57** checkpoint below.
+
+### Live hot-cache expiry and key retirement — 2026-10-05
+
+A new disposable Cloudflare Worker running unchanged revision `84406b7d1` and one
+synthetic COS WebP passed **13/13 actual HTTP checks**. A real 30-second signed
+source grant/ticket produced MISS then HIT. After **27.734 seconds of actual
+waiting**, the same ticket's GET, conditional GET and HEAD returned 401; the two
+JSON refusals were `capability_expired`. Fresh tickets under keys A and B still
+hit the same cached object. No ticket dates, source expiry or live clock were
+rewritten to manufacture expiration.
+
+The maintained operator then installed only key B using the first deployment's
+exact version/settings/topology fences and acknowledged attempt. The new version
+correctly began with MISS, then HIT (`cross_version_cache: false`). The saved
+key-A ticket still had **207.379 seconds** remaining when tested, yet GET,
+conditional GET and HEAD all returned 401; JSON refusals were `access_denied`.
+Key B continued to hit after those refusals. Every successful body matched the
+36-byte original and every public response remained private/no-store.
+
+Both operator invocations exited successfully without forced process termination.
+The parent independently checked all **51 source/helper hashes**, both deployment
+fences, unchanged repositories, and fresh read-only confirmation that the exact
+Worker and synthetic object were absent. The token copy was removed. Authority:
+`edge-expiry-retirement-20261005-02/parent-verified.json`. No backend, database,
+device, production setting, callback, tunnel or product source was changed.
+
+Scope 01 remains a failed run: its first signed read returned `access_denied`,
+with no retained ticket/time observation sufficient to establish the initiating
+cause. Scope 02 added offline verification through the unchanged Worker verifier
+and finite response-date observations; its pass does **not** explain that earlier
+refusal. This is live cache/ticket-primitive qualification, not another native/UI
+consumer journey or independent upstream/writer teardown proof.
+
+### Finite client qualification reconciliation — 2026-10-05
+
+The remaining finite **#73** joins now have scoped evidence: actual Web and
+Android navigation-to-provider hints; installed Expo credential omission and
+manual-redirect behavior; real chapter/media consumer recovery, one bound renewal
+and one independently authorized fallback; terminal refusal/cancellation; actual
+backend-denied renewal after withdrawal; and live hot-cache elapsed expiry/key
+retirement. These complement—not replace—the earlier actual client intake,
+account retirement, protected-asset, PDF renderer, RSS, offline and audio journeys.
+Managed audio has no eligible delivery-ticket kind and retains its authenticated
+server/publisher/download owners; the delivery-admission matrix rejects audio.
+
+This closes **#73's finite implementation/acceptance scope**, not a platform ×
+provider Cartesian matrix. The native navigation evidence remains the explicit
+three-chapter forward join with its preserved controller-timeout boundary; native
+Fetch evidence is not a release-APK full recovery matrix. Historical failures are
+not erased by current passing gates. Independent optional-edge upstream/writer
+termination and slow/full-PDF deadline qualification are recorded separately under
+**#57** below; unexplained historical failures retain their separate investigation
+scopes. Production stays on S3/server by owner choice.
+
+### Independent live PDF stream teardown — 2026-10-05
+
+The remaining **#57** owner/deadline gate passed **six actual HTTPS cases** against
+a disposable Cloudflare Worker and two synthetic, valid COS PDFs. This was a
+private snapshot of Worker revision `84406b7d1`, with reviewed scalar observation
+taps around the existing provider reader, writer, cancellation promises and final
+lease/operation release. A secret-protected six-ID/120-second diagnostic mailbox
+stored only those finite counters **after** the original owners drained. It was
+not a product PDF cache. Neither the mailbox nor its responses contained content
+bytes, tickets or signed source URLs. No provider proxy, backend callback,
+automatic request trace or production-setting change was used.
+
+The staged typecheck and **61 PDF runtime tests** passed. The maintained operator
+fenced both installations; only the private snapshot's configured deadline changed
+from the existing **10,000 ms default** to its existing **15,000 ms maximum**.
+Neither maintained repository was edited.
+
+| Case                     | Client bytes | Provider-reader bytes | Accepted writer bytes | Worker-owned duration |
+| ------------------------ | -----------: | --------------------: | --------------------: | --------------------: |
+| 10 s, complete small PDF |    1,049,129 |             1,049,129 |             1,049,129 |              1,766 ms |
+| 10 s, exact range        |      524,288 |               524,288 |               524,288 |              1,407 ms |
+| 10 s, caller abort       |       65,536 |             5,245,512 |             5,245,512 |                786 ms |
+| 10 s, slow large PDF     |   12,476,808 |            12,875,784 |            12,871,688 |             10,000 ms |
+| 15 s, complete small PDF |    1,049,129 |             1,049,129 |             1,049,129 |              5,827 ms |
+| 15 s, slow large PDF     |   12,668,620 |            12,672,716 |            12,668,620 |             15,000 ms |
+
+The full/range cases independently observed provider EOF and successful writer
+close, with exact client hashes and no cancellation. The abort and slow cases
+observed **no provider EOF and no successful writer close**. Instead, provider
+reader cancellation and writer abortion both settled successfully; the writer's
+closed promise settled/rejected. Every case released both locks, the fill lease
+and the operation. The slow cases reported `deadline_exceeded` at exactly the
+configured deadline, rather than misclassifying a short body as a complete PDF.
+
+These measurements deliberately distinguish boundaries: the abort had already
+handed about 5 MiB to Cloudflare while the caller consumed only 64 KiB. Buffered
+client consumption of the slow truncated bodies ended at **17.673/21.933 seconds**,
+not at the 10/15-second Worker deadlines. This proves bounded Worker-owned
+teardown, **not zero over-read, a bound on Cloudflare's output buffers, physical
+provider TCP accounting, or arbitrary-duration whole-document delivery**. It does
+not repeat the previously qualified PDF.js/Android/Electron renderer journeys.
+The independently authorized server baseline remains necessary and production
+remains S3/server.
+
+The parent reconstructed the staged taps, checked **54 original source/helper
+hashes** and both deployment fences, rechecked exact body/prefix hashes, and made
+fresh read-only checks that the Worker and **both exact objects** were absent.
+All **six diagnostic mailbox entries** were deleted, processes/owned client sockets
+closed, the API-token copy and short staging runtime path were removed, and no
+configured Cloudflare API/S3 credential values were found in retained artifacts.
+Source/evidence remains private and preserved. Authority: `pdf-stream-live-20261005-03/parent-verified.json`.
+Scopes 01/02 stopped before any PDF case at route/clock-readiness guards; they
+remain failed evidence, and the successful scope does not establish their causes.
+
+### Unresolved historical investigations — 2026-10-05
+
+Finite implementation and current acceptance gates **#68/#69/#73/#81/#57** are
+complete within their documented scopes. Four forensic tasks remain open rather
+than being relabeled as fixes or inferred from later passing tests:
+
+- **#102:** the original intermittent member-response 503 lacks its initiating
+  exception; subsequent diagnostics and successful image journeys do not identify it.
+- **#177:** original owned temporary evidence directories disappeared without an
+  available OS deletion attribution; retained copies are not the missing audit trail.
+- **#178:** earlier native full-gate entry/timeouts remain causally unexplained;
+  phase-isolated and full passing gates establish current behavior, not the past cause.
+- **#188:** the first isolated live ticket request returned `access_denied` without
+  sufficient original ticket/time observations to identify its refusal stage.
+
+These are not evidence that the implemented storage cutovers or current gates are
+missing. Resolving their original causes requires additional contemporaneous
+failure evidence or a causally matched reproduction; another unrelated passing
+run cannot supply that evidence. No production rollout, cleanup of originals or
+relaxation of limits/security is authorized by this reconciliation.
+
+### Finite intake qualification reconciliation — 2026-10-05
+
+The remaining **#68** intake cases were Android image-page EPUB and genuinely
+compressed CBR, not another format × platform × provider Cartesian matrix.
+Both now have actual picker → Ready → reader/reopen evidence above; EPUB proves
+multipage order and the CBR check proves prepared-page delivery without reading
+the source archive. Together with the earlier owner-selected bulk import,
+converted-book/RAR5 gates, actual interrupted native transfer, live-COS publication
+journal recovery and real PostgreSQL serialization/replay checks, this closes
+that finite intake task. No additional uncovered PostgreSQL intake race was
+identified by the reconciliation.
+
+This is not universal hardware/codec/provider qualification. In particular,
+Backblaze's opt-in authenticated product-intake journey is not established by
+the Tencent journey or earlier storage-module probes. Actual OCR and reader
+resource measurements remain #69; optional-edge teardown and unexplained
+historical failures remain separate. Supported intake and original-input
+preservation contracts are unchanged.
+
 ### Reconciled implementation scope
 
-The current chapter checkpoint is main `478329143` and Worker `12a55f7`. Read the
-completed-slice notes below before treating older umbrella checkboxes as missing
-code. The remaining work is:
+Read the completed-slice notes and the production checkpoint above before treating
+older umbrella checkboxes as missing code. Local/package tests are not substitutes
+for the remaining device, failure-lifecycle and optional edge acceptance:
 
-| Area                     | Implemented milestones                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery            | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                            |
-| Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                                    | Remaining individual-value/result admission alternatives, large OCR boundary and actual native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
-| Optional delivery        | Image/chapter authority and private caches; uncached PDF streaming authority/Worker/consumer; shared/Web/Mobile transport and maintained operator setup                           | Live CF/B2/control-plane/cache/rollback/cancellation and native/Electron qualification. PDF blocks and all audio edge delivery remain out of this checkpoint.                                              |
-| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation   | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                               |
-| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte/scratch/transcript recovery and DB-targeted rebuilds | Native-exposed crashed-workspace review, historical migration and live crash/delete qualification.                                                                                                         |
-| Clients                  | Shared upload/removal and account-fenced chapter/image/PDF delivery; full client/package/build gates                                                                              | Real Mobile/Electron/Local-Only and cross-client state/download/media behavior, including native cookie/referrer/redirect enforcement and live PDF stream termination.                                     |
-| Migration/release        | Membership/small-asset conversion; retained EPUB/PDF/Comic/Audiobook relocation and historical transcript conversion with fenced resume/rollback                                  | Latest-backup rehearsal and final cross-client/provider/release gates.                                                                                                                                     |
+| Area                     | Implemented milestones                                                                                                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                                                                                                                                     |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                            | Finite #68 intake qualification is complete as reconciled above. Additional provider/hardware claims require their own opt-in evidence; historical identity-preserving migration is separate from fresh intake.                                                                                                             |
+| Managed server readers   | EPUB core/state/bundle/images/read-ahead, sealed oversized click-array pages and batched study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                             | #81 finite-value assessment and #69 live reader-resource/actual official-OCR gates are complete as scoped above. Web navigation, the scoped Android forward join/Fetch isolation and finite #73 delivery recovery checks are demonstrated above. The native controller deadline failure remains preserved.                  |
+| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                                 | The finite #57 COS reader/writer/lease teardown and 10/15-second deadline gate is complete above. Arbitrary-duration full downloads, additional provider/fleet/load claims require separately scoped evidence. PDF blocks and audio edge delivery remain excluded.                                                          |
+| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android transcript selection/playback; real local GPU HTTP ASR; avatars, review audio, generated images and relocation | Real RSS owner/ASR, Chromium playback, Android offline and Windows explicit-trust download/cold-resume checks pass within the scopes above. Real-COS Electron and Android review-clip lifecycles now pass as scoped above. Permanent production ASR connectivity remains a separate deployment choice.                      |
+| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                                  | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                                                                                                                                           |
+| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, bounded audiobook intake/playback, exact pause/reselect/resume and account retirement; PDF Range EOFs; packaged Windows Local-Only recovery          | Windows RSS explicit-trust download and API/publisher-unavailable cold resume pass; finite #73 recovery and #57 scoped stream-owner qualification are complete above. Actual 2 GiB input upload, sampled Android memory/RSS high-water and late long-recording seek/background/cold-resume pass; see evidence limits below. |
+| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                                                                          | Finite #73 client and #57 stream-owner acceptance are complete as scoped above. Original reclamation and any new production release remain separately authorized work.                                                                                                                                                      |
+
+The native large-input checkpoint does not establish operation on a 2 GiB
+physical-RAM device or uninterrupted three-hour playback. Neither is a numeric
+hard gate in the target design: retain them as evidence limits, not implied new
+hardware procurement or endurance requirements. The actual long/background,
+late-seek and cold-resume evidence above remains scoped to the tested device and
+synthetic input.
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication
 and an isolated original-image member-response 503. Later green runs are not causal
@@ -40,13 +1896,17 @@ fixes. The corrected chapter fixture's workspace allowance is a separate issue.
 Shared test-source contracts and exported query result types are now repaired;
 its maintained `typecheck` script runs in the complete Web/Mobile fast gate.
 The historical runtime failures remain open rather than being silently closed
-by later passing runs. Temporary experimental
-token revocation remains an operator confirmation, not unfinished feature code.
+by later passing runs. The owner has now confirmed revocation of the temporary
+experimental token. Real synthetic OCR and local GPU ASR checks now pass without
+additional credentials or model downloads. Production's configured ASR hostname
+still does not resolve; an always-on production worker is a separate deployment
+choice, not a failed model/adapter check or a blocker to authorized local/configured
+online ASR tests. Android remains available for real-device acceptance.
 
 ## 1. Constraints that must survive implementation
 
-- Independent deployment choices: local/S3 for new publication and server/CF for eligible delivery. Local/server is the default; CF is optional and never required by Desktop Local-Only. Clients never receive provider credentials, durable bucket/key references or signed S3 URLs.
-- CF selection changes only byte/content delivery. FastAPI/database permissions, upload processing, personalized overlays and learning mutations remain backend-owned. Every content request checks current access, including cache hits, HEAD and conditional responses; no second CF database or cached authorization.
+- Independent deployment choices: local/S3 for new publication and server/CF for eligible delivery. Local/server is the default; CF is optional and never required by Desktop Local-Only. Clients never receive provider signing credentials or durable locator authority. A bounded, short-lived exact S3 read grant may travel inside a signed edge ticket; it is not encrypted, must never be logged/persisted, and is not a client fetch URL.
+- CF selection changes only byte/content delivery. FastAPI/database permissions, upload processing, personalized overlays and learning mutations remain backend-owned. Backend requests and ticket issuance/renewal check current access. Every edge request verifies the signed scope and expiry locally, including cache hits, HEAD and conditionals; already-issued tickets have at most a five-minute revocation lag. No second CF database is introduced.
 - No CF-specific UI, user/provider settings, product copy or public provider-selection flag. The backend selects provider-neutral delivery URLs/capabilities. After operator setup, one default-off `server|edge` deployment switch enables/disables eligible routing through normal config reload, without content movement, per-book setup, code edits or client rebuild/OTA.
 - Audio always uses the authorized server path in V1, including audio stored in S3. Preserve external publisher-audio behavior and explicit device downloads. Deferring CF audio does not defer managed audio storage migration.
 - Private per-account Library Entries and globally deduplicated physical bytes are different identities. All direct and aggregate access paths must agree.
@@ -80,7 +1940,7 @@ The proposed persistence/interface names below are design seams, not claims that
 | Scheduled work                                    | `app/services/content/index/{content_index_service,content_index_coordinator}.py`, `app/services/content/reading/epub_access_backfill.py`, `app/app_factory.py`                       |
 | Shared upload experience / API contract           | `app/models/content/content_upload_schemas.py`, `packages/api`, `packages/shared/src/utils/contentUploadQueue.ts`                                                                     |
 | Web/Desktop and Mobile                            | `apps/web/src/features/content-upload/`, `apps/mobile/src/features/content-upload/`, media/cache/avatar/library owners                                                                |
-| Optional delivery authority and descriptors       | New narrow backend service over existing domain admission/publication owners; thin service-authenticated router and Pydantic descriptor schemas, never Worker-owned permissions       |
+| Optional ticket issuance and descriptors          | Backend domain admission/publication owners and account-authenticated routes; Pydantic descriptors and Ed25519 signing, never Worker-owned permission state                           |
 | CF gateway, projection and internal caches        | Isolated sibling `../lumoralingo-content-delivery/` (separate Git repository) with pinned Wrangler/configuration and deterministic parity/transport tests; not the ignored harness    |
 | Backend-selected client delivery and fallback     | `packages/api`, shared domain resource owners, Web `apps/web/src/utils/mediaUrl.ts`, and admitted native/Desktop adapters; one bounded delivery owner, not a second global API client |
 | Operations                                        | Existing rebuild/adoption tools, explicit managed-content import/migration, optional Worker deployment/rollback, and Self-host/Desktop recovery boundaries                            |
@@ -532,6 +2392,129 @@ pending. Audio remains server-delivered in V1.
 
 ### Phase 5 — Optional CF book/image/PDF delivery, with server baseline intact
 
+#### Approved change: offline-verifiable delivery tickets
+
+User-approved replacement for synchronous Worker-to-backend permission checks.
+This supersedes the live-authority requirement in the original S3 delivery plan.
+The replacement is deployed; see the production ticket checkpoint for passed
+checks and remaining native lifecycle work. Authenticated server delivery remains
+the independent baseline. No Tunnel is required by this design.
+
+##### Decision
+
+The backend checks current account epoch, Library Entry, publication and exact
+resource identity when issuing or renewing a grant. Cloudflare verifies a short-
+lived Ed25519-signed ticket locally before every response, including cache hits,
+HEAD and conditionals. No Worker authority/context HTTP callback remains.
+Because the product is pre-release, remove the old HMAC protocol, service-secret
+configuration and callback endpoints rather than retaining compatibility routes.
+Authenticated server fallback is the current baseline, not a legacy adapter.
+
+A ticket lasts at most 300 seconds and no longer than the presented access token
+or its exact S3 read grant. Removal, logout/revocation or a server-mode switch
+prevents new grants; an already issued grant remains usable until expiry. An
+emergency can retire the Worker verification key/deployment. An admitted stream
+may finish after expiry; no new request may start with an expired ticket.
+
+The backend private signing key is domain-separated from its existing SECRET_KEY.
+Only its raw Ed25519 public key is installed in the Worker. No account password,
+backend access token, S3 signing key or service-authentication secret goes there.
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant Backend
+    participant CF as Cloudflare Worker
+    participant S3 as Private S3
+    App->>Backend: Request content with account login
+    Backend->>Backend: Check current access, sign short-lived ticket
+    Backend-->>App: Ticket and authenticated fallback route
+    App->>CF: Content request with ticket header
+    CF->>CF: Verify signature, scope and expiry locally
+    alt Complete content is cached
+        CF-->>App: Verified cached content
+    else Cache miss or uncached PDF
+        CF->>S3: Exact short-lived signed read
+        S3-->>CF: Content bytes
+        CF-->>App: Validated content bytes
+    end
+```
+
+There is no Cloudflare-to-backend permission request in this flow.
+
+##### Wire contract
+
+Resolution envelopes retain `version: 1` and `X-Lumora-Delivery-Capability`;
+the only supported edge opt-in is `X-Lumora-Accept-Delivery: v2`. The preceding
+`v1` opt-in is rejected; absent opt-in keeps ordinary server bytes. No installed-
+client compatibility layer is needed. The opaque capability is compact JWS,
+maximum 32 KiB ASCII. Control JSON responses are bounded at 64 KiB and use
+`Content-Encoding: identity` so Fetch-decoded bytes match their exact declared
+length. Credentials never enter URLs or persistent client caches. Header: exactly `alg: EdDSA`, `typ: lumora-delivery+jwt`, and `kid` (first
+16 lowercase hex characters of SHA-256 of the raw public key).
+
+Tickets are signed, not encrypted. Exact, short-lived S3 read URLs inside the
+payload are themselves bearer grants, bounded to the same expiry; they are not
+provider signing credentials. Clients transport the opaque ticket only in the
+edge header and must not log, persist or use embedded URLs directly.
+
+Payload fields (all required, no additional fields):
+
+- `version: 2`, `deployment_id`, `audience` (canonical public Worker HTTPS origin)
+- `issued_at`, `expires_at` (integer UTC seconds; interval 1..300)
+- `user_id`, `token_version` (issuing account/epoch binding; not a live edge check)
+- `kind`, `item_id`, `variant`, `revision`, `validator`
+- `authority`: the existing strict complete-GET immutable delivery plan
+- `context`: null except for chapter cores, where it is
+  `{encoding: "gzip", data: <canonical base64url>, decoded_length, sha256}`
+
+The authority source is an exact receipt-checked presigned GET with If-Match,
+valid only through ticket expiry. Whole images/PDF permit client-selected ranges
+within that same object; Range is added by the Worker, not part of the full-object
+signature. Packed/ZIP members retain their exact signed range. No arbitrary URL,
+provider host, object path or source header is accepted. Existing MIME, length,
+digest, EOF and cancellation checks remain mandatory.
+
+Worker configuration replaces authority origin/service secret with
+`DELIVERY_ORIGIN` and `DELIVERY_PUBLIC_KEYS` (JSON array of one or two objects,
+each exactly `{kid, key}`; `key` is canonical base64url raw 32-byte public key).
+Deployment, exact S3 location allowlist, CORS, deadlines and private named cache
+entrypoints remain. Signature verification precedes semantic payload parsing,
+provider IO and cache access. Public/internal error envelopes must not echo data.
+
+##### EPUB context without callbacks
+
+During issuance, the backend reads its existing immutable context byte cache,
+compresses the already Python-projected context and binds it inside the signed
+ticket. It does not read the chapter or publish permanent per-chapter copies.
+Work and response buffers remain charged, and account/maps/controls are rechecked
+after preparation before issuing a ticket.
+
+On a private chapter MISS, the Worker decodes the authenticated context under the
+existing shared fill owner, verifies its exact length/hash, then fetches the
+selected packed member and projects the core. The existing 256 KiB decoded
+context, 1 MiB input and 4 MiB output limits remain. If the complete signed ticket
+cannot fit the 32 KiB transport profile, a valid chapter uses ordinary server
+Reading instead. This is an optional edge profile, not a new supported-book limit.
+
+##### Verification and rollout
+
+- Independent Python/Worker signature fixture; tampering, algorithm/key/scope,
+  expiry, range and conditional tests; prove zero backend callbacks.
+- Preserve image/chapter/PDF byte, cache, bounded work and cancellation suites.
+- Client tests retain credentials isolation, finite renewal and server fallback,
+  with the new bounded opaque-ticket/control sizes.
+- Scoped PostgreSQL/backend integration plus complete relevant package gates.
+- Live disposable Worker/S3 and then product MISS/HIT/HEAD/Range/expiry checks,
+  including a real authenticated browser read; do not equate local cache doubles
+  with Cloudflare cache acceptance.
+- Commit verified slices. Do not repeat the completed production file migration,
+  change learning rows, migrate dictionaries or deploy a Tunnel for this change.
+
+#### Earlier implementation checkpoints
+
+The following checkpoints record the preceding live-authority implementation. Its per-request callbacks and immediate-revocation requirements are superseded by the approved ticket contract above; unchanged byte, integrity, isolation and lifecycle requirements still apply.
+
 Depends on the managed publication, admission and server-read boundaries in Phases 1–4. This phase does not move upload/processing to Workers or defer any audio storage work.
 
 **Internal signed-read prerequisite implemented:** `S3ObjectStore.presign_exact_read`
@@ -761,20 +2744,22 @@ retained. These automated gates do not establish actual browser/native cookie an
 redirect enforcement, live cloud or cross-client behavior; those acceptance tasks
 remain open.
 
-- [ ] Define the versioned authority/read-descriptor and immutable projection-context schemas in backend-owned models. Resolve live permission, exact publication, resource/variant and bounds in short DB phases. Keep large immutable TOC/context outside each permission response and personal state outside all shared projections. Reject missing/mismatched format or representation versions safely.
-- [ ] Add service-authenticated authority/context routes over domain services, not router-to-router orchestration. Issue resource/revision/account-bound live delivery capabilities through the admitted application runtime; verify their scope and current permission on each content request. Separate capability renewal from access checks. Provider credentials, locations and signed S3 reads stay out of public DTOs/logs. Only a deliberately requested live application capability may appear in its public response; logs must redact that capability too.
-- [ ] Add independently validated deployment settings and one backend delivery resolver: `CONTENT_STORAGE_BACKEND=local|s3`, `CONTENT_DELIVERY_BACKEND=server|edge` (CF in V1), `CONTENT_DELIVERY_CLOUDFLARE_URL` and securely injected `CONTENT_DELIVERY_SERVICE_SECRET`. Defaults are local/server; validate trusted edge/service/provider origins and rotated service secrets only when needed. CF disabled requires no CF configuration. Publish only provider-neutral URLs/capabilities, not a client CF flag or provider picker. Route local/unqualified receipts and all managed audio to the server; start edge provider qualification with B2. Do not infer eligibility from extension or silently change a receipt's location.
-- [x] Provide one maintained setup/deploy entrypoint using pinned Wrangler, plus a redacted preflight/doctor. Validate the explicit account, hostname and reachable HTTPS authority, configure matching Worker vars/secrets without manual source edits, and support workers.dev without mandatory custom DNS. Accept secrets through protected inputs, never command-line values or logs; output only safe backend-setting guidance. Keep setup outside ordinary Self-host/sidecar startup and prohibit automatic paid upgrades or unrelated-resource changes.
-- [ ] Prove enable/disable after one-time setup needs only the normal backend configuration reload/recreate, not per-item changes, re-uploads, a content migration, Worker source edits or new client binaries. Retire previously issued routes through bounded provider-neutral renewal/fallback; an operator can return to server delivery even while CF is unavailable. Validate configuration without making a remote CF call an ordinary server-startup dependency.
-- [ ] Create the isolated Worker package with pinned tooling/configuration and local deterministic tests. Implement an explicitly uncached public gateway and non-public internal cache entrypoints; authenticate before GET/HEAD/conditional handling, including hits. Reject unknown descriptor fields/variants, disallowed destinations and unexpected redirects. Raw signed provider Range fetches use `cache: "no-store"` and exact receipt/range/length checks.
-- [x] Implement bounded packed-member decode and pure chapter projection with Python/JS parity goldens: complete chapter core, sentence/block anchors, alias/representation variants and oversized-unit routing. Cache completed successful content-only responses. Obtain revision-bound shared context separately on a miss; do not port the full EPUB parser/provider into the Worker.
-- [ ] Implement qualified EPUB/CBZ/image-page EPUB member reads and standalone prepared-image delivery with complete decodable images, existing integrity/output bounds and variant identity. Cache completed images; unsupported-but-valid import forms use the server or prepared-object representation rather than disappear. RAR/CBR extraction remains at import, not the edge.
+#### Current implementation checklist
+
+- [x] Define strict backend-owned versioned delivery plans and immutable chapter context. Resolve current permission/publication in short SQL phases; bound and compress context inside chapter tickets, with personal state excluded. Valid oversized optional profiles retain server delivery.
+- [x] Issue and renew account/resource/revision-bound Ed25519 tickets through ordinary authenticated routes. Verify signature, scope and expiry locally for every edge request; remove service-authenticated authority/context callbacks and HMAC compatibility. Keep tickets and embedded exact presigned read grants out of logs, URLs and persistent client state.
+- [x] Validate independent storage/delivery settings, canonical edge audience, deployment and public keys without network or database-model imports at startup. Defaults remain local/server. Route local/unqualified receipts and all audio to the server; admit only exact qualified B2/COS locations, never inferred or rewritten receipts.
+- [x] Maintain the pinned setup/deploy and redacted doctor entrypoint. Validate account, route/audience, public verification keys and deployed version/configuration. Support workers.dev without mandatory custom DNS. Consume the protected CF API token without command-line/log disclosure; no backend probe/service secret, automatic purchase or unrelated-resource takeover.
+- [x] Enable/disable through normal backend configuration recreation without file migration, re-upload or client rebuild. Server-mode rollback stops new tickets; existing grants expire within 300 seconds. Key/deployment retirement is the separate emergency-revocation boundary. Successful recreation and earlier rollback receipts are retained.
+- [x] Implement the isolated Worker package, uncached public gateway and non-public internal cache entrypoints. Verify tickets before GET/HEAD/conditionals/cache access. Reject unknown plans, destinations and redirects; exact provider reads use `cache: "no-store"` with receipt/range/length checks.
+- [x] Implement bounded packed-member decode and pure chapter projection with Python/JS parity goldens: complete chapter core, sentence/block anchors, alias/representation variants and oversized-unit routing. Cache completed successful content-only responses. Decode the revision-bound context embedded in the verified ticket on a miss; do not fetch it from the backend or port the full EPUB parser/provider into the Worker.
+- [x] Implement qualified EPUB/CBZ/image-page EPUB member reads and standalone prepared-image delivery with complete decodable images, existing integrity/output bounds and variant identity. Cache completed images; unsupported-but-valid import forms use the server or prepared-object representation rather than disappear. RAR/CBR extraction remains at import, not the edge.
 - [x] Implement correct PDF HEAD/Range/whole-response streaming with intrinsic known lengths where required (`FixedLengthStream` or an equivalently verified runtime contract), validators, single/suffix/open-ended/invalid ranges, `If-Range`/conditional semantics, bounded backpressure and final cleanup. No compulsory PDF disk copy, body fetch for HEAD, per-range SHA scheme or whole-file edge fill. Preserve backend-attested loading policy through metadata; streams do not generate it. Local implementation gates pass; real transport/runtime acceptance remains unchecked below.
-- [ ] Cache immutable content internally with configurable 24-hour freshness and deployment/revision/resource/representation keys, not credentials/signatures. Browser output is private/no-store. Start with built-in request collapsing, no cached authority or distributed lock; expiry/eviction remains a normal miss. Couple read-ahead to the same bounded foreground-navigation intent as the server, not edge hit order or an independent prefetch loop.
-- [ ] Define stable error categories for bounded client fallback before wiring clients: eligible transport/edge-capacity failure versus denial/withdrawal, expired capability, invalid range, invalid/integrity-failed content and cancellation. Only the approved categories may request a fresh server read; no raw provider messages or recursive automatic retry.
+- [x] Cache complete immutable content internally by deployment/revision/resource/representation, never credentials/signatures. Public output stays private/no-store; real MISS/HIT is verified. No cached permission, distributed lock or edge-driven prefetch loop is introduced. Forward-navigation read-ahead remains under the existing foreground owner.
+- [x] Define bounded recovery categories: eligible transport/capacity failure versus expired ticket, denial, invalid range, integrity/response errors and cancellation. Only approved failures allow a fresh, independently authenticated server read; no raw provider messages, byte splicing or recursive retry.
 - [ ] Qualify real PDF.js/native stream lifecycle before enabling CF PDF. Retain the existing unexplained post-payload terminal-event findings as open acceptance work. Separately observe upstream bytes/EOF, writer progress, downstream cancellation and client receipt; neither one `complete` boolean nor a nonblank canvas is sufficient. Tests must reject truncation, incorrect ranges/validators and mixed revisions without misclassifying an explained intentional HEAD cancellation.
 
-**Focused evidence:** real backend permissions and hot-cache revocation; service/capability/endpoint isolation; changed revision/representation; unavailable authority fails closed; cache expiry/eviction and canceled shared fills; exact Python/JS projection parity; image-member bounds; PDF range/conditional byte parity and known length; streams and owned work released on cancellation. Use committed synthetic fixtures, then separately authorized B2/CF checks. CF audio/native playback caching is not part of this phase.
+**Focused evidence:** current backend issuance/renewal permission and local signature/expiry checks on hot-cache requests; ticket/origin isolation; changed revision/representation; unknown or retired keys fail closed; bounded revocation lag rather than a synchronous authority callback; cache expiry/eviction and canceled shared fills; exact Python/JS projection parity; image-member bounds; PDF range/conditional byte parity and known length; streams and owned work released on cancellation. Use committed synthetic fixtures, then separately authorized B2/CF checks. CF audio/native playback caching is not part of this phase.
 
 #### Optional PDF block gate — keep off until independently qualified
 
@@ -1117,7 +3102,7 @@ remains separate from these focused gates.
 - [x] Align existing Web/Mobile content-only prefetch with the selected forward-navigation-only policy, rather than add independent eager client/server chains. Distinguish actual foreground next-chapter navigation from first opens, resumes, backward/non-consecutive jumps, and speculative requests. Carry that intent through the existing reading/prefetch flow; do not infer it from global cache state or GET ordering across users. Intent is a hint, never authorization or permission to exceed backend limits. Share in-flight reads and never recursively expand the window from a prefetch. Retire speculation on focus/account/revision changes and cancellation without disrupting another foreground consumer. Preserve zero learning/progress mutations from speculative work. Qualify the initial three-member/128 KiB candidate and final memory/concurrency budgets on the actual client/backend path.
 - [ ] Update shared view-model logic, localization catalogs, and actual production Storybook presentations for newly changed flows. Do not add a second per-platform upload business implementation.
 
-**Focused evidence:** two real accounts, imports/removal/reimport on each client, Comic first page/OCR, EPUB text/images, PDF Range reads, audiobook long/background playback, protected avatars and review clips, offline retained downloads, and account A -> B -> A retirement. Repeat eligible reads with CF on/off, cold/warm edge state, forced retryable edge failure and hot-cache revocation. Confirm managed audio never contacts CF, denied/cancelled requests never fallback, and unsupported units do not become unreadable. Test the actual renderer/native/Electron boundaries, not only API mocks.
+**Focused evidence:** two real accounts, imports/removal/reimport on each client, Comic first page/OCR, EPUB text/images, PDF Range reads, audiobook long/background playback, protected avatars and review clips, offline retained downloads, and account A -> B -> A retirement. Repeat eligible reads with CF on/off, cold/warm edge state, forced retryable edge failure, denied renewal, hot-cache ticket expiry and emergency key retirement. Confirm managed audio never contacts CF, denied/cancelled requests never fallback, and unsupported units do not become unreadable. Test the actual renderer/native/Electron boundaries, not only API mocks.
 
 ### Phase 9 — Migration tooling and release qualification
 
@@ -1452,27 +3437,27 @@ native-client or current-production-backup acceptance follows from these gates.
 - [ ] Rehearse the full migration interval and data move against a current restored production backup and an isolated copy of required files. Compare user-visible invariants and run cross-client reads/writes before any live change.
 - [ ] Update relevant existing playbooks when behavior is implemented: S3 foundation scope, content upload/library/EPUB/Comic/Audiobook contracts, environment variables, backup/recovery, and test commands. Do not document proposed behavior as already shipped.
 - [ ] If Self-host installed environment/Compose/backup behavior changes, bump the immutable Runtime version and run its focused runtime gates. Qualify the frozen Desktop sidecar and local schema, not only Python source tests.
-- [ ] Document and test a short operator quickstart using the maintained setup/preflight, backend settings and normal configuration reload. Include secure service-secret rotation, authorized content/revocation smoke, exact owned-resource cleanup and the one-switch `CONTENT_DELIVERY_BACKEND=server` rollback. Installed Self-host uses App recreation; `docker restart` does not apply edited env values. Ordinary local/S3 server installs must not require Wrangler, CF secrets or DNS setup. Confirm CF plan/media terms and B2 egress eligibility before separately authorized deployment; no automatic purchase, DNS change or Quick Tunnel in production. Add no CF-specific user UI.
+- [ ] Document and test a short operator quickstart using the maintained setup/preflight, backend settings and normal configuration reload. Include Ed25519 public-key/deployment rotation, authorized content/expiry smoke, the maximum 300-second revocation lag, exact owned-resource cleanup and the one-switch `CONTENT_DELIVERY_BACKEND=server` rollback. Installed Self-host uses App recreation; `docker restart` does not apply edited env values. Ordinary local/S3 server installs must not require Wrangler, CF secrets or DNS setup. Confirm CF plan/media terms and B2 egress eligibility before separately authorized deployment; no automatic purchase, DNS change or Quick Tunnel in production. Add no CF-specific user UI.
 - [ ] Rehearse CF disable/rollback independently from storage cutover: the same publications remain readable through the server without relocation or a parser rebuild. Keep the CF PDF block option off unless its extra gate passes. Do not gate all storage/server-only delivery on deferred CF audio experiments.
 - [ ] Run the complete gates below. Record failures and fix them; do not skip/quarantine affected tests or substitute a provider probe for product verification.
 
 ## 4. Required acceptance matrix
 
-| Axis       | Cases                                                                                                                                                                          |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Backend    | Local filesystem; S3-compatible adapter; changing default with existing references; mismatched bucket/endpoint fails explicitly                                                |
-| Provider   | Deterministic fake; opt-in Tencent COS and Backblaze storage; exact B2/COS edge profiles require separate live Cloudflare qualification; other providers stay server-delivered |
-| Delivery   | Local/server, S3/server, eligible S3/CF; mixed local references; CF disabled with no CF config; oversized/unsupported server path; audio remains server-only                   |
-| Enablement | Scripted setup/preflight; backend-only enable/disable without rebuild/re-upload/migration; missing/invalid config; authority outage; already-open readers; secret rotation     |
-| Edge       | Per-request authority, cache hit/miss/expiry/eviction, revision/variant isolation, concurrent fills, hot-cache revocation, authority outage, bounded server fallback           |
-| PDF gate   | Known-length HEAD/Range/conditional responses, actual native cold/resume/reopen, stream terminal accounting; blocks off by default; cold/abort/memory bounds if enabled        |
-| Domain     | Reading source formats and converted artifacts; Comic formats/pages/OCR; audiobook packages/audio/subtitles; avatars; review clips; generated images                           |
-| Access     | Anonymous, owner, other account, identical-byte second owner, removed owner, stale token/alias, collections/count/search/Continue/direct asset                                 |
-| State      | Cold start; empty caches; duplicate upload; partial publication; crash/restart; S3 outage; cancellation; disk exhaustion; removal/reimport; last-reference collection          |
-| Revision   | Old active artifact preserved; source mismatch; parser upgrade; failed reference migration; optional cache loss; missing required member map/object                            |
-| Database   | Production-like PostgreSQL races/JSON constraints; Desktop SQLite migration ledger, writer boundaries, failure/reopen/idempotence                                              |
-| Client     | Web, Desktop remote and Local-Only, Mobile; native background Range requests and explicit offline downloads                                                                    |
-| Migration  | Non-empty old upload/claim/transcript/image fixtures plus the actual restored production library shape, including another account's retained learning                          |
+| Axis       | Cases                                                                                                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Backend    | Local filesystem; S3-compatible adapter; changing default with existing references; mismatched bucket/endpoint fails explicitly                                                            |
+| Provider   | Deterministic fake; opt-in Tencent COS and Backblaze storage; exact B2/COS edge profiles require separate live Cloudflare qualification; other providers stay server-delivered             |
+| Delivery   | Local/server, S3/server, eligible S3/CF; mixed local references; CF disabled with no CF config; oversized/unsupported server path; audio remains server-only                               |
+| Enablement | Scripted setup/preflight; backend-only enable/disable without rebuild/re-upload/migration; missing/invalid config; issuance outage; already-open readers; verification-key rotation        |
+| Edge       | Local ticket verification on every request, cache hit/miss/expiry/eviction, revision isolation, concurrent fills, hot-cache expiry/key retirement, denied renewal, bounded server fallback |
+| PDF gate   | Known-length HEAD/Range/conditional responses, actual native cold/resume/reopen, stream terminal accounting; blocks off by default; cold/abort/memory bounds if enabled                    |
+| Domain     | Reading source formats and converted artifacts; Comic formats/pages/OCR; audiobook packages/audio/subtitles; avatars; review clips; generated images                                       |
+| Access     | Anonymous, owner, other account, identical-byte second owner, removed owner, stale token/alias, collections/count/search/Continue/direct asset                                             |
+| State      | Cold start; empty caches; duplicate upload; partial publication; crash/restart; S3 outage; cancellation; disk exhaustion; removal/reimport; last-reference collection                      |
+| Revision   | Old active artifact preserved; source mismatch; parser upgrade; failed reference migration; optional cache loss; missing required member map/object                                        |
+| Database   | Production-like PostgreSQL races/JSON constraints; Desktop SQLite migration ledger, writer boundaries, failure/reopen/idempotence                                                          |
+| Client     | Web, Desktop remote and Local-Only, Mobile; native background Range requests and explicit offline downloads                                                                                |
+| Migration  | Non-empty old upload/claim/transcript/image fixtures plus the actual restored production library shape, including another account's retained learning                                      |
 
 Key negative assertions:
 
@@ -1484,8 +3469,8 @@ Key negative assertions:
 - Ordinary PDF/audio byte streaming and HEAD do not allocate or materialize a whole media file. PDF text/raster jobs remain separately measured and admitted; this assertion does not hide their local-file needs.
 - Cross-account reuse reveals no private uploader/history metadata and never grants hash-only access.
 - No delete or cleanup path can remove bytes still needed by another entry/domain/publication.
-- No public response, log, client cache, or diagnostic serializes provider secrets, signed S3 URLs, raw provider errors, or filesystem/object locations. Live application delivery capabilities are credentials and never persistent resource identity.
-- No private content/HEAD metadata/304 is served by the Worker before current authorization; hot cache cannot survive a denial as an access grant. There is no public internal-cache route, cached permission response or CF permission database.
+- No public ordinary DTO, log, persistent client cache or diagnostic exposes provider signing secrets, signed S3 URLs, raw provider errors or filesystem/object locations. The explicit signed ticket contains a bounded exact S3 bearer grant; it is not encrypted and must stay in the opaque header-only transport, never persistent resource identity.
+- No private content/HEAD metadata/304 is served before local ticket verification, including hot-cache hits. Current access is checked at backend issuance/renewal, not through an edge callback; previously issued tickets have the documented bounded revocation lag. There is no public internal-cache route, cached permission response or CF permission database.
 - Audio and unqualified/local references do not reach CF. CF failure cannot publish local fallback storage, bypass denial, mix revisions, recursively retry or trigger full-book warming.
 - No claim of production PDF transport acceptance follows solely from a canvas or exact byte count while unexplained lifecycle failures remain; block concurrency alone is not a cancellation-byte budget.
 
@@ -1518,7 +3503,7 @@ Measure behavior as well as pass counts: catalog object requests, cold chapter/i
 
 ## 6. Production migration runbook
 
-The owner has authorized the book/content S3 migration after rehearsal, excluding dictionaries. The steps below remain execution gates, not evidence that cutover has occurred. Reobserve production immediately before rollout. Historical inventory numbers and host snapshots belong in protected local/operator evidence, not this runbook.
+The owner authorized the book/content S3 migration after rehearsal, excluding dictionaries. The completed cutover is recorded in the production checkpoint above. The steps below remain reusable execution gates for another move, not permission to repeat the completed migration. Reobserve production before any further mutation; private inventories and recovery inputs remain in protected operator evidence.
 
 ### A. Baseline and rehearsal
 
@@ -1552,8 +3537,8 @@ The owner has authorized the book/content S3 migration after rehearsal, excludin
 
 - [ ] No product file domain in scope still assumes a permanent source under a scanned library folder.
 - [ ] Local and S3 implementations pass the same domain/privacy/publication contracts, including audio. Concurrent/repeated upload completion and crash reconciliation cannot duplicate logical publication.
-- [ ] CF is optional, defaults off, and serves only qualified book/image/comic/PDF representations through real per-request backend authorization. The independently authorized server path works with CF absent/disabled/unavailable; denial never becomes fallback. Audio does not use CF.
-- [ ] Worker deployment, protocol/schema versioning, CORS, capability/origin isolation, secret rotation, cache limits and matching package gates are owned and documented. Internal shared content contains no personal overlays.
+- [ ] CF is optional, defaults off, and serves only qualified book/image/comic/PDF representations through backend-authorized issuance/renewal and local per-request signature/scope/expiry verification, with at most 300 seconds of revocation lag. The independently authorized server path works with CF absent/disabled/unavailable; denial never becomes fallback. Audio does not use CF.
+- [ ] Worker deployment, protocol/schema versioning, CORS, capability/origin isolation, verification-key rotation, cache limits and matching package gates are owned and documented. Internal shared content contains no personal overlays.
 - [ ] No CF-specific product UI/settings or public provider-selection flag exists. The maintained setup/preflight and backend configuration are enough to enable CF; one setting and normal reload disable it. No client rebuild, source edit, re-upload or content migration is needed. Old routes retire safely and server rollback works during a CF outage; disabled startup has no CF dependency.
 - [ ] Real PDF streaming/client completion is qualified before enabling CF PDF. Its block optimization remains disabled unless cold-fill/early-exit costs, memory/cancellation bounds and conditional/terminal semantics pass the extra gate; deferred audio-edge work is not reported as implemented.
 - [ ] Global byte sharing cannot become shared private-library visibility or coupled deletion.
@@ -1561,7 +3546,7 @@ The owner has authorized the book/content S3 migration after rehearsal, excludin
 - [ ] Normal scheduled work is DB-driven and targeted; parser upgrades are safe, bounded, and non-looping.
 - [ ] User uploads fail honestly without the rejected automatic-retry feature.
 - [ ] All three clients support comic intake and safe new ownership/removal/media behavior.
-- [ ] Current production data has a rehearsed, evidence-backed preservation and recovery path.
+- [x] Current production data has a rehearsed, evidence-backed preservation and recovery path.
 - [ ] Full matching gates, real cross-client journeys, and explicitly requested live provider checks pass.
 - [ ] Existing playbooks accurately distinguish implemented behavior from future scope; no new legacy ownership playbook or temporary agent-memory notes were added.
 - [ ] Deployment and reclamation remain separate, explicit operator authorizations.

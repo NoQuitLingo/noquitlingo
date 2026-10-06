@@ -3,7 +3,7 @@ import type { AudiobookChapter } from "@lumoralingo/api";
 import { Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Headphones, ListMusic } from "lucide-react-native";
+import { BookOpen, Headphones, ListMusic } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { CachedCoverImage } from "../../../components/CachedCoverImage";
@@ -48,6 +48,16 @@ export default function AudiobookNowPlayingScreen() {
   const [chaptersOpen, setChaptersOpen] = useState(false);
   const [selectingTrackId, setSelectingTrackId] = useState<string | null>(null);
   const chapterSelectionPending = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const currentChapter = activeBook?.chapters.find(
+    (chapter) => chapter.track_id === playback.currentTrackId,
+  );
   const { formatter, t } = useI18n();
   const { colors, surfaces } = useMobileTheme();
   const styles = useThemedStyles(nowPlayingStyles);
@@ -120,6 +130,50 @@ export default function AudiobookNowPlayingScreen() {
     } finally {
       chapterSelectionPending.current = false;
       setSelectingTrackId(null);
+    }
+  };
+
+  const openIntensive = async () => {
+    if (
+      !activeBook ||
+      activeBook.id !== bookId ||
+      !currentChapter ||
+      currentChapter.availability !== "available" ||
+      chapterSelectionPending.current
+    )
+      return;
+    chapterSelectionPending.current = true;
+    setSelectingTrackId(currentChapter.track_id);
+    const isCurrent = () =>
+      mounted.current &&
+      audiobookPlaybackService.getActiveBook() === activeBook &&
+      audiobookPlaybackService.getSnapshot().currentTrackId ===
+        currentChapter.track_id;
+    try {
+      // Freeze and persist the normal owner's cursor before Intensive reads it.
+      await audiobookPlaybackService.pause();
+      if (!isCurrent()) return;
+      await audiobookPlaybackService.checkpoint();
+      if (!isCurrent()) return;
+      // Intensive retires the normal playback owner. Do not leave its now-empty
+      // screen in history: Back must return to the Library/Home that opened it.
+      router.replace({
+        pathname: mobileRoutes.audiobookPlayer(activeBook.id),
+        params: { track: String(currentChapter.track_index) },
+      } as never);
+    } catch (error) {
+      if (!isCurrent()) return;
+      reportMobileActionFailure(error, {
+        operation: "audiobook.intensive.open",
+      });
+      showNativeNotice({
+        message: t("content:audiobook.openFailed"),
+        tone: "warning",
+        dedupeKey: "audiobook-intensive-unavailable",
+      });
+    } finally {
+      chapterSelectionPending.current = false;
+      if (mounted.current) setSelectingTrackId(null);
     }
   };
 
@@ -251,6 +305,21 @@ export default function AudiobookNowPlayingScreen() {
                 {t("content:audiobook.chapters")}
               </Text>
             </TouchableOpacity>
+            {currentChapter?.availability === "available" ? (
+              <TouchableOpacity
+                accessibilityLabel={t("content:audiobook.intensiveListening")}
+                accessibilityRole="button"
+                accessibilityState={{ busy: selectingTrackId !== null }}
+                disabled={selectingTrackId !== null}
+                onPress={() => void openIntensive()}
+                style={[styles.actionButton, STYLE_PLAYER_SPEED_OPTION]}
+              >
+                <BookOpen color={colors.text.muted} size={17} />
+                <Text numberOfLines={1} style={styles.actionText}>
+                  {t("content:audiobook.intensiveListening")}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
           </>
         }
         progress={

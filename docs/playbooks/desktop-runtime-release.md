@@ -70,7 +70,22 @@ clearing are separate operations.
   exit; preserve its original error and bounded process/pipe diagnostics instead
   of replacing it with a secondary cleanup or dead-page inspection error.
 - Desktop `dist:*` scripts auto-run `pnpm --filter @lumoralingo/desktop build:sidecar:backend`.
+- The pinned `app-builder-lib` patch selects its existing declared-dependency
+  traversal collector for our pnpm 11 hoisted workspace. CLI listing can both
+  exhaust Windows file handles while scanning unused packages and report virtual
+  paths that resolve to incorrect installed versions. Do not truncate dependency
+  depth, omit runtime packages or add another collector implementation. Desktop
+  smoke exercises the selected collector, all direct Desktop/updater dependencies
+  and exact installed versions; keep this regression on toolchain upgrades.
+  Invoke it with `node --test` and default process isolation: `temp-file` can
+  register an `async-exit-hook` that overwrites a direct Node test's failure exit
+  with zero, even after explicit temporary-directory cleanup.
 - Sidecar build compiles both `scripts/desktop_sidecar_backend.py` and `scripts/desktop_sidecar_dictionary.py` with PyInstaller; backend output stays under `apps/desktop/resources/backend/lumoralingo-backend(.exe)` and dictionary output is `lumoralingo-dictionary-service(.exe)` beside it.
+  Build through `uv run --isolated --no-default-groups --locked`: only declared
+  runtime dependencies plus the build tool are available. Reusing the developer's
+  `.venv` can silently bundle optional local Torch/CUDA/OCR engines, adding
+  gigabytes and long extraction delays. Do not uninstall those development
+  packages or increase startup timeouts to conceal this build contamination.
 - Both frozen entry points must call `multiprocessing.freeze_support()` before
   importing Uvicorn or either service application. PyInstaller needs this on
   every platform to dispatch spawned workers and POSIX resource trackers instead
@@ -188,6 +203,47 @@ clearing are separate operations.
   storage handle; progress totals may be unknown. Audio bytes never cross IPC
   as base64 or a whole-buffer result.
 
+## Host-Local Network Trust
+
+For a trusted TUN/fake-IP proxy, quit Desktop and edit the `network` field in
+its user-data `desktop-settings.json`, preserving other settings:
+
+```json
+{
+  "network": {
+    "trustedDnsCidrs": ["198.18.0.0/16"]
+  }
+}
+```
+
+This is a machine-local setting, not an account preference or a permission
+supplied by RSS/download capabilities. Desktop currently accepts canonical IPv4
+subnets within the reserved fake-IP pool `198.18.0.0/15` only. Use
+`198.18.0.0/16`, not the proxy's host-bit notation `198.18.0.1/16`.
+Whitespace/duplicates are normalized; malformed or broader ranges are rejected
+on settings writes. Invalid on-disk network settings disable additional DNS
+trust without resetting the rest of the runtime/provider settings.
+
+The default is no additional Desktop DNS trust. Publisher downloads capture the
+policy when the transfer starts, validate every redirect and DNS answer, and
+pin the approved address. The exception never admits a literal fake/private IP
+URL, local hostname, unsafe IPv6 form, or HTTPS downgrade. TLS verification,
+credential isolation and the signed download capability remain unchanged.
+The TUN must actually route the fake IPs; this setting does not configure a proxy.
+Trusting that route delegates the hidden final destination to the proxy.
+
+The same explicit setting is passed to Desktop-owned managed/sidecar backend
+processes as the existing `PODCAST_TRUSTED_DNS_CIDRS`, which already covers
+Podcast and RSS audiobook audio. An explicit empty list withdraws that
+additional trust; an absent setting leaves the backend operator environment
+unchanged. Settings patches restart only owned backends when the network field
+changes; external/remote backends are never configured by Desktop. Account
+switches and ordinary renderer settings patches preserve this field.
+This does not change ordinary browser/native fetch, RSS XML/artwork fetching,
+or provider-endpoint policies. See
+[Environment Configuration](environment-configuration.md) for independently
+administered server settings.
+
 ## Main Process Structure
 
 - `apps/desktop/src/main/index.ts` delegates IPC registration to:
@@ -196,8 +252,10 @@ clearing are separate operations.
   - `ipcFileHandlers.ts`
   - `audiobookDownloadIpc.ts` for capability approval, retained audiobook
     storage, and the range-capable local protocol
-  - `audiobookPublisherTransport.ts` for credential-free, DNS-pinned public
-    publisher requests and redirect validation
+  - `audiobookPublisherTransport.ts` for credential-free, DNS-pinned publisher
+    requests and redirect validation
+  - `outboundNetworkPolicy.ts` for shared host-local public-address/fake-IP DNS
+    admission and strict configuration validation
 - Backend lifecycle orchestration lives in `backendLifecycle.ts`.
 
 ## Security Guardrails
@@ -209,8 +267,8 @@ clearing are separate operations.
 - Audiobook retention is narrower than generic file IPC. Main accepts only
   signed chapter-scoped `download-source` capabilities on the active backend,
   validates sender/frame, owner admission, and the returned source identity,
-  then downloads from the publisher with public DNS validation/pinning at every
-  redirect. No renderer headers, app cookies, or bearer tokens reach publishers.
+  then downloads from the publisher with public-or-explicitly-trusted fake-IP
+  DNS validation/pinning at every redirect. No renderer headers, app cookies, or bearer tokens reach publishers.
   Only a capability-approved relay may be attempted, once, after an eligible
   network/access failure. Storage, cancellation, invalid files, and unsafe URLs
   do not relay. Main uses opaque owner/chapter tokens, rejects path/symlink
@@ -277,12 +335,10 @@ readiness probe or a larger test timeout.
 
 ## Windows UI Pitfalls
 
-- If pnpm 11 dependency collection fails with `EMFILE`, scope only the package
-  command to Desktop and its transitive workspace dependencies with the
-  process-local `PNPM_CONFIG_FILTER=@lumoralingo/desktop...`, then restore the
-  previous environment. A process-local electron-builder `traversal` collector
-  is a diagnostic fallback. Do not change global package-manager settings, and
-  always verify the resulting package and recovery path.
+- Use the pinned collector selection above, not a global package-manager change.
+  Workspace filtering did not prevent the pnpm 11 `EMFILE` failure; adding a `*`
+  list filter avoided that scan but still selected four wrong dependency versions.
+  Verify dependency identity as well as successful packaging and recovery.
 - On Windows, Electron GUI/E2E commands launched by Codex must run outside the
   Codex outer sandbox while retaining Electron's own sandbox. A nested launch
   can crash GPU/renderer children with `0xC0000135` / `launch-failed 49` and

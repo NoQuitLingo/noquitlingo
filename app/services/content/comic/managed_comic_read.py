@@ -2,15 +2,16 @@
 
 Resolve a fresh ComicRead in a short session, close it, then pass that snapshot
 and the response-lifetime AsyncExitStack to these readers. Never cache admission.
-Only immutable resource bytes use the shared cache. OCR requests original=True;
-display uses the existing pure image transforms, not mutable path-based caches.
-Large-page/native-image transport qualification remains a separate gate: shared
-memory/worker exhaustion is explicitly retryable, never unsupported content.
+Only immutable resource bytes use the shared cache. OCR leases the exact page
+file; display uses the existing pure image transforms, not mutable path caches.
+File transfer uses bounded buffers, not a complete image RAM reservation. Native
+inference memory remains provider-owned; resource exhaustion is retryable.
 """
 
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from io import BytesIO
+from pathlib import Path
 import re
 
 from PIL import Image
@@ -29,7 +30,11 @@ from app.services.content.core.content_publications import (
     ContentResourceRead,
     resolve_content_resource,
 )
-from app.services.content.core.managed_resource_read import read_resource_bytes
+from app.services.content.core.managed_resource_read import (
+    decoded_size,
+    read_resource_bytes,
+    write_resource,
+)
 from app.services.content.core.managed_resource_response import (
     managed_resource_response,
 )
@@ -328,6 +333,48 @@ async def comic_image_response(
         maximum=_MAX_ORIGINAL_BYTES,
         if_none_match=if_none_match,
     )
+
+
+async def comic_original_file(
+    files: ManagedFiles, read: ComicRead, stack: AsyncExitStack
+) -> tuple[Path, str]:
+    """Lease one verified original page through the caller's native/provider work.
+
+    Decode only its admitted member/object into a private budgeted workspace.
+    The image must not be copied into a complete Python bytes object, optimized,
+    or reopened from the archive. The caller drains its consumer before closing
+    stack; the existing workspace owner handles cancellation-safe deletion.
+    """
+    if read.image is None or read.path in _COVER_VARIANTS:
+        raise comic_error("comic.invalid.request", 400)
+    try:
+        async with AsyncExitStack() as owned:
+            await _manifest(files, read, owned)
+            if files.workspaces is None:
+                raise StorageError("storage.invalid_configuration")
+            # Bounded multipart transport buffers, held through the provider call.
+            # This does not claim to budget the OCR model's native pixel memory.
+            owned.enter_context(files.read_cache.reserve(4 * 64 * 1024))
+            size = decoded_size(read.image)
+            if not 0 < size <= _MAX_ORIGINAL_BYTES:
+                raise comic_error("content.resource.integrity.failed", 502)
+            workspace = await owned.enter_async_context(files.workspaces.acquire(size))
+            media_type = read.image.resource.media_type
+            suffix = {
+                "image/jpeg": ".jpg",
+                "image/png": ".png",
+                "image/webp": ".webp",
+                "image/gif": ".gif",
+                "image/bmp": ".bmp",
+            }.get(media_type, ".img")
+            destination = workspace.root / f"page{suffix}"
+            await write_resource(
+                files, read.image, destination, maximum=_MAX_ORIGINAL_BYTES
+            )
+            stack.push_async_callback(owned.pop_all().aclose)
+            return destination, media_type
+    except (StorageError, MemoryError) as exc:
+        raise _storage_error(exc) from None
 
 
 async def comic_image(

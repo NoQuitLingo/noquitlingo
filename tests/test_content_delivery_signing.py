@@ -58,8 +58,8 @@ def test_signing_recomputes_remaining_lifetime_after_admission(signing):
     signed, source_end = content_delivery._sign_source(
         store, receipt, start=2, end=5, capability_expires_at=capability_end
     )
-    assert calls == [(receipt.as_s3(), {"start": 2, "end": 5, "expires_seconds": 10})]
-    assert source_end == capability_end
+    assert calls == [(receipt.as_s3(), {"start": 2, "end": 5, "expires_seconds": 9})]
+    assert source_end == capability_end - 1
     assert "private-test-signature" not in repr(signed)
 
 
@@ -92,12 +92,31 @@ def test_actual_late_sdk_signature_cannot_outlive_capability(signing):
     assert "private-test-signature" not in str(error.value)
 
 
+def test_valid_61_second_signed_expiry_is_accepted(signing):
+    clock, receipt, _, store = signing
+    query = urlencode(
+        {
+            "X-Amz-Date": datetime.fromtimestamp(clock[0], timezone.utc).strftime(
+                "%Y%m%dT%H%M%SZ"
+            ),
+            "X-Amz-Expires": 61,
+        }
+    )
+    store.presign_exact_read = lambda *_args, **_kwargs: S3SignedRead(
+        SecretStr("https://synthetic.invalid/object?" + query), "GET", ()
+    )
+    _, source_end = content_delivery._sign_source(
+        store, receipt, start=None, end=None, capability_expires_at=clock[0] + 300
+    )
+    assert source_end == clock[0] + 61
+
+
 @pytest.mark.parametrize(
     "query",
     [
         "",
         "X-Amz-Date=invalid&X-Amz-Expires=30",
-        "X-Amz-Date=20300317T174640Z&X-Amz-Expires=61",
+        "X-Amz-Date=20300317T174640Z&X-Amz-Expires=301",
         "X-Amz-Date=20300317T174640Z&X-Amz-Expires=30&X-Amz-Expires=30",
     ],
 )

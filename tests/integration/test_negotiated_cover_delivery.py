@@ -29,7 +29,7 @@ from tests.integration.test_content_delivery import (
     BACKEND_SECRET,
     PREFIX,
     assert_public_projection,
-    authority,
+    assert_signed_ticket,
     delivery,  # noqa: F401
     publish_book,
     user_headers,
@@ -101,7 +101,7 @@ async def test_server_cover_is_one_admission_and_one_stream_without_a_resolver(
                 cover_url(book, variant, v="opaque-cache-bust-not-a-revision"),
                 headers={
                     **user_headers(rt.users[0]),
-                    **({ACCEPT: "v1"} if negotiate else {}),
+                    **({ACCEPT: "v2"} if negotiate else {}),
                 },
             )
             assert response.status_code == 200, response.text
@@ -126,11 +126,16 @@ async def test_only_opted_eligible_get_returns_the_existing_exact_resolution(
     verified = auth.verify_token(headers["Authorization"].removeprefix("Bearer "))
     original_mint = rt.owner.security.mint
 
-    def checked_mint(**kwargs):
+    def checked_mint(scope, authority, *, context=None):
         assert rt.engine.pool.checkedout() == 0
-        assert kwargs["token_version"] == verified.token_version == 7
-        assert kwargs["token_expires_at"] == verified.expires_at
-        return original_mint(**kwargs)
+        assert not rt.provider.calls
+        assert scope.token_version == verified.token_version == 7
+        assert scope.expires_at <= verified.expires_at
+        assert scope.expires_at <= scope.issued_at + 300
+        signings = list(rt.provider.signings)
+        issued = original_mint(scope, authority, context=context)
+        assert rt.provider.signings == signings
+        return issued
 
     monkeypatch.setattr(rt.owner.security, "mint", checked_mint)
     monkeypatch.setattr(rt.owner, "resolve", forbid)
@@ -141,7 +146,7 @@ async def test_only_opted_eligible_get_returns_the_existing_exact_resolution(
         rt.provider.calls.clear()
         response = await rt.client.get(
             cover_url(book, variant, v="not-the-publication-revision"),
-            headers={**headers, ACCEPT: "v1"},
+            headers={**headers, ACCEPT: "v2"},
         )
         private_cover(response)
         assert response.headers["content-type"] == MEDIA_TYPE
@@ -154,14 +159,12 @@ async def test_only_opted_eligible_get_returns_the_existing_exact_resolution(
         }
         assert plain.headers["etag"] == '"' + result["validator"] + '"'
         assert result["read"]["authorization"] == "capability"
-        assert result["read"]["expires_at"] == verified.expires_at
+        assert 0 < verified.expires_at - result["read"]["expires_at"] <= 2
         claims = rt.owner.security.verify(result["read"]["capability"])
         assert (claims.token_version, claims.validator) == (7, result["validator"])
-        assert not rt.provider.calls and not rt.provider.signings
+        assert not rt.provider.calls
         assert not rt.files._readers
-        # The negotiated result uses the unchanged service-only signing contract.
-        plan = await authority(rt, result)
-        assert plan.status_code == 200
+        assert_signed_ticket(rt, result, book.objects[variant].receipt)
         assert len(rt.provider.signings) == 1 and not rt.provider.calls
         fallback = await rt.client.get(result["server"]["url"], headers=headers)
         assert fallback.content == book.payloads[variant]
@@ -176,7 +179,7 @@ async def test_head_conditional_and_invalid_range_never_mint_or_open_a_body(
 ):
     rt = delivery
     book = await publish_book(rt)
-    headers = {**user_headers(rt.users[0]), ACCEPT: "v1"}
+    headers = {**user_headers(rt.users[0]), ACCEPT: "v2"}
     monkeypatch.setattr(rt.owner.security, "mint", forbid)
     initial = await rt.client.head(cover_url(book), headers=headers)
     assert initial.status_code == 200
@@ -244,13 +247,15 @@ async def test_ranges_keep_original_validator_and_if_range_policy(delivery):
         assert [call[0] for call in rt.provider.calls] == ["get"]
         rt.provider.calls.clear()
         negotiated = await rt.client.get(
-            cover_url(book), headers={**headers, **extra, ACCEPT: "v1"}
+            cover_url(book), headers={**headers, **extra, ACCEPT: "v2"}
         )
         private_cover(negotiated)
         assert negotiated.status_code == 200
         assert negotiated.headers["content-type"] == MEDIA_TYPE
         assert '"' + negotiated.json()["validator"] + '"' == etag
-        assert not rt.provider.calls and not rt.provider.signings
+        assert_signed_ticket(rt, negotiated.json(), book.objects["cover-thumb"].receipt)
+        assert not rt.provider.calls
+        rt.provider.signings.clear()
 
 
 @pytest.mark.asyncio
@@ -271,7 +276,7 @@ async def test_asset_cookie_legacy_and_access_query_compatibility(
     access = headers["Authorization"].removeprefix("Bearer ")
     for alias in ("token", "access_token"):
         query = await rt.client.get(
-            cover_url(book, **{alias: access}), headers={ACCEPT: "v1"}
+            cover_url(book, **{alias: access}), headers={ACCEPT: "v2"}
         )
         private_cover(query)
         assert query.headers["content-type"] == MEDIA_TYPE
@@ -282,7 +287,7 @@ async def test_asset_cookie_legacy_and_access_query_compatibility(
         {"Authorization": "Bearer invalid", "Cookie": "refresh_token=" + refresh},
     ):
         response = await rt.client.get(
-            cover_url(book), headers={**identity, ACCEPT: "v1"}
+            cover_url(book), headers={**identity, ACCEPT: "v2"}
         )
         private_cover(response)
         assert (
@@ -294,7 +299,7 @@ async def test_asset_cookie_legacy_and_access_query_compatibility(
     )
     denied = await rt.client.get(
         cover_url(book),
-        headers={"Cookie": "refresh_token=" + wrong_refresh, ACCEPT: "v1"},
+        headers={"Cookie": "refresh_token=" + wrong_refresh, ACCEPT: "v2"},
     )
     assert denied.status_code == 401
     private_cover(denied)
@@ -328,7 +333,7 @@ async def test_epoch_change_after_asset_auth_cannot_mint_using_a_reread_epoch(
     monkeypatch.setattr(rt.owner, "cover_response", changed_after_auth)
     monkeypatch.setattr(rt.owner.security, "mint", forbid)
     response = await rt.client.get(
-        cover_url(book), headers={**headers, ACCEPT: "v1", "If-None-Match": "*"}
+        cover_url(book), headers={**headers, ACCEPT: "v2", "If-None-Match": "*"}
     )
     private_cover(response)
     assert response.status_code == 401
@@ -357,7 +362,7 @@ async def test_local_profile_cover_is_always_a_server_image(delivery, monkeypatc
         ({"local_profile_id": profile}, {}),
     ):
         response = await rt.client.get(
-            cover_url(book, **query), headers={**identity, ACCEPT: "v1"}
+            cover_url(book, **query), headers={**identity, ACCEPT: "v2"}
         )
         private_cover(response)
         assert (
@@ -365,7 +370,7 @@ async def test_local_profile_cover_is_always_a_server_image(delivery, monkeypatc
             and response.content == book.payloads["cover-thumb"]
         )
     rt.provider.calls.clear()
-    denied = await rt.client.get(cover_url(book), headers={ACCEPT: "v1"})
+    denied = await rt.client.get(cover_url(book), headers={ACCEPT: "v2"})
     private_cover(denied)
     assert denied.status_code == 401
     assert not rt.provider.calls and not rt.provider.signings
@@ -378,7 +383,7 @@ async def test_exact_renewal_rejects_revision_validator_or_replacement_even_when
 ):
     rt = delivery
     book = await publish_book(rt)
-    headers = {**user_headers(rt.users[0]), ACCEPT: "v1"}
+    headers = {**user_headers(rt.users[0]), ACCEPT: "v2"}
     result = (await rt.client.get(cover_url(book), headers=headers)).json()
     if disabled:
         server_only(rt)
@@ -392,6 +397,7 @@ async def test_exact_renewal_rejects_revision_validator_or_replacement_even_when
         assert good.json()["selection"] == result["selection"]
         assert good.json()["validator"] == result["validator"]
     rt.provider.calls.clear()
+    rt.provider.signings.clear()
     for changes in ({"revision": "sha256:" + "f" * 64}, {"validator": "f" * 64}):
         for method in ("GET", "HEAD"):
             rejected = await rt.client.request(
@@ -443,7 +449,12 @@ async def test_every_warm_get_head_and_conditional_rechecks_live_access(
     headers = user_headers(rt.users[0])
     warm = await rt.client.get(cover_url(book), headers=headers)
     assert warm.status_code == 200
+    grant = (
+        await rt.client.get(cover_url(book), headers={**headers, ACCEPT: "v2"})
+    ).json()
+    assert_signed_ticket(rt, grant, book.objects["cover-thumb"].receipt)
     rt.provider.calls.clear()
+    rt.provider.signings.clear()
     async with rt.sessions() as db:
         user = await db.get(User, rt.users[0].id)
         item = await db.get(SourceItem, book.item_id)
@@ -472,7 +483,7 @@ async def test_every_warm_get_head_and_conditional_rechecks_live_access(
             )
         await db.commit()
     for method in ("GET", "HEAD"):
-        for accept in ({}, {ACCEPT: "v1"}):
+        for accept in ({}, {ACCEPT: "v2"}):
             for conditional in ({}, {"If-None-Match": warm.headers["etag"]}):
                 denied = await rt.client.request(
                     method,
@@ -481,6 +492,12 @@ async def test_every_warm_get_head_and_conditional_rechecks_live_access(
                 )
                 private_cover(denied)
                 assert denied.status_code == status
+    for method in ("GET", "HEAD"):
+        denied = await rt.client.request(
+            method, grant["server"]["url"], headers={**headers, "If-None-Match": "*"}
+        )
+        assert denied.status_code == status
+        assert denied.headers["cache-control"] == "private, no-store"
     assert not rt.provider.calls and not rt.provider.signings
 
 
@@ -516,11 +533,11 @@ async def test_validation_auth_unknown_items_and_unavailable_owner_all_vary_with
         private_cover(response)
         assert "private" not in response.text and "unknown-input" not in response.text
     repeated = await rt.client.get(
-        cover_url(book), headers=[*headers.items(), (ACCEPT, "v1"), (ACCEPT, "unknown")]
+        cover_url(book), headers=[*headers.items(), (ACCEPT, "v2"), (ACCEPT, "unknown")]
     )
     assert repeated.status_code == 422
     private_cover(repeated)
-    anonymous = await rt.client.head(cover_url(book), headers={ACCEPT: "v1"})
+    anonymous = await rt.client.head(cover_url(book), headers={ACCEPT: "v2"})
     assert anonymous.status_code == 401
     private_cover(anonymous)
     unknown = await rt.client.get(

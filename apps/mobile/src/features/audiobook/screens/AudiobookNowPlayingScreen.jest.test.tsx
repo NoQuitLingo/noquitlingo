@@ -1,6 +1,7 @@
 import React from "react";
 import { StyleSheet } from "react-native";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -13,6 +14,7 @@ const mockRouter = {
   back: jest.fn(),
   canGoBack: jest.fn(() => true),
   replace: jest.fn(),
+  push: jest.fn(),
 };
 const mockBook: AudiobookBook = {
   id: "book-1",
@@ -74,6 +76,7 @@ jest.mock("lucide-react-native", () => {
   const Icon = (props: Record<string, unknown>) =>
     ReactRuntime.createElement("Icon", props);
   return {
+    BookOpen: Icon,
     Check: Icon,
     Download: Icon,
     RefreshCw: Icon,
@@ -123,6 +126,7 @@ jest.mock("../useAudiobookPlayback", () => ({
 jest.mock("../../../services/AudiobookPlaybackService", () => ({
   audiobookPlaybackService: {
     getActiveBook: () => mockGetActiveBook(),
+    getSnapshot: () => mockPlayback,
     checkpoint: () => mockCheckpoint(),
     playBook: (...args: unknown[]) => mockPlayBook(...args),
     pause: (...args: unknown[]) => mockPause(...args),
@@ -173,7 +177,13 @@ describe("AudiobookNowPlayingScreen", () => {
     mockDownloads.pending = new Set();
     mockDownloads.failed = new Set();
     mockCheckpoint.mockResolvedValue(undefined);
+    mockPause.mockResolvedValue(undefined);
     mockPlayBook.mockResolvedValue(undefined);
+    mockBook.chapters.forEach((chapter) => {
+      chapter.transcript_status = "missing";
+      chapter.availability = "available";
+    });
+    mockPlayback.currentTrackId = "chapter-3";
     mockPlayback.activeBookId = "book-1";
     mockPlayback.errorCode = null;
     mockPlayback.isAudioBuffering = false;
@@ -292,6 +302,89 @@ describe("AudiobookNowPlayingScreen", () => {
     );
     expect(mockChapterDownload).toHaveBeenCalledWith(mockBook.chapters[2]);
   });
+
+  it("replaces the retiring normal screen with Intensive after saving its cursor", async () => {
+    mockBook.chapters[2].transcript_status = "ready";
+    let finishPause!: () => void;
+    mockPause.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finishPause = resolve;
+        }),
+    );
+    render(<AudiobookNowPlayingScreen />);
+    const open = screen.getByRole("button", {
+      name: "Enter intensive listening",
+    });
+    fireEvent.press(open);
+    fireEvent.press(open);
+    expect(mockPause).toHaveBeenCalledTimes(1);
+    expect(mockCheckpoint).not.toHaveBeenCalled();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    await act(async () => finishPause());
+    await waitFor(() =>
+      expect(mockRouter.replace).toHaveBeenCalledWith({
+        pathname: "/player/audiobook/book-1",
+        params: { track: "2" },
+      }),
+    );
+    expect(mockCheckpoint).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(mockPlayBook).not.toHaveBeenCalled();
+    expect(mockSeek).not.toHaveBeenCalled();
+  });
+
+  it.each(["missing", "generating", "failed"] as const)(
+    "opens the existing transcript generation/retry surface for a %s transcript",
+    async (status) => {
+      mockBook.chapters[2].transcript_status = status;
+      render(<AudiobookNowPlayingScreen />);
+      fireEvent.press(
+        screen.getByRole("button", { name: "Enter intensive listening" }),
+      );
+      await waitFor(() =>
+        expect(mockRouter.replace).toHaveBeenCalledWith({
+          pathname: "/player/audiobook/book-1",
+          params: { track: "2" },
+        }),
+      );
+    },
+  );
+
+  it("does not open an unavailable chapter", () => {
+    mockBook.chapters[2].availability = "removed";
+    render(<AudiobookNowPlayingScreen />);
+    expect(
+      screen.queryByRole("button", { name: "Enter intensive listening" }),
+    ).toBeNull();
+  });
+
+  it.each(["account", "chapter", "unmount"] as const)(
+    "does not open a retired %s after checkpoint completion",
+    async (retirement) => {
+      mockBook.chapters[2].transcript_status = "ready";
+      let finishCheckpoint!: () => void;
+      mockCheckpoint.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            finishCheckpoint = resolve;
+          }),
+      );
+      const view = render(<AudiobookNowPlayingScreen />);
+      fireEvent.press(
+        screen.getByRole("button", { name: "Enter intensive listening" }),
+      );
+      await waitFor(() => expect(mockCheckpoint).toHaveBeenCalledTimes(1));
+      if (retirement === "account") mockGetActiveBook.mockReturnValue(null);
+      if (retirement === "chapter") mockPlayback.currentTrackId = "chapter-1";
+      if (retirement === "unmount") view.unmount();
+      await act(async () => finishCheckpoint());
+      expect(mockPause).toHaveBeenCalledTimes(1);
+      expect(mockRouter.replace).not.toHaveBeenCalled();
+      expect(mockRouter.push).not.toHaveBeenCalled();
+    },
+  );
 
   it("controls the app-lived audiobook owner", () => {
     render(<AudiobookNowPlayingScreen />);

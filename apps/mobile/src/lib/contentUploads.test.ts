@@ -1,5 +1,5 @@
 import { authService, type ContentUploadSession } from "@lumoralingo/api";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
@@ -14,15 +14,27 @@ const mocks = vi.hoisted(() => ({
   sessionCancel: vi.fn(),
   sessionWaitForTerminal: vi.fn(),
   expoFetch: vi.fn(),
+  nativeSize: vi.fn(),
+  nativeOpen: vi.fn(),
 }));
 
 vi.mock("expo-file-system", () => ({
-  File: class ExpoFileMock extends Blob {
-    readonly uri: string;
-
-    constructor(uri: string) {
-      super([`native:${uri}`], { type: "application/octet-stream" });
-      this.uri = uri;
+  FileMode: { ReadOnly: "r" },
+  // A native SharedObject, not a Blob. Its slice implementation hydrates the
+  // whole file in production, so fail if the adapter accidentally uses it.
+  File: class ExpoFileMock {
+    constructor(readonly uri: string) {}
+    get size() {
+      return mocks.nativeSize(this.uri);
+    }
+    open(mode: string) {
+      return mocks.nativeOpen(this.uri, mode);
+    }
+    slice() {
+      throw new Error("must not hydrate the entire native file");
+    }
+    bytesSync() {
+      throw new Error("must not hydrate the entire native file");
     }
   },
 }));
@@ -51,6 +63,7 @@ vi.mock("@lumoralingo/api", async (importOriginal) => {
   };
 });
 
+import { nativeMultipartFetch } from "./nativeMultipartFetch";
 import {
   MOBILE_CONTENT_UPLOAD_PICKER_MEDIA_TYPES,
   createMobileContentUploadFormData,
@@ -153,15 +166,72 @@ function comicSession(
   });
 }
 
+function nativeHandle(
+  size: number,
+  read = (_offset: number, length: number): Uint8Array<ArrayBuffer> =>
+    new Uint8Array(length),
+) {
+  const handle = {
+    size: size as number | null,
+    offset: 0 as number | null,
+    readBytes: vi.fn((length: number) => {
+      if (handle.offset === null) throw new Error("handle closed");
+      const bytes = read(handle.offset, length);
+      handle.offset += bytes.byteLength;
+      return bytes;
+    }),
+    close: vi.fn(() => {
+      handle.offset = null;
+      handle.size = null;
+    }),
+  };
+  return handle;
+}
+
 function mockChunks(totalSizeBytes = 6): void {
   mocks.sessionAppendChunk.mockImplementation(
-    async ({ offset, body }: { offset: number; body: Blob }) => ({
+    async ({ offset, body }: { offset: number; body: Blob | Uint8Array }) => ({
       file_id: "file-1",
-      received_size_bytes: offset + body.size,
-      session_received_size_bytes: offset + body.size,
+      received_size_bytes:
+        offset + (body instanceof Blob ? body.size : body.byteLength),
+      session_received_size_bytes:
+        offset + (body instanceof Blob ? body.size : body.byteLength),
       session_total_size_bytes: totalSizeBytes,
     }),
   );
+}
+
+function nativeTransfer(size = 6, offset = 0, maxChunk = 3) {
+  const asset = { name: "book.cbz", uri: "content://provider/msf%3A42", size };
+  const handle = nativeHandle(size);
+  mocks.nativeOpen.mockReturnValue(handle);
+  const receiving = comicSession(asset.name, {
+    max_chunk_bytes: maxChunk,
+    total_size_bytes: size,
+    received_size_bytes: offset,
+    files: [
+      {
+        file_id: "file-1",
+        ordinal: 0,
+        relative_path: asset.name,
+        size_bytes: size,
+        received_size_bytes: offset,
+      },
+    ],
+  });
+  mocks.sessionCreate.mockResolvedValue(receiving);
+  mocks.sessionGet.mockResolvedValue(receiving);
+  mockChunks(size);
+  mocks.sessionComplete.mockResolvedValue({
+    ...receiving,
+    status: "finalizing",
+  });
+  mocks.sessionWaitForTerminal.mockResolvedValue({
+    ...receiving,
+    status: "linked",
+    upload: { ...ready, content_kind: "comic" },
+  });
+  return { asset, handle, receiving };
 }
 
 function expectNoWrites(): void {
@@ -171,11 +241,48 @@ function expectNoWrites(): void {
   expect(mocks.sessionComplete).not.toHaveBeenCalled();
 }
 
+// Model the native multipart contract rather than Node's browser FormData:
+// the third argument applies only to real Blobs, not URI-backed SharedObjects.
+class NativeFormData {
+  private readonly parts = new Map<string, unknown>();
+
+  append(name: string, value: unknown, filename?: string) {
+    this.parts.set(
+      name,
+      value instanceof Blob && filename
+        ? new File([value], filename, { type: value.type })
+        : value,
+    );
+  }
+
+  get(name: string) {
+    return this.parts.get(name) ?? null;
+  }
+
+  keys() {
+    return this.parts.keys();
+  }
+}
+
 describe("Mobile content upload adapter", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.resetAllMocks();
+    vi.stubGlobal("FormData", NativeFormData);
     vi.spyOn(authService, "captureRuntimeGuard").mockReturnValue(() => true);
+    mocks.nativeSize.mockImplementation(
+      (uri: string) => new TextEncoder().encode(`native:${uri}`).byteLength,
+    );
+    mocks.nativeOpen.mockImplementation((uri: string) => {
+      const bytes = new TextEncoder().encode(`native:${uri}`);
+      return nativeHandle(bytes.byteLength, (offset, length) =>
+        bytes.slice(offset, offset + length),
+      );
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("provides multi-document picker options that include generic Android ebooks", () => {
@@ -195,6 +302,8 @@ describe("Mobile content upload adapter", () => {
         "application/vnd.comicbook+zip",
         "application/vnd.comicbook-rar",
         "application/vnd.rar",
+        "audio/x-wav",
+        "application/x-cbr",
         "application/octet-stream",
       ],
       copyToCacheDirectory: false,
@@ -202,18 +311,99 @@ describe("Mobile content upload adapter", () => {
     });
   });
 
-  it("wraps a picked URI as an Expo File while preserving its display filename", async () => {
-    const formData = await createMobileContentUploadFormData(asset);
-    const multipartFile = formData.get("file") as File;
+  it.each(["audio/wav", "audio/x-wav"])(
+    "allows native WAV selection reported as %s without opening the grant",
+    (mimeType) => {
+      const wav = {
+        ...asset,
+        name: "Long recording.wav",
+        mimeType,
+        size: 2 * 1024 ** 3,
+      };
+      expect(getMobileContentUploadPickerOptions().type).toContain(mimeType);
+      expect(createMobileContentUploadSource(wav, "audiobook")).toEqual({
+        name: wav.name,
+        asset: wav,
+        contentKind: "audiobook",
+        inputKind: "file",
+        totalSizeBytes: wav.size,
+      });
+      expect(mocks.nativeOpen).not.toHaveBeenCalled();
+      expect(() =>
+        createMobileContentUploadSource(
+          { ...wav, name: "Unsupported.flac" },
+          "audiobook",
+        ),
+      ).toThrow();
+    },
+  );
+
+  it.each(["application/vnd.comicbook-rar", "application/x-cbr"])(
+    "allows native CBR selection reported as %s without opening the grant",
+    (mimeType) => {
+      const cbr = {
+        ...asset,
+        name: "owned-compressed.cbr",
+        mimeType,
+        size: 60029,
+      };
+      expect(getMobileContentUploadPickerOptions().type).toContain(mimeType);
+      expect(createMobileContentUploadSource(cbr, "comic")).toEqual({
+        name: cbr.name,
+        asset: cbr,
+        contentKind: "comic",
+        inputKind: "file",
+        totalSizeBytes: cbr.size,
+      });
+      expect(() =>
+        createMobileContentUploadSource(
+          { ...cbr, name: "Unsupported.txt" },
+          "comic",
+        ),
+      ).toThrow();
+      expect(() => createMobileContentUploadSource(cbr, "reading")).toThrow();
+      expect(mocks.nativeOpen).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    "file:///cache/book.azw3",
+    "content://com.android.providers.downloads.documents/document/msf%3A42",
+  ])("preserves the picker filename for native URI %s", async (uri) => {
+    const formData = await createMobileContentUploadFormData({ ...asset, uri });
 
     expect([...formData.keys()]).toEqual(["file"]);
-    expect(multipartFile).toMatchObject({
+    expect(formData.get("file")).toEqual({
+      uri,
       name: "Study.AZW3",
       type: "application/octet-stream",
     });
-    await expect(multipartFile.text()).resolves.toBe(
-      "native:file:///cache/book.azw3",
-    );
+  });
+
+  it("uses a safe native MIME fallback without opening the picker file", async () => {
+    const formData = await createMobileContentUploadFormData({
+      ...asset,
+      mimeType: undefined,
+    });
+    expect(formData.get("file")).toEqual({
+      uri: asset.uri,
+      name: asset.name,
+      type: "application/octet-stream",
+    });
+  });
+
+  it("keeps browser File bytes and the picker display filename", async () => {
+    const formData = await createMobileContentUploadFormData({
+      ...asset,
+      name: "Picked.epub",
+      file: new File(["browser bytes"], "Original.epub", {
+        type: "application/epub+zip",
+      }),
+    });
+    const file = formData.get("file") as File;
+    expect(file.name).toBe("Picked.epub");
+    expect(file.type).toBe("application/epub+zip");
+    await expect(file.text()).resolves.toBe("browser bytes");
   });
 
   it("uploads with cancellation through the shared account-aware client", async () => {
@@ -229,7 +419,22 @@ describe("Mobile content upload adapter", () => {
     expect((formData as FormData).get("file")).toMatchObject({
       name: "Study.AZW3",
     });
-    expect(options).toEqual({ signal });
+    expect(options).toEqual({
+      signal,
+      fetchImplementation: nativeMultipartFetch,
+    });
+  });
+
+  it("leaves browser multipart on the default shared transport", async () => {
+    mocks.create.mockResolvedValue(accepted);
+    const signal = new AbortController().signal;
+    await uploadMobileLearningContent(
+      { ...asset, file: new File(["book"], "book.epub") },
+      { signal },
+    );
+    expect(mocks.create).toHaveBeenCalledExactlyOnceWith(expect.any(FormData), {
+      signal,
+    });
   });
 
   it("continues an accepted upload through terminal status polling", async () => {
@@ -247,7 +452,10 @@ describe("Mobile content upload adapter", () => {
       }),
     ).resolves.toBe(ready);
 
-    expect(mocks.create).toHaveBeenCalledWith(expect.any(FormData), { signal });
+    expect(mocks.create).toHaveBeenCalledWith(expect.any(FormData), {
+      signal,
+      fetchImplementation: nativeMultipartFetch,
+    });
     expect(mocks.waitForTerminal).toHaveBeenCalledWith(accepted, {
       signal,
       pollIntervalMs: 25,
@@ -507,7 +715,7 @@ describe("Mobile content upload adapter", () => {
     },
   );
 
-  it("streams slices directly from a native grant with unknown picker size", async () => {
+  it("reads bounded bytes directly from a native grant with unknown picker size", async () => {
     const asset = { name: "book.cbz", uri: "content://provider/book.cbz" };
     const bytes = `native:${asset.uri}`;
     const receiving = comicSession(asset.name, {
@@ -544,11 +752,15 @@ describe("Mobile content upload adapter", () => {
     );
     const chunks = await Promise.all(
       mocks.sessionAppendChunk.mock.calls.map(([request]) =>
-        request.body.text(),
+        new Response(request.body).text(),
       ),
     );
     expect(chunks.join("")).toBe(bytes);
     expect(chunks.every((chunk) => chunk.length <= 3)).toBe(true);
+    expect(mocks.nativeOpen).toHaveBeenCalledExactlyOnceWith(asset.uri, "r");
+    expect(
+      mocks.nativeOpen.mock.results[0]!.value.close,
+    ).toHaveBeenCalledOnce();
     const fetchImplementation =
       mocks.sessionAppendChunk.mock.calls[0][0].fetchImplementation;
     await fetchImplementation("https://backend.test/chunk", {
@@ -559,6 +771,192 @@ describe("Mobile content upload adapter", () => {
       { method: "PATCH" },
     );
   });
+
+  it("bounds a 2 GiB grant to 4 MiB reads and resumes at the server offset", async () => {
+    const maximum = 4 * 1024 * 1024;
+    const size = 2 * 1024 ** 3;
+    const offset = size - maximum - 9;
+    const { asset, handle, receiving } = nativeTransfer(size, offset, size);
+    mocks.sessionComplete.mockImplementation(async () => {
+      expect(handle.close).toHaveBeenCalledOnce();
+      return { ...receiving, status: "finalizing" };
+    });
+    await uploadMobileContentSourceAndWait(
+      createMobileContentUploadSource(asset),
+      {
+        session: {
+          ...receiving,
+          received_size_bytes: 0,
+          files: [{ ...receiving.files[0]!, received_size_bytes: 0 }],
+        },
+      },
+    );
+    expect(mocks.sessionCreate).not.toHaveBeenCalled();
+    expect(mocks.nativeOpen).toHaveBeenCalledExactlyOnceWith(asset.uri, "r");
+    expect(handle.readBytes.mock.calls).toEqual([[maximum], [9]]);
+    expect(
+      mocks.sessionAppendChunk.mock.calls.map(([request]) => [
+        request.offset,
+        request.body.byteLength,
+      ]),
+    ).toEqual([
+      [offset, maximum],
+      [size - 9, 9],
+    ]);
+    expect(handle.close).toHaveBeenCalledOnce();
+  });
+
+  it.each([0, -1, NaN, Infinity, 0.5, Number.MAX_SAFE_INTEGER + 1])(
+    "rejects an invalid chunk maximum %s before opening the grant",
+    async (maximum) => {
+      const { asset } = nativeTransfer(6, 0, maximum);
+      await expect(
+        uploadMobileContentSourceAndWait(
+          createMobileContentUploadSource(asset),
+        ),
+      ).rejects.toMatchObject({ code: "response.invalid" });
+      expect(mocks.nativeOpen).not.toHaveBeenCalled();
+      expect(mocks.sessionAppendChunk).not.toHaveBeenCalled();
+      expect(mocks.sessionComplete).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([-1, 0.5, NaN, 7])(
+    "rejects invalid committed offset %s before native I/O",
+    async (offset) => {
+      const { asset } = nativeTransfer(6, offset);
+      await expect(
+        uploadMobileContentSourceAndWait(
+          createMobileContentUploadSource(asset),
+        ),
+      ).rejects.toMatchObject({ code: "response.invalid" });
+      expect(mocks.nativeOpen).not.toHaveBeenCalled();
+      expect(mocks.sessionAppendChunk).not.toHaveBeenCalled();
+      expect(mocks.sessionComplete).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["short", "padded-eof", "read-error"])(
+    "closes the handle and refuses %s before sending bytes",
+    async (fault) => {
+      const { asset, handle } = nativeTransfer();
+      handle.readBytes.mockImplementationOnce(() => {
+        if (fault === "read-error")
+          throw new Error("synthetic native read failure");
+        handle.offset = 2;
+        return new Uint8Array(fault === "short" ? 2 : 3);
+      });
+      await expect(
+        uploadMobileContentSourceAndWait(
+          createMobileContentUploadSource(asset),
+        ),
+      ).rejects.toThrow();
+      expect(handle.close).toHaveBeenCalledOnce();
+      expect(mocks.sessionAppendChunk).not.toHaveBeenCalled();
+      expect(mocks.sessionComplete).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["before-read", "after-read", "after-send"])(
+    "rejects size changes %s and closes the native handle",
+    async (phase) => {
+      const { asset, handle } = nativeTransfer();
+      if (phase === "before-read") handle.size = 5;
+      if (phase === "after-read")
+        handle.readBytes.mockImplementationOnce((length) => {
+          handle.size = 7;
+          handle.offset = length;
+          return new Uint8Array(length);
+        });
+      await expect(
+        uploadMobileContentSourceAndWait(
+          createMobileContentUploadSource(asset),
+          {
+            onProgress: () => {
+              if (phase === "after-send") handle.size = 7;
+            },
+          },
+        ),
+      ).rejects.toMatchObject({ code: "content_upload.source_mismatch" });
+      expect(handle.close).toHaveBeenCalledOnce();
+      expect(mocks.sessionAppendChunk).toHaveBeenCalledTimes(
+        phase === "after-send" ? 1 : 0,
+      );
+      expect(mocks.sessionComplete).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["offset", "file", "total", "aggregate"])(
+    "rejects an inconsistent %s acknowledgement without looping or completing",
+    async (field) => {
+      const { asset, handle } = nativeTransfer();
+      mocks.sessionAppendChunk.mockResolvedValue({
+        file_id: field === "file" ? "other-file" : "file-1",
+        received_size_bytes: field === "offset" ? 0 : 3,
+        session_received_size_bytes: field === "aggregate" ? 0 : 3,
+        session_total_size_bytes: field === "total" ? 7 : 6,
+      });
+      await expect(
+        uploadMobileContentSourceAndWait(
+          createMobileContentUploadSource(asset),
+        ),
+      ).rejects.toMatchObject({ code: "response.invalid" });
+      expect(handle.readBytes).toHaveBeenCalledTimes(1);
+      expect(handle.close).toHaveBeenCalledOnce();
+      expect(mocks.sessionAppendChunk).toHaveBeenCalledTimes(1);
+      expect(mocks.sessionComplete).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["cancel", "account", "transport"])(
+    "drains a pending chunk before closing on %s",
+    async (reason) => {
+      const { asset, handle } = nativeTransfer();
+      let current = true;
+      vi.mocked(authService.captureRuntimeGuard).mockReturnValue(() => current);
+      const controller = new AbortController();
+      let resolve!: (value: unknown) => void;
+      let reject!: (error: Error) => void;
+      mocks.sessionAppendChunk.mockImplementation(
+        () =>
+          new Promise((yes, no) => {
+            resolve = yes;
+            reject = no;
+          }),
+      );
+      const transfer = uploadMobileContentSourceAndWait(
+        createMobileContentUploadSource(asset),
+        { signal: controller.signal },
+      );
+      const failed = expect(transfer).rejects.toMatchObject({
+        name:
+          reason === "cancel"
+            ? "AbortError"
+            : reason === "account"
+              ? "AuthRuntimeChangedError"
+              : "Error",
+      });
+      await vi.waitFor(() =>
+        expect(mocks.sessionAppendChunk).toHaveBeenCalledOnce(),
+      );
+      if (reason === "cancel") controller.abort();
+      if (reason === "account") current = false;
+      expect(handle.close).not.toHaveBeenCalled();
+      if (reason === "transport")
+        reject(new Error("synthetic transport failure"));
+      else
+        resolve({
+          file_id: "file-1",
+          received_size_bytes: 3,
+          session_received_size_bytes: 3,
+          session_total_size_bytes: 6,
+        });
+      await failed;
+      expect(handle.readBytes).toHaveBeenCalledOnce();
+      expect(handle.close).toHaveBeenCalledOnce();
+      expect(mocks.sessionComplete).not.toHaveBeenCalled();
+    },
+  );
 
   it("resumes Comic EPUB from refreshed committed offsets without changing destination", async () => {
     const asset = comicAsset("book.epub");

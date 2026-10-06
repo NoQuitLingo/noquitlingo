@@ -199,7 +199,7 @@ it.each([
     const [url, init] = fixture.fetch.mock.calls[0];
     expect(url).toBe(`https://backend.test${stable(rev, variant)}`);
     expect(new Headers(init.headers).get("X-Lumora-Accept-Delivery")).toBe(
-      "v1",
+      "v2",
     );
     expect(new Headers(init.headers).get("Authorization")).toBe(
       "Bearer session-only",
@@ -232,7 +232,7 @@ it("reads capability bytes without session headers, cookies, tokens or persisted
   expect(url).toBe("https://edge.test/v1/read");
   expect(init).toMatchObject({
     credentials: "omit",
-    redirect: "error",
+    redirect: "manual",
     referrerPolicy: "no-referrer",
   });
   const headers = new Headers(init.headers);

@@ -11,6 +11,7 @@ import asyncio
 from dataclasses import dataclass
 import hashlib
 import json
+import logging
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
@@ -39,9 +40,12 @@ from app.services.ai_tools.generated_image_preparation import (
 from app.services.core.managed_byte_response import ManagedByteRead
 from app.services.core.managed_files import ManagedFiles, PublishedFile
 from app.services.core.managed_storage import ObjectReceipt, StorageError
-from app.services.core.observability import ApplicationError
+from app.services.core.observability import ApplicationError, log_event
+from app.services.core.storage_diagnostics import storage_failure_fields
 from app.services.core.process_isolation import run_in_fresh_process
 from app.services.core.storage_work import drain_task
+
+logger = logging.getLogger(__name__)
 
 _OPERATION = re.compile(r"generated-image-request:[0-9a-f]{32}")
 _MEDIA_TYPES = {"image/png", "image/jpeg", "image/webp"}
@@ -243,10 +247,12 @@ class ImageGenerationService:
         self, key: tuple[str, str], sentence: str, prompt: str
     ) -> ManagedByteRead:
         operation = f"generated-image-request:{uuid4().hex}"
+        phase, primary_failed = "cache_lookup", False
         try:
             cached = await _finish(self._cached(*key))
             if cached is not None:
                 return cached
+            phase = "workspace"
             if self.files.workspaces is None:
                 raise StorageError("storage.workspaces_unconfigured")
             async with self.files.workspaces.acquire(
@@ -255,9 +261,11 @@ class ImageGenerationService:
                 path = workspace.root / "generated.image"
                 # The provider controls its temporary result URL, not the caller.
                 # No provider credentials are sent on the separate byte request.
+                phase = "provider"
                 with self.files.read_cache.reserve(4 * _CHUNK):
                     async with asyncio.timeout(150):
                         await self._call_zhipu_api(prompt, path)
+                phase = "validation"
                 prepared = await run_in_fresh_process(
                     validate_generated_image,
                     path,
@@ -265,6 +273,7 @@ class ImageGenerationService:
                     max_rss_bytes=768 * 1024 * 1024,
                     workspace=workspace,
                 )
+                phase = "publication"
                 published = await self.files.publish(
                     path,
                     operation_key=operation,
@@ -275,6 +284,7 @@ class ImageGenerationService:
                     prepared.identity.size_bytes,
                 ):
                     raise StorageError("storage.source_changed")
+                phase = "activation"
                 try:
                     return await _finish(
                         self._activate(
@@ -286,20 +296,45 @@ class ImageGenerationService:
                         raise
                     # The failed short transaction has fully rolled back before
                     # reading a separate process's committed immutable winner.
+                    phase = "winner_lookup"
                     winner = await _finish(self._cached(*key))
                     if winner is None:
                         raise
                     return winner
+        except BaseException as exc:
+            primary_failed = True
+            log_event(
+                logger,
+                "image.generation.failed",
+                level=logging.INFO
+                if isinstance(exc, asyncio.CancelledError)
+                else logging.ERROR,
+                fields={"phase": phase, **storage_failure_fields(exc)},
+            )
+            raise
         finally:
-            await _finish(self._abandon(operation))
-            async with self._lock:
-                flight = self._flights.get(key)
-                if (
-                    flight is not None
-                    and flight.task is asyncio.current_task()
-                    and flight.waiters == 0
-                ):
-                    self._flights.pop(key)
+            try:
+                await _finish(self._abandon(operation))
+            except BaseException as exc:
+                log_event(
+                    logger,
+                    "image.generation.cleanup_failed",
+                    level=logging.ERROR,
+                    fields={"phase": "abandonment", **storage_failure_fields(exc)},
+                )
+                # Recovery retains unfinished intent. Cleanup must not replace
+                # the primary provider/storage failure or cancellation.
+                if not primary_failed:
+                    raise
+            finally:
+                async with self._lock:
+                    flight = self._flights.get(key)
+                    if (
+                        flight is not None
+                        and flight.task is asyncio.current_task()
+                        and flight.waiters == 0
+                    ):
+                        self._flights.pop(key)
 
     async def _activate(
         self,

@@ -216,6 +216,7 @@ describe("mobile player durable content and live playback", () => {
     });
     await mount(2);
     const audioUrl = model.playbackUrl;
+    const audioSession = model.playbackSessionKey;
     expect(model.transcriptChoices.data.available).toBe(true);
     expect(mocks.choices).not.toHaveBeenCalled();
     await act(async () => model.transcriptChoices.actions.open());
@@ -223,6 +224,7 @@ describe("mobile player durable content and live playback", () => {
     await flush();
     expect(model.segments[0].text).toBe("Selected text");
     expect(model.playbackUrl).toBe(audioUrl);
+    expect(model.playbackSessionKey).toBe(audioSession);
     expect(mocks.audiobookPlayback).toHaveBeenCalledTimes(1);
     expect(mocks.transcribe).not.toHaveBeenCalled();
     expect(
@@ -237,6 +239,7 @@ describe("mobile player durable content and live playback", () => {
     expect(model.transcriptChoices.data.error).toBe("refresh");
     expect(model.segments[0].text).toBe("Selected text");
     expect(model.playbackUrl).toBe(audioUrl);
+    expect(model.playbackSessionKey).toBe(audioSession);
     expect(model.error).toBeNull();
     expect(mocks.audiobookPlayback).toHaveBeenCalledTimes(1);
 
@@ -245,6 +248,7 @@ describe("mobile player durable content and live playback", () => {
     await act(async () => model.retry());
     await flush();
     expect(mocks.audiobookPlayback).toHaveBeenCalledTimes(2);
+    expect(model.playbackSessionKey).not.toBe(audioSession);
   });
 
   it("uses the selected nonzero chapter for core, live transcription, playback and ASR", async () => {

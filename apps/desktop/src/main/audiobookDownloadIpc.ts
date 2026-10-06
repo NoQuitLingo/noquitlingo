@@ -23,6 +23,7 @@ import {
 
 import {
   IPC_CHANNELS,
+  type DesktopNetworkSettings,
   type DesktopAudiobookDownloadIdentity,
   type DesktopAudiobookDownloadProgressPayload,
   type DesktopAudiobookDownloadResult,
@@ -59,6 +60,7 @@ interface ActiveTransfer {
 }
 
 interface RegisterOptions {
+  getNetworkSettings: () => DesktopNetworkSettings | undefined;
   assertTrustedIpcSender: (event: IpcMainInvokeEvent, channel: string) => void;
   getRootPath: () => string;
   isApprovedSourceUrl: (url: URL) => boolean;
@@ -652,6 +654,7 @@ async function copyAudioToStaging(
 }
 
 export function registerAudiobookDownloadIpcHandlers({
+  getNetworkSettings,
   assertTrustedIpcSender,
   getRootPath,
   isApprovedSourceUrl,
@@ -855,6 +858,7 @@ export function registerAudiobookDownloadIpcHandlers({
             await fetchAudiobookPublisher(
               source.publisherUrl,
               controller.signal,
+              getNetworkSettings(),
             ),
             temporaryPath,
             assertCurrent,

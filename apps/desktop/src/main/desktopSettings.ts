@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { normalizeDesktopNetworkSettings } from "./outboundNetworkPolicy";
 import {
   DEFAULT_UI_LOCALE,
   DEFAULT_UI_LOCALE_PREFERENCE,
@@ -116,6 +117,9 @@ export function normalizeDesktopSettingsSnapshot(
 
   return {
     ...source,
+    ...(source.network !== undefined
+      ? { network: normalizeDesktopNetworkSettings(source.network) }
+      : {}),
     desktopRuntimeMode: normalizeRuntimeMode(source.desktopRuntimeMode),
     uiLocalePreference: normalizeUiLocalePreference(source.uiLocalePreference),
     resolvedUiLocale: isSupportedUiLocale(source.resolvedUiLocale)
@@ -161,8 +165,19 @@ export function readDesktopSettingsSnapshotFromPath(
       return { ...DEFAULT_DESKTOP_SETTINGS_SNAPSHOT };
     }
 
-    const raw = readFileSync(settingsPath, "utf8");
-    return normalizeDesktopSettingsSnapshot(JSON.parse(raw));
+    const raw = JSON.parse(readFileSync(settingsPath, "utf8"));
+    if (isRecord(raw) && raw.network !== undefined) {
+      try {
+        raw.network = normalizeDesktopNetworkSettings(raw.network);
+      } catch {
+        // A bad network field must not reset accounts/runtime/provider settings.
+        raw.network = { trustedDnsCidrs: [] };
+        logDesktop?.(
+          "Invalid Desktop network settings; additional DNS trust disabled.",
+        );
+      }
+    }
+    return normalizeDesktopSettingsSnapshot(raw);
   } catch (error) {
     logDesktop?.(
       `Failed to read desktop settings snapshot: ${error instanceof Error ? error.message : String(error)}`,

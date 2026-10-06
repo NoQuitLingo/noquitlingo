@@ -154,14 +154,56 @@ export function getTopSentenceIndexFromContainer(
 export function attachScrollAnchorPublisher(
   scroller: HTMLElement | null,
   publish: () => void,
+  onNavigation?: () => void,
 ) {
   if (!scroller) {
     return () => {};
   }
 
+  const keyboardNavigation = (event: KeyboardEvent) => {
+    if (
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      ![
+        "ArrowUp",
+        "ArrowDown",
+        "PageUp",
+        "PageDown",
+        "Home",
+        "End",
+        " ",
+      ].includes(event.key) ||
+      (event.target instanceof HTMLElement &&
+        event.target.closest(
+          "input, textarea, select, button, [contenteditable=true]",
+        ))
+    )
+      return;
+    onNavigation?.();
+  };
+  const scrollbarNavigation = (event: PointerEvent) => {
+    if (event.button !== 0 || event.target !== scroller) return;
+    const left = scroller.getBoundingClientRect().left + scroller.clientLeft;
+    if (event.clientX < left || event.clientX >= left + scroller.clientWidth) {
+      onNavigation?.();
+    }
+  };
   scroller.addEventListener("scroll", publish, { passive: true });
+  if (onNavigation) {
+    scroller.addEventListener("wheel", onNavigation, { passive: true });
+    scroller.addEventListener("touchmove", onNavigation, { passive: true });
+    scroller.addEventListener("keydown", keyboardNavigation);
+    scroller.addEventListener("pointerdown", scrollbarNavigation);
+  }
   return () => {
     scroller.removeEventListener("scroll", publish);
+    if (onNavigation) {
+      scroller.removeEventListener("wheel", onNavigation);
+      scroller.removeEventListener("touchmove", onNavigation);
+      scroller.removeEventListener("keydown", keyboardNavigation);
+      scroller.removeEventListener("pointerdown", scrollbarNavigation);
+    }
   };
 }
 
@@ -253,6 +295,14 @@ const ReadingVirtualizedRenderer = forwardRef<
     normalized.sentenceToNodeIndex[clampSentenceIndex(initialSentenceIndex)] ||
     0;
   const restoreActiveRef = useRef(clampSentenceIndex(initialSentenceIndex) > 0);
+  // A centered restore exposes earlier sentences. Layout and programmatic
+  // scroll events must not turn those into a new durable bookmark on exit.
+  const hasNavigatedRef = useRef(
+    clampSentenceIndex(initialSentenceIndex) === 0,
+  );
+  const allowNavigation = useCallback(() => {
+    hasNavigatedRef.current = true;
+  }, []);
 
   const handleClick = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
@@ -288,7 +338,7 @@ const ReadingVirtualizedRenderer = forwardRef<
   );
 
   const publishTopSentenceAnchor = useCallback(() => {
-    if (restoreActiveRef.current) {
+    if (restoreActiveRef.current || !hasNavigatedRef.current) {
       return;
     }
     const index = getTopSentenceIndexFromContainer(scrollerElementRef.current);
@@ -314,9 +364,10 @@ const ReadingVirtualizedRenderer = forwardRef<
       scrollerCleanupRef.current = attachScrollAnchorPublisher(
         element,
         scheduleTopSentenceAnchorPublish,
+        allowNavigation,
       );
     },
-    [scheduleTopSentenceAnchorPublish],
+    [allowNavigation, scheduleTopSentenceAnchorPublish],
   );
 
   const suppressProgressDuringRestore = useCallback(() => {
@@ -455,17 +506,25 @@ const ReadingVirtualizedRenderer = forwardRef<
   useImperativeHandle(
     ref,
     () => ({
-      scrollToSentence,
+      scrollToSentence: (...args) => {
+        allowNavigation();
+        scrollToSentence(...args);
+      },
       scrollToTop: () => {
+        allowNavigation();
         virtuosoRef.current?.scrollToIndex({
           index: 0,
           align: "start",
           behavior: "smooth",
         });
       },
-      scrollToFragment,
+      scrollToFragment: (...args) => {
+        const navigated = scrollToFragment(...args);
+        if (navigated) allowNavigation();
+        return navigated;
+      },
     }),
-    [scrollToFragment, scrollToSentence],
+    [allowNavigation, scrollToFragment, scrollToSentence],
   );
 
   const renderNode = useCallback(

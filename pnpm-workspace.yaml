@@ -36,7 +36,9 @@ allowBuilds:
   esbuild: true
 
 patchedDependencies:
-  expo-audio@57.0.4: patches/expo-audio@57.0.4.patch
+  app-builder-lib@26.15.6: patches/app-builder-lib@26.15.6.patch
+  expo-audio@57.0.5: patches/expo-audio@57.0.5.patch
+  expo-file-system@57.0.7: patches/expo-file-system@57.0.7.patch
   mediabunny@1.55.2: patches/mediabunny@1.55.2.patch
   pdfjs-dist@6.2.108: patches/pdfjs-dist@6.2.108.patch
   react-native-audio-api@0.13.3: patches/react-native-audio-api@0.13.3.patch

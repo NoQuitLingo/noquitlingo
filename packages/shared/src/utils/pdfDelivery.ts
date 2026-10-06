@@ -8,7 +8,7 @@ export interface PdfDeliveryTransport {
 }
 
 const DELIVERY_TYPE = "application/vnd.lumora.delivery+json";
-const CONTROL_LIMIT = 24 * 1024;
+const CONTROL_LIMIT = 64 * 1024;
 const digest = /^[a-f0-9]{64}$/;
 const revisionPattern = /^sha256:[a-f0-9]{64}$/;
 const byteHeaders = ["Range", "If-None-Match", "If-Range"] as const;
@@ -135,7 +135,7 @@ function parseResolution(
     typeof value.read.url !== "string" ||
     value.read.url.length > 2048 ||
     typeof value.read.capability !== "string" ||
-    value.read.capability.length > 4096 ||
+    value.read.capability.length > 32 * 1024 ||
     !/^[\x21-\x7e]+$/.test(value.read.capability) ||
     !Number.isSafeInteger(value.read.expires_at)
   )
@@ -373,7 +373,7 @@ export class PdfDeliverySession {
       this.check(signal);
       const headers = new Headers(init.headers);
       if (negotiate && init.method === "GET")
-        headers.set("X-Lumora-Accept-Delivery", "v1");
+        headers.set("X-Lumora-Accept-Delivery", "v2");
       const response = await this.accept(
         await this.options.sessionRequest(url, {
           method: init.method,
@@ -494,10 +494,11 @@ export class PdfDeliverySession {
       if (
         !notModified ||
         range !== null ||
-        response.headers.has("Content-Length") ||
-        response.body !== null
+        response.headers.has("Content-Length")
       )
         throw terminal();
+      // Browsers may expose an empty 304 stream; discard it as HEAD metadata
+      // without reading it in request().
       this.validator ??= etag!.slice(1, -1);
       return undefined;
     }
@@ -535,10 +536,9 @@ export class PdfDeliverySession {
     if (this.total !== undefined && this.total !== total) throw terminal(409);
     this.total = total;
     this.validator ??= etag!.slice(1, -1);
-    if (init.method === "HEAD") {
-      if (response.body !== null) throw terminal();
-      return undefined;
-    }
+    // Some browser/WebView Fetch implementations expose an empty stream for
+    // HEAD. Its presence does not imply document bytes; request() discards it.
+    if (init.method === "HEAD") return undefined;
     if (!response.body?.getReader) throw terminal();
     return length;
   }
@@ -590,6 +590,10 @@ export class PdfDeliverySession {
         this.check(signal);
         const length = this.validate(response, request);
         if (length === undefined) {
+          // HEAD/304 metadata describes the representation, not a body to consume.
+          // Never read/buffer it; retain the header queue until teardown settles.
+          await cancel(response);
+          this.check(signal);
           cleanup();
           return new Response(null, {
             status: response.status,

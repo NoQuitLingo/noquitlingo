@@ -6,6 +6,7 @@ import {
   test,
   type APIRequestContext,
   type Page,
+  type Request,
 } from "@playwright/test";
 import { removeLibraryEntryThroughUi } from "./helpers/libraryRemoval";
 
@@ -113,6 +114,30 @@ test("Books removal is account-only and explicit reimport retains reading identi
     index: 2,
   });
 
+  // Restoring a centered bookmark exposes earlier prose, but simply opening
+  // and leaving the reader must not save that layout-driven position.
+  const progressWrites: number[] = [];
+  const observeProgress = (request: Request) => {
+    if (
+      request.method() === "PUT" &&
+      new URL(request.url()).pathname === "/api/content/progress"
+    )
+      progressWrites.push(request.postDataJSON()?.anchor?.index);
+  };
+  page.on("request", observeProgress);
+  await page.goto(`/reading?source_id=${encodeURIComponent(sourceId)}`);
+  await expect(
+    page.locator('[data-sentence-idx="2"]').first(),
+  ).toBeInViewport();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.locator("[data-sentence-idx]")).toHaveCount(0);
+  expect((await json(request, progressPath, headers)).anchor).toEqual({
+    kind: "sentence",
+    index: 2,
+  });
+  expect(progressWrites).toEqual([]);
+  page.off("request", observeProgress);
+  await page.goto("/library");
   await card.click();
   await expect(
     page.getByRole("heading", { name: fixture.title, exact: true }),

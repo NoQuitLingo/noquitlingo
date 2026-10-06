@@ -921,14 +921,21 @@ async function run() {
     );
     const panelMetrics = await inspector.evaluate(() => {
       const panel = document.querySelector("#panel");
-      if (!(panel instanceof HTMLElement)) {
-        throw new Error("Context Inspector panel is unavailable");
+      const stage = document.querySelector(".stage");
+      if (!(panel instanceof HTMLElement) || !(stage instanceof HTMLElement)) {
+        throw new Error("Context Inspector panel or stage is unavailable");
       }
+      const stageStyle = getComputedStyle(stage);
       return {
         height: panel.getBoundingClientRect().height,
         maxHeight: getComputedStyle(panel).maxHeight,
         scrollHeight: panel.scrollHeight,
-        viewportHeight: window.innerHeight,
+        // Percentage max-height resolves against the stage's content box,
+        // not the viewport (which also includes its outer gap and padding).
+        stageContentHeight:
+          stage.clientHeight -
+          parseFloat(stageStyle.paddingTop) -
+          parseFloat(stageStyle.paddingBottom),
       };
     });
     assert(
@@ -937,7 +944,7 @@ async function run() {
     );
     const expectedVisiblePanelHeight = Math.min(
       EXPECTED_PANEL_MAX_HEIGHT,
-      panelMetrics.viewportHeight - 150,
+      panelMetrics.stageContentHeight - 150,
     );
     if (panelMetrics.scrollHeight >= expectedVisiblePanelHeight) {
       assert.equal(

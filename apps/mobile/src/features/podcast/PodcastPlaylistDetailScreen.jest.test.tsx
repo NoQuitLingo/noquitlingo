@@ -2,6 +2,7 @@ import React from "react";
 import { StyleSheet } from "react-native";
 import {
   fireEvent,
+  fireEventAsync,
   render,
   screen,
   waitFor,
@@ -336,7 +337,7 @@ describe("PodcastPlaylistDetailScreen", () => {
     expect(screen.queryByText("1")).toBeNull();
     expect(screen.queryByText("2")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Remove Current episode"));
+    await fireEventAsync.press(screen.getByLabelText("Remove Current episode"));
     await waitFor(() => {
       expect(screen.queryByText("Current episode")).toBeNull();
     });

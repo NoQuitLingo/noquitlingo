@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from typing import Any, Dict
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.content_schemas import SourceType
@@ -14,7 +14,12 @@ from app.models.orm import (
     VocabLearningLog,
 )
 from app.services.content.core.library_entries import accessible_indexed_item_clause
-from app.services.content.reading.epub_alias_projection import LookupAliasControls
+from app.services.content.reading.epub_alias_projection import (
+    HasLookupAlias,
+    LookupAliasControls,
+)
+from app.services.content.reading.epub_lookup_selection import PackedLookupSources
+from app.services.content.reading.epub_study_controls import StudyInteractionControls
 from app.services.content.reading.epub_unit_migration import (
     EPUB_UNIT_ALIAS_DETAIL_KEY,
     resolve_epub_unit_alias,
@@ -65,7 +70,9 @@ def project_lookup_source_ids(rows, source_id: str) -> set[str]:
     return _equivalent_epub_unit_source_ids(payload, source_id)
 
 
-def lookup_alias_statement(source_id: str, *, user_id: str, item_id: int | None = None):
+def _lookup_alias_owner_statement(
+    source_id: str, *, user_id: str, item_id: int | None = None
+):
     """Select only resolver controls from the accessible indexed unit's owner.
 
     The book identity inside a source ID is not the canonical artifact digest.
@@ -76,7 +83,7 @@ def lookup_alias_statement(source_id: str, *, user_id: str, item_id: int | None 
     if parsed is None or parsed.source_type != "epub" or parsed.unit_index < 0:
         return None
     statement = (
-        select(LookupAliasControls(SourceItem.detail_json[EPUB_UNIT_ALIAS_DETAIL_KEY]))
+        select(SourceItem.detail_json[EPUB_UNIT_ALIAS_DETAIL_KEY])
         .select_from(SourceItem)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .join(SourceItemUnit, SourceItemUnit.source_item_id == SourceItem.id)
@@ -94,6 +101,58 @@ def lookup_alias_statement(source_id: str, *, user_id: str, item_id: int | None 
     return (
         statement.where(SourceItem.id == item_id) if item_id is not None else statement
     )
+
+
+def lookup_alias_statement(
+    source_id: str,
+    *,
+    user_id: str,
+    item_id: int | None = None,
+    selected_ids: tuple[str, ...] = (),
+):
+    statement = _lookup_alias_owner_statement(
+        source_id, user_id=user_id, item_id=item_id
+    )
+    if statement is None:
+        return None
+    return statement.with_only_columns(
+        LookupAliasControls(
+            SourceItem.detail_json[EPUB_UNIT_ALIAS_DETAIL_KEY], *selected_ids
+        )
+    )
+
+
+def lookup_alias_candidates_statement(
+    source_id, *, user_id, item_id, direct_ids, after=None, maximum=64
+):
+    """Page stable history source IDs before resolving their exact paths.
+
+    Only this item's possible alias keys or directly equivalent IDs enter the
+    candidate list. The latest matching *rows* are still selected by the ordinary
+    study statement; the candidate page limit is never a lookup-history limit.
+    """
+    owner = _lookup_alias_owner_statement(source_id, user_id=user_id, item_id=item_id)
+    if owner is None:
+        return None
+    candidates = (
+        select(VocabLearningLog.source_id.label("source_id"))
+        .where(
+            VocabLearningLog.user_id == user_id,
+            or_(
+                VocabLearningLog.source_id.in_(direct_ids),
+                HasLookupAlias(owner.scalar_subquery(), VocabLearningLog.source_id),
+            ),
+        )
+        .distinct()
+        .subquery()
+    )
+    statement = select(
+        candidates.c.source_id,
+        func.row_number().over(order_by=candidates.c.source_id).label("ordinal"),
+    )
+    if after is not None:
+        statement = statement.where(candidates.c.source_id > after)
+    return statement.order_by(candidates.c.source_id).limit(maximum)
 
 
 async def _lookup_source_ids_for_unit(
@@ -120,7 +179,9 @@ def study_overlay_statements(user_id, source_id, lookup_source_ids, max_scan_row
         select(VocabLearningLog.word, VocabLearningLog.source_id)
         .where(
             VocabLearningLog.user_id == user_id,
-            VocabLearningLog.source_id.in_(lookup_source_ids),
+            lookup_source_ids.contains(VocabLearningLog.source_id)
+            if isinstance(lookup_source_ids, PackedLookupSources)
+            else VocabLearningLog.source_id.in_(lookup_source_ids),
         )
         .order_by(VocabLearningLog.last_looked_up_at.desc())
         .limit(max_scan_rows),
@@ -128,7 +189,7 @@ def study_overlay_statements(user_id, source_id, lookup_source_ids, max_scan_row
             SentenceLearningRecord.sentence_index,
             SentenceLearningRecord.initial_response,
             SentenceLearningRecord.unclear_choice,
-            SentenceLearningRecord.interaction_log,
+            StudyInteractionControls(SentenceLearningRecord.interaction_log),
         ).where(
             SentenceLearningRecord.user_id == user_id,
             SentenceLearningRecord.source_id == source_id,

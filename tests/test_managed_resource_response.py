@@ -28,7 +28,12 @@ from app.services.content.core import managed_resource_read as reader
 from app.services.content.core import managed_resource_response as owner
 from app.services.core.managed_files import ManagedFiles
 from app.services.core.managed_storage import StorageError
-from app.services.core.observability import ApplicationError
+from app.services.core.observability import (
+    ApplicationError,
+    StructuredJsonFormatter,
+    bind_request_context,
+    reset_request_context,
+)
 from app.services.core.s3_storage import S3ObjectStream
 from app.services.core.storage_materialization import DiskBudget
 from app.services.core.storage_read_cache import StorageReadCache
@@ -530,7 +535,9 @@ async def test_invalid_metadata_or_method_never_acquires(files, failure):
 
 
 @pytest.mark.parametrize("stage", ["open_rb", "read", "write"])
-async def test_local_io_errors_are_safe_and_before_headers(files, monkeypatch, stage):
+async def test_local_io_errors_are_safe_and_before_headers(
+    files, monkeypatch, stage, caplog
+):
     admitted = configure(files)
     spy = FileSpy(monkeypatch, files)
     spy.failures[stage] = OSError(PRIVATE)
@@ -542,10 +549,27 @@ async def test_local_io_errors_are_safe_and_before_headers(files, monkeypatch, s
     async def send(message):
         messages.append(message)
 
-    with pytest.raises(ApplicationError) as error:
-        await response(scope(), disconnected_never, send)
+    token = bind_request_context(
+        request_id="synthetic-member-failure", method="GET", path="/synthetic-resource"
+    )
+    try:
+        with pytest.raises(ApplicationError) as error:
+            await response(scope(), disconnected_never, send)
+    finally:
+        reset_request_context(token)
     assert error.value.status_code == 503 and error.value.retryable
     assert PRIVATE not in str(error.value) and error.value.__suppress_context__
+    records = [r for r in caplog.records if r.name == owner.__name__]
+    assert len(records) == 1
+    record = records[0]
+    assert record.event == "content.resource.read_failed"
+    assert record.request_id == "synthetic-member-failure"
+    assert record.diagnostic_fields["phase"] == (
+        "member_spool" if stage == "write" else "member_read"
+    )
+    assert record.diagnostic_fields["failure_chain"]
+    assert record.exc_info is None
+    assert PRIVATE not in StructuredJsonFormatter().format(record)
     assert not messages
     assert all(h.raw.closed for h in spy.handles)
     assert_clean(files)

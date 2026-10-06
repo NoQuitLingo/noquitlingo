@@ -1,0 +1,16 @@
+diff --git a/out/node-module-collector/index.js b/out/node-module-collector/index.js
+--- a/out/node-module-collector/index.js
++++ b/out/node-module-collector/index.js
+@@ -18,7 +18,11 @@ const traversalNodeModulesCollector_1 = require("./traversalNodeModulesCollector");
+ function getCollectorByPackageManager(pm, rootDir, tempDirManager) {
+     switch (pm) {
+         case packageManager_1.PM.PNPM:
+-            return new pnpmNodeModulesCollector_1.PnpmNodeModulesCollector(rootDir, tempDirManager);
++            // Use the upstream declared-dependency traversal for pnpm 11's
++            // hoisted workspace. CLI listing scans unused manifests (EMFILE)
++            // and reports virtual-store paths that can resolve to the wrong
++            // installed version. Traversal follows the actual runtime tree.
++            return new traversalNodeModulesCollector_1.TraversalNodeModulesCollector(rootDir, tempDirManager);
+         case packageManager_1.PM.YARN:
+             return new yarnNodeModulesCollector_1.YarnNodeModulesCollector(rootDir, tempDirManager);
+         case packageManager_1.PM.YARN_BERRY:

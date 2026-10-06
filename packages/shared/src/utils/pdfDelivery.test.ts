@@ -246,7 +246,7 @@ describe("PDF delivery binding", () => {
     [
       "long grant",
       (d: ReturnType<typeof descriptor>) => {
-        d.read.capability = "x".repeat(4097);
+        d.read.capability = "x".repeat(32 * 1024 + 1);
       },
     ],
     [
@@ -303,7 +303,7 @@ describe("PDF delivery binding", () => {
           : kind === "extra"
             ? json({ ...descriptor(), provider: "private" })
             : kind === "large"
-              ? json({ ...descriptor(), padding: "x".repeat(24 * 1024) })
+              ? json({ ...descriptor(), padding: "x".repeat(64 * 1024) })
               : new Response(null, { status: 302 });
       h.sessionRequest.mockResolvedValue(response);
       await expect(h.session.request()).rejects.toMatchObject({
@@ -315,6 +315,142 @@ describe("PDF delivery binding", () => {
 });
 
 describe("PDF document recovery", () => {
+  it.each([new Uint8Array(0), new Uint8Array([1, 2, 3])])(
+    "discards a non-null HEAD stream without reading representation bytes (%j)",
+    async (body) => {
+      const h = owner();
+      const response = new Response(body, {
+        headers: pdf({ head: true, length: 1_000_000_000 }).headers,
+      });
+      const read = vi.spyOn(response.body!, "getReader");
+      const cancelBody = vi.spyOn(response.body!, "cancel");
+      h.sessionRequest.mockResolvedValueOnce(response);
+      const head = await h.session.request({ method: "HEAD" });
+      expect(head.body).toBeNull();
+      expect(head.headers.get("Content-Length")).toBe("1000000000");
+      expect(read).not.toHaveBeenCalled();
+      expect(cancelBody).toHaveBeenCalledOnce();
+      expect(h.sessionRequest).toHaveBeenCalledOnce();
+      expect(h.edgeRequest).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([false, true])(
+    "retains the HEAD response queue through physical cancellation (aborted=%s)",
+    async (aborted) => {
+      const h = owner();
+      let started!: () => void;
+      let finish!: () => void;
+      const cancellationStarted = new Promise<void>((resolve) => {
+        started = resolve;
+      });
+      const cancellationFinished = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const pull = vi.fn();
+      const cancelBody = vi.fn(() => {
+        started();
+        return cancellationFinished;
+      });
+      h.sessionRequest
+        .mockResolvedValueOnce(
+          pdf({
+            body: new ReadableStream(
+              { pull, cancel: cancelBody },
+              { highWaterMark: 0 },
+            ),
+          }),
+        )
+        .mockResolvedValueOnce(pdf({ head: true }));
+      const controller = new AbortController();
+      let settled = false;
+      const first = h.session
+        .request({ method: "HEAD", signal: controller.signal })
+        .then(
+          (response) => {
+            settled = true;
+            return response;
+          },
+          (error: unknown) => {
+            settled = true;
+            throw error;
+          },
+        );
+      await cancellationStarted;
+      expect(settled).toBe(false);
+      if (aborted) {
+        const rejected = expect(first).rejects.toMatchObject({
+          name: "AbortError",
+        });
+        controller.abort();
+        await rejected;
+      }
+      const second = h.session.request({ method: "HEAD" });
+      await Promise.resolve();
+      expect(h.sessionRequest).toHaveBeenCalledOnce();
+      finish();
+      if (!aborted) expect((await first).body).toBeNull();
+      expect((await second).body).toBeNull();
+      expect(pull).not.toHaveBeenCalled();
+      expect(cancelBody).toHaveBeenCalledOnce();
+      expect(h.sessionRequest).toHaveBeenCalledTimes(2);
+      expect(h.edgeRequest).not.toHaveBeenCalled();
+    },
+  );
+
+  it("discards a browser-exposed 304 stream and retains the queue until cancellation settles", async () => {
+    const h = owner();
+    let started!: () => void;
+    let finish!: () => void;
+    const cancellationStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const cancellationFinished = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const pull = vi.fn();
+    const cancelBody = vi.fn(() => {
+      started();
+      return cancellationFinished;
+    });
+    const stream = new ReadableStream<Uint8Array>(
+      { pull, cancel: cancelBody },
+      { highWaterMark: 0 },
+    );
+    const getReader = vi.spyOn(stream, "getReader");
+    const read = vi.spyOn(ReadableStreamDefaultReader.prototype, "read");
+    const response = pdf({ status: 304 });
+    Object.defineProperty(response, "body", { value: stream });
+    h.sessionRequest
+      .mockResolvedValueOnce(response)
+      .mockResolvedValueOnce(pdf({ head: true }));
+    let settled = false;
+    const first = h.session
+      .request({ headers: { "If-None-Match": etag } })
+      .then((result) => {
+        settled = true;
+        return result;
+      });
+    await cancellationStarted;
+    const second = h.session.request({ method: "HEAD" });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(h.sessionRequest).toHaveBeenCalledOnce();
+    expect(cancelBody).toHaveBeenCalledOnce();
+    finish();
+    const result = await first;
+    expect(result.status).toBe(304);
+    expect(result.body).toBeNull();
+    expect(result.headers.get("ETag")).toBe(etag);
+    expect((await second).body).toBeNull();
+    expect(getReader).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    expect(pull).not.toHaveBeenCalled();
+    expect(cancelBody).toHaveBeenCalledOnce();
+    expect(h.sessionRequest).toHaveBeenCalledTimes(2);
+    expect(h.edgeRequest).not.toHaveBeenCalled();
+  });
+
   it("keeps ordinary PDF, HEAD and conditional 304 on one authenticated request without a grant", async () => {
     const h = owner();
     h.sessionRequest
@@ -337,7 +473,7 @@ describe("PDF document recovery", () => {
       new Headers(h.sessionRequest.mock.calls[2][1].headers).get(
         "X-Lumora-Accept-Delivery",
       ),
-    ).toBe("v1");
+    ).toBe("v2");
   });
 
   it.each(["capacity_exceeded", "transport_unavailable", "deadline_exceeded"])(
@@ -426,7 +562,7 @@ describe("PDF document recovery", () => {
       ).toEqual({
         range: "bytes=2-5",
         "if-range": etag,
-        "x-lumora-accept-delivery": "v1",
+        "x-lumora-accept-delivery": "v2",
       });
       await expect(h.session.request(init)).rejects.toMatchObject({
         name: "PdfDeliveryError",
@@ -622,6 +758,22 @@ describe("PDF byte response and lifetime", () => {
   );
 
   it.each([
+    ["Content-Length", { "Content-Length": "0" }],
+    ["Content-Range", { "Content-Range": "bytes 0-9/10" }],
+  ] as const)(
+    "rejects conditional 304 with %s metadata",
+    async (_kind, headers) => {
+      const h = owner();
+      h.sessionRequest.mockResolvedValueOnce(pdf({ status: 304, headers }));
+      await expect(
+        h.session.request({ headers: { "If-None-Match": etag } }),
+      ).rejects.toMatchObject({ name: "PdfDeliveryError" });
+      expect(h.sessionRequest).toHaveBeenCalledOnce();
+      expect(h.edgeRequest).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
     "wrong-window",
     "wrong-length",
     "changed-total",
@@ -807,3 +959,21 @@ describe("PDF byte response and lifetime", () => {
     expect(h.edgeRequest).not.toHaveBeenCalled();
   });
 });
+
+it.each([8192, 32 * 1024])(
+  "accepts an opaque printable capability of %i bytes in the header only",
+  async (length) => {
+    const d = descriptor();
+    d.read.capability = "x".repeat(length);
+    const h = owner();
+    h.sessionRequest.mockResolvedValueOnce(json(d));
+    h.edgeRequest.mockResolvedValueOnce(pdf());
+    await consume(await h.session.request({ method: "GET" }));
+    expect(h.edgeRequest.mock.calls[0][0]).toBe(d.read.url);
+    expect(
+      new Headers(h.edgeRequest.mock.calls[0][1].headers).get(
+        "X-Lumora-Delivery-Capability",
+      ),
+    ).toBe(d.read.capability);
+  },
+);

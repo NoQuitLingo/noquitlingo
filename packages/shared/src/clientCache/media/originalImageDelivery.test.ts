@@ -155,7 +155,7 @@ it.each(Object.keys(mimeBytes) as Mime[])(
           redirect: "error",
           headers: {
             Accept: "image/jpeg,image/png,image/webp",
-            "X-Lumora-Accept-Delivery": "v1",
+            "X-Lumora-Accept-Delivery": "v2",
           },
         }),
       );
@@ -224,7 +224,7 @@ it.each(Object.keys(mimeBytes) as Mime[])(
           "X-Lumora-Delivery-Capability": "opaque-capability",
         },
         cache: "no-store",
-        redirect: "error",
+        redirect: "manual",
         credentials: "omit",
         referrer: "",
         referrerPolicy: "no-referrer",
@@ -305,7 +305,7 @@ it.each([
       expect.objectContaining({
         headers: {
           Accept: "application/vnd.lumora.delivery+json",
-          "X-Lumora-Accept-Delivery": "v1",
+          "X-Lumora-Accept-Delivery": "v2",
         },
         redirect: "error",
       }),
@@ -571,6 +571,10 @@ it.each(["initial", "edge", "renewal", "fallback"])(
       h.sessionRequest.mockResolvedValueOnce(response);
     }
     await expect(h.read()).rejects.toMatchObject({ code: "delivery-terminal" });
+    if (hop === "edge") {
+      expect(h.edgeRequest.mock.calls[0][1].redirect).toBe("manual");
+      expect(h.sessionRequest).not.toHaveBeenCalled();
+    }
     expect(h.sessionRequest.mock.calls.length).toBe(
       hop === "renewal" || hop === "fallback" ? 1 : 0,
     );

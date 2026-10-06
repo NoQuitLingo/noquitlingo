@@ -45,9 +45,7 @@ import {
   useCollocationLoader,
   usePodcastClipPlan,
   WordbookMatcher,
-  type LocalAudiobookProgressRecord,
   type LookupOrigin,
-  notifyContentProgressChanged,
 } from "@lumoralingo/shared";
 import {
   createMediaActivityContribution,
@@ -99,6 +97,10 @@ import { useUnifiedPlayerContent } from "../../../src/features/player/useUnified
 import { AudiobookTranscriptPicker } from "../../../src/features/audiobook/AudiobookTranscriptPicker";
 import { useInlineExpoAudioPlayer } from "../../../src/features/player/useInlineExpoAudioPlayer";
 import {
+  audiobookResumePosition,
+  useAudiobookIntensiveProgress,
+} from "../../../src/features/player/useAudiobookIntensiveProgress";
+import {
   findActiveSegmentIndexByTime,
   getReusableActiveSegmentPreviousIndex,
 } from "../../../src/features/player/activeSegmentLookup";
@@ -148,8 +150,6 @@ import {
   subscribeHighlightState,
 } from "../../../src/lib/activeWordbookSnapshot";
 import { useActiveMobilePersistenceScopeKey } from "../../../src/lib/useActiveMobilePersistenceScopeKey";
-import { audiobookDownloadService } from "../../../src/services/AudiobookDownloadService";
-import { audiobookProgressService } from "../../../src/services/AudiobookProgressService";
 import { usePodcastSubtitleOffsetSession } from "../../../src/features/player/podcastSubtitleOffsetSessionStore";
 import { useFocusedActivitySource } from "../../../src/currentActivity/useFocusedActivitySource";
 import { PodcastClipPlanCardView } from "../../../src/features/player/PodcastClipPlanCard";
@@ -400,12 +400,6 @@ export default function UnifiedPlayerRoute() {
   const transcriptCollocationWindowTimeoutRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
-  const audiobookProgressSaveChainRef = useRef<Promise<void>>(
-    Promise.resolve(),
-  );
-  const [audiobookProgressRecord, setAudiobookProgressRecord] =
-    useState<LocalAudiobookProgressRecord | null>(null);
-  const previousAudiobookPlayingRef = useRef(false);
   const transcriptBrowseIdleTimeoutRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
@@ -528,6 +522,7 @@ export default function UnifiedPlayerRoute() {
     title,
     adjustedSegments,
     playbackUrl,
+    playbackSessionKey,
     downloadedPodcastAudioPath,
     artworkUrl,
     transcriptionStatus,
@@ -768,6 +763,7 @@ export default function UnifiedPlayerRoute() {
   }, []);
 
   const {
+    audioObservationRef,
     audioPositionSecondsRef,
     isAudioPlayingRef,
     isAudioReady,
@@ -788,172 +784,49 @@ export default function UnifiedPlayerRoute() {
     sourceType: normalizedSourceType,
     contentId,
     playbackUrl,
+    sessionKey: playbackSessionKey,
     fallbackDurationSeconds: transcriptDurationSeconds,
     initialPositionSeconds:
-      normalizedSourceType === "audiobook" &&
-      !audiobookProgressRecord?.conflict &&
-      audiobookProgressRecord?.trackIndex === audiobookTrackIndex
-        ? audiobookProgressRecord.positionSeconds
+      normalizedSourceType === "audiobook"
+        ? audiobookResumePosition(
+            {
+              bookId: contentId,
+              scopeId: podcastAccountScopeKey,
+              trackIndex: audiobookTrackIndex,
+              trackId: audiobookTrackId,
+              mediaRevision: audiobookMediaRevision,
+            },
+            audiobookProgress,
+          )
         : 0,
     onResetReplay: resetReplay,
   });
-  useEffect(() => {
-    setAudiobookProgressRecord(audiobookProgress ?? null);
-  }, [audiobookProgress]);
-
-  const queueAudiobookProgressSave = useCallback(
-    (positionSeconds: number, durationSeconds: number, operation: string) => {
-      if (
-        normalizedSourceType !== "audiobook" ||
-        !contentId ||
-        !podcastAccountScopeKey ||
-        (contentId.startsWith("rss-") &&
-          (!audiobookTrackId || !audiobookMediaRevision))
-      )
-        return;
-      const scopeKey = podcastAccountScopeKey;
-      const staged = audiobookProgressService.stage({
-        scopeId: scopeKey,
-        snapshot: {
-          bookId: contentId,
-          origin: "remote",
-          trackIndex: audiobookTrackIndex,
-          trackId: audiobookTrackId,
-          mediaRevision: audiobookMediaRevision,
-          positionSeconds: Math.max(0, positionSeconds),
-          durationSeconds: Math.max(0, durationSeconds),
-          isFinished:
-            durationSeconds > 0 && positionSeconds >= durationSeconds - 1,
-          lastMode: "intensive",
-        },
-      });
-      void staged.then((local) => {
-        setAudiobookProgressRecord(local);
-        notifyContentProgressChanged({
-          sourceType: "audiobook",
-          contentId,
-          status: "progress",
-          origin: "mobile",
-        });
-      });
-      audiobookProgressSaveChainRef.current =
-        audiobookProgressSaveChainRef.current
-          .catch(() => undefined)
-          .then(async () => {
-            const local = await staged;
-            const latest =
-              (await audiobookDownloadService.getProgress(
-                contentId,
-                "remote",
-                scopeKey,
-              )) ?? local;
-            const synced = await audiobookProgressService.sync(latest);
-            setAudiobookProgressRecord(synced);
-          })
-          .catch((progressError) => {
-            reportMobileActionFailure(progressError, {
-              operation,
-              severity: "warning",
-            });
-          });
+  const changeAudiobookTrack = useCallback(
+    (index: number) => {
+      router.replace({
+        pathname: mobileRoutes.audiobookPlayer(contentId),
+        params: { track: String(index) },
+      } as never);
     },
-    [
-      audiobookMediaRevision,
-      audiobookTrackId,
-      audiobookTrackIndex,
-      contentId,
-      normalizedSourceType,
-      podcastAccountScopeKey,
-    ],
+    [contentId, router],
   );
-
-  const chooseAudiobookProgressConflict = useCallback(
-    async (choice: "device" | "server") => {
-      if (!audiobookProgressRecord?.conflict) return;
-      const selected =
-        choice === "server"
-          ? audiobookProgressRecord.conflict.server
-          : audiobookProgressRecord;
-      const resolved = await audiobookProgressService.resolveConflict({
-        record: audiobookProgressRecord,
-        choice,
-        scopeId: podcastAccountScopeKey ?? undefined,
-      });
-      setAudiobookProgressRecord(resolved);
-      if (selected.trackIndex === audiobookTrackIndex) {
-        await seekAudio(selected.positionSeconds);
-      } else {
-        router.replace(
-          `/player/audiobook/${encodeURIComponent(contentId)}?track=${selected.trackIndex}` as never,
-        );
-      }
-    },
-    [
-      audiobookProgressRecord,
-      audiobookTrackIndex,
-      contentId,
-      podcastAccountScopeKey,
-      router,
-      seekAudio,
-    ],
-  );
-
-  useEffect(() => {
-    if (normalizedSourceType !== "audiobook" || !isAudioPlaying) return;
-    const timer = setInterval(() => {
-      queueAudiobookProgressSave(
-        audioPositionSecondsRef.current,
-        totalAudioSeconds,
-        "audiobook.intensive.progress.sync",
-      );
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [
-    audioPositionSecondsRef,
-    isAudioPlaying,
-    normalizedSourceType,
-    queueAudiobookProgressSave,
-    totalAudioSeconds,
-  ]);
-
-  useEffect(() => {
-    if (
-      normalizedSourceType === "audiobook" &&
-      previousAudiobookPlayingRef.current &&
-      !isAudioPlaying
-    ) {
-      queueAudiobookProgressSave(
-        audioPositionSecondsRef.current,
-        totalAudioSeconds,
-        "audiobook.intensive.progress.pause_sync",
-      );
-    }
-    previousAudiobookPlayingRef.current = isAudioPlaying;
-  }, [
-    audioPositionSecondsRef,
-    isAudioPlaying,
-    normalizedSourceType,
-    queueAudiobookProgressSave,
-    totalAudioSeconds,
-  ]);
-
-  useEffect(
-    () => () => {
-      if (normalizedSourceType === "audiobook") {
-        queueAudiobookProgressSave(
-          audioPositionSecondsRef.current,
-          totalAudioSeconds,
-          "audiobook.intensive.progress.exit_sync",
-        );
-      }
-    },
-    [
-      audioPositionSecondsRef,
-      normalizedSourceType,
-      queueAudiobookProgressSave,
-      totalAudioSeconds,
-    ],
-  );
+  const {
+    record: audiobookProgressRecord,
+    chooseConflict: chooseAudiobookProgressConflict,
+  } = useAudiobookIntensiveProgress({
+    sessionKey:
+      normalizedSourceType === "audiobook" ? playbackSessionKey : null,
+    bookId: contentId,
+    scopeId: podcastAccountScopeKey,
+    trackIndex: audiobookTrackIndex,
+    trackId: audiobookTrackId,
+    mediaRevision: audiobookMediaRevision,
+    initialProgress: audiobookProgress,
+    observationRef: audioObservationRef,
+    isPlaying: isAudioPlaying,
+    seek: seekAudio,
+    onTrackChange: changeAudiobookTrack,
+  });
 
   useEffect(() => {
     if (normalizedSourceType !== "podcast" || !isAudioReady) return;
