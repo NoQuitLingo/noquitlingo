@@ -122,7 +122,7 @@ async function loadLiveAccount() {
 }
 
 function childEnvironment() {
-  // Login is owned by this runner, not Vite or the Electron renderer.
+  // Only this runner handles credentials; children use the normal login UI.
   const environment = { ...process.env };
   delete environment.LUMORALINGO_LIBRARY_E2E_EMAIL;
   delete environment.LUMORALINGO_LIBRARY_E2E_PASSWORD;
@@ -192,7 +192,7 @@ async function openHomeCategory(page, categoryId, expectedPath) {
 }
 
 async function run() {
-  const { auth, rssBook } = await loadLiveAccount();
+  const { rssBook } = await loadLiveAccount();
   const vite = startVite();
   const userDataDir = mkdtempSync(join(tmpdir(), "lumoralingo-library-e2e-"));
   let electronApp;
@@ -202,6 +202,7 @@ async function run() {
   try {
     await waitForWebServer(vite.child, vite.readSpawnError);
     electronApp = await electron.launch({
+      chromiumSandbox: true,
       args: [
         ...getElectronTestSandboxArgs(),
         "--disable-gpu",
@@ -215,6 +216,8 @@ async function run() {
         ...childEnvironment(),
         LUMORALINGO_DESKTOP_WEB_URL: BASE_URL,
         LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
+        LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
+        LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
         LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
         LUMORALINGO_DESKTOP_TRAY: "false",
         LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
@@ -235,40 +238,55 @@ async function run() {
       }
     });
 
-    const configured = await page.evaluate(
-      async (session) => {
-        const shell = window.lumoraDesktop;
-        if (!shell?.saveSettingsSnapshot || !shell.getRuntimeInfo) return false;
-        const settings = {
-          desktopRuntimeMode: "cloud",
-          backendBaseUrl: "",
-          backendOverrideEnabled: false,
-          cloudSyncEnabled: true,
-          localMergeRequired: false,
-        };
-        const saved = await shell.saveSettingsSnapshot(settings);
-        localStorage.setItem("user_settings", JSON.stringify(settings));
-        localStorage.setItem("access_token", session.accessToken);
-        localStorage.setItem(
-          "token_expiry",
-          String(Date.now() + session.expiresIn * 1_000),
-        );
-        if (session.refreshToken) {
-          localStorage.setItem("refresh_token", session.refreshToken);
-        }
-        return saved === true;
-      },
-      {
-        accessToken: auth.access_token,
-        expiresIn: auth.expires_in ?? 300,
-        refreshToken: auth.refresh_token,
-      },
-    );
+    const configured = await page.evaluate(async () => {
+      const shell = window.lumoraDesktop;
+      if (!shell?.saveSettingsSnapshot || !shell.getRuntimeInfo) return false;
+      const settings = {
+        desktopRuntimeMode: "cloud",
+        backendBaseUrl: "",
+        backendOverrideEnabled: false,
+        cloudSyncEnabled: true,
+        localMergeRequired: false,
+      };
+      const saved = await shell.saveSettingsSnapshot(settings);
+      localStorage.setItem("user_settings", JSON.stringify(settings));
+      return saved === true;
+    });
 
     assert.equal(
       configured,
       true,
       "The real-backend journey must configure the Electron cloud runtime",
+    );
+
+    // Admit the account through the actual login owner, not injected tokens.
+    await page.goto(`${BASE_URL}/login`, { waitUntil: "domcontentloaded" });
+    await page.locator('input[type="email"]').fill(email);
+    await page.locator('input[type="password"]').fill(password);
+    await page.getByRole("button", { name: /^Sign in$/i }).click();
+    await page.waitForURL((url) => url.pathname === "/nav");
+
+    // Comics is opt-in on a fresh device. Exercise its real setting before
+    // requiring the fourth Home destination and category link.
+    await page.goto(`${BASE_URL}/settings`, { waitUntil: "domcontentloaded" });
+    const beta = page.getByRole("button", {
+      name: "Try Beta features",
+      exact: true,
+    });
+    await beta.waitFor({ state: "visible" });
+    if ((await beta.getAttribute("aria-pressed")) !== "true")
+      await beta.click();
+    assert.equal(await beta.getAttribute("aria-pressed"), "true");
+
+    const processInfo = await electronApp.evaluate(({ BrowserWindow }) => ({
+      arguments: process.argv,
+      sandbox:
+        BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences()
+          .sandbox,
+    }));
+    assert.equal(processInfo.sandbox, true);
+    assert(
+      !processInfo.arguments.some((argument) => argument === "--no-sandbox"),
     );
 
     const homeDestinations = [
@@ -279,6 +297,13 @@ async function run() {
     ];
     for (const [categoryId, expectedPath] of homeDestinations) {
       await openHomeCategory(page, categoryId, expectedPath);
+      if (categoryId === "podcast") {
+        assert.equal(
+          await page.getByTestId("library-category-nav").count(),
+          0,
+          "Podcasts owns a separate top-level destination, not a Library category",
+        );
+      }
     }
 
     await page.goto(`${BASE_URL}/audiobook`, {
@@ -295,12 +320,7 @@ async function run() {
     const categoryPaths = await categoryNav
       .locator("a")
       .evaluateAll((links) => links.map((link) => new URL(link.href).pathname));
-    assert.deepEqual(categoryPaths, [
-      "/library",
-      "/audiobook",
-      "/podcast",
-      "/comic",
-    ]);
+    assert.deepEqual(categoryPaths, ["/library", "/audiobook", "/comic"]);
     assert.equal(
       await categoryNav
         .locator('a[href="/audiobook"]')
