@@ -205,6 +205,25 @@ export async function createIndexedDbLocalDataStorage(
         const index = tx
           .objectStore("records")
           .index(query.parent === undefined ? "ordered" : "parent");
+        if (!query.search) {
+          // The compound index already enforces scope, collection, parent and
+          // exclusive continuation. Fetch only one bounded page plus a sentinel
+          // instead of scheduling a cursor event for every unfiltered record.
+          const rows = (await request(
+            index.getAll(range, query.limit + 1),
+          )) as Scoped<LocalRecord>[];
+          const records = rows
+            .slice(0, query.limit)
+            .map(({ scope: _scope, ...row }) => row);
+          const last = records.at(-1);
+          return {
+            records,
+            next:
+              rows.length > query.limit && last
+                ? { order: last.order, id: last.id }
+                : null,
+          };
+        }
         const rows = await new Promise<LocalRecord[]>((resolve, reject) => {
           const found: LocalRecord[] = [];
           const cursor = index.openCursor(range);
@@ -319,23 +338,44 @@ export async function createIndexedDbLocalDataStorage(
                 .count(IDBKeyRange.only([scope, collection, id])),
             )) > 0;
           const collections = new Set<LocalCollection>();
+          const upsertGroups = new Map<string, LocalRecord[]>();
           for (const record of batch.upserts ?? []) {
-            if (await protectedEntity(record.collection, record.id)) continue;
-            const pendingOperation =
-              batch.operation?.collection === record.collection &&
-              batch.operation.entityId === record.id
-                ? batch.operation.id
-                : (record.pendingOperation ?? null);
-            await request(records.put({ ...record, scope, pendingOperation }));
-            collections.add(record.collection);
+            const key = JSON.stringify([record.collection, record.id]);
+            const group = upsertGroups.get(key);
+            if (group) group.push(record);
+            else upsertGroups.set(key, [record]);
           }
-          for (const record of batch.removals ?? []) {
-            if (await protectedEntity(record.collection, record.id)) continue;
-            await request(
-              records.delete([scope, record.collection, record.id]),
-            );
-            collections.add(record.collection);
-          }
+          // Journal protection is stable between receipt handling above and
+          // operation insertion below. Pipeline independent keys in this same
+          // strict transaction; duplicate keys retain their original list order.
+          await Promise.all(
+            [...upsertGroups.values()].map(async (group) => {
+              const first = group[0];
+              if (await protectedEntity(first.collection, first.id)) return;
+              for (const record of group) {
+                const pendingOperation =
+                  batch.operation?.collection === record.collection &&
+                  batch.operation.entityId === record.id
+                    ? batch.operation.id
+                    : (record.pendingOperation ?? null);
+                await request(
+                  records.put({ ...record, scope, pendingOperation }),
+                );
+                collections.add(record.collection);
+              }
+            }),
+          );
+          // Complete every upsert before queuing any deletion, including a key
+          // shared by both lists. Repeated removals are identical idempotent work.
+          await Promise.all(
+            (batch.removals ?? []).map(async (record) => {
+              if (await protectedEntity(record.collection, record.id)) return;
+              await request(
+                records.delete([scope, record.collection, record.id]),
+              );
+              collections.add(record.collection);
+            }),
+          );
           row.sequence++;
           if (batch.operation)
             await request(

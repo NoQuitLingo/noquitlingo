@@ -39,7 +39,7 @@ vi.mock("react", async (original) => {
   };
 });
 
-const { readingApi, sentenceStudyApi, contentProgressApi, apiPost } =
+const { readingApi, sentenceStudyApi, contentProgressApi, apiPost, apiGet } =
   vi.hoisted(() => ({
     readingApi: {
       getArticleDetail: vi.fn(),
@@ -56,8 +56,11 @@ const { readingApi, sentenceStudyApi, contentProgressApi, apiPost } =
       getProgress: vi.fn(),
       putProgress: vi.fn(),
       postActivity: vi.fn(),
+      resolveReadingProgress: vi.fn(),
+      replayReadingProgress: vi.fn(),
     },
     apiPost: vi.fn(),
+    apiGet: vi.fn(),
   }));
 
 vi.mock("@lumoralingo/api", async (importOriginal) => ({
@@ -65,7 +68,7 @@ vi.mock("@lumoralingo/api", async (importOriginal) => ({
   readingApi,
   sentenceStudyApi,
   contentProgressApi,
-  apiGet: vi.fn(),
+  apiGet,
   apiPost,
   authFetch: vi.fn(),
 }));
@@ -98,14 +101,43 @@ afterAll(() => {
 });
 
 import { useSentenceStudy } from "./useSentenceStudy";
+import { createHookLocalDataFixture } from "./testing/localDataFixture";
+import { ClientReadCache } from "../clientCache/clientReadCache";
+import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
+import {
+  learningSubjectResource,
+  registerLearning,
+} from "../localData/features/learning";
+import {
+  registerActivityCommands,
+  type SavedActivity,
+} from "../localData/features/activity";
+let local: Awaited<ReturnType<typeof createHookLocalDataFixture>>;
+let cache: ClientReadCache;
+let unbindLearning: () => void;
+let unbindActivity: () => void;
+async function activityRows() {
+  return (
+    await (
+      await local.runtime.context()
+    ).query({ collection: "activity-events", limit: 200 })
+  ).records.map((row) => row.value as unknown as SavedActivity);
+}
 import { setPlatformAdapter } from "../platform/adapter";
 import { createCacheScope } from "../clientCache/identity";
 import { createReadingProgressBinding } from "../utils/readingProgressBinding";
 import { readReadingProgressOutbox } from "../utils/readingProgressOutbox";
+import { readingBookmarkIdentity } from "../utils/readingBookmarkController";
+import {
+  observeReadingBookmark,
+  readReadingBookmark,
+  saveReadingBookmark,
+} from "../utils/readingBookmarkStore";
 import { combineReadingCoreState } from "../utils/readingState";
 import type { SentenceStudyReadyContent } from "../utils/loadSentenceStudyContent";
 const storageRows = new Map<string, string>();
 const storage = {
+  readReadingProgressKeys: () => [...storageRows.keys()],
   getItem: (key: string) => storageRows.get(key) ?? null,
   setItem: (key: string, value: string) => {
     storageRows.set(key, value);
@@ -120,6 +152,14 @@ const binding = createReadingProgressBinding(
   () => currentRuntime,
 );
 let initialContent: SentenceStudyReadyContent;
+function bookmarkOwner() {
+  return {
+    storage,
+    binding,
+    identity: readingBookmarkIdentity(initialContent.core),
+    signal: new AbortController().signal,
+  };
+}
 const trees: ReturnType<typeof createRenderer>[] = [];
 const create: typeof createRenderer = (...args) => {
   const tree = createRenderer(...args);
@@ -131,6 +171,10 @@ afterEach(async () => {
     for (const tree of trees.splice(0)) tree.unmount();
   });
   await flushPromises();
+  unbindLearning();
+  unbindActivity();
+  local.dispose();
+  cache.dispose();
   vi.useRealTimers();
 });
 function useTestStudy() {
@@ -172,7 +216,10 @@ const article = {
   title: "Tracked Study",
   full_text: "One. Two. Three.",
   sentence_count: 3,
-  metadata: { capabilities: { supports_sentence_study: true } },
+  metadata: {
+    artifact_key: "a".repeat(64),
+    capabilities: { supports_sentence_study: true },
+  },
   blocks: [
     {
       type: "paragraph" as const,
@@ -185,7 +232,7 @@ const article = {
 describe("useSentenceStudy content progress", () => {
   let visibilityCallback: ((isVisible: boolean) => void) | null = null;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     passiveCursorCommit.held = false;
     passiveCursorCommit.callbacks.length = 0;
     vi.useFakeTimers();
@@ -233,6 +280,14 @@ describe("useSentenceStudy content progress", () => {
     contentProgressApi.getProgress.mockReset();
     contentProgressApi.putProgress.mockReset();
     contentProgressApi.postActivity.mockReset();
+    contentProgressApi.resolveReadingProgress.mockReset();
+    contentProgressApi.replayReadingProgress.mockReset();
+    contentProgressApi.resolveReadingProgress.mockRejectedValue(
+      new Error("offline"),
+    );
+    contentProgressApi.replayReadingProgress.mockRejectedValue(
+      new Error("offline"),
+    );
     apiPost.mockReset();
 
     setArticle(article);
@@ -251,11 +306,16 @@ describe("useSentenceStudy content progress", () => {
       clear_count: 0,
       is_complete: false,
     });
-    sentenceStudyApi.recordLearning.mockResolvedValue({ success: true });
-    sentenceStudyApi.recordReviewEvidence.mockResolvedValue({
-      id: 1,
-      due_at: "2026-01-02T00:00:00Z",
-    });
+    const actual =
+      await vi.importActual<typeof import("@lumoralingo/api")>(
+        "@lumoralingo/api",
+      );
+    sentenceStudyApi.recordLearning.mockImplementation(
+      actual.sentenceStudyApi.recordLearning,
+    );
+    sentenceStudyApi.recordReviewEvidence.mockImplementation(
+      actual.sentenceStudyApi.recordReviewEvidence,
+    );
     sentenceStudyApi.simplify.mockRejectedValue(
       new Error("stream unavailable"),
     );
@@ -272,8 +332,72 @@ describe("useSentenceStudy content progress", () => {
       anchor: { kind: "sentence", index: 2 },
       updated_at: "2026-01-01T00:00:00Z",
     });
-    contentProgressApi.postActivity.mockResolvedValue({ status: "ok" });
-    apiPost.mockResolvedValue({});
+    contentProgressApi.postActivity.mockImplementation(
+      actual.contentProgressApi.postActivity,
+    );
+    apiPost.mockRejectedValue(new Error("remote replay unavailable"));
+    apiGet.mockImplementation(async (path: string) => {
+      if (!path.startsWith("/api/learning/local/prepare/study/"))
+        throw new Error("Unexpected preparation");
+      const target = decodeURIComponent(path.split("/").at(-1)!);
+      return {
+        protocol_version: 1,
+        domain: "study",
+        target,
+        basis: `sha256:${"b".repeat(64)}`,
+        content_revision: initialContent.core.core_revision,
+        data: {
+          sentence_total: 3,
+          studied_indexes: [],
+          studied_responses: {},
+          progress: {
+            source_id: target,
+            studied_count: 0,
+            clear_count: 0,
+            unclear_count: 0,
+            current_index: 0,
+          },
+          highlights: {
+            source_id: target,
+            word_clicks: [],
+            phrase_clicks: [],
+            unclear_sentences: [],
+            studied_count: 0,
+            clear_count: 0,
+          },
+        },
+      };
+    });
+    cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope(binding.scope);
+    local = await createHookLocalDataFixture(cache);
+    local.runtime.setAvailable(false);
+    unbindLearning = registerLearning(local.runtime);
+    unbindActivity = registerActivityCommands(local.runtime);
+    await learningSubjectResource("study", "epub:book:1").synchronize(
+      await local.runtime.context(),
+    );
+    await learningSubjectResource(
+      "study",
+      "plain_text:local-note:0",
+    ).synchronize(await local.runtime.context());
+    await observeReadingBookmark(bookmarkOwner(), null, {
+      source_type: "epub",
+      source_id: initialContent.core.id,
+      requested_source_id: initialContent.core.id,
+      document_revision: initialContent.core.core_revision,
+      total: 3,
+      anchor: { kind: "sentence", index: 1 },
+      content_version: "b".repeat(64),
+      progress_version: "c".repeat(64),
+      progress: {
+        source_type: "epub",
+        source_id: initialContent.core.id,
+        anchor: { kind: "sentence", index: 1 },
+        updated_at: null,
+        is_completed: false,
+      },
+    });
     visibilityCallback = null;
     setPlatformAdapter({
       storage,
@@ -322,7 +446,24 @@ describe("useSentenceStudy content progress", () => {
     const response = new Promise<never>((_, reject) => {
       rejectWrite = reject;
     });
-    contentProgressApi.putProgress.mockImplementationOnce(() => {
+    contentProgressApi.resolveReadingProgress.mockImplementation(
+      async (request) => ({
+        ...request,
+        requested_source_id: request.source_id,
+        document_revision: initialContent.core.core_revision,
+        total: 3,
+        content_version: "b".repeat(64),
+        progress_version: "c".repeat(64),
+        progress: {
+          source_type: "epub",
+          source_id: request.source_id,
+          anchor: { kind: "sentence", index: 1 },
+          updated_at: null,
+          is_completed: false,
+        },
+      }),
+    );
+    contentProgressApi.replayReadingProgress.mockImplementationOnce(() => {
       markWriteStarted();
       return response;
     });
@@ -349,10 +490,18 @@ describe("useSentenceStudy content progress", () => {
       expect(study.currentIndex).toBe(1);
       await act(async () => {
         const answer = study.handleClear();
-        await writeStarted;
-        expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+        await answer;
         expect(
-          contentProgressApi.putProgress.mock.calls[0][0].anchor.index,
+          (await readReadingBookmark(bookmarkOwner()))?.value.anchor.index,
+        ).toBe(2);
+        await vi.advanceTimersByTimeAsync(751);
+        await writeStarted;
+        expect(contentProgressApi.replayReadingProgress).toHaveBeenCalledTimes(
+          1,
+        );
+        expect(
+          contentProgressApi.replayReadingProgress.mock.calls[0][0].anchor
+            .index,
         ).toBe(2);
         // Cursor 2 is already durable. Now deliver the old committed frame's
         // passive effects before the answer render or denial can commit.
@@ -384,7 +533,11 @@ describe("useSentenceStudy content progress", () => {
           storageRows.get(binding.pendingKey("epub", initialContent.core.id))!,
         ).anchor.index,
       ).toBe(2);
-      expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+      expect(contentProgressApi.replayReadingProgress).toHaveBeenCalledTimes(1);
+      expect(contentProgressApi.putProgress).not.toHaveBeenCalled();
+      expect(
+        (await readReadingBookmark(bookmarkOwner()))?.value.anchor.index,
+      ).toBe(2);
     } finally {
       passiveCursorCommit.held = false;
       passiveCursorCommit.callbacks.length = 0;
@@ -428,10 +581,12 @@ describe("useSentenceStudy content progress", () => {
     expect(sentenceStudyApi.recordLearning).toHaveBeenCalledWith(
       expect.objectContaining({ source_type: "plain_text", source_id: id }),
     );
-    expect(contentProgressApi.putProgress).toHaveBeenCalledWith(
-      expect.objectContaining({ source_type: "plain_text", source_id: id }),
-      { signal: expect.any(AbortSignal) },
-    );
+    expect((await readReadingBookmark(bookmarkOwner()))?.value).toMatchObject({
+      identity: { sourceType: "plain_text", sourceId: id },
+      anchor: { kind: "sentence", index: 2 },
+      pending: true,
+    });
+    expect(contentProgressApi.putProgress).not.toHaveBeenCalled();
     expect(contentProgressApi.postActivity).toHaveBeenCalledWith(
       expect.objectContaining({ source_type: "plain_text", source_id: id }),
       { signal: expect.any(AbortSignal) },
@@ -519,6 +674,123 @@ describe("useSentenceStudy content progress", () => {
     expect(study.view).toBe("STUDYING");
   });
 
+  it.each([0, -1, 1.5, Infinity, NaN, 3])(
+    "does not seed an absent canonical bookmark from invalid/default Study current_index %s",
+    async (index) => {
+      storageRows.clear();
+      delete initialContent.article.metadata.resume_anchor;
+      initialContent.progress = {
+        ...initialContent.progress,
+        current_index: index,
+      };
+      let study!: ReturnType<typeof useSentenceStudy>;
+      function Harness() {
+        study = useTestStudy();
+        return null;
+      }
+      await act(async () => {
+        create(<Harness />);
+        await flushPromises();
+      });
+      expect(study.view).toBe("STUDYING");
+      expect(study.currentIndex).toBe(0);
+      expect(await readReadingBookmark(bookmarkOwner())).toBeNull();
+    },
+  );
+
+  it("does not complete a single-sentence unit from an unknown/default zero", async () => {
+    storageRows.clear();
+    setArticle({
+      ...article,
+      full_text: "One.",
+      sentence_count: 1,
+      blocks: [
+        { type: "paragraph", white_space: "normal", sentences: ["One."] },
+      ],
+    });
+    delete initialContent.article.metadata.resume_anchor;
+    let study!: ReturnType<typeof useSentenceStudy>;
+    function Harness() {
+      study = useTestStudy();
+      return null;
+    }
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    expect(study.view).toBe("STUDYING");
+    expect(study.currentIndex).toBe(0);
+    expect(await readReadingBookmark(bookmarkOwner())).toBeNull();
+    expect(sentenceStudyApi.getStudyHighlights).not.toHaveBeenCalled();
+  });
+
+  it("does not seed an absent canonical bookmark from another Study source's progress", async () => {
+    storageRows.clear();
+    delete initialContent.article.metadata.resume_anchor;
+    initialContent.progress = {
+      ...initialContent.progress,
+      source_id: "epub:other:1",
+      current_index: 1,
+    };
+    let study!: ReturnType<typeof useSentenceStudy>;
+    function Harness() {
+      study = useTestStudy();
+      return null;
+    }
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    expect(study.currentIndex).toBe(0);
+    expect(await readReadingBookmark(bookmarkOwner())).toBeNull();
+  });
+
+  it("retains the non-local browser's fire-and-forget legacy writer contract", async () => {
+    unbindLearning();
+    sentenceStudyApi.recordLearning.mockResolvedValueOnce(undefined);
+    setContentProgress({ anchor: { kind: "sentence", index: 0 } });
+    let finish!: (value: unknown) => void;
+    contentProgressApi.putProgress.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    let study!: ReturnType<typeof useSentenceStudy>;
+    function Harness() {
+      study = useTestStudy();
+      return null;
+    }
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    await act(async () => {
+      expect(await study.handleClear()).toBe(true);
+      await flushPromises();
+    });
+    expect(study.currentIndex).toBe(1);
+    expect(contentProgressApi.putProgress).toHaveBeenCalledOnce();
+    expect(
+      (
+        await readReadingProgressOutbox(
+          storage,
+          binding,
+          "epub",
+          initialContent.core.id,
+        )
+      )?.request.anchor.index,
+    ).toBe(1);
+    await act(async () => {
+      finish({
+        source_type: "epub",
+        source_id: initialContent.core.id,
+        anchor: { kind: "sentence", index: 1 },
+        updated_at: null,
+      });
+      await flushPromises();
+    });
+  });
+
   it("writes content progress and sentence-study activity when advancing", async () => {
     setContentProgress({
       source_type: "epub",
@@ -554,19 +826,19 @@ describe("useSentenceStudy content progress", () => {
         dwell_time_ms: 4000,
       }),
     );
-    expect(contentProgressApi.putProgress).toHaveBeenCalledWith(
-      {
-        source_type: "epub",
-        source_id: "epub:book:1",
-        anchor: { kind: "sentence", index: 2 },
-      },
-      { signal: expect.any(AbortSignal) },
-    );
+    expect((await readReadingBookmark(bookmarkOwner()))?.value.anchor).toEqual({
+      kind: "sentence",
+      index: 2,
+    });
+    expect(contentProgressApi.putProgress).not.toHaveBeenCalled();
+    expect(contentProgressApi.replayReadingProgress).not.toHaveBeenCalled();
     expect(contentProgressApi.postActivity).toHaveBeenCalledWith(
       {
+        event_id: expect.any(String),
         source_type: "epub",
         source_id: "epub:book:1",
         mode: "sentence_study",
+        update_resume: false,
         local_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
         active_seconds_delta: 4,
       },
@@ -603,9 +875,6 @@ describe("useSentenceStudy content progress", () => {
   });
 
   it("does not reveal a lookup when its review evidence could not be saved", async () => {
-    sentenceStudyApi.recordReviewEvidence.mockRejectedValueOnce(
-      new Error("save failed"),
-    );
     let study!: ReturnType<typeof useSentenceStudy>;
 
     function Harness() {
@@ -617,7 +886,9 @@ describe("useSentenceStudy content progress", () => {
       create(<Harness />);
       await flushPromises();
     });
-
+    vi.spyOn(local.storage, "apply").mockRejectedValueOnce(
+      new Error("save failed"),
+    );
     let accepted = true;
     await act(async () => {
       accepted = await study.handleWordClick("Two", "Two.");
@@ -625,6 +896,7 @@ describe("useSentenceStudy content progress", () => {
 
     expect(accepted).toBe(false);
     expect(study.explainer.selectedWord).toBeNull();
+    expect(await local.storage.operations(binding.scope, 100)).toEqual([]);
   });
 
   it("persists unclear evidence before requesting sentence help", async () => {
@@ -659,9 +931,6 @@ describe("useSentenceStudy content progress", () => {
   });
 
   it("does not reveal sentence help when unclear evidence could not be saved", async () => {
-    sentenceStudyApi.recordReviewEvidence.mockRejectedValueOnce(
-      new Error("save failed"),
-    );
     let study!: ReturnType<typeof useSentenceStudy>;
 
     function Harness() {
@@ -673,6 +942,9 @@ describe("useSentenceStudy content progress", () => {
       create(<Harness />);
       await flushPromises();
     });
+    vi.spyOn(local.storage, "apply").mockRejectedValueOnce(
+      new Error("save failed"),
+    );
     await act(async () => {
       await study.handleSimplify("meaning", 1);
     });
@@ -683,6 +955,95 @@ describe("useSentenceStudy content progress", () => {
       id: "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
     });
   });
+
+  it("restores successful terminal simplification text after cache/runtime recreation without another provider call", async () => {
+    sentenceStudyApi.simplify.mockResolvedValue(
+      new Response(
+        'data: {"type":"chunk","content":"Saved help"}\n\ndata: {"type":"done","stage":1}\n\n',
+      ),
+    );
+    let study!: ReturnType<typeof useSentenceStudy>;
+    function Harness() {
+      study = useTestStudy();
+      return null;
+    }
+    let tree!: ReturnType<typeof create>;
+    await act(async () => {
+      tree = create(<Harness />);
+      await flushPromises();
+    });
+    await act(async () => {
+      await study.handleSimplify("meaning", 1);
+    });
+    expect(study.simplifiedText).toBe("Saved help");
+    expect(
+      (
+        await (
+          await local.runtime.context()
+        ).query({ collection: "generated-results", limit: 100 })
+      ).records,
+    ).toHaveLength(1);
+    await act(async () => tree.unmount());
+    unbindLearning();
+    unbindActivity();
+    cache.dispose();
+    cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope(binding.scope);
+    await local.rebind(cache);
+    local.runtime.setAvailable(false);
+    unbindLearning = registerLearning(local.runtime);
+    unbindActivity = registerActivityCommands(local.runtime);
+    sentenceStudyApi.simplify.mockRejectedValue(new Error("provider offline"));
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    await act(async () => {
+      await study.handleSimplify("meaning", 1);
+    });
+    expect(study.simplifiedText).toBe("Saved help");
+    expect(sentenceStudyApi.simplify).toHaveBeenCalledOnce();
+  });
+
+  it.each(["partial", "error"])(
+    "does not retain a %s simplification stream, including a done event after an error",
+    async (kind) => {
+      const terminal =
+        kind === "error"
+          ? 'data: {"type":"error","message":"private provider diagnostic"}\n\ndata: {"type":"done","stage":1}\n\n'
+          : "";
+      sentenceStudyApi.simplify.mockResolvedValue(
+        new Response(
+          'data: {"type":"chunk","content":"Partial help"}\n\n' + terminal,
+        ),
+      );
+      let study!: ReturnType<typeof useSentenceStudy>;
+      function Harness() {
+        study = useTestStudy();
+        return null;
+      }
+      await act(async () => {
+        create(<Harness />);
+        await flushPromises();
+      });
+      await act(async () => {
+        await study.handleSimplify("meaning", 1);
+      });
+      expect(
+        (
+          await (
+            await local.runtime.context()
+          ).query({ collection: "generated-results", limit: 100 })
+        ).records,
+      ).toEqual([]);
+      if (kind === "error") {
+        expect(study.simplifiedText).toBeNull();
+        expect(study.simplificationErrorDescriptor).toEqual({
+          id: "learning:sentenceStudy.errors.explanationUnavailableMessage",
+        });
+      }
+    },
+  );
 
   it("records an assisted got-it response without misclassifying it as clear", async () => {
     let study!: ReturnType<typeof useSentenceStudy>;
@@ -719,6 +1080,18 @@ describe("useSentenceStudy content progress", () => {
       }),
     );
     expect(study.currentIndex).toBe(2);
+    expect(
+      (
+        await learningSubjectResource("study", initialContent.core.id).read(
+          await local.runtime.context(),
+        )
+      ).data?.data.progress,
+    ).toMatchObject({ studied_count: 1, unclear_count: 1, clear_count: 0 });
+    expect(
+      (await local.storage.operations(binding.scope, 100)).filter(
+        (operation) => operation.command === "learning.evidence",
+      ),
+    ).toHaveLength(1);
   });
 
   it("can persist still-unclear before a platform-owned help stream", async () => {
@@ -782,6 +1155,8 @@ describe("useSentenceStudy content progress", () => {
       anchor: { kind: "sentence", index: 0 },
       updated_at: "2026-01-01T00:00:00Z",
     });
+    storageRows.clear();
+    await saveReadingBookmark(bookmarkOwner(), { kind: "sentence", index: 0 });
     sentenceStudyApi.detectCollocations.mockImplementation(
       (sentence: string) => {
         if (sentence === "First sentence has words.") {
@@ -850,18 +1225,27 @@ describe("useSentenceStudy content progress", () => {
     ).toContainEqual({ kind: "sentence", index: 1 });
     expect(contentProgressApi.postActivity).toHaveBeenCalledWith(
       {
+        event_id: expect.any(String),
         source_type: "epub",
         source_id: "epub:book:1",
         mode: "sentence_study",
+        update_resume: false,
         local_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
         active_seconds_delta: 300,
       },
       { signal: expect.any(AbortSignal) },
     );
+    const events = await activityRows();
+    expect(
+      events
+        .map((event) => event.request.active_seconds_delta)
+        .sort((a, b) => b - a),
+    ).toEqual([300, 100]);
+    expect(new Set(events.map((event) => event.request.event_id)).size).toBe(2);
   });
 
   it("flushes current progress and best-effort activity when the app backgrounds", async () => {
-    contentProgressApi.postActivity.mockRejectedValueOnce(new Error("offline"));
+    // Remote replay is unavailable; local acceptance must remain durable.
     let study!: ReturnType<typeof useSentenceStudy>;
 
     function Harness() {
@@ -883,14 +1267,11 @@ describe("useSentenceStudy content progress", () => {
       await flushPromises();
     });
 
-    expect(contentProgressApi.putProgress).toHaveBeenCalledWith(
-      {
-        source_type: "epub",
-        source_id: "epub:book:1",
-        anchor: { kind: "sentence", index: 1 },
-      },
-      { signal: expect.any(AbortSignal) },
-    );
+    expect(contentProgressApi.putProgress).not.toHaveBeenCalled();
+    expect((await readReadingBookmark(bookmarkOwner()))?.value.anchor).toEqual({
+      kind: "sentence",
+      index: 1,
+    });
     expect(contentProgressApi.postActivity).toHaveBeenCalledWith(
       expect.objectContaining({
         source_type: "epub",
@@ -901,5 +1282,16 @@ describe("useSentenceStudy content progress", () => {
       { signal: expect.any(AbortSignal) },
     );
     expect(study.view).toBe("STUDYING");
+    const events = await activityRows();
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      delivered: false,
+      request: { active_seconds_delta: 12, update_resume: false },
+    });
+    expect(
+      (await local.storage.operations(binding.scope, 100)).filter(
+        (operation) => operation.command === "activity.record",
+      ),
+    ).toHaveLength(1);
   });
 });

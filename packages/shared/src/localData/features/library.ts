@@ -24,7 +24,23 @@ import {
 import { defineFeatureData } from "../registry";
 import type { LocalDataRuntime } from "../runtime";
 
+import {
+  registerDedicatedShelfPreparation,
+  withdrawDedicatedShelfItem,
+} from "./libraryCatalog";
+
 const PAGE = 50;
+const itemSearch = (item: LocalSourceLibrarySource["items"][number]) =>
+  [
+    item.title,
+    item.summary,
+    item.source_format,
+    item.library_folder?.rel_path,
+    ...(item.library_folder?.parent_dirs ?? []),
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .slice(0, 16000);
 const directoryId = "library:directory";
 const collections = [
   "library-sources",
@@ -43,6 +59,27 @@ export const libraryData = defineFeatureData({
       "Sync directory/catalog/open targets and bounded thumbnails; source originals and indexing keep their existing owners.",
   },
   resources: [
+    {
+      id: "audiobook-shelf",
+      policy: "synced-records",
+      owner: "dedicated-library-catalog",
+      representation: 1,
+      platforms: ["mobile", "desktop", "browser"],
+    },
+    {
+      id: "comic-shelf",
+      policy: "synced-records",
+      owner: "dedicated-library-catalog",
+      representation: 1,
+      platforms: ["mobile", "desktop", "browser"],
+    },
+    {
+      id: "comic-display-state",
+      policy: "synced-records",
+      owner: "dedicated-library-catalog",
+      representation: 1,
+      platforms: ["mobile", "desktop", "browser"],
+    },
     {
       id: "directory",
       policy: "synced-records",
@@ -163,6 +200,9 @@ export async function synchronizeLibraryPage(
     locale: options.locale,
     offset,
     pageSize: PAGE,
+    // This is the nominal page bucket, not the next offset. Short transport
+    // batches continue inside a bucket; the acquisition resource fences their
+    // exact offsets separately while committed SQL memberships accumulate.
     index: Math.floor(offset / PAGE),
   }).fetch({ signal: context.signal, validators: {} });
   if (response.status !== "modified") throw new LocalDataError("invalid-data");
@@ -188,7 +228,7 @@ export async function synchronizeLibraryPage(
       {
         parent: source.source_id,
         order: item.title,
-        search: `${item.title} ${item.summary ?? ""}`.slice(0, 16000),
+        search: itemSearch(item),
       },
     ),
     projectedRecord(
@@ -198,7 +238,7 @@ export async function synchronizeLibraryPage(
       {
         parent: id,
         order: String(offset + index).padStart(12, "0"),
-        search: `${item.title} ${item.summary ?? ""}`.slice(0, 16000),
+        search: itemSearch(item),
       },
     ),
   ]);
@@ -209,7 +249,10 @@ export async function synchronizeLibraryPage(
     options.head && prior && prior.total === source.item_count
       ? Math.max(received, prior.offset ?? 0)
       : received;
-  const more = source.items.length > 0 && next < (source.item_count ?? next);
+  const incomplete = next < (source.item_count ?? next);
+  // An empty acquisition cannot attest completion while the known total is
+  // larger. Retain partial coverage, without scheduling an immediate spin.
+  const more = source.items.length > 0 && incomplete;
   const existingSource = recordObject(
     await readRecord(context, "library-sources", source.source_id),
   );
@@ -228,7 +271,7 @@ export async function synchronizeLibraryPage(
         items: [],
         // Filtered page totals cannot replace the unfiltered directory's total.
         ...(!options.collectionKey
-          ? { item_count: source.item_count, has_more_items: more }
+          ? { item_count: source.item_count, has_more_items: incomplete }
           : {}),
       },
       { order: source.title, search: source.title },
@@ -245,7 +288,7 @@ export async function synchronizeLibraryPage(
       id,
       recipe: 1,
       cursor: { offset: next, total: source.item_count ?? next },
-      coverage: more ? "partial" : "complete",
+      coverage: incomplete ? "partial" : "complete",
       snapshot: null,
       synchronizedAt: Date.now(),
     },
@@ -358,10 +401,16 @@ export function registerLibraryPreparation(
         event.path,
       );
     if (!match) return;
+    const initiatingEpoch = runtime.getAdmission()?.epoch;
     void (async () => {
       const context = await runtime.context();
-      if (context.scope !== event.scope) return;
+      if (
+        context.scope !== event.scope ||
+        runtime.getAdmission()?.epoch !== initiatingEpoch
+      )
+        return;
       const itemId = decodeURIComponent(match[2]);
+      await withdrawDedicatedShelfItem(context, match[1], itemId);
       let after;
       do {
         const page = await context.query({
@@ -451,7 +500,12 @@ export function registerLibraryPreparation(
       return more || position + 1 < sources.length;
     },
   });
+  const removeDedicatedShelves = registerDedicatedShelfPreparation(
+    runtime,
+    request,
+  );
   return () => {
+    removeDedicatedShelves();
     removeMutation();
     removeDirectory();
     removePages();

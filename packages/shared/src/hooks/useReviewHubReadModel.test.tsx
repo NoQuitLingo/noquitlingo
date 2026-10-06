@@ -16,6 +16,17 @@ import {
 } from "../clientCache/resources/reviewPreview";
 import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
 import { useReviewHubReadModel } from "./useReviewHubReadModel";
+import { createHookLocalDataFixture } from "./testing/localDataFixture";
+import {
+  sentenceReviewHubResource,
+  readingReviewHubResource,
+  podcastReviewHubResource,
+} from "../localData/features/reviewHub";
+
+import { createCacheScope } from "../clientCache/identity";
+const scopeA = createCacheScope("https://hub.test", "a"),
+  scopeB = createCacheScope("https://hub.test", "b");
+let local: Awaited<ReturnType<typeof createHookLocalDataFixture>>;
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -110,7 +121,7 @@ async function unmount() {
   await act(async () => renderer?.unmount());
   renderer = undefined;
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-09-08T12:00:00Z"));
   const log = console.error;
@@ -120,8 +131,9 @@ beforeEach(() => {
   });
   storage = createMemoryCacheStorage();
   cache = new ClientReadCache(storage);
-  cache.setScope("account-a");
+  cache.setScope(scopeA);
   queries = createClientReadQueryClient(cache);
+  local = await createHookLocalDataFixture(cache);
   stopMutations = bindClientCacheMutations(cache);
   enabled = true;
   readingId = 11;
@@ -131,6 +143,7 @@ beforeEach(() => {
 afterEach(async () => {
   await unmount();
   stopMutations();
+  local.dispose();
   queries.dispose();
   cache.dispose();
   focusManager.setFocused(undefined);
@@ -142,13 +155,24 @@ describe("review landing-page cache", () => {
   it("stores only three canonical previews, never schedules, assets, targets or sync status", async () => {
     await mount();
     expect(request).toHaveBeenCalledTimes(4);
-    expect((await storage.usage("account-a")).entries).toBe(3);
+    expect((await storage.usage(scopeA)).entries).toBe(0);
+    const snapshots = await local.storage.query(scopeA, {
+      collection: "resource-snapshots",
+      limit: 20,
+    });
+    expect(snapshots.records).toHaveLength(3);
     for (const resource of [
       sentenceReviewPreviewResource(request, "en-US"),
       readingReviewPreviewResource(request, "en-US"),
       podcastReviewPreviewResource(request, "en-US"),
     ]) {
-      const result = await cache.read<unknown>(resource);
+      const owner =
+        resource.id === "sentence"
+          ? sentenceReviewHubResource(request, "en-US")
+          : resource.id === "reading"
+            ? readingReviewHubResource(request, "en-US")
+            : podcastReviewHubResource(request, "en-US");
+      const result = await owner.read(await local.runtime.context());
       expect(resource.validate(result.data)).toBe(true);
       expect(
         resource.validate({ ...(result.data as object), pendingSyncCount: 5 }),
@@ -170,8 +194,9 @@ describe("review landing-page cache", () => {
     queries.dispose();
     cache.dispose();
     cache = new ClientReadCache(storage);
-    cache.setScope("account-a");
+    cache.setScope(scopeA);
     queries = createClientReadQueryClient(cache);
+    await local.rebind(cache);
     stopMutations = bindClientCacheMutations(cache);
     vi.advanceTimersByTime(6_000);
     const releases: Array<() => void> = [];
@@ -218,22 +243,29 @@ describe("review landing-page cache", () => {
       await vi.advanceTimersByTimeAsync(8_000);
     });
     expect(request).toHaveBeenCalledTimes(6);
-    expect((await storage.usage("account-a")).entries).toBe(3);
+    expect(
+      (
+        await local.storage.query(scopeA, {
+          collection: "resource-snapshots",
+          limit: 20,
+        })
+      ).records,
+    ).toHaveLength(3);
   });
 
-  it("invalidates unmounted previews after review completion", async () => {
+  it("refreshes unmounted durable previews after review completion", async () => {
     await mount();
     await unmount();
-    publishApiMutation("account-a", "POST", "/api/review/complete");
+    publishApiMutation(scopeA, "POST", "/api/review/complete");
     await flush();
-    expect((await storage.usage("account-a")).entries).toBe(0);
+    expect((await storage.usage(scopeA)).entries).toBe(0);
     readingId = 22;
     await mount();
     expect(model.data.reading?.items[0]?.id).toBe(22);
     expect(request).toHaveBeenCalledTimes(8);
   });
 
-  it("withdraws all previews on live denial, does not retry on focus/enable, and permits explicit retry", async () => {
+  it("withdraws the denied mode independently, does not readmit on focus/enable, and permits explicit retry", async () => {
     await mount();
     await unmount();
     request.mockImplementation(async (path) =>
@@ -242,10 +274,15 @@ describe("review landing-page cache", () => {
         : Response.json(seed(path)),
     );
     await mount();
-    expect(model.data.hasData).toBe(false);
+    expect(model.data.hasData).toBe(true);
+    expect(model.data.sentence).toBeDefined();
+    expect(model.data.reading).toBeDefined();
+    expect(model.data.podcast).toBeUndefined();
     expect(model.data.sync).toBeUndefined();
-    expect((await storage.usage("account-a")).entries).toBe(0);
-    const deniedCalls = request.mock.calls.length;
+    expect((await storage.usage(scopeA)).entries).toBe(0);
+    const deniedCalls = request.mock.calls.filter(
+      ([path]) => path === "/api/podcast-review/inventory",
+    ).length;
     await act(async () => {
       focusManager.setFocused(false);
       focusManager.setFocused(true);
@@ -258,7 +295,11 @@ describe("review landing-page cache", () => {
       renderer?.update(<Harness />);
     });
     await flush();
-    expect(request).toHaveBeenCalledTimes(deniedCalls);
+    expect(
+      request.mock.calls.filter(
+        ([path]) => path === "/api/podcast-review/inventory",
+      ),
+    ).toHaveLength(deniedCalls);
     request.mockImplementation(async (path) => Response.json(seed(path)));
     await act(async () => {
       await model.actions.retry();
@@ -313,14 +354,22 @@ describe("review landing-page cache", () => {
     const launch = model.actions.resolveLaunch("reading");
     const rejected = expect(launch).rejects.toMatchObject({ code: "obsolete" });
     await unmount();
-    cache.setScope("account-b");
-    cache.setScope("account-a");
+    cache.setScope(scopeB);
+    cache.setScope(scopeA);
     release();
     await rejected;
     request.mockResolvedValue(new Response(null, { status: 403 }));
     await expect(model.actions.resolveLaunch("reading")).rejects.toMatchObject({
       code: "forbidden",
     });
-    expect((await storage.usage("account-a")).entries).toBe(0);
+    // Launch denial does not delete durable as-of display history.
+    expect(
+      (
+        await local.storage.query(scopeA, {
+          collection: "resource-snapshots",
+          limit: 20,
+        })
+      ).records,
+    ).toHaveLength(3);
   });
 });

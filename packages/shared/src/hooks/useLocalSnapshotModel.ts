@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { CacheResource } from "../clientCache/types";
@@ -45,10 +45,18 @@ export function useLocalSnapshotQuery<T>({
     enabled,
     queryClient,
   );
-  const refetch = async () => {
-    const result = await model.actions.refresh();
-    return { data: result.data?.data };
-  };
+  const refresh = model.actions.refresh;
+  const refreshRef = useRef(refresh);
+  useLayoutEffect(() => {
+    refreshRef.current = refresh;
+  }, [refresh]);
+  const refetch = useCallback(async () => {
+    const result = await refreshRef.current();
+    return {
+      data: result.data?.data,
+      ...(result.isError ? { isError: true, error: result.error } : {}),
+    };
+  }, []);
   return {
     data: model.data.value,
     error: model.data.error,

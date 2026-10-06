@@ -1,5 +1,12 @@
-import { getLocalLearningAccess, runWithRequestDeadline } from "@lumoralingo/api";
-import { prepareLearningContent, prepareReadingReviewContent, learningContentRevision } from "../localData/features/learning";
+import {
+  getLocalLearningAccess,
+  runWithRequestDeadline,
+} from "@lumoralingo/api";
+import {
+  prepareLearningContent,
+  prepareReadingReviewContent,
+  learningContentRevision,
+} from "../localData/features/learning";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
 import type { ReadingNavigationIntent } from "../clientCache/readingNavigationIntent";
@@ -12,7 +19,10 @@ import type { NavigationRequest } from "../clientCache/resources/navigation";
 import type { CacheReadResult } from "../clientCache/types";
 import type { ReadPendingReadingProgress } from "../hooks/useReadingContentReadModel";
 import type { PrepareReadingProgress } from "./readingProgressPreparation";
-import { withReadingBookmarkAnchor, type ReadingBookmarkController } from "./readingBookmarkController";
+import {
+  withReadingBookmarkAnchor,
+  type ReadingBookmarkController,
+} from "./readingBookmarkController";
 import { rememberActiveReading } from "../localData/features/reading";
 import {
   combineReadingCoreState,
@@ -71,7 +81,7 @@ export async function loadReadingContent({
   const controller = new AbortController();
   const cancel = () => controller.abort();
   signal.addEventListener("abort", cancel, { once: true });
-  const unsubscribe = cache.subscribe(change => {
+  const unsubscribe = cache.subscribe((change) => {
     if (change.kind === "scope" || cache.getAdmission() !== admission) cancel();
   });
   const assertCurrent = () => {
@@ -84,7 +94,8 @@ export async function loadReadingContent({
   };
   let denial: ReturnType<typeof denied> = null;
   const checkFailure = (error: unknown): never => {
-    if (cache.getAdmission() !== admission || signal.aborted) throw new CacheReadError("obsolete");
+    if (cache.getAdmission() !== admission || signal.aborted)
+      throw new CacheReadError("obsolete");
     const reason = denied(error);
     if (reason) {
       denial = reason;
@@ -102,20 +113,42 @@ export async function loadReadingContent({
       delivery,
     });
     if (reviewItemId != null && getLocalLearningAccess()) {
-      const result = await cache.read(resource, { signal: controller.signal, force, onCached: publish });
+      const result = await cache.read(resource, {
+        signal: controller.signal,
+        force,
+        onCached: publish,
+      });
       publish(result);
-      await prepareReadingReviewContent(reviewItemId, result.data.id,
-        String(result.data.metadata.artifact_key ?? result.data.metadata.document_revision ?? result.data.core_revision));
+      await prepareReadingReviewContent(
+        reviewItemId,
+        result.data.id,
+        String(
+          result.data.metadata.artifact_key ??
+            result.data.metadata.document_revision ??
+            result.data.core_revision,
+        ),
+      );
       assertCurrent();
-      return { article: result.data, core: result.data, updatedAt: result.updatedAt };
+      return {
+        article: result.data,
+        core: result.data,
+        updatedAt: result.updatedAt,
+      };
     }
     if (createBookmark) {
       let result: CacheReadResult<ReadingCore>;
       try {
-        result = await cache.read(resource, { cacheOnly: true, signal: controller.signal });
+        result = await cache.read(resource, {
+          cacheOnly: true,
+          signal: controller.signal,
+        });
       } catch (error) {
         assertCurrent();
-        result = await cache.read(resource, { signal: controller.signal, force, onCached: publish });
+        result = await cache.read(resource, {
+          signal: controller.signal,
+          force,
+          onCached: publish,
+        });
       }
       publish(result);
       const bookmark = await createBookmark(result.data);
@@ -124,14 +157,29 @@ export async function loadReadingContent({
         assertCurrent();
         const state = bookmark.getSnapshot();
         if (state.restriction) throw state.restriction;
-        if (!state.ready || state.localFailure) throw new CacheReadError("unavailable");
+        if (!state.ready || state.localFailure)
+          throw new CacheReadError("unavailable");
         void rememberActiveReading(result.data, scope).catch(() => undefined);
-        void prepareLearningContent(result.data.id, learningContentRevision(result.data)).catch(() => undefined);
-        // Refresh commits replacement data for later entries. It cannot move this
-        // entry's frozen viewport or promote a stale progress preview to authority.
-        void cache.read(resource, { signal, force }).catch(() => undefined);
-        return { article: withReadingBookmarkAnchor(result.data, state.initialAnchor), core: result.data, updatedAt: result.updatedAt, bookmark };
-      } catch (error) { bookmark.dispose(); throw error; }
+        void prepareLearningContent(
+          result.data.id,
+          learningContentRevision(result.data),
+        ).catch(() => undefined);
+        // Only a stale disk restore (or explicit refresh of a disk hit) still
+        // needs validation. Cold acquisition already validated this identity;
+        // rereading it can race its fresh disk snapshot and fetch it twice.
+        // Replacement commits cannot move this entry's frozen viewport.
+        if (result.source === "disk" && (result.stale || force))
+          void cache.read(resource, { signal, force }).catch(() => undefined);
+        return {
+          article: withReadingBookmarkAnchor(result.data, state.initialAnchor),
+          core: result.data,
+          updatedAt: result.updatedAt,
+          bookmark,
+        };
+      } catch (error) {
+        bookmark.dispose();
+        throw error;
+      }
     }
     for (let attempt = 0; attempt < 3; attempt++) {
       assertCurrent();

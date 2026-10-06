@@ -79,6 +79,16 @@ const rejectedSources = [
     'import { authService as session } from "@lumoralingo/api"; const auth = session; auth.post("/items", {});',
     /Auth credentials\/HTTP/,
   ],
+  ...[
+    "getRetainedCurrentUser",
+    "getCachedCurrentUser",
+    "isTokenExpired",
+    "getAccessToken",
+  ].map((method) => [
+    `auth credential/profile inspection ${method}`,
+    `import { authService as session } from "@lumoralingo/api"; session.${method}();`,
+    /Auth credentials\/HTTP/,
+  ]),
 ];
 
 for (const [name, source, message] of rejectedSources) {
@@ -149,6 +159,7 @@ test("auth session metadata is not confused with HTTP access", () => {
     import { authService as session } from "@lumoralingo/api";
     session.getBaseUrl();
     session.getSessionScope();
+    session.getVerifiedLocalSubject(session.getSessionScope());
   `,
     ).failures,
     [],

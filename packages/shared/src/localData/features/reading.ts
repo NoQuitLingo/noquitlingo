@@ -281,7 +281,7 @@ export async function rememberActiveReading(
 // Recent history is deliberately bounded; prepared neighbors never become new
 // roots, so ordinary preparation cannot recursively download a whole book.
 const recentReadingLimit = 20;
-export async function readingPreparationCandidates(context: LocalReadContext) {
+async function readingPreparationRoots(context: LocalReadContext) {
   const active = (await readRecord(context, "open-targets", "reading:active"))
     ?.value as { sourceId?: string; documentRevision?: string } | undefined;
   const recent = await context.query({
@@ -289,7 +289,7 @@ export async function readingPreparationCandidates(context: LocalReadContext) {
     parent: "reading:entries",
     limit: recentReadingLimit,
   });
-  const roots = [
+  return [
     ...(active?.sourceId && active.documentRevision
       ? [{ sourceId: active.sourceId, revision: active.documentRevision }]
       : []),
@@ -300,6 +300,11 @@ export async function readingPreparationCandidates(context: LocalReadContext) {
         : [];
     }),
   ];
+}
+async function candidatesForRoots(
+  context: LocalReadContext,
+  roots: Awaited<ReturnType<typeof readingPreparationRoots>>,
+) {
   if (!roots.length) return [];
   const revisions = new Set(roots.map((root) => root.revision));
   // Directories share the collection with entries and projections. A single
@@ -370,6 +375,9 @@ export async function readingPreparationCandidates(context: LocalReadContext) {
     }
   }
   return [...candidates.values()];
+}
+export async function readingPreparationCandidates(context: LocalReadContext) {
+  return candidatesForRoots(context, await readingPreparationRoots(context));
 }
 
 export function registerReadingPreparation(
@@ -466,6 +474,30 @@ export function registerReadingPreparation(
       return more || !!page.next;
     },
   });
+  // A preparation sweep is a bounded scheduling window, not read authority.
+  // Rewalking all historical open targets for each of its chapter variants is
+  // quadratic (and especially expensive for IndexedDB cursors). Roots remain
+  // live on every turn; directory changes refresh on unit commits or the next
+  // sweep. Never retain a plan across an admission change or runtime restart.
+  let catalogVersion = 0;
+  let plan:
+    | {
+        signal: AbortSignal;
+        roots: string;
+        version: number;
+        candidates: Awaited<ReturnType<typeof readingPreparationCandidates>>;
+      }
+    | undefined;
+  const removePlan = runtime.subscribe((change) => {
+    if (
+      !change ||
+      change.kind !== "commit" ||
+      change.collections.includes("library-units")
+    ) {
+      catalogVersion++;
+      plan = undefined;
+    }
+  });
   const removeContent = runtime.registerRecipe({
     id: "reading:neighbors",
     feature: "reading",
@@ -474,19 +506,26 @@ export function registerReadingPreparation(
       const owner = { request, cache, delivery, images };
       // Reading uses block text; Study uses the explicit sentence array. Both
       // variants have distinct retention identities and must actually be stored.
-      const candidates = (await readingPreparationCandidates(context)).flatMap(
-        (candidate) =>
-          [includeSentences, !includeSentences].map((sentences) => ({
-            ...candidate,
-            sentences,
-            key: localInputDigest(
-              JSON.stringify([
-                candidate.sourceId,
-                candidate.revision,
-                sentences,
-              ]),
-            ),
-          })),
+      const roots = await readingPreparationRoots(context);
+      const rootsKey = JSON.stringify(roots);
+      if (
+        !plan ||
+        plan.signal !== context.signal ||
+        plan.roots !== rootsKey ||
+        plan.version !== catalogVersion
+      ) {
+        const version = catalogVersion;
+        const candidates = await candidatesForRoots(context, roots);
+        plan = { signal: context.signal, roots: rootsKey, version, candidates };
+      }
+      const candidates = plan.candidates.flatMap((candidate) =>
+        [includeSentences, !includeSentences].map((sentences) => ({
+          ...candidate,
+          sentences,
+          key: localInputDigest(
+            JSON.stringify([candidate.sourceId, candidate.revision, sentences]),
+          ),
+        })),
       );
       if (!candidates.length) return false;
       const previous = await context.checkpoint("reading:neighbors");
@@ -522,9 +561,12 @@ export function registerReadingPreparation(
             },
           });
           runtime.wakeRecipe("learning:study-material");
+          if ((start + offset) % candidates.length === candidates.length - 1)
+            plan = undefined;
           return true;
         }
       }
+      plan = undefined;
       return false;
     },
   });
@@ -532,5 +574,6 @@ export function registerReadingPreparation(
     unbind();
     removeCatalog();
     removeContent();
+    removePlan();
   };
 }

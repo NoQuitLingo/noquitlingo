@@ -164,7 +164,7 @@ function deliveryHarness(h: ReturnType<typeof harness>) {
       ...context,
       request,
       delivery: {
-        url: "https://backend.test/api/content/delivery/cover/42/cover-thumb?v=1",
+        url: "https://backend.test/api/content/delivery/cover/42/cover-thumb?v=r1",
         backend: "https://backend.test",
         edgeRequest,
         sessionRequest,

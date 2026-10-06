@@ -19,6 +19,7 @@ export * from "./features/audio";
 export * from "./features/savedResults";
 export * from "./features/voice";
 export * from "./features/library";
+export * from "./features/libraryCatalog";
 export * from "./features/openTargets";
 export * from "./features/reading";
 export * from "./features/images";

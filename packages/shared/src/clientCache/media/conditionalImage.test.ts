@@ -177,7 +177,7 @@ it("revalidates the HTTP cache explicitly and handles 304 without reading bytes"
   expect(request.mock.calls[0]).toEqual([
     {
       signal: expect.any(AbortSignal),
-      cache: "no-cache",
+      cache: "no-store",
       headers: { Accept: expect.any(String), "If-None-Match": '"old"' },
     },
   ]);

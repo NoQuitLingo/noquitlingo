@@ -6,6 +6,7 @@ import {
   type AudiobookTrackTranscript,
 } from "@lumoralingo/api";
 import type { ClientReadCache } from "../../clientCache/clientReadCache";
+import { CacheReadError } from "../../clientCache/errors";
 import { fetchConditionalCacheJson } from "../../clientCache/conditionalJson";
 import {
   cacheSafeResourceUrl,
@@ -15,7 +16,7 @@ import {
   playerCoreResource,
   type PlayerCoreOptions,
 } from "../../clientCache/resources/playerCore";
-import type { CacheResource } from "../../clientCache/types";
+import type { CacheReadResult, CacheResource } from "../../clientCache/types";
 import {
   LocalDataError,
   type LocalResource,
@@ -331,15 +332,45 @@ export function audiobookTranscriptResource(
   };
 }
 
+type AudioPreparationFence = {
+  admission: ReturnType<ClientReadCache["getAdmission"]>;
+  denied: boolean;
+};
+const audioPreparationFences = new WeakMap<
+  ClientReadCache,
+  AudioPreparationFence
+>();
+function audioPreparationFence(cache: ClientReadCache) {
+  const admission = cache.getAdmission();
+  let fence = audioPreparationFences.get(cache);
+  if (!fence || fence.admission !== admission) {
+    fence = { admission, denied: false };
+    audioPreparationFences.set(cache, fence);
+  }
+  return fence;
+}
+
+/** Only an explicit player Retry may reopen preparation after live withdrawal.
+ * Rotate the fence so a previously denied/retired attempt cannot publish later. */
+export function retryActiveAudioPreparation(cache: ClientReadCache) {
+  const admission = cache.getAdmission();
+  audioPreparationFences.set(cache, { admission, denied: false });
+}
+
 export async function rememberActiveAudio(
   cache: ClientReadCache,
   options: PlayerCoreOptions,
 ) {
   const runtime = getLocalDataRuntime(cache),
-    admission = cache.getAdmission();
-  if (!runtime || !admission.scope) return;
+    fence = audioPreparationFence(cache),
+    admission = fence.admission;
+  if (!runtime || !admission.scope || fence.denied) return;
   const context = await runtime.context();
-  if (cache.getAdmission() !== admission) return;
+  const current = () =>
+    cache.getAdmission() === admission &&
+    audioPreparationFences.get(cache) === fence &&
+    !fence.denied;
+  if (!current()) return;
   const target = {
     sourceType: options.sourceType,
     contentId: options.contentId,
@@ -349,7 +380,7 @@ export async function rememberActiveAudio(
     origin: "local",
     upserts: [projectedRecord("open-targets", "audio:active", target)],
   });
-  runtime.wakeRecipe("audio:active");
+  if (current()) runtime.wakeRecipe("audio:active");
 }
 
 export function registerAudioContent(
@@ -357,6 +388,15 @@ export function registerAudioContent(
   cache: ClientReadCache,
   request: NavigationRequest,
 ) {
+  audioPreparationFence(cache);
+  const unsubscribe = cache.subscribe((change) => {
+    if (
+      change.kind === "denied" &&
+      change.scope === cache.getScope() &&
+      (!change.domains || change.domains.includes("player-core"))
+    )
+      audioPreparationFence(cache).denied = true;
+  });
   const unbind = bindAudiobookContentReader({
     book: (id, options) =>
       readLocalResource(runtime, audiobookBookResource(id), options),
@@ -373,8 +413,22 @@ export function registerAudioContent(
     feature: "audio-content",
     kind: "asset",
     async run(context) {
+      const fence = audioPreparationFence(cache);
+      if (fence.denied) return false;
+      const check = () => {
+        if (
+          context.signal.aborted ||
+          context.scope !== fence.admission.scope ||
+          cache.getAdmission() !== fence.admission ||
+          audioPreparationFences.get(cache) !== fence ||
+          fence.denied
+        )
+          throw new CacheReadError("obsolete", "runtime-fence");
+      };
+      check();
       const active = (await readRecord(context, "open-targets", "audio:active"))
         ?.value as unknown as Omit<PlayerCoreOptions, "locale"> | undefined;
+      check();
       if (!active) return false;
       let resource: CacheResource<unknown>;
       if (
@@ -398,11 +452,27 @@ export function registerAudioContent(
         );
       } else
         resource = playerCoreResource(request, { ...active, locale: "en-US" });
-      await cache.prefetch(resource, { signal: context.signal });
-      const restored = await cache.read(resource, {
-        cacheOnly: true,
-        signal: context.signal,
-      });
+      check();
+      let restored: CacheReadResult<unknown> | undefined;
+      try {
+        restored = await cache.read(resource, {
+          cacheOnly: true,
+          signal: context.signal,
+        });
+      } catch (error) {
+        if (!(error instanceof CacheReadError) || error.code !== "unavailable")
+          throw error;
+      }
+      check();
+      if (!restored?.retained || restored.stale) {
+        await cache.prefetch(resource, { signal: context.signal });
+        check();
+        restored = await cache.read(resource, {
+          cacheOnly: true,
+          signal: context.signal,
+        });
+        check();
+      }
       await context.commit({
         origin: "remote",
         checkpoint: {
@@ -418,6 +488,8 @@ export function registerAudioContent(
     },
   });
   return () => {
+    unsubscribe();
+    audioPreparationFences.delete(cache);
     unbind();
     unregister();
   };

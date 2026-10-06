@@ -224,6 +224,47 @@ export class AuthService {
       return null;
     }
   }
+  /** Verified identity projection for an admitted local owner. This never
+   * performs HTTP or exposes credentials/profile privileges to consumers. */
+  async getVerifiedLocalSubject(
+    scope: string,
+    signal?: AbortSignal,
+  ): Promise<string | null> {
+    const guard = this.captureLocalAdmissionGuard();
+    const current = () =>
+      guard() && !signal?.aborted && this.sessionScope === scope;
+    if (!current()) return null;
+    try {
+      if (this.retainedLocalAccessEnabled) {
+        const binding = await this.getRetainedCurrentUser();
+        if (
+          !current() ||
+          !binding ||
+          binding.scope !== scope ||
+          binding.subject !== binding.user.id
+        )
+          return null;
+        return binding.subject;
+      }
+      // Browser local identity still requires its existing verified snapshot
+      // and valid online session; retained native access has no such expiry.
+      const binding = await this.getCachedCurrentUser();
+      if (!current()) return null;
+      const expired = await this.isTokenExpired();
+      if (
+        !current() ||
+        !binding ||
+        binding.scope !== scope ||
+        expired ||
+        this.tokenClearReason === "revoked" ||
+        this.tokenClearReason === "logout"
+      )
+        return null;
+      return binding.user.id;
+    } catch {
+      return null;
+    }
+  }
   private hostTokenRefreshHandler:
     ((rejectedToken: string) => Promise<void>) | null = null;
 
@@ -1291,13 +1332,18 @@ export class ApiError extends Error {
 
 // Export a singleton for default web usage
 export const authService = new AuthService();
-export const authFetch = authService.authFetch.bind(authService);
+export const authFetch: AuthService["authFetch"] =
+  authService.authFetch.bind(authService);
 
-// Export convenience methods
-export const apiGet = authService.get.bind(authService);
-export const apiPost = authService.post.bind(authService);
-export const apiPostForm = authService.postForm.bind(authService);
-export const apiPut = authService.put.bind(authService);
-export const apiPutForm = authService.putForm.bind(authService);
-export const apiDelete = authService.delete.bind(authService);
-export const apiPatch = authService.patch.bind(authService);
+// Preserve generic request signatures even in consumers without strictBindCallApply.
+export const apiGet: AuthService["get"] = authService.get.bind(authService);
+export const apiPost: AuthService["post"] = authService.post.bind(authService);
+export const apiPostForm: AuthService["postForm"] =
+  authService.postForm.bind(authService);
+export const apiPut: AuthService["put"] = authService.put.bind(authService);
+export const apiPutForm: AuthService["putForm"] =
+  authService.putForm.bind(authService);
+export const apiDelete: AuthService["delete"] =
+  authService.delete.bind(authService);
+export const apiPatch: AuthService["patch"] =
+  authService.patch.bind(authService);

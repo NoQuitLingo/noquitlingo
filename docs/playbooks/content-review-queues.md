@@ -22,6 +22,7 @@ Sentence, Reading and Podcast Clip Review own separate domain data and share the
 - Sentence Review remains the dedicated in-session route at `/review/sentences`.
 - Keep the numbered Sentence/Reading/Podcast mode navigator on the Review landing page only. In-session Sentence and Podcast views retain their back controls and session progress, but must not mount a second mode navigator or load cross-mode queues just for that header. Desktop shares the Web views; Mobile sessions follow the same compact boundary.
 - The workspace reads each mode's queue independently; it does not own identity, Rating mapping, or scheduling writes.
+- ReviewHub Continue selects Reading through the bound normalized Learning `reading.queue` owner and Podcast Clips through the bound local inventory, never through a cached display preview. Without a binding it fetches the real online preview. Fence awaited reads with the captured cache admission/epoch (including A-B-A), cancellation and denial; destination owners still validate material/audio, prepared selection and sessions, and the server retains Rating/due-date authority.
 
 ## Sentence Session Presentation
 

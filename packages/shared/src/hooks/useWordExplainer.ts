@@ -579,6 +579,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     // Definitions can render immediately, but history must wait for this write.
     setIsLookupLogging(Boolean(logLookups && selectedWord));
     let cancelled = false;
+    const admissionCurrent = authService.captureLocalAdmissionGuard();
+    const inspector = lookupObservationContextRef.current;
     const selectedText = selectedWord || lookupWord;
     const log = async () => {
       let logRes: { id?: number } | null = null;
@@ -612,7 +614,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           });
         }
       }
-      if (!cancelled) {
+      if (
+        !cancelled &&
+        admissionCurrent() &&
+        lookupObservationContextRef.current === inspector
+      ) {
         setIsLookupLogging(false);
         onLookupLogged?.({
           id: typeof logRes?.id === "number" ? logRes.id : undefined,
@@ -693,7 +699,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       explanationCleanupRef.current = cleanup;
 
       const isCurrent = () =>
-        !cancelled && runtimeCurrent() && explainRequestIdRef.current === currentRequestId;
+        !cancelled &&
+        runtimeCurrent() &&
+        explainRequestIdRef.current === currentRequestId;
 
       const clearCurrentCleanup = () => {
         if (explanationCleanupRef.current === cleanup) {
@@ -715,7 +723,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
       const startStream = async () => {
         try {
-          const saved = await openSavedTextResult({ kind: "word-explanation", ...payload }).catch(() => null);
+          const saved = await openSavedTextResult({
+            kind: "word-explanation",
+            ...payload,
+          }).catch(() => null);
           const restored = await saved?.read().catch(() => null);
           if (!isCurrent()) return;
           if (restored) {
@@ -739,7 +750,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             onDone: () => {
               if (isCurrent()) {
                 setIsExplaining(false);
-                if (!hasReportedStreamFailure && completedText) void saved?.save(completedText).catch(() => undefined);
+                if (!hasReportedStreamFailure && completedText)
+                  void saved?.save(completedText).catch(() => undefined);
               }
               clearCurrentCleanup();
             },

@@ -7,11 +7,11 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import {
-  audiobookLibraryResource,
-  comicLibraryResource,
-  comicLibraryStateResource,
-} from "../clientCache/resources/libraryCatalog";
-import { useClientReadQuery } from "./useClientReadQuery";
+  audiobookShelfLocalResource,
+  comicShelfLocalResource,
+  comicDisplayStateLocalResource,
+} from "../localData/features/libraryCatalog";
+import { useLocalResourceModel } from "./useLocalSnapshotModel";
 import { useCacheAdmission } from "./useCacheAdmission";
 
 /** Upload queues suppress per-file invalidations. Refresh only this mounted
@@ -45,60 +45,77 @@ interface Options {
   queryClient?: QueryClient;
 }
 export function useAudiobookLibraryReadModel(options: Options) {
-  const core = useClientReadQuery({
-    ...options,
-    resource: audiobookLibraryResource(options.request, options.locale),
-    queryKey: ["audiobook-library", "core"],
-  });
-  useContentUploadShelfRefresh(options.cache, core.refetch);
+  const resource = useMemo(
+    () => audiobookShelfLocalResource(options.request),
+    [options.request],
+  );
+  const core = useLocalResourceModel(
+    options.cache,
+    resource,
+    true,
+    options.queryClient,
+  );
+  useContentUploadShelfRefresh(options.cache, core.actions.refresh);
   return {
     data: {
-      books: core.data?.items ?? [],
-      hasContent: Boolean(core.data),
-      isLoading: core.isLoading,
-      isRefreshing: core.isFetching,
-      failure: core.error,
+      books: core.data.value?.items ?? [],
+      hasContent: Boolean(core.data.value),
+      isLoading: core.data.isLoading,
+      isRefreshing: core.data.isRefreshing,
+      failure: core.data.error,
+      coverage: core.data.coverage,
     },
-    actions: { refresh: core.refetch },
+    actions: core.actions,
   };
 }
 
 export function useComicLibraryReadModel(options: Options) {
-  const core = useClientReadQuery({
-    ...options,
-    resource: comicLibraryResource(options.request, options.locale),
-    queryKey: ["comic-library", "core"],
-  });
-  const state = useClientReadQuery({
-    ...options,
-    resource: comicLibraryStateResource(options.request, options.locale),
-    queryKey: ["comic-library", "state"],
-  });
+  const coreResource = useMemo(
+    () => comicShelfLocalResource(options.request),
+    [options.request],
+  );
+  const stateResource = useMemo(
+    () => comicDisplayStateLocalResource(options.request),
+    [options.request],
+  );
+  const core = useLocalResourceModel(
+    options.cache,
+    coreResource,
+    true,
+    options.queryClient,
+  );
+  const state = useLocalResourceModel(
+    options.cache,
+    stateResource,
+    true,
+    options.queryClient,
+  );
   const items = useMemo(() => {
     const states = new Map(
-      state.data?.items.map((row) => [row.source_id, row]),
+      state.data.value?.items.map((row) => [row.source_id, row]),
     );
-    return (core.data?.items ?? []).map((item) => ({
+    return (core.data.value?.items ?? []).map((item) => ({
       ...item,
       progress: states.get(item.source_id)?.progress ?? null,
       // Unknown preview must not be advertised as "new" or "start". Opening
       // remains safe: the reader independently resolves current revision/resume.
       progressKnown: states.has(item.source_id),
     }));
-  }, [core.data, state.data]);
+  }, [core.data.value, state.data.value]);
   const refresh = useCallback(
-    () => Promise.all([core.refetch(), state.refetch()]),
-    [core.refetch, state.refetch],
+    () => Promise.all([core.actions.refresh(), state.actions.refresh()]),
+    [core.actions.refresh, state.actions.refresh],
   );
   useContentUploadShelfRefresh(options.cache, refresh);
   return {
     data: {
       items,
-      hasContent: Boolean(core.data),
-      isLoading: core.isLoading,
-      isRefreshing: core.isFetching || state.isFetching,
-      failure: core.error ?? state.error,
-      hasState: Boolean(state.data),
+      hasContent: Boolean(core.data.value),
+      isLoading: core.data.isLoading,
+      isRefreshing: core.data.isRefreshing || state.data.isRefreshing,
+      failure: core.data.error ?? state.data.error,
+      hasState: Boolean(state.data.value),
+      coverage: core.data.coverage,
     },
     actions: { refresh },
   };

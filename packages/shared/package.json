@@ -22,6 +22,10 @@
       "types": "./src/pageProgress.ts",
       "default": "./src/pageProgress.ts"
     },
+    "./reading-progress": {
+      "types": "./src/readingProgress.ts",
+      "default": "./src/readingProgress.ts"
+    },
     "./reader-chrome": {
       "types": "./src/hooks/useReaderChrome.ts",
       "default": "./src/hooks/useReaderChrome.ts"

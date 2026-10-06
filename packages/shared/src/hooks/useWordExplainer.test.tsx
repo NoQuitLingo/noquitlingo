@@ -1,5 +1,6 @@
 import * as React from "react";
-import { act, create } from "react-test-renderer";
+import { setImmediate } from "node:timers/promises";
+import { act, create as createRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authService } from "@lumoralingo/api";
 
@@ -7,6 +8,13 @@ const { apiGet, apiPost, authFetch } = vi.hoisted(() => ({
   apiGet: vi.fn(),
   apiPost: vi.fn(),
   authFetch: vi.fn(),
+}));
+
+vi.mock("../../../api/src/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../api/src/auth")>()),
+  apiGet,
+  apiPost,
+  authFetch,
 }));
 
 vi.mock("@lumoralingo/api", async (importOriginal) => ({
@@ -33,15 +41,40 @@ import {
   dictionaryLookupResource,
 } from "../clientCache/resources/dictionary";
 import { createCachedDictionaryReader } from "../utils/dictionaryLookupReader";
-
-const flushPromises = async () => {
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
+import { createHookLocalDataFixture } from "./testing/localDataFixture";
+import { createCacheScope } from "../clientCache/identity";
+import {
+  learningSubjectResource,
+  registerLearning,
+} from "../localData/features/learning";
+import { snapshotLocalResource } from "../localData/snapshot";
+const scopeA = createCacheScope("https://server.test", "account-a");
+const scopeB = createCacheScope("https://server.test", "account-b");
+const contentRevision = "a".repeat(64);
+const lookupSourceId = "epub:book@u2:1";
+let local: Awaited<ReturnType<typeof createHookLocalDataFixture>>;
+let fixtureCache: ClientReadCache;
+let unbindLearning: () => void;
+const trees: ReturnType<typeof createRenderer>[] = [];
+const create: typeof createRenderer = (...args) => {
+  const tree = createRenderer(...args);
+  trees.push(tree);
+  return tree;
 };
 
-afterEach(() => {
+const flushPromises = async () => {
+  // Let the serialized SQLite reads/commits settle before asserting React's
+  // resulting frame; no network timing or artificial persistence success.
+  await setImmediate();
+};
+
+afterEach(async () => {
+  await act(async () => {
+    for (const tree of trees.splice(0)) tree.unmount();
+  });
+  unbindLearning();
+  local.dispose();
+  fixtureCache.dispose();
   vi.useRealTimers();
 });
 
@@ -49,7 +82,8 @@ describe("useWordExplainer lookup logging", () => {
   it("retires a deferred lookup before any reads or logs when the account changes, including ABA", async () => {
     vi.useFakeTimers();
     const cache = new ClientReadCache(createMemoryCacheStorage());
-    cache.setScope("https://server/account-a");
+    cache.setScope(scopeA);
+    await local.rebind(cache);
     const request = vi.fn();
     const reader = createCachedDictionaryReader(cache, request);
     let hook!: ReturnType<typeof useWordExplainer>;
@@ -73,8 +107,8 @@ describe("useWordExplainer lookup logging", () => {
       expect(request).not.toHaveBeenCalled();
       expect(apiPost).not.toHaveBeenCalled();
       await act(async () => {
-        cache.setScope("https://server/account-b");
-        cache.setScope("https://server/account-a");
+        cache.setScope(scopeB);
+        cache.setScope(scopeA);
       });
       expect(hook.selectedWord).toBeNull();
       await act(async () => {
@@ -93,7 +127,8 @@ describe("useWordExplainer lookup logging", () => {
 
   it("records each user lookup once, not cached restoration, source refresh or explicit read retries, and closes on account retirement", async () => {
     const cache = new ClientReadCache(createMemoryCacheStorage());
-    cache.setScope("https://server/account-a");
+    cache.setScope(scopeA);
+    await local.rebind(cache);
     let definition = "Saved meaning";
     const request = vi.fn(async (path: string) =>
       Response.json(
@@ -137,9 +172,16 @@ describe("useWordExplainer lookup logging", () => {
             },
       ),
     );
-    await cache.read(dictionarySourcesResource(request));
+    await local.runtime.synchronize(
+      snapshotLocalResource(
+        "saved-results",
+        dictionarySourcesResource(request),
+      ),
+      true,
+    );
     await cache.read(dictionaryLookupResource(request, "hello", ["free_demo"]));
     request.mockClear();
+    local.runtime.setAvailable(false);
     const reader = createCachedDictionaryReader(cache, request);
     let hook!: ReturnType<typeof useWordExplainer>;
     const drain = async () => {
@@ -184,7 +226,7 @@ describe("useWordExplainer lookup logging", () => {
       });
       expect(apiPost).toHaveBeenCalledTimes(2);
       await act(async () => {
-        cache.setScope("https://server/account-b");
+        cache.setScope(scopeB);
         await drain();
       });
       expect(hook.selectedWord).toBeNull();
@@ -196,12 +238,36 @@ describe("useWordExplainer lookup logging", () => {
       cache.dispose();
     }
   });
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     if (typeof window !== "undefined") {
       window.localStorage.clear();
     }
     apiGet.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/learning/local/prepare/study/"))
+        return {
+          protocol_version: 1,
+          domain: "study",
+          target: decodeURIComponent(url.split("/").at(-1)!),
+          content_revision: contentRevision,
+          basis: `sha256:${"b".repeat(64)}`,
+          data: {
+            sentence_total: 10,
+            progress: {
+              studied_count: 0,
+              clear_count: 0,
+              unclear_count: 0,
+              current_index: 0,
+            },
+            studied_indexes: [],
+            studied_responses: {},
+            highlights: {
+              word_clicks: [],
+              phrase_clicks: [],
+              unclear_sentences: [],
+            },
+          },
+        };
       if (url === "/api/dictionary/sources") {
         return {
           items: [
@@ -222,6 +288,15 @@ describe("useWordExplainer lookup logging", () => {
     });
     apiPost.mockResolvedValue({ id: 99 });
     authFetch.mockResolvedValue(new Response("", { status: 200 }));
+    fixtureCache = new ClientReadCache(createMemoryCacheStorage());
+    fixtureCache.setScope(scopeA);
+    local = await createHookLocalDataFixture(fixtureCache);
+    local.runtime.setAvailable(false);
+    unbindLearning = registerLearning(local.runtime);
+    await learningSubjectResource("study", lookupSourceId).synchronize(
+      await local.runtime.context(),
+    );
+    apiGet.mockClear();
   });
 
   it("can open lookup data without posting a global vocabulary log", async () => {
@@ -386,11 +461,11 @@ describe("useWordExplainer lookup logging", () => {
     });
   });
 
-  it("persists source and chapter title snapshots with reading lookups", async () => {
+  it("persists source and chapter title snapshots with reading lookups once per action, not dictionary or style refresh", async () => {
     let hook!: ReturnType<typeof useWordExplainer>;
-
+    const onLookupLogged = vi.fn();
     function Harness() {
-      hook = useWordExplainer();
+      hook = useWordExplainer({ contentRevision, onLookupLogged });
       return null;
     }
 
@@ -401,23 +476,66 @@ describe("useWordExplainer lookup logging", () => {
     act(() => {
       hook.handleWordClick("Clarity", "Clarity matters.", undefined, {
         sourceType: "epub",
-        sourceId: "epub:book@u2:1",
+        sourceId: lookupSourceId,
         sourceTitle: "Example Book",
         chapterTitle: "Chapter Two",
+        sentenceIndex: 1,
       });
     });
     await act(async () => {
       await flushPromises();
     });
 
-    expect(apiPost).toHaveBeenCalledWith("/api/vocabulary/log", {
-      word: "clarity",
-      context_sentence: "Clarity matters.",
-      source_type: "epub",
-      source_id: "epub:book@u2:1",
-      source_title: "Example Book",
-      chapter_title: "Chapter Two",
+    expect(apiPost).not.toHaveBeenCalled();
+    const operations = await local.storage.operations(scopeA, 100);
+    expect(operations).toHaveLength(1);
+    expect(operations[0].payload).toMatchObject({
+      domain: "study",
+      target: lookupSourceId,
+      content_revision: contentRevision,
+      command: {
+        type: "reading.lookup",
+        value: {
+          word: "clarity",
+          context_sentence: "Clarity matters.",
+          source_type: "epub",
+          source_id: lookupSourceId,
+          source_title: "Example Book",
+          chapter_title: "Chapter Two",
+          sentence_index: 1,
+        },
+      },
     });
+    expect(onLookupLogged).toHaveBeenCalledOnce();
+    expect(onLookupLogged).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: undefined,
+        sourceId: lookupSourceId,
+        sentenceIndex: 1,
+      }),
+    );
+    await act(async () => {
+      hook.retryDictionary();
+      hook.changeExplainStyle("simple");
+      await flushPromises();
+    });
+    expect(await local.storage.operations(scopeA, 100)).toHaveLength(1);
+    expect(onLookupLogged).toHaveBeenCalledOnce();
+    await act(async () => {
+      hook.closeInspector();
+      hook.handleWordClick("Clarity", "A new context.", undefined, {
+        sourceType: "epub",
+        sourceId: lookupSourceId,
+        sourceTitle: "Example Book",
+        chapterTitle: "Chapter Two",
+        sentenceIndex: 2,
+      });
+      await flushPromises();
+    });
+    const next = await local.storage.operations(scopeA, 100);
+    expect(next).toHaveLength(2);
+    expect(next[1].basis).toBe(`after:${next[0].id}`);
+    expect(onLookupLogged).toHaveBeenCalledTimes(2);
   });
 
   it("queries only explicitly configured dictionary sources", async () => {
@@ -930,6 +1048,37 @@ describe("useWordExplainer lookup logging", () => {
     expect(hook.isInspecting).toBe(false);
   });
 
+  it("does not publish a held lookup receipt after local admission retires", async () => {
+    let finishLog!: (value: { id: number }) => void;
+    apiPost.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishLog = resolve;
+        }),
+    );
+    const onLookupLogged = vi.fn();
+    let hook!: ReturnType<typeof useWordExplainer>;
+    function Harness() {
+      hook = useWordExplainer({ onLookupLogged });
+      return null;
+    }
+    await act(async () => {
+      create(<Harness />);
+    });
+    await act(async () => {
+      hook.handleWordClick("Hello", "Private account context.");
+      await flushPromises();
+    });
+    expect(hook.isInspecting).toBe(true);
+    authService.invalidateRuntime();
+    await act(async () => {
+      finishLog({ id: 1 });
+      await flushPromises();
+    });
+    expect(onLookupLogged).not.toHaveBeenCalled();
+    expect(apiPost).toHaveBeenCalledOnce();
+  });
+
   it("uses freshly supplied adjacent context without starting a duplicate explanation stream", async () => {
     const streamExplanation = vi.fn().mockResolvedValue(undefined);
     let hook!: ReturnType<typeof useWordExplainer>;
@@ -963,6 +1112,85 @@ describe("useWordExplainer lookup logging", () => {
       expect.anything(),
     );
   });
+
+  it("restores successful terminal explanation text through the same SQLite storage after runtime recreation", async () => {
+    const streamExplanation = vi.fn((_payload, handlers) => {
+      handlers.onChunk("Saved explanation");
+      handlers.onDone();
+    });
+    let hook!: ReturnType<typeof useWordExplainer>;
+    function Harness() {
+      hook = useWordExplainer({ streamExplanation, logLookups: false });
+      return null;
+    }
+    let tree!: ReturnType<typeof create>;
+    await act(async () => {
+      tree = create(<Harness />);
+    });
+    await act(async () => {
+      hook.handleWordClick("Remember", "Remember this sentence.");
+      await flushPromises();
+    });
+    expect(hook.contextExplanation).toBe("Saved explanation");
+    expect(
+      (
+        await (
+          await local.runtime.context()
+        ).query({ collection: "generated-results", limit: 100 })
+      ).records,
+    ).toHaveLength(1);
+    await act(async () => tree.unmount());
+    fixtureCache.dispose();
+    fixtureCache = new ClientReadCache(createMemoryCacheStorage());
+    fixtureCache.setScope(scopeA);
+    await local.rebind(fixtureCache);
+    local.runtime.setAvailable(false);
+    streamExplanation.mockImplementation(() => {
+      throw new Error("provider offline");
+    });
+    await act(async () => {
+      create(<Harness />);
+    });
+    await act(async () => {
+      hook.handleWordClick("Remember", "Remember this sentence.");
+      await flushPromises();
+    });
+    expect(hook.contextExplanation).toBe("Saved explanation");
+    expect(hook.isExplaining).toBe(false);
+    expect(streamExplanation).toHaveBeenCalledOnce();
+  });
+
+  it.each(["partial", "error"])(
+    "does not persist a %s explanation, even if an error is followed by done",
+    async (kind) => {
+      const streamExplanation = vi.fn((_payload, handlers) => {
+        handlers.onChunk("Partial explanation");
+        if (kind === "error") {
+          handlers.onError(new Error("private provider error"));
+          handlers.onDone();
+        }
+      });
+      let hook!: ReturnType<typeof useWordExplainer>;
+      function Harness() {
+        hook = useWordExplainer({ streamExplanation, logLookups: false });
+        return null;
+      }
+      await act(async () => {
+        create(<Harness />);
+      });
+      await act(async () => {
+        hook.handleWordClick("Remember", "Remember this sentence.");
+        await flushPromises();
+      });
+      expect(
+        (
+          await (
+            await local.runtime.context()
+          ).query({ collection: "generated-results", limit: 100 })
+        ).records,
+      ).toEqual([]);
+    },
+  );
 
   it("passes dictionary lookup origin into the explanation stream", async () => {
     const streamExplanation = vi.fn().mockResolvedValue(undefined);
@@ -1319,7 +1547,8 @@ describe("useWordExplainer lookup logging", () => {
   }
   async function mountVisualization() {
     const cache = new ClientReadCache(createMemoryCacheStorage());
-    cache.setScope("account-a");
+    cache.setScope(scopeA);
+    await local.rebind(cache);
     const reader = createCachedDictionaryReader(cache, async () =>
       Response.json({ items: [] }),
     );
@@ -1414,8 +1643,8 @@ describe("useWordExplainer lookup logging", () => {
           if (retirement === "selection")
             owner.hook.handleWordClick("lucid", "A new context");
           if (retirement === "account") {
-            owner.cache.setScope("account-b");
-            owner.cache.setScope("account-a");
+            owner.cache.setScope(scopeB);
+            owner.cache.setScope(scopeA);
           }
         });
       expect(signal.aborted).toBe(true);

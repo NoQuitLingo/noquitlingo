@@ -126,6 +126,37 @@ describe("podcast published subtitle revisions", () => {
     await flush();
     expect(refresh).not.toHaveBeenCalled();
   });
+  it("stops a running status job and every automatic publication trigger after denial until Retry", async () => {
+    request.mockResolvedValueOnce(Response.json(body(first, "running")));
+    await mount();
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await cache.invalidateScope(
+        "backend-a/account-a",
+        ["player-core"],
+        "forbidden",
+      );
+    });
+    await act(async () => {
+      await cache.invalidate(["podcast-catalog"]);
+      publishApiMutation(
+        "backend-a/account-a",
+        "POST",
+        "/api/podcast/episode/7/transcription-job",
+      );
+    });
+    await flush(20_000);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(model.data.status).toBeUndefined();
+    await act(async () => {
+      void model.actions.retry();
+    });
+    await flush();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("detects content published while away even without an owned job, then avoids another full fetch on reopen", async () => {
     for (const domain of ["navigation", "podcast-catalog"] as const)
       await cache.read({

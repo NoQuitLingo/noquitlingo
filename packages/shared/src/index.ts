@@ -67,6 +67,10 @@ export * from "./utils/readingProgressWriter";
 export * from "./utils/readingProgressReplay";
 export * from "./utils/readingProgressGroups";
 export * from "./preferences/syncedPreferences";
+export {
+  preferenceJournal,
+  type PreferenceJournal,
+} from "./preferences/preferenceJournal";
 export * from "./theme";
 export * from "./language/learningLanguage";
 export * from "./language/explanationLanguage";

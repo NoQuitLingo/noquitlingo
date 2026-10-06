@@ -4,6 +4,8 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
+import { createCacheScope } from "../clientCache/identity";
+const alice = createCacheScope("https://backend.test", "alice");
 import {
   pdfManifestResource,
   projectPdfManifest,
@@ -12,6 +14,9 @@ import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import { usePdfReadModel } from "./usePdfReadModel";
 import { createPageProgressStore } from "../utils/pageProgressStore";
+import { createHookLocalDataFixture } from "./testing/localDataFixture";
+import { retainedManifestHeaders } from "./testing/retainedManifest";
+let local: Awaited<ReturnType<typeof createHookLocalDataFixture>>;
 let bookmarks = new Map<string, string>();
 const progressStore = createPageProgressStore({
   getItem: (key) => bookmarks.get(key) ?? null,
@@ -90,7 +95,7 @@ async function unmount() {
 }
 const response = (path: string) =>
   Response.json(
-    path.startsWith("/api/content/bundle")
+    path.startsWith("/api/content/local-manifest")
       ? bundle()
       : {
           source_id: sourceId,
@@ -99,21 +104,26 @@ const response = (path: string) =>
           progress_version: "1".repeat(64),
           anchor: { kind: "page", index: 1 },
         },
+    path.startsWith("/api/content/local-manifest")
+      ? { headers: retainedManifestHeaders(sourceId, revision) }
+      : undefined,
   );
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-09-08T12:00:00Z"));
   revision = revisionA;
   bookmarks = new Map();
   storage = createMemoryCacheStorage();
   cache = new ClientReadCache(storage);
-  cache.setScope("alice");
+  cache.setScope(alice);
+  local = await createHookLocalDataFixture(cache);
   queries = createClientReadQueryClient(cache);
   request = vi.fn(async (path) => response(path));
 });
 afterEach(async () => {
   await unmount();
   queries.dispose();
+  local.dispose();
   cache.dispose();
   vi.useRealTimers();
 });
@@ -127,7 +137,7 @@ describe("PDF directory and live resume", () => {
     await flush();
     expect(model.data.manifest).toBeUndefined();
     expect(model.data.resume).toBeUndefined();
-    expect((await storage.usage("alice")).entries).toBe(0);
+    expect((await storage.usage(alice)).entries).toBe(0);
     const reads = request.mock.calls.length;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
@@ -142,7 +152,7 @@ describe("PDF directory and live resume", () => {
   });
   it("stores a canonical manifest but never progress, annotations or OCR jobs", async () => {
     await mount();
-    expect((await storage.usage("alice")).entries).toBe(1);
+    expect((await storage.usage(alice)).entries).toBe(1);
     expect(model.data.resume).toEqual({ pageIndex: 1 });
     expect(JSON.stringify(model.data.manifest)).not.toMatch(
       /private|progress|annotation|capabilit|text_layer|blocks/,
@@ -159,7 +169,8 @@ describe("PDF directory and live resume", () => {
     queries.dispose();
     cache.dispose();
     cache = new ClientReadCache(storage);
-    cache.setScope("alice");
+    cache.setScope(alice);
+    await local.rebind(cache);
     queries = createClientReadQueryClient(cache);
     vi.advanceTimersByTime(3_600_001);
     const release: Array<() => void> = [];
@@ -204,7 +215,7 @@ describe("PDF directory and live resume", () => {
     await mount();
     expect(model.data.manifest).toBeUndefined();
     expect(model.data.resume).toBeUndefined();
-    expect((await storage.usage("alice")).entries).toBe(0);
+    expect((await storage.usage(alice)).entries).toBe(0);
     const count = request.mock.calls.length;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);

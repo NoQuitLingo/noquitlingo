@@ -407,7 +407,7 @@ it("does not recover again if the bound server repair fails", async () => {
   h.sessionRequest.mockResolvedValueOnce(image(304));
   await h.read({ etag: `"${validator}"` });
   h.sessionRequest.mockResolvedValueOnce(new Response(null, { status: 503 }));
-  await expect(h.read()).rejects.toMatchObject({ code: "delivery-terminal" });
+  await expect(h.read()).rejects.toMatchObject({ code: "unavailable" });
   expect(h.sessionRequest).toHaveBeenCalledTimes(2);
   expect(h.edgeRequest).toHaveBeenCalledOnce();
   expect(h.request).toHaveBeenCalledOnce();

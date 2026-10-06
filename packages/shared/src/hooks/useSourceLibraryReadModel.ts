@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  useRef,
+  useLayoutEffect,
+} from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import type { LocalSourceLibrarySource } from "@lumoralingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
@@ -6,82 +14,295 @@ import type { NavigationRequest } from "../clientCache/resources/navigation";
 import { sourceLibraryStateResource } from "../clientCache/resources/sourceLibrary";
 import { CacheReadError } from "../clientCache/errors";
 import { getLocalDataRuntime } from "../localData/runtime";
-import { libraryDirectoryLocalResource, libraryPageLocalResource, synchronizeLibraryPage } from "../localData/features/library";
+import {
+  libraryDirectoryLocalResource,
+  libraryPageLocalResource,
+  synchronizeLibraryPage,
+} from "../localData/features/library";
 import { useLocalDataResource } from "./useLocalDataResource";
+import type { LocalResource } from "../localData/contracts";
 import { useClientReadQuery } from "./useClientReadQuery";
 
 export function useSourceLibraryReadModel({
-  cache, request, locale, sourceId, collectionKey, pageSize = 36,
-  enabled = true, queryClient,
+  cache,
+  request,
+  locale,
+  sourceId,
+  collectionKey,
+  pageSize = 36,
+  enabled = true,
+  queryClient,
 }: {
-  cache: ClientReadCache; request: NavigationRequest; locale: string;
-  sourceId: string | null; collectionKey?: string | null; pageSize?: number;
-  enabled?: boolean; queryClient?: QueryClient;
+  cache: ClientReadCache;
+  request: NavigationRequest;
+  locale: string;
+  sourceId: string | null;
+  collectionKey?: string | null;
+  pageSize?: number;
+  enabled?: boolean;
+  queryClient?: QueryClient;
 }) {
   const runtime = getLocalDataRuntime(cache);
   if (!runtime) throw new Error("Local data unavailable");
-  const directoryResource = useMemo(() => libraryDirectoryLocalResource(request, locale), [request, locale]);
-  const directory = useLocalDataResource({ runtime, resource: directoryResource, enabled, queryClient });
-  const state = useClientReadQuery({ cache, queryClient, enabled,
-    resource: sourceLibraryStateResource(request), queryKey: ["source-library", "state"],
-  });
-  const selectedId = sourceId ?? directory.data?.sources[0]?.source_id ?? null;
   const epoch = useSyncExternalStore(
     useCallback((listener) => runtime.subscribe(listener), [runtime]),
-    useCallback(() => runtime.getAdmission()?.epoch ?? 0, [runtime]), () => 0,
+    useCallback(() => runtime.getAdmission()?.epoch ?? 0, [runtime]),
+    () => 0,
   );
+  const requestIdentity = JSON.stringify([
+    epoch,
+    sourceId,
+    collectionKey,
+    pageSize,
+    locale,
+  ]);
+  const activeRequest = useRef({ requestIdentity, request });
+  useLayoutEffect(() => {
+    activeRequest.current = { requestIdentity, request };
+  }, [requestIdentity, request]);
+  const currentRequest = useCallback(
+    () =>
+      activeRequest.current.requestIdentity === requestIdentity &&
+      activeRequest.current.request === request &&
+      runtime.getAdmission()?.epoch === epoch,
+    [requestIdentity, request, runtime, epoch],
+  );
+  const [syncFailures, setSyncFailures] = useState<{
+    identity: string;
+    directory?: Error;
+    page?: Error;
+  }>({ identity: requestIdentity });
+  const failures =
+    syncFailures.identity === requestIdentity
+      ? syncFailures
+      : { identity: requestIdentity };
+  const restricts = (error: unknown) =>
+    error instanceof CacheReadError &&
+    ["forbidden", "not-found"].includes(error.code);
+  const syncDenied = restricts(failures.directory) || restricts(failures.page);
+  const observeSync = useCallback(
+    <T>(
+      owner: LocalResource<T>,
+      kind: "directory" | "page",
+    ): LocalResource<T> => ({
+      ...owner,
+      async synchronize(context) {
+        if (syncDenied && !context.refreshRequested)
+          throw new CacheReadError("forbidden");
+        try {
+          await owner.synchronize(context);
+          if (!context.signal.aborted && currentRequest())
+            setSyncFailures((previous) => ({
+              ...(previous.identity === requestIdentity
+                ? previous
+                : { identity: requestIdentity }),
+              [kind]: undefined,
+            }));
+        } catch (error) {
+          if (!context.signal.aborted && currentRequest())
+            setSyncFailures((previous) => ({
+              ...(previous.identity === requestIdentity
+                ? previous
+                : { identity: requestIdentity }),
+              [kind]:
+                error instanceof CacheReadError
+                  ? error
+                  : new CacheReadError("unavailable"),
+            }));
+          throw error;
+        }
+      },
+    }),
+    [requestIdentity, currentRequest, syncDenied],
+  );
+  const directoryResource = useMemo(
+    () =>
+      observeSync(libraryDirectoryLocalResource(request, locale), "directory"),
+    [request, locale, observeSync],
+  );
+  const directory = useLocalDataResource({
+    runtime,
+    resource: directoryResource,
+    enabled,
+    queryClient,
+  });
+  const state = useClientReadQuery({
+    cache,
+    queryClient,
+    enabled,
+    resource: sourceLibraryStateResource(request),
+    queryKey: ["source-library", "state"],
+  });
+  const selectedId = sourceId ?? directory.data?.sources[0]?.source_id ?? null;
+  const denied = syncDenied || restricts(state.error);
   const identity = JSON.stringify([epoch, selectedId, collectionKey, pageSize]);
   const [window, setWindow] = useState({ identity, limit: pageSize });
   const limit = window.identity === identity ? window.limit : pageSize;
   const [loadingMore, setLoadingMore] = useState(false);
   const [pageError, setPageError] = useState<Error | null>(null);
-  useEffect(() => { setWindow({ identity, limit: pageSize }); setPageError(null); setLoadingMore(false); }, [identity, pageSize]);
-  const resource = useMemo(() => libraryPageLocalResource(request, {
-    sourceId: selectedId ?? "pending", collectionKey, locale, limit,
-  }), [request, selectedId, collectionKey, locale, limit]);
-  const page = useLocalDataResource({ runtime, resource, enabled: enabled && !!selectedId, queryClient });
+  useEffect(() => {
+    setWindow({ identity, limit: pageSize });
+    setPageError(null);
+    setLoadingMore(false);
+  }, [identity, pageSize]);
+  const resource = useMemo(
+    () =>
+      observeSync(
+        libraryPageLocalResource(request, {
+          sourceId: selectedId ?? "pending",
+          collectionKey,
+          locale,
+          limit,
+        }),
+        "page",
+      ),
+    [request, selectedId, collectionKey, locale, limit, observeSync],
+  );
+  const page = useLocalDataResource({
+    runtime,
+    resource,
+    enabled: enabled && !!selectedId,
+    queryClient,
+  });
   const sources = useMemo<LocalSourceLibrarySource[]>(() => {
+    if (denied) return [];
     const selected = page.data?.source;
-    return (directory.data?.sources ?? (selected ? [selected] : [])).map((source) => ({
-      ...(source.source_id === selectedId && selected ? { ...source, ...selected } : source),
-      classification_status: state.data?.sources.find((row) => row.source_id === source.source_id)?.classification_status ?? null,
-    }));
-  }, [directory.data, page.data, selectedId, state.data]);
-  const refresh = useCallback(() => Promise.all([
-    directory.refresh(), state.refetch(), ...(selectedId ? [page.refresh()] : []),
-  ]), [directory.refresh, state.refetch, selectedId, page.refresh]);
+    return (directory.data?.sources ?? (selected ? [selected] : [])).map(
+      (source) => ({
+        ...(source.source_id === selectedId && selected
+          ? { ...source, ...selected }
+          : source),
+        classification_status:
+          state.data?.sources.find((row) => row.source_id === source.source_id)
+            ?.classification_status ?? null,
+      }),
+    );
+  }, [directory.data, page.data, selectedId, state.data, denied]);
+  const refresh = useCallback(
+    () =>
+      Promise.all([
+        directory.refresh(),
+        state.refetch(),
+        ...(selectedId ? [page.refresh()] : []),
+      ]),
+    [directory.refresh, state.refetch, selectedId, page.refresh],
+  );
   const loadMore = useCallback(async () => {
     if (!enabled || !selectedId || loadingMore) return;
     setPageError(null);
-    if (page.data?.hasMoreLocal) { setWindow({ identity, limit: limit + pageSize }); return; }
+    if (page.data?.hasMoreLocal) {
+      setWindow({ identity, limit: limit + pageSize });
+      return;
+    }
     if (page.data && !page.data.hasMoreRemote) return;
     setLoadingMore(true);
     const epoch = runtime.getAdmission()?.epoch;
     try {
-      await runtime.synchronize({ ...resource, synchronize: async (context) => {
-        await synchronizeLibraryPage(context, request, { sourceId: selectedId, collectionKey, locale });
-      } }, true);
-      if (epoch === runtime.getAdmission()?.epoch) { setWindow({ identity, limit: limit + pageSize }); await page.reread(); }
+      await runtime.synchronize(
+        {
+          ...resource,
+          synchronize: async (context) => {
+            await synchronizeLibraryPage(context, request, {
+              sourceId: selectedId,
+              collectionKey,
+              locale,
+            });
+          },
+        },
+        true,
+      );
+      if (epoch === runtime.getAdmission()?.epoch && currentRequest()) {
+        setWindow({ identity, limit: limit + pageSize });
+        await page.reread();
+      }
     } catch {
-      if (epoch === runtime.getAdmission()?.epoch) setPageError(new CacheReadError("unavailable"));
-    } finally { if (epoch === runtime.getAdmission()?.epoch) setLoadingMore(false); }
-  }, [enabled, selectedId, loadingMore, page.data, runtime, resource, request, collectionKey, locale, identity, limit, pageSize, page.reread]);
+      if (epoch === runtime.getAdmission()?.epoch && currentRequest())
+        setPageError(new CacheReadError("unavailable"));
+    } finally {
+      if (epoch === runtime.getAdmission()?.epoch && currentRequest())
+        setLoadingMore(false);
+    }
+  }, [
+    enabled,
+    selectedId,
+    loadingMore,
+    page.data,
+    runtime,
+    resource,
+    request,
+    collectionKey,
+    locale,
+    identity,
+    limit,
+    pageSize,
+    page.reread,
+    currentRequest,
+  ]);
   const retryPages = pageError ? loadMore : page.refresh;
-  const failure = directory.failure ?? page.failure ?? pageError ?? (
-    !sources.length && (directory.refreshStatus === "failed" || page.refreshStatus === "failed") ? new CacheReadError("unavailable") : null
+  const localFailure = directory.failure ?? page.failure;
+  const failure =
+    (denied
+      ? restricts(state.error)
+        ? state.error
+        : (failures.directory ?? failures.page)
+      : null) ??
+    failures.directory ??
+    failures.page ??
+    (localFailure
+      ? localFailure instanceof CacheReadError
+        ? localFailure
+        : new CacheReadError("unavailable")
+      : null) ??
+    pageError;
+  const retry = useCallback(
+    () =>
+      denied
+        ? refresh()
+        : Promise.all([
+            ...(failures.directory ? [directory.refresh()] : []),
+            ...(state.error ? [state.refetch()] : []),
+            ...(failures.page || pageError ? [page.refresh()] : []),
+          ]),
+    [
+      denied,
+      refresh,
+      failures.directory,
+      failures.page,
+      directory.refresh,
+      state.error,
+      state.refetch,
+      pageError,
+      page.refresh,
+    ],
   );
   return {
     data: {
-      sources, sourceId: selectedId, hasDirectory: !!directory.data,
+      sources,
+      sourceId: selectedId,
+      hasDirectory: !!directory.data,
       hasPage: !!page.data || !selectedId,
       isLoadMoreError: !!pageError,
       isLoading: !sources.length && (directory.isLoading || page.isLoading),
-      isLoadingMore: loadingMore,
-      isRefreshing: directory.refreshStatus === "running" || page.refreshStatus === "running" || state.isFetching,
+      isLoadingMore:
+        loadingMore ||
+        (page.refreshStatus === "running" && !page.data?.source?.items.length),
+      isRefreshing:
+        directory.refreshStatus === "running" ||
+        page.refreshStatus === "running" ||
+        state.isFetching,
       hasNextPage: !!(page.data?.hasMoreLocal || page.data?.hasMoreRemote),
-      failure, stateFailure: state.error,
-      availability: page.availability, coverage: page.coverage,
+      failure,
+      stateFailure: state.error,
+      availability: page.availability,
+      coverage: page.coverage,
     },
-    actions: { refresh, refreshShelf: page.refresh, loadMore, retry: refresh, retryPages, refreshState: state.refetch },
+    actions: {
+      refresh,
+      refreshShelf: page.refresh,
+      loadMore,
+      retry,
+      retryPages,
+      refreshState: state.refetch,
+    },
   };
 }

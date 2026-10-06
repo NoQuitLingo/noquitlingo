@@ -33,6 +33,8 @@ const globalObjects = new Set(["window", "globalThis", "self", "global"]);
 const authMethods = new Set([
   "getBaseUrl",
   "getSessionScope",
+  // Auth-owned verified subject projection; no credentials or profile access.
+  "getVerifiedLocalSubject",
   "captureRuntimeGuard",
   "captureLocalAdmissionGuard",
   "subscribeAccessToken",

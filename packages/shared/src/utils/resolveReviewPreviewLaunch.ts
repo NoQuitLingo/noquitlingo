@@ -1,3 +1,8 @@
+import {
+  getLocalLearningAccess,
+  getLocalPodcastClipAccess,
+  type ReadingReviewQueueResponse,
+} from "@lumoralingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
@@ -11,9 +16,9 @@ export type ReviewPreviewLaunch =
   | { kind: "reading"; itemId: number | string; unitSourceId: string }
   | { kind: "podcast"; queue: "due" | "new" };
 
-/** A saved preview never selects a review session. Read the current business
- * queue on this explicit action; no cached fallback is allowed. Session creation
- * and all scheduling still belong to the destination's existing business owner. */
+/** A display preview never selects a review session. Use the normalized local
+ * business owner when bound, otherwise fetch the real online queue. Session
+ * validation/creation and scheduling remain with the destination's owner. */
 export async function resolveReviewPreviewLaunch({
   cache,
   request,
@@ -27,7 +32,10 @@ export async function resolveReviewPreviewLaunch({
   locale: string;
   signal?: AbortSignal;
 }): Promise<ReviewPreviewLaunch> {
-  const scope = cache.getScope();
+  // Capture the admission object (including its epoch), not just the scope:
+  // returning to account A after A-B-A does not revive this launch.
+  const admission = cache.getAdmission();
+  const scope = admission.scope;
   if (!scope) throw new CacheReadError("obsolete");
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -40,15 +48,34 @@ export async function resolveReviewPreviewLaunch({
     )
       abort();
   });
+  const assertCurrent = () => {
+    if (controller.signal.aborted || cache.getAdmission() !== admission)
+      throw new CacheReadError("obsolete");
+  };
   try {
-    if (controller.signal.aborted) throw new CacheReadError("obsolete");
+    assertCurrent();
     if (mode === "reading") {
+      const local = getLocalLearningAccess();
+      if (local) {
+        const queue = await local.read<ReadingReviewQueueResponse>(
+          { type: "reading.queue", limit: 20 },
+          controller.signal,
+        );
+        assertCurrent();
+        const item = queue.items[0];
+        return queue.due_count > 0 && item
+          ? {
+              kind: "reading",
+              itemId: item.id,
+              unitSourceId: item.unit_source_id,
+            }
+          : { kind: "empty" };
+      }
       const result = await readingReviewPreviewResource(request, locale).fetch({
         signal: controller.signal,
         validators: {},
       });
-      if (controller.signal.aborted || cache.getScope() !== scope)
-        throw new CacheReadError("obsolete");
+      assertCurrent();
       if (result.status !== "modified")
         throw new CacheReadError("invalid-response");
       const item = result.data.items[0];
@@ -60,12 +87,21 @@ export async function resolveReviewPreviewLaunch({
           }
         : { kind: "empty" };
     }
+    const local = getLocalPodcastClipAccess();
+    if (local) {
+      const inventory = await local.inventory();
+      assertCurrent();
+      return inventory.due_count > 0
+        ? { kind: "podcast", queue: "due" }
+        : inventory.new_count > 0
+          ? { kind: "podcast", queue: "new" }
+          : { kind: "empty" };
+    }
     const result = await podcastReviewPreviewResource(request, locale).fetch({
       signal: controller.signal,
       validators: {},
     });
-    if (controller.signal.aborted || cache.getScope() !== scope)
-      throw new CacheReadError("obsolete");
+    assertCurrent();
     if (result.status !== "modified")
       throw new CacheReadError("invalid-response");
     return result.data.dueCount > 0
@@ -74,6 +110,7 @@ export async function resolveReviewPreviewLaunch({
         ? { kind: "podcast", queue: "new" }
         : { kind: "empty" };
   } catch (error) {
+    assertCurrent();
     if (
       error instanceof CacheReadError &&
       (error.code === "unauthorized" ||

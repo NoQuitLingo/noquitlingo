@@ -3,8 +3,11 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
+import { createCacheScope } from "../clientCache/identity";
 import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
 import { useLibraryCollectionsReadModel } from "./useLibraryCollectionsReadModel";
+import { createHookLocalDataFixture } from "./testing/localDataFixture";
+let local: Awaited<ReturnType<typeof createHookLocalDataFixture>>;
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -65,7 +68,7 @@ async function flush() {
   });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(1_000_000);
   const log = console.error;
@@ -74,7 +77,8 @@ beforeEach(() => {
       log(...args);
   });
   cache = new ClientReadCache(createMemoryCacheStorage());
-  cache.setScope("alice");
+  cache.setScope(createCacheScope("https://backend.test", "alice"));
+  local = await createHookLocalDataFixture(cache);
   runtime = createClientReadQueryClient(cache);
   request = vi.fn(async () => Response.json(library));
 });
@@ -83,6 +87,7 @@ afterEach(async () => {
   await act(async () => renderer?.unmount());
   renderer = undefined;
   runtime.dispose();
+  local.dispose();
   cache.dispose();
   vi.restoreAllMocks();
   vi.useRealTimers();

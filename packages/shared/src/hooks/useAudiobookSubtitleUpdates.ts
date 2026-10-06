@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useCacheAdmission } from "./useCacheAdmission";
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import {
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import {
   runWithRequestDeadline,
   subscribeApiMutations,
@@ -125,6 +129,9 @@ function useSubtitleRevisionUpdates({
       (/^[1-9]\d*$/.test(bookId) && Number.isSafeInteger(Number(bookId)))),
   );
   const identity = JSON.stringify([scope, epoch, sourceType, bookId, track]);
+  const client = useQueryClient(queryClient);
+  const denied = useRef<string | undefined>(undefined);
+  const [deniedIdentity, setDeniedIdentity] = useState<string>();
   const query = useQuery<LiveStatus, CacheReadError>(
     {
       queryKey: [
@@ -135,11 +142,14 @@ function useSubtitleRevisionUpdates({
         track,
       ],
       meta: clientReadQueryMeta(scope, "player-core"),
-      enabled: active,
+      enabled: active && deniedIdentity !== identity,
       gcTime: 0,
       staleTime: 0,
       retry: false,
+      refetchOnWindowFocus: () => denied.current !== identity,
+      refetchOnReconnect: () => denied.current !== identity,
       refetchInterval: (query) =>
+        denied.current !== identity &&
         !query.state.error &&
         ["queued", "running"].includes(query.state.data?.job?.status ?? "")
           ? 5_000
@@ -160,6 +170,8 @@ function useSubtitleRevisionUpdates({
                     `/api/content/audiobook/${encodeURIComponent(bookId!)}/transcription?track=${track}`,
                     { signal, cache: "no-store" },
                   );
+            if (signal.aborted || cache.getAdmission() !== admission)
+              throw new CacheReadError("obsolete", "runtime-fence");
             if (!response.ok) throw cacheReadErrorForStatus(response.status);
             return projectStatus(await response.json(), sourceType, bookId!);
           },
@@ -172,7 +184,6 @@ function useSubtitleRevisionUpdates({
   const refreshRef = useRef(refreshCore);
   refreshRef.current = refreshCore;
   const attempted = useRef<string | undefined>(undefined);
-  const denied = useRef<string | undefined>(undefined);
   const observedActiveJob = useRef<string | undefined>(undefined);
   const catalogPublication = useRef<string | undefined>(undefined);
   const publishingCatalog = useRef<string | undefined>(undefined);
@@ -187,25 +198,52 @@ function useSubtitleRevisionUpdates({
           change.kind === "denied" &&
           change.scope === scope &&
           (!change.domains || change.domains.includes("player-core"))
-        )
+        ) {
           denied.current = identity;
-        else if (
+          setDeniedIdentity(identity);
+          void client.cancelQueries(
+            {
+              queryKey: [
+                `${sourceType}-live-subtitle-status`,
+                scope,
+                epoch,
+                bookId,
+                track,
+              ],
+              exact: true,
+            },
+            { revert: false },
+          );
+        } else if (
           sourceType === "podcast" &&
           change.kind === "invalidate" &&
           change.scope === scope &&
           change.domains?.includes("podcast-catalog") &&
           publishingCatalog.current !== identity &&
+          denied.current !== identity &&
           active
         )
           void refetch();
       }),
-    [cache, scope, identity, sourceType, refetch, active],
+    [
+      cache,
+      client,
+      scope,
+      epoch,
+      bookId,
+      track,
+      identity,
+      sourceType,
+      refetch,
+      active,
+    ],
   );
   useEffect(() => {
     if (!active) return;
     return subscribeApiMutations((event) => {
       if (
         cache.getAdmission() === admission &&
+        denied.current !== identity &&
         event.scope === scope &&
         event.method === "POST" &&
         (sourceType === "audiobook"
@@ -220,7 +258,7 @@ function useSubtitleRevisionUpdates({
       )
         void refetch();
     });
-  }, [admission, active, bookId, cache, refetch, scope, sourceType]);
+  }, [admission, active, bookId, cache, identity, refetch, scope, sourceType]);
   useEffect(() => {
     if (
       !active ||
@@ -334,15 +372,19 @@ function useSubtitleRevisionUpdates({
     isCoreRefreshing,
   ]);
   const retry = useCallback(() => {
-    if (!active) return Promise.resolve();
+    if (!active || cache.getAdmission() !== admission) return Promise.resolve();
     denied.current = undefined;
+    setDeniedIdentity(undefined);
     attempted.current = undefined;
-    return refetch();
-  }, [active, refetch]);
+    return refetch({ cancelRefetch: false });
+  }, [active, admission, cache, refetch]);
   return {
     data: {
       status:
-        active && query.isFetchedAfterMount && !query.error
+        active &&
+        deniedIdentity !== identity &&
+        query.isFetchedAfterMount &&
+        !query.error
           ? query.data?.job?.status
           : undefined,
       error: active ? query.error : null,

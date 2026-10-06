@@ -4,11 +4,17 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
+import { createCacheScope } from "../clientCache/identity";
+const alice = createCacheScope("https://backend.test", "alice");
+const bob = createCacheScope("https://backend.test", "bob");
 import { projectComicManifest } from "../clientCache/resources/comicManifest";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
 import { useComicReadModel } from "./useComicReadModel";
 import { createPageProgressStore } from "../utils/pageProgressStore";
+import { createHookLocalDataFixture } from "./testing/localDataFixture";
+import { retainedManifestHeaders } from "./testing/retainedManifest";
+let local: Awaited<ReturnType<typeof createHookLocalDataFixture>>;
 let bookmarks = new Map<string, string>();
 const progressStore = createPageProgressStore({
   getItem: (key) => bookmarks.get(key) ?? null,
@@ -56,7 +62,7 @@ let request: ReturnType<typeof vi.fn<NavigationRequest>>;
 let model: ReturnType<typeof useComicReadModel>;
 const response = (path: string) =>
   Response.json(
-    path.startsWith("/api/content/bundle")
+    path.startsWith("/api/content/local-manifest")
       ? bundle()
       : {
           source_id: sourceId,
@@ -66,6 +72,9 @@ const response = (path: string) =>
           is_completed: true,
           progress_version: "1".repeat(64),
         },
+    path.startsWith("/api/content/local-manifest")
+      ? { headers: retainedManifestHeaders(sourceId, revision) }
+      : undefined,
   );
 function Harness() {
   model = useComicReadModel({
@@ -95,23 +104,27 @@ async function unmount() {
   });
   view = undefined;
 }
-function runtime() {
+async function runtime() {
   cache = new ClientReadCache(storage);
-  cache.setScope("alice");
+  cache.setScope(alice);
+  if (local) await local.rebind(cache);
+  else local = await createHookLocalDataFixture(cache);
   queries = createClientReadQueryClient(cache);
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-09-08T12:00:00Z"));
   revision = revisionA;
   bookmarks = new Map();
   storage = createMemoryCacheStorage();
-  runtime();
+  await runtime();
   request = vi.fn(async (path) => response(path));
 });
 afterEach(async () => {
   await unmount();
   queries.dispose();
+  local.dispose();
+  local = undefined!;
   cache.dispose();
   vi.useRealTimers();
 });
@@ -149,12 +162,12 @@ describe("Comic directory and independently confirmed resume", () => {
     await mount();
     expect(model.actions.canWrite()).toBe(true);
     expect(model.data.completed).toBe(true);
-    expect((await storage.usage("alice")).entries).toBe(1);
+    expect((await storage.usage(alice)).entries).toBe(1);
     await unmount();
     queries.dispose();
     cache.dispose();
     await vi.advanceTimersByTimeAsync(3_600_001);
-    runtime();
+    await runtime();
     let release!: () => void;
     const barrier = new Promise<void>((resolve) => {
       release = resolve;
@@ -204,8 +217,8 @@ describe("Comic directory and independently confirmed resume", () => {
     expect(model.actions.canWrite()).toBe(true);
     const beforeSwitch = model.actions.canWrite;
     await act(async () => {
-      cache.setScope("bob");
-      cache.setScope("alice");
+      cache.setScope(bob);
+      cache.setScope(alice);
     });
     await flush();
     expect(beforeSwitch()).toBe(false);

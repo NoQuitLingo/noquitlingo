@@ -1,8 +1,10 @@
+import { runWithRequestDeadline } from "@lumoralingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { createFeatureRegistry } from "./registry";
 import {
   LOCAL_DATA_LIMITS,
   LocalDataError,
+  normalizeLocalSearch,
   type LocalBatch,
   type LocalChange,
   type LocalCommand,
@@ -194,17 +196,34 @@ export class LocalDataRuntime {
     await this.activation;
     const admission = this.admission;
     if (!admission) throw new LocalDataError("restricted");
-    const storage = await this.storage();
+    return this.scopedContext(admission, await this.storage());
+  }
+  private scopedContext(
+    admission: Admission,
+    storage: LocalDataStorage,
+    signal = admission.controller.signal,
+  ): LocalReadContext {
     const check = () => {
-      if (admission !== this.admission || admission.controller.signal.aborted)
+      if (
+        admission !== this.admission ||
+        admission.controller.signal.aborted ||
+        signal.aborted
+      )
         throw new LocalDataError("retired");
     };
     return {
       scope: admission.scope,
-      signal: admission.controller.signal,
+      signal,
       query: async (query) => {
         check();
-        const result = await storage.query(admission.scope, query);
+        // Display searches use the same NFKC/case-folded identity as projected
+        // record indexes; SQLite instr and IndexedDB includes are case-sensitive.
+        const result = await storage.query(admission.scope, {
+          ...query,
+          ...(query.search !== undefined
+            ? { search: normalizeLocalSearch(query.search) }
+            : {}),
+        });
         check();
         return result;
       },
@@ -405,10 +424,11 @@ export class LocalDataRuntime {
   }
   flush(): Promise<void> {
     if (this.replay) return this.replay;
-    if (!this.enabled || !this.admission) return Promise.resolve();
+    const admission = this.admission;
+    if (!this.enabled || !admission) return Promise.resolve();
     const work = (async () => {
-      const context = await this.context(),
-        storage = await this.storage();
+      const storage = await this.storage();
+      const context = this.scopedContext(admission, storage);
       const blockedEntities = new Set<string>();
       for (const operation of await storage.operations(context.scope, 100)) {
         if (context.signal.aborted) return;
@@ -420,7 +440,18 @@ export class LocalDataRuntime {
           continue;
         }
         try {
-          const response = await command.execute(operation, context);
+          // Bound execute even when transport ignores abort. The child context
+          // shares the captured admission/generation, with pre/post storage fences.
+          // Already-started transactions still complete atomically on their owner.
+          const response = await runWithRequestDeadline(
+            (signal) =>
+              command.execute(
+                operation,
+                this.scopedContext(admission, storage, signal),
+              ),
+            LOCAL_DATA_LIMITS.commandExecutionMs,
+            context.signal,
+          );
           if (context.signal.aborted) return;
           if (response.status === "acknowledged") {
             await context.commit({

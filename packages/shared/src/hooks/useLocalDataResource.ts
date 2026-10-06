@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { CacheReadError } from "../clientCache/errors";
 import {
   LocalDataError,
   type LocalReadState,
@@ -78,10 +79,25 @@ export function useLocalDataResource<T>({
     void runtime.synchronize(resource).catch(() => undefined);
   }, [runtime, resource, enabled, scope, epoch]);
   const refresh = useCallback(async () => {
-    // Refresh errors belong to the observed failure/admission state, not an
-    // unhandled promise from a UI action. Always reread committed authority.
-    await runtime.synchronize(resource, true).catch(() => undefined);
-    return refetch();
+    // Keep committed data visible and report an explicit refresh failure in
+    // the returned outcome. A successful local reread is not remote success.
+    let failure: Error | undefined;
+    await runtime.synchronize(resource, true).catch((error: unknown) => {
+      failure =
+        error instanceof CacheReadError || error instanceof LocalDataError
+          ? error
+          : new CacheReadError("unavailable");
+    });
+    const result = await refetch();
+    return failure
+      ? {
+          ...result,
+          error: failure,
+          isError: true,
+          isSuccess: false,
+          status: "error" as const,
+        }
+      : result;
   }, [runtime, resource, refetch]);
   const revalidate = useCallback(async () => {
     await runtime.synchronize(resource).catch(() => undefined);

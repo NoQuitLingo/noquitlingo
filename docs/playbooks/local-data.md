@@ -66,6 +66,14 @@ and monotonic local sequences. Acknowledgment retires only its exact operation
 and sequence; newer pending edits protect their local projection from ingestion.
 Conflicts/restrictions preserve pending payloads without replaying them.
 
+Each replay command execution has a 15-second whole-operation deadline, even if
+transport ignores abort. Its child context fences local reads and commits before
+and after storage while retaining the original account epoch/generation. Timeout
+leaves the original operation pending and blocks only its entity for that batch;
+late results cannot acknowledge it or start projection commits. Receipt commits
+remain outside this deadline. Already-started storage transactions still complete
+atomically under their serialized owner; a request timeout is not rollback.
+
 Local pagination uses deterministic order plus entity ID. Both SQLite and
 IndexedDB compare the same UTF-16 ordering. Remote batches upsert known entities;
 absence from an offset page is never a deletion. Domain code must supply explicit
@@ -140,7 +148,10 @@ refresh does not hide committed data or prevent local pagination.
 
 `features/podcast.ts` merges subscriptions, feed pages and batch/detail/history
 metadata into scoped entities. Progress previews remain optional and never supply
-playback authority. Full records survive partial ingestion; subscription membership
+playback authority. Saved completion can render as an account-scoped historical
+fact before a refresh settles; it is not current session, scheduling or media
+admission. Do not erase finished history merely because a refresh is held or fails.
+Full records survive partial ingestion; subscription membership
 is published only after the complete response commits. Local windows and remote
 acquisition have separate identities and error states.
 
@@ -198,8 +209,16 @@ Statistics snapshots use one database view for canonical daily data, daily feed
 records, window boundaries and the complete set of inclusion identities. Server
 snapshot artifacts expire after 15 minutes; client contributions have no TTL.
 Acquisition commits bounded pages, then publishes one active checkpoint after every
-page is stored. An expired/incomplete acquisition leaves the previous snapshot
-visible. Transport acknowledgment never suppresses a local contribution: only an
+page is stored. Foreground synchronization drains validated pages to publication
+within a 30-second elapsed acquisition budget, checked between completed pages;
+each remote metadata/feed/inclusion phase has a parent-signal request deadline of
+at most 15 seconds and no more than the remaining budget. Already-started local
+transactions retain their serialized completion owner, never a timeout rollback.
+Timeout preserves the original partial checkpoint; snapshot expiry stops the
+foreground attempt with 410 rather than spinning new snapshots. Background
+preparation remains exactly one bounded page per turn. An expired/incomplete
+acquisition leaves the previous snapshot visible. Transport acknowledgment never
+suppresses a local contribution: only an
 exact inclusion in that visible snapshot does. Review milliseconds merge before
 flooring. Offline date rollover reprojects known days and reports partial coverage;
 UI exposes the saved as-of time. Cleanup only removes superseded sync artifacts.

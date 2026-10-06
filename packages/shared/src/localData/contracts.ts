@@ -204,6 +204,7 @@ export const LOCAL_DATA_LIMITS = Object.freeze({
   batchRecords: 200,
   recordBytes: 1024 * 1024,
   batchBytes: 8 * 1024 * 1024,
+  commandExecutionMs: 15_000,
   metadataRefreshMs: 5 * 60 * 1000,
 });
 export function normalizeLocalSearch(value: string): string {

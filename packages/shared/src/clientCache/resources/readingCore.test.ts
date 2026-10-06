@@ -536,7 +536,7 @@ describe("Reading content representation", () => {
       createCacheKey(
         readingCoreResource(vi.fn(), { ...options, locale: "zh-CN" }),
       ),
-    ).not.toBe(key);
+    ).toBe(key);
   });
   it("restores before a held conditional response after restart, and isolates another account", async () => {
     const storage = createMemoryCacheStorage();

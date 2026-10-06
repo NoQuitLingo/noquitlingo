@@ -3,13 +3,18 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
-import {
-  sourceLibraryDirectoryResource,
-  sourceLibraryPageResource,
-  sourceLibraryStateResource,
-} from "../clientCache/resources/sourceLibrary";
+import { createCacheScope } from "../clientCache/identity";
+const accountA = createCacheScope("https://backend.test", "a");
+const accountB = createCacheScope("https://backend.test", "b");
+import { sourceLibraryStateResource } from "../clientCache/resources/sourceLibrary";
 import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
 import { useSourceLibraryReadModel } from "./useSourceLibraryReadModel";
+import { createHookLocalDataFixture } from "./testing/localDataFixture";
+import {
+  libraryDirectoryLocalResource,
+  libraryPageLocalResource,
+} from "../localData/features/library";
+let local: Awaited<ReturnType<typeof createHookLocalDataFixture>>;
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -87,19 +92,19 @@ async function mount() {
   await flush();
 }
 async function warm() {
-  await cache.read(sourceLibraryDirectoryResource(request, "en-US"));
+  await local.runtime.synchronize(
+    libraryDirectoryLocalResource(request, "en-US"),
+  );
   await cache.read(sourceLibraryStateResource(request));
-  await cache.read(
-    sourceLibraryPageResource(request, {
+  await local.runtime.synchronize(
+    libraryPageLocalResource(request, {
       sourceId,
-      pageSize: 2,
-      offset: 0,
-      index: 0,
+      limit: 2,
       locale: "en-US",
     }),
   );
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(1_000_000);
   collectionKey = null;
@@ -110,7 +115,8 @@ beforeEach(() => {
       log(...args);
   });
   cache = new ClientReadCache(createMemoryCacheStorage());
-  cache.setScope("a");
+  cache.setScope(accountA);
+  local = await createHookLocalDataFixture(cache);
   runtime = createClientReadQueryClient(cache);
   request = vi.fn(async (path: string) =>
     Response.json(
@@ -127,6 +133,7 @@ afterEach(async () => {
   await act(async () => renderer?.unmount());
   renderer = undefined;
   runtime.dispose();
+  local.dispose();
   cache.dispose();
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -215,7 +222,7 @@ describe("source library content and short-lived state model", () => {
 
   it("restores the directory, selected books and manual-state hint while all remote validations are pending", async () => {
     await warm();
-    await vi.advanceTimersByTimeAsync(61_000);
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 1);
     const waiting: ((response: Response) => void)[] = [];
     request.mockImplementation(
       () => new Promise<Response>((done) => waiting.push(done)),
@@ -410,7 +417,7 @@ describe("source library content and short-lived state model", () => {
   it("hides every part of the old account immediately, including the detached query snapshots", async () => {
     await mount();
     request.mockReturnValue(new Promise<Response>(() => undefined));
-    await act(async () => cache.setScope("b"));
+    await act(async () => cache.setScope(accountB));
     await flush();
     expect(model.data.sources).toEqual([]);
     expect(model.data.sourceId).toBe(sourceId);
@@ -421,9 +428,35 @@ describe("source library content and short-lived state model", () => {
         .some(
           (query) =>
             (query.meta?.lumoraClientRead as { scope: string } | undefined)
-              ?.scope === "a",
+              ?.scope === accountA,
         ),
     ).toBe(false);
+  });
+
+  it("does not let a held previous collection denial restrict the current collection", async () => {
+    let rejectOld!: (reason: unknown) => void;
+    request.mockImplementation(async (path) => {
+      const params = new URL(path, "https://backend.test").searchParams;
+      if (params.has("source_id") && !params.has("collection_key"))
+        return new Promise<Response>((_resolve, reject) => {
+          rejectOld = reject;
+        });
+      return Response.json(library("Current", params.get("collection_key")));
+    });
+    await mount();
+    collectionKey = "manual:books";
+    await act(async () => renderer!.update(<View />));
+    await flush();
+    expect(model.data.sources[0].items[0].title).toBe("Current filtered");
+    await act(async () => {
+      rejectOld({ status: 403 });
+    });
+    await flush();
+    expect(model.data.failure).toBeNull();
+    expect(model.data.sources[0].items[0].title).toBe("Current filtered");
+    const calls = request.mock.calls.length;
+    await flush();
+    expect(request).toHaveBeenCalledTimes(calls);
   });
 
   it("deduplicates overlapping offset pages without using visible row count as the next offset", async () => {
@@ -434,9 +467,14 @@ describe("source library content and short-lived state model", () => {
           "items_offset",
         ) ?? 0,
       );
-      data.sources[0].item_count = 3;
+      data.sources[0].items = Array.from({ length: 50 }, (_, index) => ({
+        ...data.sources[0].items[0],
+        item_db_id: index < 49 ? index + 1 : 50 + offset / 50,
+        item_id: String(index < 49 ? index + 1 : 50 + offset / 50),
+      }));
+      data.sources[0].item_count = 150;
       data.sources[0].items_offset = offset;
-      data.sources[0].has_more_items = offset < 2;
+      data.sources[0].has_more_items = offset < 100;
       return Response.json(data);
     });
     await mount();
@@ -444,7 +482,14 @@ describe("source library content and short-lived state model", () => {
       await model.actions.loadMore();
     });
     await flush();
-    expect(model.data.sources[0].items).toHaveLength(1);
+    expect(model.data.sources[0].items).toHaveLength(4);
+    // Read the complete committed window without changing the remote cursor.
+    while (model.data.sources[0].items.length < 50) {
+      await act(async () => {
+        await model.actions.loadMore();
+      });
+      await flush();
+    }
     await act(async () => {
       await model.actions.loadMore();
     });
@@ -454,10 +499,22 @@ describe("source library content and short-lived state model", () => {
         ([path]) =>
           new URL(path, "https://backend.test").searchParams.get(
             "items_offset",
-          ) === "2",
+          ) === "50",
       ),
     ).toBe(true);
-    expect(model.data.sources[0].items).toHaveLength(1);
+    await act(async () => {
+      await model.actions.loadMore();
+    });
+    await flush();
+    expect(
+      request.mock.calls.some(
+        ([path]) =>
+          new URL(path, "https://backend.test").searchParams.get(
+            "items_offset",
+          ) === "100",
+      ),
+    ).toBe(true);
+    expect(model.data.sources[0].items).toHaveLength(52);
     expect(model.data.hasNextPage).toBe(false);
   });
 });

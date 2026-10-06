@@ -153,6 +153,13 @@ identity, and is revoked by explicit logout/removal or confirmed account revocat
 Browser authentication keeps its existing lease behavior. Expired credentials
 must not clear retained business data or be treated as explicit logout.
 
+Local feature owners needing the server user ID use
+`getVerifiedLocalSubject(scope, signal)`, not the saved account-profile UUID or
+credential/profile inspection. This auth-owned projection returns only a verified
+subject, performs no HTTP, fences storage waits across A→B→A/cancellation, and
+never falls back from missing native retained authority to a browser snapshot.
+Browser callers still require their existing verified, unexpired session.
+
 A durable explicit-download owner binding is not a cached login and never makes
 `isAuthenticated` true. It may admit only the matching retained media,
 metadata, progress, and learning outboxes after a display lease expires or the

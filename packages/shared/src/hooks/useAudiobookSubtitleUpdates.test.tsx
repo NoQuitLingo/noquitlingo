@@ -196,6 +196,41 @@ describe("audiobook live subtitle revisions", () => {
     expect(request.mock.calls[0][1].signal?.aborted).toBe(true);
     expect(refresh).not.toHaveBeenCalled();
   });
+  it("fences an old A response and Retry after A to B to A without suppressing the new A owner", async () => {
+    let finish!: (response: Response) => void;
+    request.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await mount();
+    const retiredRetry = model.actions.retry;
+    request.mockImplementation(async () =>
+      Response.json(body("completed", before)),
+    );
+    await act(async () => {
+      cache.setScope("account-b");
+      cache.setScope("account-a");
+    });
+    await flush();
+    const count = request.mock.calls.length;
+    await act(async () => {
+      finish(Response.json(body()));
+      await retiredRetry();
+    });
+    await flush();
+    expect(request).toHaveBeenCalledTimes(count);
+    expect(request.mock.calls[0][1].signal?.aborted).toBe(true);
+    expect(refresh).not.toHaveBeenCalled();
+    request.mockImplementation(async () => Response.json(body()));
+    await act(async () => {
+      void model.actions.retry();
+    });
+    await flush();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("bounded status errors do not clear cached subtitles or enter a retry loop", async () => {
     request.mockImplementation(() => new Promise(() => {}));
     const invalidate = vi.spyOn(cache, "invalidateScope");
