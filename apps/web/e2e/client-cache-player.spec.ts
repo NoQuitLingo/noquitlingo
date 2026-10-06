@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { installPodcastTestAudio } from "./helpers/podcastTestAudio";
 import {
   fulfillCommonAuthenticatedRoute,
@@ -7,6 +7,26 @@ import {
   installStrictApiMock,
   readJsonBody,
 } from "./helpers/apiMock";
+import {
+  readPersistedClientCacheEntries,
+  reloadWithControlledCacheRestoration,
+} from "./helpers/clientCache";
+
+async function readPersistedTranscriptRevisions(page: Page) {
+  return (await readPersistedClientCacheEntries(page))
+    .filter((entry) => entry.domain === "player-core")
+    .map((entry) => ({
+      key: entry.key,
+      revision: JSON.parse(entry.payload).metadata?.transcript_revision,
+    }));
+}
+
+const playerKey = JSON.stringify([
+  "player-core",
+  "player-core-v1",
+  "podcast:7",
+  { locale: "en-US", track: 0 },
+]);
 
 for (const expired of [false, true]) {
   test(`player subtitles survive reload (${expired ? "expired" : "fresh"}) and discover published revisions before live denial retires them`, async ({
@@ -190,10 +210,33 @@ for (const expired of [false, true]) {
     await expect
       .poll(() => [...new Set(calls.map((call) => call.lane))].sort())
       .toEqual(["core", "playback", "position", "status"]);
+    await expect
+      .poll(() => readPersistedTranscriptRevisions(page))
+      .toEqual([{ key: playerKey, revision: "a".repeat(64) }]);
     if (expired) await page.clock.fastForward(3_600_001);
     phase = "held";
     try {
-      await page.reload({ waitUntil: "domcontentloaded" });
+      await reloadWithControlledCacheRestoration(
+        page,
+        async () => ({
+          saved: await page
+            .getByRole("heading", {
+              name: "Cached player transcript",
+              exact: true,
+            })
+            .isVisible(),
+          lanes: calls
+            .filter((call) => call.phase === "held")
+            .map((call) => call.lane)
+            .sort(),
+        }),
+        {
+          saved: true,
+          lanes: expired
+            ? ["core", "playback", "position", "status"]
+            : ["playback", "position", "status"],
+        },
+      );
       await expect
         .poll(() =>
           calls
@@ -231,8 +274,28 @@ for (const expired of [false, true]) {
       }),
     ).toBeVisible();
     expect(calls.filter((call) => call.lane === "core")).toHaveLength(2);
+    // Publication is independent of optional persistence. Restart only after
+    // the updated revision is durable, otherwise restoring the old row correctly
+    // requests a third core read when the live status reports revision b.
+    await expect
+      .poll(() => readPersistedTranscriptRevisions(page))
+      .toEqual([{ key: playerKey, revision: "b".repeat(64) }]);
     phase = "same";
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await reloadWithControlledCacheRestoration(
+      page,
+      async () => ({
+        updated: await page
+          .getByRole("heading", {
+            name: "Updated player transcript",
+            exact: true,
+          })
+          .isVisible(),
+        statusReads: calls.filter(
+          (call) => call.phase === "same" && call.lane === "status",
+        ).length,
+      }),
+      { updated: true, statusReads: 1 },
+    );
     await expect(
       page.getByRole("heading", {
         name: "Updated player transcript",
@@ -249,7 +312,14 @@ for (const expired of [false, true]) {
       .toBe(1);
     expect(calls.filter((call) => call.lane === "core")).toHaveLength(2);
     phase = "denied";
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await reloadWithControlledCacheRestoration(
+      page,
+      () =>
+        page
+          .getByRole("button", { name: "Try again", exact: true })
+          .isVisible(),
+      true,
+    );
     await expect(
       page.getByRole("button", { name: "Try again", exact: true }),
     ).toBeVisible();
