@@ -28,6 +28,7 @@ function metadata(value: unknown, now: number, withFileId = false): MediaEntry {
     validatedAt: row.validatedAt,
     accessedAt: now,
     retainUntil: row.retainUntil,
+    ...(row.retention ? { retention: row.retention } : {}),
     ...(row.etag ? { etag: row.etag } : {}),
     ...(row.lastModified ? { lastModified: row.lastModified } : {}),
   };

@@ -1,5 +1,6 @@
 import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
 import type { ThemePreference } from "@lumoralingo/shared/theme";
+import type { LocalDataStorage } from "@lumoralingo/shared/local-data";
 import type {
   CacheEntry,
   CacheDomain,
@@ -355,6 +356,18 @@ export type DesktopDirectoryEntry = {
   mtimeMs: number;
 };
 
+export type DesktopDirectoryPage =
+  | {
+      status: "complete" | "unavailable";
+      entries: DesktopDirectoryEntry[];
+      nextCursor: null;
+    }
+  | {
+      status: "partial";
+      entries: DesktopDirectoryEntry[];
+      nextCursor: string;
+    };
+
 export type LumoraDesktopApi = {
   mediaCache: {
     read(
@@ -383,6 +396,7 @@ export type LumoraDesktopApi = {
     usage(scope?: string): Promise<CacheUsage>;
     repair(): Promise<void>;
   };
+  localData: LocalDataStorage;
   clientCache: {
     read: (
       scope: string,
@@ -478,6 +492,10 @@ export type LumoraDesktopApi = {
   pathExists: (filePath: string) => Promise<boolean>;
   statPath: (filePath: string) => Promise<DesktopPathStat | null>;
   listDirectory: (directoryPath: string) => Promise<DesktopDirectoryEntry[]>;
+  listDirectoryPage: (
+    directoryPath: string,
+    after?: string,
+  ) => Promise<DesktopDirectoryPage>;
   minimizeWindow: () => Promise<boolean>;
   toggleMaximizeWindow: () => Promise<boolean>;
   closeWindow: () => Promise<boolean>;

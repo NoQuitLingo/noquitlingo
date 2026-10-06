@@ -1,6 +1,7 @@
 import pytest
 
 from app.models.learning.sentence_study_schemas import RecordRequest
+from app.models.orm import SentenceLearningRecord
 from app.services.core import cache_invalidation
 from app.services.learning import sentence_study_recording_service
 
@@ -27,6 +28,11 @@ class _FakeDB:
 
     async def execute(self, _stmt):
         return self._results.pop(0)
+
+    async def scalars(self, _stmt):
+        return _ExecResult(
+            rows=[row for row in self.added if isinstance(row, SentenceLearningRecord)]
+        )
 
     def add(self, obj):
         self.added.append(obj)

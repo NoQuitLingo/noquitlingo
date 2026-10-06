@@ -34,6 +34,7 @@ export type CacheParameters =
   | { readonly [key: string]: CacheParameters };
 
 export interface CacheValidators {
+  retention?: import("./localRetention").LocalContentRetention;
   etag?: string;
   lastModified?: string;
 }
@@ -48,6 +49,8 @@ export interface CacheEntry extends CacheValidators {
   bytes: number;
   payload: string;
   validatedAt: number;
+  /** A durable refresh request; never changes the original validation time. */
+  needsRevalidation?: boolean;
   accessedAt: number;
   retainUntil: number;
   /** Optional finite-pagination fence. The first page owns the revision. */
@@ -63,6 +66,7 @@ export interface CacheMetadata {
   bytes: number;
   accessedAt: number;
   retainUntil: number;
+  retention?: import("./localRetention").LocalContentRetention;
   pageFamily?: string | null;
   pageIndex?: number | null;
   pageRevision?: number | null;
@@ -214,6 +218,8 @@ export interface CacheResource<T> {
 export interface CacheReadResult<T> {
   data: T;
   updatedAt: number;
+  /** Usability is revision-bound; this does not change freshness timestamps. */
+  retained?: boolean;
   source: "disk" | "network" | "validated";
   stale: boolean;
   refreshFailed: boolean;

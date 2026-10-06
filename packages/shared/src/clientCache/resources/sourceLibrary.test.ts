@@ -297,6 +297,41 @@ describe("source shelf page projection", () => {
       data: { offset: 0, source: null },
     });
   });
+  it("distinguishes exact continuation offsets within the first nominal page without admitting a false head", async () => {
+    const transport = request({ sources: [{ ...source, items_offset: 2 }] });
+    const head = sourceLibraryPageResource(transport, {
+      ...options,
+      pageSize: 50,
+    });
+    const partial = sourceLibraryPageResource(transport, {
+      ...options,
+      pageSize: 50,
+      offset: 2,
+    });
+    const next = sourceLibraryPageResource(transport, {
+      ...options,
+      pageSize: 50,
+      offset: 3,
+    });
+    expect(new Set([head, partial, next].map(createCacheKey)).size).toBe(3);
+    expect(head.page?.index).toBe(0);
+    expect(partial.page?.index).toBe(1);
+    expect(next.page?.index).toBe(1);
+    const result = await partial.fetch(context);
+    expect(result).toMatchObject({ data: { offset: 2 } });
+    if (result.status !== "modified") throw new Error("Expected data");
+    expect(partial.validate(result.data)).toBe(true);
+    expect(next.validate(result.data)).toBe(false);
+    expect(() =>
+      sourceLibraryPageResource(transport, {
+        ...options,
+        pageSize: 50,
+        offset: 50,
+        index: 0,
+      }),
+    ).toThrow();
+  });
+
   it("bounds page input before transport", () => {
     const transport = request({ sources: [] });
     for (const invalid of [

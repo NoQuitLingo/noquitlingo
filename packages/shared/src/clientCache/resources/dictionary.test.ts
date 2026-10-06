@@ -162,7 +162,7 @@ describe("bounded canonical dictionary representations", () => {
     ).toThrow();
   });
 
-  it("uses exact terms and ordered source selections in keys and accepts a conditional mutable update even when artifact_version stays 1", async () => {
+  it("uses exact terms and canonical source selections in keys and accepts a conditional update even when artifact_version stays 1", async () => {
     const request = vi.fn(async () =>
       Response.json(lookup, { headers: { ETag: '"new-record"' } }),
     );
@@ -181,15 +181,15 @@ describe("bounded canonical dictionary representations", () => {
       },
     });
     expect(request).toHaveBeenCalledWith(
-      "/api/dictionary/sources/lookup/learn?source_id=free_dictionary",
+      "/api/dictionary/sources/lookup/learn?source_id=free_dictionary&retained_result=true",
       expect.objectContaining({ headers: { "If-None-Match": '"old-record"' } }),
     );
     const key = (word: string, ids?: string[]) =>
       createCacheKey(dictionaryLookupResource(request, word, ids));
     expect(key("learn")).not.toBe(key("learn", [source.source_id]));
     expect(key("learn")).not.toBe(key("learned"));
-    expect(key("learn", ["free_dictionary", "local_dictionary"])).not.toBe(
-      key("learn", ["local_dictionary", "free_dictionary"]),
+    expect(key("learn", ["free_dictionary", "local_dictionary"])).toBe(
+      key("learn", ["local_dictionary", "free_dictionary", "free_dictionary"]),
     );
     expect(key("learn")).toBe(key("learn", []));
   });

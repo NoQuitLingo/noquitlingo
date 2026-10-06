@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
 
@@ -18,6 +19,8 @@ import { StyleSheet } from "react-native";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import ReviewHubScreen from "./ReviewHubScreen";
+import { createConsumerLocalDataFixture } from "../../../test/consumerLocalDataFixture";
+let local: Awaited<ReturnType<typeof createConsumerLocalDataFixture>>;
 
 const reviewHubMocks = vi.hoisted(() => {
   const settingsState: { lastReviewMode: string | null } = {
@@ -157,10 +160,11 @@ describe("ReviewHubScreen", () => {
     return rendered;
   };
 
-  beforeEach(() => {
+  beforeEach(async () => {
     cache = new ClientReadCache(createMemoryCacheStorage());
-    cache.setScope("test-account");
+    cache.setScope(createCacheScope("https://hub.test", "test-account"));
     queries = createClientReadQueryClient(cache);
+    local = await createConsumerLocalDataFixture(cache);
     reviewHubMocks.getSentenceQueue.mockReset();
     reviewHubMocks.getReadingQueue.mockReset();
     reviewHubMocks.getPodcastInventory.mockReset();
@@ -226,6 +230,7 @@ describe("ReviewHubScreen", () => {
 
   afterEach(async () => {
     await cleanupAsync();
+    local.dispose();
     queries.dispose();
     cache.dispose();
   });

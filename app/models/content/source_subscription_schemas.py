@@ -41,6 +41,8 @@ class OpenItemResponse(BaseModel):
     schema_version: str = "1.0"
     path: str
     query: Dict[str, str] = Field(default_factory=dict)
+    canonical_source_id: Optional[str] = None
+    document_revision: Optional[str] = None
 
 
 class SourceCollectionPreviewItem(BaseModel):
@@ -106,6 +108,8 @@ class LocalSourceLibraryItem(BaseModel):
     cover: Optional[CoverResource] = None
     summary: Optional[str] = None
     mode_capabilities: Dict[str, str] = Field(default_factory=dict)
+    content_revision: Optional[str] = None
+    open_targets: Dict[str, OpenItemResponse] = Field(default_factory=dict)
     resources: Dict[str, Any] = Field(default_factory=dict)
     library_folder: Optional[LibraryFolderMetadata] = None
     index_status: Optional[str] = None

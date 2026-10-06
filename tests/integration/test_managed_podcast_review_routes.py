@@ -37,6 +37,11 @@ from app.services.learning.managed_podcast_review_assets import (
     ManagedPodcastReviewAssets,
 )
 from tests.helpers.managed_storage import fake_s3
+from tests.helpers.local_retention import (
+    assert_ephemeral,
+    assert_not_retained,
+    assert_retained,
+)
 from tests.integration.test_library_entries import library_database  # noqa: F401
 from tests.test_podcast_review_asset_preparation import (
     _generate_tone,
@@ -216,12 +221,16 @@ async def test_every_read_is_authorized_and_metadata_reads_do_not_open_storage(
     head = await client.head(url, headers=headers())
     assert head.status_code == 200 and not head.content
     assert int(head.headers["content-length"]) == len(_AUDIO)
-    assert head.headers["cache-control"] == "private, no-store"
+    retention = {
+        "key": f"podcast-review-audio/{asset_id}/v1",
+        "revision": hashlib.sha256(_AUDIO).hexdigest(),
+    }
+    assert_retained(head, **retention)
     assert head.headers["content-type"] == "audio/mp4"
     etag = head.headers["etag"]
-    assert (
-        await client.get(url, headers={**headers(), "If-None-Match": etag})
-    ).status_code == 304
+    unchanged = await client.get(url, headers={**headers(), "If-None-Match": etag})
+    assert unchanged.status_code == 304
+    assert_retained(unchanged, **retention, etag=etag)
     assert not opened and not provider.calls
     complete = await client.get(url, headers=headers())
     assert complete.content == _AUDIO and complete.status_code == 200
@@ -234,15 +243,19 @@ async def test_every_read_is_authorized_and_metadata_reads_do_not_open_storage(
         url, headers={**headers(), "Range": "bytes=4-27", "If-Range": '"stale"'}
     )
     assert mismatched.status_code == 200 and mismatched.content == _AUDIO
+    for response in (complete, partial, mismatched):
+        assert_retained(response, **retention, etag=etag)
     before = len(opened)
     bad_range = await client.get(url, headers={**headers(), "Range": "bytes=999999-"})
     assert bad_range.status_code == 416
+    assert_ephemeral(bad_range)
     for method in ("GET", "HEAD"):
         for auth, expected in (({}, 401), (headers(2), 404)):
             response = await client.request(
                 method, url, headers={**auth, "If-None-Match": etag}
             )
             assert response.status_code == expected
+            assert_not_retained(response)
     assert len(opened) == before
     async with sessions() as db:
         user = await db.get(User, 1)
@@ -396,7 +409,11 @@ async def test_local_profile_read_admission_stays_bound_to_the_exact_sidecar(
         expected = 200 if engine.dialect.name == "sqlite" else 401
         assert own.status_code == expected
         if expected == 200:
-            assert own.headers["cache-control"] == "private, no-store"
+            retention = {
+                "key": f"podcast-review-audio/{asset_id}/v1",
+                "revision": hashlib.sha256(_AUDIO).hexdigest(),
+            }
+            assert_retained(own, **retention)
             conditional = await client.request(
                 method,
                 url,
@@ -404,10 +421,12 @@ async def test_local_profile_read_admission_stays_bound_to_the_exact_sidecar(
                 headers={"If-None-Match": own.headers["etag"]},
             )
             assert conditional.status_code == 304
+            assert_retained(conditional, **retention, etag=own.headers["etag"])
         wrong = await client.request(
             method, url, params={"local_profile_id": "another-profile"}
         )
         assert wrong.status_code == 401
+        assert_not_retained(wrong)
         assert (await client.request(method, url, headers=headers())).status_code == 404
     assert_clean(files, engine)
 

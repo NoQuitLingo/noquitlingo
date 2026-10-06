@@ -8,6 +8,11 @@ import {
   installStrictApiMock,
   readJsonBody,
 } from "./helpers/apiMock";
+import {
+  fulfillPlayerCore,
+  fulfillIdleInteractionRoute,
+  fulfillActivityReceipt,
+} from "./helpers/interactionLocalData";
 
 const episodeId = "9310";
 const activeIndex = 8;
@@ -108,7 +113,7 @@ for (const { width, theme } of [
       "transcript visibility",
       async (route, url) => {
         if (url.pathname === `/api/content/player/podcast/${episodeId}`) {
-          await fulfillJson(route, {
+          await fulfillPlayerCore(route, {
             id: `podcast:${episodeId}`,
             source_type: "podcast",
             title: "Transcript visibility fixture",
@@ -205,13 +210,20 @@ for (const { width, theme } of [
               last_seq: 1,
             });
             return true;
-          case "/api/sentence-study/prefetch-collocations":
+          case "/api/podcast/current-list/context":
+            expect(route.request().method()).toBe("POST");
+            await fulfillJson(route, { status: "ok" });
+            return true;
+          case "/api/podcast/session/local-activity":
           case "/api/content/activity":
+            await fulfillActivityReceipt(route);
+            return true;
+          case "/api/sentence-study/prefetch-collocations":
           case `/api/podcast/episode/${episodeId}/position/sync`:
             await fulfillJson(route, { ok: true });
             return true;
           default:
-            return false;
+            return fulfillIdleInteractionRoute(route, url);
         }
       },
     );

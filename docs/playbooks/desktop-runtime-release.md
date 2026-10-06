@@ -191,7 +191,24 @@ clearing are separate operations.
 
 - Contract source: `apps/desktop/src/shared/ipc.ts`, exposed as `window.lumoraDesktop`.
 - Runtime/diagnostics APIs: `retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`, `exportDiagnosticsBundle`.
-- Dialog/file APIs: `pickFileFromDialog`, `saveFileToDialog`, `saveFileToPath`, `readTextFile`, `writeTextFile`, `deletePath`, `pathExists`, `statPath`, `listDirectory`.
+- Dialog/file APIs: `pickFileFromDialog`, `saveFileToDialog`, `saveFileToPath`, `readTextFile`, `writeTextFile`, `deletePath`, `pathExists`, `statPath`, `listDirectory`, `listDirectoryPage`.
+- `listDirectoryPage(directoryPath, after?)` returns `DesktopDirectoryPage` from
+  `apps/desktop/src/shared/ipc.ts`: `{ status, entries, nextCursor }`. Entries
+  carry `name`, `path`, `isDirectory`, `size`, and `mtimeMs`. The handler in
+  `apps/desktop/src/main/fileSystemIpc.ts` stats at most 2000 names per page in
+  UTF-16 name order, strictly after the cursor. `partial` carries a string
+  `nextCursor`; continue with that exact cursor until `complete` returns `null`.
+  Earlier-page deletions do not shift keyset continuation. This is not a snapshot
+  or a bounded native directory scan: each call still reads the full directory.
+- `unavailable` returns empty entries and a `null` cursor for invalid/unapproved
+  paths or access/stat failures; it is never evidence that retained files were
+  deleted. A missing directory (`ENOENT`) returns `complete` with empty entries;
+  disappearing entries are skipped. Cleanup must not infer absence from partial
+  pages, `unavailable`, legacy `listDirectory`'s capped array, or `pathExists=false`.
+  `statPath=null` likewise means unavailable; only `ENOENT`/`ENOTDIR` produces
+  `exists=false`. Cursors must be nonempty names of at most 255 characters,
+  excluding `.`, `..`, slash, backslash and NUL. These APIs do not grant renderer
+  SQL, arbitrary database paths, or unrestricted filesystem access.
 - Settings snapshot APIs: `getSettingsSnapshot`, `patchSettingsSnapshot`. Main process serializes every patch, merges provider domains, atomically replaces the file, and returns the committed snapshot. `saveSettingsSnapshot` remains a merge-only compatibility alias; it is not a full-replacement path.
 - Window control APIs: `minimizeWindow`, `toggleMaximizeWindow`, `closeWindow`.
 - Retained audiobook APIs: `storeAudiobookDownload`,
@@ -263,7 +280,11 @@ administered server settings.
 - Permission requests (`media`, `notifications`) are app-origin only.
 - Optional external-link allowlist via `LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS`.
 - Privileged IPC validates sender origin + main frame.
-- File-system IPC only accepts absolute paths under approved roots (`downloads/documents/desktop/temp/userData`).
+- Path-based file-system IPC only accepts absolute paths under approved roots
+  (`downloads/documents/desktop/temp/userData` and scoped `appData/lumoralingo`,
+  not all of `home` or `appData`). Directory-page requests and each scanned child
+  use that approval boundary; sender origin/main-frame validation remains required
+  on every continuation. User-selected dialog operations are separate capabilities.
 - Audiobook retention is narrower than generic file IPC. Main accepts only
   signed chapter-scoped `download-source` capabilities on the active backend,
   validates sender/frame, owner admission, and the returned source identity,

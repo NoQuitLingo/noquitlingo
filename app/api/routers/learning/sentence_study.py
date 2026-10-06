@@ -26,6 +26,7 @@ from app.services.learning.sentence_study_service import (
     sentence_study_service,
 )
 from app.services.learning import sentence_study_recording_service
+from app.services.learning.sentence_study_projection import study_projection
 from app.models.learning.sentence_study_schemas import (
     StudyProgressResponse,
     RecordRequest,
@@ -34,7 +35,6 @@ from app.models.learning.sentence_study_schemas import (
     SimplifyRequest,
     ExplainWordRequest,
     LastSessionResponse,
-    UnclearSentenceInfo,
     StudyHighlightsResponse,
     DetectCollocationsRequest,
     DetectCollocationsResponse,
@@ -242,43 +242,9 @@ async def get_study_progress(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    """Get study progress for an article."""
-    # Count studied sentences and clear count
-    result = await db.execute(
-        select(
-            func.count(func.distinct(SentenceLearningRecord.sentence_index)).label(
-                "total"
-            ),
-            func.sum(
-                case((SentenceLearningRecord.initial_response == "clear", 1), else_=0)
-            ).label("clear_count"),
-        )
-        .where(SentenceLearningRecord.source_id == source_id)
-        .where(SentenceLearningRecord.user_id == user_id)
-    )
-    row = result.first()
-
-    studied = row.total if row and row.total else 0
-    clear = int(row.clear_count) if row and row.clear_count else 0
-
-    # Get last studied index to determine current position
-    last_result = await db.execute(
-        select(SentenceLearningRecord.sentence_index)
-        .where(SentenceLearningRecord.source_id == source_id)
-        .where(SentenceLearningRecord.user_id == user_id)
-        .order_by(SentenceLearningRecord.sentence_index.desc())
-        .limit(1)
-    )
-    last_row = last_result.first()
-    current_index = (last_row.sentence_index + 1) if last_row else 0
-
-    return StudyProgressResponse(
-        source_id=source_id,
-        studied_count=studied,
-        clear_count=clear,
-        unclear_count=studied - clear,
-        current_index=current_index,
-    )
+    """Count distinct sentences using their latest observation."""
+    progress, _, _, _ = await study_projection(db, user_id, source_id)
+    return StudyProgressResponse(**progress)
 
 
 @router.get(
@@ -294,58 +260,10 @@ async def get_study_highlights(
 
     Used for the 'COMPLETED' view to highlight all looked-up items in the full article.
     """
-    # Fetch all learning records for this article
-    result = await db.execute(
-        select(SentenceLearningRecord)
-        .where(SentenceLearningRecord.source_id == source_id)
-        .where(SentenceLearningRecord.user_id == user_id)
-        .order_by(SentenceLearningRecord.sentence_index)
-    )
-    records = result.scalars().all()
-
-    # Aggregate all word/phrase clicks and collect unclear sentences
-    all_word_clicks = set()
-    all_phrase_clicks = set()
-    unclear_sentences = []
-    clear_count = 0
-
-    for record in records:
-        if record.word_clicks:
-            all_word_clicks.update(record.word_clicks)
-        if record.phrase_clicks:
-            all_phrase_clicks.update(record.phrase_clicks)
-        if record.initial_response == "clear":
-            clear_count += 1
-        else:
-            # Record is unclear - collect info for highlighting
-            # Determine max_simplify_stage from interaction_log if available
-            max_stage = 0
-            if record.interaction_log:
-                for event in record.interaction_log:
-                    if event.get("action") == "simplify_stage":
-                        stage = event.get("stage", 0)
-                        if stage > max_stage:
-                            max_stage = stage
-            unclear_sentences.append(
-                UnclearSentenceInfo(
-                    sentence_index=record.sentence_index,
-                    unclear_choice=record.unclear_choice,
-                    max_simplify_stage=max_stage,
-                )
-            )
-
-    studied_count = len(records)
-    # Determine if complete: all sentences studied (based on total_sentences from frontend)
-    is_complete = studied_count >= total_sentences > 0
-
+    progress, _, highlights, _ = await study_projection(db, user_id, source_id)
     return StudyHighlightsResponse(
-        source_id=source_id,
-        word_clicks=list(all_word_clicks),
-        phrase_clicks=list(all_phrase_clicks),
-        unclear_sentences=unclear_sentences,
-        studied_count=studied_count,
-        clear_count=clear_count,
-        is_complete=is_complete,
+        **highlights,
+        is_complete=progress["studied_count"] >= total_sentences > 0,
     )
 
 

@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -105,6 +106,13 @@ async def test_proxy_and_image_endpoints(monkeypatch):
         return None
 
     fallback_lookups = []
+    cached_fallback_lookups = []
+
+    async def fake_cached_artwork(db, *, scope, scope_id, variant):
+        cached_fallback_lookups.append((scope, scope_id, variant))
+        return None
+
+    monkeypatch.setattr(router, "get_cached_podcast_artwork_asset", fake_cached_artwork)
 
     async def fake_fallback_feed_id(db, episode_id):
         _ = db
@@ -143,6 +151,15 @@ async def test_proxy_and_image_endpoints(monkeypatch):
     )
     assert invalid_variant.status_code == 404
     assert fallback_lookups == [0, 3]
+    assert cached_fallback_lookups == [("feed", 7, "thumb")]
+    for unavailable in (
+        missing_feed_artwork,
+        missing_episode_artwork,
+        fallback_episode_artwork,
+        invalid_variant,
+    ):
+        assert unavailable.headers["cache-control"] == "no-store"
+        assert not any(header.startswith("x-lumora-") for header in unavailable.headers)
 
     with pytest.raises(HTTPException):
         await router.get_feed_image(0, db=object())
@@ -157,7 +174,7 @@ async def test_proxy_and_image_endpoints(monkeypatch):
     feed_artwork = await router.get_feed_artwork(1, db=object())
     assert feed_artwork.body == b"feed-thumb"
     assert feed_artwork.media_type == "image/webp"
-    assert feed_artwork.headers["cache-control"].startswith("public, max-age=604800")
+    assert feed_artwork.headers["cache-control"] == "private, max-age=0"
 
     episode_artwork = await router.get_episode_artwork(2, db=object())
     assert episode_artwork.body == b"episode-thumb"
@@ -166,6 +183,40 @@ async def test_proxy_and_image_endpoints(monkeypatch):
         2, variant="large", db=object()
     )
     assert episode_large_artwork.body == b"episode-large"
+
+    for artwork, content_key in (
+        (feed_artwork, "podcast-artwork/feed/1/thumb"),
+        (episode_artwork, "podcast-artwork/episode/2/thumb"),
+        (episode_large_artwork, "podcast-artwork/episode/2/large"),
+    ):
+        revision = hashlib.sha256(artwork.body).hexdigest()
+        assert artwork.headers["cache-control"] == "private, max-age=0"
+        assert artwork.headers["x-lumora-local-retention"] == "v1"
+        assert artwork.headers["x-lumora-content-key"] == content_key
+        assert artwork.headers["x-lumora-content-revision"] == revision
+        assert artwork.headers["etag"] == f'"{revision}"'
+        assert set(artwork.headers["vary"].split(", ")) == {
+            "Authorization",
+            "X-Lumora-Local-Profile-ID",
+            "X-Lumora-Delivery-Capability",
+            "Accept-Encoding",
+            "X-Lumora-Accept-Delivery",
+        }
+
+    unchanged = await router.get_feed_artwork(
+        1, if_none_match=f"W/{feed_artwork.headers['etag']}", db=object()
+    )
+    assert unchanged.status_code == 304
+    assert not unchanged.body
+    for header in (
+        "cache-control",
+        "etag",
+        "vary",
+        "x-lumora-local-retention",
+        "x-lumora-content-key",
+        "x-lumora-content-revision",
+    ):
+        assert unchanged.headers[header] == feed_artwork.headers[header]
 
 
 @pytest.mark.asyncio

@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -33,6 +34,23 @@ class WordbookImportResponse(BaseModel):
     duplicate_count: int
     skipped_count: int
     total_count: int
+
+
+class LocalWordbookCommand(BaseModel):
+    operation_id: str = Field(
+        min_length=1, max_length=200, pattern=r"^[a-zA-Z0-9:_-]+$"
+    )
+    book_id: int = Field(ge=1)
+    action: Literal["active", "delete"]
+    is_active: bool = False
+
+
+class WordbookEntriesPage(BaseModel):
+    book_id: int
+    revision: str
+    words: list[str]
+    phrases: list[str]
+    next_offset: int | None
 
 
 class WordbookActiveEntriesResponse(BaseModel):

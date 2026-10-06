@@ -1,0 +1,92 @@
+import { createCacheKey } from "../clientCache/identity";
+import { CacheReadError } from "../clientCache/errors";
+import type { CacheResource } from "../clientCache/types";
+import {
+  LocalDataError,
+  type LocalCollection,
+  type LocalResource,
+} from "./contracts";
+import { projectedRecord, readRecord } from "./records";
+
+/** Small, domain-declared snapshots reuse an existing strict allowlist projection.
+ * This helper does not intercept requests or persist arbitrary query results.
+ * Catalog pagination, commands and versioned bytes have their own owners. */
+export function snapshotLocalResource<T>(
+  feature: string,
+  resource: CacheResource<T>,
+  collection: LocalCollection = "resource-snapshots",
+): LocalResource<T> {
+  const id = `${feature}:${createCacheKey(resource)}`;
+  const admissionId = `${id}:admission`;
+  return {
+    feature,
+    id,
+    collections: [collection],
+    async read(context) {
+      if (await readRecord(context, collection, admissionId))
+        throw new LocalDataError("restricted");
+      const row = await readRecord(context, collection, id);
+      if (
+        !row ||
+        !resource.validate(row.value) ||
+        (resource.validateStored && !resource.validateStored(row.value))
+      )
+        return { complete: false };
+      return { data: row.value, complete: true };
+    },
+    async synchronize(context) {
+      if (
+        !context.refreshRequested &&
+        (await readRecord(context, collection, admissionId))
+      )
+        throw new LocalDataError("restricted");
+      let response: Awaited<ReturnType<typeof resource.fetch>>;
+      try {
+        response = await resource.fetch({
+          signal: context.signal,
+          validators: {},
+        });
+      } catch (error) {
+        // A confirmed resource denial withdraws display authority, not saved
+        // history. Credential expiry, transport/5xx and malformed responses do
+        // not create this marker. A later valid explicit acquisition clears it.
+        if (
+          error instanceof CacheReadError &&
+          ["forbidden", "not-found"].includes(error.code)
+        ) {
+          await context.commit({
+            origin: "remote",
+            upserts: [
+              projectedRecord(
+                collection,
+                admissionId,
+                { restricted: true },
+                { parent: `${feature}:admission` },
+              ),
+            ],
+          });
+        }
+        throw error;
+      }
+      if (response.status !== "modified" || !resource.validate(response.data))
+        throw new LocalDataError("invalid-data");
+      if (resource.validateStored && !resource.validateStored(response.data))
+        return;
+      await context.commit({
+        origin: "remote",
+        upserts: [
+          projectedRecord(collection, id, response.data, { parent: feature }),
+        ],
+        removals: [{ collection, id: admissionId }],
+        checkpoint: {
+          id,
+          recipe: 1,
+          cursor: null,
+          coverage: "complete",
+          snapshot: response.etag ?? null,
+          synchronizedAt: Date.now(),
+        },
+      });
+    },
+  };
+}

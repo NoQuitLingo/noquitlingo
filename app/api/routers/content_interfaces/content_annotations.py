@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -7,10 +7,13 @@ from app.models.content.content_annotation_schemas import (
     ContentAnnotationCreateRequest,
     ContentAnnotationListResponse,
     ContentAnnotationResponse,
+    LocalAnnotationReplayRequest,
+    LocalAnnotationReplayResponse,
+    LocalAnnotationSyncResponse,
 )
-from app.services.content.core import content_annotation_service
-from app.services.desktop_local_mutation_service import (
-    record_desktop_local_mutation_if_enabled,
+from app.services.content.core import (
+    content_annotation_service,
+    local_annotation_service,
 )
 
 
@@ -46,18 +49,40 @@ async def post_content_annotation(
     row = await content_annotation_service.create_annotation(
         db, user_id=user_id, req=req
     )
-    response = content_annotation_service.to_response(row)
-    await record_desktop_local_mutation_if_enabled(
+    return content_annotation_service.to_response(row)
+
+
+@router.get(
+    "/api/content/annotations/local", response_model=LocalAnnotationSyncResponse
+)
+async def get_local_content_annotations(
+    source_id: str = Query(min_length=1, max_length=1024),
+    document_revision: str = Query(pattern=r"^sha256:[a-f0-9]{64}$"),
+    after_id: int | None = Query(default=None, gt=0),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> LocalAnnotationSyncResponse:
+    return await local_annotation_service.sync_annotations(
         db,
         user_id=user_id,
-        mutation_class="versioned_user_authored_record",
-        domain="content",
-        entity_type="annotation",
-        entity_id=str(response.id),
-        operation="create",
-        payload=response.model_dump(mode="json"),
+        source_id=source_id,
+        document_revision=document_revision,
+        after_id=after_id,
     )
-    return response
+
+
+@router.post(
+    "/api/content/annotations/local/replay",
+    response_model=LocalAnnotationReplayResponse,
+)
+async def replay_local_content_annotation(
+    req: LocalAnnotationReplayRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> LocalAnnotationReplayResponse:
+    return await local_annotation_service.replay_annotation(
+        db, user_id=user_id, req=req
+    )
 
 
 @router.delete("/api/content/annotations/{annotation_id}")
@@ -72,18 +97,5 @@ async def delete_content_annotation(
         user_id=user_id,
         annotation_id=annotation_id,
         document_revision=document_revision,
-    )
-    await record_desktop_local_mutation_if_enabled(
-        db,
-        user_id=user_id,
-        mutation_class="versioned_user_authored_record",
-        domain="content",
-        entity_type="annotation",
-        entity_id=str(annotation_id),
-        operation="delete",
-        payload={
-            "id": annotation_id,
-            "document_revision": document_revision,
-        },
     )
     return {"status": "ok"}

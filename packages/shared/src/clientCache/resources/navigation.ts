@@ -294,7 +294,6 @@ export function navigationSummaryResource(
     parameters: {
       collection: options.collection ?? null,
       previewLimit: options.previewLimit ?? 3,
-      locale: options.locale,
     },
     validate: validateProjection(projectNavigationSummary),
     fetch: ({ signal, validators }) =>
@@ -322,7 +321,6 @@ export function navigationContinueResource(
     parameters: {
       limit: 20,
       includeDeviceLocal: options.includeDeviceLocal ?? false,
-      locale: options.locale,
     },
     validate: validateProjection(projectNavigationContinue),
     fetch: ({ signal, validators }) =>

@@ -1,5 +1,9 @@
 import { CacheReadError, cacheReadErrorForStatus } from "../errors";
 import {
+  readContentRetention,
+  type LocalContentRetention,
+} from "../localRetention";
+import {
   ORIGINAL_IMAGE_DELIVERY_MAX_BYTES,
   ORIGINAL_IMAGE_DELIVERY_MIME_TYPES,
   isOriginalImageDeliveryCandidate,
@@ -18,7 +22,7 @@ export interface CoverDeliveryTransport {
 export interface ImageRequestInit {
   signal: AbortSignal;
   headers: Record<string, string>;
-  cache: "no-cache";
+  cache: "no-store";
   redirect?: "error";
 }
 
@@ -54,6 +58,7 @@ type Target =
       origin: string;
       item: number;
       variant: string;
+      revision: string | undefined;
     }
   | NonNullable<ReturnType<typeof originalImageDeliveryTargetFor>>;
 const JSON_LIMIT = 64 * 1024;
@@ -137,6 +142,7 @@ function targetFor(
       origin: base.origin,
       item: Number(match[1]),
       variant: match[2],
+      revision: version ?? undefined,
     };
   } catch {
     return null;
@@ -328,7 +334,7 @@ async function resolution(
     value.selection.item_id !== target.item ||
     value.selection.variant !== target.variant ||
     typeof value.selection.revision !== "string" ||
-    (target.kind === "original-image"
+    (target.revision !== undefined
       ? value.selection.revision !== target.revision
       : !/^[a-zA-Z0-9:_@.\-]{1,200}$/.test(value.selection.revision)) ||
     !digest(value.validator)
@@ -428,6 +434,12 @@ async function backendFailure(response: Response): Promise<never> {
   await cancel(response);
   if ([401, 403, 404, 409, 410].includes(response.status))
     throw cacheReadErrorForStatus(response.status);
+  if (
+    response.status === 408 ||
+    response.status === 429 ||
+    response.status >= 500
+  )
+    throw new CacheReadError("unavailable");
   throw terminal();
 }
 async function rejectRedirect(response: Response) {
@@ -483,10 +495,7 @@ export class ImageReadSession {
   remainingMs(): number {
     this.deadline ??= Date.now() + 15_000;
     const remaining = this.deadline - Date.now();
-    if (remaining <= 0)
-      throw new CacheReadError(
-        this.managed ? "delivery-terminal" : "unavailable",
-      );
+    if (remaining <= 0) throw new CacheReadError("unavailable");
     return remaining;
   }
   async request(
@@ -534,7 +543,7 @@ export class ImageReadSession {
             ...(target.kind === "original-image"
               ? { Accept: originalProfile.mimeTypes.join(",") }
               : {}),
-            "X-Lumora-Accept-Delivery": "v2",
+            "X-Lumora-Accept-Delivery": "v3",
           },
         }),
       );
@@ -631,7 +640,7 @@ export class ImageReadSession {
             ...sessionInit,
             headers: {
               Accept: DELIVERY_TYPE,
-              "X-Lumora-Accept-Delivery": "v2",
+              "X-Lumora-Accept-Delivery": "v3",
             },
           }),
         );
@@ -651,6 +660,8 @@ export class ImageReadSession {
       }
     }
   }
+  retention?: LocalContentRetention;
+
   private async validateImage(response: Response): Promise<Response> {
     const state = this.delivery!;
     const validator = state.resolution?.validator ?? state.validator;
@@ -658,6 +669,12 @@ export class ImageReadSession {
     const etag = response.headers.get("ETag");
     const length = response.headers.get("Content-Length");
     const mime = mediaType(response);
+    const target = state.target;
+    const retention = readContentRetention(response.headers, {
+      key: `${target.kind}/${target.item}/${target.variant}`,
+      revision: state.resolution?.selection.revision ?? target.revision,
+      previous: response.status === 304 ? this.retention : undefined,
+    });
     if (
       (length !== null &&
         (!/^[0-9]+$/.test(length) ||
@@ -665,7 +682,7 @@ export class ImageReadSession {
           Number(length) > profile.maxBytes)) ||
       !/^"[a-f0-9]{64}"$/.test(etag ?? "") ||
       (validator && etag !== `"${validator}"`) ||
-      !privateNoStore(response) ||
+      (!retention && !privateNoStore(response)) ||
       (response.status === 200 && !profile.mimeTypes.includes(mime ?? "")) ||
       (response.status === 304 &&
         mime != null &&
@@ -674,6 +691,7 @@ export class ImageReadSession {
       await cancel(response);
       throw terminal();
     }
+    this.retention = retention;
     // Direct ORIGINAL 304 repair is bound to its first digest too, even when
     // delivery was disabled and no resolution document was returned.
     if (state.target.kind === "original-image")

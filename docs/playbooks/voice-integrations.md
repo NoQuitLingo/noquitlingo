@@ -132,6 +132,13 @@ short WAV segments. The pinned native patches preserve iOS voice-chat mode and
 Android communication routing; an attached Bluetooth, hearing-aid, USB, or
 wired communication device takes precedence over the speaker fallback.
 
+The pinned Expo iOS stream patch rejects a zero-rate or zero-channel hardware
+input format before installing either recording tap. AVFAudio raises an
+Objective-C exception for those formats, which Swift `throws` cannot catch.
+A simulator host without a microphone must show recoverable capture feedback,
+close its actual provider session, and remain usable—not crash or claim that
+capture started. Preserve that guard when refreshing the pinned native patch.
+
 `RealtimeVoiceAudioSession` is an explicit Voice Lab-only RNAA experiment. It
 must not leak into the product protocol or silently replace `/voice`. When
 upgrading RNAA or Expo Audio, confirm the patches enter the native build, then

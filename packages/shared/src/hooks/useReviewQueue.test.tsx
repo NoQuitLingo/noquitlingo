@@ -93,6 +93,54 @@ describe("useReviewQueue assistance streaming", () => {
     apiPost.mockResolvedValue({});
   });
 
+  it("distinguishes failed queue admission from a successfully empty queue and recovers on explicit retry", async () => {
+    const failure = new Error("queue preparation unavailable");
+    apiGet.mockRejectedValueOnce(failure);
+    let review!: ReturnType<typeof useReviewQueue>;
+    function Harness() {
+      review = useReviewQueue();
+      return null;
+    }
+    let renderer!: ReturnType<typeof create>;
+    await act(async () => {
+      renderer = create(<Harness />);
+      await flushPromises();
+    });
+    expect(review.loading).toBe(false);
+    expect(review.queue).toEqual([]);
+    expect(review.queueError).toBe(failure);
+    await act(async () => {
+      await review.refreshQueue();
+    });
+    expect(review.queueError).toBeNull();
+    expect(review.currentItem?.id).toBe(101);
+    act(() => renderer.unmount());
+  });
+
+  it("retains the opened question and exposes a refresh failure instead of pretending the queue completed", async () => {
+    let review!: ReturnType<typeof useReviewQueue>;
+    function Harness() {
+      review = useReviewQueue();
+      return null;
+    }
+    let renderer!: ReturnType<typeof create>;
+    await act(async () => {
+      renderer = create(<Harness />);
+      await flushPromises();
+    });
+    const opened = review.currentItem;
+    const failure = new Error("refresh unavailable");
+    apiGet.mockRejectedValueOnce(failure);
+    await act(async () => {
+      await review.refreshQueue();
+    });
+    expect(review.loading).toBe(false);
+    expect(review.currentItem).toBe(opened);
+    expect(review.queue).toHaveLength(1);
+    expect(review.queueError).toBe(failure);
+    act(() => renderer.unmount());
+  });
+
   it("publishes one session start when Strict Mode replays effects", async () => {
     const onObservation = vi.fn();
 

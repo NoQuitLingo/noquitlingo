@@ -71,7 +71,7 @@ vi.mock("../api/auth", async (original) => ({
       : Response.json({
           ...(await mocks.getContentPlayerBundle(
             "podcast",
-            path.split("/").at(-1),
+            new URL(path, "https://backend.test").pathname.split("/").at(-1),
             undefined,
             options,
           )),
@@ -1025,7 +1025,10 @@ describe("PodcastProvider playlist completion", () => {
       firstEpisode.audio_url,
       { proxyPlaybackEnabled: false },
     );
-    expect(mocks.trackerInstances).toHaveLength(0);
+    // The scoped activity owner now records Local-Only listening too;
+    // resume delivery and remote-next lookup remain explicitly disabled.
+    expect(mocks.trackerInstances).toHaveLength(1);
+    expect(mocks.trackerInstances[0].start).toHaveBeenCalledOnce();
 
     await act(async () => {
       audio.currentTime = 60;

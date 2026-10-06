@@ -357,7 +357,14 @@ async def resolve(runtime, book, variant="cover-thumb", *, headers=None, **field
 
 
 def assert_private(response):
-    assert response.headers["cache-control"] == "private, no-store"
+    if response.headers.get("x-lumora-local-retention") == "v1":
+        assert response.status_code in {200, 206, 304}
+        assert response.headers["cache-control"] == "private, max-age=0"
+        assert response.headers["x-lumora-content-key"]
+        assert response.headers["x-lumora-content-revision"]
+        assert response.headers["etag"]
+    else:
+        assert response.headers["cache-control"] == "private, no-store"
 
 
 def resolved(response):
@@ -405,7 +412,7 @@ def assert_signed_ticket(runtime, resolution, receipt, *, member=None, signings=
     capability = resolution["read"]["capability"]
     assert capability.isascii() and len(capability) <= 32 * 1024
     ticket = runtime.owner.security.verify(capability)
-    assert ticket.version == 2
+    assert ticket.version == 3
     assert 0 < ticket.expires_at - ticket.issued_at <= 300
     assert ticket.expires_at == resolution["read"]["expires_at"]
     assert ticket.validator == resolution.get("validator", resolution.get("binding"))

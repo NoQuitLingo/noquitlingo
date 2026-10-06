@@ -516,7 +516,7 @@ it("reveals an already-complete valid image without waiting for another load eve
 });
 
 const managedCoverUri =
-  "https://backend.test/api/content/delivery/cover/42/cover-thumb?v=recipe1";
+  "https://backend.test/api/content/delivery/cover/42/cover-thumb?v=revision-1";
 const coverValidator = "a".repeat(64);
 const coverBytes = Uint8Array.from(
   atob("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA"),
@@ -597,7 +597,7 @@ it("negotiates managed covers in the ordinary authenticated GET when edge is off
     new Headers(authFetch.mock.calls[0]?.[1]?.headers).get(
       "X-Lumora-Accept-Delivery",
     ),
-  ).toBe("v2");
+  ).toBe("v3");
   expect(direct).not.toHaveBeenCalled();
 });
 

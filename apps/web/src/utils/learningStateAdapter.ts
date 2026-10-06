@@ -1,4 +1,5 @@
-import { apiDelete, apiGet, apiPost } from "../api/auth";
+import { apiDelete, apiGet } from "../api/auth";
+import { reviewApi } from "@lumoralingo/api";
 import { setLexicalMastery as requestLexicalMastery } from "../api/client";
 
 type RuntimeSettingsSnapshot = Record<string, unknown> & {
@@ -7,17 +8,6 @@ type RuntimeSettingsSnapshot = Record<string, unknown> & {
 
 export type UnfamiliarItemType = "all" | "word" | "phrase";
 export type UnfamiliarSortType = "recent" | "count";
-
-export interface VocabularyLogRequest {
-  word: string;
-  source_type?: string;
-  source_id?: string | null;
-  context_sentence?: string | null;
-  source_title?: string | null;
-  chapter_title?: string | null;
-  sentence_index?: number;
-  clientMutationId?: string;
-}
 
 export interface VocabularyLookupLogItem {
   id: number;
@@ -80,28 +70,9 @@ export interface ReviewQueueResponse {
   count: number;
 }
 
-
 export interface LexicalMasteryRequest {
   text: string;
   mastered: boolean;
-}
-
-export async function shouldUseDesktopLocalLearning(
-  settings?: RuntimeSettingsSnapshot | null,
-): Promise<boolean> {
-  void settings;
-  return false;
-}
-
-export async function logVocabularyLookup(
-  payload: VocabularyLogRequest,
-  settings?: RuntimeSettingsSnapshot | null,
-): Promise<{ status: string; id?: number }> {
-  void settings;
-  return apiPost("/api/vocabulary/log", {
-    source_type: "sentence_study",
-    ...payload,
-  }) as Promise<{ status: string; id?: number }>;
 }
 
 export async function getVocabularyLookupLogs(
@@ -172,5 +143,5 @@ export async function getReviewQueue(
   settings?: RuntimeSettingsSnapshot | null,
 ): Promise<ReviewQueueResponse> {
   void settings;
-  return apiGet(`/api/review/queue?limit=${limit}`) as Promise<ReviewQueueResponse>;
+  return reviewApi.getQueue(limit);
 }

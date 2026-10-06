@@ -1,4 +1,5 @@
 import { CacheReadError } from "../errors";
+import { hasRevisionRetention } from "../localRetention";
 import { INITIAL_CACHE_ADMISSION } from "../admission";
 import { runWithRequestDeadline } from "@lumoralingo/api";
 import {
@@ -520,7 +521,8 @@ export class MediaReadCache {
         if (
           entry &&
           file &&
-          this.now() - entry.validatedAt < this.limits.displayMs
+          (hasRevisionRetention(entry) ||
+            this.now() - entry.validatedAt < this.limits.displayMs)
         )
           cached = {
             file,
@@ -553,6 +555,7 @@ export class MediaReadCache {
     let response: ConditionalImage;
     try {
       response = await fetchImage({
+        ...(entry?.retention ? { retention: entry.retention } : {}),
         ...(entry?.etag ? { etag: entry.etag } : {}),
         ...(entry?.lastModified ? { lastModified: entry.lastModified } : {}),
       });
@@ -579,7 +582,8 @@ export class MediaReadCache {
       if (
         failure.code === "unavailable" &&
         cached &&
-        this.now() - cached.updatedAt < this.limits.displayMs
+        (hasRevisionRetention(entry) ||
+          this.now() - cached.updatedAt < this.limits.displayMs)
       )
         return { ...cached, refreshFailed: true };
       throw failure;
@@ -671,7 +675,10 @@ export class MediaReadCache {
                 : entry!.bytes,
             validatedAt: now,
             accessedAt: now,
-            retainUntil: now + this.limits.retainMs,
+            // The explicit revision policy owns lifetime. This legacy deadline
+            // remains a finite timestamp only for temporary rows.
+            retainUntil: response.retention ? now : now + this.limits.retainMs,
+            ...(response.retention ? { retention: response.retention } : {}),
             ...(response.status === "not-modified"
               ? { etag: entry!.etag, lastModified: entry!.lastModified }
               : {}),

@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   mkdir: vi.fn(),
 }));
 vi.mock("expo-file-system/legacy", () => ({
-  get cacheDirectory() {
+  get documentDirectory() {
     return mocks.state.directory;
   },
   makeDirectoryAsync: mocks.mkdir,
@@ -165,7 +165,7 @@ describe("native cache initialization ownership", () => {
   });
 });
 
-describe("native disposable cache journal policy", () => {
+describe("native retained content journal policy", () => {
   it.each([
     ["3.50.3", "DELETE"],
     ["3.50.6", "DELETE"],
@@ -197,7 +197,7 @@ describe("native disposable cache journal policy", () => {
     const pragma = `PRAGMA journal_mode = ${journal}`;
     expect(mocks.native.execute).toHaveBeenCalledWith(pragma, []);
     expect(mocks.native.execute).toHaveBeenCalledWith(
-      `PRAGMA synchronous = ${journal === "WAL" ? "NORMAL" : "FULL"}`,
+      "PRAGMA synchronous = FULL",
       [],
     );
     expect(mocks.state.events.indexOf("owner-verified")).toBeLessThan(
@@ -222,10 +222,10 @@ describe("native disposable cache journal policy", () => {
       );
       expect(mocks.open).toHaveBeenCalledWith({
         name: "media-index.sqlite",
-        location: `/owned-app-cache/${directory}`,
+        location: `/owned-app-cache/client-content/${directory}`,
       });
       expect(mocks.mkdir).toHaveBeenCalledWith(
-        `file:///owned-app-cache/${directory}/`,
+        `file:///owned-app-cache/client-content/${directory}/`,
         { intermediates: true },
       );
     },
@@ -240,7 +240,7 @@ describe("native disposable cache journal policy", () => {
     );
     expect(mocks.open).toHaveBeenCalledWith({
       name: "client-read.sqlite",
-      location: "/owned cache/学习/client-read",
+      location: "/owned cache/学习/client-content/client-read",
     });
   });
 
@@ -287,7 +287,10 @@ describe("native disposable cache journal policy", () => {
     "closes instead of admitting an unapplied %s setting",
     async (setting) => {
       if (setting === "journal") mocks.state.permitJournal = false;
-      else mocks.state.permitSync = false;
+      else {
+        mocks.state.synchronous = 1;
+        mocks.state.permitSync = false;
+      }
       await expect(
         createMobileCacheDatabase(
           "client-read",

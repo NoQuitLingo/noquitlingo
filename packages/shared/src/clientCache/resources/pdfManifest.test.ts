@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { pdfManifestResource, projectPdfManifest } from "./pdfManifest";
+import { createCacheKey } from "../identity";
+import { retainedManifestHeaders } from "../../hooks/testing/retainedManifest";
 
 const revision = `sha256:${"a".repeat(64)}`;
 const sourceId = "pdf:opaque-source-token:0";
@@ -20,6 +22,28 @@ const bundle = (delivery?: unknown) => ({
 });
 
 describe("PDF manifest delivery hint", () => {
+  it("acquires a retained locale-independent manifest at the fenced local-content seam", async () => {
+    const request = vi.fn(async () =>
+      Response.json(bundle(hint), {
+        headers: retainedManifestHeaders(sourceId, revision),
+      }),
+    );
+    const signal = new AbortController().signal;
+    const resource = pdfManifestResource(request, sourceId, "en-US");
+    expect(
+      createCacheKey(pdfManifestResource(request, sourceId, "zh-CN")),
+    ).toBe(createCacheKey(resource));
+    const result = await resource.fetch({ signal, validators: {} });
+    expect(result).toMatchObject({
+      status: "modified",
+      retention: { revision },
+      data: { metadata: { document_delivery_url: hint } },
+    });
+    expect(request).toHaveBeenCalledWith(
+      `/api/content/local-manifest?${new URLSearchParams({ source_id: sourceId })}`,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  });
   it("retains only the token-free numeric route, independently of the opaque source token", () => {
     const result = projectPdfManifest(bundle(hint), sourceId);
     expect(result.metadata.document_delivery_url).toBe(hint);
@@ -71,12 +95,13 @@ describe("PDF manifest delivery hint", () => {
       domain: "visual-content",
       representation: "pdf-manifest-v1",
       id: sourceId,
-      parameters: { locale: "en-US" },
+      parameters: {},
     });
     expect(result).toMatchObject({
       data: { metadata: { document_delivery_url: hint } },
     });
     expect(request).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ cacheable: false });
     expect(JSON.stringify(result)).not.toContain("never-persist");
   });
 });

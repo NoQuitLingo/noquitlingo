@@ -55,6 +55,7 @@ from app.services.content.podcast.podcast_artwork_cache_service import (
     get_or_create_podcast_artwork_variant,
     get_podcast_artwork_asset,
 )
+from app.services.content.core.local_retention import local_retention_headers
 from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
 )
@@ -89,7 +90,10 @@ def _podcast_artwork_unavailable_response() -> Response:
 
 
 async def _podcast_artwork_response(
-    image_data: bytes, content_type: str, if_none_match: str | None
+    image_data: bytes,
+    content_type: str,
+    if_none_match: str | None,
+    content_key: str | None = None,
 ) -> Response:
     # Hash outside the event loop and after the artwork service has released its
     # DB session. The validator identifies actual variant bytes, not a feed ID,
@@ -104,7 +108,11 @@ async def _podcast_artwork_response(
         content=None if unchanged else image_data,
         status_code=304 if unchanged else 200,
         media_type=content_type,
-        headers={"Cache-Control": PODCAST_ARTWORK_CACHE_CONTROL, "ETag": etag},
+        headers=(
+            {**local_retention_headers(key=content_key, revision=digest), "ETag": etag}
+            if content_key
+            else {"Cache-Control": PODCAST_ARTWORK_CACHE_CONTROL, "ETag": etag}
+        ),
     )
 
 
@@ -223,7 +231,12 @@ async def get_feed_artwork(
     if result is None:
         return _podcast_artwork_unavailable_response()
     image_data, content_type = result
-    return await _podcast_artwork_response(image_data, content_type, if_none_match)
+    return await _podcast_artwork_response(
+        image_data,
+        content_type,
+        if_none_match,
+        content_key=f"podcast-artwork/feed/{feed_id}/{variant}",
+    )
 
 
 async def _get_episode_artwork_with_client_budget(
@@ -318,7 +331,12 @@ async def get_episode_artwork(
             headers={"Cache-Control": PODCAST_ARTWORK_UNAVAILABLE_CACHE_CONTROL},
         )
     image_data, content_type = result
-    return await _podcast_artwork_response(image_data, content_type, if_none_match)
+    return await _podcast_artwork_response(
+        image_data,
+        content_type,
+        if_none_match,
+        content_key=f"podcast-artwork/episode/{episode_id}/{variant}",
+    )
 
 
 @router.get("/search")

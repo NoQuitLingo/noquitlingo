@@ -723,7 +723,7 @@
     "replay": "다시 재생",
     "slowerReplay": "느리게 다시 재생",
     "completeTitle": "복습 완료",
-    "completeMessage": "답변에 따라 다음 복습을 예약했습니다.",
+    "completeMessage": "복습 답변을 저장했습니다.",
     "savingAnswer": "답변 저장 중…",
     "queues": { "new": "새 클립", "due": "기한" },
     "audio": {

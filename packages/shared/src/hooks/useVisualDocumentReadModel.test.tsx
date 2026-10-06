@@ -53,9 +53,17 @@ async function fixture() {
     () => queries.clear(),
   );
   const data = {
+    id: identity.sourceId,
+    source_type: "comic" as const,
+    title: "Saved comic",
     metadata: {
       document_revision: identity.revision,
       page_count: identity.pageCount,
+      reading_direction: "ltr" as const,
+      page_refs: Array.from({ length: identity.pageCount }, (_, index) => ({
+        index,
+        asset_path: `pages/${index}`,
+      })),
     },
   };
   const resource: CacheResource<typeof data> = {

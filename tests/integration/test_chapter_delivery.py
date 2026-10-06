@@ -67,7 +67,7 @@ from tests.integration.test_library_entries import library_database  # noqa: F40
 
 pytestmark = pytest.mark.integration
 CORE = "/api/content/reading/core"
-ACCEPT = {"X-Lumora-Accept-Delivery": "v2"}
+ACCEPT = {"X-Lumora-Accept-Delivery": "v3"}
 
 
 def extent(resource):

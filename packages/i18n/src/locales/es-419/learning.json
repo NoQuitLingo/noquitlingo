@@ -197,7 +197,8 @@
       "detailsMessage": "No pudimos cargar las tendencias detalladas de tiempo de estudio. El resumen sigue disponible.",
       "unavailableTitle": "Estadísticas no disponibles",
       "unavailableMessage": "No pudimos cargar tus estadísticas. Revisa tu conexión e inténtalo de nuevo.",
-      "previousShown": "Se siguen mostrando tus estadísticas anteriores."
+      "previousShown": "Se siguen mostrando tus estadísticas anteriores.",
+      "savedCoverage": "Última sincronización: {{date}}. Se muestran el historial guardado y la actividad en este dispositivo; los datos del período pueden estar incompletos."
     },
     "export": {
       "dialogTitle": "Exportar tendencias de aprendizaje",

@@ -166,6 +166,31 @@ export function readReadingBookmark(owner: ReadingBookmarkOwner) {
     return current;
   });
 }
+/** One-time restoration may fill a genuinely missing canonical row, never
+ * replace an intentional bookmark (including zero) saved by another owner. */
+export function restoreReadingBookmarkIfAbsent(
+  owner: ReadingBookmarkOwner,
+  anchor: ContentAnchor,
+) {
+  if (!validAnchor(anchor, owner.identity))
+    return Promise.reject(new Error("Invalid Reading anchor"));
+  return transaction(owner, async (key, check) => {
+    const current = await read(owner, key);
+    check();
+    if (current) return current;
+    const saved = await put(owner, key, {
+      version: 1,
+      identity: { ...owner.identity },
+      anchor: { ...anchor },
+      completed: anchor.index === owner.identity.total - 1,
+      writeId: newReadingProgressWriteId(),
+      pending: true,
+      basis: null,
+    });
+    check();
+    return saved;
+  });
+}
 /** Navigation changes the desired bookmark, never an in-flight outbox receipt. */
 export function saveReadingBookmark(
   owner: ReadingBookmarkOwner,

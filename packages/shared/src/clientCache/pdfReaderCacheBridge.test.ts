@@ -13,6 +13,11 @@ import {
   type CacheSqlDatabase,
 } from "./sqliteStorage";
 import type { CacheEntry, ClientCacheStorage } from "./types";
+import {
+  unwrapPdfReaderMessage,
+  wrapPdfReaderMessage,
+  type PdfReaderSession,
+} from "../utils/pdfReaderSession";
 
 const now = 10_000;
 const session = {
@@ -37,7 +42,7 @@ const key = createCacheKey({
   domain: "visual-content",
   representation: "pdf-manifest-v1",
   id: session.sourceId,
-  parameters: { locale: "en-US" },
+  parameters: {},
 });
 function entry(extra: Partial<CacheEntry> = {}): CacheEntry {
   const payload = JSON.stringify(manifest);
@@ -55,10 +60,20 @@ function entry(extra: Partial<CacheEntry> = {}): CacheEntry {
     ...extra,
   };
 }
-function setup(storage: ClientCacheStorage = createMemoryCacheStorage()) {
+const retainedSession: PdfReaderSession = {
+  ...session,
+  version: 2,
+  displayUntil: null,
+  admission: "retained-local",
+};
+function setup(
+  storage: ClientCacheStorage = createMemoryCacheStorage(),
+  readerSession: PdfReaderSession = session,
+  clock: () => number = () => now,
+) {
   const replies: PdfCacheHostMessage[] = [];
   const options = {
-    session,
+    session: readerSession,
     isCurrent: vi.fn(() => true),
     canRestore: vi.fn(() => true),
     getStorage: vi.fn(async () => storage),
@@ -67,7 +82,7 @@ function setup(storage: ClientCacheStorage = createMemoryCacheStorage()) {
       return true;
     }),
     postMessage: (message: PdfCacheHostMessage) => replies.push(message),
-    now: () => now,
+    now: clock,
   };
   const host = createPdfReaderCacheHost(options);
   let serial = 0;
@@ -76,7 +91,7 @@ function setup(storage: ClientCacheStorage = createMemoryCacheStorage()) {
     host.handle({
       type: "PDF_CACHE_REQUEST",
       requestId,
-      expiresAt: now + 1_500,
+      expiresAt: options.now() + 1_500,
       ...fields,
     });
     await vi.waitFor(() =>
@@ -97,6 +112,136 @@ function setup(storage: ClientCacheStorage = createMemoryCacheStorage()) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("session-owned PDF cache host", () => {
+  it("keeps retained manifest read/commit/preview after days without renewing validation age", async () => {
+    let clock = now;
+    const state = setup(
+      createMemoryCacheStorage(),
+      retainedSession,
+      () => clock,
+    );
+    const etag = `"${"a".repeat(64)}"`;
+    const retained = entry({
+      etag,
+      retainUntil: now,
+      retention: {
+        kind: "revision",
+        key: `visual-manifest/${encodeURIComponent(session.sourceId)}/v1`,
+        revision: manifest.metadata.document_revision,
+        etag,
+      },
+    });
+    expect(
+      await state.send({ operation: "commit", entry: retained, generation: 0 }),
+    ).toMatchObject({ ok: true, result: { status: "stored" } });
+    clock += 7 * 86_400_000;
+    expect(await state.send({ operation: "read", key })).toMatchObject({
+      ok: true,
+      result: {
+        entry: {
+          validatedAt: now,
+          retainUntil: now,
+          retention: retained.retention,
+        },
+      },
+    });
+    expect(await state.host.restoreManifest("en-US")).toEqual(manifest);
+    expect(
+      (await state.storage.read(session.scope, key, clock)).entry?.validatedAt,
+    ).toBe(now);
+    expect(
+      await state.send({ operation: "commit", entry: retained, generation: 0 }),
+    ).toMatchObject({ ok: true, result: { status: "stored" } });
+    const snapshot = await state.storage.read(session.scope, key, clock);
+    expect(snapshot.entry).toMatchObject({
+      validatedAt: clock,
+      retainUntil: clock,
+    });
+    state.options.canRestore.mockReturnValue(false);
+    state.options.getStorage.mockClear();
+    expect(await state.host.restoreManifest("en-US")).toBeNull();
+    expect(await state.send({ operation: "read", key })).toMatchObject({
+      ok: false,
+    });
+    expect(state.options.getStorage).not.toHaveBeenCalled();
+    state.options.canRestore.mockReturnValue(true);
+    state.options.isCurrent.mockReturnValue(false);
+    expect(await state.host.restoreManifest("en-US")).toBeNull();
+    state.host.handle({
+      type: "PDF_CACHE_REQUEST",
+      requestId: 6,
+      expiresAt: clock + 1_500,
+      operation: "commit",
+      entry: retained,
+      generation: 0,
+    });
+    await Promise.resolve();
+    expect(state.options.getStorage).not.toHaveBeenCalled();
+    expect(state.replies).toHaveLength(4);
+    state.host.dispose();
+  });
+  it("rejects retained foreign envelopes and manifest identities after days", async () => {
+    const clock = now + 7 * 86_400_000;
+    const state = setup(
+      createMemoryCacheStorage(),
+      retainedSession,
+      () => clock,
+    );
+    for (const patch of [
+      { scope: "bob" },
+      { sourceId: "pdf:other:0" },
+      { id: "other-session-0001" },
+    ]) {
+      const packet = {
+        type: "PDF_CACHE_REQUEST",
+        requestId: 1,
+        operation: "read",
+        key,
+        expiresAt: clock + 1_500,
+      };
+      expect(
+        state.host.handle(
+          unwrapPdfReaderMessage(
+            wrapPdfReaderMessage({ ...retainedSession, ...patch }, packet),
+            retainedSession,
+          ),
+        ),
+      ).toBe(false);
+    }
+    for (const override of [
+      { scope: "bob" },
+      { key: key.replace("pdf:book:0", "pdf:other:0") },
+      { payload: JSON.stringify({ ...manifest, id: "pdf:other:0" }) },
+    ]) {
+      expect(
+        await state.send({
+          operation: "commit",
+          entry: entry(override),
+          generation: 0,
+        }),
+      ).toMatchObject({ ok: false });
+    }
+    expect(await state.storage.usage()).toEqual({ entries: 0, bytes: 0 });
+    state.host.dispose();
+  });
+  it("refuses an expired leased host before opening storage", async () => {
+    const state = setup(
+      createMemoryCacheStorage(),
+      session,
+      () => session.displayUntil,
+    );
+    expect(await state.host.restoreManifest("en-US")).toBeNull();
+    state.host.handle({
+      type: "PDF_CACHE_REQUEST",
+      requestId: 1,
+      operation: "read",
+      key,
+      expiresAt: session.displayUntil + 1_500,
+    });
+    await Promise.resolve();
+    expect(state.options.getStorage).not.toHaveBeenCalled();
+    expect(state.replies).toEqual([]);
+    state.host.dispose();
+  });
   it("restores a preview manifest through the same admitted storage without transport or age renewal", async () => {
     const state = setup();
     await state.storage.commit(entry(), 0, CLIENT_CACHE_LIMITS, now);
@@ -105,7 +250,7 @@ describe("session-owned PDF cache host", () => {
     expect(
       (await state.storage.read(session.scope, key, now)).entry?.validatedAt,
     ).toBe(now);
-    expect(await state.host.restoreManifest("zh-CN")).toBeNull();
+    expect(await state.host.restoreManifest("zh-CN")).toEqual(manifest);
     state.host.dispose();
   });
   it.each(["future", "expired", "malformed", "foreign"])(
@@ -291,6 +436,7 @@ describe("session-owned PDF cache host", () => {
       }),
     },
     { etag: "bad\r\nvalidator" },
+    { needsRevalidation: "true" },
   ])("rejects a foreign or non-projected write (%j)", async (override) => {
     const state = setup();
     expect(
@@ -301,6 +447,59 @@ describe("session-owned PDF cache host", () => {
       }),
     ).toMatchObject({ ok: false });
     expect(await state.storage.usage()).toEqual({ entries: 0, bytes: 0 });
+  });
+
+  it("carries pending revalidation through native read and commit without losing retained display", async () => {
+    const state = setup();
+    const etag = `"${"a".repeat(64)}"`;
+    const retained = entry({
+      etag,
+      retainUntil: now,
+      retention: {
+        kind: "revision",
+        key: `visual-manifest/${encodeURIComponent(session.sourceId)}/v1`,
+        revision: manifest.metadata.document_revision,
+        etag,
+      },
+    });
+    expect(
+      await state.send({ operation: "commit", entry: retained, generation: 0 }),
+    ).toMatchObject({ ok: true, result: { status: "stored" } });
+    await state.storage.invalidate(
+      session.scope,
+      ["visual-content"],
+      undefined,
+      "refresh",
+    );
+    const snapshot = await state.storage.read(session.scope, key, now);
+    expect(await state.send({ operation: "read", key })).toMatchObject({
+      ok: true,
+      result: { entry: { needsRevalidation: true, validatedAt: now, etag } },
+    });
+    expect(await state.host.restoreManifest("en-US")).toEqual(manifest);
+    expect(
+      await state.send({
+        operation: "commit",
+        entry: snapshot.entry,
+        generation: snapshot.generation,
+      }),
+    ).toMatchObject({ ok: true, result: { status: "stored" } });
+    expect(
+      (await state.storage.read(session.scope, key, now)).entry
+        ?.needsRevalidation,
+    ).toBe(true);
+    expect(
+      await state.send({
+        operation: "commit",
+        entry: retained,
+        generation: snapshot.generation,
+      }),
+    ).toMatchObject({ ok: true, result: { status: "stored" } });
+    expect(
+      (await state.storage.read(session.scope, key, now)).entry
+        ?.needsRevalidation,
+    ).not.toBe(true);
+    state.host.dispose();
   });
 
   it("honors no-store instead of extending retention at the native boundary", async () => {

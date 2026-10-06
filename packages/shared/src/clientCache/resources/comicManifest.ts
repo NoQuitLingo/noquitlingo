@@ -94,14 +94,14 @@ export function projectComicManifest(
 export function comicManifestResource(
   request: NavigationRequest,
   sourceId: string,
-  locale: string,
+  _locale: string,
 ): CacheResource<ComicManifest> {
   return {
     domain: "visual-content",
     denialDomains: ["ocr-result"],
     representation: "comic-manifest-v1",
     id: sourceId,
-    parameters: { locale },
+    parameters: {},
     validate: (value): value is ComicManifest => {
       try {
         return (
@@ -116,9 +116,13 @@ export function comicManifestResource(
       fetchConditionalCacheJson({
         signal,
         validators,
+        content: {
+          key: `visual-manifest/${encodeURIComponent(sourceId)}/v1`,
+          revisionOf: (data) => data.metadata.document_revision,
+        },
         request: (init) =>
           request(
-            `/api/content/bundle?${new URLSearchParams({ source_id: sourceId })}`,
+            `/api/content/local-manifest?${new URLSearchParams({ source_id: sourceId })}`,
             init,
           ),
         project: (value) => projectComicManifest(value, sourceId),

@@ -1,4 +1,8 @@
-import { contentReviewApi } from "@lumoralingo/api";
+import {
+  contentReviewApi,
+  isLearningSessionId,
+  type LearningVersion,
+} from "@lumoralingo/api";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -24,6 +28,7 @@ import { PodcastReviewBody } from "../components/PodcastReviewParts";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
 
 type PodcastReviewItem = {
+  learning_version?: LearningVersion;
   id: number;
   title: string;
   subtitle?: string | null;
@@ -161,7 +166,7 @@ export default function PodcastReviewScreen() {
   const { itemId } = useLocalSearchParams<{ itemId?: string }>();
   const [item, setItem] = useState<PodcastReviewItem | null>(null);
   const [signals, setSignals] = useState<PodcastReviewSignal[]>([]);
-  const [sessionId, setSessionId] = useState<number | null>(null);
+  const [sessionId, setSessionId] = useState<number | string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [completedSignalKeys, setCompletedSignalKeys] = useState<string[]>([]);
   const [sessionFailCounts, setSessionFailCounts] = useState<
@@ -279,11 +284,11 @@ export default function PodcastReviewScreen() {
     let cancelled = false;
     setProgressReady(false);
     void contentReviewApi
-      .startSession<PodcastReviewProgressState>(itemId)
+      .startSession<PodcastReviewProgressState>(itemId, item?.learning_version)
       .then((response) => {
         if (cancelled) return;
-        const nextSessionId = Number(response.review_session_id);
-        if (!Number.isFinite(nextSessionId)) {
+        const nextSessionId = response.review_session_id;
+        if (!isLearningSessionId(nextSessionId)) {
           throw new Error("Missing review_session_id");
         }
         const resumeState = resolveResumeState({
@@ -320,7 +325,7 @@ export default function PodcastReviewScreen() {
     return () => {
       cancelled = true;
     };
-  }, [itemId, loading, sessionId, signals]);
+  }, [itemId, item?.learning_version, loading, sessionId, signals]);
 
   useEffect(() => {
     if (
@@ -430,7 +435,7 @@ export default function PodcastReviewScreen() {
         },
       });
       showNativeNotice({
-        message: describeMessage("podcast:review.scheduleUpdated"),
+        message: describeMessage("podcast:review.completeTitle"),
         tone: "success",
       });
       backToPodcastReview();

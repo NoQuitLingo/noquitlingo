@@ -6,18 +6,23 @@ import {
   createCacheKey,
   ClientReadCache,
   pdfManifestResource,
+  CLIENT_CACHE_LIMITS,
+  type CacheEntry,
 } from "@lumoralingo/shared/client-cache";
 import {
   unwrapPdfReaderMessage,
   wrapPdfReaderMessage,
-} from "@lumoralingo/shared";
+  type PdfReaderSession,
+} from "@lumoralingo/shared/pdf-reader";
 import { createNativePdfCacheStorage } from "./nativePdfCacheStorage";
 
 const native = vi.hoisted(() => ({
   active: true,
+  session: null as PdfReaderSession | null,
   listeners: new Set<() => void>(),
 }));
 vi.mock("./nativePdfSession", () => ({
+  getNativePdfSession: () => native.session,
   isNativePdfSessionActive: () => native.active,
   subscribeNativePdfSession: (listener: () => void) => {
     native.listeners.add(listener);
@@ -40,6 +45,7 @@ const key = createCacheKey({
 });
 beforeEach(() => {
   native.active = true;
+  native.session = session;
   window.ReactNativeWebView = { postMessage: vi.fn() };
 });
 afterEach(() => {
@@ -48,12 +54,117 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-const deliver = (message: unknown, owner = session) =>
+const deliver = (message: unknown, owner: PdfReaderSession = session) =>
   window.dispatchEvent(
     new MessageEvent("message", { data: wrapPdfReaderMessage(owner, message) }),
   );
 
 describe("embedded PDF native storage transport", () => {
+  it("keeps retained local cache operations admitted across days with isolated envelopes and bounded requests", async () => {
+    vi.useFakeTimers();
+    const owner: PdfReaderSession = {
+      ...session,
+      version: 2,
+      displayUntil: null,
+      admission: "retained-local",
+    };
+    native.session = owner;
+    const storage = createNativePdfCacheStorage(owner);
+    const post = vi.mocked(window.ReactNativeWebView!.postMessage);
+    const revision = `sha256:${"a".repeat(64)}`,
+      etag = `"${"a".repeat(64)}"`;
+    const payload = JSON.stringify({
+      id: owner.sourceId,
+      source_type: "pdf",
+      title: "Retained PDF",
+      metadata: {
+        document_revision: revision,
+        page_count: 1,
+        page_refs: [{ index: 0, asset_path: "pages/0" }],
+      },
+    });
+    const entry: CacheEntry = {
+      schema: 1,
+      scope: owner.scope,
+      key,
+      domain: "visual-content",
+      representation: "pdf-manifest-v1",
+      payload,
+      bytes: new TextEncoder().encode(payload).length,
+      validatedAt: Date.now(),
+      accessedAt: Date.now(),
+      retainUntil: Date.now(),
+      etag,
+      retention: {
+        kind: "revision",
+        key: `visual-manifest/${encodeURIComponent(owner.sourceId)}/v1`,
+        revision,
+        etag,
+      },
+    };
+    await vi.advanceTimersByTimeAsync(3 * 86_400_000);
+    const read = storage.read(owner.scope, key, Date.now());
+    const response = {
+      type: "PDF_CACHE_RESULT",
+      requestId: 1,
+      ok: true,
+      result: { entry, generation: 2 },
+    };
+    const resolved = vi.fn();
+    const result = read.then(resolved);
+    for (const foreign of [
+      { ...owner, scope: "other" },
+      { ...owner, sourceId: "pdf:other:0" },
+      { ...owner, id: "old-reader-session-01" },
+    ])
+      deliver(response, foreign);
+    await Promise.resolve();
+    expect(resolved).not.toHaveBeenCalled();
+    const packet = JSON.parse(post.mock.calls[0][0]);
+    expect(packet.version).toBe(1);
+    expect(packet.message.expiresAt).toBe(Date.now() + 1_500);
+    deliver(response, owner);
+    await result;
+    expect(resolved).toHaveBeenCalledWith({ entry, generation: 2 });
+    await vi.advanceTimersByTimeAsync(2 * 86_400_000);
+    const commit = storage.commit(entry, 2, CLIENT_CACHE_LIMITS, Date.now());
+    expect(JSON.parse(post.mock.calls[1][0]).message).toMatchObject({
+      operation: "commit",
+      entry,
+      generation: 2,
+    });
+    deliver(
+      {
+        type: "PDF_CACHE_RESULT",
+        requestId: 2,
+        ok: true,
+        result: { status: "stored", evicted: 0 },
+      },
+      owner,
+    );
+    expect(await commit).toEqual({ status: "stored", evicted: 0 });
+    const invalidate = storage.invalidate(owner.scope, ["visual-content"]);
+    deliver(
+      { type: "PDF_CACHE_RESULT", requestId: 3, ok: true, result: null },
+      owner,
+    );
+    await invalidate;
+    await expect(storage.read("other", key, Date.now())).rejects.toThrow(
+      "unavailable",
+    );
+    const stalled = expect(
+      storage.read(owner.scope, key, Date.now()),
+    ).rejects.toThrow("unavailable");
+    await vi.advanceTimersByTimeAsync(1_501);
+    await stalled;
+    expect(vi.getTimerCount()).toBe(0);
+    native.session = { ...owner, id: "replacement-session-01" };
+    await expect(storage.read(owner.scope, key, Date.now())).rejects.toThrow(
+      "unavailable",
+    );
+    storage.dispose();
+  });
+
   it("persists and restores through the host, with no browser IndexedDB and no network on a fresh read", async () => {
     const disk = createMemoryCacheStorage();
     const host = createPdfReaderCacheHost({

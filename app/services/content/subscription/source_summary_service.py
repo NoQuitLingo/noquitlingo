@@ -759,6 +759,12 @@ async def get_local_source_library(
                         mode_capabilities=_local_library_mode_capabilities(
                             item.capabilities_json
                         ),
+                        content_revision=source_subscription_service.source_item_content_revision(
+                            item
+                        ),
+                        open_targets=source_subscription_service.build_local_open_targets(
+                            item
+                        ),
                         resources=(
                             dict(item.resources_json)
                             if isinstance(item.resources_json, dict)

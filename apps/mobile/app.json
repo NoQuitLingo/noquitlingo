@@ -96,11 +96,10 @@
               "vi-VN",
               "th-TH"
             ]
-          },
-          "supportsRTL": true,
-          "forcesRTL": false
+          }
         }
       ],
+      "./plugins/with-app-locale-direction",
       "./plugins/with-expo-audio-playback",
       "./plugins/with-windows-cxx-staging",
       "expo-audio",

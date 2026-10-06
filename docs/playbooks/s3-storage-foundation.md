@@ -270,7 +270,7 @@ revision/validator; it never proxies or splices Worker output.
   the opaque capability only as `X-Lumora-Delivery-Capability`, never in URLs or
   as backend Authorization.
 - Public resolutions retain their version-1 JSON envelope. The sole edge opt-in
-  is `X-Lumora-Accept-Delivery: v2`; old v1 opt-in is rejected. Absent opt-in uses
+  is `X-Lumora-Accept-Delivery: v3`; old v1/v2 opt-in is rejected. Absent opt-in uses
   ordinary server bytes. The pre-release product carries no legacy protocol
   adapter. Compact tickets are at most 32 KiB; client control JSON is at most 64 KiB. Empty, malformed
   or oversized grants fail closed. Valid content outside the optional ticket-size
@@ -308,7 +308,16 @@ operator. Private completed-image caching uses deployment/representation/content
 identity, never account tokens or provider signatures. It validates whole-object
 SHA or exact member EOF/decoded count/CRC before caching complete output.
 Original images preserve all import-qualified original bytes; prepared covers
-retain strict RIFF-length validation. Public responses are private/no-store.
+retain strict RIFF-length validation. Approved public content responses use
+`private, max-age=0` and exact key/revision/ETag retention binding, including 304;
+control/error envelopes remain private/no-store. The signed retention `Vary` is
+`Authorization, X-Lumora-Local-Profile-ID, X-Lumora-Delivery-Capability, Accept-Encoding, X-Lumora-Accept-Delivery`
+on both backend and Worker. Derive backend ticket fixtures from the content header
+owner and keep the paired frozen wire vector current; hand-written older headers
+cannot stand in for the actual signed plan. Route privacy wrapping preserves an
+owner-approved 200/206/304 policy, including chapter headers finalized during lazy
+open before ASGI response start. Controls and errors always remain no-store.
+See [Local data](local-data.md#retained-representations).
 Private cache success never bypasses local ticket verification.
 
 PDF uses separate uncached `whole-pdf-v1` streaming, not image/block caching.
@@ -329,7 +338,7 @@ lifecycle still need actual device acceptance, not just requested Fetch options.
 #### Bounded EPUB chapter cores
 
 Chapter selection is separate from generic resolve. Eligible unconditional
-`/api/content/reading/core` v2 negotiation prepares only immutable directory/
+`/api/content/reading/core` v3 negotiation prepares only immutable directory/
 package context, never the chapter body. Python owns projected TOC/image aliases;
 personal learning state stays separate. Context acquisition uses the existing
 shared byte cache and bounded work owner; no permanent per-chapter object or
@@ -351,7 +360,7 @@ Reading; none of these bounds redefines supported books or permits corruption.
 The pinned `/api/content/delivery/chapter/{item_id}/{variant}` session route
 re-admits canonical/requested IDs, exact revision and deployment-neutral binding
 before existing file-backed core delivery. Internal cache/context keys remain
-deployment-scoped. V2 opt-in renews a ticket or receives ordinary JSON when edge
+deployment-scoped. V3 opt-in renews a ticket or receives ordinary JSON when edge
 is off. The preceding service authority/context routes and HMAC grants are
 removed; neither is required for current delivery or fallback.
 
@@ -479,10 +488,16 @@ the Asset owns its `audio/mp4` representation and private logical identity.
 
 Every `/api/podcast-review/assets/{id}` GET/HEAD/304 rechecks the owner, typed link,
 exact `podcast_review_audio` reference and ready immutable metadata before shared
-server-only byte transport. Responses are private/no-store with single-Range and
-conditional support. Existing access/refresh and exact Local-Only profile
-admission remain supported. A known legacy path or incomplete managed record
-fails closed; there is no mutable-file fallback.
+server-only byte transport. Successful 200/206/304 responses retain single-Range
+and conditional support and carry `Cache-Control: private, max-age=0`,
+`X-Lumora-Local-Retention: v1`, content key `podcast-review-audio/{id}/v1`, the
+canonical SHA-256 revision, and the immutable ETag. Errors and control envelopes
+remain no-store. The scoped Clip audio owner must validate and reopen a complete
+asset before publishing local readiness; a partial response or metadata alone is
+insufficient. Existing access/refresh and exact Local-Only profile admission remain
+supported. A known legacy path or incomplete managed record fails closed; there is
+no mutable-file fallback. See [Local data](local-data.md#podcast-clip-evidence-and-audio)
+for client byte ownership and session leases.
 
 Assets are independent logical retention owners even after their Clips/Episode
 are removed. This cutover introduces no Asset pruning or review/scheduling policy.

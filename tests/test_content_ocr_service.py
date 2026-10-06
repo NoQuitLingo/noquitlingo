@@ -911,3 +911,181 @@ async def test_content_ocr_scan_rejects_work_beyond_bounded_admission():
     assert exc.value.detail["code"] == "content_ocr_overloaded"
     ocr_provider.release.set()
     assert (await first).status == "no_text"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("durable", [False, True])
+@pytest.mark.parametrize(
+    "old_engine",
+    [
+        "paddleocr-vl-1.6:official-api",
+        "paddleocr-vl-1.6:local:cpu",
+        "paddleocr-vl-1.6:local:gpu:paddle-vl-parser:v1",
+    ],
+)
+async def test_explicit_scan_replaces_legacy_paddle_cache_but_preserves_saved_evidence(
+    db_session,
+    tmp_path,
+    durable,
+    old_engine,
+):
+    from io import BytesIO
+    from PIL import Image
+    from app.core.datetime_utils import utc_now
+    from app.models.content.content_schemas import ContentOcrResult
+    from app.services.content.ocr.paddle_vl_local import PaddleOcrVlLocalProvider
+    from app.services.content.ocr.paddle_vl_normalizer import (
+        normalize_paddle_vl_payload,
+    )
+    from app.services.content.ocr.result_store import ContentOcrResultStore
+
+    await _seed_indexed_pdf(db_session)
+    image_stream = BytesIO()
+    Image.new("RGB", (20, 20), "white").save(image_stream, format="PNG")
+    table = "<table style='margin:auto'><tr><td>A calm garden.</td></tr><tr><td>Keep &amp; learn.</td></tr></table>"
+    historical_projection = normalize_paddle_vl_payload(
+        [
+            {
+                "parsing_res_list": [
+                    {
+                        # Historical fixture deliberately represents the old saved verbatim HTML.
+                        "block_label": "text",
+                        "block_content": table,
+                        "block_bbox": [1, 2, 11, 12],
+                        "block_id": 7,
+                        "block_order": 3,
+                    }
+                ]
+            }
+        ],
+        image_width=20,
+        image_height=20,
+        provider="historical",
+        engine_signature=old_engine,
+    )
+    target = ContentOcrTarget(kind="page", id="0", index=0, label="Page 1")
+    historical = ContentOcrResult(
+        source_type="pdf",
+        source_id="pdf:pdf-id:0",
+        document_revision=PDF_REVISION_A,
+        target=target,
+        image_width=20,
+        image_height=20,
+        engine_signature=old_engine,
+        normalization_signature="content-ocr-normalizer:v1",
+        generated_at=utc_now(),
+        regions=historical_projection.regions,
+    )
+    original_payload = historical.model_dump(mode="json")
+    result_store = ContentOcrResultStore()
+    if durable:
+        await result_store.save(db_session, user_id="u1", result=historical)
+    cache = InMemoryContentOcrCacheStore()
+    await cache.set(
+        cache.build_key(
+            user_id="u1",
+            source_id=historical.source_id,
+            document_revision=PDF_REVISION_A,
+            target_kind="page",
+            target_id="0",
+        ),
+        historical,
+    )
+
+    class PdfProvider(_PdfProvider):
+        def get_page_image(self, *args, **kwargs):
+            super().get_page_image(*args, **kwargs)
+            return image_stream.getvalue(), "image/png"
+
+    class Pipeline:
+        def predict(self, **kwargs):
+            return [
+                {
+                    "parsing_res_list": [
+                        {
+                            "block_label": "table",
+                            "block_content": table,
+                            "block_bbox": [1, 2, 11, 12],
+                            "block_id": 7,
+                            "block_order": 3,
+                        }
+                    ]
+                }
+            ]
+
+    provider = PdfProvider()
+    local = PaddleOcrVlLocalProvider(
+        runtime=SimpleNamespace(has_gpu=lambda: False, set_device=lambda device: None),
+        pipeline_factory=Pipeline,
+        temp_dir=tmp_path,
+    )
+    service = ContentOcrService(
+        pdf_provider_factory=lambda: provider,
+        ocr_provider=local,
+        cache_store=cache,
+        result_store=result_store,
+    )
+    status = await service.get_status(
+        source_id=historical.source_id,
+        target=target,
+        user_id="u1",
+        db=db_session,
+        expected_document_revision=PDF_REVISION_A,
+    )
+    assert status.result.model_dump(mode="json") == original_payload
+    assert provider.reads == []  # Merely reading historical evidence does not rescan.
+    scanned = await service.scan(
+        source_id=historical.source_id,
+        target=target,
+        user_id="u1",
+        db=db_session,
+        trigger="manual_current_target",
+        expected_document_revision=PDF_REVISION_A,
+    )
+    assert (
+        scanned.result.engine_signature
+        == "paddleocr-vl-1.6:local:cpu:paddle-vl-parser:v2"
+    )
+    assert scanned.result.regions[0].text == "A calm garden.\nKeep & learn."
+    assert scanned.result.regions[0].id == "r7"
+    assert scanned.result.regions[0].bbox == historical.regions[0].bbox
+    assert scanned.result.regions[0].reading_order == 3
+    # A version-admitted result is reusable both hot and after service recreation.
+    for reader in (
+        service,
+        ContentOcrService(
+            pdf_provider_factory=lambda: provider,
+            ocr_provider=local,
+            cache_store=InMemoryContentOcrCacheStore(),
+            result_store=result_store,
+        ),
+    ):
+        reused = await reader.scan(
+            source_id=historical.source_id,
+            target=target,
+            user_id="u1",
+            db=db_session,
+            trigger="manual_current_target",
+            expected_document_revision=PDF_REVISION_A,
+        )
+        assert reused.result.engine_signature == scanned.result.engine_signature
+        assert reused.result.regions[0].text == scanned.result.regions[0].text
+    assert len(provider.reads) == 1
+    records = (
+        (
+            await db_session.execute(
+                select(ContentOcrResultRecord).where(
+                    ContentOcrResultRecord.source_id == historical.source_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(records) == (2 if durable else 1)
+    if durable:
+        saved_old = next(
+            record for record in records if record.engine_signature == old_engine
+        )
+        assert saved_old.result_json == original_payload
+    assert not list(tmp_path.iterdir())

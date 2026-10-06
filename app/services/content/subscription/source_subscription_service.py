@@ -1009,7 +1009,54 @@ async def materialize_local_book_epub_in_sessions(
     return prepared.filename
 
 
+def source_item_content_revision(item: SourceItem) -> str | None:
+    return item.active_epub_artifact_key or item.checksum or None
+
+
+def build_local_open_targets(item: SourceItem) -> dict[str, OpenItemResponse]:
+    """Publish only verified, revision-bound navigation; never processing authority."""
+    if not source_item_content_revision(item):
+        return {}
+    targets = {}
+    for mode in LearningMode:
+        try:
+            targets[mode.value] = build_open_payload(item, mode)
+        except ValueError:
+            continue
+    return targets
+
+
 def build_open_payload(item: SourceItem, mode: LearningMode) -> OpenItemResponse:
+    capabilities = parse_mode_capabilities(item.capabilities_json)
+    if capabilities.get(mode) not in {
+        ModeCapabilityState.NATIVE,
+        ModeCapabilityState.DERIVABLE,
+    }:
+        raise ValueError("Unsupported mode")
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    if (
+        item.item_type == "book"
+        and mode in {LearningMode.READING, LearningMode.SENTENCE_STUDY}
+        and str(detail.get("source_format") or "").lower() != "plain_text"
+    ):
+        status = detail.get("index_status")
+        if status in {"discovered", "queued", "indexing"}:
+            raise ValueError("Book is still being indexed")
+        if status == "failed":
+            raise ValueError("Book couldn't be indexed")
+        if not isinstance(detail.get("local_book_id"), str):
+            raise ValueError("Local book source cannot be verified")
+        if status == "too_many_units" and mode == LearningMode.SENTENCE_STUDY:
+            raise ValueError("Book is too large for Sentence Study indexing")
+    return _build_open_route(item, mode).model_copy(
+        update={
+            "canonical_source_id": item.item_id,
+            "document_revision": source_item_content_revision(item),
+        }
+    )
+
+
+def _build_open_route(item: SourceItem, mode: LearningMode) -> OpenItemResponse:
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
     episode_id = detail.get("episode_id")
     feed_id = detail.get("feed_id")

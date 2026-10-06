@@ -30,6 +30,7 @@ from app.services.content.core.content_publications import (
     ContentResourceRead,
     resolve_content_resource,
 )
+from app.services.content.core.local_retention import retained_image_response
 from app.services.content.core.managed_resource_read import (
     decoded_size,
     read_resource_bytes,
@@ -301,6 +302,7 @@ async def comic_image_response(
     *,
     is_head: bool = False,
     if_none_match: str | None = None,
+    retained_content_key: str | None = None,
 ):
     """Keep optional small display transforms; stream originals on RAM pressure.
 
@@ -317,6 +319,14 @@ async def comic_image_response(
         if exc.code != "content.resource.busy":
             raise
     else:
+        if retained_content_key is not None:
+            return await retained_image_response(
+                payload,
+                media_type,
+                key=retained_content_key,
+                is_head=is_head,
+                if_none_match=if_none_match,
+            )
         return Response(
             content=b"" if is_head else payload,
             media_type=media_type,

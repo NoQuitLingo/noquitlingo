@@ -1,4 +1,10 @@
 import { apiGet, apiPost, apiPut } from "../auth";
+import {
+  getLocalLearningAccess,
+  learningSessionReference,
+  type LearningVersion,
+  type LocalLearningSaved,
+} from "./local-learning";
 
 export interface ReadingReviewItem {
   id: number;
@@ -36,7 +42,7 @@ export interface ReadingReviewQueueResponse {
 }
 
 export interface StartReadingReviewSessionResponse {
-  session_id: number;
+  session_id: number | string;
   item: ReadingReviewItem;
   resumed: boolean;
   progress?: { sentence_index?: number | null } | null;
@@ -65,12 +71,18 @@ export interface CompleteReadingReviewSessionResponse {
 
 export const readingReviewApi = {
   async getQueue(limit = 20): Promise<ReadingReviewQueueResponse> {
-    return apiGet(`/api/reading-review/queue?limit=${limit}`);
+    return (
+      getLocalLearningAccess()?.read({ type: "reading.queue", limit }) ??
+      apiGet(`/api/reading-review/queue?limit=${limit}`)
+    );
   },
 
   async startSession(
     itemId: string | number,
+    version?: LearningVersion,
   ): Promise<StartReadingReviewSessionResponse> {
+    const local = getLocalLearningAccess();
+    if (local) return local.start("reading", itemId, version);
     return apiPost(
       `/api/reading-review/items/${encodeURIComponent(String(itemId))}/sessions`,
       {},
@@ -81,6 +93,16 @@ export const readingReviewApi = {
     sessionId: string | number,
     payload: ReadingReviewSignalRequest,
   ): Promise<ReadingReviewSignal> {
+    const local = getLocalLearningAccess();
+    if (local) {
+      const saved = await local.session("reading", sessionId, {
+        type: "reading.signal",
+        session: learningSessionReference(sessionId),
+        value: payload,
+      });
+      if (!saved.signal) throw new Error("reading_signal_not_saved");
+      return saved.signal as ReadingReviewSignal;
+    }
     return apiPost(
       `/api/reading-review/sessions/${encodeURIComponent(String(sessionId))}/signals`,
       payload,
@@ -88,6 +110,13 @@ export const readingReviewApi = {
   },
 
   async saveProgress(sessionId: string | number, sentenceIndex: number | null) {
+    const local = getLocalLearningAccess();
+    if (local)
+      return local.session("reading", sessionId, {
+        type: "reading.progress",
+        session: learningSessionReference(sessionId),
+        sentence_index: sentenceIndex,
+      });
     return apiPut(
       `/api/reading-review/sessions/${encodeURIComponent(String(sessionId))}/progress`,
       { progress: { sentence_index: sentenceIndex } },
@@ -96,7 +125,13 @@ export const readingReviewApi = {
 
   async completeSession(
     sessionId: string | number,
-  ): Promise<CompleteReadingReviewSessionResponse> {
+  ): Promise<CompleteReadingReviewSessionResponse | LocalLearningSaved> {
+    const local = getLocalLearningAccess();
+    if (local)
+      return local.session("reading", sessionId, {
+        type: "reading.complete",
+        session: learningSessionReference(sessionId),
+      });
     return apiPost(
       `/api/reading-review/sessions/${encodeURIComponent(String(sessionId))}/complete`,
       {},

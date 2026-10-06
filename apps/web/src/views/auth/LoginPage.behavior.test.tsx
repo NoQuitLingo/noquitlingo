@@ -16,6 +16,8 @@ const authMocks = vi.hoisted(() => ({
   initializeAuthBaseUrlFromSettings: vi.fn(),
   initializeAuthBaseUrlFromStorage: vi.fn(),
   getCurrentUser: vi.fn(),
+  restoreRetainedLocalAccess: vi.fn(),
+  setUser: vi.fn(),
   readAccountRegistry: vi.fn(),
 }));
 
@@ -30,6 +32,8 @@ vi.mock("react-router-dom", async (importOriginal) => {
 vi.mock("../../context/AuthContext", () => ({
   useAuth: () => ({
     login: authMocks.login,
+    restoreRetainedLocalAccess: authMocks.restoreRetainedLocalAccess,
+    setUser: authMocks.setUser,
   }),
 }));
 
@@ -86,6 +90,8 @@ describe("LoginPage behavior", () => {
     authMocks.initializeAuthBaseUrlFromSettings.mockReset();
     authMocks.initializeAuthBaseUrlFromStorage.mockReset();
     authMocks.getCurrentUser.mockReset();
+    authMocks.restoreRetainedLocalAccess.mockReset().mockResolvedValue(false);
+    authMocks.setUser.mockReset();
     authMocks.readAccountRegistry.mockReset();
 
     authMocks.login.mockResolvedValue(undefined);
@@ -493,7 +499,12 @@ describe("LoginPage behavior", () => {
     );
 
     expect(authMocks.activateAccountById).toHaveBeenCalledWith("acct-b");
-    expect(authMocks.getCurrentUser).toHaveBeenCalled();
+    expect(authMocks.restoreRetainedLocalAccess).toHaveBeenCalledOnce();
+    expect(authMocks.getCurrentUser).toHaveBeenCalledOnce();
+    expect(authMocks.setUser).toHaveBeenCalledWith({
+      email: "reader@test.com",
+      username: "Reader",
+    });
     expect(authMocks.navigate).toHaveBeenCalledWith("/nav");
   });
 

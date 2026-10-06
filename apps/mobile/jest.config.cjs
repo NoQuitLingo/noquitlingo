@@ -1,5 +1,12 @@
+const expoPreset = require("jest-expo/jest-preset");
+
 module.exports = {
   preset: "jest-expo",
+  // Local-data identity uses the same ESM hashing implementation as native.
+  // Transform it, rather than mocking account/content identity in UI suites.
+  transformIgnorePatterns: expoPreset.transformIgnorePatterns.map((pattern) =>
+    pattern.replace("(.pnpm|", "(.pnpm|@noble/hashes|"),
+  ),
   rootDir: ".",
   setupFilesAfterEnv: ["<rootDir>/src/test/jestSetup.ts"],
   testMatch: ["<rootDir>/src/**/*.jest.test.ts?(x)"],
@@ -18,6 +25,10 @@ module.exports = {
       "<rootDir>/../../packages/shared/src/currentActivity/index.ts",
     "^@lumoralingo/shared/client-cache$":
       "<rootDir>/../../packages/shared/src/clientCache/index.ts",
+    "^@lumoralingo/shared/local-data$":
+      "<rootDir>/../../packages/shared/src/localData/index.ts",
+    "^@lumoralingo/shared/pdf-annotations$":
+      "<rootDir>/../../packages/shared/src/pdfAnnotations/index.ts",
     "^@lumoralingo/api/(.*)$": "<rootDir>/../../packages/api/src/$1",
     "^@lumoralingo/shared/(.*)$": "<rootDir>/../../packages/shared/src/$1",
     "^@lumoralingo/store/(.*)$": "<rootDir>/../../packages/store/src/$1",

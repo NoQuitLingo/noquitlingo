@@ -411,7 +411,7 @@ async def test_server_original_is_one_admission_no_resolver_or_optional_optimiza
         return await original(*args, **kwargs)
 
     monkeypatch.setattr(content_delivery, "resolve_content_resource", counted)
-    for extra in ({}, {ACCEPT: "v2"}):
+    for extra in ({}, {ACCEPT: "v3"}):
         selections.clear()
         rt.provider.calls.clear()
         response = await rt.client.get(
@@ -448,7 +448,7 @@ async def test_negotiation_ticket_and_fallback_bind_exact_original_and_physical_
     forbid_legacy(rt, monkeypatch)
     headers = user_headers(rt.users[0], expires=timedelta(seconds=120))
     verified = auth.verify_token(headers["Authorization"].removeprefix("Bearer "))
-    response = await rt.client.get(image_url(image), headers={**headers, ACCEPT: "v2"})
+    response = await rt.client.get(image_url(image), headers={**headers, ACCEPT: "v3"})
     private_image(response)
     assert response.headers["content-type"] == MEDIA_TYPE
     result = resolved(response)
@@ -511,7 +511,8 @@ async def test_negotiation_ticket_and_fallback_bind_exact_original_and_physical_
     assert internal["headers"]["Accept-Ranges"] == (
         "bytes" if packing == "whole" else "none"
     )
-    assert internal["headers"]["Cache-Control"] == "private, no-store"
+    assert internal["headers"]["Cache-Control"] == "private, max-age=0"
+    assert internal["headers"]["X-Lumora-Local-Retention"] == "v1"
     assert internal["headers"]["Content-Encoding"] == "identity"
     assert internal["headers"]["X-Content-Type-Options"] == "nosniff"
     if packing != "whole":
@@ -587,7 +588,7 @@ async def test_large_or_non_edge_media_remains_server_supported(
     assert result["read"] == result["server"]
     assert not rt.provider.calls and not rt.provider.signings
     response = await rt.client.get(
-        image_url(image), headers={**user_headers(rt.users[0]), ACCEPT: "v2"}
+        image_url(image), headers={**user_headers(rt.users[0]), ACCEPT: "v3"}
     )
     private_image(response)
     assert response.status_code == 200 and response.content == payload
@@ -709,7 +710,7 @@ async def test_all_original_reads_recheck_live_admission_before_conditionals(
                 result["server"]["url"].split("?")[0] + "?" + urlencode(query),
             ):
                 denied = await rt.client.request(
-                    method, url, headers={**headers, **conditional, ACCEPT: "v2"}
+                    method, url, headers={**headers, **conditional, ACCEPT: "v3"}
                 )
                 assert denied.status_code == status, denied.text
                 assert_private(denied)
@@ -765,7 +766,7 @@ async def test_logical_kind_role_and_unit_maps_cannot_select_other_resources(
         response = await rt.client.request(
             method,
             image_url(image),
-            headers={**user_headers(rt.users[0]), ACCEPT: "v2", "If-None-Match": "*"},
+            headers={**user_headers(rt.users[0]), ACCEPT: "v3", "If-None-Match": "*"},
         )
         private_image(response)
         assert response.status_code == 404
@@ -840,17 +841,23 @@ async def test_metadata_controls_are_bounded_unambiguous_and_private_even_on_err
         assert response.status_code == 422, response.text
         private_image(response)
         assert "private/path" not in response.text
+    accepted = await rt.client.head(url, headers={**headers, ACCEPT: "v3"})
+    assert accepted.status_code == 200 and not accepted.content
+    private_image(accepted)
     for key, value in (
-        (ACCEPT, "v3"),
+        (ACCEPT, "v1"),
+        (ACCEPT, "v2"),
+        (ACCEPT, ""),
+        (ACCEPT, "unknown"),
         ("Range", "x" * 1025),
         ("If-None-Match", "x" * 8193),
         ("If-Range", "x" * 8193),
     ):
         response = await rt.client.get(url, headers={**headers, key: value})
-        assert response.status_code == 422
+        assert response.status_code == 422, (key, value, response.status_code)
         private_image(response)
     for key, value in (
-        (ACCEPT, "v2"),
+        (ACCEPT, "v3"),
         ("Range", "bytes=0-1"),
         ("If-None-Match", "*"),
         ("If-Range", "x"),
@@ -879,7 +886,7 @@ async def test_member_ranges_are_ignored_and_metadata_never_mints_or_reads(
     rt = image_runtime
     image = await publish_image(rt)
     monkeypatch.setattr(rt.owner.security, "mint", forbidden)
-    headers = {**user_headers(rt.users[0]), ACCEPT: "v2"}
+    headers = {**user_headers(rt.users[0]), ACCEPT: "v3"}
     for range_value in ("bytes=1-4", "bytes=0-1,8-9", "bytes=999999-", "invalid"):
         for method, condition in (("HEAD", None), ("GET", "*"), ("HEAD", "*")):
             response = await rt.client.request(
@@ -928,7 +935,7 @@ async def test_asset_auth_preserves_original_epoch_and_only_access_token_expiry(
         {"Authorization": "Bearer " + legacy},
     ):
         response = await rt.client.get(
-            image_url(image), headers={**identity, ACCEPT: "v2"}
+            image_url(image), headers={**identity, ACCEPT: "v3"}
         )
         assert response.status_code == 200 and response.content == image.payload
     assert not rt.provider.signings
@@ -936,7 +943,7 @@ async def test_asset_auth_preserves_original_epoch_and_only_access_token_expiry(
     access = user_headers(rt.users[0])["Authorization"].removeprefix("Bearer ")
     for alias in ("token", "access_token"):
         response = await rt.client.get(
-            image_url(image, **{alias: access}), headers={ACCEPT: "v2"}
+            image_url(image, **{alias: access}), headers={ACCEPT: "v3"}
         )
         assert response.headers["content-type"] == MEDIA_TYPE
         assert_signed_ticket(
@@ -961,7 +968,7 @@ async def test_asset_auth_preserves_original_epoch_and_only_access_token_expiry(
         {"Cookie": "refresh_token=" + token} if refresh else user_headers(rt.users[0])
     )
     response = await rt.client.get(
-        image_url(image), headers={**identity, ACCEPT: "v2", "If-None-Match": "*"}
+        image_url(image), headers={**identity, ACCEPT: "v3", "If-None-Match": "*"}
     )
     private_image(response)
     assert response.status_code == 401

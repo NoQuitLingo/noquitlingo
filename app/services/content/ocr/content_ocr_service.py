@@ -31,6 +31,7 @@ from app.services.core.managed_files import ManagedFiles
 from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
 from app.services.content.ocr.providers import ContentOcrFileInput
 from app.services.content.ocr.result_store import ContentOcrResultStore
+from app.services.content.ocr.paddle_vl_normalizer import can_reuse_paddle_vl_result
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.provider import ComicProvider
 from app.services.content_providers.comic.revision import ComicDocumentRevisionChanged
@@ -272,7 +273,9 @@ class ContentOcrService:
                 db, user_id=user_id, resolved=resolved
             )
             await self._close_db_before_provider_work(db)
-            if stored is not None:
+            if stored is not None and can_reuse_paddle_vl_result(
+                stored.engine_signature
+            ):
                 await self._cache_store.set(cache_key, stored)
                 return ContentOcrResponse(
                     status=stored.status,
@@ -281,7 +284,9 @@ class ContentOcrService:
                     result=stored,
                 )
             cached = await self._cache_store.get(cache_key)
-            if cached is not None:
+            if cached is not None and can_reuse_paddle_vl_result(
+                cached.engine_signature
+            ):
                 return ContentOcrResponse(
                     status=cached.status,
                     source_id=resolved.source_id,

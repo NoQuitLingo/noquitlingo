@@ -1180,6 +1180,7 @@ async def list_indexed_units(
         "item_id": item.item_id,
         "title": item.title,
         "total_units": total_units,
+        "document_revision": item.active_epub_artifact_key or item.checksum,
         "offset": safe_offset,
         "limit": safe_limit,
         "has_more": safe_offset + len(units) < total_units,

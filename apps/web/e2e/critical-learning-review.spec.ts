@@ -7,7 +7,18 @@ import {
   installDeterministicAudio,
   installStrictApiMock,
   readJsonBody,
+  fulfillReadingResponse,
 } from "./helpers/apiMock";
+import {
+  learningProtocol,
+  fulfillPlayerCore,
+  fulfillIdleInteractionRoute,
+  interactionRevision,
+  studyData,
+  readingUnits,
+  readCommittedBusinessRows,
+} from "./helpers/interactionLocalData";
+import { readRetainedContent } from "./helpers/retainedContent";
 
 async function mockVoicePracticeApis(page: Page) {
   const sessionStarts: Array<Record<string, unknown>> = [];
@@ -258,10 +269,37 @@ async function mockPodcastReviewDetailApis(page: Page) {
     },
   ];
 
+  const protocol = learningProtocol([
+    {
+      domain: "podcast",
+      target: "93001",
+      data: {
+        eligible: true,
+        item: reviewItem,
+        signals: reviewSignals,
+        session_id: null,
+        progress_state: null,
+      },
+      commands: ["podcast.start", "podcast.progress", "podcast.complete"],
+      onEvidence: ({ command }) => {
+        if (command.type === "podcast.start") {
+          sessionStarts.push(command);
+          return { session_id: 94001 };
+        }
+        if (command.type === "podcast.progress")
+          progressWrites.push({ progress_state: command.value });
+        if (command.type === "podcast.complete") {
+          completions.push(command);
+          return { signal_count: 1 };
+        }
+      },
+    },
+  ]);
   await installStrictApiMock(
     page,
     "critical podcast review detail",
     async (route, url) => {
+      if (await protocol.handler(route, url)) return true;
       if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
 
       switch (url.pathname) {
@@ -272,7 +310,7 @@ async function mockPodcastReviewDetailApis(page: Page) {
           await fulfillJson(route, reviewSignals);
           return true;
         case "/api/content/player/podcast/9301":
-          await fulfillJson(route, {
+          await fulfillPlayerCore(route, {
             id: "podcast:9301",
             source_type: "podcast",
             title: "Podcast Review Episode",
@@ -318,21 +356,8 @@ async function mockPodcastReviewDetailApis(page: Page) {
             body: "",
           });
           return true;
-        case "/api/content-review/items/93001/sessions":
-          sessionStarts.push(await readJsonBody(route));
-          await fulfillJson(route, {
-            review_session_id: 94001,
-            progress_state: null,
-          });
-          return true;
-        case "/api/content-review/items/93001/sessions/94001/progress":
-          progressWrites.push(await readJsonBody(route));
-          await fulfillJson(route, { ok: true });
-          return true;
-        case "/api/content-review/items/93001/complete":
-          completions.push(await readJsonBody(route));
-          await fulfillJson(route, { ok: true });
-          return true;
+        // Live session/start/progress/complete endpoints are retired here.
+        // The real local owner commits commands, then replays exact receipts.
         case "/api/review/queue":
           await fulfillJson(route, { count: 0, items: [] });
           return true;
@@ -359,7 +384,7 @@ async function mockPodcastReviewDetailApis(page: Page) {
     },
   );
 
-  return { completions, progressWrites, sessionStarts };
+  return { completions, progressWrites, sessionStarts, protocol };
 }
 
 async function mockReviewApis(page: Page, sentenceText?: string) {
@@ -382,8 +407,55 @@ async function mockReviewApis(page: Page, sentenceText?: string) {
     chapter_title: "Review Chapter",
   };
 
+  const contextSentences = [
+    ...Array.from(
+      { length: 6 },
+      (_, index) => `Earlier factual sentence ${index + 1}.`,
+    ),
+    "A previous surrounding thought.",
+    reviewItem.sentence_text,
+    "A final surrounding thought.",
+  ];
+  const protocol = learningProtocol([
+    {
+      domain: "study",
+      target: reviewItem.source_id,
+      data: studyData(reviewItem.source_id, contextSentences.length),
+      commands: ["reading.lookup", "study.record", "study.enroll"],
+    },
+    {
+      domain: "sentence",
+      target: "501",
+      data: { eligible: true, item: reviewItem },
+      commands: ["sentence.answer", "sentence.correct"],
+      onEvidence: ({ command }) => {
+        const result = {
+          item_id: 501,
+          transition_id: 9501,
+          action: command.action,
+          rating:
+            command.action === "easy"
+              ? "Easy"
+              : command.action === "forgot"
+                ? "Again"
+                : "Good",
+          answered_at: "2026-06-28T00:00:00Z",
+          next_due_at: "2026-07-03T00:00:00Z",
+          corrected_at: null,
+        };
+        if (command.type === "sentence.answer") {
+          completions.push({ item_id: 501, action: command.action });
+          completed = true;
+        }
+        if (command.type === "sentence.correct")
+          corrections.push({ item_id: 501, action: command.action });
+        return result;
+      },
+    },
+  ]);
   await installAuthenticatedSession(page);
   await installStrictApiMock(page, "critical review", async (route, url) => {
+    if (await protocol.handler(route, url)) return true;
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
     if (
       url.pathname !== "/api/sentence-study/explain-word" &&
@@ -402,6 +474,7 @@ async function mockReviewApis(page: Page, sentenceText?: string) {
           return true;
         }
         await fulfillJson(route, {
+          count: completed ? 0 : 1,
           items: completed ? [] : [reviewItem],
         });
         return true;
@@ -425,12 +498,45 @@ async function mockReviewApis(page: Page, sentenceText?: string) {
           first_new_clip: null,
         });
         return true;
-      case "/api/review/context/501":
-        await fulfillJson(route, {
-          previous_sentence: "A previous surrounding thought.",
-          target_sentence: reviewItem.sentence_text,
-          next_sentence: "A final surrounding thought.",
+      // The retired /review/context fixture cannot provide neighbors. The real
+      // prepared owner acquires the exact paragraph sentences/revision instead.
+      case "/api/content/reading/core":
+      case "/api/content/reading/state":
+        expect(route.request().method()).toBe("GET");
+        expect(url.searchParams.get("source_id")).toBe(reviewItem.source_id);
+        await fulfillReadingResponse(route, url, {
+          id: reviewItem.source_id,
+          source_type: "epub",
+          title: "Review Chapter",
+          full_text: contextSentences.join(" "),
+          sentence_count: contextSentences.length,
+          sentences: contextSentences,
+          blocks: [
+            {
+              type: "paragraph",
+              text: contextSentences.join(" "),
+              sentences: contextSentences,
+            },
+          ],
+          metadata: {
+            artifact_key: interactionRevision,
+            document_revision: interactionRevision,
+            source_item_id: "review-book",
+          },
         });
+        return true;
+      case "/api/content/units/epub":
+        expect(url.searchParams.get("item_id")).toBe("review-book");
+        await fulfillJson(
+          route,
+          readingUnits("review-book", [
+            {
+              source_id: reviewItem.source_id,
+              title: "Review Chapter",
+              sentence_count: contextSentences.length,
+            },
+          ]),
+        );
         return true;
       case "/api/review/stats":
         await fulfillJson(route, {
@@ -466,43 +572,14 @@ async function mockReviewApis(page: Page, sentenceText?: string) {
         });
         return true;
       }
-      case "/api/review/complete":
-        {
-          const body = await readJsonBody<{ action: string }>(route);
-          completions.push(body);
-          completed = true;
-          await fulfillJson(route, {
-            item_id: 501,
-            transition_id: 9501,
-            action: body.action,
-            rating: body.action === "easy" ? "Easy" : "Good",
-            answered_at: "2026-06-28T00:00:00.000Z",
-            next_due_at: "2026-07-03T00:00:00.000Z",
-            corrected_at: null,
-          });
-        }
-        return true;
-      case "/api/review/correct":
-        {
-          const body = await readJsonBody<{ action: string }>(route);
-          corrections.push(body);
-          await fulfillJson(route, {
-            item_id: 501,
-            transition_id: 9501,
-            action: body.action,
-            rating: body.action === "easy" ? "Easy" : "Good",
-            answered_at: "2026-06-28T00:00:00.000Z",
-            next_due_at: "2026-07-08T00:00:00.000Z",
-            corrected_at: "2026-06-28T00:00:05.000Z",
-          });
-        }
-        return true;
+      // Direct answer endpoints are deliberately not allowed. Local acceptance
+      // is followed by factual command replay, not a manufactured transition.
       default:
-        return false;
+        return fulfillIdleInteractionRoute(route, url);
     }
   });
 
-  return { completions, corrections, helpRequests };
+  return { completions, corrections, helpRequests, protocol };
 }
 
 test("voice practice starts a session and submits scaffolded interactions", async ({
@@ -616,7 +693,7 @@ test("voice practice starts a session and submits scaffolded interactions", asyn
 test("podcast review detail starts a session, saves progress, and completes", async ({
   page,
 }) => {
-  const { completions, progressWrites, sessionStarts } =
+  const { completions, progressWrites, sessionStarts, protocol } =
     await mockPodcastReviewDetailApis(page);
 
   await page.goto("/review/podcast/93001");
@@ -628,7 +705,7 @@ test("podcast review detail starts a session, saves progress, and completes", as
   await expect(
     page.getByRole("navigation", { name: "Review modes" }),
   ).toHaveCount(0);
-  await expect.poll(() => sessionStarts).toEqual([{}]);
+  await expect.poll(() => sessionStarts).toEqual([{ type: "podcast.start" }]);
 
   await page.getByRole("button", { name: "Still unclear" }).click();
   await page.getByRole("button", { name: "Still unclear" }).click();
@@ -658,8 +735,11 @@ test("podcast review detail starts a session, saves progress, and completes", as
 
   await expect.poll(() => completions).toHaveLength(1);
   expect(completions[0]).toMatchObject({
-    review_session_id: 94001,
-    signal_count: 1,
+    type: "podcast.complete",
+    session: protocol.events.find(
+      (event) => event.command.type === "podcast.start",
+    )?.operation_id,
+    signals: [expect.objectContaining({ sentence_index: 0 })],
     result_summary: {
       high_difficulty_count: 1,
       reviewed_sentence_count: 2,
@@ -898,6 +978,82 @@ for (const { width, height } of [
     ).toBeVisible();
   });
 }
+
+test("Sentence context restores factual neighbors after closing and reopening Chromium IndexedDB owners offline", async ({
+  page,
+  context,
+}) => {
+  await mockReviewApis(page);
+  await page.goto("/review/sentences");
+  await page
+    .getByRole("button", { name: "Show or hide sentence context" })
+    .click();
+  await expect(page.getByText("A previous surrounding thought.")).toBeVisible();
+  await expect(page.getByText("A final surrounding thought.")).toBeVisible();
+  await expect
+    .poll(async () =>
+      (await readRetainedContent(page, "reading-core")).map(
+        (row) => row.value.id,
+      ),
+    )
+    .toContain("epub:review-book:0");
+  await expect
+    .poll(async () =>
+      (await readCommittedBusinessRows(page, "review-items")).map(
+        (row) => row.value.snapshot,
+      ),
+    )
+    .toContainEqual(
+      expect.objectContaining({
+        domain: "sentence",
+        target: "501",
+        content_revision: interactionRevision,
+      }),
+    );
+  // Closing the page retires its actual JS owners/database connections. The next
+  // page admits the saved account normally and cannot acquire learning material.
+  await page.close();
+  const reopened = await context.newPage();
+  const { completions, corrections } = await mockReviewApis(reopened);
+  await reopened.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (
+      [
+        "/api/review/queue",
+        "/api/content/reading/core",
+        "/api/content/reading/state",
+      ].includes(path) ||
+      /^\/api\/learning\/local\/prepare\/(sentence|study)\/(501|epub%3Areview-book%3A0)$/.test(
+        path,
+      )
+    ) {
+      await route.abort("internetdisconnected");
+      return;
+    }
+    await route.fallback();
+  });
+  await reopened.goto("/review/sentences");
+  await expect(
+    reopened.getByText("Review Book · Review Chapter"),
+  ).toBeVisible();
+  await reopened
+    .getByRole("button", { name: "Show or hide sentence context" })
+    .click();
+  await expect(
+    reopened.getByText("A previous surrounding thought."),
+  ).toBeVisible();
+  await expect(
+    reopened.getByText("A final surrounding thought."),
+  ).toBeVisible();
+  await expect(
+    reopened.getByText("A careful learner checks context before answering.", {
+      exact: true,
+    }),
+  ).toHaveCount(1);
+  expect(completions).toEqual([]);
+  expect(corrections).toEqual([]);
+  await reopened.close();
+});
 
 for (const action of ["Remembered", "Easy"]) {
   test(`review hub saves ${action} and advances without a Next step`, async ({

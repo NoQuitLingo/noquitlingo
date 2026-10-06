@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import { useIsFocused } from "expo-router";
 import { contentProgressApi, runWithRequestDeadline } from "@lumoralingo/api";
-import { buildVisualReadingActivityRequest } from "@lumoralingo/shared";
+import { ContentActivityBuffer } from "@lumoralingo/shared";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 
 const IDLE_MS = 30_000;
@@ -24,17 +24,14 @@ export function usePdfReadingActivity({
     active: false,
     measuredAt: 0,
     idleAt: 0,
-    pendingMs: 0,
+    activity: new ContentActivityBuffer(),
   });
 
   const accrue = useCallback(() => {
     const current = state.current;
     if (!current.active) return;
     const now = Date.now();
-    current.pendingMs += Math.max(
-      0,
-      Math.min(now, current.idleAt) - current.measuredAt,
-    );
+    current.activity.record(current.measuredAt, Math.min(now, current.idleAt));
     current.measuredAt = now;
   }, []);
 
@@ -47,32 +44,23 @@ export function usePdfReadingActivity({
   const flush = useCallback(async () => {
     if (!isCurrent()) return;
     accrue();
-    const seconds = Math.min(300, Math.floor(state.current.pendingMs / 1000));
-    if (!seconds) return;
-    // Drain before awaiting so blur/background/unmount cannot double-count.
-    state.current.pendingMs -= seconds * 1000;
-    const now = new Date();
-    const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     try {
-      await runWithRequestDeadline(
-        (signal) =>
-          contentProgressApi.postActivity(
-            {
-              ...buildVisualReadingActivityRequest({
-                sourceType: "pdf",
-                sourceId,
-                localDate,
-                activeSecondsDelta: seconds,
-              }),
-              update_resume: false,
-            },
-            { signal },
+      await state.current.activity.flush(
+        {
+          source_type: "pdf",
+          source_id: sourceId,
+          mode: "reading",
+          update_resume: false,
+        },
+        (request) =>
+          runWithRequestDeadline(
+            (signal) => contentProgressApi.postActivity(request, { signal }),
+            15_000,
           ),
-        15_000,
+        isCurrent,
       );
     } catch (error) {
       if (!isCurrent()) return;
-      state.current.pendingMs += seconds * 1000;
       reportMobileActionFailure(error, {
         operation: "pdf.activity.flush",
         severity: "warning",

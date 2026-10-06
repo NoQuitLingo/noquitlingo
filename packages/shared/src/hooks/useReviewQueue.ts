@@ -3,6 +3,7 @@ import {
   authService,
   reviewApi,
   type CompleteReviewResponse,
+  type LocalLearningSaved,
   type ReviewQueueItem,
   type ReviewStats,
   type SentenceReviewAction,
@@ -185,12 +186,13 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     total_reviews: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [queueError, setQueueError] = useState<unknown>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRandomMode, setIsRandomMode] = useState(!!options.randomMode);
-  const [lastResult, setLastResult] = useState<CompleteReviewResponse | null>(
-    null,
-  );
+  const [lastResult, setLastResult] = useState<
+    CompleteReviewResponse | LocalLearningSaved | null
+  >(null);
   const [selectedAction, setSelectedAction] =
     useState<SentenceReviewAction | null>(null);
   const [submissionError, setSubmissionError] = useState<unknown>(null);
@@ -290,16 +292,27 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     async (
       random = false,
       sessionMode: "new" | "continue" = "new",
+      refresh = false,
     ): Promise<ReviewItem[] | null> => {
       const requestId = ++queueRequestIdRef.current;
       cancelContextRequest();
       setLoadingContext(false);
       setLoading(true);
+      setQueueError(null);
       try {
         const limit = options.limit || 20;
+        const queueRead = refresh
+          ? random
+            ? reviewApi.getRandom(limit, { refresh: true })
+            : reviewApi.getQueue(limit, { refresh: true })
+          : random
+            ? reviewApi.getRandom(limit)
+            : reviewApi.getQueue(limit);
         const [queueData, statsData] = await Promise.all([
-          random ? reviewApi.getRandom(limit) : reviewApi.getQueue(limit),
-          reviewApi.getStats(),
+          queueRead,
+          refresh
+            ? reviewApi.getStats({ refresh: true })
+            : reviewApi.getStats(),
         ]);
         if (requestId !== queueRequestIdRef.current) return null;
 
@@ -334,6 +347,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
         return items;
       } catch (error) {
         if (requestId === queueRequestIdRef.current) {
+          setQueueError(error);
           reportSharedActionFailure(error, {
             operation: "sentence_review.queue.load",
           });
@@ -362,8 +376,14 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     void fetchQueue(randomMode);
   }, [fetchQueue, options.limit, options.randomMode]);
 
-  const refreshQueue = useCallback(() => fetchQueue(false), [fetchQueue]);
-  const startRandomReview = useCallback(() => fetchQueue(true), [fetchQueue]);
+  const refreshQueue = useCallback(
+    () => fetchQueue(false, "new", true),
+    [fetchQueue],
+  );
+  const startRandomReview = useCallback(
+    () => fetchQueue(true, "new", true),
+    [fetchQueue],
+  );
 
   const handleAction = useCallback(
     async (
@@ -418,10 +438,17 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
         const result = lastResult
           ? await reviewApi.correct(
               currentItem.id,
-              lastResult.transition_id,
+              "operation_id" in lastResult
+                ? (lastResult.answer_operation_id ?? lastResult.operation_id)
+                : lastResult.transition_id,
               action,
+              currentItem.learning_version,
             )
-          : await reviewApi.complete(currentItem.id, action);
+          : await reviewApi.complete(
+              currentItem.id,
+              action,
+              currentItem.learning_version,
+            );
 
         if (!isCurrent()) return false;
         setLastResult(result);
@@ -445,20 +472,22 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
           action,
           trigger,
           durationMs,
-          outcomeAuthority: "schedule_transition",
-          result,
+          outcomeAuthority:
+            "operation_id" in result ? "session_state" : "schedule_transition",
+          result: "operation_id" in result ? undefined : result,
         });
         try {
-          options.onAnswerAccepted?.({
-            kind,
-            action,
-            trigger,
-            reviewMode: "due",
-            reviewSessionId: sessionId,
-            sequence: observationSequenceRef.current,
-            durationMs,
-            result,
-          });
+          if (!("operation_id" in result))
+            options.onAnswerAccepted?.({
+              kind,
+              action,
+              trigger,
+              reviewMode: "due",
+              reviewSessionId: sessionId,
+              sequence: observationSequenceRef.current,
+              durationMs,
+              result,
+            });
         } catch (telemetryError) {
           reportSharedActionFailure(telemetryError, {
             operation: "sentence_review.answer.telemetry",
@@ -908,6 +937,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     queue,
     stats,
     loading,
+    queueError,
     currentItem,
     currentIndex,
     isSubmitting,

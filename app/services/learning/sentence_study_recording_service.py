@@ -14,6 +14,7 @@ from app.services.desktop_local_mutation_service import (
 )
 from app.services.learning import review_command_service
 from app.services.learning.lexical_item import canonicalize_unique_lexical_items
+from app.services.learning.sentence_study_projection import study_projection
 
 
 async def record_review_evidence_command(
@@ -22,6 +23,7 @@ async def record_review_evidence_command(
     user_id: str,
     req: SentenceReviewEvidenceRequest,
     enrolled_at: datetime | None = None,
+    commit: bool = True,
 ):
     """Persist a qualifying Sentence Study event before later UI work continues."""
     try:
@@ -51,12 +53,17 @@ async def record_review_evidence_command(
             },
             commit=False,
         )
-        await db.commit()
+        if commit:
+            await db.commit()
+        else:
+            await db.flush()
     except Exception:
-        await db.rollback()
+        if commit:
+            await db.rollback()
         raise
 
-    await invalidate_vocab_review_content(user_id)
+    if commit:
+        await invalidate_vocab_review_content(user_id)
     return response
 
 
@@ -66,6 +73,7 @@ async def record_learning_command(
     user_id: str,
     req: RecordRequest,
     diagnosis_service,
+    commit: bool = True,
 ):
     try:
         clicked_identities = canonicalize_unique_lexical_items(
@@ -153,8 +161,10 @@ async def record_learning_command(
             review_item_id = review_item.id
 
         await db.flush()
+        progress, _, _, _ = await study_projection(db, user_id, req.source_id)
         result = {
             "status": "ok",
+            "progress": progress,
             "record_id": record.id,
             "diagnosed_gap": diagnosis_result["gap_type"],
             "confidence": diagnosis_result["confidence"],
@@ -175,11 +185,16 @@ async def record_learning_command(
             },
             commit=False,
         )
-        await db.commit()
+        if commit:
+            await db.commit()
+        else:
+            await db.flush()
     except Exception:
-        await db.rollback()
+        if commit:
+            await db.rollback()
         raise
 
-    await invalidate_vocab_review_content(user_id)
-    await db.refresh(record)
+    if commit:
+        await invalidate_vocab_review_content(user_id)
+        await db.refresh(record)
     return result

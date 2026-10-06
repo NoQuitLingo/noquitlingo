@@ -14,6 +14,7 @@ import {
 import {
   CACHED_SESSION_LEASE_MS,
   AuthRuntimeChangedError,
+  authService,
 } from "@lumoralingo/api";
 import { createCacheScope } from "@lumoralingo/shared/client-cache";
 import {
@@ -61,6 +62,8 @@ interface AuthContextValue {
   loading: boolean;
   error: MessageDescriptor | null;
   isAuthenticated: boolean;
+  hasRetainedLocalAccess: boolean;
+  restoreRetainedLocalAccess: () => Promise<boolean>;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   revalidateUserProfile: () => Promise<void>;
@@ -108,6 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<{
     user: AuthUser;
     scope: string | null;
+    retained: boolean;
   } | null>(null);
   const sessionRef = useRef(session);
   const user = session?.scope === activeScope ? session.user : null;
@@ -118,17 +122,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const remoteBootstrapCompleted = useRef(false);
   const userStateVersionRef = useRef(0);
   const publishUser = useCallback(
-    (nextUser: AuthUser | null, verifiedAt = Date.now()) => {
+    (nextUser: AuthUser | null, verifiedAt = Date.now(), retained = false) => {
       userStateVersionRef.current += 1;
       const scope = getAuthSessionScope();
       getWebClientCache().setScope(nextUser ? scope : null);
       if (nextUser) {
         void restoreAudiobookDownloadOwnerAdmission(scope);
       }
-      sessionRef.current = nextUser ? { user: nextUser, scope } : null;
+      sessionRef.current = nextUser
+        ? { user: nextUser, scope, retained }
+        : null;
       setSession(sessionRef.current);
       setLeaseExpiresAt(
-        nextUser && !nextUser.isLocalProfile
+        nextUser && !nextUser.isLocalProfile && !retained
           ? verifiedAt + CACHED_SESSION_LEASE_MS
           : null,
       );
@@ -139,6 +145,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (nextUser: AuthUser | null) => publishUser(nextUser),
     [publishUser],
   );
+
+  const restoreRetained = useCallback(async () => {
+    if (!desktopRuntime.isDesktop) return false;
+    const version = userStateVersionRef.current;
+    const retained = await authService.getRetainedCurrentUser();
+    if (version !== userStateVersionRef.current || !retained) return false;
+    publishUser(retained.user, retained.verifiedAt, true);
+    return true;
+  }, [desktopRuntime.isDesktop, publishUser]);
+
+  useLayoutEffect(() => {
+    authService.setRetainedLocalAccessEnabled(desktopRuntime.isDesktop);
+  }, [desktopRuntime.isDesktop]);
 
   const localProfileId = desktopRuntime.localProfile?.localProfileId;
   useLayoutEffect(() => {
@@ -248,12 +267,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           requestVersion = userStateVersionRef.current;
           remoteBootstrapCompleted.current = true;
           setLoading(false);
+        } else if (await restoreRetained()) {
+          requestVersion = userStateVersionRef.current;
+          remoteBootstrapCompleted.current = true;
+          setLoading(false);
         }
         const userData = await getCurrentUser();
         if (!current()) {
           return;
         }
-        setUser(userData as AuthUser | null);
+        if (userData) setUser(userData as AuthUser);
+        else if (!(await restoreRetained())) setUser(null);
         setError(null);
       } catch (err: unknown) {
         if (!current() || err instanceof AuthRuntimeChangedError) {
@@ -293,6 +317,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     boundLocalScope,
     localScope,
     publishUser,
+    restoreRetained,
     setUser,
   ]);
 
@@ -326,8 +351,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      setUser(nextUser);
-      setError(nextUser ? null : describeMessage("auth:session.expired"));
+      if (nextUser) setUser(nextUser);
+      else if (!(await restoreRetained())) setUser(null);
+      setError(
+        nextUser || sessionRef.current?.retained
+          ? null
+          : describeMessage("auth:session.expired"),
+      );
     } catch (err: unknown) {
       if (
         userStateVersionRef.current !== requestVersion ||
@@ -343,6 +373,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     desktopRuntime.desktopRuntimeMode,
     desktopRuntime.isDesktop,
     desktopRuntime.loading,
+    restoreRetained,
     setUser,
   ]);
 
@@ -352,6 +383,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let storageTimer: number | undefined;
     let disposed = false;
     const handleSessionExpired = () => {
+      if (
+        desktopRuntime.isDesktop &&
+        authService.getTokenClearReason() === "expired"
+      ) {
+        void restoreRetained();
+        return;
+      }
       storageVersion += 1;
       const scope = getWebClientCache().getScope();
       if (scope) void getWebClientCache().invalidateScope(scope);
@@ -403,19 +441,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("auth:session-expired", handleSessionExpired);
       window.removeEventListener("storage", handleStorage);
     };
-  }, [localScope, setUser]);
+  }, [localScope, setUser, desktopRuntime.isDesktop, restoreRetained]);
 
   useEffect(() => {
     if (leaseExpiresAt === null) return;
     const timer = window.setTimeout(
       () => {
-        setUser(null);
-        void revalidateUserProfile();
+        void restoreRetained().then((retained) => {
+          if (!retained) setUser(null);
+          void revalidateUserProfile();
+        });
       },
       Math.max(0, leaseExpiresAt - Date.now()),
     );
     return () => window.clearTimeout(timer);
-  }, [leaseExpiresAt, revalidateUserProfile, setUser]);
+  }, [leaseExpiresAt, revalidateUserProfile, restoreRetained, setUser]);
 
   useEffect(() => {
     let lastAttemptAt = Date.now();
@@ -481,7 +521,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user,
     loading,
     error,
-    isAuthenticated: !!user,
+    isAuthenticated: !!user && !session?.retained,
+    hasRetainedLocalAccess: !!user && session?.retained === true,
+    restoreRetainedLocalAccess: restoreRetained,
     login,
     logout,
     revalidateUserProfile,

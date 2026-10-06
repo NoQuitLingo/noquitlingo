@@ -12,6 +12,9 @@ from app.models.content.content_note_schemas import (
     ContentNoteListResponse,
     ContentNoteResponse,
     ContentNoteUpdateRequest,
+    LocalNoteCommand,
+    LocalNoteReceipt,
+    ContentNoteSyncPage,
 )
 from app.services.content.core import content_note_service, content_progress_service
 
@@ -78,6 +81,38 @@ async def post_content_note(
         prepared_epub=prepared_epub,
     )
     return content_note_service.to_response(row)
+
+
+@router.post("/local-command", response_model=LocalNoteReceipt)
+async def replay_content_note(
+    req: LocalNoteCommand,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+):
+    prepared = None
+    if req.command.action == "create":
+        prepared = await content_progress_service.prepare_epub_progress_metadata(
+            session_factory,
+            user_id=user_id,
+            source_type=req.command.value.source_type,
+            source_id=req.command.value.source_id,
+        )
+    return await content_note_service.replay_local_note(
+        db, user_id=user_id, request=req, prepared_epub=prepared
+    )
+
+
+@router.get("/sync", response_model=ContentNoteSyncPage)
+async def sync_content_notes(
+    after_id: UUID | None = None,
+    limit: int = Query(default=100, ge=1, le=200),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    return await content_note_service.sync_notes(
+        db, user_id=user_id, after_id=str(after_id) if after_id else None, limit=limit
+    )
 
 
 @router.get("/{note_id}", response_model=ContentNoteResponse)

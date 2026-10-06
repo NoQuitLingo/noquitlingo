@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { retainedManifestHeaders } from "./helpers/retainedContent";
 import { expect, test } from "@playwright/test";
 import { e2eAccessToken, installStrictApiMock } from "./helpers/apiMock";
 import { createTwoPagePdfBytes } from "./helpers/pdfFixture";
@@ -202,6 +203,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
     ).toBe(`Bearer ${e2eAccessToken}`);
     expect(requestHeaders.cookie, `Cookie on ${url.pathname}`).toBeUndefined();
     if (
+      url.pathname === "/api/content/local-manifest" ||
       url.pathname === "/api/content/bundle" ||
       url.pathname === "/api/content/progress" ||
       url.pathname === "/api/content/progress/sync"
@@ -219,9 +221,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
         return true;
       }
       const requestedPhase = phase;
-      const isDirectoryRead =
-        url.pathname.endsWith("bundle") &&
-        !url.searchParams.has("include_text_layer");
+      const isDirectoryRead = url.pathname === "/api/content/local-manifest";
       const isResumeRead = url.pathname.endsWith("progress");
       const isTextWindow =
         url.pathname.endsWith("bundle") &&
@@ -243,9 +243,11 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
         if (requestedPhase === "held" || requestedPhase === "other-account")
           await barrier;
       }
-      if (url.pathname.endsWith("bundle"))
+      if (isDirectoryRead || isTextWindow)
         await route.fulfill({
-          headers: { ETag: '"native-pdf-v1"' },
+          headers: isDirectoryRead
+            ? retainedManifestHeaders(sourceId, revision)
+            : { "Cache-Control": "no-store" },
           json: {
             id: sourceId,
             source_type: "pdf",

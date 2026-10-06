@@ -39,7 +39,15 @@ import {
   useLibraryEntryRemoval,
   useSourceLibraryReadModel,
   useSourceShelfSearch,
+  useLocalDataResource,
+  type SourceShelfSearchRequest,
 } from "@lumoralingo/shared";
+import {
+  getLocalDataRuntime,
+  libraryDirectoryLocalResource,
+  libraryPageLocalResource,
+} from "@lumoralingo/shared/local-data";
+import { CacheReadError } from "@lumoralingo/shared/client-cache";
 import { authFetch } from "../api/auth";
 import {
   getWebClientCache,
@@ -842,14 +850,24 @@ export default function SourceLibraryView() {
   const shelfIndexingActiveRef = useRef(false);
   const lastReadingIndexStatusActiveRef = useRef(false);
   const lastPendingIdleReloadGenerationRef = useRef<number | null>(null);
+  const cache = getWebClientCache();
   const shelf = useSourceLibraryReadModel({
-    cache: getWebClientCache(),
+    cache,
     queryClient: getWebClientReadQueryClient(),
     request: authFetch,
     locale,
     sourceId: activeSourceId,
     collectionKey: activeLibraryCollectionKey,
     pageSize: LOCAL_LIBRARY_PAGE_SIZE,
+  });
+  const directoryResource = useMemo(
+    () => libraryDirectoryLocalResource(authFetch, locale),
+    [locale],
+  );
+  const directory = useLocalDataResource({
+    runtime: getLocalDataRuntime(cache)!,
+    resource: directoryResource,
+    queryClient: getWebClientReadQueryClient(),
   });
   const {
     sources,
@@ -858,7 +876,11 @@ export default function SourceLibraryView() {
   } = shelf.data;
   const refreshLibrary = shelf.actions.refresh;
   const cacheFailureMessage =
-    shelf.data.failure && (!shelf.data.hasDirectory || !shelf.data.hasPage)
+    shelf.data.failure &&
+    (!shelf.data.hasDirectory ||
+      !shelf.data.hasPage ||
+      (shelf.data.failure instanceof CacheReadError &&
+        ["forbidden", "not-found"].includes(shelf.data.failure.code)))
       ? formatMessage(
           getActionFailureFeedback(shelf.data.failure, {
             titleDescriptor: describeMessage(
@@ -895,12 +917,13 @@ export default function SourceLibraryView() {
   );
 
   const loadData = useCallback(
-    async (options?: { showLoading?: boolean }) => {
-      void options;
+    async (options?: { showLoading?: boolean; automatic?: boolean }) => {
+      if (options?.automatic && (shelf.data.failure || shelf.data.stateFailure))
+        return;
       setMessage(null);
       return refreshLibrary();
     },
-    [refreshLibrary],
+    [refreshLibrary, shelf.data.failure, shelf.data.stateFailure],
   );
   useEffect(
     () =>
@@ -943,12 +966,44 @@ export default function SourceLibraryView() {
         )
       : items;
   }, [activeCollection, activeSource]);
+  // Filtered page totals describe only their collection, never the full shelf.
+  const directoryItemCount = directory.data?.sources.find(
+    (source) => source.source_id === activeSourceId,
+  )?.item_count;
+  const searchCommittedShelf = useCallback(
+    async (request: SourceShelfSearchRequest) => {
+      const runtime = getLocalDataRuntime(cache);
+      if (!runtime) throw new CacheReadError("unavailable");
+      const resource = libraryPageLocalResource(authFetch, {
+        sourceId: request.sourceId,
+        collectionKey: request.collectionKey,
+        locale,
+        limit: request.itemsOffset + request.itemsLimit,
+        search: request.searchQuery,
+      });
+      const saved = await resource.read(await runtime.context());
+      const source = saved.data?.source;
+      if (!source) throw new CacheReadError("unavailable");
+      return {
+        sources: [
+          {
+            ...source,
+            items: source.items.slice(request.itemsOffset),
+            items_offset: request.itemsOffset,
+            items_limit: request.itemsLimit,
+            has_more_items: saved.data?.hasMoreLocal ?? false,
+          },
+        ],
+      };
+    },
+    [cache, locale],
+  );
   const shelfSearch = useSourceShelfSearch({
-    cache: getWebClientCache(),
+    cache,
     collectionKey: activeLibraryCollectionKey,
     pageSize: LOCAL_LIBRARY_PAGE_SIZE,
     query: shelfSearchQuery,
-    search: sourceLibraryAdapter.getLocalSourceLibrary,
+    search: searchCommittedShelf,
     sourceId: activeSourceId,
   });
   const filteredItems = shelfSearch.data.isActive
@@ -956,7 +1011,9 @@ export default function SourceLibraryView() {
     : collectionFilteredItems;
   const activeItemCount = activeCollection
     ? activeCollection.count
-    : (activeSource?.item_count ?? collectionFilteredItems.length);
+    : (directoryItemCount ??
+      activeSource?.item_count ??
+      collectionFilteredItems.length);
   const activeModeCount = useMemo(
     () => countAvailableModes(activeSource),
     [activeSource],
@@ -1178,7 +1235,7 @@ export default function SourceLibraryView() {
           shouldReloadForActiveFinish ||
           shouldReloadForPendingIdle
         ) {
-          await loadData({ showLoading: false });
+          await loadData({ showLoading: false, automatic: true });
           if (cancelled) return;
           if (!statusActive && hasPendingReadingIndexesRef.current) {
             lastPendingIdleReloadGenerationRef.current = generationKey;
@@ -1560,6 +1617,7 @@ export default function SourceLibraryView() {
                     }
                     activeCollectionKey={activeLibraryCollectionKey}
                     itemCount={
+                      directoryItemCount ??
                       activeSource?.item_count ??
                       activeSource?.items.length ??
                       0
@@ -1642,6 +1700,8 @@ export default function SourceLibraryView() {
                     ) : null}
                     {!loadingInitialShelfSearch &&
                     !loadingMoreDisplayedItems &&
+                    shelf.data.hasPage &&
+                    !cacheFailureMessage &&
                     filteredItems.length === 0 ? (
                       <div
                         className="rounded-2xl border border-dashed border-border-default bg-surface-card/85 p-6 text-sm text-text-muted shadow-soft"
@@ -1677,7 +1737,7 @@ export default function SourceLibraryView() {
                   </div>
                 )}
               </div>
-            ) : (
+            ) : !shelf.data.hasDirectory || cacheFailureMessage ? null : (
               <div className="navigation-content-entrance rounded-lg border border-border bg-surface-card p-5 shadow-soft">
                 <h2 className="text-lg font-semibold text-text-primary">
                   {t("sources:library.empty.sourcesTitle")}

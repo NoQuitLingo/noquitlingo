@@ -197,7 +197,8 @@
       "detailsMessage": "無法載入詳細學習時長趨勢，但學習摘要仍然可用。",
       "unavailableTitle": "暫時無法載入學習洞察",
       "unavailableMessage": "無法載入你的學習洞察，請檢查網路連線後重試。",
-      "previousShown": "目前仍顯示上一次載入的學習洞察。"
+      "previousShown": "目前仍顯示上一次載入的學習洞察。",
+      "savedCoverage": "上次同步：{{date}}。目前顯示已儲存的歷史與本機活動，此時段的資料可能不完整。"
     },
     "export": {
       "dialogTitle": "匯出學習趨勢",

@@ -3,10 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   clientReadQueryMeta,
-  useClientReadQuery,
-  useContentUploadShelfRefresh,
+  useAudiobookLibraryReadModel as useBackendAudiobookLibrary,
+  useCacheAdmission,
 } from "@lumoralingo/shared";
 import { CacheReadError } from "@lumoralingo/shared/client-cache";
+import { LocalDataError } from "@lumoralingo/shared/local-data";
 import { authFetch } from "../../api/auth";
 import { authService } from "@lumoralingo/api";
 import {
@@ -21,7 +22,6 @@ import {
   getWebClientCache,
   getWebClientReadQueryClient,
 } from "../../lib/webClientCache";
-import { webAudiobookLibraryResource } from "./audiobookLibraryResource";
 import {
   listAudiobookDownloads,
   subscribeAudiobookDownloads,
@@ -31,25 +31,41 @@ export function useAudiobookLibraryReadModel() {
   const { locale } = useI18n();
   const cache = getWebClientCache();
   const client = getWebClientReadQueryClient();
-  const core = useClientReadQuery({
+  const core = useBackendAudiobookLibrary({
     cache,
     queryClient: client,
-    queryKey: ["web-audiobook-library", "backend"],
-    resource: webAudiobookLibraryResource(authFetch, locale),
+    request: authFetch,
+    locale,
   });
-  useContentUploadShelfRefresh(cache, core.refetch);
-  const scope = cache.getScope();
+  const admission = useCacheAdmission(cache);
+  const scope = admission?.scope ?? null;
+  const backendBooks = core.data.books;
   const downloadScope = authService.getSessionScope();
   const downloadsEnabled = Boolean(downloadScope);
   const downloads = useQuery(
     {
-      queryKey: ["web-audiobook-library", "downloads", downloadScope],
+      queryKey: [
+        "web-audiobook-library",
+        "downloads",
+        downloadScope,
+        admission?.epoch,
+      ],
       enabled: downloadsEnabled,
       gcTime: 0,
       staleTime: 0,
       retry: false,
       networkMode: "always",
-      queryFn: () => listAudiobookDownloads(downloadScope),
+      queryFn: async ({ signal }) => {
+        const isCurrent = authService.captureRuntimeGuard();
+        const records = await listAudiobookDownloads(downloadScope);
+        if (
+          signal.aborted ||
+          !isCurrent() ||
+          cache.getAdmission() !== admission
+        )
+          throw new CacheReadError("obsolete");
+        return records;
+      },
     },
     client,
   );
@@ -67,7 +83,7 @@ export function useAudiobookLibraryReadModel() {
   );
   const local = useQuery(
     {
-      queryKey: ["web-audiobook-library", "device", scope],
+      queryKey: ["web-audiobook-library", "device", scope, admission?.epoch],
       meta: clientReadQueryMeta(scope, "navigation"),
       enabled: Boolean(scope),
       gcTime: 0,
@@ -81,10 +97,18 @@ export function useAudiobookLibraryReadModel() {
         const isCurrent = authService.captureRuntimeGuard();
         const sharesActiveBackend =
           await desktopLocalAudiobookSharesActiveBackend();
-        if (signal.aborted || !isCurrent() || cache.getScope() !== scope)
+        if (
+          signal.aborted ||
+          !isCurrent() ||
+          cache.getAdmission() !== admission
+        )
           throw new CacheReadError("obsolete");
         const catalog = await listDesktopLocalAudiobooks({ signal });
-        if (signal.aborted || !isCurrent() || cache.getScope() !== scope)
+        if (
+          signal.aborted ||
+          !isCurrent() ||
+          cache.getAdmission() !== admission
+        )
           throw new CacheReadError("obsolete");
         return { catalog, sharesActiveBackend, isCurrent };
       },
@@ -97,21 +121,25 @@ export function useAudiobookLibraryReadModel() {
     localData?.sharesActiveBackend ||
     localData?.catalog?.sharesActiveBackend;
   const denied =
-    core.error instanceof CacheReadError &&
-    ["unauthorized", "forbidden", "not-found"].includes(core.error.code);
+    (core.data.failure instanceof LocalDataError &&
+      core.data.failure.code === "restricted") ||
+    (core.data.failure instanceof CacheReadError &&
+      ["unauthorized", "forbidden", "not-found"].includes(
+        core.data.failure.code,
+      ));
   const books = useMemo(() => {
     if (sharesBackend) {
-      if (denied) return [];
-      // The loopback operator catalog omits private uploads and RSS feeds.
-      // Once admitted, the composed authenticated library owns membership,
-      // including an authoritative empty library after removal.
-      return normalizeSharedActiveBackendCatalog(
-        core.data ?? localData?.catalog?.items,
-      );
+      // Loopback discovery is not membership authority. In particular, neither
+      // pending SQL admission nor a persisted denial can fall back to it.
+      if (denied || !core.data.hasContent) return [];
+      return normalizeSharedActiveBackendCatalog(backendBooks);
     }
-    return mergeAudiobookCatalogs(localData?.catalog?.items, core.data);
-  }, [core.data, denied, localData, sharesBackend]);
+    return mergeAudiobookCatalogs(localData?.catalog?.items, backendBooks);
+  }, [backendBooks, core.data.hasContent, denied, localData, sharesBackend]);
   const mergedBooks = useMemo(() => {
+    // Keep download ownership intact, but never use its presentation metadata
+    // to resurrect backend-denied cards before/after a cold SQL restoration.
+    if (denied || (!core.data.hasContent && core.data.isLoading)) return books;
     const byCatalogKey = new Map(
       books.map((book) => [book.catalog_key, book] as const),
     );
@@ -162,7 +190,13 @@ export function useAudiobookLibraryReadModel() {
       byCatalogKey.set(retained.catalog_key, retained);
     }
     return [...byCatalogKey.values()];
-  }, [books, downloadRecords]);
+  }, [
+    books,
+    core.data.hasContent,
+    core.data.isLoading,
+    denied,
+    downloadRecords,
+  ]);
   // Presentation eligibility comes from the admitted backend membership, never
   // a device catalog or retained download. Keep the backend's exact item ID even
   // when the existing catalog adapter normalizes a display identity.
@@ -170,7 +204,7 @@ export function useAudiobookLibraryReadModel() {
     const result = new Map<string, string>();
     if (denied) return result;
     const memberships = new Map(
-      (core.data ?? [])
+      backendBooks
         .filter(
           (entry) =>
             entry.source_kind === "operator" || entry.source_kind === "managed",
@@ -183,16 +217,26 @@ export function useAudiobookLibraryReadModel() {
         result.set(book.catalog_key, itemId);
     }
     return result;
-  }, [core.data, denied, mergedBooks, sharesBackend]);
-  const { refetch: refetchCore } = core;
+  }, [backendBooks, denied, mergedBooks, sharesBackend]);
+  const { refresh: refreshCore } = core.actions;
   const { refetch: refetchLocal } = local;
-  const refresh = useCallback(
-    () => Promise.all([refetchCore(), refetchLocal(), refetchDownloads()]),
-    [refetchCore, refetchDownloads, refetchLocal],
-  );
+  const refresh = useCallback(async () => {
+    const [backend] = await Promise.all([
+      refreshCore(),
+      refetchLocal(),
+      refetchDownloads(),
+    ]);
+    // A successful local Query reread is not a successful remote sync. Surface
+    // only the business owner's known safe error, never raw transport details.
+    if (backend.isError)
+      throw backend.error instanceof CacheReadError ||
+        backend.error instanceof LocalDataError
+        ? backend.error
+        : new CacheReadError("unavailable");
+  }, [refreshCore, refetchDownloads, refetchLocal]);
   const hasContent = Boolean(
     mergedBooks.length > 0 ||
-    core.data ||
+    core.data.hasContent ||
     (localData?.catalog && !sharesBackend),
   );
   return {
@@ -203,10 +247,10 @@ export function useAudiobookLibraryReadModel() {
       isLoading:
         !denied &&
         !hasContent &&
-        (core.isLoading ||
+        (core.data.isLoading ||
           local.isPending ||
           (downloadsEnabled && downloadsPending)),
-      failure: core.error ?? local.error,
+      failure: core.data.failure ?? local.error,
       scope,
     },
     actions: { refresh },

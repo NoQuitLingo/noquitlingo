@@ -3,7 +3,7 @@
  * Unified API calls for the SentenceStudy module.
  */
 import { authFetch, apiGet, apiPost } from "../../api/auth";
-import type { components } from "@lumoralingo/api";
+import { sentenceStudyApi as sharedSentenceStudyApi } from "@lumoralingo/api";
 import { setLexicalMastery } from "../../api/client";
 import { dictionaryApi } from "../../api/dictionary";
 import { contentProgressAdapter } from "../../utils/contentProgressAdapter";
@@ -70,11 +70,7 @@ async function shouldUseDesktopLocalSentenceStudy(
 }
 
 export const sentenceStudyApi = {
-  async getProgress(sourceId: string) {
-    return apiGet(
-      `${BASE_URL}/api/sentence-study/${encodeURIComponent(sourceId)}/progress`,
-    );
-  },
+  getProgress: sharedSentenceStudyApi.getProgress,
 
   async getContentProgress(sourceId: string) {
     const settings = await getDesktopLocalSentenceStudySettings();
@@ -115,13 +111,8 @@ export const sentenceStudyApi = {
     );
   },
 
-  async recordLearning(data: JsonRecord) {
-    return apiPost(`${BASE_URL}/api/sentence-study/record`, data);
-  },
-
-  async recordReviewEvidence(data: JsonRecord) {
-    return apiPost(`${BASE_URL}/api/sentence-study/review-evidence`, data);
-  },
+  recordLearning: sharedSentenceStudyApi.recordLearning,
+  recordReviewEvidence: sharedSentenceStudyApi.recordReviewEvidence,
 
   async simplify(data: JsonRecord) {
     return apiPost(`${BASE_URL}/api/sentence-study/simplify`, data);
@@ -188,16 +179,7 @@ export const sentenceStudyApi = {
   },
 
   // Get all words/phrases looked up during study (for COMPLETED view)
-  async getStudyHighlights(
-    sourceId: string,
-    totalSentences: number,
-    options?: Pick<RequestInit, "signal">,
-  ): Promise<components["schemas"]["StudyHighlightsResponse"]> {
-    return apiGet(
-      `${BASE_URL}/api/sentence-study/${encodeURIComponent(sourceId)}/study-highlights?total_sentences=${totalSentences}`,
-      { ...options, cache: "no-store" },
-    );
-  },
+  getStudyHighlights: sharedSentenceStudyApi.getStudyHighlights,
 
   // Fetch collocations for a sentence
   async detectCollocations(sentence: string) {

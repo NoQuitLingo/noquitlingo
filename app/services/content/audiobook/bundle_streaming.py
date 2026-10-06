@@ -110,6 +110,7 @@ def write_audiobook_bundle(
     transcript_revision: str,
     maximum: int,
     personal_state: dict | None = None,
+    retained_core_revision: str | None = None,
 ) -> AudiobookBundleFile:
     """Validate and write a complete response before any bytes become observable.
 
@@ -127,7 +128,12 @@ def write_audiobook_bundle(
         else None,
         transcript_revision=transcript_revision,
     ).model_dump(mode="json")
-    if personal_state:
+    if retained_core_revision is not None:
+        from app.services.content.core.retained_json import audio_core
+
+        controls = audio_core(controls)
+        controls["metadata"]["local_content_revision"] = retained_core_revision
+    if personal_state and retained_core_revision is None:
         # The domain owner supplies a small account-only cursor snapshot. Never
         # put this output in the immutable cross-account byte cache.
         controls["metadata"].update(personal_state)

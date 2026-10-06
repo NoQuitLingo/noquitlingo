@@ -16,6 +16,7 @@ export type CachedMobileReader = ReturnType<typeof useCachedArticleReader>;
 type Props = {
   sourceId: string;
   trackingOwner: ArticleReaderTrackingOwner;
+  reviewItemId?: string | number;
   includeCollocationBootstrap: boolean;
   isResumeEntry?: boolean;
   onBack: () => void;
@@ -42,6 +43,7 @@ export function ReadingCacheBoundary(props: Props) {
 function ScopedReadingCacheBoundary({
   sourceId,
   trackingOwner,
+  reviewItemId,
   includeCollocationBootstrap,
   isResumeEntry = false,
   onBack,
@@ -58,6 +60,7 @@ function ScopedReadingCacheBoundary({
     delivery: mobileChapterDelivery,
     locale,
     trackingOwner,
+    reviewItemId,
     includeCollocationBootstrap,
     includeSentences: false,
     navigationIntent,

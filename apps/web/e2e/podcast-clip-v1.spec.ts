@@ -1,6 +1,15 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
+import {
+  fulfillPlayerCore,
+  retentionHeaders,
+  fulfillIdleInteractionRoute,
+  fulfillActivityReceipt,
+  readCommittedBusinessRows,
+  interactionBasis,
+} from "./helpers/interactionLocalData";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillDictionaryRoute,
@@ -70,7 +79,10 @@ function planResponse(manual: boolean, confirmed = false) {
   };
 }
 
-function clipResponse(status: "awaiting_upload" | "ready_new") {
+function clipResponse(
+  status: "awaiting_upload" | "ready_new",
+  assetSha256 = "a".repeat(64),
+) {
   return {
     id: clipId,
     episode_id: Number(episodeId),
@@ -88,7 +100,7 @@ function clipResponse(status: "awaiting_upload" | "ready_new") {
     status,
     upload_error: null,
     asset_id: status === "ready_new" ? 930802 : null,
-    asset_sha256: status === "ready_new" ? "a".repeat(64) : null,
+    asset_sha256: status === "ready_new" ? assetSha256 : null,
     source_sha256: status === "ready_new" ? "b".repeat(64) : null,
     asset_url:
       status === "ready_new" ? "/api/podcast-review/assets/930802" : null,
@@ -114,8 +126,15 @@ async function handlePlayerSupportRoute(route: Route, url: URL) {
     case "/api/sentence-study/detect-collocations-batch":
       await fulfillJson(route, { results: {} });
       return true;
-    case "/api/sentence-study/prefetch-collocations":
+    case "/api/podcast/current-list/context":
+      expect(route.request().method()).toBe("POST");
+      await fulfillJson(route, { status: "ok" });
+      return true;
+    case "/api/podcast/session/local-activity":
     case "/api/content/activity":
+      await fulfillActivityReceipt(route);
+      return true;
+    case "/api/sentence-study/prefetch-collocations":
       await fulfillJson(route, {});
       return true;
     case "/api/podcast/session/ingest-v2":
@@ -156,6 +175,15 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   let uploadedMultipart: Buffer | null = null;
   let uploadContentType = "";
   let answered = false;
+  let assetSha256 = "a".repeat(64);
+  const clipContentRevision = `sha256:${"c".repeat(64)}`;
+  const clipSelection = () => ({
+    clip_id: clipId,
+    basis: interactionBasis,
+    content_revision: clipContentRevision,
+  });
+  const clipEvidence: Array<Record<string, unknown>> = [];
+  const clipReceipts = new Map<string, Record<string, unknown>>();
 
   await installAuthenticatedSession(page);
   await seedDownloadedPodcastAudio(page, sourceAudioBytes);
@@ -176,7 +204,7 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
     }
 
     if (url.pathname === `/api/content/player/podcast/${episodeId}`) {
-      await fulfillJson(route, {
+      await fulfillPlayerCore(route, {
         id: `podcast:${episodeId}`,
         source_type: "podcast",
         title: "Podcast Clip Browser E2E",
@@ -281,9 +309,11 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
         uploadedMultipart,
         uploadContentType,
       );
+      expect(uploadedAsset).not.toBeNull();
+      assetSha256 = createHash("sha256").update(uploadedAsset!).digest("hex");
       assetReady = true;
       await fulfillJson(route, {
-        clip: clipResponse("ready_new"),
+        clip: clipResponse("ready_new", assetSha256),
         reused: false,
       });
       return true;
@@ -298,74 +328,122 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
         next_due_at: null,
         first_due_clip: null,
         first_new_clip:
-          assetReady && !answered ? clipResponse("ready_new") : null,
-      });
-      return true;
-    }
-
-    if (url.pathname === "/api/podcast-review/sessions") {
-      await fulfillJson(route, {
-        id: 93084,
-        queue_kind: "new",
-        status: "active",
-        started_at: "2026-08-29T00:02:00.000Z",
-        completed_at: null,
-        current_position: 0,
-        total_count: 1,
-        items: [
-          {
-            id: 93085,
-            position: 0,
-            status: "pending",
-            clip: clipResponse("ready_new"),
-          },
-        ],
+          assetReady && !answered
+            ? clipResponse("ready_new", assetSha256)
+            : null,
       });
       return true;
     }
 
     if (
-      url.pathname === "/api/podcast-review/sessions/93084/items/93085/answer"
+      [
+        "/api/podcast-review/local/prepare/new",
+        "/api/podcast-review/local/prepare/due",
+      ].includes(url.pathname) &&
+      route.request().method() === "GET"
     ) {
-      answered = true;
+      const queue = url.pathname.endsWith("/new") ? "new" : "due";
+      const ready = queue === "new" && assetReady && !answered;
       await fulfillJson(route, {
-        answer_id: 93086,
-        review_item_id: 93087,
-        transition_id: 93088,
-        rating: "Hard",
-        answered_at: "2026-08-29T00:03:00.000Z",
-        next_due_at: "2026-08-30T00:03:00.000Z",
-        session: {
-          id: 93084,
-          queue_kind: "new",
-          status: "completed",
-          started_at: "2026-08-29T00:02:00.000Z",
-          completed_at: "2026-08-29T00:03:00.000Z",
-          current_position: 1,
-          total_count: 1,
-          items: [
-            {
-              id: 93085,
-              position: 0,
-              status: "answered",
-              clip: clipResponse("ready_new"),
-            },
-          ],
+        protocol_version: 1,
+        queue_kind: queue,
+        session_id: null,
+        prepared_at: new Date().toISOString(),
+        inventory: {
+          due_count: 0,
+          new_count: assetReady && !answered ? 1 : 0,
+          pending_sync_count: 0,
+          upload_failed_count: 0,
+          next_due_at: null,
         },
+        items: ready
+          ? [
+              {
+                ...clipSelection(),
+                clip: clipResponse("ready_new", assetSha256),
+              },
+            ]
+          : [],
       });
+      return true;
+    }
+    if (
+      url.pathname === "/api/podcast-review/local/evidence" &&
+      route.request().method() === "POST"
+    ) {
+      const body = await readJsonBody<{
+        protocol_version: number;
+        operation_id: string;
+        command: Record<string, unknown>;
+      }>(route);
+      expect(body.protocol_version).toBe(1);
+      expect(body.operation_id).toMatch(/^[a-f0-9-]{36}$/);
+      const previous = clipReceipts.get(body.operation_id!);
+      if (previous) {
+        expect(
+          clipEvidence.find((item) => item.operation_id === body.operation_id),
+        ).toEqual(body);
+        await fulfillJson(route, previous);
+        return true;
+      }
+      expect(["clip.start", "clip.answer"]).toContain(body.command!.type);
+      let result: Record<string, unknown>;
+      if (body.command!.type === "clip.start") {
+        expect(body.command).toEqual({
+          type: "clip.start",
+          queue_kind: "new",
+          expected_session_id: null,
+          selection: [clipSelection()],
+        });
+        result = { session_id: 93084 };
+      } else {
+        expect(body.command).toMatchObject({
+          type: "clip.answer",
+          subject: clipSelection(),
+          outcome: "understood",
+          assistance: { transcript: true },
+        });
+        const start = clipEvidence.find(
+          (item) =>
+            (item.command as Record<string, unknown>).type === "clip.start",
+        );
+        expect(body.command!.session).toBe(start?.operation_id);
+        answered = true;
+        result = {
+          answer_id: 93086,
+          review_item_id: 93087,
+          transition_id: 93088,
+          rating: "Hard",
+          answered_at: "2026-08-29T00:03:00Z",
+          next_due_at: "2026-08-30T00:03:00Z",
+        };
+      }
+      clipEvidence.push(body);
+      const receipt = {
+        protocol_version: 1,
+        operation_id: body.operation_id,
+        command_type: body.command!.type,
+        result,
+      };
+      clipReceipts.set(body.operation_id!, receipt);
+      await fulfillJson(route, receipt);
       return true;
     }
 
     if (url.pathname === "/api/podcast-review/assets/930802") {
       await route.fulfill({
         status: 200,
-        contentType: uploadedAsset ? "audio/mp4" : "audio/webm",
-        body: uploadedAsset ?? sourceAudioBytes,
+        contentType: "audio/mp4",
+        headers: {
+          ...retentionHeaders("podcast-review-audio/930802/v1", assetSha256),
+          "content-length": String(uploadedAsset!.byteLength),
+        },
+        body: uploadedAsset!,
       });
       return true;
     }
 
-    return false;
+    return fulfillIdleInteractionRoute(route, url);
   });
 
   await page.goto(`/player/podcast/${episodeId}?resume=1`);
@@ -455,7 +533,23 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   await expect(
     page.getByRole("heading", { name: "Review complete" }),
   ).toBeVisible();
-  expect(answered).toBe(true);
+  await expect.poll(() => answered).toBe(true);
+  expect(
+    clipEvidence.map((item) => (item.command as Record<string, unknown>).type),
+  ).toEqual(["clip.start", "clip.answer"]);
+  await expect
+    .poll(async () =>
+      (await readCommittedBusinessRows(page, "review-sessions"))
+        .filter((row) => row.value.session)
+        .map((row) => row.value.session),
+    )
+    .toContainEqual(
+      expect.objectContaining({
+        status: "completed",
+        current_position: 1,
+        total_count: 1,
+      }),
+    );
   await expect(
     page.getByRole("navigation", { name: "Review modes" }),
   ).toHaveCount(0);

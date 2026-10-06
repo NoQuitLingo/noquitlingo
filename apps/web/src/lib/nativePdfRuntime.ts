@@ -1,6 +1,7 @@
 import { ApiError, authService, subscribeApiMutations } from "@lumoralingo/api";
 import { applyWebTheme } from "../theme/webTheme";
 import {
+  pdfReaderSessionDeadline,
   unwrapPdfReaderMessage,
   wrapPdfReaderMessage,
 } from "@lumoralingo/shared/pdf-reader";
@@ -40,8 +41,14 @@ export function refreshNativePdfAuthentication(
   const session = getNativePdfSession();
   if (!session || !isNativePdfSessionActive())
     return Promise.reject(new ApiError(401, "Native PDF session unavailable"));
-  if (rejectedToken && credentials.get("access_token") !== rejectedToken)
-    return Promise.resolve();
+  const token = credentials.get("access_token");
+  // A missing bearer is not successful renewal. Only an explicit call without
+  // a rejected token may ask the host to acquire credentials for local-only access.
+  if (rejectedToken && !token)
+    return Promise.reject(
+      new ApiError(503, "Native PDF credentials unavailable"),
+    );
+  if (rejectedToken && token !== rejectedToken) return Promise.resolve();
   if (pendingAuth) return pendingAuth.promise;
   const id = ++authRequestSerial;
   let resolve!: () => void;
@@ -86,14 +93,15 @@ export function initializeNativePdfRuntime(): "browser" | "native" | "invalid" {
   const { session, accessToken, colorScheme } = bootstrap;
   if (colorScheme) applyWebTheme(document.documentElement, colorScheme);
   activateNativePdfSession(session);
-  credentials.set("access_token", accessToken);
+  if (accessToken !== null) credentials.set("access_token", accessToken);
   authService.setStorage({
     getItem: (key) => credentials.get(key) ?? null,
     setItem: (key, value) => {
       credentials.set(key, value);
     },
     removeItem: (key) => {
-      credentials.delete(key);
+      if (key === "access_token") applyNativePdfAuthToken(null);
+      else credentials.delete(key);
     },
   });
   authService.setTokenRefreshOwner("host");
@@ -137,7 +145,7 @@ export function initializeNativePdfRuntime(): "browser" | "native" | "invalid" {
     authService.setSessionScope(null);
     cache.setScope(null);
     retireNativePdfSession();
-    window.clearTimeout(timer);
+    if (timer !== null) window.clearTimeout(timer);
     window.removeEventListener("message", handleMessage);
     window.removeEventListener("pagehide", retire);
   };
@@ -172,10 +180,11 @@ export function initializeNativePdfRuntime(): "browser" | "native" | "invalid" {
       );
     }
   };
-  const timer = window.setTimeout(
-    retire,
-    Math.max(0, session.displayUntil - Date.now()),
-  );
+  const deadline = pdfReaderSessionDeadline(session);
+  const timer =
+    deadline === null
+      ? null
+      : window.setTimeout(retire, Math.max(0, deadline - Date.now()));
   window.addEventListener("message", handleMessage);
   window.addEventListener("pagehide", retire);
   retireRuntime = retire;
@@ -183,11 +192,22 @@ export function initializeNativePdfRuntime(): "browser" | "native" | "invalid" {
 }
 
 export function applyNativePdfAuthToken(accessToken: string | null): void {
-  if (!getNativePdfSession() || !isNativePdfSessionActive()) return;
-  if (!accessToken) {
-    retireRuntime?.();
+  const session = getNativePdfSession();
+  if (!session || !isNativePdfSessionActive()) return;
+  if (accessToken === null) {
+    if (session.version === 1) retireRuntime?.();
+    else {
+      credentials.clear();
+      finishAuthRequest(
+        new ApiError(503, "Native PDF credentials unavailable"),
+      );
+      // Retained local access keeps the same native credential owner. Rebind
+      // idempotently; no cookie/client refresh fallback may appear.
+      authService.setHostTokenRefreshHandler(refreshNativePdfAuthentication);
+    }
     return;
   }
+  if (!accessToken.trim() || accessToken.length > 32_768) return;
   // No cookies, refresh token, invented expiry, or browser account registry writes.
   credentials.set("access_token", accessToken);
 }

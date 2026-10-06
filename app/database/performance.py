@@ -37,6 +37,8 @@ async def get_performance_data(
     days: int = 30,
     user_id: str = "default_user",
     db: AsyncSession | None = None,
+    as_of: datetime | None = None,
+    overall_totals: Dict[str, int] | None = None,
 ) -> Dict[str, Any]:
     """
     Get simplified performance data for dashboard.
@@ -44,11 +46,15 @@ async def get_performance_data(
     """
     async with _get_session(db) as session:
         try:
-            cutoff = datetime.now(dt_timezone.utc) - timedelta(days=days)
-            totals = await fetch_overall_totals(
-                session=session,
-                cutoff=cutoff,
-                user_id=user_id,
+            cutoff = (as_of or datetime.now(dt_timezone.utc)) - timedelta(days=days)
+            totals = (
+                overall_totals
+                if overall_totals is not None
+                else await fetch_overall_totals(
+                    session=session,
+                    cutoff=cutoff,
+                    user_id=user_id,
+                )
             )
 
             sentence_seconds = totals["sentence_seconds"]

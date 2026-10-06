@@ -306,9 +306,10 @@ async def test_cancel_is_owner_scoped_and_removes_staging(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_audiobook_refresh_releases_single_connection_pool(tmp_path):
+async def test_audiobook_refresh_releases_single_connection_pool(tmp_path, monkeypatch):
     runtime = await create_content_upload_runtime(tmp_path)
     entered, release = asyncio.Event(), asyncio.Event()
+    indexing_committed = asyncio.Event()
     index = _index_runner(runtime)
 
     async def validate(files, input_kind, original_name, work_dir, max_bytes):
@@ -334,8 +335,17 @@ async def test_audiobook_refresh_releases_single_connection_pool(tmp_path):
         audiobook_validation_runner=validate,
         audiobook_index_runner=paused_index,
     )
+    begin_indexing = module._begin_audiobook_indexing
+
+    async def observe_indexing_commit(**kwargs):
+        committed = await begin_indexing(**kwargs)
+        if committed:
+            indexing_committed.set()
+        return committed
+
+    monkeypatch.setattr(module, "_begin_audiobook_indexing", observe_indexing_commit)
     payload = _pcm_wav_bytes()
-    task = None
+    task = phase_task = None
     try:
         created = await module.create_session(
             user_id="alice", request=_create_request("fixture.wav", len(payload))
@@ -349,6 +359,17 @@ async def test_audiobook_refresh_releases_single_connection_pool(tmp_path):
         )
         await module.complete_session(user_id="alice", session_id=created.session_id)
         task = asyncio.create_task(module._finalize_session(created.session_id))
+        # Real native validation owns its own deadline; the pool proof starts only
+        # after publication and the actual SQL transition to indexing commit.
+        phase_task = asyncio.create_task(indexing_committed.wait())
+        done, _ = await asyncio.wait(
+            (task, phase_task), return_when=asyncio.FIRST_COMPLETED
+        )
+        if task in done:
+            await task
+        assert indexing_committed.is_set(), (
+            "Finalization ended before indexing was committed"
+        )
         await asyncio.wait_for(entered.wait(), 10)
         assert runtime.engine.pool.checkedout() == 0
 
@@ -365,6 +386,9 @@ async def test_audiobook_refresh_releases_single_connection_pool(tmp_path):
         assert result.upload.status == "ready"
     finally:
         release.set()
+        if phase_task is not None:
+            phase_task.cancel()
+            await asyncio.gather(phase_task, return_exceptions=True)
         if task is not None:
             await asyncio.gather(task, return_exceptions=True)
         await module.shutdown()

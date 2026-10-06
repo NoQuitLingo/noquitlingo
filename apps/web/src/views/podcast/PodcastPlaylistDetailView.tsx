@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
+import {
+  readPodcastLibraryEpisodes,
+  subscribePodcastLists,
+} from "@lumoralingo/shared/local-data";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   DndContext,
@@ -33,19 +37,16 @@ import {
   PODCAST_EPISODE_IDLE_CARD_CLASS,
   PODCAST_EPISODE_ROW_CONTENT_CLASS,
 } from "../../components/podcast/podcastEpisodeListStyles";
-import * as podcastApi from "../../api/podcast";
 import { useToast } from "../../components/ui";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { usePodcast } from "../../context/PodcastContext";
 import {
   getPlaylistById,
-  pruneMissingEpisodesFromPlaylist,
   reorderEpisodeInPlaylist,
   removeEpisodeFromPlaylist,
   type PodcastPlaylist,
 } from "../../utils/podcastPlaylists";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
-import { getLocalPodcastEpisodesBatch } from "../../utils/podcastLocalAdapter";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
@@ -226,7 +227,7 @@ export default function PodcastPlaylistDetailView() {
   const { playlistId = "" } = useParams();
   const navigate = useNavigate();
   const { addToast } = useToast();
-  const { formatter, t } = useI18n();
+  const { t } = useI18n();
   const { playEpisode, currentEpisode, isPlaying } = usePodcast();
   const [playlist, setPlaylist] = useState<PodcastPlaylist | null>(null);
   const [playlistLoaded, setPlaylistLoaded] = useState(false);
@@ -284,6 +285,13 @@ export default function PodcastPlaylistDetailView() {
 
   useEffect(() => {
     void loadPlaylist();
+    return subscribePodcastLists(
+      () => void loadPlaylist(),
+      () => {
+        setPlaylist(null);
+        setItems([]);
+      },
+    );
   }, [loadPlaylist]);
 
   useEffect(() => {
@@ -303,32 +311,8 @@ export default function PodcastPlaylistDetailView() {
       try {
         setLoading(true);
         setItemsError(null);
-        const data = localOnlyMode
-          ? await getLocalPodcastEpisodesBatch(episodeIds)
-          : ((await podcastApi.getEpisodesBatch(
-              episodeIds,
-            )) as EpisodeBatchItem[]);
-
-        let orderedEpisodeIds = episodeIds;
-        if (!localOnlyMode) {
-          const existingIds = data.map((item) => item.episode.id);
-          const { playlist: prunedPlaylist, removedCount } =
-            await pruneMissingEpisodesFromPlaylist(playlist.id, existingIds);
-
-          if (removedCount > 0) {
-            orderedEpisodeIds = prunedPlaylist.items.map(
-              (item) => item.episodeId,
-            );
-            setPlaylist(prunedPlaylist);
-            addToast(
-              t("podcast:playlists.detail.unavailableRemoved", {
-                count: removedCount,
-                formattedCount: formatter.formatNumber(removedCount),
-              }),
-              "info",
-            );
-          }
-        }
+        const data = (await readPodcastLibraryEpisodes(episodeIds)).data;
+        const orderedEpisodeIds = episodeIds;
 
         loadedEpisodeDataKeyRef.current = getEpisodeDataKey(
           localOnlyMode,

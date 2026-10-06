@@ -39,6 +39,14 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+// Auth routing units do not mount the browser business-data composition.
+vi.mock("../lib/webClientCache", async () => {
+  const { ClientReadCache, createMemoryCacheStorage } =
+    await import("@lumoralingo/shared/client-cache");
+  const cache = new ClientReadCache(createMemoryCacheStorage());
+  return { getWebClientCache: () => cache };
+});
+
 vi.mock("../api/auth", () => ({
   getAuthBaseUrl: () => mocks.authBaseUrl,
   getCurrentUser: mocks.getCurrentUser,

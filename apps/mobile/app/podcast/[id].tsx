@@ -213,7 +213,15 @@ export default function PodcastDetailScreen() {
   // draws no progress badge and offers no subscription action. Never seed
   // playback/download owners or their queues with this compatibility shape.
   const currentData = useMemo<FeedDetailResponse | undefined>(() => {
-    if (!feedModel.data.feed) return undefined;
+    // A durable feed entity does not attest an unacquired filter's membership.
+    // Keep the admitted view until this request has matching rows or a complete
+    // (possibly empty) collection, rather than replacing it with an empty page.
+    if (
+      !feedModel.data.feed ||
+      (!feedModel.data.episodes.length &&
+        feedModel.data.coverage !== "complete")
+    )
+      return undefined;
     return {
       feed: feedModel.data.feed,
       total_episodes: feedModel.data.totalEpisodes,
@@ -233,6 +241,7 @@ export default function PodcastDetailScreen() {
     feedModel.data.totalEpisodes,
     feedModel.data.isSubscribed,
     feedModel.data.episodes,
+    feedModel.data.coverage,
   ]);
 
   // Keep only an already admitted view of this feed while another filter loads.

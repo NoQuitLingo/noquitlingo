@@ -28,7 +28,6 @@ import {
 } from "../libraryQueries";
 import { useMobilePodcastRecentlyPlayed } from "../recentlyPlayedQueries";
 import { useMobilePodcastPlaylists } from "../useMobilePodcastPlaylists";
-import { usePodcastLibraryPrewarm } from "../usePodcastLibraryPrewarm";
 import { resolvePodcastReadAction } from "../resolvePodcastReadAction";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
@@ -473,7 +472,6 @@ export function PodcastHomeScreen() {
     playlists,
     setPlaylists,
     load: loadPlaylists,
-    prewarm: prewarmPlaylists,
     loading: playlistsLoading,
     loadFailed: playlistsLoadFailed,
   } = useMobilePodcastPlaylists(Boolean(downloadScopeKey) && playlistsActive);
@@ -505,18 +503,6 @@ export function PodcastHomeScreen() {
   // only an unfinished subscription read needs a separate list loading surface.
   const showLibraryLoadingPlaceholder =
     recentlyPlayed.length === 0 && (recentlyPlayedLoading || libraryLoading);
-  usePodcastLibraryPrewarm(
-    activeTab,
-    Boolean(downloadScopeKey) &&
-      !libraryLoading &&
-      !recentlyPlayedLoading &&
-      !favoritesLoading &&
-      (!playlistsActive || !playlistsLoading) &&
-      !discoveryLoading &&
-      !isResolvingRssFeed,
-    playlistModalOpen,
-    prewarmPlaylists,
-  );
   const [downloadCoverImageByEpisodeId, setDownloadCoverImageByEpisodeId] =
     useState<Record<number, string>>({});
   const [transcriptStatus, setTranscriptStatus] = useState<

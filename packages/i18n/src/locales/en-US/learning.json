@@ -197,7 +197,8 @@
       "detailsMessage": "We couldn't load the detailed study-time trends. Your summary is still available.",
       "unavailableTitle": "Learning insights unavailable",
       "unavailableMessage": "We couldn't load your learning insights. Check your connection and try again.",
-      "previousShown": "Your previous insights are still shown."
+      "previousShown": "Your previous insights are still shown.",
+      "savedCoverage": "Last synced {{date}}. Saved history and activity on this device are shown; this period may be incomplete."
     },
     "export": {
       "dialogTitle": "Export Learning Trends",

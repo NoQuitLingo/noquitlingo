@@ -20,8 +20,17 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import { CheckCircle2, Loader2, RotateCcw, Volume2 } from "lucide-react";
 
-import { apiGet, apiPost, apiPut, authFetch } from "../../api/auth";
+import { authFetch } from "../../api/auth";
+import {
+  contentReviewApi,
+  isLearningSessionId,
+  type LearningVersion,
+} from "@lumoralingo/api";
 import { playerCoreResource } from "@lumoralingo/shared/client-cache";
+import {
+  getLocalDataRuntime,
+  learningSubjectResource,
+} from "@lumoralingo/shared/local-data";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,
@@ -51,6 +60,7 @@ import {
 } from "../../utils/actionFailureReporting";
 
 interface PodcastReviewItem {
+  learning_version?: LearningVersion;
   id: number;
   title: string;
   subtitle?: string | null;
@@ -323,7 +333,7 @@ function PodcastEpisodeReviewContent({
     null,
   );
   const [audioRetryKey, setAudioRetryKey] = useState(0);
-  const [sessionId, setSessionId] = useState<number | null>(null);
+  const [sessionId, setSessionId] = useState<number | string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(previewCurrentIndex);
   const [completedSignalKeys, setCompletedSignalKeys] = useState<string[]>([]);
   const [reviewComplete, setReviewComplete] = useState(false);
@@ -519,16 +529,26 @@ function PodcastEpisodeReviewContent({
     setLoading(true);
     setItemLoadFailure(null);
 
-    void Promise.all([
-      apiGet(
-        `/api/content-review/items/${itemId}`,
-      ) as Promise<PodcastReviewItem>,
-      apiGet(`/api/content-review/items/${itemId}/signals`) as Promise<
-        PodcastReviewSignal[]
-      >,
-    ])
-      .then(([nextItem, nextSignals]) => {
-        if (cancelled) return;
+    const loadItem = async () => {
+      const runtime = getLocalDataRuntime();
+      if (itemLoadRetryKey > 0 && runtime) {
+        // Manual retry must bypass the failed preparation's backoff. Remounting
+        // the read alone only reopens the missing local subject until it is due.
+        await runtime.synchronize(
+          learningSubjectResource("podcast", itemId),
+          true,
+        );
+      }
+      if (cancelled) return null;
+      return Promise.all([
+        contentReviewApi.getItem<PodcastReviewItem>(itemId),
+        contentReviewApi.getSignals<PodcastReviewSignal>(itemId),
+      ]);
+    };
+    void loadItem()
+      .then((result) => {
+        if (cancelled || !result) return;
+        const [nextItem, nextSignals] = result;
         setItem(nextItem);
         setSignals(nextSignals || []);
       })
@@ -610,15 +630,16 @@ function PodcastEpisodeReviewContent({
     let cancelled = false;
     setProgressReady(false);
     setSessionFailure(null);
-    void apiPost(`/api/content-review/items/${itemId}/sessions`, {})
+    void contentReviewApi
+      .startSession<PodcastReviewProgressState>(itemId, item?.learning_version)
       .then((response) => {
         if (cancelled) return;
         const sessionResponse = response as {
-          review_session_id?: number;
+          review_session_id?: number | string;
           progress_state?: PodcastReviewProgressState | null;
         };
-        const nextSessionId = Number(sessionResponse.review_session_id);
-        if (!Number.isFinite(nextSessionId)) {
+        const nextSessionId = sessionResponse.review_session_id;
+        if (!isLearningSessionId(nextSessionId)) {
           throw new Error("Missing review_session_id");
         }
         const resumeState = resolvePodcastReviewResumeState({
@@ -667,6 +688,7 @@ function PodcastEpisodeReviewContent({
     effectiveItem,
     effectiveSignals,
     itemId,
+    item?.learning_version,
     loading,
     previewItem,
     sessionId,
@@ -686,17 +708,16 @@ function PodcastEpisodeReviewContent({
     }
 
     const timer = window.setTimeout(() => {
-      void apiPut(
-        `/api/content-review/items/${itemId}/sessions/${sessionId}/progress`,
-        {
+      void contentReviewApi
+        .saveSessionProgress(itemId, sessionId, {
           progress_state: progressState,
-        },
-      ).catch((error) => {
-        reportWebActionFailure(error, {
-          operation: "podcast_review.progress.save",
-          severity: "warning",
+        })
+        .catch((error) => {
+          reportWebActionFailure(error, {
+            operation: "podcast_review.progress.save",
+            severity: "warning",
+          });
         });
-      });
     }, 350);
 
     return () => {
@@ -965,16 +986,16 @@ function PodcastEpisodeReviewContent({
 
     setSubmitting(true);
     try {
-      await apiPost(`/api/content-review/items/${itemId}/complete`, {
+      await contentReviewApi.completeItem(itemId, {
         review_session_id: sessionId,
         signal_count: highDifficultyCount,
-        signals: effectiveSignals
-          .map((signal) => {
-            const failCount = sessionFailCounts[getSignalKey(signal)] || 0;
-            if (failCount <= 0) {
-              return null;
-            }
-            return {
+        signals: effectiveSignals.flatMap((signal) => {
+          const failCount = sessionFailCounts[getSignalKey(signal)] || 0;
+          if (failCount <= 0) {
+            return [];
+          }
+          return [
+            {
               signal_type: "podcast_unclear_sentence",
               signal_key: getSignalKey(signal),
               sentence_index: signal.sentence_index,
@@ -984,9 +1005,9 @@ function PodcastEpisodeReviewContent({
               start_time_seconds: signal.start_time_seconds,
               end_time_seconds: signal.end_time_seconds,
               metadata: {},
-            };
-          })
-          .filter(Boolean),
+            },
+          ];
+        }),
         result_summary: {
           high_difficulty_count: highDifficultyCount,
           reviewed_sentence_count: effectiveSignals.length,
@@ -1037,7 +1058,7 @@ function PodcastEpisodeReviewContent({
 
     setSubmitting(true);
     try {
-      await apiPost(`/api/content-review/items/${itemId}/abandon`, {
+      await contentReviewApi.abandonItem(itemId, {
         review_session_id: sessionId,
         result_summary: {
           high_difficulty_count: highDifficultyCount,

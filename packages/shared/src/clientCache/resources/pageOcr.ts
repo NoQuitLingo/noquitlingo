@@ -258,10 +258,15 @@ export function pageOcrResource(
         signal,
         validators,
         maxResponseBytes: PAGE_OCR_LIMITS.maxResponseBytes,
+        content: {
+          key: `page-ocr/${encodeURIComponent(`${identity.sourceId}:${identity.pageIndex}`)}/v1`,
+          revisionOf: (data) => data.result?.document_revision ?? "missing",
+        },
         request: (init) =>
           request(
             `/api/content/ocr?${new URLSearchParams({
               source_id: identity.sourceId,
+              retained_result: "true",
               target_kind: "page",
               target_id: String(identity.pageIndex),
               document_revision: identity.documentRevision,

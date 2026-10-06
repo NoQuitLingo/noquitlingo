@@ -28,12 +28,13 @@ async def test_pdf_negotiation_preserves_head_conditions_and_exact_server_rollba
     rt = delivery
     book = await publish_book(rt)
     url = f"/api/content/delivery/pdf/{book.item_id}?{urlencode({'revision': book.revision})}"
-    headers = {**user_headers(rt.users[0]), "X-Lumora-Accept-Delivery": "v2"}
+    headers = {**user_headers(rt.users[0]), "X-Lumora-Accept-Delivery": "v3"}
     head = await rt.client.head(url, headers=headers)
     assert head.status_code == 200 and not head.content
     assert not rt.provider.calls and not rt.provider.signings
     assert head.headers["accept-ranges"] == "bytes"
-    assert head.headers["cache-control"] == "private, no-store"
+    assert head.headers["cache-control"] == "private, max-age=0"
+    assert head.headers["x-lumora-local-retention"] == "v1"
     assert "X-Lumora-Accept-Delivery" in head.headers["vary"]
     unchanged = await rt.client.get(
         url, headers={**headers, "If-None-Match": head.headers["etag"]}
@@ -88,14 +89,14 @@ async def test_pdf_negotiation_controls_and_withdrawal_are_terminal(delivery):
     rt = delivery
     book = await publish_book(rt)
     url = f"/api/content/delivery/pdf/{book.item_id}?{urlencode({'revision': book.revision})}"
-    headers = {**user_headers(rt.users[0]), "X-Lumora-Accept-Delivery": "v2"}
+    headers = {**user_headers(rt.users[0]), "X-Lumora-Accept-Delivery": "v3"}
     grant = resolved(await rt.client.get(url, headers=headers))
     assert_signed_ticket(rt, grant, book.objects["document"].receipt)
     rt.provider.signings.clear()
     duplicate = await rt.client.get(url + "&revision=" + book.revision, headers=headers)
     assert duplicate.status_code == 422
     double_header = await rt.client.get(
-        url, headers=[*headers.items(), ("X-Lumora-Accept-Delivery", "v2")]
+        url, headers=[*headers.items(), ("X-Lumora-Accept-Delivery", "v3")]
     )
     assert double_header.status_code == 422
     invalid_range = await rt.client.get(

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readCommittedLocalData } from "./helpers/retainedContent";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
@@ -7,41 +8,19 @@ import {
 } from "./helpers/apiMock";
 
 async function persistedFeedPages(page: Page) {
-  return page.evaluate(async () => {
-    const name = "lumoralingo-client-read-cache";
-    if (!(await indexedDB.databases()).some((db) => db.name === name))
-      return [];
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(name);
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(new Error("Cache snapshot unavailable"));
-    });
-    try {
-      const request = db
-        .transaction("entries", "readonly")
-        .objectStore("entries")
-        .getAll();
-      const rows = await new Promise<typeof request.result>(
-        (resolve, reject) => {
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () =>
-            reject(new Error("Cache snapshot unavailable"));
-        },
-      );
-      return rows
-        .filter((row) => row.domain === "podcast-catalog")
-        .map((row) => JSON.parse(row.payload))
-        .filter(
-          (value) => value.feed?.id === 2 && Array.isArray(value.episodes),
-        )
-        .map((value) => ({
-          offset: value.offset,
-          title: value.episodes[0]?.title,
-        }))
-        .sort((a, b) => a.offset - b.offset);
-    } finally {
-      db.close();
-    }
+  const { records, checkpoints } = await readCommittedLocalData(page);
+  if (
+    !checkpoints.some(
+      (row) => row.id === JSON.stringify(["podcast:feed", 2, "", "all"]),
+    )
+  )
+    return [];
+  return [0, 50].flatMap((offset) => {
+    const row = records.find(
+      (row) =>
+        row.collection === "podcast-episodes" && row.id === String(offset + 1),
+    );
+    return row ? [{ offset, title: row.value.title }] : [];
   });
 }
 
@@ -70,7 +49,9 @@ test("the actual podcast feed restores before network, replaces paged tails and 
         await route.fulfill({ status: 403, json: {} });
         return true;
       }
+      expect(route.request().method()).toBe("GET");
       const label = phase === "warm" ? "Cached" : "Updated";
+      const total = phase === "warm" ? 72 : 73;
       await route.fulfill({
         headers: { ETag: phase === "warm" ? '"feed-v1"' : '"feed-v2"' },
         json: {
@@ -80,12 +61,15 @@ test("the actual podcast feed restores before network, replaces paged tails and 
             rss_url: "https://feed.test/rss?token=private",
           },
           is_subscribed: true,
-          total_episodes: 72,
+          total_episodes: total,
           episodes: Array.from(
-            { length: Math.min(50, 72 - offset) },
+            { length: Math.min(50, total - offset) },
             (_, index) => ({
-              id: (phase === "warm" ? 0 : 1000) + offset + index + 1,
+              id: offset + index + 1,
               guid: `episode-${offset + index}`,
+              published_at: new Date(
+                Date.UTC(2026, 8, 8) - (offset + index) * 60_000,
+              ).toISOString(),
               title: `${label} episode ${offset + index}`,
               audio_url: "https://provider.test/audio?signature=private",
               duration_seconds: 100,
@@ -117,7 +101,7 @@ test("the actual podcast feed restores before network, replaces paged tails and 
   await expect(
     page.getByRole("heading", { name: "Cached episode 0", exact: true }),
   ).toBeVisible();
-  await expect.poll(() => calls.length).toBe(2);
+  await expect.poll(() => calls.length).toBe(1);
   await expect.poll(() => jobsReads).toBe(1);
   // UI publication intentionally precedes optional persistence. This restart
   // scenario needs a durable head before pagination, then durable pages before
@@ -141,19 +125,22 @@ test("the actual podcast feed restores before network, replaces paged tails and 
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect
       .poll(() => calls.filter((call) => call.phase === "validating").length)
-      .toBe(2);
+      .toBe(1);
     const first = page.getByRole("heading", {
       name: "Cached episode 0",
       exact: true,
     });
     await expect(first).toBeVisible();
-    await expect(first).not.toHaveClass(/line-through/);
+    // Completion is an account-scoped durable historical fact, not a leased
+    // playback/scheduling grant. Normal ingestion saved finished=true; held
+    // refresh must not invent an unfinished state or hide that saved fact.
+    await expect(first).toHaveClass(/line-through/);
     await expect(
       page.getByRole("button", { name: "Subscribe", exact: true }),
     ).toHaveCount(0);
     const validating = calls.filter((call) => call.phase === "validating");
-    // A newly mounted owner must not display expired progress. Validators are
-    // optional: network may start before the bounded disk head start finishes.
+    // Durable completion remains display-only while live authority is held.
+    // Validators are optional: network may start before disk restoration.
     // Any validator that is sent must belong to the retained representation.
     expect(
       validating.every(
@@ -167,13 +154,25 @@ test("the actual podcast feed restores before network, replaces paged tails and 
   await expect(
     page.getByRole("heading", { name: "Updated episode 0", exact: true }),
   ).toBeVisible();
+  // Saved tail facts are not deleted merely because a refreshed offset head
+  // omits them. The changed total permits actual acquisition of the final page.
+  await expect
+    .poll(() => persistedFeedPages(page))
+    .toEqual([
+      { offset: 0, title: "Updated episode 0" },
+      { offset: 50, title: "Cached episode 50" },
+    ]);
+  await page.getByRole("button", { name: /Load more/i }).click();
+  await expect(
+    page.getByRole("heading", { name: "Cached episode 50", exact: true }),
+  ).toBeAttached();
+  await page.getByRole("button", { name: /Load more/i }).click();
+  await expect(
+    page.getByRole("heading", { name: "Updated episode 72", exact: true }),
+  ).toBeAttached();
   await expect(
     page.getByRole("heading", { name: "Cached episode 50", exact: true }),
   ).toHaveCount(0);
-  await expect
-    .poll(() => persistedFeedPages(page))
-    .toEqual([{ offset: 0, title: "Updated episode 0" }]);
-  await page.getByRole("button", { name: /Load more/i }).click();
   await expect(
     page.getByRole("heading", { name: "Updated episode 50", exact: true }),
   ).toBeAttached();

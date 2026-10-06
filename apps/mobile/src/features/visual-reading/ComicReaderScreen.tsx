@@ -53,6 +53,7 @@ import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useReaderChrome } from "@lumoralingo/shared/reader-chrome";
 import {
+  ContentActivityBuffer,
   getVisualReaderNotice,
   useOcrReadRefresh,
   type LookupOrigin,
@@ -99,7 +100,6 @@ import {
   type ContentOcrResponse,
 } from "./comicApi";
 import {
-  buildVisualReadingActivityRequest,
   getAdjacentComicPageIndexes,
   getComicPagePosition,
   getBoundedComicPageIndex,
@@ -323,13 +323,6 @@ const splitOcrTextSegments = (text: string) => {
     segments.push({ text: text.slice(cursor) });
   }
   return segments.length > 0 ? segments : [{ text }];
-};
-
-const getLocalDateString = (date = new Date()) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
 };
 
 const getImageLoadDimensions = (
@@ -879,7 +872,7 @@ function VisualPageReaderScreen({
   const dirtyProgressRef = useRef(false);
   const activityTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastInteractionAtRef = useRef<number | null>(null);
-  const pendingActivityMsRef = useRef(0);
+  const activityBuffer = useRef(new ContentActivityBuffer()).current;
   const pageCountRef = useRef(0);
   const completedTrackedRef = useRef(false);
   const imageFailureTrackedRef = useRef<Set<number>>(new Set());
@@ -1110,7 +1103,7 @@ function VisualPageReaderScreen({
     if (previous !== null) {
       const elapsed = now - previous;
       if (elapsed > 0 && elapsed <= IDLE_THRESHOLD_MS) {
-        pendingActivityMsRef.current += elapsed;
+        activityBuffer.record(previous, now);
       }
     }
     lastInteractionAtRef.current = now;
@@ -1170,29 +1163,21 @@ function VisualPageReaderScreen({
   const flushActivity = useCallback(async () => {
     const canWrite = documentActions.current.canWrite;
     if (!isLiveReader() || !canWrite()) return;
-    const seconds = Math.min(
-      300,
-      Math.floor(pendingActivityMsRef.current / 1000),
-    );
-    if (seconds <= 0) return;
-    pendingActivityMsRef.current = Math.max(
-      0,
-      pendingActivityMsRef.current - seconds * 1000,
-    );
     try {
-      await contentProgressApi.postActivity(
-        buildVisualReadingActivityRequest({
-          sourceType: config.sourceType,
-          sourceId,
-          localDate: getLocalDateString(),
-          activeSecondsDelta: seconds,
-        }),
+      await activityBuffer.flush(
+        {
+          source_type: config.sourceType,
+          source_id: sourceId,
+          mode: "reading",
+          update_resume: false,
+        },
+        (request) => contentProgressApi.postActivity(request),
+        () => isLiveReader() && canWrite(),
       );
     } catch {
-      if (isLiveReader() && canWrite())
-        pendingActivityMsRef.current += seconds * 1000;
+      // The exact pending requests remain in the buffer for the next flush.
     }
-  }, [config.sourceType, isLiveReader, sourceId]);
+  }, [activityBuffer, config.sourceType, isLiveReader, sourceId]);
 
   const flushProgress = useCallback(
     async (pageIndex = currentPageRef.current) => {

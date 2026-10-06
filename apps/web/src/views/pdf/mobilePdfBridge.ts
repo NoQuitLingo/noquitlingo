@@ -80,7 +80,7 @@ export type PdfReaderToNativeMessage =
       context?: string;
     }
   | { type: "HIGHLIGHT_CREATED"; annotation: ContentAnnotation }
-  | { type: "HIGHLIGHT_DELETED"; annotationId: number }
+  | { type: "HIGHLIGHT_DELETED"; annotationId: number | string }
   | {
       type: "PDF_ERROR";
       sourceId: string;

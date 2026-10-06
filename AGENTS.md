@@ -157,7 +157,7 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 
 - Sentence and Reading own separate Items and product rules while sharing `review_schedules`, `review_transitions`, and the single FSRS adapter in `app/services/learning/review_scheduling_service.py`.
 - Reading enrollment, Evidence, resumable Sessions, Signals, Rating mapping, mastery pause/reactivation, and queue projection stay in `app/services/learning/reading_review_service.py`; clients use `/api/reading-review/*` and never submit Ratings or due dates.
-- Podcast remains on the legacy `content_review_*` substrate and must not be moved into shared scheduling without a separate domain design.
+- Podcast episode Review remains on legacy `content_review_*`; Podcast Clip Review already uses `podcast_review_*` and the shared FSRS adapter. Keep these domain owners distinct when adding local preparation or evidence replay. See `docs/playbooks/content-review-queues.md`.
 - Learning mutation cache invalidation should reuse `app/services/core/cache_invalidation.py` helpers instead of ad-hoc version bumps.
 
 ### Desktop

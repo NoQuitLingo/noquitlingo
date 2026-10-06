@@ -347,9 +347,14 @@ class ContentAnnotation(Base):
             "source_id",
             "document_revision",
         ),
+        Index(
+            "uq_content_annotations_user_client_id", "user_id", "client_id", unique=True
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    client_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
     user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     source_type: Mapped[str] = mapped_column(Text, nullable=False)
     source_id: Mapped[str] = mapped_column(Text, nullable=False)

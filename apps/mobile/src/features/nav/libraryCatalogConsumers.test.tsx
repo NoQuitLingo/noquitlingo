@@ -1,4 +1,5 @@
 import React from "react";
+import type { AudiobookLibraryItem } from "@lumoralingo/api";
 import { FlatList } from "react-native";
 import {
   act,
@@ -12,9 +13,23 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
   CLIENT_CACHE_LIMITS,
 } from "@lumoralingo/shared/client-cache";
 
+import { createConsumerLocalDataFixture } from "../../test/consumerLocalDataFixture";
+import {
+  audiobookShelfLocalResource,
+  comicShelfLocalResource,
+  comicDisplayStateLocalResource,
+  AUDIOBOOK_SHELF_ID,
+  COMIC_SHELF_ID,
+  COMIC_DISPLAY_STATE_ID,
+} from "@lumoralingo/shared/local-data";
+
+let business:
+  Awaited<ReturnType<typeof createConsumerLocalDataFixture>> | undefined;
+let boundCache: ClientReadCache | null = null;
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   cache: null as ClientReadCache | null,
@@ -24,8 +39,48 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@lumoralingo/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/api")>()),
-  authFetch: mocks.request,
+  authFetch: async (path: string, init: RequestInit) => {
+    const response: Response = await mocks.request(path, init);
+    if (response.ok && path.startsWith("/api/content/local-source-library?")) {
+      return Response.json({
+        sources: [
+          {
+            source_db_id: 1,
+            source_id: "builtin:audiobook:local",
+            source_type: "audiobook",
+            title: "Audiobooks",
+            summary: null,
+            cover_url: null,
+            items: [],
+            item_count: 1,
+            library_collections: [],
+          },
+          {
+            source_db_id: 2,
+            source_id: "builtin:visual-reading:local",
+            source_type: "visual-reading",
+            title: "Comics",
+            summary: null,
+            cover_url: null,
+            items: [],
+            item_count: 1,
+            library_collections: [],
+          },
+        ],
+      });
+    }
+    return response;
+  },
 }));
+vi.mock("react-native", async () => {
+  const React = await import("react");
+  const { createReactNativeMock } =
+    await import("../../test/reactNativeTestingMocks");
+  return {
+    ...createReactNativeMock(React),
+    AccessibilityInfo: { isReduceMotionEnabled: async () => true },
+  };
+});
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mocks.cache,
 }));
@@ -114,7 +169,7 @@ import {
 } from "../../components/ui/nativeNotice";
 import { message } from "@lumoralingo/i18n";
 
-const books = [
+const books: AudiobookLibraryItem[] = [
   {
     id: "one",
     title: "Saved audiobook",
@@ -134,10 +189,32 @@ const books = [
     source_kind: "rss",
   },
 ];
+books.push(
+  {
+    ...books[0],
+    id: "managed-one",
+    title: "Managed audiobook one",
+    managed: true,
+    subscribed: false,
+    feed_id: null,
+    source_kind: "managed",
+    provenance_label: "Managed library",
+  },
+  {
+    ...books[0],
+    id: "managed-two",
+    title: "Managed audiobook two",
+    managed: true,
+    subscribed: false,
+    feed_id: null,
+    source_kind: "managed",
+    provenance_label: "Managed library",
+  },
+);
 const audiobooks = {
   items: books,
   total: books.length,
-  limit: 100,
+  limit: 50,
   offset: 0,
 };
 const comics = {
@@ -158,7 +235,10 @@ const comics = {
   ],
 };
 const clients: QueryClient[] = [];
-function mount(Screen: React.ComponentType) {
+async function mount(Screen: React.ComponentType) {
+  if (!business) business = await createConsumerLocalDataFixture(mocks.cache!);
+  else if (boundCache !== mocks.cache) await business.rebind(mocks.cache!);
+  boundCache = mocks.cache;
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -181,6 +261,9 @@ afterEach(async () => {
   await cleanupAsync();
   for (const client of clients.splice(0)) client.clear();
   mocks.cache?.dispose();
+  business?.dispose();
+  business = undefined;
+  boundCache = null;
   mocks.cache = null;
   vi.useRealTimers();
   vi.clearAllMocks();
@@ -195,24 +278,39 @@ describe.each([
     vi.useFakeTimers();
     const storage = createMemoryCacheStorage();
     mocks.cache = new ClientReadCache(storage);
-    mocks.cache.setScope("https://backend.test|alice");
+    mocks.cache.setScope(createCacheScope("https://backend.test", "alice"));
     mocks.request.mockImplementation(async (path: string) =>
       Response.json(path.includes("catalog/comic") ? comics : audiobooks),
     );
     const view = await mount(Screen);
     await flush();
     expectTitleVisible(title);
+    const context = await business!.runtime.context();
+    expect(
+      (await context.query({ collection: "library-sources", limit: 10 }))
+        .records,
+    ).toHaveLength(2);
+    expect((await context.checkpoint("library:directory"))?.coverage).toBe(
+      "complete",
+    );
     await view.unmountAsync();
     mocks.cache.dispose();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(61_000);
     });
     mocks.cache = new ClientReadCache(storage);
-    mocks.cache.setScope("https://backend.test|alice");
+    mocks.cache.setScope(createCacheScope("https://backend.test", "alice"));
     mocks.request.mockRejectedValue(new Error("offline"));
     await mount(Screen);
     await flush();
     expectTitleVisible(title);
+    if (_kind === "audiobook") {
+      expectTitleVisible("Managed audiobook one");
+      expectTitleVisible("Managed audiobook two");
+      expect((await business!.runtime.context()).scope).toBe(
+        createCacheScope("https://backend.test", "alice"),
+      );
+    }
     expect(screen.queryByText("Try again")).toBeNull();
     expect(getActiveNativeNotice()).toBeNull();
     fireEvent(screen.UNSAFE_getByType(FlatList), "refresh");
@@ -229,7 +327,9 @@ describe.each([
     expect(screen.queryByText("Try again")).toBeNull();
     expectTitleVisible(title);
     mocks.request.mockRejectedValue(new Error("offline"));
-    await act(async () => mocks.cache!.setScope("https://other.test|alice"));
+    await act(async () =>
+      mocks.cache!.setScope(createCacheScope("https://other.test", "alice")),
+    );
     expectTitleHidden(title);
     await flush();
     expectTitleHidden(title);
@@ -237,7 +337,7 @@ describe.each([
   it("keeps background refresh quiet and shows the spinner only for a gesture", async () => {
     vi.useFakeTimers();
     mocks.cache = new ClientReadCache(createMemoryCacheStorage());
-    mocks.cache.setScope("alice");
+    mocks.cache.setScope(createCacheScope("https://backend.test", "alice"));
     const reply = (path: string) =>
       Response.json(path.includes("catalog/comic") ? comics : audiobooks);
     mocks.request.mockImplementation(async (path: string) => reply(path));
@@ -257,12 +357,39 @@ describe.each([
     );
     const list = () => screen.UNSAFE_getByType(FlatList);
     await act(async () => {
-      void clients.at(-1)!.refetchQueries();
+      void clients.at(-1)!.refetchQueries({
+        predicate: (query) =>
+          [AUDIOBOOK_SHELF_ID, COMIC_SHELF_ID, COMIC_DISPLAY_STATE_ID].includes(
+            String(query.queryKey[4]),
+          ),
+      });
+    });
+    await flush();
+    // Observing committed SQL again does not own HTTP synchronization.
+    expect(pending).toHaveLength(0);
+    expect(list().props.refreshing).toBe(false);
+    const resources =
+      _kind === "audiobook"
+        ? [audiobookShelfLocalResource(mocks.request)]
+        : [
+            comicShelfLocalResource(mocks.request),
+            comicDisplayStateLocalResource(mocks.request),
+          ];
+    let background!: Promise<unknown[]>;
+    await act(async () => {
+      background = Promise.all(
+        resources.map((resource) =>
+          business!.runtime.synchronize<unknown>(resource, true),
+        ),
+      );
     });
     await flush();
     expect(pending.length).toBeGreaterThan(0);
     expect(list().props.refreshing).toBe(false);
-    await act(async () => pending.splice(0).forEach((resolve) => resolve()));
+    await act(async () => {
+      pending.splice(0).forEach((resolve) => resolve());
+      await background;
+    });
     await flush();
     act(() => list().props.onRefresh());
     await flush();
@@ -275,7 +402,7 @@ describe.each([
   it("withdraws eligible content immediately on confirmed denial and does not loop", async () => {
     vi.useFakeTimers();
     mocks.cache = new ClientReadCache(createMemoryCacheStorage());
-    mocks.cache.setScope("alice");
+    mocks.cache.setScope(createCacheScope("https://backend.test", "alice"));
     mocks.request.mockImplementation(async (path: string) =>
       Response.json(path.includes("catalog/comic") ? comics : audiobooks),
     );
@@ -284,11 +411,12 @@ describe.each([
     expectTitleVisible(title);
     await act(async () => {
       await mocks.cache!.invalidateScope(
-        "alice",
-        ["navigation", "user-state-preview"],
+        createCacheScope("https://backend.test", "alice"),
+        undefined,
         "forbidden",
       );
     });
+    await flush();
     expectTitleHidden(title);
     const count = mocks.request.mock.calls.length;
     await flush();
@@ -297,7 +425,7 @@ describe.each([
   it("retains an admitted catalog past cache age", async () => {
     vi.useFakeTimers();
     mocks.cache = new ClientReadCache(createMemoryCacheStorage());
-    mocks.cache.setScope("alice");
+    mocks.cache.setScope(createCacheScope("https://backend.test", "alice"));
     mocks.request.mockImplementation(async (path: string) =>
       Response.json(path.includes("catalog/comic") ? comics : audiobooks),
     );
@@ -316,7 +444,7 @@ describe.each([
 it("retains admitted comic progress without manufacturing a reset at cache age", async () => {
   vi.useFakeTimers();
   mocks.cache = new ClientReadCache(createMemoryCacheStorage());
-  mocks.cache.setScope("alice");
+  mocks.cache.setScope(createCacheScope("https://backend.test", "alice"));
   mocks.request.mockImplementation(async () => Response.json(comics));
   await mount(ComicLibraryScreen);
   await flush();

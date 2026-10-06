@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
 import {
+  retainedManifestHeaders,
+  retainedContentHeaders,
+  readRetainedContent,
+} from "./helpers/retainedContent";
+import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
   installAuthenticatedSession,
@@ -26,8 +31,9 @@ for (const mismatch of ["source", "page", "revision"]) {
       page,
       "Comic OCR identity",
       async (route, url) => {
-        if (url.pathname === "/api/content/bundle") {
+        if (url.pathname === "/api/content/local-manifest") {
           await route.fulfill({
+            headers: retainedManifestHeaders(sourceId, revision),
             json: {
               id: sourceId,
               source_type: "comic",
@@ -74,6 +80,12 @@ for (const mismatch of ["source", "page", "revision"]) {
             corrected = true;
           } else statusReads++;
           await route.fulfill({
+            headers: scan
+              ? { "Cache-Control": "no-store" }
+              : retainedContentHeaders(
+                  `page-ocr/${encodeURIComponent(`${sourceId}:0`)}/v1`,
+                  revision,
+                ),
             json: {
               status: "ready",
               source_id: sourceId,
@@ -174,8 +186,9 @@ test("Comic restores completed OCR after restart before HTTP, then withdraws a d
     page,
     "Comic OCR durable restoration",
     async (route, url) => {
-      if (url.pathname === "/api/content/bundle") {
+      if (url.pathname === "/api/content/local-manifest") {
         await route.fulfill({
+          headers: retainedManifestHeaders(sourceId, revision),
           json: {
             id: sourceId,
             source_type: "comic",
@@ -219,6 +232,10 @@ test("Comic restores completed OCR after restart before HTTP, then withdraws a d
           });
         } else {
           await route.fulfill({
+            headers: retainedContentHeaders(
+              `page-ocr/${encodeURIComponent(`${sourceId}:0`)}/v1`,
+              revision,
+            ),
             json: {
               source_id: sourceId,
               target,
@@ -263,6 +280,9 @@ test("Comic restores completed OCR after restart before HTTP, then withdraws a d
   await page.goto("/comic/ocr-cache");
   const region = page.getByRole("button", { name: /OCR region Persisted OCR/ });
   await expect(region).toBeVisible();
+  await expect
+    .poll(async () => (await readRetainedContent(page, "ocr-result")).length)
+    .toBe(1);
   phase = "held";
   await page.reload();
   await expect.poll(() => heldReads).toBeGreaterThan(0);

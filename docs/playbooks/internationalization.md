@@ -129,7 +129,16 @@ Use logical Tailwind utilities such as `start-*`, `end-*`, `ms-*`, `me-*`, `ps-*
 
 ### Mobile
 
-`apps/mobile/src/i18n/mobileI18n.ts` owns Expo locale detection and runtime synchronization. Arabic direction changes call `I18nManager.allowRTL` and `forceRTL`, then reload the app only when the native layout direction must change.
+`apps/mobile/src/i18n/mobileI18n.ts` owns Expo locale detection and runtime synchronization. Pin both `I18nManager.allowRTL` and `forceRTL` from the resolved UI direction, including explicit LTR on an Arabic system. Reload only when the native layout direction must change; persist the direction-only restart intent and acknowledge it only after the next runtime's native direction matches. A still-mismatched bootstrap must show the localized explicit recovery, not automatically reload again or leave the splash blank.
+
+`apps/mobile/plugins/with-app-locale-direction.js` keeps Android's application RTL capability enabled while leaving Expo Localization's static direction resources neutral (`unset`) and removing its iOS direction plist overrides. Do not reintroduce `supportsRTL`/`forcesRTL` preference options in the Expo Localization plugin: SDK 57's native `OnCreate` reapplies them on every React runtime and can overwrite the app's persisted selection, causing an endless reload/JSI teardown loop. This native contract requires an Android/iOS binary rebuild; unit mocks, an OTA, or a force-stop alone cannot repair an existing binary's overrides.
+
+Native Intl is capability-based: a present `NumberFormat` can silently convert
+hours/minutes to seconds, while `PluralRules` or `ListFormat` may be absent.
+Shared duration formatting must preserve the requested numeric magnitude and unit
+with bundled CLDR patterns and integer cardinal fallbacks; never instantiate an
+optional constructor without checking it. Qualify the actual Release player bar,
+not only Node formatting tests, because an uncaught render error terminates iOS.
 
 Use React Native logical styles (`start`, `end`, `marginStart`, `marginEnd`, `paddingStart`, and `paddingEnd`) and `apps/mobile/src/components/ui/DirectionalIcons.tsx`. `apps/mobile/app.json` and `apps/mobile/locales/*.json` declare native locale metadata. Changing supported native locales or permission metadata requires a new binary; an OTA update is not sufficient.
 

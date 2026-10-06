@@ -1,4 +1,5 @@
 import type { CacheDomain, CacheLimits, CacheMetadata } from "./types";
+import { hasRevisionRetention } from "./localRetention";
 
 /** Shared deterministic LRU policy; adapters apply the plan inside their transaction. */
 export function planCacheEviction(
@@ -27,7 +28,7 @@ export function planCacheEviction(
       !Number.isSafeInteger(entry.bytes) ||
       entry.bytes < 0 ||
       !Number.isFinite(entry.retainUntil) ||
-      entry.retainUntil <= now ||
+      (!hasRevisionRetention(entry) && entry.retainUntil <= now) ||
       entry.bytes > policy.maxEntryBytes ||
       usage.entries + 1 > policy.maxEntries ||
       usage.bytes + entry.bytes > policy.maxBytes ||

@@ -13,7 +13,11 @@ import {
   parsePageBookmark,
   type PageProgressStore,
 } from "./pageProgress";
-import type { PdfReaderSession } from "./pdfReaderSession";
+import {
+  isPdfReaderSessionAdmitted,
+  pdfReaderSessionDeadline,
+  type PdfReaderSession,
+} from "./pdfReaderSession";
 
 export interface PdfPreviewDocument {
   revision: string;
@@ -34,6 +38,8 @@ export interface PdfResumePreview extends PdfPreviewPage {
 export function createPdfResumePreview(options: {
   session: PdfReaderSession;
   isCurrent(): boolean;
+  /** Authenticated reachability for speculative reads, not local admission. */
+  canAcquire?(): boolean;
   restoreManifest(): Promise<PdfManifest | null>;
   progressStore: PageProgressStore;
   images: MediaReadCache;
@@ -58,7 +64,7 @@ export function createPdfResumePreview(options: {
   const current = () =>
     alive &&
     options.isCurrent() &&
-    session.displayUntil > now() &&
+    isPdfReaderSessionAdmitted(session, now()) &&
     images.getAdmission() === admission &&
     admission.scope === session.scope;
   const validDocument = (value: PdfPreviewDocument) =>
@@ -96,7 +102,12 @@ export function createPdfResumePreview(options: {
   const unsubscribe = images.subscribe((change) => {
     if (change.kind === "scope" || change.scope === session.scope) retire();
   });
-  const expiry = setTimeout(retire, Math.max(0, session.displayUntil - now()));
+  const canAcquire = () => options.canAcquire?.() ?? session.version === 1;
+  const deadline = pdfReaderSessionDeadline(session);
+  const expiry =
+    deadline === null
+      ? undefined
+      : setTimeout(retire, Math.max(0, deadline - now()));
 
   return {
     getSnapshot: () => snapshot,
@@ -223,8 +234,15 @@ export function createPdfResumePreview(options: {
       prefetchTimer = setTimeout(() => {
         prefetchTimer = undefined;
         void (async () => {
+          if (!current() || controller.signal.aborted || !canAcquire()) return;
           const resource = await options.resource(identity);
-          if (!resource || !current() || controller.signal.aborted) return;
+          if (
+            !resource ||
+            !current() ||
+            controller.signal.aborted ||
+            !canAcquire()
+          )
+            return;
           const result = await images.read(resource, {
             signal: controller.signal,
           });

@@ -1,8 +1,33 @@
-import { apiGet, apiPost, authFetch } from "../auth";
+import { apiGet, apiPost, authFetch, ApiError } from "../auth";
 import type { components } from "../schema";
+import {
+  getLocalLearningAccess,
+  type LocalLearningSaved,
+} from "./local-learning";
+
+type RecordDefaults =
+  | "word_clicks"
+  | "phrase_clicks"
+  | "dwell_time_ms"
+  | "word_count"
+  | "user_id"
+  | "interaction_events";
+export type StudyLearningInput = Omit<
+  components["schemas"]["RecordRequest"],
+  RecordDefaults
+> &
+  Partial<Pick<components["schemas"]["RecordRequest"], RecordDefaults>> & {
+    content_revision?: string;
+  };
+
+export interface StudyLearningRecorded {
+  status: string;
+  progress?: components["schemas"]["StudyProgressResponse"];
+}
 
 export interface SentenceReviewEvidenceInput {
   source_id: string;
+  content_revision?: string;
   sentence_index: number;
   sentence_text: string;
   reason: "lookup" | "sentence_unclear";
@@ -35,18 +60,69 @@ export const sentenceStudyApi = {
 
   // Get study progress
   async getProgress(sourceId: string) {
+    const local = getLocalLearningAccess();
+    if (local)
+      return local.read<components["schemas"]["StudyProgressResponse"]>({
+        type: "study.progress",
+        sourceId,
+      });
     return apiGet(
       `/api/sentence-study/${encodeURIComponent(sourceId)}/progress`,
     );
   },
 
   // Record learning result
-  async recordLearning(data: any) {
-    return apiPost("/api/sentence-study/record", data);
+  async recordLearning(
+    data: StudyLearningInput,
+  ): Promise<StudyLearningRecorded | LocalLearningSaved> {
+    const { content_revision, ...value } = data;
+    const local = getLocalLearningAccess();
+    if (!local) return apiPost("/api/sentence-study/record", value);
+    const { source_type, sentence_text, initial_response } = value;
+    if (
+      (source_type !== "epub" && source_type !== "plain_text") ||
+      !sentence_text ||
+      (initial_response !== "clear" && initial_response !== "unclear")
+    )
+      throw new ApiError(422, "learning_record_invalid");
+    return local.save(
+      "study",
+      data.source_id,
+      {
+        type: "study.record",
+        value: {
+          ...value,
+          source_type,
+          sentence_text,
+          initial_response,
+          dwell_time_ms: value.dwell_time_ms ?? 0,
+          word_count: value.word_count ?? 0,
+          user_id: value.user_id ?? "default_user",
+          word_clicks: value.word_clicks ?? [],
+          phrase_clicks: value.phrase_clicks ?? [],
+          interaction_events: value.interaction_events ?? [],
+        },
+      },
+      { content_revision: content_revision ?? "" },
+    );
   },
 
   async recordReviewEvidence(data: SentenceReviewEvidenceInput) {
-    return apiPost("/api/sentence-study/review-evidence", data);
+    const { content_revision, ...value } = data;
+    return (
+      getLocalLearningAccess()?.save(
+        "study",
+        data.source_id,
+        {
+          type: "study.enroll",
+          value: {
+            ...value,
+            difficulty_type: value.difficulty_type ?? "vocabulary",
+          },
+        },
+        { content_revision: content_revision ?? "" },
+      ) ?? apiPost("/api/sentence-study/review-evidence", value)
+    );
   },
 
   // Simplify sentence (streaming handled by parser)
@@ -64,6 +140,12 @@ export const sentenceStudyApi = {
     totalSentences: number,
     options?: Pick<RequestInit, "signal">,
   ): Promise<components["schemas"]["StudyHighlightsResponse"]> {
+    const local = getLocalLearningAccess();
+    if (local)
+      return local.read(
+        { type: "study.highlights", sourceId, total: totalSentences },
+        options?.signal ?? undefined,
+      );
     return apiGet(
       `/api/sentence-study/${encodeURIComponent(sourceId)}/study-highlights?total_sentences=${totalSentences}`,
       { ...options, cache: "no-store" },

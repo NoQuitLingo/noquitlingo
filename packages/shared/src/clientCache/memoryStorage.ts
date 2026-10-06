@@ -1,4 +1,5 @@
 import { planCacheEviction } from "./eviction";
+import { hasRevisionRetention } from "./localRetention";
 import {
   isCachePageMetadataValid,
   isCachePageCurrent,
@@ -52,6 +53,9 @@ export function createMemoryCacheStorage(): ClientCacheStorage {
         !policy ||
         utf8ByteLength(entry.payload) !== entry.bytes ||
         !isCachePageMetadataValid(entry) ||
+        (entry.retention !== undefined && !hasRevisionRetention(entry)) ||
+        (entry.needsRevalidation !== undefined &&
+          typeof entry.needsRevalidation !== "boolean") ||
         entry.bytes > policy.maxEntryBytes ||
         entry.bytes > limits.maxBytes
       ) {
@@ -98,7 +102,7 @@ export function createMemoryCacheStorage(): ClientCacheStorage {
           : {}),
       };
     },
-    async invalidate(scope, domains) {
+    async invalidate(scope, domains, reason, mode) {
       for (const target of cacheInvalidationScopes(scope, domains))
         generations.set(target, (generations.get(target) ?? 0) + 1);
       for (const [key, entry] of entries) {
@@ -106,7 +110,14 @@ export function createMemoryCacheStorage(): ClientCacheStorage {
           entry.scope === scope &&
           (!domains || domains.includes(entry.domain))
         ) {
-          entries.delete(key);
+          if (
+            !reason &&
+            domains &&
+            mode === "refresh" &&
+            hasRevisionRetention(entry)
+          )
+            entries.set(key, { ...entry, needsRevalidation: true });
+          else entries.delete(key);
         }
       }
     },

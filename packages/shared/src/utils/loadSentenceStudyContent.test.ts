@@ -135,7 +135,10 @@ describe("Sentence Study content/state separation", () => {
     expect(ready).not.toHaveBeenCalled();
     held.resolve(Response.json(progress));
     const result = await loading;
-    expect(result.article.metadata.resume_anchor?.index).toBe(1);
+    expect(result.article.metadata.resume_anchor).toEqual({
+      kind: "sentence",
+      index: 1,
+    });
     expect(result.progress.studied_count).toBe(1);
   });
   it.each([503, 401, 403, 404])(

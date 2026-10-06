@@ -387,6 +387,46 @@ describe("cache-backed live queries", () => {
     stop();
   });
 
+  it("retries a retained refresh on remount inside the original fresh window", async () => {
+    const etag = `"${"a".repeat(64)}"`;
+    const retention = {
+      kind: "revision" as const,
+      key: "fixture/read",
+      revision: "r1",
+      etag,
+    };
+    fetcher.mockResolvedValue({ ...changed("cached"), etag, retention });
+    await cache.prefetch(resource, { signal: new AbortController().signal });
+    const validatedAt = Date.now();
+    await cache.refresh([resource.domain]);
+    fetcher.mockRejectedValue(new CacheReadError("unavailable"));
+    await mount();
+    expect(hook.cacheResult).toMatchObject({
+      source: "disk",
+      stale: true,
+      refreshFailed: true,
+      updatedAt: validatedAt,
+    });
+    expect(hook.data?.title).toBe("cached");
+    await act(async () => renderer!.unmount());
+    renderer = undefined;
+    const calls = fetcher.mock.calls.length;
+    const pending = deferred<CacheFetchResult<Data>>();
+    fetcher.mockReturnValue(pending.promise);
+    await mount();
+    expect(fetcher).toHaveBeenCalledTimes(calls + 1);
+    expect(fetcher.mock.calls.at(-1)?.[0].validators.etag).toBe(etag);
+    expect(hook.data?.title).toBe("cached");
+    expect(hook.isFetching).toBe(true);
+    pending.resolve({ status: "not-modified", etag, retention });
+    await flush();
+    expect(hook.cacheResult).toMatchObject({
+      source: "validated",
+      stale: false,
+      refreshFailed: false,
+    });
+  });
+
   it("shows disk data before a slow refresh and updates to the validated response", async () => {
     await cache.read(resource);
     await vi.advanceTimersByTimeAsync(6_000);

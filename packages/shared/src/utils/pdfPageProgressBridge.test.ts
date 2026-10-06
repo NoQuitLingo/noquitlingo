@@ -2,6 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { createPdfPageProgressHost } from "./pdfPageProgressBridge";
 import { pageProgressKey, type PageBookmark } from "./pageProgress";
 import { createPageProgressStore } from "./pageProgressStore";
+import {
+  unwrapPdfReaderMessage,
+  wrapPdfReaderMessage,
+  type PdfReaderSession,
+} from "./pdfReaderSession";
 
 const session = {
   version: 1 as const,
@@ -30,7 +35,16 @@ const packet = (requestId: number, fields: Record<string, unknown>) => ({
   expiresAt: Date.now() + 1_500,
   ...fields,
 });
-function setup() {
+const retainedSession: PdfReaderSession = {
+  ...session,
+  version: 2,
+  displayUntil: null,
+  admission: "retained-local",
+};
+function setup(
+  readerSession: PdfReaderSession = session,
+  now: () => number = Date.now,
+) {
   const rows = new Map<string, string>();
   const store = createPageProgressStore({
     getItem: (key) => rows.get(key) ?? null,
@@ -40,15 +54,111 @@ function setup() {
     keys: () => [...rows.keys()],
   });
   const postMessage = vi.fn();
+  const isCurrent = vi.fn(() => true);
   const host = createPdfPageProgressHost({
-    session,
+    session: readerSession,
+    now,
     store,
-    isCurrent: () => true,
+    isCurrent,
     postMessage,
   });
-  return { rows, store, postMessage, host };
+  return { rows, store, postMessage, host, isCurrent };
 }
 describe("native PDF business bookmark bridge", () => {
+  it("keeps retained local CAS/read/list after days but refuses foreign identities and real retirement", async () => {
+    const clock = Date.now() + 7 * 86_400_000;
+    const state = setup(retainedSession, () => clock);
+    const key = pageProgressKey(row),
+      next = JSON.stringify(row);
+    const send = (requestId: number, fields: Record<string, unknown>) =>
+      state.host.handle(
+        packet(requestId, { ...fields, expiresAt: clock + 1_500 }),
+      );
+    send(1, { operation: "compareAndSet", key, expected: null, next });
+    await vi.waitFor(() =>
+      expect(state.postMessage).toHaveBeenCalledWith({
+        type: "PDF_PROGRESS_RESULT",
+        requestId: 1,
+        ok: true,
+        result: true,
+      }),
+    );
+    send(2, { operation: "read", key });
+    await vi.waitFor(() =>
+      expect(state.postMessage).toHaveBeenCalledWith({
+        type: "PDF_PROGRESS_RESULT",
+        requestId: 2,
+        ok: true,
+        result: next,
+      }),
+    );
+    state.rows.set(pageProgressKey({ ...row, scope: "bob" }), next);
+    send(3, { operation: "keys" });
+    await vi.waitFor(() =>
+      expect(state.postMessage).toHaveBeenCalledWith({
+        type: "PDF_PROGRESS_RESULT",
+        requestId: 3,
+        ok: true,
+        result: [key],
+      }),
+    );
+    for (const patch of [
+      { scope: "bob" },
+      { sourceId: "pdf:other:0" },
+      { id: "other-session" },
+    ]) {
+      expect(
+        state.host.handle(
+          unwrapPdfReaderMessage(
+            wrapPdfReaderMessage(
+              { ...retainedSession, ...patch },
+              packet(4, { operation: "read", key }),
+            ),
+            retainedSession,
+          ),
+        ),
+      ).toBe(false);
+    }
+    send(4, {
+      operation: "read",
+      key: pageProgressKey({ ...row, sourceId: "pdf:other:0" }),
+    });
+    await vi.waitFor(() =>
+      expect(state.postMessage).toHaveBeenCalledWith({
+        type: "PDF_PROGRESS_RESULT",
+        requestId: 4,
+        ok: false,
+      }),
+    );
+    state.isCurrent.mockReturnValue(false);
+    const read = vi.spyOn(state.store, "read");
+    send(5, { operation: "read", key });
+    send(6, {
+      operation: "compareAndSet",
+      key,
+      expected: next,
+      next: JSON.stringify({ ...row, pageIndex: 1 }),
+    });
+    await Promise.resolve();
+    expect(read).not.toHaveBeenCalled();
+    expect(state.rows.get(key)).toBe(next);
+    expect(state.postMessage).toHaveBeenCalledTimes(4);
+    state.host.dispose();
+  });
+  it("refuses an expired leased session", async () => {
+    const state = setup(session, () => session.displayUntil);
+    state.host.handle(
+      packet(1, {
+        operation: "read",
+        key: pageProgressKey(row),
+        expiresAt: session.displayUntil + 1_500,
+      }),
+    );
+    await Promise.resolve();
+    expect(state.postMessage).not.toHaveBeenCalled();
+    expect(state.rows.size).toBe(0);
+    state.host.dispose();
+  });
   it("stores and restores the same native bookmark with exact CAS", async () => {
     const { host, postMessage, rows } = setup();
     const key = pageProgressKey(row),

@@ -17,7 +17,20 @@ from app.services.core.storage_work import StorageWork
 
 
 @pytest.mark.asyncio
-async def test_official_api_provider_submits_polls_downloads_and_normalizes():
+@pytest.mark.parametrize(
+    "label,content,expected",
+    [
+        ("text", "REMOTE", "REMOTE"),
+        (
+            "table",
+            "<table style='margin:auto'><tr><td>A calm garden.</td></tr><tr><td>Read &amp; learn.</td></tr></table>",
+            "A calm garden.\nRead & learn.",
+        ),
+    ],
+)
+async def test_official_api_provider_submits_polls_downloads_and_normalizes(
+    label, content, expected
+):
     jsonl = json.dumps(
         {
             "result": {
@@ -26,8 +39,8 @@ async def test_official_api_provider_submits_polls_downloads_and_normalizes():
                         "prunedResult": {
                             "parsing_res_list": [
                                 {
-                                    "block_label": "text",
-                                    "block_content": "REMOTE",
+                                    "block_label": label,
+                                    "block_content": content,
                                     "block_bbox": [1, 2, 21, 22],
                                     "block_id": 1,
                                     "block_order": 0,
@@ -72,8 +85,10 @@ async def test_official_api_provider_submits_polls_downloads_and_normalizes():
 
     result = await provider.scan_image(b"fake-image", "image/jpeg")
 
-    assert result.engine_signature == "paddleocr-vl-1.6:official-api"
-    assert result.regions[0].text == "REMOTE"
+    assert (
+        result.engine_signature == "paddleocr-vl-1.6:official-api:paddle-vl-parser:v2"
+    )
+    assert result.regions[0].text == expected
 
 
 @pytest.mark.asyncio

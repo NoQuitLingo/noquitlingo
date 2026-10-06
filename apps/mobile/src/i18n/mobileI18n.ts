@@ -18,6 +18,19 @@ import {
 import { mobileStorage } from "../lib/mmkvStorage";
 
 const MOBILE_SETTINGS_STORAGE_KEY = "lumoralingo-settings";
+export const MOBILE_LAYOUT_DIRECTION_RESTART_STORAGE_KEY =
+  "lumoralingo-mobile-layout-direction-restart-v1";
+
+export class MobileLayoutDirectionRestartError extends Error {
+  readonly code = "MOBILE_LAYOUT_DIRECTION_RESTART_NOT_APPLIED";
+
+  constructor(readonly direction: TextDirection) {
+    super(
+      `Native layout direction did not apply the requested ${direction} restart.`,
+    );
+    this.name = "MobileLayoutDirectionRestartError";
+  }
+}
 
 let mobileI18nRuntime: I18nRuntime | null = null;
 let pendingRtlPreference: boolean | null = null;
@@ -29,6 +42,7 @@ export interface MobileLayoutDirectionManager {
 }
 
 interface MobileDirectionEnvironment {
+  storage?: UiLocalePreferenceStorage;
   layoutDirectionManager?: MobileLayoutDirectionManager;
   reloadApp?: (reason?: string) => Promise<void>;
 }
@@ -36,23 +50,46 @@ interface MobileDirectionEnvironment {
 export async function applyMobileLayoutDirection(
   direction: TextDirection,
   {
+    storage = mobileStorage,
     layoutDirectionManager = I18nManager,
     reloadApp = reloadAppAsync,
   }: MobileDirectionEnvironment = {},
 ): Promise<boolean> {
   const shouldUseRtl = direction === "rtl";
-  layoutDirectionManager.allowRTL(true);
-  const effectiveRtl = pendingRtlPreference ?? layoutDirectionManager.isRTL;
-  if (effectiveRtl === shouldUseRtl) return false;
-
-  pendingRtlPreference = shouldUseRtl;
+  // forceRTL(false) alone still allows the system's Arabic locale to select RTL.
+  // Pin both flags, even on matching launches, so explicit UI and system locales
+  // remain independent. Expo Localization must not overwrite these native flags.
+  layoutDirectionManager.allowRTL(shouldUseRtl);
   layoutDirectionManager.forceRTL(shouldUseRtl);
+
+  if (pendingRtlPreference !== null) {
+    // The same runtime can synchronize more than once before teardown. Keep the
+    // latest target, but never enqueue another ReactHost reload during that one.
+    pendingRtlPreference = shouldUseRtl;
+    storage.setItem(MOBILE_LAYOUT_DIRECTION_RESTART_STORAGE_KEY, direction);
+    return false;
+  }
+  if (layoutDirectionManager.isRTL === shouldUseRtl) {
+    storage.removeItem(MOBILE_LAYOUT_DIRECTION_RESTART_STORAGE_KEY);
+    return false;
+  }
+
+  // I18nManager.isRTL is a JS-runtime snapshot. An in-memory guard disappears on
+  // reload; acknowledge success only when the next runtime actually matches.
+  if (
+    storage.getItem(MOBILE_LAYOUT_DIRECTION_RESTART_STORAGE_KEY) === direction
+  ) {
+    throw new MobileLayoutDirectionRestartError(direction);
+  }
+  storage.setItem(MOBILE_LAYOUT_DIRECTION_RESTART_STORAGE_KEY, direction);
+  pendingRtlPreference = shouldUseRtl;
   try {
     await reloadApp(
       "Reloading LumoraLingo to apply the selected text direction",
     );
   } catch (error) {
     pendingRtlPreference = null;
+    storage.removeItem(MOBILE_LAYOUT_DIRECTION_RESTART_STORAGE_KEY);
     throw error;
   }
   return true;
@@ -108,6 +145,7 @@ export async function initializeMobileI18n({
   mobileI18nRuntime = runtime;
   writeStoredUiLocalePreference(storage, resolution.preference);
   await applyMobileLayoutDirection(resolution.direction, {
+    storage,
     layoutDirectionManager,
     reloadApp,
   });
@@ -121,9 +159,11 @@ export async function synchronizeMobileUiLocale(
     preferredLanguages = readMobilePreferredLanguages(),
     layoutDirectionManager,
     reloadApp,
+    isCurrent = () => true,
   }: {
     storage?: UiLocalePreferenceStorage;
     preferredLanguages?: readonly string[];
+    isCurrent?: () => boolean;
   } & MobileDirectionEnvironment = {},
 ): Promise<LocaleResolution> {
   const normalizedPreference = writeStoredUiLocalePreference(
@@ -138,13 +178,17 @@ export async function synchronizeMobileUiLocale(
     mobileI18nRuntime = await createI18nRuntime({
       locale: resolution.locale,
     });
-  } else if (mobileI18nRuntime.locale !== resolution.locale) {
+  } else {
+    // A matching current locale can still have an older, different catalog
+    // loading. Invoke the runtime's request fence even for this apparent no-op.
     await mobileI18nRuntime.changeLocale(resolution.locale);
   }
-  await applyMobileLayoutDirection(resolution.direction, {
-    layoutDirectionManager,
-    reloadApp,
-  });
+  if (isCurrent())
+    await applyMobileLayoutDirection(resolution.direction, {
+      storage,
+      layoutDirectionManager,
+      reloadApp,
+    });
   return resolution;
 }
 

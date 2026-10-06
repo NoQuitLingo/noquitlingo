@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  readPodcastLibraryEpisodes,
+  subscribePodcastLists,
+} from "@lumoralingo/shared/local-data";
 import { useNavigate } from "react-router-dom";
 import { ListMusic, Plus } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastPlaylistRailRow from "../../components/podcast/PodcastPlaylistRailRow";
-import * as podcastApi from "../../api/podcast";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { usePodcast } from "../../context/PodcastContext";
 import {
@@ -16,7 +19,6 @@ import {
   type PodcastPlaylist,
 } from "../../utils/podcastPlaylists";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
-import { getLocalPodcastEpisodesBatch } from "../../utils/podcastLocalAdapter";
 import {
   buildPodcastPlaylistCoverMap,
   getPodcastPlaylistCoverEpisodeIds,
@@ -27,33 +29,6 @@ import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import "../../components/ui/navigationEntrance.css";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
-import { readPodcastPreview } from "../../lib/podcastPreviewRead";
-
-interface EpisodeBatchItem {
-  episode: {
-    id: number;
-    title: string;
-    audio_url: string;
-    image_url?: string | null;
-    artwork?: {
-      thumbnail_url?: string | null;
-      image_url?: string | null;
-      version?: string | null;
-    } | null;
-    published_at?: string | null;
-    position_seconds?: number;
-  };
-  feed: {
-    id: number;
-    title: string;
-    image_url?: string | null;
-    artwork?: {
-      thumbnail_url?: string | null;
-      image_url?: string | null;
-      version?: string | null;
-    } | null;
-  };
-}
 
 export default function PodcastPlaylistsView() {
   const navigate = useNavigate();
@@ -100,6 +75,13 @@ export default function PodcastPlaylistsView() {
 
   useEffect(() => {
     void loadPlaylists();
+    return subscribePodcastLists(
+      () => void loadPlaylists(),
+      () => {
+        setPlaylists([]);
+        setPlaylistCoverUrls({});
+      },
+    );
   }, [loadPlaylists]);
 
   useEffect(() => {
@@ -112,27 +94,10 @@ export default function PodcastPlaylistsView() {
 
     async function loadPlaylistCovers() {
       try {
-        const covers = localOnlyMode
-          ? buildPodcastPlaylistCoverMap(
-              playlists,
-              await getLocalPodcastEpisodesBatch(episodeIds),
-            )
-          : await readPodcastPreview(
-              [
-                "playlist-covers",
-                playlists.map((playlist) => [
-                  playlist.id,
-                  getPodcastPlaylistCoverEpisodeIds([playlist]),
-                ]),
-              ],
-              "podcast-catalog",
-              async () =>
-                buildPodcastPlaylistCoverMap(
-                  playlists,
-                  await podcastApi.getEpisodesBatch(episodeIds),
-                ),
-              5 * 60_000,
-            );
+        const covers = buildPodcastPlaylistCoverMap(
+          playlists,
+          (await readPodcastLibraryEpisodes(episodeIds)).data,
+        );
         if (!cancelled) setPlaylistCoverUrls(covers);
       } catch (error) {
         if (!cancelled) {
@@ -225,11 +190,7 @@ export default function PodcastPlaylistsView() {
     try {
       setPlayingPlaylistId(playlist.id);
       const episodeIds = playlist.items.map((item) => item.episodeId);
-      const data = localOnlyMode
-        ? await getLocalPodcastEpisodesBatch(episodeIds)
-        : ((await podcastApi.getEpisodesBatch(
-            episodeIds,
-          )) as EpisodeBatchItem[]);
+      const data = (await readPodcastLibraryEpisodes(episodeIds)).data;
       const indexMap = new Map<number, number>();
       episodeIds.forEach((id, index) => indexMap.set(id, index));
       const sorted = [...data].sort(

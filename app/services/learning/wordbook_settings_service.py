@@ -342,6 +342,89 @@ class WordbookSettingsService:
         await db.delete(book)
         await self._append_outbox(db, user_id, book_id, "delete", {})
 
+    async def get_entries_page(
+        self,
+        db,
+        user_id: str,
+        book_id: int,
+        offset: int,
+        limit: int,
+        revision: str | None = None,
+    ):
+        # Import, active and delete share this short transaction lock. A page is
+        # bound to the same entry revision even with a concurrent import.
+        from fastapi import HTTPException
+
+        await self._lock_user(db, user_id)
+        await self._get_wordbook(db, user_id, book_id)
+        # Entries are append-only within a book; imports never rewrite existing
+        # entry identity. Count/max therefore bind pages without loading the book.
+        count, last_id = (
+            await db.execute(
+                select(
+                    func.count(UserWordbookEntry.id), func.max(UserWordbookEntry.id)
+                ).where(UserWordbookEntry.book_id == book_id)
+            )
+        ).one()
+        current_revision = f"wordbook-v1:{book_id}:{count}:{last_id or 0}"
+        if revision is not None and revision != current_revision:
+            raise HTTPException(status_code=409, detail="wordbook_revision_changed")
+        rows = (
+            await db.execute(
+                select(UserWordbookEntry.kind, UserWordbookEntry.comparison_value)
+                .where(UserWordbookEntry.book_id == book_id)
+                .order_by(UserWordbookEntry.kind, UserWordbookEntry.comparison_value)
+                .offset(offset)
+                .limit(limit + 1)
+            )
+        ).all()
+        return current_revision, rows
+
+    async def replay_local_command(self, db, user_id: str, command):
+        from app.services.core.local_command_receipts import claim_local_command
+        from app.models.learning.wordbook_schemas import WordbookSummary
+
+        receipt, fresh = await claim_local_command(
+            db,
+            user_id=user_id,
+            operation_id=command.operation_id,
+            domain="wordbooks",
+            payload=command.model_dump(mode="json"),
+        )
+        if not fresh:
+            return receipt.result
+        if command.action == "active":
+            book, counts = await self.set_wordbook_active(
+                db, user_id, command.book_id, command.is_active
+            )
+            summary = WordbookSummary(
+                id=book.id,
+                name=book.name,
+                is_active=book.is_active,
+                word_count=counts.words,
+                phrase_count=counts.phrases,
+                entry_count=counts.total,
+                created_at=book.created_at,
+                updated_at=book.updated_at,
+            )
+            result = {
+                "operation_id": command.operation_id,
+                "item": summary.model_dump(mode="json"),
+                "deleted": False,
+            }
+        else:
+            try:
+                await self.delete_wordbook(db, user_id, command.book_id)
+            except LookupError:
+                pass
+            result = {
+                "operation_id": command.operation_id,
+                "book_id": command.book_id,
+                "deleted": True,
+            }
+        receipt.result = result
+        return result
+
     async def get_active_entries(
         self, db: AsyncSession, user_id: str
     ) -> tuple[list[str], list[str]]:

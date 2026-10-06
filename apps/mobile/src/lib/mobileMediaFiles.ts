@@ -14,11 +14,11 @@ import {
 export async function createMobileMediaFiles(
   kind: "covers" | "pages" = "covers",
 ): Promise<MediaFiles> {
-  if (!FileSystem.cacheDirectory) throw new Error("Media cache unavailable");
+  if (!FileSystem.documentDirectory) throw new Error("Media cache unavailable");
   const directory = kind === "pages" ? "client-page-images" : "client-media";
   const limits =
     kind === "pages" ? PAGE_IMAGE_CACHE_LIMITS : MEDIA_CACHE_LIMITS;
-  const root = `${FileSystem.cacheDirectory}${directory}/files/`;
+  const root = `${FileSystem.documentDirectory}client-content/${directory}/files/`;
   await FileSystem.makeDirectoryAsync(root, { intermediates: true });
   const path = (id: string, staging = false) => {
     if (!(staging ? isOwnedMediaFileId(id) : isMediaFileId(id)))

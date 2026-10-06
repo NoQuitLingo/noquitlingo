@@ -6,11 +6,12 @@ import {
   type MediaCacheLimits,
 } from "./types";
 import { isMediaEntry } from "./validation";
+import { hasRevisionRetention, restoreRetention } from "../localRetention";
 
 // "LLMI": a separate rebuildable index, never the Python business/profile DB.
 export const MEDIA_INDEX_APPLICATION_ID = 0x4c4c4d49;
 const columns =
-  "scope, key, fileId, mime, bytes, validatedAt, accessedAt, retainUntil, etag, lastModified";
+  "scope, key, fileId, mime, bytes, validatedAt, accessedAt, retainUntil, etag, lastModified, retention";
 async function generation(tx: CacheSqlConnection, scope: string) {
   await tx.run(
     "INSERT OR IGNORE INTO media_scopes (scope, generation) VALUES (?, 0)",
@@ -49,7 +50,7 @@ export async function createSqliteMediaIndex(
     const [version] = await tx.all<{ user_version: number }>(
       "PRAGMA user_version",
     );
-    if (version.user_version !== 1) {
+    if (version.user_version !== 1 && version.user_version !== 2) {
       await tx.run("UPDATE media_scopes SET generation = generation + 1");
       await tx.run("DROP TABLE IF EXISTS media_entries");
     }
@@ -57,26 +58,32 @@ export async function createSqliteMediaIndex(
       scope TEXT NOT NULL, key TEXT NOT NULL, fileId TEXT NOT NULL UNIQUE,
       mime TEXT NOT NULL, bytes INTEGER NOT NULL, validatedAt INTEGER NOT NULL,
       accessedAt INTEGER NOT NULL, retainUntil INTEGER NOT NULL, etag TEXT,
-      lastModified TEXT, PRIMARY KEY(scope, key))`);
+      lastModified TEXT, retention TEXT, PRIMARY KEY(scope, key))`);
+    const fields = await tx.all<{ name: string }>(
+      "PRAGMA table_info(media_entries)",
+    );
+    if (!fields.some((field) => field.name === "retention"))
+      await tx.run("ALTER TABLE media_entries ADD COLUMN retention TEXT");
     await tx.run(
       "CREATE INDEX IF NOT EXISTS media_entries_lru ON media_entries(accessedAt)",
     );
-    await tx.run("PRAGMA user_version = 1");
+    await tx.run("PRAGMA user_version = 2");
   });
   return {
     read: (scope, key, now) =>
       db.transaction(async (tx) => {
-        const value = (
+        const row = (
           await tx.all<MediaEntry>(
             `SELECT ${columns} FROM media_entries WHERE scope = ? AND key = ?`,
             [scope, key],
           )
         )[0];
+        const value = row ? restoreRetention(row) : undefined;
         const entry =
           value &&
           isMediaEntry(value, limits) &&
           value.validatedAt <= now &&
-          value.retainUntil > now
+          (hasRevisionRetention(value) || value.retainUntil > now)
             ? value
             : null;
         if (entry)
@@ -100,15 +107,19 @@ export async function createSqliteMediaIndex(
         if (
           !isMediaEntry(entry, limits) ||
           entry.validatedAt > now ||
-          entry.retainUntil <= now
+          (!hasRevisionRetention(entry) && entry.retainUntil <= now)
         )
           return "rejected";
-        await tx.run("DELETE FROM media_entries WHERE retainUntil <= ?", [now]);
         await tx.run(
-          `INSERT INTO media_entries (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          "DELETE FROM media_entries WHERE retention IS NULL AND retainUntil <= ?",
+          [now],
+        );
+        await tx.run(
+          `INSERT INTO media_entries (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(scope, key) DO UPDATE SET fileId=excluded.fileId, mime=excluded.mime,
         bytes=excluded.bytes, validatedAt=excluded.validatedAt, accessedAt=excluded.accessedAt,
-        retainUntil=excluded.retainUntil, etag=excluded.etag, lastModified=excluded.lastModified`,
+        retainUntil=excluded.retainUntil, etag=excluded.etag, lastModified=excluded.lastModified,
+        retention=excluded.retention`,
           [
             entry.scope,
             entry.key,
@@ -120,6 +131,7 @@ export async function createSqliteMediaIndex(
             entry.retainUntil,
             entry.etag ?? null,
             entry.lastModified ?? null,
+            entry.retention ? JSON.stringify(entry.retention) : null,
           ],
         );
         const rows = await tx.all<{
@@ -160,7 +172,10 @@ export async function createSqliteMediaIndex(
       }),
     references: (now) =>
       db.transaction(async (tx) => {
-        await tx.run("DELETE FROM media_entries WHERE retainUntil <= ?", [now]);
+        await tx.run(
+          "DELETE FROM media_entries WHERE retention IS NULL AND retainUntil <= ?",
+          [now],
+        );
         return (
           await tx.all<{ fileId: string }>("SELECT fileId FROM media_entries")
         ).map((entry) => entry.fileId);

@@ -7,7 +7,14 @@ const { authMock } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("../api/auth", () => authMock);
+vi.mock("../api/auth", async (original) => ({
+  ...(await original<typeof import("../api/auth")>()),
+  ...authMock,
+}));
+vi.mock("../../../../packages/api/src/auth", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/api")>()),
+  ...authMock,
+}));
 
 import {
   abandonContentReviewSession,

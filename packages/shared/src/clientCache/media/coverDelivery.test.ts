@@ -7,7 +7,7 @@ import {
 } from "./coverDelivery";
 
 const backend = "https://backend.test";
-const url = `${backend}/api/content/delivery/cover/42/cover-thumb?v=stamp`;
+const url = `${backend}/api/content/delivery/cover/42/cover-thumb?v=rev1`;
 const validator = "a".repeat(64);
 const webp = new Uint8Array([82, 73, 70, 70, 4, 0, 0, 0, 87, 69, 66, 80]);
 const server = {
@@ -154,7 +154,7 @@ it("uses one negotiated GET when disabled, without a probe or second request", a
   expect(h.request).toHaveBeenCalledOnce();
   expect(h.request.mock.calls[0][0]).toMatchObject({
     redirect: "error",
-    headers: { "X-Lumora-Accept-Delivery": "v2" },
+    headers: { "X-Lumora-Accept-Delivery": "v3" },
   });
   expect(h.sessionRequest).not.toHaveBeenCalled();
   expect(h.edgeRequest).not.toHaveBeenCalled();
@@ -198,7 +198,7 @@ it.each([
   await h.read({ etag: '"old"' });
   expect(h.request.mock.calls[0][0]).toEqual({
     signal: expect.any(AbortSignal),
-    cache: "no-cache",
+    cache: "no-store",
     headers: {
       Accept: "image/avif,image/webp,image/png,image/jpeg,image/gif",
       "If-None-Match": '"old"',
@@ -271,13 +271,13 @@ it.each([
     );
     await h.read();
     expect(h.sessionRequest).toHaveBeenCalledExactlyOnceWith(
-      `/api/content/delivery/cover/42/cover-thumb?v=stamp&revision=rev1&validator=${validator}`,
+      `/api/content/delivery/cover/42/cover-thumb?v=rev1&revision=rev1&validator=${validator}`,
       expect.objectContaining({
         method: "GET",
         redirect: "error",
         headers: {
           Accept: "application/vnd.lumora.delivery+json",
-          "X-Lumora-Accept-Delivery": "v2",
+          "X-Lumora-Accept-Delivery": "v3",
         },
       }),
     );
@@ -321,11 +321,11 @@ it("accepts direct image bytes on revision-bound renewal after switch-off, witho
   expect(h.request).toHaveBeenCalledOnce();
   expect(h.edgeRequest).toHaveBeenCalledOnce();
   expect(h.sessionRequest).toHaveBeenCalledExactlyOnceWith(
-    `/api/content/delivery/cover/42/cover-thumb?v=stamp&revision=rev1&validator=${validator}`,
+    `/api/content/delivery/cover/42/cover-thumb?v=rev1&revision=rev1&validator=${validator}`,
     expect.objectContaining({
       headers: {
         Accept: "application/vnd.lumora.delivery+json",
-        "X-Lumora-Accept-Delivery": "v2",
+        "X-Lumora-Accept-Delivery": "v3",
       },
     }),
   );
@@ -407,7 +407,7 @@ it("does not recover again if the bound server repair fails", async () => {
   h.sessionRequest.mockResolvedValueOnce(image(304));
   await h.read({ etag: `"${validator}"` });
   h.sessionRequest.mockResolvedValueOnce(new Response(null, { status: 503 }));
-  await expect(h.read()).rejects.toMatchObject({ code: "delivery-terminal" });
+  await expect(h.read()).rejects.toMatchObject({ code: "unavailable" });
   expect(h.sessionRequest).toHaveBeenCalledTimes(2);
   expect(h.edgeRequest).toHaveBeenCalledOnce();
   expect(h.request).toHaveBeenCalledOnce();

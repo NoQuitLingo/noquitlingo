@@ -1,13 +1,38 @@
 import { createCacheScope } from "../clientCache/identity";
 
 /** One native WebView lifetime. Tokens are transport-only, never part of this identity. */
-export interface PdfReaderSession {
-  readonly version: 1;
+interface PdfReaderSessionIdentity {
   readonly id: string;
   readonly scope: string;
   readonly sourceId: string;
   readonly baseUrl: string;
-  readonly displayUntil: number;
+}
+/** V1 remains the bounded cached-session admission. V2 is issued only by a
+ * native host restoring an auth-owned retained binding. It grants local access,
+ * not HTTP authority, and is retired by that host's account/runtime lifetime. */
+export type PdfReaderSession = PdfReaderSessionIdentity &
+  (
+    | {
+        readonly version: 1;
+        readonly displayUntil: number;
+        readonly admission?: never;
+      }
+    | {
+        readonly version: 2;
+        readonly displayUntil: null;
+        readonly admission: "retained-local";
+      }
+  );
+export const pdfReaderSessionDeadline = (
+  session: PdfReaderSession,
+): number | null => (session.version === 2 ? null : session.displayUntil);
+export function isPdfReaderSessionAdmitted(
+  session: PdfReaderSession,
+  now = Date.now(),
+): boolean {
+  return session.version === 2
+    ? session.admission === "retained-local" && session.displayUntil === null
+    : Number.isSafeInteger(session.displayUntil) && session.displayUntil > now;
 }
 
 export function parsePdfReaderSession(
@@ -16,8 +41,18 @@ export function parsePdfReaderSession(
 ): PdfReaderSession | null {
   if (!value || typeof value !== "object") return null;
   const row = value as Record<string, unknown>;
+  const retained =
+    row.version === 2 &&
+    row.admission === "retained-local" &&
+    row.displayUntil === null;
+  const leased =
+    row.version === 1 &&
+    row.admission === undefined &&
+    typeof row.displayUntil === "number" &&
+    Number.isSafeInteger(row.displayUntil) &&
+    row.displayUntil > 0;
   if (
-    row.version !== 1 ||
+    (!retained && !leased) ||
     typeof row.id !== "string" ||
     !/^[a-zA-Z0-9_-]{16,128}$/.test(row.id) ||
     row.sourceId !== sourceId ||
@@ -25,10 +60,7 @@ export function parsePdfReaderSession(
     sourceId.length > 1024 ||
     typeof row.scope !== "string" ||
     row.scope.length > 4096 ||
-    typeof row.baseUrl !== "string" ||
-    typeof row.displayUntil !== "number" ||
-    !Number.isSafeInteger(row.displayUntil) ||
-    row.displayUntil <= 0
+    typeof row.baseUrl !== "string"
   )
     return null;
   try {
@@ -44,14 +76,26 @@ export function parsePdfReaderSession(
   } catch {
     return null;
   }
-  return Object.freeze({
-    version: 1,
+  const identity = {
     id: row.id,
     scope: row.scope,
     sourceId,
     baseUrl: row.baseUrl,
-    displayUntil: row.displayUntil,
-  });
+  };
+  return Object.freeze(
+    retained
+      ? {
+          ...identity,
+          version: 2 as const,
+          admission: "retained-local" as const,
+          displayUntil: null,
+        }
+      : {
+          ...identity,
+          version: 1 as const,
+          displayUntil: row.displayUntil as number,
+        },
+  );
 }
 
 export function wrapPdfReaderMessage(

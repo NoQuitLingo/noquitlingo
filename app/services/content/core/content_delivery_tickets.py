@@ -91,7 +91,7 @@ class DeliveryTicketScope(BaseModel):
         strict=True, frozen=True, extra="forbid", hide_input_in_errors=True
     )
 
-    version: int = Field(ge=2, le=2)
+    version: int = Field(ge=3, le=3)
     deployment_id: str = Field(pattern=r"^[A-Za-z0-9_-]{16,128}$")
     audience: str = Field(min_length=1, max_length=266)
     user_id: int = Field(gt=0, le=2**31 - 1)

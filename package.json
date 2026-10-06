@@ -47,6 +47,10 @@
     "check:api-types": "node scripts/generate-api-types.mjs --check",
     "context:coverage": "node scripts/generate-context-coverage-report.mjs",
     "context:coverage:check": "node scripts/generate-context-coverage-report.mjs --check",
+    "local-data:boundaries": "node scripts/local-data-boundaries.mjs",
+    "local-data:coverage": "node scripts/local-data-boundaries.mjs --coverage",
+    "local-data:coverage:check": "node scripts/local-data-boundaries.mjs --coverage --check",
+    "local-data:check": "pnpm local-data:boundaries && pnpm local-data:coverage:check && node --test scripts/__tests__/local-data-boundaries.test.mjs",
     "format:staged": "node scripts/format-staged.mjs --write",
     "format:staged:check": "node scripts/format-staged.mjs --check",
     "hooks:install": "node scripts/install-git-hooks.mjs"

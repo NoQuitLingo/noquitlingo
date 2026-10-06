@@ -12,11 +12,41 @@ import {
   isDesktopRuntime,
 } from "../utils/desktopBridge";
 import { createIndexedDbClientCache } from "./indexedDbClientCache";
-import { createDesktopClientCacheStorage } from "./desktopClientCacheStorage";
+import { buildContentAssetUrl, buildContentImageUrl } from "../utils/mediaUrl";
+import { createWebPodcastClipAudioStorage } from "./webPodcastClipAudio";
 import {
-  subscribeContentProgressChanged,
-  bindPageProgressSync,
-} from "@lumoralingo/shared/page-progress";
+  productFeatureRegistry,
+  registerPodcastClips,
+  registerPdfAnnotations,
+} from "@lumoralingo/shared/local-data";
+import {
+  bindLocalDataRuntime,
+  createIndexedDbLocalDataStorage,
+  registerPodcastPreparation,
+  registerLibraryPreparation,
+  registerReadingPreparation,
+  localImageOwner,
+  registerThumbnailPreparation,
+  registerNavigationPreparation,
+  bindLocalDataLifecycle,
+  registerActivityCommands,
+  registerStatisticsPreparation,
+  registerPodcastActivity,
+  registerReviewActivity,
+  registerPodcastLists,
+  registerNotes,
+  registerVocabulary,
+  registerLearning,
+  registerVisualPreparation,
+  registerAudioContent,
+} from "@lumoralingo/shared/local-data";
+import { createWebChapterDelivery } from "./webChapterDelivery";
+import { createWebImageResource } from "./webImageResource";
+import { resolveBackendOrigin } from "../utils/backendEndpoint";
+import { bindReadingBookmarkSync } from "@lumoralingo/shared/reading-progress";
+import { getWebReadingProgressStorage } from "../utils/webReadingProgressStorage";
+import { createDesktopClientCacheStorage } from "./desktopClientCacheStorage";
+import { bindPageProgressSync } from "@lumoralingo/shared/page-progress";
 import { authFetch } from "../api/auth";
 import { getWebPageProgressStore } from "./webPageProgress";
 import { createWebMediaStorage } from "./webMediaStorage";
@@ -46,7 +76,10 @@ export function getWebClientCache(): ClientReadCache {
   runtime = createClientCacheRuntime(
     deferClientCacheStorage(async () => {
       const bridge = getDesktopClientCache();
-      if (!bridge) return createIndexedDbClientCache();
+      if (!bridge) {
+        if (isDesktopRuntime()) throw new Error("Client cache unavailable");
+        return createIndexedDbClientCache();
+      }
       return createDesktopClientCacheStorage(bridge);
     }),
     deferMediaStorage(async () => {
@@ -76,22 +109,112 @@ export function getWebClientCache(): ClientReadCache {
   );
   const activeRuntime = runtime;
   const cache = runtime.cache;
-  const unsubscribeMutations = bindClientCacheMutations(cache);
+  const localData = bindLocalDataRuntime(cache, async () => {
+    if (isDesktopRuntime()) {
+      const bridge = window.lumoraDesktop?.localData;
+      if (!bridge) throw new Error("Local data unavailable");
+      return bridge;
+    }
+    return createIndexedDbLocalDataStorage();
+  });
+  localData.useFeatureRegistry(
+    productFeatureRegistry,
+    isDesktopRuntime() ? "desktop" : "browser",
+  );
+  const unbindLifecycle = bindLocalDataLifecycle(localData);
+  const unbindActivity = registerActivityCommands(localData);
+  registerReviewActivity(localData);
+  const unbindPodcastActivity = registerPodcastActivity(localData);
+  const unbindPodcastLists = registerPodcastLists(localData);
+  const unregisterNotes = registerNotes(localData);
+  const unregisterAnnotations = registerPdfAnnotations(localData);
+  const unregisterVocabulary = registerVocabulary(localData);
+  const unregisterAudio = registerAudioContent(localData, cache, authFetch);
+  const unregisterClips = registerPodcastClips(
+    localData,
+    createWebPodcastClipAudioStorage(),
+    authFetch,
+  );
+  const unregisterStatistics = registerStatisticsPreparation(localData);
+  const unregisterPodcast = registerPodcastPreparation(localData, authFetch);
+  const unregisterLibrary = registerLibraryPreparation(localData, authFetch);
+  const images = localImageOwner({
+    cache: () => activeRuntime.media,
+    resource: (uri, _kind, version) =>
+      createWebImageResource(uri, resolveBackendOrigin(), version),
+  });
+  const unregisterLearning = registerLearning(localData, {
+    cache,
+    request: authFetch,
+    delivery: createWebChapterDelivery(() => !!localData.getAdmission()),
+    images,
+  });
+  const unregisterThumbnails = registerThumbnailPreparation(localData, images);
+  const unregisterVisual = registerVisualPreparation(
+    localData,
+    authFetch,
+    cache,
+    images,
+    (sourceId, path, revision, hints) =>
+      sourceId.startsWith("comic:")
+        ? buildContentImageUrl(sourceId, path, {
+            kind: "comic",
+            documentRevision: revision,
+            imageDeliveryUrls: hints,
+          })
+        : buildContentAssetUrl(sourceId, path, { documentRevision: revision }),
+  );
+  const unregisterNavigation = registerNavigationPreparation(
+    localData,
+    authFetch,
+    getWebReadingProgressStorage(),
+  );
+  const unregisterReading = registerReadingPreparation(
+    localData,
+    authFetch,
+    cache,
+    createWebChapterDelivery(() => !!localData.getAdmission()),
+    images,
+    false,
+  );
+  localData.assertFeatureComposition();
+  const unbindBookmarks = bindReadingBookmarkSync(
+    cache,
+    getWebReadingProgressStorage(),
+  );
+  const unsubscribeMutations = bindClientCacheMutations(cache, {
+    localRecords: true,
+  });
   const unsubscribePageProgress = bindPageProgressSync(
     cache,
     getWebPageProgressStore(),
     (path, init) => authFetch(path, init),
   );
-  // Mutations may happen while Home/Statistics are unmounted. Invalidate their
-  // read models at the runtime owner, not only from a page's event listener.
-  const unsubscribe = subscribeContentProgressChanged(() => {
-    void cache.refresh(["user-state-preview", "statistics"]);
-  });
+  // Durable activity/catalog observers and the existing bookmark owner publish
+  // progress changes; do not also run the superseded screen-cache invalidation.
   import.meta.hot?.dispose(() => {
-    unsubscribe();
     unsubscribeMutations();
     unsubscribePageProgress();
     liveQueries?.dispose();
+    unregisterPodcast();
+    unregisterLibrary();
+    unregisterReading();
+    unregisterThumbnails();
+    unregisterNavigation();
+    unbindBookmarks();
+    unbindLifecycle();
+    unbindActivity();
+    unbindPodcastActivity();
+    unregisterStatistics();
+    unbindPodcastLists();
+    unregisterNotes();
+    unregisterAnnotations();
+    unregisterVocabulary();
+    unregisterLearning();
+    unregisterVisual();
+    unregisterAudio();
+    unregisterClips();
+    localData.dispose();
     activeRuntime.dispose();
   });
   return cache;

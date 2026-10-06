@@ -831,6 +831,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         return
       }
       emitPlaybackStatus("is_playing_changed")
+      recordProgressSnapshot("playing_checkpoint", player)
       recordPlaybackLedgerEvent(
         "is_playing_changed",
         player,
@@ -1603,6 +1604,8 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         durable = true
       )
     } else if (queueItem?.normalizedMediaKind() != "audiobook_chapter") {
+      PodcastActivityStore.sample(applicationContext, activeRequest?.localActivityTracking == true,
+        currentSyncScopeId, nativeRunId, mediaId, false)
       PodcastProgressSnapshotStore.recordCompletion(
         applicationContext,
         currentSyncScopeId,
@@ -1612,7 +1615,8 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         safeDurationMs,
         nativeRunId,
         eventSourceGeneration,
-        activePlayer.playbackParameters.speed
+        activePlayer.playbackParameters.speed,
+        activityVersion = if (activeRequest?.localActivityTracking == true) 3 else 2
       )
     }
     recordPlaybackLedgerEvent("item_completed", activePlayer, payload, eventSourceGeneration)
@@ -1632,6 +1636,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     val safeDurationMs = durationMs?.takeIf { it != C.TIME_UNSET && it >= 0L }
     val queueItem = queueItemForMediaId(mediaId)
     if (queueItem?.normalizedMediaKind() == "audiobook_chapter") {
+      PodcastActivityStore.sample(applicationContext, false, currentSyncScopeId, nativeRunId, null, false)
       AudiobookProgressSnapshotStore.record(
         applicationContext,
         currentSyncScopeId,
@@ -1646,6 +1651,8 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       )
       return
     }
+    PodcastActivityStore.sample(applicationContext, activeRequest?.localActivityTracking == true,
+      currentSyncScopeId, nativeRunId, mediaId, activePlayer?.isPlaying == true)
     PodcastProgressSnapshotStore.recordProgress(
       applicationContext,
       currentSyncScopeId,
@@ -1659,7 +1666,8 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       activePlayer?.playbackParameters?.speed,
       currentStartedFromFinished,
       currentReplayRunId,
-      durable
+      durable,
+      activityVersion = if (activeRequest?.localActivityTracking == true) 3 else 2
     )
   }
 

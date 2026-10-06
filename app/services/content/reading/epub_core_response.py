@@ -3,6 +3,10 @@
 from contextlib import AsyncExitStack, aclosing
 
 from app.core.db import open_async_session
+from app.services.content.core.local_retention import (
+    chapter_content_key,
+    local_retention_headers,
+)
 from app.services.content.core.managed_byte_response import (
     ManagedStreamingResponse,
     _not_modified,
@@ -106,6 +110,14 @@ class _CoreBody:
             etag = f'W/"reading-core-v1-{content.sha256}"'
             response = self.response
             response.headers["ETag"] = etag
+            response.headers.update(
+                local_retention_headers(
+                    key=chapter_content_key(
+                        self.requested_source_id, self.include_sentences
+                    ),
+                    revision=self.read.chapter.revision,
+                )
+            )
             # ManagedStreamingResponse requests our first item BEFORE it emits
             # headers. Status/length are finalized here, not during construction.
             if _not_modified(self.if_none_match, etag.removeprefix("W/")):

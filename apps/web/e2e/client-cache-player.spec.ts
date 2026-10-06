@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installPodcastTestAudio } from "./helpers/podcastTestAudio";
 import {
+  retainedPlayerHeaders,
+  readRetainedContent,
+} from "./helpers/retainedContent";
+import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
   installAuthenticatedSession,
@@ -14,7 +18,10 @@ import {
 
 async function readPersistedTranscriptRevisions(page: Page) {
   return (await readPersistedClientCacheEntries(page))
-    .filter((entry) => entry.domain === "player-core")
+    .filter(
+      (entry) =>
+        entry.domain === "player-core" && entry.retention?.kind === "revision",
+    )
     .map((entry) => ({
       key: entry.key,
       revision: JSON.parse(entry.payload).metadata?.transcript_revision,
@@ -25,7 +32,7 @@ const playerKey = JSON.stringify([
   "player-core",
   "player-core-v1",
   "podcast:7",
-  { locale: "en-US", track: 0 },
+  { track: 0 },
 ]);
 
 for (const expired of [false, true]) {
@@ -76,7 +83,13 @@ for (const expired of [false, true]) {
             : "Updated player transcript";
         const audio = "/api/podcast/episode/7/audio?media_token=ephemeral";
         await route.fulfill({
-          headers: lane === "core" ? { ETag: '"transcript-v1"' } : {},
+          headers:
+            lane === "core"
+              ? retainedPlayerHeaders(
+                  "podcast:7",
+                  (phase === "warm" ? "a" : "b").repeat(64),
+                )
+              : {},
           json:
             lane === "core"
               ? {
@@ -94,6 +107,10 @@ for (const expired of [false, true]) {
                   ],
                   metadata: {
                     episode_id: 7,
+                    local_content_revision: (phase === "warm"
+                      ? "a"
+                      : "b"
+                    ).repeat(64),
                     transcript_revision: (phase === "warm" ? "a" : "b").repeat(
                       64,
                     ),
@@ -213,6 +230,9 @@ for (const expired of [false, true]) {
     await expect
       .poll(() => readPersistedTranscriptRevisions(page))
       .toEqual([{ key: playerKey, revision: "a".repeat(64) }]);
+    await expect
+      .poll(async () => (await readRetainedContent(page, "player-core")).length)
+      .toBe(1);
     if (expired) await page.clock.fastForward(3_600_001);
     phase = "held";
     try {
@@ -262,7 +282,7 @@ for (const expired of [false, true]) {
         expect(
           calls.find((call) => call.phase === "held" && call.lane === "core")
             ?.etag,
-        ).toBe('"transcript-v1"');
+        ).toBe(`"${"a".repeat(64)}"`);
     } finally {
       phase = "updated";
       release();

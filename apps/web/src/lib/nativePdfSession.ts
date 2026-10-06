@@ -1,5 +1,7 @@
 import {
+  isPdfReaderSessionAdmitted,
   parsePdfReaderSession,
+  pdfReaderSessionDeadline,
   type PdfReaderSession,
 } from "@lumoralingo/shared/pdf-reader";
 
@@ -38,7 +40,7 @@ export function waitForNativePdfBootstrap(): Promise<boolean> {
 export function readNativePdfBootstrap():
   | {
       session: PdfReaderSession;
-      accessToken: string;
+      accessToken: string | null;
       colorScheme?: "light" | "dark";
     }
   | "browser"
@@ -56,18 +58,20 @@ export function readNativePdfBootstrap():
       row.session,
       `pdf:${decodeURIComponent(match[1])}:0`,
     );
+    const now = Date.now();
+    if (!parsed || !isPdfReaderSessionAdmitted(parsed, now)) return null;
+    const deadline = pdfReaderSessionDeadline(parsed);
+    const token = row.accessToken;
     if (
-      !parsed ||
-      parsed.displayUntil <= Date.now() ||
-      parsed.displayUntil > Date.now() + 86_400_000 ||
-      typeof row.accessToken !== "string" ||
-      !row.accessToken.trim() ||
-      row.accessToken.length > 32_768
+      (deadline !== null && deadline > now + 86_400_000) ||
+      (token == null
+        ? parsed.version !== 2
+        : typeof token !== "string" || !token.trim() || token.length > 32_768)
     )
       return null;
     return {
       session: parsed,
-      accessToken: row.accessToken,
+      accessToken: typeof token === "string" ? token : null,
       colorScheme:
         row.colorScheme === "light" || row.colorScheme === "dark"
           ? row.colorScheme
@@ -89,7 +93,7 @@ export function activateNativePdfSession(value: PdfReaderSession): void {
  * some other browser account while a cancelled callback is unwinding. */
 export const getNativePdfSession = () => session;
 export const isNativePdfSessionActive = () =>
-  Boolean(active && session && Date.now() < session.displayUntil);
+  Boolean(active && session && isPdfReaderSessionAdmitted(session));
 export function retireNativePdfSession() {
   active = false;
   listeners.forEach((listener) => listener());

@@ -169,6 +169,7 @@ export type LumoraMedia3PodcastProgressAckResult =
   };
 
 export type LumoraMedia3PodcastProgressFact = {
+  activityVersion?: 2 | 3;
   fact: "progress";
   syncScopeId: string;
   episodeId: number;
@@ -186,6 +187,7 @@ export type LumoraMedia3PodcastProgressFact = {
 };
 
 export type LumoraMedia3PodcastCompletionFact = {
+  activityVersion?: 2 | 3;
   fact: "completion";
   syncScopeId: string;
   episodeId: number;
@@ -242,6 +244,7 @@ export type LumoraMedia3AudioStartOptions = {
   bookId?: string;
   durationSeconds?: number;
   emitPcm?: boolean;
+  localActivityTracking?: boolean;
   endTimeSeconds?: number;
   /** @deprecated Podcast compatibility alias. Prefer mediaId. */
   episodeId?: string;
@@ -281,7 +284,20 @@ export type LumoraPodcastClipExportResult = {
   uri: string;
 };
 
+export type LumoraMedia3PodcastActivity = {
+  eventId: string;
+  scope: string;
+  episodeId: number;
+  endedAtMs: number;
+  seconds: number;
+  timezone: string;
+};
+
 export type LumoraMedia3AudioNativeModuleContract = {
+  getPendingPodcastActivity: (
+    scope: string,
+  ) => Promise<LumoraMedia3PodcastActivity[]>;
+  ackPodcastActivity: (scope: string, ids: string[]) => Promise<void>;
   ackMedia3AudiobookProgressSnapshots: (options: {
     acks: LumoraMedia3AudiobookProgressAck[];
   }) => Promise<LumoraMedia3AudiobookProgressAckResult[]>;

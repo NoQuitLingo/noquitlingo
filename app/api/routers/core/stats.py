@@ -15,13 +15,72 @@ from app.database import (
     get_daily_study_time,
 )
 from app.database.performance import PerformanceDataUnavailable
-from app.core.db import get_db, AsyncSessionLocal
+from app.core.db import (
+    get_db,
+    AsyncSessionLocal,
+    AsyncSessionFactory,
+    get_async_session_factory,
+)
+from app.models.core.local_statistics_schemas import (
+    StatisticsSnapshotRequest,
+    StatisticsSnapshotResponse,
+    StatisticsFeedPage,
+    StatisticsReceiptPage,
+)
+from app.services.learning.local_statistics_service import (
+    create_statistics_snapshot,
+    read_statistics_feed_page,
+    read_statistics_receipt_page,
+)
 from app.models.core.performance_schemas import (
     PerformanceResponse,
     StudyTimeDetailResponse,
 )
 
 router = APIRouter()
+
+
+@router.post("/api/performance/snapshots", response_model=StatisticsSnapshotResponse)
+async def create_local_statistics_snapshot(
+    request: StatisticsSnapshotRequest,
+    user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+):
+    try:
+        ZoneInfo(request.timezone)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise HTTPException(
+            status_code=422, detail="invalid_statistics_timezone"
+        ) from exc
+    return await create_statistics_snapshot(session_factory, user_id, request)
+
+
+@router.get(
+    "/api/performance/snapshots/{snapshot_id}/feeds", response_model=StatisticsFeedPage
+)
+async def get_local_statistics_feeds(
+    snapshot_id: str,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(200, ge=1, le=200),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    return await read_statistics_feed_page(db, user_id, snapshot_id, offset, limit)
+
+
+@router.get(
+    "/api/performance/snapshots/{snapshot_id}/receipts",
+    response_model=StatisticsReceiptPage,
+)
+async def get_local_statistics_receipts(
+    snapshot_id: str,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(200, ge=1, le=200),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    return await read_statistics_receipt_page(db, user_id, snapshot_id, offset, limit)
+
 
 # Retire older cache entries which could encode a DB failure as zero activity.
 _PERFORMANCE_SCHEMA_VERSION = "review-breakdown-v2"

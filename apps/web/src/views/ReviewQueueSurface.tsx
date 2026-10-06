@@ -49,6 +49,7 @@ export interface ReviewQueueSurfaceProps {
   currentIndex: number;
   queueLength: number;
   loading?: boolean;
+  queueLoadFailed?: boolean;
   hasCurrentEpisode?: boolean;
   showTopNavSlot?: boolean;
   topNavSlot?: React.ReactNode;
@@ -105,6 +106,7 @@ export function ReviewQueueSurface({
   currentIndex,
   queueLength,
   loading = false,
+  queueLoadFailed = false,
   hasCurrentEpisode = false,
   showTopNavSlot = true,
   topNavSlot,
@@ -225,28 +227,48 @@ export function ReviewQueueSurface({
           </div>
         ) : queueLength === 0 ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain py-6">
-            <section className="my-auto flex shrink-0 flex-col items-center text-center">
+            <section
+              role={queueLoadFailed ? "alert" : undefined}
+              className="my-auto flex shrink-0 flex-col items-center text-center"
+            >
               <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-border-subtle bg-surface-card">
-                <CheckCircle
-                  aria-hidden="true"
-                  className="h-7 w-7 text-text-secondary"
-                />
+                {queueLoadFailed ? (
+                  <RefreshCw
+                    aria-hidden="true"
+                    className="h-7 w-7 text-text-secondary"
+                  />
+                ) : (
+                  <CheckCircle
+                    aria-hidden="true"
+                    className="h-7 w-7 text-text-secondary"
+                  />
+                )}
               </div>
               <h2 className="font-sans text-2xl font-semibold tracking-tight sm:text-3xl">
-                {t("learning:sentenceReview.emptyTitle")}
+                {t(
+                  queueLoadFailed
+                    ? "learning:reviewHub.unavailableTitle"
+                    : "learning:sentenceReview.emptyTitle",
+                )}
               </h2>
               <p className="mt-3 max-w-sm text-sm leading-6 text-text-secondary">
-                {t("learning:sentenceReview.emptyMessage")}
+                {t(
+                  queueLoadFailed
+                    ? "learning:reviewHub.unavailableMessage"
+                    : "learning:sentenceReview.emptyMessage",
+                )}
               </p>
               <div className="mt-8 flex w-full max-w-sm flex-col gap-3">
-                <button
-                  type="button"
-                  onClick={onStartRandomReview}
-                  className={`inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-action-primary-bg px-5 py-3 text-sm font-semibold text-action-primary-fg transition-colors hover:bg-action-primary-bg/90 ${focusClass}`}
-                >
-                  <Zap aria-hidden="true" className="h-4 w-4" />
-                  {t("learning:sentenceReview.randomReview")}
-                </button>
+                {!queueLoadFailed ? (
+                  <button
+                    type="button"
+                    onClick={onStartRandomReview}
+                    className={`inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-action-primary-bg px-5 py-3 text-sm font-semibold text-action-primary-fg transition-colors hover:bg-action-primary-bg/90 ${focusClass}`}
+                  >
+                    <Zap aria-hidden="true" className="h-4 w-4" />
+                    {t("learning:sentenceReview.randomReview")}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={onRefreshQueue}

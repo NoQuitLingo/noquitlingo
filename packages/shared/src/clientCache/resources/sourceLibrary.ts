@@ -6,6 +6,7 @@ import type {
   SourceType,
 } from "@lumoralingo/api";
 import { CacheReadError } from "../errors";
+import { projectSourceOpenTarget } from "../../utils/sourceOpenTarget";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import type { CacheResource } from "../types";
 import { cacheSafeResourceUrl, type NavigationRequest } from "./navigation";
@@ -28,8 +29,8 @@ const integer = (value: unknown): number =>
 const optionalText = (value: unknown): string | undefined =>
   value == null ? undefined : text(value);
 
-/** Shelf core only. Provider errors, arbitrary resources, AI job state and
- * source-open/learning authority remain with their live endpoint owners. */
+/** Shelf core and revision-bound navigation. Provider errors, arbitrary resources,
+ * AI jobs and learning authority remain with their live endpoint owners. */
 export function projectSourceShelfItem(value: unknown): SourceShelfItem {
   const row = record(value);
   const capabilities = record(row.mode_capabilities);
@@ -47,6 +48,20 @@ export function projectSourceShelfItem(value: unknown): SourceShelfItem {
       invalid();
     result.mode_capabilities[mode] = capability as
       "native" | "derivable" | "unsupported";
+  }
+  if (row.content_revision != null)
+    result.content_revision = text(row.content_revision);
+  if (row.open_targets != null) {
+    result.open_targets = {};
+    for (const [mode, value] of Object.entries(record(row.open_targets))) {
+      const target = projectSourceOpenTarget(value, mode);
+      if (
+        target?.document_revision &&
+        target.document_revision === result.content_revision &&
+        target.canonical_source_id === result.item_id
+      )
+        result.open_targets[mode] = target;
+    }
   }
   for (const name of [
     "summary",
@@ -323,7 +338,7 @@ export function sourceLibraryPageResource(
     offset < 0 ||
     !Number.isSafeInteger(index) ||
     index < 0 ||
-    (index === 0 && offset !== 0)
+    (index === 0 && offset >= pageSize)
   )
     invalid();
   const project = (value: unknown): CachedSourceLibraryPage => {
@@ -363,8 +378,16 @@ export function sourceLibraryPageResource(
       locale,
       collectionKey: collectionKey ?? null,
       searchQuery: searchQuery ?? null,
+      // A short transport batch can continue inside the nominal page. It must
+      // not alias either the head or another continuation with the same index.
+      ...(offset % pageSize !== 0 ? { continuationOffset: offset } : {}),
     },
-    page: { index, ...(revision === undefined ? {} : { revision }) },
+    // Partial continuations are never heads. Without their own head-family
+    // fence they stay disposable/online; SQL owns the accumulated catalog.
+    page: {
+      index: offset > 0 ? Math.max(1, index) : index,
+      ...(revision === undefined ? {} : { revision }),
+    },
     validate: (value): value is CachedSourceLibraryPage => {
       try {
         const page = record(value);

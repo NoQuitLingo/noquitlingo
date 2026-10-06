@@ -1,4 +1,5 @@
 import {
+  isPdfReaderSessionAdmitted,
   unwrapPdfReaderMessage,
   wrapPdfReaderMessage,
   type PdfReaderSession,
@@ -6,6 +7,7 @@ import {
   type PdfProgressHostMessage,
 } from "@lumoralingo/shared/pdf-reader";
 import {
+  getNativePdfSession,
   isNativePdfSessionActive,
   subscribeNativePdfSession,
 } from "./nativePdfSession";
@@ -24,8 +26,20 @@ export function createNativePdfProgressStore(
       timer: ReturnType<typeof setTimeout>;
     }
   >();
-  const current = () =>
-    !retired && isNativePdfSessionActive() && Date.now() < session.displayUntil;
+  const current = () => {
+    const active = getNativePdfSession();
+    return (
+      !retired &&
+      isNativePdfSessionActive() &&
+      isPdfReaderSessionAdmitted(session) &&
+      active?.id === session.id &&
+      active.scope === session.scope &&
+      active.sourceId === session.sourceId &&
+      active.baseUrl === session.baseUrl &&
+      active.version === session.version &&
+      active.displayUntil === session.displayUntil
+    );
+  };
   const unavailable = () => new Error("Native bookmark storage unavailable");
   const receive = (event: MessageEvent) => {
     if (

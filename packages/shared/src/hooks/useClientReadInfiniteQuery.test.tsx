@@ -167,6 +167,42 @@ describe("finite persisted pages with live infinite-query coordination", () => {
     runtime.dispose();
   });
 
+  it("does not renew a retained page's freshness after failed refresh and remount", async () => {
+    const etag = `"${"a".repeat(64)}"`;
+    const retention = {
+      kind: "revision" as const,
+      key: "fixture/pages",
+      revision: "r1",
+      etag,
+    };
+    fetcher.mockResolvedValue({
+      ...changed(0, ["saved"], false),
+      etag,
+      retention,
+    });
+    await cache.prefetch(pageResource({ pageParam: 0, index: 0 }), {
+      signal: new AbortController().signal,
+    });
+    await cache.refresh(["navigation"]);
+    fetcher.mockRejectedValue(new CacheReadError("unavailable"));
+    await mount();
+    expect(ids()).toEqual(["saved"]);
+    expect(hook.isFetching).toBe(false);
+    await act(async () => renderer!.unmount());
+    renderer = undefined;
+    const calls = fetcher.mock.calls.length;
+    const pending = deferred<CacheFetchResult<Data>>();
+    fetcher.mockReturnValue(pending.promise);
+    await mount();
+    expect(fetcher).toHaveBeenCalledTimes(calls + 1);
+    expect(ids()).toEqual(["saved"]);
+    expect(hook.isFetching).toBe(true);
+    pending.resolve({ ...changed(0, ["updated"], false), etag, retention });
+    await flush();
+    expect(ids()).toEqual(["updated"]);
+    expect(hook.isFetching).toBe(false);
+  });
+
   it("shows the cached head before validation and restores only requested pages, joining repeated list-end events", async () => {
     await warm(3);
     await vi.advanceTimersByTimeAsync(

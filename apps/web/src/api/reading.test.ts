@@ -1,9 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./auth", () => ({
+// Both the local wrapper and endpoint module share these transport primitives.
+vi.mock("../../../../packages/api/src/auth", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/api")>()),
   apiGet: vi.fn(async () => ({ units: [] })),
   apiPut: vi.fn(),
 }));
+vi.mock("./auth", async (original) => {
+  const { apiGet, apiPut } = await import("@lumoralingo/api");
+  return { ...(await original<typeof import("./auth")>()), apiGet, apiPut };
+});
 
 import { apiGet } from "./auth";
 import { getEpubUnitsWithStatus, getReadingBundle } from "./reading";

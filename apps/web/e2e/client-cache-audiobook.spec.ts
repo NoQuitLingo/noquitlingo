@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installPodcastTestAudio } from "./helpers/podcastTestAudio";
 import {
+  retainedPlayerHeaders,
+  readCommittedLocalData,
+} from "./helpers/retainedContent";
+import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
   installAuthenticatedSession,
@@ -14,7 +18,10 @@ import {
 
 async function readPersistedPlayerRevisions(page: Page) {
   return (await readPersistedClientCacheEntries(page))
-    .filter((row) => row.domain === "player-core")
+    .filter(
+      (row) =>
+        row.domain === "player-core" && row.retention?.kind === "revision",
+    )
     .map((row) => ({
       key: row.key,
       revision: JSON.parse(row.payload).metadata?.subtitle_revision,
@@ -25,7 +32,7 @@ const playerKey = JSON.stringify([
   "player-core",
   "player-core-v1",
   "audiobook:book",
-  { locale: "en-US", track: 0 },
+  { track: 0 },
 ]);
 
 test("casual audiobook restores subtitles before metadata/progress and refreshes a changed revision in place", async ({
@@ -48,7 +55,11 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
     if (url.pathname === "/api/content/player/audiobook/book") {
       calls.push({ phase, lane: "core" });
       if (phase !== "warm") await coreBarrier;
+      expect(route.request().method()).toBe("GET");
+      expect(url.searchParams.get("core")).toBe("true");
+      expect(url.searchParams.get("track")).toBe("0");
       await route.fulfill({
+        headers: retainedPlayerHeaders("audiobook:book:0", revision()),
         json: {
           id: "audiobook:book:0",
           source_type: "audiobook",
@@ -67,6 +78,7 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
           ],
           metadata: {
             subtitle_revision: revision(),
+            local_content_revision: revision(),
             track_count: 1,
             tracks: [{ index: 0, title: "Chapter one" }],
           },
@@ -125,9 +137,22 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
   await expect(
     page.getByText("Saved words before the network.", { exact: true }),
   ).toBeVisible();
+  // Visible text is not the content owner's optional persistence receipt.
   await expect
     .poll(() => readPersistedPlayerRevisions(page))
     .toEqual([{ key: playerKey, revision: "a".repeat(64) }]);
+  await expect
+    .poll(
+      async () =>
+        (await readCommittedLocalData(page)).records.find(
+          (row) => row.id === "audio:active",
+        )?.value,
+    )
+    .toMatchObject({
+      sourceType: "audiobook",
+      contentId: "book",
+      trackIndex: 0,
+    });
   phase = "held";
   try {
     await reloadWithControlledCacheRestoration(

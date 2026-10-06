@@ -1,0 +1,621 @@
+import {
+  bindPodcastRecordIngestion,
+  podcastApi,
+  type PodcastRecordInput,
+  type PodcastEpisodeProgressFilter,
+} from "@lumoralingo/api";
+import type { NavigationRequest } from "../../clientCache/resources/navigation";
+import {
+  projectPodcastSubscriptions,
+  type CachedPodcastFeed,
+} from "../../clientCache/resources/podcastCatalog";
+import {
+  projectPodcastFeedPage,
+  projectPodcastFeedStatePage,
+  type CachedPodcastEpisodeCore,
+  type CachedPodcastFeedStatePage,
+} from "../../clientCache/resources/podcastFeed";
+import {
+  type LocalReadContext,
+  type LocalResource,
+  type LocalRecord,
+  LocalDataError,
+} from "../contracts";
+import {
+  projectedRecord,
+  readLocalWindow,
+  readRecord,
+  readRecords,
+  recordObject,
+  requestLocalJson,
+  newestFirst,
+} from "../records";
+import { defineFeatureData } from "../registry";
+import type { LocalDataRuntime } from "../runtime";
+import { snapshotLocalResource } from "../snapshot";
+import { podcastRecentResource } from "../../clientCache/resources/podcastRecent";
+
+export const podcastData = defineFeatureData({
+  id: "podcast",
+  preparation: {
+    mode: "coordinated",
+    owner: "registerPodcastPreparation",
+    detail:
+      "Sync subscriptions and recent/feed pages in bounded turns; download and transcription owners remain separate.",
+  },
+  resources: [
+    {
+      id: "subscriptions",
+      policy: "synced-records",
+      owner: "podcast-records",
+      representation: 1,
+      platforms: ["mobile", "desktop", "browser"],
+    },
+    {
+      id: "episodes",
+      policy: "synced-records",
+      owner: "podcast-records",
+      representation: 1,
+      platforms: ["mobile", "desktop", "browser"],
+    },
+    {
+      id: "audio",
+      policy: "versioned-content",
+      owner: "existing-audio-downloads",
+      representation: 1,
+      platforms: ["mobile", "desktop", "browser"],
+    },
+    {
+      id: "discovery",
+      policy: "temporary",
+      owner: "podcast-discovery",
+      representation: 1,
+      platforms: ["mobile", "desktop", "browser"],
+    },
+    {
+      id: "transcription",
+      policy: "online-only",
+      owner: "transcription-jobs",
+      representation: 1,
+      platforms: ["mobile", "desktop", "browser"],
+      reason: "New provider work requires an available engine.",
+    },
+  ],
+  commands: [
+    { id: "progress", owner: "podcast-progress", mode: "delegated" },
+    { id: "downloads", owner: "audio-downloads", mode: "delegated" },
+  ],
+});
+const collections = [
+  "podcast-feeds",
+  "podcast-episodes",
+  "podcast-memberships",
+] as const;
+const PAGE = 50;
+type Progress = CachedPodcastFeedStatePage["episodes"][number];
+export type SavedPodcastEpisode = CachedPodcastEpisodeCore & {
+  feed_id: number;
+  preview?: Progress;
+  detail?: boolean;
+};
+export interface LocalPodcastFeed {
+  feed?: CachedPodcastFeed;
+  episodes: SavedPodcastEpisode[];
+  totalEpisodes: number;
+  isSubscribed?: boolean;
+  hasMoreLocal: boolean;
+  hasMoreRemote: boolean;
+}
+const subscriptionCheckpoint = "podcast:subscriptions";
+const feedCheckpoint = (feedId: number, query = "", filter = "all") =>
+  JSON.stringify(["podcast:feed", feedId, query, filter]);
+const membershipParent = (feedId: number, query: string, filter: string) =>
+  JSON.stringify(["feed", feedId, query, filter]);
+const episodeValue = (record: LocalRecord): SavedPodcastEpisode =>
+  record.value as unknown as SavedPodcastEpisode;
+function feedRecord(
+  feed: CachedPodcastFeed,
+  previous?: LocalRecord,
+): LocalRecord {
+  return projectedRecord(
+    "podcast-feeds",
+    String(feed.id),
+    { ...recordObject(previous), ...feed },
+    { order: feed.title, search: `${feed.title} ${feed.author ?? ""}` },
+  );
+}
+async function mergeEpisodes(
+  context: LocalReadContext,
+  episodes: CachedPodcastEpisodeCore[],
+  feedId: number,
+  states: Progress[] = [],
+) {
+  const prior = new Map(
+    (
+      await readRecords(
+        context,
+        "podcast-episodes",
+        episodes.map((episode) => String(episode.id)),
+      )
+    ).map((row) => [row.id, row]),
+  );
+  const progress = new Map(states.map((state) => [state.id, state]));
+  return episodes.map((episode) => {
+    const old = recordObject(prior.get(String(episode.id)));
+    const value = {
+      ...old,
+      ...episode,
+      feed_id: feedId,
+      ...(progress.has(episode.id)
+        ? { preview: progress.get(episode.id) }
+        : {}),
+    };
+    return projectedRecord("podcast-episodes", String(episode.id), value, {
+      parent: String(feedId),
+      order: newestFirst(
+        episode.published_at ?? (old?.published_at as string | undefined),
+        episode.id,
+      ),
+      search: `${episode.title} ${episode.description ?? ""}`.slice(0, 16000),
+    });
+  });
+}
+
+export async function synchronizePodcastSubscriptions(
+  context: LocalReadContext,
+  request: NavigationRequest,
+) {
+  const { json, snapshot } = await requestLocalJson(
+    context,
+    request,
+    "/api/podcast/feeds",
+  );
+  const feeds = projectPodcastSubscriptions(json);
+  // Full subscription response is a domain snapshot. Chunk entities first; publish
+  // membership only with the final checkpoint so interruption cannot imply removal.
+  for (let index = 0; index < feeds.length; index += 100) {
+    const batch = feeds.slice(index, index + 100);
+    const previous = new Map(
+      (
+        await readRecords(
+          context,
+          "podcast-feeds",
+          batch.map((feed) => String(feed.id)),
+        )
+      ).map((row) => [row.id, row]),
+    );
+    await context.commit({
+      origin: "remote",
+      upserts: batch.map((feed) =>
+        feedRecord(feed, previous.get(String(feed.id))),
+      ),
+    });
+  }
+  await context.commit({
+    origin: "remote",
+    checkpoint: {
+      id: subscriptionCheckpoint,
+      recipe: 1,
+      coverage: "complete",
+      snapshot,
+      cursor: { ids: feeds.map((feed) => String(feed.id)) },
+      synchronizedAt: Date.now(),
+    },
+  });
+}
+export function podcastSubscriptionsLocalResource(
+  request: NavigationRequest,
+): LocalResource<CachedPodcastFeed[]> {
+  return {
+    feature: "podcast",
+    id: subscriptionCheckpoint,
+    collections,
+    async read(context) {
+      const checkpoint = await context.checkpoint(subscriptionCheckpoint);
+      if (!checkpoint) return { complete: false };
+      const ids = (checkpoint.cursor as { ids: string[] }).ids;
+      const rows = new Map(
+        (await readRecords(context, "podcast-feeds", ids)).map((row) => [
+          row.id,
+          row.value as unknown as CachedPodcastFeed,
+        ]),
+      );
+      return {
+        data: ids.flatMap((id) => (rows.has(id) ? [rows.get(id)!] : [])),
+        complete: rows.size === ids.length,
+      };
+    },
+    synchronize: (context) => synchronizePodcastSubscriptions(context, request),
+  };
+}
+
+/** One serialized bounded acquisition. The cursor is committed with the same
+ * records. Existing rows survive failures and offset overlap never removes them. */
+export async function synchronizePodcastFeed(
+  context: LocalReadContext,
+  request: NavigationRequest,
+  feedId: number,
+  options: {
+    query?: string;
+    filter?: PodcastEpisodeProgressFilter;
+    head?: boolean;
+  } = {},
+): Promise<boolean> {
+  const query = options.query?.trim() ?? "",
+    filter = options.filter ?? "all";
+  const id = feedCheckpoint(feedId, query, filter),
+    checkpoint = await context.checkpoint(id);
+  const previous = checkpoint?.cursor as
+    { offset?: number; total?: number } | undefined;
+  const offset =
+    options.head || checkpoint?.coverage === "complete"
+      ? 0
+      : (previous?.offset ?? 0);
+  const params = new URLSearchParams({
+    limit: String(PAGE),
+    offset: String(offset),
+  });
+  if (query) params.set("q", query);
+  if (filter !== "all") params.set("progress_filter", filter);
+  const { json, snapshot } = await requestLocalJson(
+    context,
+    request,
+    `/api/podcast/feed/${feedId}?${params}`,
+  );
+  const projection = {
+    feedId,
+    pageSize: PAGE,
+    offset,
+    index: Math.floor(offset / PAGE),
+    locale: "en-US",
+    query,
+    progressFilter: filter,
+  };
+  const page = projectPodcastFeedPage(json, projection);
+  let state: CachedPodcastFeedStatePage | undefined;
+  try {
+    state = projectPodcastFeedStatePage(json, projection);
+  } catch {
+    /* Optional state is unknown, never zero. */
+  }
+  const records = await mergeEpisodes(
+    context,
+    page.episodes,
+    feedId,
+    state?.episodes,
+  );
+  records.push(
+    feedRecord(
+      page.feed,
+      await readRecord(context, "podcast-feeds", String(feedId)),
+    ),
+  );
+  const parent = membershipParent(feedId, query, filter);
+  for (const episode of page.episodes)
+    records.push(
+      projectedRecord(
+        "podcast-memberships",
+        `${parent}:${episode.id}`,
+        { episodeId: String(episode.id) },
+        {
+          parent,
+          order: newestFirst(episode.published_at, episode.id),
+          search: `${episode.title} ${episode.description ?? ""}`.slice(
+            0,
+            16000,
+          ),
+        },
+      ),
+    );
+  const received = offset + page.episodes.length;
+  const next =
+    options.head && previous?.total === page.total_episodes
+      ? Math.max(received, previous.offset ?? 0)
+      : received;
+  const hasMore = page.episodes.length > 0 && next < page.total_episodes;
+  await context.commit({
+    origin: "remote",
+    upserts: records,
+    checkpoint: {
+      id,
+      recipe: 1,
+      cursor: {
+        offset: next,
+        total: page.total_episodes,
+        ...(state ? { subscribed: state.is_subscribed } : {}),
+      },
+      coverage: hasMore ? "partial" : "complete",
+      snapshot,
+      synchronizedAt: Date.now(),
+    },
+  });
+  return hasMore;
+}
+export function podcastFeedLocalResource(
+  request: NavigationRequest,
+  options: {
+    feedId: number;
+    query: string;
+    filter: PodcastEpisodeProgressFilter;
+    limit: number;
+  },
+): LocalResource<LocalPodcastFeed> {
+  const { feedId, query, filter, limit } = options;
+  if (
+    !Number.isSafeInteger(feedId) ||
+    feedId < 1 ||
+    query.length > 256 ||
+    !["all", "unfinished", "finished"].includes(filter)
+  )
+    throw new LocalDataError("invalid-data");
+  const checkpointId = feedCheckpoint(feedId, query, filter);
+  return {
+    feature: "podcast",
+    id: checkpointId,
+    queryKey: `${checkpointId}:${limit}`,
+    collections,
+    async read(context) {
+      const feed = await readRecord(context, "podcast-feeds", String(feedId));
+      const checkpoint = await context.checkpoint(checkpointId);
+      const base = await context.checkpoint(feedCheckpoint(feedId));
+      let records: LocalRecord[], hasMore: boolean;
+      if (filter === "all") {
+        const window = await readLocalWindow(
+          context,
+          {
+            collection: "podcast-episodes",
+            parent: String(feedId),
+            search: query,
+          },
+          limit,
+        );
+        records = window.records;
+        hasMore = window.hasMore;
+      } else {
+        // Only an authoritative membership query can classify unknown progress.
+        const window = await readLocalWindow(
+          context,
+          {
+            collection: "podcast-memberships",
+            parent: membershipParent(feedId, query, filter),
+          },
+          limit,
+        );
+        const ids = window.records.map(
+          (row) => (row.value as { episodeId: string }).episodeId,
+        );
+        const byId = new Map(
+          (await readRecords(context, "podcast-episodes", ids)).map((row) => [
+            row.id,
+            row,
+          ]),
+        );
+        records = ids
+          .flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []))
+          .filter((row) => {
+            const preview = episodeValue(row).preview;
+            return !preview || preview.is_finished === (filter === "finished");
+          });
+        hasMore = window.hasMore;
+      }
+      const marker = checkpoint ?? (!query && filter === "all" ? base : null);
+      const cursor = marker?.cursor as
+        { total?: number; subscribed?: boolean } | undefined;
+      if (!feed && !records.length && !marker) return { complete: false };
+      return {
+        data: {
+          feed: feed?.value as unknown as CachedPodcastFeed | undefined,
+          episodes: records.map(episodeValue),
+          totalEpisodes: cursor?.total ?? records.length,
+          isSubscribed: cursor?.subscribed,
+          hasMoreLocal: hasMore,
+          hasMoreRemote: marker?.coverage !== "complete",
+        },
+        complete: marker?.coverage === "complete" && !hasMore,
+      };
+    },
+    synchronize: async (context) => {
+      await synchronizePodcastFeed(context, request, feedId, {
+        query,
+        filter,
+        head: true,
+      });
+    },
+  };
+}
+
+export function registerPodcastPreparation(
+  runtime: LocalDataRuntime,
+  request: NavigationRequest,
+) {
+  const removeIngestion = bindPodcastRecordIngestion(() => {
+    const admission = runtime.getAdmission();
+    const context = runtime.context();
+    void context.catch(() => undefined);
+    return async (items) => {
+      if (!admission || runtime.getAdmission()?.epoch !== admission.epoch)
+        return;
+      await ingestPodcastRecords(await context, items);
+    };
+  });
+  const recent = snapshotLocalResource(
+    "podcast",
+    podcastRecentResource(request, "en-US"),
+  );
+  const removeRecent = runtime.registerRecipe({
+    id: recent.id,
+    feature: "podcast",
+    kind: "metadata",
+    run: async () => {
+      await runtime.synchronize(recent);
+      return false;
+    },
+  });
+  const removeSubscriptions = runtime.registerRecipe({
+    id: "podcast:subscriptions",
+    feature: "podcast",
+    kind: "metadata",
+    run: async () => {
+      await runtime.synchronize(podcastSubscriptionsLocalResource(request));
+      return false;
+    },
+  });
+  const removeFeeds = runtime.registerRecipe({
+    id: "podcast:recent-catalog",
+    feature: "podcast",
+    kind: "metadata",
+    run: async (context) => {
+      const checkpoint = await context.checkpoint(subscriptionCheckpoint);
+      if (!checkpoint) return false;
+      const ids = (checkpoint.cursor as { ids: string[] }).ids;
+      if (!ids.length) return false;
+      const saved = await context.checkpoint("podcast:prepare-feeds");
+      const index =
+        Number((saved?.cursor as { index?: number } | undefined)?.index ?? 0) %
+        ids.length;
+      const feedId = Number(ids[index]);
+      const resource = podcastFeedLocalResource(request, {
+        feedId,
+        query: "",
+        filter: "all",
+        limit: PAGE,
+      });
+      await runtime.synchronize(resource);
+      await context.commit({
+        origin: "remote",
+        checkpoint: {
+          id: "podcast:prepare-feeds",
+          recipe: 1,
+          cursor: { index: (index + 1) % ids.length },
+          coverage: "partial",
+          snapshot: checkpoint.snapshot,
+          synchronizedAt: Date.now(),
+        },
+      });
+      return index + 1 < ids.length;
+    },
+  });
+  return () => {
+    removeRecent();
+    removeIngestion();
+    removeSubscriptions();
+    removeFeeds();
+  };
+}
+
+export async function ingestPodcastRecords(
+  context: LocalReadContext,
+  items: PodcastRecordInput[],
+) {
+  // Batch/detail/history/favorite paths merge through the same entity projection.
+  // A summary cannot replace fuller fields with absence, or imply missing progress.
+  for (let start = 0; start < items.length; start += 50) {
+    const records: LocalRecord[] = [];
+    for (const item of items.slice(start, start + 50)) {
+      const prior = await readRecord(
+        context,
+        "podcast-episodes",
+        String(item.episode.id),
+      );
+      const old = recordObject(prior);
+      const previousFeed = await readRecord(
+        context,
+        "podcast-feeds",
+        String(item.feed.id),
+      );
+      const page = projectPodcastFeedPage(
+        {
+          feed: { ...recordObject(previousFeed), ...item.feed },
+          total_episodes: 1,
+          episodes: [
+            {
+              ...old,
+              ...item.episode,
+              guid: item.episode.guid ?? old?.guid ?? String(item.episode.id),
+            },
+          ],
+        },
+        {
+          feedId: item.feed.id,
+          pageSize: 1,
+          offset: 0,
+          index: 0,
+          locale: "en-US",
+        },
+      );
+      const progress = item.episode.position_seconds;
+      const preview =
+        typeof progress === "number" &&
+        Number.isFinite(progress) &&
+        progress >= 0 &&
+        typeof item.episode.is_finished === "boolean"
+          ? {
+              id: item.episode.id,
+              position_seconds: progress,
+              is_finished: item.episode.is_finished,
+              ...(typeof item.episode.progress_percent === "number"
+                ? { progress_percent: item.episode.progress_percent }
+                : {}),
+            }
+          : undefined;
+      const episode = page.episodes[0];
+      const feedIndex = records.findIndex(
+        (row) =>
+          row.collection === "podcast-feeds" && row.id === String(page.feed.id),
+      );
+      const feed = feedRecord(page.feed, previousFeed);
+      if (feedIndex < 0) records.push(feed);
+      else records[feedIndex] = feed;
+      records.push(
+        projectedRecord(
+          "podcast-episodes",
+          String(episode.id),
+          {
+            ...old,
+            ...episode,
+            feed_id: item.feed.id,
+            ...(preview ? { preview } : {}),
+            ...(item.episode.guid && item.episode.audio_url
+              ? { detail: true }
+              : {}),
+          },
+          {
+            parent: String(item.feed.id),
+            order: newestFirst(episode.published_at, episode.id),
+            search: `${episode.title} ${episode.description ?? ""}`.slice(
+              0,
+              16000,
+            ),
+          },
+        ),
+      );
+    }
+    await context.commit({ origin: "remote", upserts: records });
+  }
+}
+
+export function podcastEpisodeLocalResource(
+  episodeId: number,
+): LocalResource<SavedPodcastEpisode> {
+  return {
+    feature: "podcast",
+    id: `podcast:episode:${episodeId}`,
+    collections,
+    async read(context) {
+      const row = await readRecord(
+        context,
+        "podcast-episodes",
+        String(episodeId),
+      );
+      return {
+        data: row ? episodeValue(row) : undefined,
+        complete: Boolean(row && episodeValue(row).detail),
+      };
+    },
+    async synchronize(context) {
+      const items = await podcastApi.getEpisodesBatch([episodeId]);
+      if (!items.length) throw new LocalDataError("invalid-data");
+      await ingestPodcastRecords(context, items);
+    },
+  };
+}

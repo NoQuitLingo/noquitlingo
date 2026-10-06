@@ -22,6 +22,7 @@ from app.services.content.core.content_delivery_tickets import (
     MAX_TICKET_CHARS,
     prepare_ticket_context,
 )
+from app.services.content.core.local_retention import local_retention_headers
 
 NOW = 1_700_000_000
 BACKEND = b"synthetic-offline-ticket-backend-key-0001"
@@ -61,7 +62,9 @@ def claims(**updates):
         cache_mode="complete-image",
         status_code=200,
         headers={
-            "Cache-Control": "private, no-store",
+            **local_retention_headers(
+                key="book-cover/23/cover-thumb", revision="sha256:" + digest
+            ),
             "Content-Encoding": "identity",
             "X-Content-Type-Options": "nosniff",
             "Accept-Ranges": "bytes",
@@ -75,7 +78,7 @@ def claims(**updates):
         source=source,
     )
     values = dict(
-        version=2,
+        version=3,
         deployment_id=DEPLOYMENT,
         audience=ORIGIN,
         user_id=17,
@@ -121,13 +124,20 @@ def test_ticket_is_locally_verifiable_without_backend_or_minting_key():
 def test_python_frozen_signature_vector():
     vector = json.loads(
         (
-            Path(__file__).parent / "fixtures/content_delivery/offline_ticket_v2.json"
+            Path(__file__).parent / "fixtures/content_delivery/offline_ticket_v3.json"
         ).read_text(encoding="utf-8")
     )
     owner = signer()
     assert vector["public_key"] == owner.public_key
     assert vector["ticket"] == owner.mint(claims()).value.get_secret_value()
     assert owner.verify(vector["ticket"], now=vector["now"]) == claims()
+    payload = json.loads(decode(vector["ticket"].split(".")[1]))
+    expected_retention = local_retention_headers(
+        key="book-cover/23/cover-thumb", revision=claims().revision
+    )
+    assert {
+        name: payload["authority"]["headers"][name] for name in expected_retention
+    } == expected_retention
 
 
 @pytest.mark.parametrize("part", [0, 1, 2])

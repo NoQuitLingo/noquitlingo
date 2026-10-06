@@ -103,6 +103,66 @@ describe("AuthService multipart forms", () => {
   });
 });
 
+describe("AuthService local admission fences", () => {
+  it("retires credential work on expiry without retiring an admitted local owner", async () => {
+    const service = new AuthService(memoryStorage);
+    service.setSessionScope("account-a");
+    const local = service.captureLocalAdmissionGuard();
+    const remote = service.captureRuntimeGuard();
+    await service.clearTokens("expired");
+    expect(remote()).toBe(false);
+    expect(local()).toBe(true);
+    await service.clearTokens("revoked");
+    expect(local()).toBe(false);
+  });
+
+  it("defers credentialless native account HTTP without treating a cookie/401 as local authority", async () => {
+    const service = new AuthService(memoryStorage);
+    service.setRetainedLocalAccessEnabled(true);
+    service.setSessionScope("native-account");
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      service.authFetch("/api/content/bundle"),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps the admitted host missing-bearer fence installed during expired token deletion", async () => {
+    const service = new AuthService(memoryStorage);
+    service.setTokenRefreshOwner("host");
+    service.setHostTokenRefreshHandler(vi.fn());
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    await service.clearTokens("expired");
+    await expect(
+      service.authFetch("/api/content/bundle"),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("retires A -> B -> A, explicit removal, logout, storage and origin changes", async () => {
+    const service = new AuthService(memoryStorage);
+    service.setSessionScope("account-a");
+    const oldA = service.captureLocalAdmissionGuard();
+    service.setSessionScope("account-b");
+    service.setSessionScope("account-a");
+    expect(oldA()).toBe(false);
+    const beforeRemoval = service.captureLocalAdmissionGuard();
+    await service.forgetCachedSession();
+    expect(beforeRemoval()).toBe(false);
+    const beforeLogout = service.captureLocalAdmissionGuard();
+    await service.clearTokens("logout");
+    expect(beforeLogout()).toBe(false);
+    const beforeStorage = service.captureLocalAdmissionGuard();
+    service.setStorage({ ...memoryStorage });
+    expect(beforeStorage()).toBe(false);
+    const beforeOrigin = service.captureLocalAdmissionGuard();
+    service.setBaseUrl("https://other.example.test");
+    expect(beforeOrigin()).toBe(false);
+  });
+});
+
 describe("AuthService access token subscriptions", () => {
   it.each([401, 200])(
     "leaves host-owned token refresh to native even for expired tokens and HTTP %s",
@@ -138,6 +198,31 @@ describe("AuthService access token subscriptions", () => {
       expect(storage.removeItem).not.toHaveBeenCalled();
     },
   );
+
+  it("defers credentialless native HTTP without a request or renewal, but keeps tokenless Local-Only", async () => {
+    const storage = { ...memoryStorage, getItem: vi.fn(() => null) };
+    const service = new AuthService(storage);
+    service.setBaseUrl("https://native.example.test");
+    service.setTokenRefreshOwner("host");
+    const renewal = vi.fn();
+    service.setHostTokenRefreshHandler(renewal);
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      service.authFetch("/api/content/bundle", { credentials: "include" }),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(renewal).not.toHaveBeenCalled();
+    expect(storage.removeItem).not.toHaveBeenCalled();
+    service.setHostTokenRefreshHandler(null);
+    await expect(
+      service.authFetch("/api/content/bundle"),
+    ).resolves.toMatchObject({ status: 204 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][1].credentials).toBe("omit");
+  });
 
   it("publishes persisted token changes and stops after unsubscribe", async () => {
     const service = new AuthService(memoryStorage);

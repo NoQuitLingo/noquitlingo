@@ -1,14 +1,13 @@
 import { expect, test } from "@playwright/test";
+import { readCommittedLocalData } from "./helpers/retainedContent";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
+  fulfillReadingResponse,
   installAuthenticatedSession,
   installStrictApiMock,
 } from "./helpers/apiMock";
-import {
-  readPersistedClientCacheEntries,
-  reloadWithControlledCacheRestoration,
-} from "./helpers/clientCache";
+import { reloadWithControlledCacheRestoration } from "./helpers/clientCache";
 
 test("review hub silently restores previews before held reads, retains transient failures, withdraws denied data and launches from a fresh queue", async ({
   page,
@@ -21,6 +20,16 @@ test("review hub silently restores previews before held reads, retains transient
   const barrier = new Promise<void>((resolve) => {
     release = resolve;
   });
+  const launchSource = "epub:new-book:0";
+  const launchItem = {
+    id: 99,
+    unit_source_id: launchSource,
+    source_type: "epub",
+    title: "Updated review chapter",
+    due_at: "2026-09-08T00:00:00Z",
+    enrolled_at: "2026-09-08T00:00:00Z",
+    metadata: {},
+  };
   await installStrictApiMock(
     page,
     "review preview cache",
@@ -50,10 +59,10 @@ test("review hub silently restores previews before held reads, retains transient
           });
           return true;
         }
-        const title =
-          requestedPhase === "cold"
-            ? "Saved review chapter"
-            : "Updated review chapter";
+        expect(route.request().method()).toBe("GET");
+        const title = ["cold", "warm"].includes(requestedPhase)
+          ? "Saved review chapter"
+          : "Updated review chapter";
         const body =
           url.pathname === "/api/review/queue"
             ? {
@@ -88,6 +97,91 @@ test("review hub silently restores previews before held reads, retains transient
         await route.fulfill({ json: body, headers: { ETag: '"review-v1"' } });
         return true;
       }
+      if (url.pathname === "/api/learning/local/prepare/reading/99") {
+        expect(route.request().method()).toBe("GET");
+        await route.fulfill({
+          json: {
+            protocol_version: 1,
+            domain: "reading",
+            target: "99",
+            content_revision: "a".repeat(64),
+            basis: `sha256:${"b".repeat(64)}`,
+            data: {
+              item: launchItem,
+              eligible: true,
+              sentence_total: 1,
+              session_id: null,
+              progress: null,
+              signals: [],
+              review_targets: [],
+              highlight_sentence_indexes: [],
+            },
+          },
+        });
+        return true;
+      }
+      if (
+        ["/api/content/reading/core", "/api/content/reading/state"].includes(
+          url.pathname,
+        ) &&
+        url.searchParams.get("source_id") === launchSource
+      ) {
+        await fulfillReadingResponse(route, url, {
+          id: launchSource,
+          source_type: "epub",
+          title: "Updated review chapter",
+          full_text: "Prepared review material remains revision-bound.",
+          sentence_count: 1,
+          sentences: ["Prepared review material remains revision-bound."],
+          blocks: [
+            {
+              type: "paragraph",
+              text: "Prepared review material remains revision-bound.",
+              sentences: ["Prepared review material remains revision-bound."],
+            },
+          ],
+          metadata: {
+            artifact_key: "a".repeat(64),
+            filename: "new-book.epub",
+            content_profile: "prose",
+            progress_unit: "sentence",
+          },
+        });
+        return true;
+      }
+      if (url.pathname === "/api/learning/local/evidence") {
+        expect(route.request().method()).toBe("POST");
+        const body = route.request().postDataJSON();
+        expect(body).toMatchObject({
+          domain: "reading",
+          target: "99",
+          content_revision: "a".repeat(64),
+        });
+        expect(["reading.start", "reading.progress"]).toContain(
+          body.command.type,
+        );
+        await route.fulfill({
+          json: {
+            protocol_version: 1,
+            operation_id: body.operation_id,
+            domain: "reading",
+            target: "99",
+            content_revision: "a".repeat(64),
+            command_type: body.command.type,
+            basis: `sha256:${"b".repeat(64)}`,
+            result: {
+              session_id: 99,
+              item: launchItem,
+              resumed: false,
+              progress: null,
+              signals: [],
+              review_targets: [],
+              highlight_sentence_indexes: [],
+            },
+          },
+        });
+        return true;
+      }
       if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
       return fulfillNavBootstrapRoute(route, url);
     },
@@ -97,24 +191,47 @@ test("review hub silently restores previews before held reads, retains transient
     page.getByRole("heading", { name: "Saved review chapter", exact: true }),
   ).toBeVisible();
   await expect.poll(() => calls.length).toBe(4);
-  // UI publication does not await optional persistence. Establish all three
-  // durable previews before exercising the fast-restoration branch on restart.
+  // Establish all three actual committed snapshots/checkpoints before restart,
+  // not three rows in the now-unrelated disposable preview cache.
   await expect
-    .poll(async () =>
-      (await readPersistedClientCacheEntries(page))
+    .poll(async () => {
+      const local = await readCommittedLocalData(page);
+      return local.records
         .filter(
-          (entry) =>
-            entry.domain === "review-preview" && entry.etag === '"review-v1"',
+          (row) =>
+            row.collection === "resource-snapshots" &&
+            row.parent === "learning",
         )
-        .map((entry) => entry.representation)
-        .sort(),
-    )
+        .map((row) => {
+          const checkpoint = local.checkpoints.find(
+            (checkpoint) => checkpoint.id === row.id,
+          );
+          return {
+            representation: JSON.parse(row.id.slice("learning:".length))[1],
+            coverage: checkpoint?.coverage,
+            snapshot: checkpoint?.snapshot,
+          };
+        })
+        .sort((a, b) => a.representation.localeCompare(b.representation));
+    })
     .toEqual([
-      "review-hub-podcast-v1",
-      "review-hub-reading-v1",
-      "review-hub-sentence-v1",
+      {
+        representation: "review-hub-podcast-v1",
+        coverage: "complete",
+        snapshot: '"review-v1"',
+      },
+      {
+        representation: "review-hub-reading-v1",
+        coverage: "complete",
+        snapshot: '"review-v1"',
+      },
+      {
+        representation: "review-hub-sentence-v1",
+        coverage: "complete",
+        snapshot: '"review-v1"',
+      },
     ]);
-  // Fresh disk hits stay silent, even after the independent live read settles.
+  // Committed local snapshots stay silent while their independent reads settle.
   phase = "warm";
   await reloadWithControlledCacheRestoration(
     page,
@@ -124,7 +241,7 @@ test("review hub silently restores previews before held reads, retains transient
         .isVisible(),
       reads: calls.filter((call) => call.phase === "warm").length,
     }),
-    { saved: true, reads: 1 },
+    { saved: true, reads: 4 },
   );
   await expect(
     page.getByRole("heading", { name: "Updated review chapter", exact: true }),
@@ -134,7 +251,7 @@ test("review hub silently restores previews before held reads, retains transient
   ).toBeVisible();
   await expect
     .poll(() => calls.filter((call) => call.phase === "warm").length)
-    .toBe(1);
+    .toBe(4);
   await expect(
     page.getByText(/saved preview|reviewHub.cachedPreview/i),
   ).toHaveCount(0);
@@ -154,7 +271,7 @@ test("review hub silently restores previews before held reads, retains transient
       .toBe(4);
     expect(
       calls.filter((call) => call.phase === "held" && call.validator),
-    ).toHaveLength(3);
+    ).toHaveLength(0);
     await expect(
       page.getByRole("heading", { name: "Saved review chapter", exact: true }),
     ).toBeVisible();

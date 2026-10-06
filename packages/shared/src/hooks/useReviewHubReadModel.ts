@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCacheAdmission } from "./useCacheAdmission";
 import {
   useQuery,
@@ -10,16 +10,29 @@ import { fetchConditionalCacheJson } from "../clientCache/conditionalJson";
 import { CacheReadError } from "../clientCache/errors";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import {
-  sentenceReviewPreviewResource,
-  readingReviewPreviewResource,
-  podcastReviewPreviewResource,
   projectReviewSyncStatus,
   REVIEW_PREVIEW_PATHS,
   type ReviewSyncStatus,
 } from "../clientCache/resources/reviewPreview";
 import { resolveReviewPreviewLaunch } from "../utils/resolveReviewPreviewLaunch";
 import { clientReadQueryMeta } from "./clientReadQueryLifecycle";
-import { useClientReadQuery } from "./useClientReadQuery";
+import { useLocalResourceModel } from "./useLocalSnapshotModel";
+import { LocalDataError } from "../localData/contracts";
+import {
+  sentenceReviewHubResource,
+  readingReviewHubResource,
+  podcastReviewHubResource,
+} from "../localData/features/reviewHub";
+
+function admittedProjection<T>(data: {
+  value: T | undefined;
+  error: Error | null;
+}) {
+  return data.error instanceof LocalDataError &&
+    ["restricted", "conflict", "retired"].includes(data.error.code)
+    ? undefined
+    : data.value;
+}
 
 /** Three display-only previews plus independently live upload inventory.
  * Cold start has four bounded reads, never a Promise.all barrier before display. */
@@ -42,27 +55,32 @@ export function useReviewHubReadModel({
   const admission = useCacheAdmission(cache);
   const { scope, epoch } = admission;
   const ownerKey = JSON.stringify([scope, epoch]);
-  const sentence = useClientReadQuery({
+  const resources = useMemo(
+    () => ({
+      sentence: sentenceReviewHubResource(request, locale),
+      reading: readingReviewHubResource(request, locale),
+      podcast: podcastReviewHubResource(request, locale),
+    }),
+    [request, locale],
+  );
+  const sentence = useLocalResourceModel(
     cache,
-    queryClient: client,
+    resources.sentence,
     enabled,
-    resource: sentenceReviewPreviewResource(request, locale),
-    queryKey: ["review-hub", "sentence"],
-  });
-  const reading = useClientReadQuery({
+    client,
+  );
+  const reading = useLocalResourceModel(
     cache,
-    queryClient: client,
+    resources.reading,
     enabled,
-    resource: readingReviewPreviewResource(request, locale),
-    queryKey: ["review-hub", "reading"],
-  });
-  const podcast = useClientReadQuery({
+    client,
+  );
+  const podcast = useLocalResourceModel(
     cache,
-    queryClient: client,
-    enabled: enabled && podcastEnabled,
-    resource: podcastReviewPreviewResource(request, locale),
-    queryKey: ["review-hub", "podcast"],
-  });
+    resources.podcast,
+    enabled && podcastEnabled,
+    client,
+  );
   const deniedRef = useRef<string | null>(null);
   const [deniedOwner, setDeniedOwner] = useState<string | null>(null);
   const live = useQuery<ReviewSyncStatus>(
@@ -138,7 +156,8 @@ export function useReviewHubReadModel({
   const previousSync = useRef<{ scope: string | null; key: string } | null>(
     null,
   );
-  const refreshPodcast = podcast.refetch;
+  const refreshPodcast = podcast.actions.refresh;
+  const revalidatePodcast = podcast.actions.revalidate;
   useEffect(() => {
     if (
       !scope ||
@@ -154,7 +173,7 @@ export function useReviewHubReadModel({
       previousSync.current?.scope === scope &&
       previousSync.current.key !== key
     )
-      void refreshPodcast({ cancelRefetch: false });
+      void revalidatePodcast();
     previousSync.current = { scope, key };
   }, [
     cache,
@@ -165,22 +184,19 @@ export function useReviewHubReadModel({
     deniedOwner,
     ownerKey,
     admission,
-    refreshPodcast,
+    revalidatePodcast,
   ]);
-  const refreshSentence = sentence.refetch,
-    refreshReading = reading.refetch,
+  const refreshSentence = sentence.actions.refresh,
+    refreshReading = reading.actions.refresh,
     refreshLive = live.refetch;
   const retry = useCallback(() => {
     deniedRef.current = null;
     setDeniedOwner(null);
     return Promise.all([
-      refreshSentence({ cancelRefetch: false }),
-      refreshReading({ cancelRefetch: false }),
+      refreshSentence(),
+      refreshReading(),
       ...(podcastEnabled
-        ? [
-            refreshPodcast({ cancelRefetch: false }),
-            refreshLive({ cancelRefetch: false }),
-          ]
+        ? [refreshPodcast(), refreshLive({ cancelRefetch: false })]
         : []),
     ]);
   }, [
@@ -203,46 +219,43 @@ export function useReviewHubReadModel({
     !live.error
       ? live.data
       : undefined;
+  const sentenceValue = admittedProjection(sentence.data);
+  const readingValue = admittedProjection(reading.data);
+  const podcastValue = admittedProjection(podcast.data);
   const hasData = Boolean(
-    sentence.data || reading.data || (podcastEnabled && podcast.data),
+    sentenceValue || readingValue || (podcastEnabled && podcastValue),
   );
   const error =
-    sentence.error ||
-    reading.error ||
-    (podcastEnabled && (podcast.error || live.error)) ||
+    sentence.data.error ||
+    reading.data.error ||
+    (podcastEnabled && (podcast.data.error || live.error)) ||
     null;
   return {
     data: {
       scope,
-      sentence: sentence.data,
-      reading: reading.data,
-      podcast: podcastEnabled ? podcast.data : undefined,
+      sentence: sentenceValue,
+      reading: readingValue,
+      podcast: podcastEnabled ? podcastValue : undefined,
       sync,
       hasData,
       error,
       complete: Boolean(
-        sentence.data &&
-        reading.data &&
-        (!podcastEnabled || (podcast.data && sync)),
+        sentenceValue &&
+        readingValue &&
+        (!podcastEnabled || (podcastValue && sync)),
       ),
       loading:
         !hasData &&
-        (sentence.isLoading ||
-          reading.isLoading ||
-          (podcastEnabled && podcast.isLoading)),
+        (sentence.data.isLoading ||
+          reading.data.isLoading ||
+          (podcastEnabled && podcast.data.isLoading)),
       refreshing:
-        sentence.isFetching ||
-        reading.isFetching ||
-        (podcastEnabled && (podcast.isFetching || live.isFetching)),
-      savedPreview: [
-        sentence,
-        reading,
-        ...(podcastEnabled ? [podcast] : []),
-      ].some(
-        (query) =>
-          query.cacheResult?.source === "disk" ||
-          query.cacheResult?.refreshFailed,
-      ),
+        sentence.data.isRefreshing ||
+        reading.data.isRefreshing ||
+        (podcastEnabled && (podcast.data.isRefreshing || live.isFetching)),
+      // Every displayed value was reread from committed local state and is
+      // as-of only, including normalized prepared queue overlays.
+      savedPreview: hasData,
     },
     actions: { retry, resolveLaunch },
   };

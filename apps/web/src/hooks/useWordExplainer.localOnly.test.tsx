@@ -41,10 +41,6 @@ const dictionaryApiMocks = vi.hoisted(() => ({
   lookupSources: vi.fn(),
 }));
 
-const localLearningEventMocks = vi.hoisted(() => ({
-  recordDesktopLocalLookupEvent: vi.fn(),
-}));
-
 vi.mock("@lumoralingo/shared", () => ({
   createCachedDictionaryReader: cacheMocks.create,
   useActivitySource: sharedMocks.useActivitySource,
@@ -66,8 +62,6 @@ vi.mock("../context/GlobalContext", () => ({
 vi.mock("../context/DesktopRuntimeContext", () => ({
   useOptionalDesktopRuntime: () => desktopRuntimeMocks.runtime,
 }));
-
-vi.mock("../utils/localLearningEvents", () => localLearningEventMocks);
 
 import { useWordExplainer } from "./useWordExplainer";
 
@@ -97,12 +91,9 @@ describe("web useWordExplainer Local-Only dictionary wiring", () => {
       found: true,
       results: [],
     });
-    localLearningEventMocks.recordDesktopLocalLookupEvent.mockResolvedValue(
-      true,
-    );
   });
 
-  it("uses shared dictionary lookup and local lookup logging", async () => {
+  it("uses shared dictionary lookup and leaves persistence with the shared owner", () => {
     render(<Harness />);
 
     const call = (
@@ -125,7 +116,7 @@ describe("web useWordExplainer Local-Only dictionary wiring", () => {
       contextualLookupStreamClient?: unknown;
     };
 
-    expect(call.logLookups).toBe(false);
+    expect(call.logLookups).toBeUndefined();
     expect(call.dictionarySourceIds).toEqual(["local_demo"]);
 
     expect(call.dictionaryReader).toBe(cacheMocks.reader);
@@ -134,23 +125,7 @@ describe("web useWordExplainer Local-Only dictionary wiring", () => {
       expect.any(Function),
     );
 
-    call.onLookupLogged({
-      lookupWord: "offline",
-      selectedText: "offline",
-      contextSentence: "Offline lookup works.",
-      sourceType: "plain_text",
-      sourceId: "local-unit-1",
-    });
-
-    expect(
-      localLearningEventMocks.recordDesktopLocalLookupEvent,
-    ).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sourceType: "plain_text",
-        sourceId: "local-unit-1",
-        word: "offline",
-      }),
-    );
+    expect(call.onLookupLogged).toBeUndefined();
 
     expect(call.streamExplanation).toEqual(expect.any(Function));
     expect(call.prefetchExplanation).toEqual(expect.any(Function));

@@ -9,6 +9,7 @@ import {
   type CacheDenialReason,
   type CacheInvalidation,
   isCachePageMetadataValid,
+  hasRevisionRetention,
 } from "@lumoralingo/shared/client-cache";
 import { MAIN_IPC_CHANNELS } from "../shared/mainIpcChannels";
 import type { DesktopClientCacheStore } from "./clientCacheStore";
@@ -68,6 +69,9 @@ function cacheEntry(value: unknown, now: number): CacheEntry {
   if (
     row.schema !== CLIENT_CACHE_SCHEMA ||
     !isCachePageMetadataValid(row) ||
+    (row.retention !== undefined && !hasRevisionRetention(row)) ||
+    (row.needsRevalidation !== undefined &&
+      typeof row.needsRevalidation !== "boolean") ||
     bytes > policy.maxEntryBytes ||
     row.bytes !== bytes ||
     !Number.isSafeInteger(row.validatedAt) ||
@@ -87,8 +91,10 @@ function cacheEntry(value: unknown, now: number): CacheEntry {
     payload,
     bytes,
     validatedAt: Math.min(row.validatedAt, now),
+    ...(row.needsRevalidation === true ? { needsRevalidation: true } : {}),
     accessedAt: now,
     retainUntil: row.retainUntil - Math.max(0, row.validatedAt - now),
+    ...(row.retention ? { retention: row.retention } : {}),
     ...(row.pageFamily
       ? {
           pageFamily: boundedString(row.pageFamily, 4096),
@@ -200,7 +206,9 @@ export function registerClientCacheIpcHandlers(options: {
         (modeInput === "repair" || (selected && modeInput === "refresh"))
           ? modeInput
           : undefined;
-      await (await options.getStore()).invalidate(cacheScope, selected);
+      await (
+        await options.getStore()
+      ).invalidate(cacheScope, selected, reason, mode);
       options.notifyPeers(event, {
         scope: cacheScope,
         domains: selected,

@@ -197,7 +197,8 @@
       "detailsMessage": "Chúng tôi không thể tải xu hướng thời gian học chi tiết. Bản tóm tắt của bạn vẫn khả dụng.",
       "unavailableTitle": "Thông tin học tập không khả dụng",
       "unavailableMessage": "Chúng tôi không thể tải thông tin học tập của bạn. Hãy kiểm tra kết nối rồi thử lại.",
-      "previousShown": "Thông tin trước đó của bạn vẫn đang hiển thị."
+      "previousShown": "Thông tin trước đó của bạn vẫn đang hiển thị.",
+      "savedCoverage": "Đồng bộ lần cuối: {{date}}. Đang hiển thị lịch sử đã lưu và hoạt động trên thiết bị này; dữ liệu trong khoảng thời gian này có thể chưa đầy đủ."
     },
     "export": {
       "dialogTitle": "Xuất Xu hướng Học tập",

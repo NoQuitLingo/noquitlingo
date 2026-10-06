@@ -135,6 +135,7 @@ describe("contentProgressApi", () => {
       expect(apiPostMock).toHaveBeenCalledWith(
         "/api/content/activity",
         payload,
+        undefined,
       );
     },
   );

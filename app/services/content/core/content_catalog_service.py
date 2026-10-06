@@ -22,6 +22,9 @@ from app.services.learning.review_projection_service import (
     project_review_items_for_user,
 )
 from app.services.learning.progress_activity import progress_activity_at
+from app.services.learning.sentence_study_projection import (
+    latest_study_observation_clause,
+)
 
 
 EPUB_UNIT_METADATA_FIELDS = (
@@ -369,6 +372,7 @@ async def list_epub_articles_with_status(
             )
             .where(SentenceLearningRecord.user_id == user_id)
             .where(SentenceLearningRecord.source_id.in_(source_ids))
+            .where(latest_study_observation_clause())
             .group_by(SentenceLearningRecord.source_id)
         )
         study_stats = {
@@ -523,6 +527,7 @@ async def get_article_status(
             )
             .where(SentenceLearningRecord.user_id == user_id)
             .where(SentenceLearningRecord.source_id.in_(source_ids))
+            .where(latest_study_observation_clause())
             .group_by(SentenceLearningRecord.source_id)
         )
         study_stats = {

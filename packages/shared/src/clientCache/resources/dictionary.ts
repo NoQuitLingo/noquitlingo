@@ -5,6 +5,7 @@ import type {
   DictionarySourceListResponse,
 } from "@lumoralingo/api";
 import { CacheReadError } from "../errors";
+import { localInputDigest } from "../../localData/identity";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import type { CacheResource } from "../types";
 import { cacheSafeResourceUrl, type NavigationRequest } from "./navigation";
@@ -288,6 +289,7 @@ function resource<T>(
     path: string;
     project: (value: unknown) => T;
     usable?: (data: T) => boolean;
+    content?: { key: string; revisionOf(data: T): string };
   },
 ): CacheResource<T> {
   return {
@@ -307,9 +309,11 @@ function resource<T>(
       }
     },
     fetch: ({ signal, validators }) =>
-      fetchConditionalCacheJson({
+      fetchConditionalCacheJson<T>({
         signal,
         validators,
+        content: options.content,
+        maxResponseBytes: 4 * 1024 * 1024,
         request: (init) => request(options.path, init),
         project: (value) => {
           const data = options.project(value);
@@ -339,15 +343,30 @@ export function dictionaryLookupResource(
   sourceIds?: readonly string[],
 ) {
   if (!word.trim()) invalid();
-  const ids = [...new Set((sourceIds ?? []).map(sourceId))];
+  const ids = [...new Set((sourceIds ?? []).map(sourceId))].sort();
   const query = ids.length
     ? `?${ids.map((id) => `source_id=${encodeURIComponent(id)}`).join("&")}`
     : "";
-  return resource(request, {
+  return resource<DictionaryMultiLookupResponse>(request, {
     representation: "dictionary-lookup-v2",
     id: word,
     parameters: { sourceIds: ids },
-    path: `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${query}`,
+    path: `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${query}${query ? "&" : "?"}retained_result=true`,
+    content: {
+      key: `dictionary-lookup/${encodeURIComponent(word)}/${ids.join(",") || "all"}/v1`,
+      revisionOf: (data) =>
+        localInputDigest(
+          [...data.results]
+            .sort((a, b) =>
+              a.source_id < b.source_id
+                ? -1
+                : a.source_id > b.source_id
+                  ? 1
+                  : 0,
+            )
+            .map((row) => [row.source_id, row.source_record_hash || null]),
+        ),
+    },
     project: (value) => {
       const data = projectDictionaryLookup(value);
       if (

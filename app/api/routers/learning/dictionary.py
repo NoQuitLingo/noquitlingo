@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Response, HTTPException, Depends, Query
+from fastapi import APIRouter, Response, HTTPException, Depends, Query, Header
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 import os
@@ -345,14 +345,38 @@ async def list_dictionary_sources() -> DictionarySourceListResponse:
 async def lookup_dictionary_sources(
     word: str,
     source_id: list[str] | None = Query(default=None),
-) -> DictionaryMultiLookupResponse:
+    retained_result: bool = False,
+    if_none_match: str | None = Header(default=None, alias="If-None-Match"),
+):
     source_ids = _validate_optional_source_ids_or_422(source_id)
     results = await dictionary_query_service.lookup_sources(word, source_ids)
-    return DictionaryMultiLookupResponse(
+    payload = DictionaryMultiLookupResponse(
         word=word,
         found=any(result.found for result in results),
         results=results,
     )
+    if retained_result:
+        from app.services.dictionary.local_retention import (
+            lookup_content_key,
+            lookup_content_revision,
+            may_retain_lookup,
+        )
+        from app.services.content.core.retained_json import retained_json_response
+
+        # Source metadata controls reusable-copy permission. An unavailable
+        # registry merely leaves this lookup on its ordinary temporary path.
+        try:
+            sources = await dictionary_source_service.list_sources()
+        except Exception:
+            sources = None
+        if sources is not None and may_retain_lookup(results, sources.items):
+            return await retained_json_response(
+                payload.model_dump(mode="json"),
+                key=lookup_content_key(word, source_ids),
+                revision=lookup_content_revision(results),
+                if_none_match=if_none_match,
+            )
+    return payload
 
 
 @router.get(

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readCommittedLocalData } from "./helpers/retainedContent";
 import {
   e2eAccessToken,
   fulfillCommonAuthenticatedRoute,
@@ -6,7 +7,6 @@ import {
   installAuthenticatedSession,
   installStrictApiMock,
 } from "./helpers/apiMock";
-import { readPersistedClientCacheEntries } from "./helpers/clientCache";
 
 const summary = (title: string) => ({
   schema_version: "1.0",
@@ -45,12 +45,55 @@ const resume = (title: string) => ({
 });
 
 async function readResumeValidatedAt(page: Page) {
-  const rows = (await readPersistedClientCacheEntries(page)).filter(
-    (row) => row.domain === "user-state-preview",
+  const rows = (await readCommittedLocalData(page)).checkpoints.filter((row) =>
+    row.id.includes("navigation-continue-v1"),
   );
-  if (rows.length !== 1 || !Number.isFinite(rows[0].validatedAt))
-    throw new Error("Expected one persisted resume preview");
-  return rows[0].validatedAt;
+  if (rows.length !== 1 || !Number.isFinite(rows[0].synchronizedAt))
+    throw new Error("Expected one committed Continue snapshot/checkpoint");
+  return rows[0].synchronizedAt;
+}
+
+async function expectCommittedHome(
+  page: Page,
+  snapshots: { continue: string; summary: string },
+) {
+  await expect
+    .poll(async () => {
+      const local = await readCommittedLocalData(page);
+      return local.records
+        .filter(
+          (row) =>
+            row.collection === "resource-snapshots" &&
+            row.parent === "navigation",
+        )
+        .map((row) => {
+          const checkpoint = local.checkpoints.find(
+            (checkpoint) => checkpoint.id === row.id,
+          );
+          return {
+            representation: row.id.includes("navigation-continue-v1")
+              ? "continue"
+              : row.id.includes("source-summary-v1")
+                ? "summary"
+                : row.id,
+            coverage: checkpoint?.coverage,
+            snapshot: checkpoint?.snapshot,
+          };
+        })
+        .sort((a, b) => a.representation.localeCompare(b.representation));
+    })
+    .toEqual([
+      {
+        representation: "continue",
+        coverage: "complete",
+        snapshot: snapshots.continue,
+      },
+      {
+        representation: "summary",
+        coverage: "complete",
+        snapshot: snapshots.summary,
+      },
+    ]);
 }
 
 test("home JSON survives a page restart, paints before delayed validation, and replaces deleted old cards", async ({
@@ -97,14 +140,12 @@ test("home JSON survives a page restart, paints before delayed validation, and r
   await expect(
     page.getByText("Cached Resume Chapter", { exact: true }).first(),
   ).toBeVisible();
-  await expect
-    .poll(async () =>
-      (await readPersistedClientCacheEntries(page))
-        .filter((row) => row.etag === '"home-v1"')
-        .map((row) => row.domain)
-        .sort(),
-    )
-    .toEqual(["navigation", "user-state-preview"]);
+  // UI publication is not a restart receipt. Observe both committed business
+  // snapshots and their checkpoints before advancing the independent clock.
+  await expectCommittedHome(page, {
+    continue: '"home-v1"',
+    summary: '"home-v1"',
+  });
   const restartAt = (await readResumeValidatedAt(page)) + 30 * 60_000;
   // Restart beyond the old fifteen-minute display cutoff using the original
   // persisted timestamp. Authentication remains within its independent lease.
@@ -126,7 +167,9 @@ test("home JSON survives a page restart, paints before delayed validation, and r
     expect(await page.evaluate(() => Date.now())).toBeGreaterThanOrEqual(
       restartAt,
     );
-    expect(revalidations).toEqual(['"home-v1"', '"home-v1"']);
+    // Normalized snapshots synchronize independently and are not conditional
+    // disposable-cache hits. Restoring them never updates the committed as-of.
+    expect(revalidations).toEqual(["missing", "missing"]);
     await page.clock.runFor(100);
     await expect(
       page.getByText("Cached Shelf Book", { exact: true }).first(),
@@ -259,33 +302,12 @@ test("an eight-hour-old Home restores Continue and sources while validation rema
   await expect(
     page.getByText("Cached Resume Chapter", { exact: true }).first(),
   ).toBeVisible();
-  // Visible JSON is not a persistence ACK. Observe both durable rows before aging them.
-  await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const db = await new Promise<IDBDatabase>((resolve, reject) => {
-          const request = indexedDB.open("lumoralingo-client-read-cache");
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () =>
-            reject(new Error("Cannot inspect test cache"));
-        });
-        try {
-          const request = db
-            .transaction("entries", "readonly")
-            .objectStore("entries")
-            .getAll();
-          const rows = await new Promise<typeof request.result>((resolve) => {
-            request.onsuccess = () => resolve(request.result);
-          });
-          return rows.filter((row) =>
-            ["navigation", "user-state-preview"].includes(row.domain),
-          ).length;
-        } finally {
-          db.close();
-        }
-      }),
-    )
-    .toBe(2);
+  // Visible JSON is not a persistence ACK. Observe both committed business
+  // snapshots and checkpoints, not the unrelated disposable JSON database.
+  await expectCommittedHome(page, {
+    continue: '"resume-v1"',
+    summary: '"shelf-v1"',
+  });
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL(/\/settings/);
   await page.clock.setFixedTime(

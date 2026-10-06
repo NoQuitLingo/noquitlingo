@@ -43,8 +43,11 @@ export async function createMobileCacheDatabase<T>(
   observe?: (event: CachePersistenceObservation) => void,
 ): Promise<T> {
   const FileSystem = await import("expo-file-system/legacy");
-  if (!FileSystem.cacheDirectory) throw new Error("Client cache unavailable");
-  const directory = `${FileSystem.cacheDirectory}${directoryName}/`;
+  if (!FileSystem.documentDirectory)
+    throw new Error("Client cache unavailable");
+  // Approved reusable content survives OS cache-directory purges. Old cache
+  // rows stay disposable; no synthetic revalidation or business data migration.
+  const directory = `${FileSystem.documentDirectory}client-content/${directoryName}/`;
   const location = nativeDirectory(directory);
   await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
   const lease = await openMobileSqlite(
@@ -63,7 +66,7 @@ export async function createMobileCacheDatabase<T>(
       "SELECT sqlite_version() AS version",
     );
     const journalMode = supportsSafeWal(engine?.version) ? "WAL" : "DELETE";
-    const synchronous = journalMode === "WAL" ? "NORMAL" : "FULL";
+    const synchronous = "FULL";
     await database.run(`PRAGMA journal_mode = ${journalMode}`);
     await database.run(`PRAGMA synchronous = ${synchronous}`);
     const [journal] = await database.all<{ journal_mode: string }>(
@@ -74,7 +77,7 @@ export async function createMobileCacheDatabase<T>(
     );
     if (
       journal?.journal_mode !== journalMode.toLowerCase() ||
-      sync?.synchronous !== (journalMode === "WAL" ? 1 : 2)
+      sync?.synchronous !== 2
     )
       throw new Error("Client cache journal unavailable");
     return storage;

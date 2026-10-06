@@ -8,7 +8,11 @@ Legacy paths are deliberately neither opened nor selected by this owner.
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from datetime import timedelta
+import hashlib
 import json
+
+from app.services.content.core.local_retention import local_retention_headers
+from app.services.content.core.retained_json import retained_json_key
 
 from sqlalchemy import and_, func, or_, select
 
@@ -357,8 +361,9 @@ def _validate(prepared):
 
 
 class _RssTranscriptBody:
-    def __init__(self, owner, read, job, user_id):
+    def __init__(self, owner, read, job, user_id, retained_result=False):
         self.owner, self.read, self.job, self.user_id = owner, read, job, user_id
+        self.retained_result = retained_result
         self.owners = AsyncExitStack()
         self.response = None
         self.iterator = self._bytes()
@@ -425,9 +430,26 @@ class _RssTranscriptBody:
                 track_id=current.source.track_id,
                 source_revision=current.source.media_revision,
                 transcript_revision=selected.transcript_revision if selected else None,
-                status=transcript_status(selected, job),
-                job=job,
+                status="ready"
+                if self.retained_result and selected
+                else transcript_status(selected, job),
+                job=None if self.retained_result and selected else job,
             ).model_dump(mode="json", exclude={"segments"})
+            if self.retained_result and selected:
+                revision = (
+                    f"{current.source.media_revision}:{selected.transcript_revision}"
+                )
+                key = retained_json_key(
+                    "audiobook-transcript",
+                    f"{current.source.book_id}/{current.source.track_id}",
+                )
+                self.response.headers.update(
+                    local_retention_headers(key=key, revision=revision)
+                )
+                # The normalized document is validated above. This tuple binds the
+                # content-only wire projection, independent from transient jobs.
+                validator = hashlib.sha256(f"{key}:{revision}:v1".encode()).hexdigest()
+                self.response.headers["ETag"] = f'W/"{validator}"'
             prefix = (
                 json.dumps(metadata, ensure_ascii=True, separators=(",", ":")).encode(
                     "ascii"
@@ -463,8 +485,8 @@ class _RssTranscriptBody:
             raise _storage_error(exc) from None
 
 
-def rss_transcript_response(owner, read, job, *, user_id):
-    body = _RssTranscriptBody(owner, read, job, user_id)
+def rss_transcript_response(owner, read, job, *, user_id, retained_result=False):
+    body = _RssTranscriptBody(owner, read, job, user_id, retained_result)
     response = ManagedStreamingResponse(
         body,
         media_type="application/json",

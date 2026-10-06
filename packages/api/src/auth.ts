@@ -15,6 +15,13 @@ export {
   type CachedSessionProfile,
 } from "./cachedSession";
 
+import {
+  retainedLocalAccessKey,
+  restoreRetainedLocalAccess,
+  type RetainedLocalAccess,
+} from "./retainedLocalAccess";
+export type { RetainedLocalAccess } from "./retainedLocalAccess";
+
 const API_BASE = "/api/auth";
 export const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024;
 
@@ -192,8 +199,81 @@ export class AuthService {
   private requestHeadersProvider: RequestHeadersProvider | null = null;
   private accessTokenListeners = new Set<AccessTokenListener>();
   private runtimeGeneration = 0;
+  private localAdmissionGeneration = 0;
   private sessionScope: string | null = null;
   private tokenRefreshOwner: "client" | "host" = "client";
+  private retainedLocalAccessEnabled = false;
+  private tokenClearReason: "expired" | "revoked" | "logout" | null = null;
+  private retainedWrites: Promise<void> = Promise.resolve();
+  private revokedLocalScopes = new Set<string>();
+
+  setRetainedLocalAccessEnabled(enabled: boolean) {
+    if (this.retainedLocalAccessEnabled !== enabled)
+      this.localAdmissionGeneration++;
+    this.retainedLocalAccessEnabled = enabled;
+  }
+  getTokenClearReason() {
+    return this.tokenClearReason;
+  }
+  async getRetainedCurrentUser(): Promise<RetainedLocalAccess | null> {
+    const scope = this.sessionScope,
+      guard = this.captureLocalAdmissionGuard();
+    if (
+      !this.retainedLocalAccessEnabled ||
+      !scope ||
+      this.revokedLocalScopes.has(scope)
+    )
+      return null;
+    try {
+      await this.retainedWrites;
+      const raw = await this.storage.getItem(retainedLocalAccessKey(scope));
+      if (!guard() || this.revokedLocalScopes.has(scope)) return null;
+      return restoreRetainedLocalAccess(raw, scope);
+    } catch {
+      return null;
+    }
+  }
+  /** Verified identity projection for an admitted local owner. This never
+   * performs HTTP or exposes credentials/profile privileges to consumers. */
+  async getVerifiedLocalSubject(
+    scope: string,
+    signal?: AbortSignal,
+  ): Promise<string | null> {
+    const guard = this.captureLocalAdmissionGuard();
+    const current = () =>
+      guard() && !signal?.aborted && this.sessionScope === scope;
+    if (!current()) return null;
+    try {
+      if (this.retainedLocalAccessEnabled) {
+        const binding = await this.getRetainedCurrentUser();
+        if (
+          !current() ||
+          !binding ||
+          binding.scope !== scope ||
+          binding.subject !== binding.user.id
+        )
+          return null;
+        return binding.subject;
+      }
+      // Browser local identity still requires its existing verified snapshot
+      // and valid online session; retained native access has no such expiry.
+      const binding = await this.getCachedCurrentUser();
+      if (!current()) return null;
+      const expired = await this.isTokenExpired();
+      if (
+        !current() ||
+        !binding ||
+        binding.scope !== scope ||
+        expired ||
+        this.tokenClearReason === "revoked" ||
+        this.tokenClearReason === "logout"
+      )
+        return null;
+      return binding.user.id;
+    } catch {
+      return null;
+    }
+  }
   private hostTokenRefreshHandler:
     ((rejectedToken: string) => Promise<void>) | null = null;
 
@@ -212,9 +292,16 @@ export class AuthService {
 
   /** Call before switching accounts, including two accounts on the same backend. */
   invalidateRuntime() {
+    this.localAdmissionGeneration++;
+    this.invalidateCredentials();
+    this.hostTokenRefreshHandler = null;
+  }
+
+  private invalidateCredentials() {
     this.runtimeGeneration++;
     this.refreshPromise = null;
-    this.hostTokenRefreshHandler = null;
+    // Expiry cannot remove the admitted host handler: during asynchronous token
+    // deletion it still fences missing-bearer HTTP and owns explicit renewal.
   }
 
   setSessionScope(scope: string | null) {
@@ -250,6 +337,14 @@ export class AuthService {
     return () => generation === this.runtimeGeneration;
   }
 
+  /** Identity fence for an already admitted local owner, NOT authorization.
+   * Ordinary credential expiry retires HTTP work but not retained local data.
+   * Account/storage/origin changes, logout, removal and revocation retire both. */
+  captureLocalAdmissionGuard(): () => boolean {
+    const generation = this.localAdmissionGeneration;
+    return () => generation === this.localAdmissionGeneration;
+  }
+
   private assertRuntime(generation: number) {
     if (generation !== this.runtimeGeneration)
       throw new AuthRuntimeChangedError();
@@ -276,7 +371,17 @@ export class AuthService {
     scope: string | null = this.sessionScope,
     storage: TokenStorage = this.storage,
   ): Promise<void> {
-    if (scope) await storage.removeItem(cachedSessionKey(scope));
+    if (!scope) return;
+    if (scope === this.sessionScope) this.localAdmissionGeneration++;
+    this.revokedLocalScopes.add(scope);
+    const removal = this.retainedWrites
+      .catch(() => undefined)
+      .then(async () => {
+        await storage.removeItem(retainedLocalAccessKey(scope));
+        await storage.removeItem(cachedSessionKey(scope));
+      });
+    this.retainedWrites = removal.catch(() => undefined);
+    await removal;
   }
 
   private async rememberVerifiedUser(user: UserProfile, generation: number) {
@@ -312,6 +417,27 @@ export class AuthService {
       /* Persistence must not fail a verified online session. */
     }
     this.assertRuntime(generation);
+    if (this.retainedLocalAccessEnabled) {
+      const storage = this.storage;
+      const write = this.retainedWrites
+        .catch(() => undefined)
+        .then(async () => {
+          this.assertRuntime(generation);
+          await storage.setItem(
+            retainedLocalAccessKey(scope),
+            JSON.stringify({
+              ...snapshot,
+              subject: user.id,
+              user: { ...snapshot.user, role: "user" },
+            }),
+          );
+          this.assertRuntime(generation);
+          this.revokedLocalScopes.delete(scope);
+        });
+      this.retainedWrites = write.catch(() => undefined);
+      await write.catch(() => undefined);
+      this.assertRuntime(generation);
+    }
   }
 
   /**
@@ -471,17 +597,30 @@ export class AuthService {
       await this.storage.setItem(REFRESH_TOKEN_KEY, refreshToken.trim());
       this.assertRuntime(generation);
     }
+    this.tokenClearReason = null;
     this.notifyAccessTokenListeners(token);
   }
 
   /**
    * Clear stored tokens
    */
-  async clearTokens() {
-    this.invalidateRuntime();
+  async clearTokens(reason: "expired" | "revoked" | "logout" = "logout") {
+    if (reason === "expired") this.invalidateCredentials();
+    else this.invalidateRuntime();
     const generation = this.runtimeGeneration;
+    this.tokenClearReason = reason;
+    if (reason !== "expired" && this.sessionScope)
+      this.revokedLocalScopes.add(this.sessionScope);
     this.notifyAccessTokenListeners(null);
-    await this.forgetCachedSession().catch(() => undefined);
+    if (reason === "expired") {
+      if (this.sessionScope) {
+        try {
+          await this.storage.removeItem(cachedSessionKey(this.sessionScope));
+        } catch {
+          // Removing online credentials must also work with synchronous storage.
+        }
+      }
+    } else await this.forgetCachedSession().catch(() => undefined);
     this.assertRuntime(generation);
     await this.storage.removeItem(ACCESS_TOKEN_KEY);
     this.assertRuntime(generation);
@@ -654,7 +793,7 @@ export class AuthService {
         }
 
         if (this.isSessionExpiredStatus(response.status)) {
-          await this.clearTokens();
+          await this.clearTokens("expired");
           throw new AuthSessionExpiredError();
         }
 
@@ -738,7 +877,7 @@ export class AuthService {
     }
     this.assertRuntime(generation);
     if (response.status === 401 || response.status === 403) {
-      await this.clearTokens();
+      await this.clearTokens(response.status === 403 ? "revoked" : "expired");
       return null;
     }
     if (!response.ok)
@@ -750,7 +889,7 @@ export class AuthService {
     this.assertRuntime(generation);
     if (signal.aborted) throw new RequestTimeoutError();
     if (isRecord(responseUser) && responseUser.is_active === false) {
-      await this.clearTokens();
+      await this.clearTokens("revoked");
       return null;
     }
     const user = normalizeSessionUser(responseUser);
@@ -834,6 +973,18 @@ export class AuthService {
     };
     let token = await this.getAccessToken();
     this.assertRuntime(generation);
+    // A native PDF host can admit retained local data with no network bearer.
+    // Do not send anonymous requests/cookies or turn their 401 into a content
+    // withdrawal. Tokenless Local-Only has no renewal handler and stays valid.
+    if (
+      !token &&
+      ((hostOwnsToken && this.hostTokenRefreshHandler) ||
+        (!hostOwnsToken &&
+          this.retainedLocalAccessEnabled &&
+          this.sessionScope))
+    ) {
+      throw new ApiError(503, "Network credentials unavailable");
+    }
 
     // Try to refresh if expired
     const expired = await this.isTokenExpired();
@@ -919,7 +1070,7 @@ export class AuthService {
       notifyMutation(retried);
       this.assertRuntime(generation);
       if (retried.status === 401) {
-        await this.clearTokens();
+        await this.clearTokens("expired");
         throw new AuthSessionExpiredError();
       }
       return retried;
@@ -1190,13 +1341,18 @@ export class ApiError extends Error {
 
 // Export a singleton for default web usage
 export const authService = new AuthService();
-export const authFetch = authService.authFetch.bind(authService);
+export const authFetch: AuthService["authFetch"] =
+  authService.authFetch.bind(authService);
 
-// Export convenience methods
-export const apiGet = authService.get.bind(authService);
-export const apiPost = authService.post.bind(authService);
-export const apiPostForm = authService.postForm.bind(authService);
-export const apiPut = authService.put.bind(authService);
-export const apiPutForm = authService.putForm.bind(authService);
-export const apiDelete = authService.delete.bind(authService);
-export const apiPatch = authService.patch.bind(authService);
+// Preserve generic request signatures even in consumers without strictBindCallApply.
+export const apiGet: AuthService["get"] = authService.get.bind(authService);
+export const apiPost: AuthService["post"] = authService.post.bind(authService);
+export const apiPostForm: AuthService["postForm"] =
+  authService.postForm.bind(authService);
+export const apiPut: AuthService["put"] = authService.put.bind(authService);
+export const apiPutForm: AuthService["putForm"] =
+  authService.putForm.bind(authService);
+export const apiDelete: AuthService["delete"] =
+  authService.delete.bind(authService);
+export const apiPatch: AuthService["patch"] =
+  authService.patch.bind(authService);

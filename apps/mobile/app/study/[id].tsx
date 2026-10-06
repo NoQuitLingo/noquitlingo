@@ -13,6 +13,7 @@ import {
   Stack,
 } from "expo-router";
 import { lexicalMasteryApi, sentenceStudyApi } from "@lumoralingo/api";
+import { learningContentRevision } from "@lumoralingo/shared/local-data";
 import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -496,6 +497,7 @@ function ReadyStudyScreen({
   onDenied: (status: 401 | 403 | 404) => void;
 }) {
   const sourceId = content.core.id;
+  const contentRevision = learningContentRevision(content.core);
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const { t, formatMessage, locale } = useI18n();
   const router = useRouter();
@@ -747,6 +749,7 @@ function ReadyStudyScreen({
         try {
           await sentenceStudyApi.recordReviewEvidence({
             source_id: sourceId,
+            content_revision: contentRevision,
             sentence_index: currentIndex,
             sentence_text: sentence,
             reason: "lookup",
@@ -819,6 +822,7 @@ function ReadyStudyScreen({
       sentenceStudySentences,
       showSentenceStudyFailure,
       sourceId,
+      contentRevision,
     ],
   );
 
@@ -922,6 +926,7 @@ function ReadyStudyScreen({
       try {
         await sentenceStudyApi.recordReviewEvidence({
           source_id: sourceId,
+          content_revision: contentRevision,
           sentence_index: currentIndex,
           sentence_text: currentSentence.text,
           reason: "sentence_unclear",
@@ -974,6 +979,7 @@ function ReadyStudyScreen({
     simplifyStage,
     showSentenceStudyFailure,
     sourceId,
+    contentRevision,
     streamSimplify,
     captureSessionGuard,
   ]);

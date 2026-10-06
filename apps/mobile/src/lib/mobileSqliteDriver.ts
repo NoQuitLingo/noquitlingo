@@ -10,7 +10,10 @@ import {
 type Executor = ReturnType<typeof createStorageDeadline>;
 type NativeDatabase = Pick<DB, "execute" | "close">;
 type Location =
-  | { directory: string; name: "client-read.sqlite" | "media-index.sqlite" }
+  | {
+      directory: string;
+      name: "client-read.sqlite" | "media-index.sqlite" | "client-data.sqlite";
+    }
   | { memory: true };
 type Owner = {
   execute: Executor;

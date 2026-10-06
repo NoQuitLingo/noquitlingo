@@ -37,13 +37,14 @@ function catalogResource<T>(
   path: string,
   project: (value: unknown) => T,
   state = false,
+  pagination?: { limit: number; offset: number },
 ): CacheResource<T> {
   return {
     domain: state ? "user-state-preview" : "navigation",
     denialDomains: ["navigation", "user-state-preview"],
     representation: `${kind}-v1`,
     id: "library",
-    parameters: { locale },
+    parameters: { locale, ...pagination },
     validate: (value): value is T => {
       try {
         return JSON.stringify(project(value)) === JSON.stringify(value);
@@ -57,6 +58,7 @@ function catalogResource<T>(
         validators,
         request: (init) => request(path, init),
         project,
+        maxResponseBytes: 8 * 1024 * 1024,
       }),
   };
 }
@@ -66,12 +68,21 @@ function catalogResource<T>(
 export function audiobookLibraryResource(
   request: NavigationRequest,
   locale: string,
+  page = { limit: 200, offset: 0 },
 ) {
+  if (
+    !Number.isSafeInteger(page.limit) ||
+    page.limit < 1 ||
+    page.limit > 200 ||
+    !Number.isSafeInteger(page.offset) ||
+    page.offset < 0
+  )
+    invalid();
   return catalogResource(
     request,
     locale,
     "audiobook-library-core-v2",
-    "/api/content/audiobook/library?limit=200&offset=0",
+    `/api/content/audiobook/library?limit=${page.limit}&offset=${page.offset}`,
     (value): AudiobookLibraryResponse => {
       const envelope = object(value);
       return {
@@ -106,6 +117,8 @@ export function audiobookLibraryResource(
         offset: integer(envelope.offset),
       };
     },
+    false,
+    page,
   );
 }
 

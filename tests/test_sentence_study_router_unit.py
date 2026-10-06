@@ -5,6 +5,7 @@ import pytest
 
 from app.api.routers.learning import sentence_study as router
 from app.services.core import cache_invalidation
+from app.models.orm import SentenceLearningRecord
 
 
 class _ExecResult:
@@ -40,6 +41,10 @@ class _FakeDB:
 
     async def execute(self, _stmt):
         return self._results.pop(0)
+
+    async def scalars(self, _stmt):
+        records = [row for row in self.added if isinstance(row, SentenceLearningRecord)]
+        return _ExecResult(scalars_all=records) if records else self._results.pop(0)
 
     def add(self, obj):
         self.added.append(obj)
@@ -85,9 +90,18 @@ async def test_last_session_and_progress_paths():
     out_none = await router.get_last_session(user_id="u1", db=db_none)
     assert out_none is None
 
-    progress_row = SimpleNamespace(total=3, clear_count=2)
-    last_row = SimpleNamespace(sentence_index=5)
-    db_prog = _FakeDB([_ExecResult(first=progress_row), _ExecResult(first=last_row)])
+    records = [
+        SimpleNamespace(
+            sentence_index=index,
+            initial_response=response,
+            word_clicks=[],
+            phrase_clicks=[],
+            unclear_choice=None,
+            interaction_log=[],
+        )
+        for index, response in [(0, "clear"), (1, "unclear"), (5, "clear")]
+    ]
+    db_prog = _FakeDB([_ExecResult(scalars_all=records)])
     prog = await router.get_study_progress("epub:book:1", user_id="u1", db=db_prog)
     assert prog.studied_count == 3
     assert prog.current_index == 6
@@ -319,7 +333,7 @@ async def test_user_profile_recommendation_and_insights():
 
 @pytest.mark.asyncio
 async def test_study_progress_and_highlights_edge_cases():
-    db_prog = _FakeDB([_ExecResult(first=None), _ExecResult(first=None)])
+    db_prog = _FakeDB([_ExecResult(scalars_all=[])])
     prog = await router.get_study_progress("epub:empty", user_id="u1", db=db_prog)
     assert prog.studied_count == 0
     assert prog.clear_count == 0

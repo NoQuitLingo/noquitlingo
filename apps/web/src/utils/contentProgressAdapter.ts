@@ -1,9 +1,11 @@
 import {
+  contentProgressApi,
+  type ContentActivityAcceptance,
   type ContentActivityRequest,
   type ContentProgressRequest,
   type ContentProgressResponse,
 } from "@lumoralingo/api";
-import { apiGet, apiPost, apiPut } from "../api/auth";
+import { apiGet, apiPut } from "../api/auth";
 import type { DesktopSettingsSnapshot } from "./desktopBridge";
 
 type ProgressApiClient = {
@@ -63,13 +65,9 @@ export const contentProgressAdapter = {
     request: ContentActivityRequest,
     settings?: DesktopSettingsSnapshot | null,
     options?: RequestInit,
-  ): Promise<{ status: "ok" | "error" }> {
+  ): Promise<ContentActivityAcceptance> {
     void settings;
-    return apiPost(
-      "/api/content/activity",
-      request,
-      ...(options ? [options] : []),
-    ) as Promise<{ status: "ok" | "error" }>;
+    return contentProgressApi.postActivity(request, options);
   },
 };
 

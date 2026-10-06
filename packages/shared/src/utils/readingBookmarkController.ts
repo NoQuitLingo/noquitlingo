@@ -7,6 +7,7 @@ import { CacheReadError, cacheReadErrorForStatus } from "../clientCache/errors";
 import type { ReadingCore } from "../clientCache/resources/readingCore";
 import { getEpubClientReaderMode } from "./contentReaderMode";
 import { requestReadingBookmarkSync } from "./readingBookmarkLifecycle";
+import { notifyContentProgressChanged } from "./contentProgressEvents";
 import {
   readReadingBookmark,
   saveReadingBookmark,
@@ -192,6 +193,11 @@ export function createReadingBookmarkController(
       await saved;
       if (!current()) return;
       requestReadingBookmarkSync(owner.binding.scope);
+      notifyContentProgressChanged({
+        sourceType: owner.identity.sourceType,
+        sourceId: owner.identity.sourceId,
+        status: "progress",
+      });
       if (unsaved === anchor) {
         unsaved = null;
         publish({ localFailure: false });

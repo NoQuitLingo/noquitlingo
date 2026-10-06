@@ -234,7 +234,7 @@ describe("PDF.js optional delivery", () => {
         new Headers(mocks.authFetch.mock.calls[1][1].headers).get(
           "X-Lumora-Accept-Delivery",
         ),
-      ).toBe("v2");
+      ).toBe("v3");
       const edgeInit = edge.mock.calls[0][1];
       expect(edge.mock.calls[0][0]).toBe("https://edge.test/v1/read");
       expect(edgeInit).toMatchObject({

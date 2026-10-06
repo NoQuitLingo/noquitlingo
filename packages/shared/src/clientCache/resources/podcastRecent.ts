@@ -86,7 +86,7 @@ export function podcastRecentResource(
     domain: "user-state-preview",
     representation: "podcast-recent-v1",
     id: "recently-played",
-    parameters: { locale },
+    parameters: {}, // Numerical/catalog identity is independent of UI labels.
     validate: (value): value is CachedPodcastRecentItem[] => {
       try {
         return (

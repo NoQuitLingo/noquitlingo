@@ -1,19 +1,24 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createPageProgressStore,
   createPdfPageProgressHost,
-  pageProgressKey,
   wrapPdfReaderMessage,
   unwrapPdfReaderMessage,
+  type PdfReaderSession,
+} from "@lumoralingo/shared/pdf-reader";
+import {
+  createPageProgressStore,
+  pageProgressKey,
   type PageBookmark,
-} from "@lumoralingo/shared";
+} from "@lumoralingo/shared/page-progress";
 import { createNativePdfProgressStore } from "./nativePdfProgressStore";
 const native = vi.hoisted(() => ({
   active: true,
+  session: null as PdfReaderSession | null,
   listeners: new Set<() => void>(),
 }));
 vi.mock("./nativePdfSession", () => ({
+  getNativePdfSession: () => native.session,
   isNativePdfSessionActive: () => native.active,
   subscribeNativePdfSession: (listener: () => void) => {
     native.listeners.add(listener);
@@ -44,6 +49,7 @@ const bookmark: PageBookmark = {
 const key = pageProgressKey(bookmark);
 beforeEach(() => {
   native.active = true;
+  native.session = session;
   window.ReactNativeWebView = { postMessage: vi.fn() };
 });
 afterEach(() => {
@@ -52,6 +58,81 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe("native PDF business progress transport", () => {
+  it("reads and writes retained local bookmarks across days without relaxing isolation or request deadlines", async () => {
+    vi.useFakeTimers();
+    const owner: PdfReaderSession = {
+      ...session,
+      version: 2,
+      displayUntil: null,
+      admission: "retained-local",
+    };
+    native.session = owner;
+    const client = createNativePdfProgressStore(owner);
+    const deliver = (message: unknown, envelope = owner) =>
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: wrapPdfReaderMessage(envelope, message),
+        }),
+      );
+    const post = vi.mocked(window.ReactNativeWebView!.postMessage);
+    await vi.advanceTimersByTimeAsync(3 * 86_400_000);
+    const read = client.read(key),
+      resolved = vi.fn();
+    const result = read.then(resolved);
+    const response = {
+      type: "PDF_PROGRESS_RESULT",
+      requestId: 1,
+      ok: true,
+      result: JSON.stringify(bookmark),
+    };
+    for (const foreign of [
+      { ...owner, scope: "other" },
+      { ...owner, sourceId: "pdf:other:0" },
+      { ...owner, id: "old-reader-session-01" },
+    ])
+      deliver(response, foreign);
+    await Promise.resolve();
+    expect(resolved).not.toHaveBeenCalled();
+    expect(JSON.parse(post.mock.calls[0][0])).toMatchObject({
+      version: 1,
+      message: { expiresAt: Date.now() + 1_500 },
+    });
+    deliver(response);
+    await result;
+    expect(resolved).toHaveBeenCalledWith(JSON.stringify(bookmark));
+    await vi.advanceTimersByTimeAsync(2 * 86_400_000);
+    const save = client.compareAndSet(
+      key,
+      JSON.stringify(bookmark),
+      JSON.stringify({ ...bookmark, pageIndex: 6 }),
+    );
+    expect(JSON.parse(post.mock.calls[1][0]).message.operation).toBe(
+      "compareAndSet",
+    );
+    deliver({
+      type: "PDF_PROGRESS_RESULT",
+      requestId: 2,
+      ok: true,
+      result: true,
+    });
+    expect(await save).toBe(true);
+    const keys = client.keys();
+    deliver({
+      type: "PDF_PROGRESS_RESULT",
+      requestId: 3,
+      ok: true,
+      result: [key],
+    });
+    expect(await keys).toEqual([key]);
+    const failure = expect(client.read(key)).rejects.toThrow("unavailable");
+    await vi.advanceTimersByTimeAsync(1_501);
+    await failure;
+    expect(vi.getTimerCount()).toBe(0);
+    native.session = { ...owner, id: "replacement-session-01" };
+    await expect(client.read(key)).rejects.toThrow("unavailable");
+    client.dispose();
+  });
+
   it("keeps progress outside the WebView and restores after its process lifetime", async () => {
     const disk = new Map<string, string>();
     const store = createPageProgressStore({

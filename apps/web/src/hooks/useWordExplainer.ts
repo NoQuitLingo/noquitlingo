@@ -5,7 +5,6 @@ import {
   useWordExplainer as useSharedWordExplainer,
   type ContextualLookupTelemetryEvent,
   type LookupObservation,
-  type LookupLoggedPayload,
   type UseWordExplainerOptions,
 } from "@lumoralingo/shared";
 
@@ -27,8 +26,6 @@ import {
   type ActivityContributionV1,
 } from "@lumoralingo/shared/current-activity";
 import { getActivityPlatform } from "../currentActivity/platform";
-import { recordDesktopLocalLookupEvent } from "../utils/localLearningEvents";
-import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const {
@@ -40,9 +37,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     state: { settings },
   } = useGlobalState();
   const desktopRuntime = useOptionalDesktopRuntime();
-  const localOnlyMode =
-    Boolean(desktopRuntime?.isDesktop) &&
-    desktopRuntime?.desktopRuntimeMode === "local-only";
 
   const dictionaryReader = useMemo(
     () => createCachedDictionaryReader(getWebClientCache(), authFetch),
@@ -75,35 +69,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     [callerLookupObservation, desktopRuntime?.isDesktop],
   );
 
-  const onLookupLogged = useMemo(() => {
-    if (!localOnlyMode) {
-      return callerLookupObserver;
-    }
-
-    return (payload: LookupLoggedPayload) => {
-      void recordDesktopLocalLookupEvent({
-        sourceType: payload.sourceType || "dictionary",
-        sourceId: payload.sourceId || "local-only",
-        word: payload.lookupWord,
-        contextSentence: payload.contextSentence,
-        sourceTitle: payload.sourceTitle,
-        chapterTitle: payload.chapterTitle,
-      }).catch((error) => {
-        reportWebActionFailure(error, {
-          operation: "dictionary.local_lookup.record",
-          severity: "warning",
-        });
-      });
-      callerLookupObserver?.(payload);
-    };
-  }, [callerLookupObserver, localOnlyMode]);
-
   const explainer = useSharedWordExplainer({
     ...options,
     learningLanguage: options.learningLanguage ?? settings.learningLanguage,
     explanationLocale: options.explanationLocale ?? settings.explanationLocale,
-    logLookups: localOnlyMode ? false : options.logLookups,
-    onLookupLogged,
+    onLookupLogged: callerLookupObserver,
     onLookupObservation,
     dictionarySourceIds:
       options.dictionarySourceIds ?? settings.enabledDictionarySourceIds,

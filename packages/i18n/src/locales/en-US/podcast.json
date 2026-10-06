@@ -733,7 +733,7 @@
     "replay": "Replay",
     "slowerReplay": "Slower replay",
     "completeTitle": "Review complete",
-    "completeMessage": "Your answers have been scheduled for the next review.",
+    "completeMessage": "Your review answers have been saved.",
     "savingAnswer": "Saving answer…",
     "queues": {
       "new": "New Clips",

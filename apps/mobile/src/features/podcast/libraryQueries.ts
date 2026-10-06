@@ -2,6 +2,7 @@ import { podcastApi } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   useClientReadQuery,
+  usePodcastFavoritesReadModel,
   podcastQueryKeys,
   type UsePodcastSearchOptions,
   type PodcastQueryScopeOptions,
@@ -9,10 +10,6 @@ import {
 import {
   podcastTrendingResource,
   podcastCategoriesResource,
-  podcastFavoritesResource,
-  podcastLibraryEpisodesResource,
-  type CacheReadResult,
-  type CachedPodcastLibraryEpisode,
 } from "@lumoralingo/shared/client-cache";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { loadOnlinePodcastPreview } from "./podcastReadNetwork";
@@ -74,42 +71,19 @@ export function useMobilePodcastFavorites(
   offset = 0,
   options: PodcastQueryScopeOptions = {},
 ) {
-  const { locale } = useI18n();
-  const query = useClientReadQuery({
-    cache: getMobileClientCache(),
-    resource: podcastFavoritesResource(
-      () =>
-        loadOnlinePodcastPreview(() => podcastApi.getFavorites(limit, offset)),
-      { locale, limit, offset },
-    ),
-    queryKey: podcastQueryKeys.favorites(limit, offset, options.scopeKey),
-    enabled: options.enabled !== false,
-  });
+  const query = usePodcastFavoritesReadModel(
+    limit,
+    offset,
+    options.enabled !== false,
+  );
   return {
     items: query.data ?? [],
     isLoading: query.isLoading,
-    isPaused: query.isPaused,
-    hasError: query.isError && query.data === undefined,
-    failure: query.error,
-    refetch: query.refetch,
+    isPaused: false,
+    hasError: Boolean(query.failure) && query.data === undefined,
+    failure: query.failure,
+    refetch: query.refresh,
   };
 }
 
-export function readMobilePodcastLibraryEpisodes(
-  episodeIds: number[],
-  options: {
-    onCached?: (result: CacheReadResult<CachedPodcastLibraryEpisode[]>) => void;
-    signal?: AbortSignal;
-    force?: boolean;
-    cacheOnly?: boolean;
-  } = {},
-) {
-  return getMobileClientCache().read(
-    podcastLibraryEpisodesResource(
-      () =>
-        loadOnlinePodcastPreview(() => podcastApi.getEpisodesBatch(episodeIds)),
-      episodeIds,
-    ),
-    options,
-  );
-}
+export { readPodcastLibraryEpisodes as readMobilePodcastLibraryEpisodes } from "@lumoralingo/shared/local-data";

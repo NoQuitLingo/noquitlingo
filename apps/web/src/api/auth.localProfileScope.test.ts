@@ -26,6 +26,13 @@ import {
   resolveAuthenticatedWebSocketUrl,
 } from "./auth";
 
+// This unit verifies routing, not asynchronous browser database startup.
+vi.mock("../lib/webClientCache", async () => {
+  const { ClientReadCache, createMemoryCacheStorage } =
+    await import("@lumoralingo/shared/client-cache");
+  const cache = new ClientReadCache(createMemoryCacheStorage());
+  return { getWebClientCache: () => cache };
+});
 const mocks = vi.hoisted(() => ({ getRuntimeInfo: vi.fn() }));
 vi.mock("../utils/desktopBridge", () => ({
   isDesktopRuntime: () => true,

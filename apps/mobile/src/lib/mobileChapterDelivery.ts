@@ -52,7 +52,7 @@ export const mobileChapterDelivery: ChapterDeliveryTransport = {
     // Copy only this byte view, never its potentially larger backing buffer.
     const result = await digest(
       CryptoDigestAlgorithm.SHA256,
-      new Uint8Array(bytes).buffer,
+      new Uint8Array(bytes),
     );
     return Array.from(new Uint8Array(result), (byte) =>
       byte.toString(16).padStart(2, "0"),

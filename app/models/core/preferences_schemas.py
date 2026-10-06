@@ -133,6 +133,9 @@ class UserPreferencesRead(BaseModel):
 
 
 class UserPreferencesUpdate(BaseModel):
+    operation_id: str | None = Field(
+        default=None, min_length=1, max_length=200, pattern=r"^[a-zA-Z0-9:_-]+$"
+    )
     base_revision: int | None = None
     changes: dict[str, Any] = Field(default_factory=dict)
 

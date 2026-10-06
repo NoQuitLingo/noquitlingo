@@ -18,6 +18,7 @@ import {
 import {
   authService,
   podcastApi,
+  type PodcastSessionIdentity,
   type ListeningMode,
   type ListeningSnapshotReason,
   type PodcastEpisode,
@@ -25,6 +26,10 @@ import {
   type PodcastPositionState,
   type PositionSyncResponse,
 } from "@lumoralingo/api";
+import {
+  getLocalDataRuntime,
+  saveNativePodcastActivity,
+} from "@lumoralingo/shared/local-data";
 import * as Crypto from "expo-crypto";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { AppState, InteractionManager, Platform } from "react-native";
@@ -44,6 +49,9 @@ import { loadPodcastCurrentListWithRetry } from "../features/podcast/podcastCurr
 import { publishPodcastPlaybackContextSnapshot } from "../features/podcast/podcastPlaybackContextSnapshot";
 import {
   isMedia3AudioAvailable,
+  hasMedia3LocalActivity,
+  getPendingMedia3Activity,
+  ackMedia3Activity,
   ackMedia3PodcastProgressSnapshots,
   getPendingMedia3PodcastProgressSnapshots,
   startMedia3PcmTap,
@@ -130,7 +138,7 @@ type SessionSyncRequest = {
   options: SessionSyncOptions;
   position: number;
   reason: ListeningSnapshotReason;
-  sessionId: number;
+  sessionId: PodcastSessionIdentity;
   sessionToken: string | null;
 };
 
@@ -181,10 +189,11 @@ class AudioService {
   private _statusUpdateInterval: NodeJS.Timeout | null = null;
 
   // Session Tracking
-  private sessionId: number | null = null;
+  private sessionId: PodcastSessionIdentity | null = null;
   private sessionToken: string | null = null;
   private sessionEpisodeId: number | null = null;
   private sessionSeq = 0;
+  private nativeActivityTracking = false;
   private lastApiSyncTimestamp = 0; // For throttling API calls
   private lastLocalSaveTimestamp = 0; // For throttling local storage writes
   private deviceId: string | null = null;
@@ -333,6 +342,7 @@ class AudioService {
         mode: "playlist" as const,
         playlistId: context.playlistId,
         playlistName: context.playlistName,
+        orderMode: context.orderMode,
         sourceOrder: context.sourceOrder,
         sourceName: context.sourceName,
       };
@@ -342,6 +352,7 @@ class AudioService {
         mode: "channel" as const,
         feedId: context.feedId,
         feedTitle: context.feedTitle,
+        orderMode: context.orderMode,
         sourceOrder: context.sourceOrder,
         sourceName: context.sourceName,
       };
@@ -858,6 +869,7 @@ class AudioService {
     }
 
     // Reset Session State
+    this.nativeActivityTracking = false;
     this.sessionId = null;
     this.sessionToken = null;
     this.sessionSeq = 0;
@@ -1211,9 +1223,14 @@ class AudioService {
     );
     this.media3PlaybackSourceGeneration = null;
     this.lastMedia3LedgerReconcileAtMs = 0;
+    this.nativeActivityTracking =
+      listeningMode === "normal" &&
+      hasMedia3LocalActivity() &&
+      Boolean(getLocalDataRuntime()?.getAdmission());
     try {
       handle = await backend.start({
         cacheOwnerScope,
+        localActivityTracking: this.nativeActivityTracking,
         episode,
         initialFallbackUri,
         onEvent: (event) => {
@@ -1343,13 +1360,13 @@ class AudioService {
       const sessionPlaybackContext = this.toSessionPlaybackContext(
         this.playbackContext,
       );
-      const res = sessionPlaybackContext
-        ? await podcastApi.session.startV2(
-            episode.id,
-            listeningMode,
-            sessionPlaybackContext,
-          )
-        : await podcastApi.session.startV2(episode.id, listeningMode);
+      const res = await podcastApi.session.startV2(
+        episode.id,
+        listeningMode,
+        sessionPlaybackContext,
+        undefined,
+        this.nativeActivityTracking ? "native" : "client",
+      );
       if (playbackGeneration !== this.playerGeneration) return;
       if (res && res.session_id) {
         this.sessionId = res.session_id;
@@ -2946,8 +2963,32 @@ class AudioService {
   }
 
   private async reconcileMedia3NativeProgressSnapshotsOnce() {
+    const guard = authService.captureRuntimeGuard();
     const syncScopeId = await this.resolveActiveNativePodcastSyncScopeId();
-    if (!syncScopeId) return;
+    if (!syncScopeId || !guard()) return;
+    if (hasMedia3LocalActivity()) {
+      try {
+        const intervals = await getPendingMedia3Activity(syncScopeId);
+        const isCurrent = () =>
+          guard() && this.isActiveNativePodcastSyncScope(syncScopeId);
+        const accepted: string[] = [];
+        for (const interval of intervals) {
+          if (!isCurrent() || interval.scope !== syncScopeId) return;
+          await saveNativePodcastActivity(interval, isCurrent);
+          accepted.push(interval.eventId);
+        }
+        if (accepted.length && isCurrent()) {
+          await ackMedia3Activity(syncScopeId, accepted);
+          if (accepted.length === 100)
+            this.media3NativeProgressReconciliationQueued = true;
+        }
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation: "podcast.native_activity.save",
+          severity: "warning",
+        });
+      }
+    }
 
     let snapshots: NativePodcastProgressSnapshot[] = [];
     try {
@@ -3160,6 +3201,9 @@ class AudioService {
       isPlaying?: boolean;
     } = {},
   ) {
+    // Native v3 already owns measured time, including when JS was suspended.
+    // Its durable interval handoff is independent of position repair/ack.
+    if (fact.activityVersion === 3) return true;
     const fromPosition = this.safeNativeFactPosition(fromPositionSeconds);
     const toPosition = this.safeNativeFactPosition(toPositionSeconds);
     if (this.sessionId && this.sessionEpisodeId === fact.episodeId) {
@@ -3373,7 +3417,11 @@ class AudioService {
   ) {
     const sessionId = this.sessionId;
     const sessionToken = this.sessionToken;
-    if (!sessionId || !sessionToken || this.sessionEpisodeId !== episodeId)
+    if (
+      !sessionId ||
+      (typeof sessionId === "number" && !sessionToken) ||
+      this.sessionEpisodeId !== episodeId
+    )
       return;
 
     await this.commitListeningSnapshot(
@@ -4389,7 +4437,7 @@ class AudioService {
     sessionId,
     sessionToken,
   }: {
-    sessionId: number;
+    sessionId: PodcastSessionIdentity;
     sessionToken: string | null;
   }) {
     return this.sessionId === sessionId && this.sessionToken === sessionToken;
@@ -4402,7 +4450,11 @@ class AudioService {
     isFinished: boolean,
     durationSecondsOverride?: number,
   ) {
-    if (!this.sessionId || !this.sessionToken) return;
+    if (
+      !this.sessionId ||
+      (typeof this.sessionId === "number" && !this.sessionToken)
+    )
+      return;
     this.sessionSeq += 1;
     const store = usePodcastStore.getState();
     const durationSeconds =
@@ -4438,7 +4490,7 @@ class AudioService {
   private async endSession(position: number, isFinished: boolean) {
     const sessionId = this.sessionId;
     const sessionToken = this.sessionToken;
-    if (!sessionId || !sessionToken) return;
+    if (!sessionId || (typeof sessionId === "number" && !sessionToken)) return;
     try {
       await this.commitListeningSnapshot("end", position, false, isFinished);
       if (this.sessionId === sessionId && this.sessionToken === sessionToken) {

@@ -3,6 +3,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
+from app.models.content.podcast_local_list_schemas import (
+    PodcastLocalListCommand,
+    PodcastLocalListReceipt,
+)
+from app.services.content.podcast.podcast_local_list_service import (
+    replay_podcast_list_command,
+)
 from app.models.content.podcast_schemas import (
     PodcastPlaylistCreateRequest,
     PodcastPlaylistImportRequest,
@@ -10,7 +17,9 @@ from app.models.content.podcast_schemas import (
     PodcastPlaylistRenameRequest,
     PodcastPlaylistResponse,
 )
-from app.services.content.podcast.podcast_playlist_service import podcast_playlist_service
+from app.services.content.podcast.podcast_playlist_service import (
+    podcast_playlist_service,
+)
 from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
 )
@@ -40,6 +49,15 @@ async def _record_playlist_mutation(
         operation=operation,
         payload=payload,
     )
+
+
+@router.post("/local-list-command", response_model=PodcastLocalListReceipt)
+async def replay_local_list_command(
+    req: PodcastLocalListCommand,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    return await replay_podcast_list_command(db, user_id, req)
 
 
 @router.get("/playlists", response_model=list[PodcastPlaylistResponse])
@@ -146,7 +164,9 @@ async def delete_podcast_playlist(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        success = await podcast_playlist_service.delete_playlist(db, user_id, playlist_id)
+        success = await podcast_playlist_service.delete_playlist(
+            db, user_id, playlist_id
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not success:

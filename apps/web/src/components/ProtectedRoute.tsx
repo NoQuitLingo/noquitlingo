@@ -20,6 +20,7 @@ interface ProtectedRouteProps {
 
 interface AuthState {
   isAuthenticated: boolean;
+  hasRetainedLocalAccess: boolean;
   loading: boolean;
 }
 
@@ -45,7 +46,8 @@ function offlineAudiobookRoute(pathname: string): {
 
 export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { t } = useI18n();
-  const { isAuthenticated, loading } = useAuth() as AuthState;
+  const { isAuthenticated, hasRetainedLocalAccess, loading } =
+    useAuth() as AuthState;
   const desktopRuntime = useDesktopRuntime();
   const location = useLocation();
   const ownerScope = getAuthSessionScope();
@@ -61,6 +63,7 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
       : "checking";
   const checkingOfflineAdmission =
     !isAuthenticated &&
+    !hasRetainedLocalAccess &&
     offlineRoute.eligible &&
     (effectiveOfflineAdmission === "not-applicable" ||
       effectiveOfflineAdmission === "checking");
@@ -154,7 +157,11 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
     return <OfflineRequirementState capability={capability} />;
   }
 
-  if (!isAuthenticated && effectiveOfflineAdmission !== "allowed") {
+  if (
+    !isAuthenticated &&
+    !hasRetainedLocalAccess &&
+    effectiveOfflineAdmission !== "allowed"
+  ) {
     return <Navigate to="/login" replace />;
   }
 

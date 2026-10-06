@@ -60,18 +60,41 @@ const clipboardMocks = vi.hoisted(() => ({
 
 vi.mock("../../api/pdf", () => pdfApiMocks);
 vi.mock("./useWebPdfReadModel", () => import("./pdfReadModelTestAdapter"));
+vi.mock("../../lib/webClientCache", async () => ({
+  getWebClientCache: (await import("./pdfReadModelTestAdapter"))
+    .getPdfReadModelTestCache,
+}));
 
-vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
+// Canvas/thumbnail scheduling is the subject; media persistence has its own gates.
+vi.mock(
+  "../../components/CachedImage",
+  () => import("../../test/uncachedImageViewMock"),
+);
+
+vi.mock("../../utils/mediaUrl", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/mediaUrl")>()),
+  ...mediaUrlMocks,
+}));
 
 vi.mock("../../api/client", () => apiClientMocks);
 
-vi.mock("../../api/auth", () => authApiMocks);
+vi.mock("../../api/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/auth")>()),
+  ...authApiMocks,
+}));
 
 vi.mock("./pdfDocumentLoader", () => pdfDocumentLoaderMocks);
 
 vi.mock("./pdfTextLayer", () => pdfTextLayerMocks);
 
-vi.mock("../../api/contentAnnotations", () => contentAnnotationMocks);
+vi.mock("../../api/contentAnnotations", async () => ({
+  ...contentAnnotationMocks,
+  ...(
+    await import("./pdfAnnotationApiTestAdapter")
+  ).createPdfAnnotationApiTestAdapter(contentAnnotationMocks),
+  subscribeContentAnnotations: () => () => {},
+  newPdfAnnotationClientId: () => crypto.randomUUID(),
+}));
 
 vi.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({

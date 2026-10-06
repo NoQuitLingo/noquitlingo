@@ -266,14 +266,14 @@ export function projectPdfTextWindow(
 export function pdfManifestResource(
   request: NavigationRequest,
   sourceId: string,
-  locale: string,
+  _locale: string,
 ): CacheResource<PdfManifest> {
   return {
     domain: "visual-content",
     denialDomains: ["ocr-result"],
     representation: "pdf-manifest-v1",
     id: sourceId,
-    parameters: { locale },
+    parameters: {},
     validate: (value): value is PdfManifest => {
       try {
         return (
@@ -288,9 +288,13 @@ export function pdfManifestResource(
       fetchConditionalCacheJson({
         signal,
         validators,
+        content: {
+          key: `visual-manifest/${encodeURIComponent(sourceId)}/v1`,
+          revisionOf: (data) => data.metadata.document_revision,
+        },
         request: (init) =>
           request(
-            `/api/content/bundle?${new URLSearchParams({ source_id: sourceId })}`,
+            `/api/content/local-manifest?${new URLSearchParams({ source_id: sourceId })}`,
             init,
           ),
         project: (value) => projectPdfManifest(value, sourceId),

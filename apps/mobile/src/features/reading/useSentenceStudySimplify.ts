@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import EventSource from "react-native-sse";
 import { useSettingsStore } from "@lumoralingo/store";
+import { openSavedTextResult } from "@lumoralingo/shared/local-data";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { getApiBaseUrl } from "../../lib/platform-init";
 import { buildAuthenticatedSseOptions } from "../../lib/authenticatedSse";
@@ -55,6 +56,23 @@ export function useSentenceStudySimplify(
 
       const url = `${getApiBaseUrl()}/api/sentence-study/simplify`;
 
+      const saved = await openSavedTextResult({
+        kind: "sentence-simplification",
+        ...params,
+        workflow: "sentence_study",
+        learning_language: learningLanguage,
+        explanation_locale: explanationLocale ?? "en-US",
+      }).catch(() => null);
+      const restored = await saved?.read().catch(() => null);
+      if (!active()) return;
+      if (restored) {
+        simplifiedTextRef.current = restored;
+        setSimplifiedText(restored);
+        setIsSimplifying(false);
+        onUpdate(restored, params.stage, true);
+        return;
+      }
+      let failed = false;
       let es: EventSource;
       try {
         const options = await buildAuthenticatedSseOptions({
@@ -103,11 +121,26 @@ export function useSentenceStudySimplify(
             simplifiedTextRef.current = newText;
             setSimplifiedText(newText);
             onUpdate(newText, params.stage, false);
+          } else if (parsed.type === "error") {
+            failed = true;
+            setIsSimplifying(false);
+            showNativeNotice({
+              message: describeMessage(
+                "learning:sentenceStudy.errors.helpUnavailable",
+              ),
+              tone: "warning",
+              dedupeKey: "sentence-study-simplify-failed",
+            });
+            close();
           } else if (parsed.type === "done") {
             const finalStage = parsed.stage || params.stage;
             setSimplifyStage(finalStage);
             setIsSimplifying(false);
             onUpdate(simplifiedTextRef.current || "", finalStage, true);
+            if (!failed && simplifiedTextRef.current)
+              void saved
+                ?.save(simplifiedTextRef.current)
+                .catch(() => undefined);
             close();
           }
         } catch (error) {

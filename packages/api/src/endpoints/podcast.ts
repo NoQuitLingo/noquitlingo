@@ -115,9 +115,10 @@ export interface PodcastEpisode {
   image_url?: string;
   published_at?: string;
   transcript_status: string;
-  position_seconds: number;
+  /** Saved metadata may have no progress observation; resume uses its owner. */
+  position_seconds?: number;
   progress_percent?: number | null;
-  is_finished: boolean;
+  is_finished?: boolean;
 }
 
 export interface FeedDetailResponse {
@@ -192,6 +193,48 @@ export interface PodcastPlaylist {
   items: PodcastPlaylistItem[];
 }
 
+export interface PodcastListReadOptions {
+  localOnly?: boolean;
+  refresh?: boolean;
+}
+export type PodcastListCommand =
+  | { kind: "favorite"; action: "set"; episode_id: number; favorite: boolean }
+  | {
+      kind: "playlist";
+      action: "create" | "rename";
+      playlist_id: string;
+      name: string;
+    }
+  | { kind: "playlist"; action: "delete"; playlist_id: string }
+  | {
+      kind: "playlist";
+      action: "add" | "remove";
+      playlist_id: string;
+      episode_id: number;
+    }
+  | {
+      kind: "playlist";
+      action: "move";
+      playlist_id: string;
+      episode_id: number;
+      direction: "up" | "down";
+    };
+export interface LocalPodcastLists {
+  favoriteIds(): Promise<number[]>;
+  favorites(limit: number, offset: number): Promise<PodcastFavoriteItem[]>;
+  playlists(options?: PodcastListReadOptions): Promise<PodcastPlaylist[]>;
+  playlist(id: string): Promise<PodcastPlaylist>;
+  create(name: string): Promise<PodcastPlaylist>;
+  edit(command: PodcastListCommand): Promise<PodcastPlaylist | undefined>;
+}
+let localPodcastLists: LocalPodcastLists | undefined;
+export function bindLocalPodcastLists(owner: LocalPodcastLists) {
+  localPodcastLists = owner;
+  return () => {
+    if (localPodcastLists === owner) localPodcastLists = undefined;
+  };
+}
+
 export interface PodcastTranscriptionJobResponse {
   status: string;
   message: string;
@@ -243,7 +286,7 @@ export interface PodcastPlaybackSourceOrder {
   query?: string;
 }
 
-export type PodcastPlaybackContext =
+export type PodcastPlaybackContext = { orderMode?: "ordered" | "shuffle" } & (
   | { mode: "single"; sourceName?: string }
   | {
       mode: "channel";
@@ -260,7 +303,8 @@ export type PodcastPlaybackContext =
       sourceName?: string;
       sourceOrder?: PodcastPlaybackSourceOrder;
       queue?: PodcastEpisode[];
-    };
+    }
+);
 
 export interface PodcastCurrentListItem {
   episode: PodcastEpisode;
@@ -280,7 +324,7 @@ export interface PodcastCurrentListResponse {
   is_complete: boolean;
 }
 
-function toSessionPlaybackPayload(
+export function toSessionPlaybackPayload(
   episodeId: number,
   context: PodcastPlaybackContext,
 ) {
@@ -292,7 +336,7 @@ function toSessionPlaybackPayload(
       source_type: "playlist",
       source_id: context.playlistId,
       source_name: context.sourceName ?? context.playlistName ?? null,
-      order_mode: "ordered",
+      order_mode: context.orderMode ?? "ordered",
       ...(sourceOrder ? { source_order: sourceOrder } : {}),
     };
   }
@@ -303,7 +347,7 @@ function toSessionPlaybackPayload(
       source_type: "channel",
       source_id: String(context.feedId),
       source_name: context.sourceName ?? context.feedTitle ?? null,
-      order_mode: "ordered",
+      order_mode: context.orderMode ?? "ordered",
       ...(sourceOrder ? { source_order: sourceOrder } : {}),
     };
   }
@@ -338,15 +382,16 @@ function normalizePlaybackSourceOrder(context: PodcastPlaybackContext) {
 export type ListeningSnapshotReason =
   "heartbeat" | "pause" | "hidden" | "pagehide" | "end" | "manual";
 
+export type PodcastSessionIdentity = number | `local:${string}`;
 export interface ListeningSessionStartV2Response {
-  session_id: number;
-  session_token: string;
+  session_id: PodcastSessionIdentity;
+  session_token: string | null;
   tracking_version: number;
   started_at: string;
 }
 
 export interface ListeningSnapshotIngestV2Request {
-  session_id: number;
+  session_id: PodcastSessionIdentity;
   session_token?: string | null;
   seq: number;
   client_ts_ms: number;
@@ -359,11 +404,40 @@ export interface ListeningSnapshotIngestV2Request {
   is_finished?: boolean;
 }
 
-export interface ListeningSnapshotIngestV2Response {
+export type ListeningSnapshotIngestV2Response = {
   accepted: boolean;
-  applied_delta_seconds: number;
-  server_total_active_seconds: number;
   last_seq: number;
+} & (
+  | {
+      persistence: "local";
+      applied_delta_seconds?: never;
+      server_total_active_seconds?: never;
+    }
+  | {
+      persistence?: "server";
+      applied_delta_seconds: number;
+      server_total_active_seconds: number;
+    }
+);
+
+export interface LocalPodcastSessionOwner {
+  start(
+    episodeId: number,
+    mode: ListeningMode,
+    context: PodcastPlaybackContext,
+    timezone: string,
+    activityOwner?: "client" | "native",
+  ): Promise<ListeningSessionStartV2Response>;
+  ingest(
+    payload: ListeningSnapshotIngestV2Request,
+  ): Promise<ListeningSnapshotIngestV2Response>;
+}
+let localPodcastSessions: LocalPodcastSessionOwner | undefined;
+export function bindLocalPodcastSessions(owner: LocalPodcastSessionOwner) {
+  localPodcastSessions = owner;
+  return () => {
+    if (localPodcastSessions === owner) localPodcastSessions = undefined;
+  };
 }
 
 export interface PodcastPositionState {
@@ -442,6 +516,29 @@ interface EpisodeBatchItem {
     id: number;
     title: string;
     image_url?: string | null;
+  };
+}
+
+/** Domain ingestion seam. The platform binds this once; beginning before the
+ * request captures the account generation, so late responses cannot cross it. */
+export type PodcastRecordInput = {
+  episode: Partial<PodcastEpisode> & Pick<PodcastEpisode, "id" | "title">;
+  feed: EpisodeBatchItem["feed"];
+};
+let beginRecordIngestion:
+  (() => (items: PodcastRecordInput[]) => Promise<void>) | undefined;
+export function bindPodcastRecordIngestion(
+  begin: () => (items: PodcastRecordInput[]) => Promise<void>,
+) {
+  beginRecordIngestion = begin;
+  return () => {
+    if (beginRecordIngestion === begin) beginRecordIngestion = undefined;
+  };
+}
+function recordIngestion() {
+  const ingest = beginRecordIngestion?.();
+  return async (items: PodcastRecordInput[]) => {
+    await ingest?.(items).catch(() => undefined);
   };
 }
 
@@ -540,6 +637,7 @@ export const podcastApi = {
   },
 
   async getEpisode(episodeId: number, options?: RequestInit) {
+    const ingest = recordIngestion();
     const data = await apiPost(
       "/api/podcast/episodes/batch",
       {
@@ -552,6 +650,7 @@ export const podcastApi = {
     }
     // Backend returns nested {episode: {...}, feed: {...}}
     const item = data[0] as EpisodeBatchItem;
+    await ingest([item]);
     return {
       ...withPodcastFeedTitle(item.episode, item.feed),
       image_url: item.episode.image_url || item.feed?.image_url || undefined,
@@ -559,9 +658,11 @@ export const podcastApi = {
   },
 
   async getEpisodesBatch(episodeIds: number[]) {
+    const ingest = recordIngestion();
     const items = (await apiPost("/api/podcast/episodes/batch", {
       episode_ids: episodeIds,
     })) as EpisodeBatchItem[];
+    await ingest(items);
     return items.map((item) => ({
       ...item,
       episode: withPodcastFeedTitle(item.episode, item.feed),
@@ -632,12 +733,16 @@ export const podcastApi = {
   },
 
   async getRecentlyPlayed() {
-    return apiGet("/api/podcast/recently-played") as Promise<
-      PodcastRecentlyPlayedItem[]
-    >;
+    const ingest = recordIngestion();
+    const items = (await apiGet(
+      "/api/podcast/recently-played",
+    )) as PodcastRecentlyPlayedItem[];
+    await ingest(items);
+    return items;
   },
 
   async getFavoriteEpisodeIds() {
+    if (localPodcastLists) return localPodcastLists.favoriteIds();
     const result = await apiGet("/api/podcast/favorites/ids");
     if (Array.isArray(result)) {
       return result as number[];
@@ -653,36 +758,61 @@ export const podcastApi = {
   },
 
   async getFavorites(limit = 100, offset = 0) {
+    if (localPodcastLists) return localPodcastLists.favorites(limit, offset);
     return apiGet(
       `/api/podcast/favorites?limit=${limit}&offset=${offset}`,
     ) as Promise<PodcastFavoriteItem[]>;
   },
 
   async addFavoriteEpisode(episodeId: number) {
+    if (localPodcastLists)
+      return localPodcastLists.edit({
+        kind: "favorite",
+        action: "set",
+        episode_id: episodeId,
+        favorite: true,
+      });
     return apiPost(`/api/podcast/episode/${episodeId}/favorite`, {});
   },
 
   async removeFavoriteEpisode(episodeId: number) {
+    if (localPodcastLists)
+      return localPodcastLists.edit({
+        kind: "favorite",
+        action: "set",
+        episode_id: episodeId,
+        favorite: false,
+      });
     return apiDelete(`/api/podcast/episode/${episodeId}/favorite`);
   },
 
-  async getPlaylists() {
+  async getPlaylists(options?: PodcastListReadOptions) {
+    if (localPodcastLists) return localPodcastLists.playlists(options);
     return apiGet("/api/podcast/playlists") as Promise<PodcastPlaylist[]>;
   },
 
   async getPlaylist(playlistId: string) {
+    if (localPodcastLists) return localPodcastLists.playlist(playlistId);
     return apiGet(
       `/api/podcast/playlists/${encodeURIComponent(playlistId)}`,
     ) as Promise<PodcastPlaylist>;
   },
 
   async createPlaylist(name: string) {
+    if (localPodcastLists) return localPodcastLists.create(name);
     return apiPost("/api/podcast/playlists", {
       name,
     }) as Promise<PodcastPlaylist>;
   },
 
   async renamePlaylist(playlistId: string, name: string) {
+    if (localPodcastLists)
+      return (await localPodcastLists.edit({
+        kind: "playlist",
+        action: "rename",
+        playlist_id: playlistId,
+        name,
+      }))!;
     return apiPatch(
       `/api/podcast/playlists/${encodeURIComponent(playlistId)}`,
       {
@@ -692,6 +822,12 @@ export const podcastApi = {
   },
 
   async deletePlaylist(playlistId: string) {
+    if (localPodcastLists)
+      return localPodcastLists.edit({
+        kind: "playlist",
+        action: "delete",
+        playlist_id: playlistId,
+      });
     return apiDelete(
       `/api/podcast/playlists/${encodeURIComponent(playlistId)}`,
     );
@@ -704,6 +840,13 @@ export const podcastApi = {
   },
 
   async addEpisodeToPlaylist(playlistId: string, episodeId: number) {
+    if (localPodcastLists)
+      return (await localPodcastLists.edit({
+        kind: "playlist",
+        action: "add",
+        playlist_id: playlistId,
+        episode_id: episodeId,
+      }))!;
     return apiPost(
       `/api/podcast/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}`,
       {},
@@ -711,6 +854,13 @@ export const podcastApi = {
   },
 
   async removeEpisodeFromPlaylist(playlistId: string, episodeId: number) {
+    if (localPodcastLists)
+      return (await localPodcastLists.edit({
+        kind: "playlist",
+        action: "remove",
+        playlist_id: playlistId,
+        episode_id: episodeId,
+      }))!;
     return apiDelete(
       `/api/podcast/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}`,
     ) as Promise<PodcastPlaylist>;
@@ -721,6 +871,14 @@ export const podcastApi = {
     episodeId: number,
     direction: "up" | "down",
   ) {
+    if (localPodcastLists)
+      return (await localPodcastLists.edit({
+        kind: "playlist",
+        action: "move",
+        playlist_id: playlistId,
+        episode_id: episodeId,
+        direction,
+      }))!;
     return apiPost(
       `/api/podcast/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}/move`,
       { direction },
@@ -891,7 +1049,16 @@ export const podcastApi = {
       listeningMode: ListeningMode = "normal",
       playbackContext: PodcastPlaybackContext = { mode: "single" },
       timezone = resolveClientTimezone(),
+      activityOwner: "client" | "native" = "client",
     ) {
+      if (localPodcastSessions)
+        return localPodcastSessions.start(
+          episodeId,
+          listeningMode,
+          playbackContext,
+          timezone,
+          activityOwner,
+        );
       const contextPayload = toSessionPlaybackPayload(
         episodeId,
         playbackContext,
@@ -929,6 +1096,10 @@ export const podcastApi = {
     },
 
     async ingestV2(payload: ListeningSnapshotIngestV2Request) {
+      if (typeof payload.session_id === "string") {
+        if (!localPodcastSessions) throw new Error("Local session unavailable");
+        return localPodcastSessions.ingest(payload);
+      }
       return apiPost(
         "/api/podcast/session/ingest-v2",
         payload,
@@ -936,6 +1107,10 @@ export const podcastApi = {
     },
 
     async endV2(payload: ListeningSnapshotIngestV2Request) {
+      if (typeof payload.session_id === "string") {
+        if (!localPodcastSessions) throw new Error("Local session unavailable");
+        return localPodcastSessions.ingest({ ...payload, reason: "end" });
+      }
       return apiPost(
         "/api/podcast/session/end-v2",
         payload,

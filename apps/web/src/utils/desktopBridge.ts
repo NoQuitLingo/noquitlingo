@@ -3,6 +3,8 @@ import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activi
 import type { ThemePreference } from "@lumoralingo/shared/theme";
 import type {
   LumoraDesktopApi,
+  DesktopDirectoryEntry,
+  DesktopDirectoryPage,
   DesktopLocalRecoveryResult,
 } from "../../../desktop/src/shared/ipc";
 
@@ -43,13 +45,10 @@ export type DesktopPathStat = {
   mtimeMs: number;
 };
 
-export type DesktopDirectoryEntry = {
-  name: string;
-  path: string;
-  isDirectory: boolean;
-  size: number;
-  mtimeMs: number;
-};
+export type {
+  DesktopDirectoryEntry,
+  DesktopDirectoryPage,
+} from "../../../desktop/src/shared/ipc";
 
 export type DesktopTaskRecord = {
   id: string;
@@ -165,6 +164,7 @@ type NativePathName =
 export type DesktopApi = {
   mediaCache?: LumoraDesktopApi["mediaCache"];
   clientCache?: LumoraDesktopApi["clientCache"];
+  localData?: LumoraDesktopApi["localData"];
   platform?: string;
   retryLoad?: () => void;
   writeRendererLog?: (payload: {
@@ -286,6 +286,7 @@ export type DesktopApi = {
   pathExists?: (filePath: string) => Promise<boolean>;
   statPath?: (filePath: string) => Promise<DesktopPathStat | null>;
   listDirectory?: (directoryPath: string) => Promise<DesktopDirectoryEntry[]>;
+  listDirectoryPage?: LumoraDesktopApi["listDirectoryPage"];
   minimizeWindow?: () => Promise<boolean>;
   toggleMaximizeWindow?: () => Promise<boolean>;
   closeWindow?: () => Promise<boolean>;
@@ -696,4 +697,59 @@ export async function listDesktopDirectory(
     return [];
   }
   return desktopApi.listDirectory(directoryPath);
+}
+
+export async function listDesktopDirectoryPage(
+  directoryPath: string,
+  after?: string,
+): Promise<DesktopDirectoryPage> {
+  const unavailable: DesktopDirectoryPage = {
+    status: "unavailable",
+    entries: [],
+    nextCursor: null,
+  };
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.listDirectoryPage) return unavailable;
+  try {
+    const result = await desktopApi.listDirectoryPage(directoryPath, after);
+    if (
+      !result ||
+      typeof result !== "object" ||
+      !Array.isArray(result.entries) ||
+      result.entries.length > 2000 ||
+      !result.entries.every(
+        (entry: DesktopDirectoryEntry) =>
+          entry &&
+          typeof entry.name === "string" &&
+          entry.name.length > 0 &&
+          entry.name.length <= 255 &&
+          entry.name !== "." &&
+          entry.name !== ".." &&
+          !/[\\/\0]/.test(entry.name) &&
+          typeof entry.path === "string" &&
+          entry.path.length > 0 &&
+          typeof entry.isDirectory === "boolean" &&
+          Number.isSafeInteger(entry.size) &&
+          entry.size >= 0 &&
+          Number.isFinite(entry.mtimeMs),
+      ) ||
+      !(
+        (result.status === "complete" && result.nextCursor === null) ||
+        (result.status === "unavailable" &&
+          result.nextCursor === null &&
+          result.entries.length === 0) ||
+        (result.status === "partial" &&
+          typeof result.nextCursor === "string" &&
+          result.nextCursor.length > 0 &&
+          result.nextCursor.length <= 255 &&
+          result.nextCursor !== "." &&
+          result.nextCursor !== ".." &&
+          !/[\\/\0]/.test(result.nextCursor))
+      )
+    )
+      return unavailable;
+    return result as DesktopDirectoryPage;
+  } catch {
+    return unavailable;
+  }
 }

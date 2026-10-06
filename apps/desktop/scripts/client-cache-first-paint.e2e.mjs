@@ -172,20 +172,21 @@ try {
         ?.activeAccountId,
   );
   assert(accountIdentity, "Verified fixture account identity is required");
+  const scope = JSON.stringify([fixture.baseUrl, accountIdentity]);
   fixture.release("directory");
   if (!natural)
     await expect
       .poll(async () =>
         page.evaluate(
-          async () =>
-            (
-              await window.lumoraDesktop.clientCache.usage(undefined, [
-                "navigation",
-              ])
-            ).entries,
+          (ownerScope) =>
+            window.lumoraDesktop.localData.checkpoint(
+              ownerScope,
+              "library:directory",
+            ),
+          scope,
         ),
       )
-      .toBeGreaterThanOrEqual(2);
+      .toMatchObject({ coverage: "complete" });
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await expect(
     page.getByText("Cached Shelf Book", { exact: true }).first(),
@@ -197,12 +198,15 @@ try {
     await expect
       .poll(async () =>
         page.evaluate(
-          async () =>
+          async (ownerScope) =>
             (
-              await window.lumoraDesktop.clientCache.usage(undefined, [
-                "user-state-preview",
-              ])
-            ).entries,
+              await window.lumoraDesktop.localData.query(ownerScope, {
+                collection: "resource-snapshots",
+                parent: "navigation",
+                limit: 20,
+              })
+            ).records.length,
+          scope,
         ),
       )
       .toBeGreaterThanOrEqual(2);
@@ -313,6 +317,15 @@ try {
     observations.push({
       scenario: "terminal-denial-withdrawal-and-three-second-observation",
     });
+    fixture.state.denied = false;
+    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await expect(
+      page.getByText("Updated Shelf Book", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Updated Resume Book", { exact: true }).first(),
+    ).toBeVisible();
+    observations.push({ scenario: "explicit-retry-readmits-validated-home" });
   }
   assert.deepEqual(fixture.unexpected, []);
   assert.deepEqual(errors, []);

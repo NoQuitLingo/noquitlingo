@@ -1,11 +1,11 @@
 import {
   runWithRequestDeadline,
-  type ContentActivityRequest,
   type ContentAnchor,
   type ContentProgressRequest,
   type ContentProgressResponse,
 } from "@lumoralingo/api";
 import {
+  ContentActivityBuffer,
   notifyContentProgressChanged,
   acknowledgeReadingProgressOutbox,
   readReadingProgressOutbox,
@@ -14,6 +14,7 @@ import {
   type ReadingProgressSnapshot,
   type ContentProgressSourceType,
   type StorageAdapter,
+  type ReadingBookmarkWriter,
 } from "@lumoralingo/shared";
 
 import { reportWebActionFailure } from "./actionFailureReporting";
@@ -59,13 +60,6 @@ function getStorage(): StorageAdapter | null {
   }
 }
 
-function getLocalDateString(date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 function getErrorStatus(error: unknown): number | null {
   const maybeStatus = (error as { status?: unknown })?.status;
   if (typeof maybeStatus === "number") {
@@ -103,7 +97,8 @@ export default class ReadingTracker {
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private activeStartTime = Date.now();
   private totalActiveMs = 0;
-  private pendingActivityMs = 0;
+  private readonly activityBuffer = new ContentActivityBuffer();
+  private activeUntil = Date.now() + IDLE_THRESHOLD_MS;
   private isActive = true;
   private disposed = false;
   private progressSuppressed = false;
@@ -117,6 +112,7 @@ export default class ReadingTracker {
     api: ReadingApiClient,
     binding: ReadingProgressBinding,
     onPermissionDenied?: (status: 401 | 403) => void,
+    private readonly bookmark?: ReadingBookmarkWriter,
   ) {
     if (!binding)
       throw new Error("Reading tracker requires an account binding");
@@ -137,7 +133,7 @@ export default class ReadingTracker {
     document.addEventListener("visibilitychange", this.handleVisibilityChange);
     this.resetIdleTimer();
     this.startActivityTimer();
-    await this.retryPendingProgress();
+    if (!this.bookmark) await this.retryPendingProgress();
     if (this.binding && !this.binding.isCurrent()) return null;
     trackEvent({
       event_name: "reading_content_start",
@@ -261,6 +257,13 @@ export default class ReadingTracker {
     };
     this.progressDirty = false;
 
+    if (this.bookmark) {
+      const saved = this.bookmark.save({
+        ...request,
+        document_revision: this.bookmark.documentRevision,
+      });
+      return this.enqueueProgressWrite(() => saved);
+    }
     const storage = getStorage();
     if (!storage) {
       this.progressDirty = true;
@@ -289,38 +292,37 @@ export default class ReadingTracker {
   async flushActivity() {
     if (this.binding && !this.binding.isCurrent()) return;
     this.recordActiveTime();
-    const seconds = Math.floor(this.pendingActivityMs / 1000);
-    if (seconds <= 0) {
-      return;
-    }
-
-    const request: ContentActivityRequest = {
+    const basis = {
       source_type: this.sourceType,
       source_id: this.sourceId,
-      mode: "reading",
-      local_date: getLocalDateString(),
-      active_seconds_delta: seconds,
+      mode: "reading" as const,
       ...(this.currentAnchor ? { anchor: this.currentAnchor } : {}),
+      ...(this.bookmark
+        ? {
+            update_resume: false,
+            document_revision: this.bookmark.documentRevision,
+            ...(!this.bookmark.documentRevision ? { anchor: null } : {}),
+          }
+        : {}),
     };
 
-    // Reserve before awaiting: blur and dispose may flush concurrently.
-    this.pendingActivityMs = Math.max(
-      0,
-      this.pendingActivityMs - seconds * 1000,
-    );
     try {
-      await runWithRequestDeadline(
-        (signal) =>
-          this.api.post(
-            "/api/content/activity",
-            request as unknown as Record<string, unknown>,
-            { signal },
+      await this.activityBuffer.flush(
+        basis,
+        (request) =>
+          runWithRequestDeadline(
+            (signal) =>
+              this.api.post(
+                "/api/content/activity",
+                request as unknown as Record<string, unknown>,
+                { signal },
+              ),
+            15_000,
           ),
-        15_000,
+        () => this.binding.isCurrent(),
       );
     } catch (error) {
       if (this.binding && !this.binding.isCurrent()) return;
-      this.pendingActivityMs += seconds * 1000;
       this.reportPermissionDenied(error);
       reportWebActionFailure(error, {
         operation: "reading.activity.flush",
@@ -376,7 +378,9 @@ export default class ReadingTracker {
     return {
       currentAnchor: this.currentAnchor,
       totalActiveSeconds: Math.round(this.totalActiveMs / 1000),
-      pendingActivitySeconds: Math.floor(this.pendingActivityMs / 1000),
+      pendingActivitySeconds: Math.floor(
+        this.activityBuffer.pendingMilliseconds / 1000,
+      ),
       wordClickCount: this.wordClickCount,
     };
   }
@@ -406,10 +410,11 @@ export default class ReadingTracker {
     }
 
     const now = Date.now();
-    const elapsed = Math.max(0, now - this.activeStartTime);
+    const end = Math.min(now, this.activeUntil);
+    const elapsed = Math.max(0, end - this.activeStartTime);
     if (elapsed > 0) {
       this.totalActiveMs += elapsed;
-      this.pendingActivityMs += elapsed;
+      this.activityBuffer.record(this.activeStartTime, end);
     }
     this.activeStartTime = now;
   }
@@ -424,7 +429,9 @@ export default class ReadingTracker {
       clearTimeout(this.idleTimer);
     }
 
+    this.activeUntil = Date.now() + IDLE_THRESHOLD_MS;
     this.idleTimer = setTimeout(() => {
+      this.recordActiveTime();
       this.isActive = false;
     }, IDLE_THRESHOLD_MS);
   }

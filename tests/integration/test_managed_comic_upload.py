@@ -4,7 +4,9 @@
 import asyncio
 from datetime import timedelta
 from io import BytesIO
+from hashlib import sha256
 import sys
+from urllib.parse import quote
 from zipfile import ZIP_BZIP2, ZIP_DEFLATED, ZipFile
 
 from httpx import ASGITransport, AsyncClient
@@ -23,6 +25,7 @@ from tests.integration.test_library_entries import library_database  # noqa: F40
 from tests.integration.test_managed_audiobook_upload import audio  # noqa: F401
 from tests.integration.test_managed_pdf_routes import product_app
 from tests.test_comic_import import comic_input, image_bytes
+from tests.helpers.local_retention import assert_not_retained, assert_retained
 
 pytestmark = pytest.mark.integration
 
@@ -156,11 +159,17 @@ async def test_upload_to_private_comic_readers_without_scanned_source(
         )
         assert response.status_code == 200, response.text
         assert response.content == original
-        assert response.headers["cache-control"] == "private, no-store"
+        assert_retained(
+            response,
+            key=f"page-image/{quote(unit.source_id, safe='')}/pages%2F{i}/{revision}",
+            revision=sha256(original).hexdigest(),
+            etag=f'"{sha256(original).hexdigest()}"',
+        )
     foreign = await client.get(
         "/api/content/bundle", params=query, headers={"x-user": "bob"}
     )
     assert foreign.status_code == 404
+    assert_not_retained(foreign)
     await remove_imported_library_entry(
         audio.sessions, user_id="alice", kind="comic", item_id=ready["item_id"]
     )

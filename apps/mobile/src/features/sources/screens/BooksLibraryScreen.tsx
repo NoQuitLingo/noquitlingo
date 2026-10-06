@@ -8,6 +8,12 @@ import {
 } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  getLocalDataRuntime,
+  libraryPageLocalResource,
+  resolveLocalSourceOpenTarget,
+} from "@lumoralingo/shared/local-data";
+import { CacheReadError } from "@lumoralingo/shared/client-cache";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
   type SourceShelfItem,
@@ -27,6 +33,7 @@ import {
   supportsLibraryCollectionOrganizer,
   useSourceLibraryReadModel,
   useSourceShelfSearch,
+  type SourceShelfSearchRequest,
   useLibraryEntryRemoval,
 } from "@lumoralingo/shared";
 import {
@@ -619,10 +626,18 @@ export function BooksLibraryScreen({
 
   const loadData = useCallback(
     async (mode: "initial" | "refresh" | "silent" = "initial") => {
+      // Index-status polling is not a user's Retry. The transient state-hint
+      // failure is separate from shelf failures; preserve either until explicit
+      // recovery instead of forcing all reads again every three seconds.
+      if (
+        mode === "silent" &&
+        (library.data.failure || library.data.stateFailure)
+      )
+        return;
       if (mode !== "silent") setMessage(null);
       return refreshLibrary();
     },
-    [refreshLibrary],
+    [refreshLibrary, library.data.failure, library.data.stateFailure],
   );
   const loadDataRef = useRef(loadData);
   useEffect(() => {
@@ -708,12 +723,40 @@ export function BooksLibraryScreen({
       : items;
   }, [activeCollection, activeSource]);
 
+  const searchCommittedShelf = useCallback(
+    async (request: SourceShelfSearchRequest) => {
+      const runtime = getLocalDataRuntime(cache);
+      if (!runtime) throw new CacheReadError("unavailable");
+      const resource = libraryPageLocalResource(authFetch, {
+        sourceId: request.sourceId,
+        collectionKey: request.collectionKey,
+        locale,
+        limit: request.itemsOffset + request.itemsLimit,
+        search: request.searchQuery,
+      });
+      const saved = await resource.read(await runtime.context());
+      const source = saved.data?.source;
+      if (!source) throw new CacheReadError("unavailable");
+      return {
+        sources: [
+          {
+            ...source,
+            items: source.items.slice(request.itemsOffset),
+            items_offset: request.itemsOffset,
+            items_limit: request.itemsLimit,
+            has_more_items: saved.data?.hasMoreLocal ?? false,
+          },
+        ],
+      };
+    },
+    [cache, locale],
+  );
   const shelfSearch = useSourceShelfSearch({
     cache,
     collectionKey: activeLibraryCollectionKey,
     pageSize: LOCAL_LIBRARY_PAGE_SIZE,
     query: shelfSearchQuery,
-    search: sourcesApi.getLocalSourceLibrary,
+    search: searchCommittedShelf,
     sourceId: BOOKS_LIBRARY_SOURCE_ID,
   });
   const filteredItems = shelfSearch.data.isActive
@@ -1078,7 +1121,11 @@ export function BooksLibraryScreen({
         return;
       }
       try {
-        const data = await sourcesApi.openItem(item.item_db_id, mode);
+        const data = await resolveLocalSourceOpenTarget(
+          item.item_db_id,
+          mode,
+          () => sourcesApi.openItem(item.item_db_id, mode),
+        );
         const targetPath = mapBackendRouteToMobile(data.path, data.query ?? {});
         trackEvent({
           event_name: "sources_open_item",
@@ -1133,7 +1180,11 @@ export function BooksLibraryScreen({
 
   const cacheFailure = library.data.failure;
   const cacheMessage =
-    cacheFailure && (!library.data.hasDirectory || !library.data.hasPage)
+    cacheFailure &&
+    (!library.data.hasDirectory ||
+      !library.data.hasPage ||
+      (cacheFailure instanceof CacheReadError &&
+        ["forbidden", "not-found"].includes(cacheFailure.code)))
       ? getMobileActionFailureFeedback(cacheFailure, {
           titleDescriptor: describeMessage(
             "sources:library.errors.sourcesTitle",
@@ -1216,7 +1267,16 @@ export function BooksLibraryScreen({
             key={accountScopeKey ?? "unbound"}
             activeSourceType={activeSource?.source_type}
             contentContainerStyle={pageContentContainerStyle}
-            emptyContent={!activeSource ? <EmptySourcesPrompt /> : undefined}
+            emptyContent={
+              !library.data.hasDirectory ||
+              (activeSource && !library.data.hasPage) ||
+              cacheMessage ||
+              shelfSearch.data.error ? (
+                <></>
+              ) : !activeSource ? (
+                <EmptySourcesPrompt />
+              ) : undefined
+            }
             emptyMessage={
               shelfSearchQuery.trim()
                 ? `${t("sources:library.search.noneTitle", {

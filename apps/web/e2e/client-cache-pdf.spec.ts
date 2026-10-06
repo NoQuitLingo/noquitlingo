@@ -1,4 +1,8 @@
 import { createHash } from "node:crypto";
+import {
+  retainedManifestHeaders,
+  readRetainedContent,
+} from "./helpers/retainedContent";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   e2eAccessToken,
@@ -78,7 +82,7 @@ test("PDF restores local progress during held HTTP, reports only local save fail
       return true;
     }
     if (
-      url.pathname === "/api/content/bundle" ||
+      url.pathname === "/api/content/local-manifest" ||
       url.pathname === "/api/content/progress" ||
       url.pathname === "/api/content/progress/sync"
     ) {
@@ -111,9 +115,9 @@ test("PDF restores local progress during held HTTP, reports only local save fail
         });
         return true;
       }
-      if (url.pathname === "/api/content/bundle")
+      if (url.pathname === "/api/content/local-manifest")
         await route.fulfill({
-          headers: { ETag: '"pdf-manifest-v1"' },
+          headers: retainedManifestHeaders(sourceId, revision),
           json: {
             id: sourceId,
             source_type: "pdf",
@@ -187,6 +191,11 @@ test("PDF restores local progress during held HTTP, reports only local save fail
   await page.goto("/pdf/cached-pdf");
   await expect(page.getByLabel("PDF page 1 canvas")).toBeVisible();
   await expect.poll(() => reads.length).toBe(2);
+  await expect
+    .poll(
+      async () => (await readRetainedContent(page, "visual-content")).length,
+    )
+    .toBe(1);
   phase = "warm";
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByLabel("PDF page 1 canvas")).toBeVisible();
@@ -211,9 +220,9 @@ test("PDF restores local progress during held HTTP, reports only local save fail
       .toBe(2);
     expect(
       reads.find(
-        (read) => read.phase === "held" && read.path.endsWith("bundle"),
+        (read) => read.phase === "held" && read.path.endsWith("local-manifest"),
       )?.validator,
-    ).toBe('"pdf-manifest-v1"');
+    ).toBe(`"${revision.slice(7)}"`);
     await expect(
       page.getByRole("button", { name: "Try again", exact: true }),
     ).toHaveCount(0);

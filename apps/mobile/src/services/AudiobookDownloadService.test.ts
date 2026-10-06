@@ -299,6 +299,33 @@ describe("AudiobookDownloadService", () => {
     },
   );
 
+  it.each([false, true])(
+    "uses the enabled relay after iOS ATS rejects an HTTP publisher: %s",
+    async (enabled) => {
+      mocks.getTrackMediaAccess.mockResolvedValueOnce({
+        ...sourceAccess,
+        relay_url: enabled ? relayUrl : null,
+      });
+      const ats = new Error(
+        "The resource could not be loaded because the App Transport Security policy requires the use of a secure connection.",
+      );
+      mocks.expoFetch.mockRejectedValueOnce(ats);
+      const pending = audiobookDownloadService.downloadChapter({
+        book,
+        chapter,
+      });
+      if (enabled) {
+        expect((await pending).mediaRevision).toBe(revision);
+        expect(mocks.expoFetch.mock.calls[1][0]).toBe(
+          `https://api.example.test${relayUrl}`,
+        );
+      } else {
+        await expect(pending).rejects.toBe(ats);
+      }
+      expect(mocks.expoFetch).toHaveBeenCalledTimes(enabled ? 2 : 1);
+    },
+  );
+
   it.each(["ENOSPC", "EACCES", "UNKNOWN"])(
     "never relays storage or unknown failure %s",
     async (code) => {

@@ -46,7 +46,7 @@ beforeEach(() => {
   cache.setScope(scope);
   runtimeEpoch = 0;
   vi.spyOn(authService, "getSessionScope").mockReturnValue(scope);
-  vi.spyOn(authService, "captureRuntimeGuard").mockImplementation(() => {
+  vi.spyOn(authService, "captureLocalAdmissionGuard").mockImplementation(() => {
     const captured = runtimeEpoch;
     return () => captured === runtimeEpoch;
   });

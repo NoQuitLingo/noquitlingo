@@ -125,18 +125,74 @@ async def get_content_ocr(
     target_kind: str,
     target_id: str,
     document_revision: str | None = None,
+    retained_result: bool = False,
+    request: Request = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
     service: Annotated[ContentOcrService, Depends(get_content_ocr_service)] = None,
 ):
     try:
         target = ContentOcrTarget(kind=target_kind, id=target_id)
-        return await (service or content_ocr_service).get_status(
+        result = await (service or content_ocr_service).get_status(
             source_id=source_id,
             target=target,
             user_id=user_id,
             db=db,
             expected_document_revision=document_revision,
+        )
+        if (
+            not retained_result
+            or result.status not in {"ready", "no_text"}
+            or result.result is None
+        ):
+            return result
+        from app.services.content.core.retained_json import (
+            retained_json_key,
+            retained_json_response,
+        )
+
+        payload = result.model_dump(
+            mode="json",
+            include={
+                "status": True,
+                "source_id": True,
+                "target": True,
+                "result": {
+                    "source_type": True,
+                    "source_id": True,
+                    "document_revision": True,
+                    "target": True,
+                    "status": True,
+                    "image_width": True,
+                    "image_height": True,
+                    "schema_version": True,
+                    "engine_signature": True,
+                    "normalization_signature": True,
+                    "generated_at": True,
+                    "coordinate_space": True,
+                    "coordinate_origin": True,
+                    "coordinate_unit": True,
+                    "geometry_backprojected": True,
+                    "regions": {
+                        "__all__": {
+                            "id",
+                            "text",
+                            "reading_order",
+                            "bbox",
+                            "confidence",
+                            "recognition_confidence",
+                            "geometry_quality",
+                            "geometry_source",
+                        }
+                    },
+                },
+            },
+        )
+        return await retained_json_response(
+            payload,
+            key=retained_json_key("page-ocr", f"{source_id}:{target_id}"),
+            revision=result.result.document_revision,
+            if_none_match=request.headers.get("if-none-match") if request else None,
         )
     except ValidationError as exc:
         raise HTTPException(status_code=400, detail="Invalid OCR target") from exc

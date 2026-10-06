@@ -197,7 +197,8 @@
       "detailsMessage": "Kami tidak dapat memuat tren waktu belajar terperinci. Ringkasan Anda tetap tersedia.",
       "unavailableTitle": "Wawasan belajar tidak tersedia",
       "unavailableMessage": "Kami tidak dapat memuat wawasan belajar Anda. Periksa koneksi lalu coba lagi.",
-      "previousShown": "Wawasan sebelumnya masih ditampilkan."
+      "previousShown": "Wawasan sebelumnya masih ditampilkan.",
+      "savedCoverage": "Terakhir disinkronkan: {{date}}. Riwayat tersimpan dan aktivitas di perangkat ini ditampilkan; data periode ini mungkin belum lengkap."
     },
     "export": {
       "dialogTitle": "Ekspor Tren Belajar",

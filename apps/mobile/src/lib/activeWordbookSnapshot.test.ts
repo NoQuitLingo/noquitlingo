@@ -1,19 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
 const mocks = vi.hoisted(() => ({
-  getHighlightState: vi.fn(),
-  getItem: vi.fn(),
-  setItem: vi.fn(),
-  removeItem: vi.fn(),
+  read: vi.fn(),
+  synchronize: vi.fn(),
   setWords: vi.fn(),
   setPhrases: vi.fn(),
-  activeScopeId: "account-1",
+  epoch: 1,
 }));
-
-vi.mock("@lumoralingo/api", () => ({
-  highlightStateApi: { get: mocks.getHighlightState },
-}));
-
 vi.mock("@lumoralingo/store", () => ({
   useSettingsStore: {
     getState: () => ({
@@ -22,123 +14,59 @@ vi.mock("@lumoralingo/store", () => ({
     }),
   },
 }));
-
-vi.mock("./mmkvStorage", () => ({
-  mobileStorageAsync: {
-    getItem: mocks.getItem,
-    setItem: mocks.setItem,
-    removeItem: mocks.removeItem,
-  },
-}));
-
-vi.mock("./persistenceScope", () => ({
-  getActiveMobilePersistenceScope: async () => ({
-    scopeId: mocks.activeScopeId,
+vi.mock("@lumoralingo/shared/local-data", () => ({
+  getLocalDataRuntime: () => ({
+    getAdmission: () => ({ scope: "account-a", epoch: mocks.epoch }),
+    context: async () => ({}),
+    synchronize: mocks.synchronize,
   }),
+  highlightsLocalResource: () => ({ read: mocks.read }),
 }));
-
 import {
   detachActiveWordbookSnapshot,
   getEffectiveHighlightSetsSnapshot,
   getHighlightStateSnapshot,
   refreshActiveWordbookSnapshot,
 } from "./activeWordbookSnapshot";
-
-describe("mobile highlight state snapshot", () => {
+const snapshot = {
+  schema_version: 2,
+  revision: "v2:sha256:local",
+  generated_at: "2026-10-04T00:00:00Z",
+  wordbook: { words: ["book"], phrases: [] },
+  unfamiliar: { words: ["study"], phrases: [] },
+  mastered: { words: ["known"], phrases: [] },
+};
+describe("mobile local highlight subscriber", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getItem.mockResolvedValue(null);
-    mocks.setItem.mockResolvedValue(undefined);
-    mocks.removeItem.mockResolvedValue(undefined);
-    mocks.activeScopeId = "account-1";
+    mocks.epoch = 1;
     detachActiveWordbookSnapshot();
+    mocks.synchronize.mockResolvedValue(undefined);
   });
-
-  it("publishes and persists the complete account-scoped snapshot", async () => {
-    const snapshot = {
-      schema_version: 2,
-      revision: "v2:sha256:state-1",
-      generated_at: "2026-07-14T00:00:00Z",
-      wordbook: { words: ["book"], phrases: ["book phrase"] },
-      unfamiliar: { words: ["study"], phrases: [] },
-      mastered: { words: ["known"], phrases: [] },
-    };
-    mocks.getHighlightState.mockResolvedValueOnce({
-      notModified: false,
-      etag: 'W/"state-1"',
-      snapshot,
-    });
-
-    await refreshActiveWordbookSnapshot();
-
+  it("publishes committed highlights while independent refresh fails", async () => {
+    mocks.read.mockResolvedValue({ data: snapshot, complete: true });
+    mocks.synchronize.mockRejectedValue(new TypeError("offline"));
+    expect(await refreshActiveWordbookSnapshot()).toBe(true);
     expect(getHighlightStateSnapshot()).toEqual(snapshot);
-    expect(getEffectiveHighlightSetsSnapshot().studyWordSet).toEqual(
-      new Set(["study"]),
-    );
-    expect(getEffectiveHighlightSetsSnapshot().masteredWordSet).toEqual(
-      new Set(["known"]),
-    );
-    expect(mocks.setWords).toHaveBeenLastCalledWith(["book"]);
-    expect(mocks.setPhrases).toHaveBeenLastCalledWith(["book phrase"]);
-    expect(mocks.removeItem).toHaveBeenCalledWith(
-      "highlight-state-v1:account-1",
-    );
-    expect(mocks.setItem).toHaveBeenCalledWith(
-      "highlight-state-v2:account-1",
-      JSON.stringify({ etag: 'W/"state-1"', snapshot }),
+    expect(getEffectiveHighlightSetsSnapshot().studyWordSet.has("study")).toBe(
+      true,
     );
   });
-
-  it("coalesces concurrent refreshes for the active account", async () => {
-    let resolveRequest!: (value: {
-      notModified: boolean;
-      etag: string | null;
-    }) => void;
-    mocks.getHighlightState.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveRequest = resolve;
-      }),
-    );
-
-    const first = refreshActiveWordbookSnapshot();
-    const second = refreshActiveWordbookSnapshot();
-    await vi.waitFor(() => {
-      expect(mocks.getHighlightState).toHaveBeenCalledTimes(1);
-    });
-    resolveRequest({ notModified: true, etag: null });
-
-    await Promise.all([first, second]);
-    expect(mocks.getHighlightState).toHaveBeenCalledTimes(1);
-  });
-
-  it("restarts an invalidated in-flight refresh after returning to an account", async () => {
-    let resolveFirstAccount!: (value: {
-      notModified: boolean;
-      etag: string | null;
-    }) => void;
-    mocks.getHighlightState
-      .mockReturnValueOnce(
+  it("rejects an old observation after A to B to A", async () => {
+    let release!: (value: unknown) => void;
+    mocks.read.mockImplementationOnce(
+      () =>
         new Promise((resolve) => {
-          resolveFirstAccount = resolve;
+          release = resolve;
         }),
-      )
-      .mockResolvedValueOnce({ notModified: true, etag: null })
-      .mockResolvedValueOnce({ notModified: true, etag: null });
-
-    const firstAccountRefresh = refreshActiveWordbookSnapshot();
-    await vi.waitFor(() => {
-      expect(mocks.getHighlightState).toHaveBeenCalledTimes(1);
-    });
-
-    mocks.activeScopeId = "account-2";
+    );
+    const restoring = refreshActiveWordbookSnapshot();
+    await vi.waitFor(() => expect(release).toBeDefined());
+    mocks.epoch = 3;
     detachActiveWordbookSnapshot();
-    await refreshActiveWordbookSnapshot();
-
-    mocks.activeScopeId = "account-1";
-    const resumedFirstAccountRefresh = refreshActiveWordbookSnapshot();
-    resolveFirstAccount({ notModified: true, etag: null });
-
-    await Promise.all([firstAccountRefresh, resumedFirstAccountRefresh]);
-    expect(mocks.getHighlightState).toHaveBeenCalledTimes(3);
+    release({ data: snapshot, complete: true });
+    mocks.read.mockResolvedValue({ complete: false });
+    await restoring;
+    expect(getHighlightStateSnapshot().mastered.words).toEqual([]);
   });
 });

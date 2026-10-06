@@ -11,6 +11,7 @@ import json
 import shutil
 import threading
 from types import SimpleNamespace
+from urllib.parse import quote
 
 from httpx import ASGITransport, AsyncClient
 import pytest
@@ -322,7 +323,22 @@ async def test_conditional_core_never_plans_or_widens_even_on_a_cold_miss(
         headers={"If-None-Match": conditional},
     )
     assert response.status_code == status, response.text
-    assert response.headers["cache-control"] == "private, no-store"
+    assert response.headers["cache-control"] == "private, max-age=0"
+    assert response.headers["x-lumora-local-retention"] == "v1"
+    assert response.headers["x-lumora-content-key"] == (
+        f"chapter-core/{quote(book.source_ids[1], safe='')}/core-sentences"
+    )
+    assert (
+        response.headers["x-lumora-content-revision"]
+        == book.expected[1]["core_revision"]
+    )
+    assert {value.strip().lower() for value in response.headers["vary"].split(",")} >= {
+        "authorization",
+        "x-lumora-local-profile-id",
+        "x-lumora-delivery-capability",
+        "accept-encoding",
+        "x-lumora-accept-delivery",
+    }
     assert book.plans == []
     assert book.opens == exact_reads(book, 1)
     if status == 200:
@@ -334,6 +350,15 @@ async def test_conditional_core_never_plans_or_widens_even_on_a_cold_miss(
         headers={"If-None-Match": response.headers["etag"]},
     )
     assert repeated.status_code == 304
+    for header in (
+        "cache-control",
+        "etag",
+        "x-lumora-local-retention",
+        "x-lumora-content-key",
+        "x-lumora-content-revision",
+        "vary",
+    ):
+        assert repeated.headers[header] == response.headers[header]
     assert not repeated.content
     assert book.plans == []
     assert len(book.opens) == before

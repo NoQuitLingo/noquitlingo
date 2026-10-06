@@ -8,10 +8,10 @@ import { useCallback, useEffect, useMemo } from "react";
 import {
   contentProgressApi,
   runWithRequestDeadline,
-  type ContentActivityRequest,
   type ContentAnchor,
   type ContentProgressRequest,
 } from "@lumoralingo/api";
+import { ContentActivityBuffer } from "../utils/contentActivityBuffer";
 import { getPlatformAdapter, type StorageAdapter } from "../platform/adapter";
 import { notifyContentProgressChanged } from "../utils/contentProgressEvents";
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
@@ -56,13 +56,6 @@ export interface ReadingTrackerState {
   wordClickCount: number;
 }
 
-function getLocalDateString(date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 function createInitialTrackerState(
   progressSuppressed = false,
   enabled = true,
@@ -88,6 +81,8 @@ function createTrackerOwner(articleId: string, sourceType: string) {
     suppressionSeededArticleIdRef: ref(""),
     trackingEnabledRef: ref(false),
     stateRef: ref(createInitialTrackerState(false, false)),
+    activityBuffer: new ContentActivityBuffer(),
+    activeUntil: ref(Date.now() + IDLE_THRESHOLD_MS),
     progressWriteChainRef: ref<Promise<void>>(Promise.resolve()),
     timerRef: ref<{
       idle: ReturnType<typeof setTimeout> | null;
@@ -192,10 +187,13 @@ export function useReadingTracker({
     }
 
     const now = Date.now();
-    const elapsed = Math.max(0, now - stateRef.current.activeStartTime);
+    const end = Math.min(now, owner.activeUntil.current);
+    const elapsed = Math.max(0, end - stateRef.current.activeStartTime);
     if (elapsed > 0) {
       stateRef.current.totalActiveMs += elapsed;
-      stateRef.current.pendingActivityMs += elapsed;
+      owner.activityBuffer.record(stateRef.current.activeStartTime, end);
+      stateRef.current.pendingActivityMs =
+        owner.activityBuffer.pendingMilliseconds;
     }
     stateRef.current.activeStartTime = now;
   }, [owner]);
@@ -213,7 +211,9 @@ export function useReadingTracker({
       clearTimeout(timerRef.current.idle);
     }
 
+    owner.activeUntil.current = Date.now() + IDLE_THRESHOLD_MS;
     timerRef.current.idle = setTimeout(() => {
+      recordActiveTime();
       stateRef.current.isActive = false;
     }, IDLE_THRESHOLD_MS);
   }, [owner, recordActiveTime]);
@@ -371,17 +371,10 @@ export function useReadingTracker({
     }
 
     recordActiveTime();
-    const seconds = Math.floor(stateRef.current.pendingActivityMs / 1000);
-    if (seconds <= 0) {
-      return;
-    }
-
-    const request: ContentActivityRequest = {
+    const basis = {
       source_type: sourceTypeRef.current,
       source_id: sourceIdRef.current,
-      mode: "reading",
-      local_date: getLocalDateString(),
-      active_seconds_delta: seconds,
+      mode: "reading" as const,
       ...(stateRef.current.currentAnchor
         ? { anchor: stateRef.current.currentAnchor }
         : {}),
@@ -394,23 +387,23 @@ export function useReadingTracker({
         : {}),
     };
 
-    // Reserve the whole-second delta before awaiting. Focus cleanup and
-    // unmount cleanup can run back-to-back during navigation; draining here
-    // keeps those concurrent flushes from posting the same activity twice.
-    stateRef.current.pendingActivityMs = Math.max(
-      0,
-      stateRef.current.pendingActivityMs - seconds * 1000,
-    );
-
     try {
-      await runWithRequestDeadline(
-        (signal) => contentProgressApi.postActivity(request, { signal }),
-        15_000,
+      await owner.activityBuffer.flush(
+        basis,
+        (request) =>
+          runWithRequestDeadline(
+            (signal) => contentProgressApi.postActivity(request, { signal }),
+            15_000,
+          ),
+        () => binding.isCurrent(),
       );
+      stateRef.current.pendingActivityMs =
+        owner.activityBuffer.pendingMilliseconds;
     } catch (error) {
       if (!binding?.isCurrent()) return;
       reportPermissionDenied(error);
-      stateRef.current.pendingActivityMs += seconds * 1000;
+      stateRef.current.pendingActivityMs =
+        owner.activityBuffer.pendingMilliseconds;
       reportSharedActionFailure(error, {
         operation: "reading.activity.flush",
         severity: "warning",

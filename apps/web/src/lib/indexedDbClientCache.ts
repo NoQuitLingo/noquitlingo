@@ -1,5 +1,6 @@
 import {
   planCacheEviction,
+  hasRevisionRetention,
   utf8ByteLength,
   type CacheEntry,
   type CacheMetadata,
@@ -83,6 +84,7 @@ function metadata(entry: CacheEntry): CacheMetadata {
     bytes: entry.bytes,
     accessedAt: entry.accessedAt,
     retainUntil: entry.retainUntil,
+    ...(entry.retention ? { retention: entry.retention } : {}),
     pageFamily: entry.pageFamily,
     pageIndex: entry.pageIndex,
     pageRevision: entry.pageRevision,
@@ -198,6 +200,14 @@ export async function createIndexedDbClientCache(
         let entry = (await request(
           tx.objectStore("entries").get([scope, key]),
         )) as CacheEntry | undefined;
+        if (
+          entry &&
+          entry.needsRevalidation !== undefined &&
+          typeof entry.needsRevalidation !== "boolean"
+        ) {
+          remove(tx, entry);
+          entry = undefined;
+        }
         if (entry?.pageFamily && entry.pageIndex !== 0) {
           const head = (await request(
             tx.objectStore("entries").get([scope, entry.pageFamily]),
@@ -229,6 +239,9 @@ export async function createIndexedDbClientCache(
         if (
           !policy ||
           !isCachePageMetadataValid(entry) ||
+          (entry.retention !== undefined && !hasRevisionRetention(entry)) ||
+          (entry.needsRevalidation !== undefined &&
+            typeof entry.needsRevalidation !== "boolean") ||
           bytes !== entry.bytes ||
           bytes > policy.maxEntryBytes ||
           bytes > limits.maxBytes
@@ -319,7 +332,26 @@ export async function createIndexedDbClientCache(
           tx.objectStore("metadata").index("scope").getAll(scope),
         )) as CacheMetadata[];
         for (const row of rows) {
-          if (!domains || domains.includes(row.domain)) remove(tx, row);
+          if (domains && !domains.includes(row.domain)) continue;
+          const entry =
+            !reason && domains && mode === "refresh"
+              ? ((await request(
+                  tx.objectStore("entries").get([scope, row.key]),
+                )) as CacheEntry | undefined)
+              : undefined;
+          if (
+            entry &&
+            entry.scope === scope &&
+            entry.key === row.key &&
+            entry.domain === row.domain &&
+            hasRevisionRetention(entry)
+          ) {
+            tx.objectStore("entries").put({
+              ...entry,
+              needsRevalidation: true,
+            });
+            tx.objectStore("metadata").put(metadata(entry));
+          } else remove(tx, row);
         }
       });
       channel?.postMessage({

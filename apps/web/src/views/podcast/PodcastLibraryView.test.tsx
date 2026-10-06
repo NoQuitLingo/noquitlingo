@@ -17,10 +17,23 @@ import PodcastLibraryView from "./PodcastLibraryView";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-  podcastSubscriptionsResource,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { authService } from "@lumoralingo/api";
+import {
+  podcastSubscriptionsLocalResource,
+  registerPodcastPreparation,
+} from "@lumoralingo/shared/local-data";
+import {
+  createWebLocalFixture,
+  businessJson,
+  type WebLocalFixture,
+} from "../../test/localDataFixture";
+const scope = createCacheScope("https://podcast.test", "account-test");
+let business: WebLocalFixture;
+let unregisterPodcast: () => void;
 
 const mocks = vi.hoisted(() => ({
   getSubscriptions: vi.fn(),
@@ -44,9 +57,9 @@ vi.mock("../../api/auth", async (importActual) => ({
   ...(await importActual<typeof import("../../api/auth")>()),
   authFetch: vi.fn(async (path: string) => {
     if (path === "/api/podcast/feeds")
-      return Response.json(await mocks.getSubscriptions());
+      return businessJson(await mocks.getSubscriptions());
     if (path === "/api/podcast/recently-played")
-      return Response.json(await mocks.getRecentlyPlayed());
+      return businessJson(await mocks.getRecentlyPlayed());
     throw new Error(`Unexpected Library request: ${path}`);
   }),
 }));
@@ -89,17 +102,23 @@ vi.mock("../../utils/desktopBridge", () => ({
 describe("PodcastLibraryView cover actions", () => {
   afterEach(() => {
     cleanup();
+    unregisterPodcast();
+    business.dispose();
     mocks.queries.dispose();
     mocks.cache.dispose();
+    authService.setSessionScope(null);
     vi.restoreAllMocks();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     mocks.cache = new ClientReadCache(createMemoryCacheStorage(), {
       now: () => Date.now(),
     });
-    mocks.cache.setScope("account-test");
+    mocks.cache.setScope(scope);
+    authService.setSessionScope(scope);
     mocks.queries = createClientReadQueryClient(mocks.cache);
+    business = await createWebLocalFixture(mocks.cache);
+    unregisterPodcast = registerPodcastPreparation(business.runtime, authFetch);
     mocks.getSubscriptions.mockResolvedValue([
       {
         author: "Host",
@@ -179,7 +198,17 @@ describe("PodcastLibraryView cover actions", () => {
       );
       await screen.findByRole("link", { name: /Library Podcast/ });
       view.unmount();
-      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 6_000);
+      unregisterPodcast();
+      mocks.queries.dispose();
+      mocks.cache.dispose();
+      mocks.cache = new ClientReadCache(createMemoryCacheStorage());
+      mocks.cache.setScope(scope);
+      await business.reopen(mocks.cache, true);
+      mocks.queries = createClientReadQueryClient(mocks.cache);
+      unregisterPodcast = registerPodcastPreparation(
+        business.runtime,
+        authFetch,
+      );
       let finishRecent!: (value: unknown[]) => void;
       mocks.getRecentlyPlayed.mockImplementationOnce(
         () =>
@@ -240,7 +269,12 @@ describe("PodcastLibraryView cover actions", () => {
         }),
     );
     await act(async () => {
-      mocks.cache.setScope("account-other");
+      const nextScope = createCacheScope(
+        "https://podcast.test",
+        "account-other",
+      );
+      authService.setSessionScope(nextScope);
+      mocks.cache.setScope(nextScope);
     });
     expect(
       screen.queryByRole("button", { name: /Continue Episode/ }),
@@ -284,7 +318,7 @@ describe("PodcastLibraryView cover actions", () => {
     expect(mocks.resolveEpisode).toHaveBeenCalledWith(
       expect.objectContaining({ id: 701, audio_url: "" }),
       expect.objectContaining({
-        expectedScope: "account-test",
+        expectedScope: scope,
         allowDownloadedAudio: true,
       }),
     );
@@ -393,9 +427,11 @@ describe("PodcastLibraryView cover actions", () => {
   });
 
   it("shows the saved subscription before a pending refresh and then replaces it with fresh data", async () => {
-    await mocks.cache.read(podcastSubscriptionsResource(authFetch, "en-US"));
-    const now = Date.now() + 6 * 60_000;
-    vi.spyOn(Date, "now").mockReturnValue(now);
+    await business.runtime.synchronize(
+      podcastSubscriptionsLocalResource(authFetch),
+      true,
+    );
+    business.runtime.requestRefresh();
     let resolve!: (data: unknown[]) => void;
     mocks.getSubscriptions.mockImplementationOnce(
       () =>
@@ -410,9 +446,11 @@ describe("PodcastLibraryView cover actions", () => {
     );
     await screen.findByText("Library Podcast");
     await waitFor(() => expect(resolve).toEqual(expect.any(Function)));
-    resolve([
-      { id: 7, title: "Updated Podcast", rss_url: "https://feed.test/rss" },
-    ]);
+    await act(async () =>
+      resolve([
+        { id: 7, title: "Updated Podcast", rss_url: "https://feed.test/rss" },
+      ]),
+    );
     await screen.findByText("Updated Podcast");
     expect(screen.queryByText("Library Podcast")).toBeNull();
   });

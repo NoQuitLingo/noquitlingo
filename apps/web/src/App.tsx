@@ -137,8 +137,9 @@ const isAuiEnabled = import.meta.env.VITE_AUI_ENABLED === "true";
  * Public Route - Redirects to nav if already authenticated
  */
 function PublicRoute({ children }: { children: ReactNode }) {
-  const { isAuthenticated, loading } = useAuth() as {
+  const { isAuthenticated, hasRetainedLocalAccess, loading } = useAuth() as {
     isAuthenticated: boolean;
+    hasRetainedLocalAccess: boolean;
     loading: boolean;
   };
   const location = useLocation();
@@ -151,7 +152,10 @@ function PublicRoute({ children }: { children: ReactNode }) {
     );
   }
 
-  if (isAuthenticated && !isAddAccountLoginMode(location.search)) {
+  if (
+    (isAuthenticated || hasRetainedLocalAccess) &&
+    !isAddAccountLoginMode(location.search)
+  ) {
     return <Navigate to="/nav" replace />;
   }
 

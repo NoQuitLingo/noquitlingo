@@ -2,6 +2,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
+  cleanupAsync,
   fireEvent,
   render,
   screen,
@@ -13,9 +14,20 @@ import type { ExplanationLocale } from "@lumoralingo/shared";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
+import { userSettingsApi, type WordbookSummary } from "@lumoralingo/api";
+import {
+  registerVocabulary,
+  wordbooksLocalResource,
+  type PreparationRecipe,
+} from "@lumoralingo/shared/local-data";
+import {
+  createMobileLocalFixture,
+  type MobileLocalFixture,
+} from "../../test/localDataFixture";
 
-import { renderWithProviders } from "../../test/renderWithProviders";
+import { renderWithProviders as renderWithSafeArea } from "../../test/renderWithProviders";
 import {
   ExpoSettingsCheckbox,
   ExpoSettingsPicker,
@@ -47,10 +59,10 @@ const settingsMocks = vi.hoisted(() => ({
   readMobileAccountRegistry: vi.fn(),
   activateMobileAccountById: vi.fn(),
   removeMobileAccountById: vi.fn(),
-  deleteWordbook: vi.fn(),
+  apiPost: vi.fn(),
+  getWordbookPage: vi.fn(),
   getWordbooks: vi.fn(),
   getActiveWordbookEntries: vi.fn(),
-  setWordbookActive: vi.fn(),
   listSources: vi.fn(),
   getMedia3PodcastPlaybackCacheInfo: vi.fn(),
   setTheme: vi.fn(),
@@ -75,7 +87,7 @@ const settingsMocks = vi.hoisted(() => ({
 }));
 
 // The cache panel has real cache-owner/confirmation coverage in its Jest suite.
-// These settings/control cases do not own SQLite or API mutation subscriptions.
+// Settings composition below uses actual file-backed SQL business records.
 vi.mock("./ClientCacheSettingsPanel", () => ({
   ClientCacheSettingsPanel: () => null,
 }));
@@ -753,33 +765,46 @@ vi.mock("@expo/ui/community/menu", async () => {
   return { default: MenuView, MenuView };
 });
 
-vi.mock("@lumoralingo/api", () => ({
-  authService: {
-    uploadAvatar: settingsMocks.uploadAvatar,
-    getAccessToken: settingsMocks.getAccessToken,
-    isTokenExpired: settingsMocks.isTokenExpired,
-    refreshAccessToken: settingsMocks.refreshAccessToken,
-    captureRuntimeGuard: () => {
-      const epoch = settingsMocks.runtimeEpoch;
-      return () => epoch === settingsMocks.runtimeEpoch;
+vi.mock("@lumoralingo/api", async (original) => {
+  const actual = await original<typeof import("@lumoralingo/api")>();
+  return {
+    ...actual,
+    apiGet: vi.fn(async (path: string, options?: { signal?: AbortSignal }) => {
+      if (path === "/api/settings/wordbooks")
+        return settingsMocks.getWordbooks(options);
+      if (/^\/api\/settings\/wordbooks\/\d+\/entries\?/.test(path))
+        return settingsMocks.getWordbookPage(path, options);
+      throw new Error(`Unexpected settings acquisition: ${path}`);
+    }),
+    apiPost: settingsMocks.apiPost,
+    authService: Object.assign(Object.create(actual.authService), {
+      uploadAvatar: settingsMocks.uploadAvatar,
+      getAccessToken: settingsMocks.getAccessToken,
+      isTokenExpired: settingsMocks.isTokenExpired,
+      refreshAccessToken: settingsMocks.refreshAccessToken,
+      captureRuntimeGuard: () => {
+        const epoch = settingsMocks.runtimeEpoch;
+        return () => epoch === settingsMocks.runtimeEpoch;
+      },
+      captureLocalAdmissionGuard: () => {
+        const epoch = settingsMocks.runtimeEpoch;
+        const admission = settingsMocks.cache?.getAdmission();
+        return () =>
+          epoch === settingsMocks.runtimeEpoch &&
+          !!admission &&
+          admission === settingsMocks.cache?.getAdmission();
+      },
+      subscribeAccessToken: (listener: (token: string | null) => void) => {
+        settingsMocks.tokenListeners.add(listener);
+        return () => settingsMocks.tokenListeners.delete(listener);
+      },
+    }),
+    dictionaryApi: {
+      ...actual.dictionaryApi,
+      listSources: settingsMocks.listSources,
     },
-    subscribeAccessToken: (listener: (token: string | null) => void) => {
-      settingsMocks.tokenListeners.add(listener);
-      return () => settingsMocks.tokenListeners.delete(listener);
-    },
-  },
-  dictionaryApi: {
-    listSources: settingsMocks.listSources,
-  },
-  userSettingsApi: {
-    deleteWordbook: settingsMocks.deleteWordbook,
-    getActiveWordbookEntries: settingsMocks.getActiveWordbookEntries,
-    getWordbooks: settingsMocks.getWordbooks,
-    importWordbook: vi.fn(),
-    setWordbookActive: settingsMocks.setWordbookActive,
-  },
-  MAX_AVATAR_FILE_BYTES: 5 * 1024 * 1024,
-}));
+  };
+});
 
 vi.mock("../../lib/activeWordbookSnapshot", () => ({
   detachActiveWordbookSnapshot: settingsMocks.detachActiveWordbookSnapshot,
@@ -960,9 +985,47 @@ class ExpoLikeFormData {
     return this.parts[Symbol.iterator]();
   }
 }
+const accountScope = (account: string) =>
+  createCacheScope("https://backend.test", account);
+let local: MobileLocalFixture;
+let removeVocabulary: () => void;
+const recipes = new Map<string, PreparationRecipe>();
+function renderWithProviders(element: React.ReactElement) {
+  return renderWithSafeArea(element, { wrapper: local.wrapper });
+}
+const book = (
+  id: number,
+  name: string,
+  count: number,
+  active: boolean,
+): WordbookSummary => ({
+  id,
+  name,
+  word_count: count,
+  phrase_count: 0,
+  entry_count: count,
+  is_active: active,
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+});
+async function prepareWordbookEntries() {
+  await recipes.get("wordbooks:entries")!.run(await local.runtime.context());
+}
+async function reopenWordbooks() {
+  await cleanupAsync();
+  removeVocabulary();
+  const scope = settingsMocks.cache!.getScope();
+  settingsMocks.cache!.dispose();
+  const nextCache = new ClientReadCache(createMemoryCacheStorage());
+  nextCache.setScope(scope);
+  settingsMocks.cache = nextCache;
+  await local.reopen(nextCache);
+  removeVocabulary = registerVocabulary(local.runtime);
+  return wordbooksLocalResource().read(await local.runtime.context());
+}
 function switchAvatarAccount(scope: string | null) {
   settingsMocks.runtimeEpoch += 1;
-  settingsMocks.cache!.setScope(scope);
+  settingsMocks.cache!.setScope(scope === null ? null : accountScope(scope));
 }
 
 async function settleAsyncStateUpdates() {
@@ -973,17 +1036,21 @@ async function settleAsyncStateUpdates() {
 }
 
 describe("SettingsScreen saved accounts", () => {
-  afterEach(() => {
+  afterEach(async () => {
+    await cleanupAsync();
+    removeVocabulary?.();
+    local?.dispose();
+    settingsMocks.cache?.dispose();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     settingsMocks.dictionarySectionProps = null;
     settingsMocks.expoFileUris = [];
     settingsMocks.cache = new ClientReadCache(createMemoryCacheStorage());
-    settingsMocks.cache.setScope("account-a");
+    settingsMocks.cache.setScope(accountScope("account-a"));
     settingsMocks.runtimeEpoch = 0;
     settingsMocks.tokenListeners.clear();
     settingsMocks.user = { email: "reader@test.com", avatar_url: null };
@@ -1044,6 +1111,32 @@ describe("SettingsScreen saved accounts", () => {
     });
     settingsMocks.confirmNativeDialog.mockResolvedValue(false);
     settingsMocks.refreshUser.mockResolvedValue(undefined);
+    settingsMocks.apiPost
+      .mockReset()
+      .mockRejectedValue(new TypeError("offline"));
+    settingsMocks.getWordbookPage
+      .mockReset()
+      .mockImplementation(async (path: string) => ({
+        book_id: Number(path.split("/")[4]),
+        revision: "wordbook-revision-1",
+        next_offset: null,
+        words: Array.from({ length: 12 }, (_, index) => `word-${index}`),
+        phrases: [],
+      }));
+    local = await createMobileLocalFixture(settingsMocks.cache);
+    // Exercise foreground synchronization explicitly without starting recurring
+    // preparation timers or any native storage/service owner.
+    vi.spyOn(local.runtime, "wake").mockImplementation(() => undefined);
+    recipes.clear();
+    const register = local.runtime.registerRecipe.bind(local.runtime);
+    vi.spyOn(local.runtime, "registerRecipe").mockImplementation((recipe) => {
+      recipes.set(recipe.id, recipe);
+      return register(recipe);
+    });
+    removeVocabulary = registerVocabulary(local.runtime);
+    local.runtime.setAvailable(true);
+    vi.spyOn(userSettingsApi, "setWordbookActive");
+    vi.spyOn(userSettingsApi, "deleteWordbook");
   });
 
   it("uploads a cropped JPEG as an Expo file-backed form part", async () => {
@@ -2152,12 +2245,15 @@ describe("SettingsScreen saved accounts", () => {
         tokensByAccountId: {},
       })
       .mockReturnValueOnce(refreshedRegistry.promise);
-    settingsMocks.activateMobileAccountById.mockReturnValue(activation.promise);
+    settingsMocks.activateMobileAccountById.mockImplementation(async () => {
+      const registry = await activation.promise;
+      switchAvatarAccount("acct_2");
+      await local.runtime.context();
+      return registry;
+    });
     settingsMocks.getWordbooks
       .mockResolvedValueOnce({
-        items: [
-          { id: 1, name: "Old Account Words", word_count: 3, is_active: true },
-        ],
+        items: [book(1, "Old Account Words", 3, true)],
       })
       .mockReturnValueOnce(refreshedWordbooks.promise);
     settingsMocks.getActiveWordbookEntries
@@ -2212,9 +2308,7 @@ describe("SettingsScreen saved accounts", () => {
       await refreshedRegistry.promise;
       await flushMicrotasks();
       refreshedWordbooks.resolve({
-        items: [
-          { id: 2, name: "New Account Words", word_count: 7, is_active: true },
-        ],
+        items: [book(2, "New Account Words", 7, true)],
       });
       refreshedActiveWords.resolve({ words: [] });
       await Promise.all([
@@ -2228,6 +2322,25 @@ describe("SettingsScreen saved accounts", () => {
       expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(2);
     });
     expect(settingsMocks.getActiveWordbookEntries).toHaveBeenCalledTimes(2);
+    const current = await wordbooksLocalResource().read(
+      await local.runtime.context(),
+    );
+    expect(current.data?.items).toEqual([
+      book(2, "New Account Words", 7, true),
+    ]);
+    expect(
+      (
+        await local.storage.query(accountScope("account-a"), {
+          collection: "wordbooks",
+          parent: "books",
+          limit: 10,
+        })
+      ).records,
+    ).toEqual([
+      expect.objectContaining({
+        value: { item: book(1, "Old Account Words", 3, true), deleted: false },
+      }),
+    ]);
   });
 
   it("updates TTS speed from the native picker options", async () => {
@@ -2467,7 +2580,6 @@ describe("SettingsScreen saved accounts", () => {
   });
 
   it("toggles a wordbook from the native checkbox without waiting for refresh", async () => {
-    const activeWordbooks = deferred<unknown>();
     const refreshedActiveWords = deferred<{ words: string[] }>();
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
@@ -2477,35 +2589,42 @@ describe("SettingsScreen saved accounts", () => {
       tokensByAccountId: {},
     });
     settingsMocks.getWordbooks.mockResolvedValue({
-      items: [{ id: 1, name: "Travel", word_count: 12, is_active: false }],
+      items: [book(1, "Travel", 12, false)],
     });
     settingsMocks.getActiveWordbookEntries
       .mockResolvedValueOnce({ words: [] })
       .mockReturnValueOnce(refreshedActiveWords.promise);
-    settingsMocks.setWordbookActive.mockReturnValue(activeWordbooks.promise);
 
     renderWithProviders(<WordbooksSettingsScreen />);
 
     await waitFor(() => {
       expect(screen.getByText("Travel")).toBeTruthy();
     });
+    await act(async () => prepareWordbookEntries());
+    local.runtime.setAvailable(false);
     await settleAsyncStateUpdates();
 
-    await act(async () => {
-      const onValueChange = expoUiMockState.checkboxProps.at(-1)
-        ?.onValueChange as
-        ((value: boolean) => Promise<void> | void) | undefined;
-      const togglePromise = onValueChange?.(true);
-      activeWordbooks.resolve({});
-      await activeWordbooks.promise;
-      await flushMicrotasks();
-      refreshedActiveWords.resolve({ words: [] });
-      await refreshedActiveWords.promise;
-      await togglePromise;
-      await flushMicrotasks();
+    const onValueChange = expoUiMockState.checkboxProps.at(-1)?.onValueChange;
+    act(() => {
+      onValueChange?.(true);
+      onValueChange?.(true);
     });
-
-    expect(settingsMocks.setWordbookActive).toHaveBeenCalledWith(1, true);
+    await waitFor(() => {
+      expect(expoUiMockState.checkboxProps.at(-1)?.value).toBe(true);
+      expect(settingsMocks.getActiveWordbookEntries).toHaveBeenCalledTimes(2);
+    });
+    // Native highlight refresh is still held. SQL commit, row paint and the
+    // durable outgoing intent do not depend on it or an HTTP mutation ACK.
+    expect(userSettingsApi.setWordbookActive).toHaveBeenCalledTimes(1);
+    expect(userSettingsApi.setWordbookActive).toHaveBeenCalledWith(1, true);
+    expect(
+      await local.storage.operations(accountScope("account-a"), 10),
+    ).toEqual([
+      expect.objectContaining({
+        command: "wordbooks.edit",
+        payload: { book_id: 1, action: "active", is_active: true },
+      }),
+    ]);
     expect(expoUiMockState.checkboxProps.at(-1)?.value).toBe(true);
     expect(expoUiMockState.checkboxProps.at(-1)?.disabled).toBeFalsy();
     expect(screen.queryByText(/Import a txt\/csv word list/)).toBeNull();
@@ -2516,6 +2635,13 @@ describe("SettingsScreen saved accounts", () => {
 
     expect(expoUiMockState.checkboxProps.at(-1)?.disabled).toBeFalsy();
     expect(screen.queryByText("Active wordbooks updated.")).toBeNull();
+    await act(async () => {
+      refreshedActiveWords.resolve({ words: [] });
+      await refreshedActiveWords.promise;
+    });
+    expect((await reopenWordbooks()).data?.items).toEqual([
+      book(1, "Travel", 12, true),
+    ]);
   });
 
   it("does not leave a success message after deleting a wordbook", async () => {
@@ -2527,28 +2653,79 @@ describe("SettingsScreen saved accounts", () => {
       tokensByAccountId: {},
     });
     settingsMocks.getWordbooks
-      .mockResolvedValueOnce({
-        items: [
-          {
-            id: 1,
-            name: "Common Words",
-            entry_count: 12,
-            is_active: true,
-          },
-        ],
-      })
+      .mockResolvedValueOnce({ items: [book(1, "Common Words", 12, true)] })
       .mockResolvedValue({ items: [] });
     settingsMocks.confirmNativeDialog.mockResolvedValueOnce(true);
-    settingsMocks.deleteWordbook.mockResolvedValueOnce(undefined);
 
     renderWithProviders(<WordbooksSettingsScreen />);
 
-    fireEvent.press(await screen.findByLabelText("Delete Common Words"));
+    const remove = await screen.findByLabelText("Delete Common Words");
+    await act(async () => prepareWordbookEntries());
+    local.runtime.setAvailable(false);
+    fireEvent.press(remove);
 
     expect(
       await screen.findByText("No wordbooks yet. Import a file to create one."),
     ).toBeTruthy();
     expect(screen.queryByText('Deleted "Common Words".')).toBeNull();
+    expect(userSettingsApi.deleteWordbook).toHaveBeenCalledTimes(1);
+    expect(settingsMocks.confirmNativeDialog).toHaveBeenCalledWith({
+      title: {
+        id: "settings:wordbooks.deleteTitle",
+        values: { name: "Common Words" },
+      },
+      message: { id: "settings:wordbooks.deleteMessage" },
+      confirmLabel: { id: "common:actions.delete" },
+      role: "destructive",
+    });
+    expect(
+      await local.storage.operations(accountScope("account-a"), 10),
+    ).toEqual([
+      expect.objectContaining({
+        command: "wordbooks.edit",
+        payload: { book_id: 1, action: "delete", is_active: false },
+      }),
+    ]);
+    expect((await reopenWordbooks()).data?.items).toEqual([]);
+  });
+
+  it("retains committed wordbooks after an explicit refresh failure and retries without exposing unknown errors", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+    settingsMocks.getWordbooks.mockResolvedValue({
+      items: [book(1, "Travel", 12, false)],
+    });
+    renderWithProviders(<WordbooksSettingsScreen />);
+    expect(await screen.findByText("Travel")).toBeTruthy();
+    settingsMocks.getWordbooks.mockRejectedValueOnce(
+      new TypeError("private/account/token/offline"),
+    );
+    fireEvent.press(screen.getByLabelText("Refresh"));
+    expect(
+      await screen.findByText("We couldn't refresh your wordbooks. Try again."),
+    ).toBeTruthy();
+    expect(screen.getByText("Travel")).toBeTruthy();
+    expect(screen.queryByText(/private\/account\/token/)).toBeNull();
+    expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(2);
+    expect(
+      (await wordbooksLocalResource().read(await local.runtime.context())).data
+        ?.items,
+    ).toEqual([book(1, "Travel", 12, false)]);
+    settingsMocks.getWordbooks.mockResolvedValue({
+      items: [book(2, "Updated", 4, false)],
+    });
+    fireEvent.press(screen.getByLabelText("Refresh"));
+    expect(await screen.findByText("Updated")).toBeTruthy();
+    expect(screen.queryByText("Travel")).toBeNull();
+    expect(
+      screen.queryByText("We couldn't refresh your wordbooks. Try again."),
+    ).toBeNull();
+    expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(3);
   });
 
   it("refreshes the wordbook count when the settings index regains focus", async () => {
@@ -2560,16 +2737,7 @@ describe("SettingsScreen saved accounts", () => {
       tokensByAccountId: {},
     });
     settingsMocks.getWordbooks
-      .mockResolvedValueOnce({
-        items: [
-          {
-            id: 1,
-            name: "Common Words",
-            entry_count: 12,
-            is_active: true,
-          },
-        ],
-      })
+      .mockResolvedValueOnce({ items: [book(1, "Common Words", 12, true)] })
       .mockResolvedValue({ items: [] });
 
     renderWithProviders(<SettingsScreen />);
@@ -2587,5 +2755,10 @@ describe("SettingsScreen saved accounts", () => {
       expect(screen.getByText("0 wordbooks")).toBeTruthy();
     });
     expect(screen.queryByText("1 wordbook")).toBeNull();
+    expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(2);
+    expect(
+      (await wordbooksLocalResource().read(await local.runtime.context())).data
+        ?.items,
+    ).toEqual([]);
   });
 });

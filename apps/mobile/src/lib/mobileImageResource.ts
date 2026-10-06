@@ -1,4 +1,4 @@
-import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
+import { CryptoDigestAlgorithm, digestStringAsync, digest } from "expo-crypto";
 import { createMobileTransientCover } from "./mobileTransientCover";
 import { authService, type FetchImplementation } from "@lumoralingo/api";
 import {
@@ -10,6 +10,8 @@ import {
   isManagedCoverDeliveryUrl,
   isManagedOriginalImageDeliveryUrl,
   isOriginalImageDeliveryCandidate,
+  podcastArtworkRetentionKey,
+  pageImageRetentionKey,
   MEDIA_CACHE_LIMITS,
   PAGE_IMAGE_CACHE_LIMITS,
   type MediaResource,
@@ -40,7 +42,12 @@ export async function createMobileImageResource(
   const managedCover =
     kind === "covers" && isManagedCoverDeliveryUrl(uri, backend);
   const managedImage = managedCover || managedOriginal;
-  const current = managedImage ? authService.captureRuntimeGuard() : () => true;
+  const current = authService.captureRuntimeGuard();
+  const retentionKey = managedImage
+    ? undefined
+    : kind === "pages"
+      ? pageImageRetentionKey(uri, backend)
+      : podcastArtworkRetentionKey(uri, backend);
   const key = await digestStringAsync(CryptoDigestAlgorithm.SHA256, descriptor);
   const url = new URL(uri, backend);
   const base = new URL(backend);
@@ -92,6 +99,22 @@ export async function createMobileImageResource(
           signal,
           validators,
           imageSession,
+          ...(retentionKey
+            ? {
+                content: {
+                  key: retentionKey,
+                  async sha256(bytes: Uint8Array) {
+                    const hash = await digest(
+                      CryptoDigestAlgorithm.SHA256,
+                      new Uint8Array(bytes),
+                    );
+                    return Array.from(new Uint8Array(hash), (byte) =>
+                      byte.toString(16).padStart(2, "0"),
+                    ).join("");
+                  },
+                },
+              }
+            : {}),
           limits:
             kind === "pages" ? PAGE_IMAGE_CACHE_LIMITS : MEDIA_CACHE_LIMITS,
           ...(managedImage

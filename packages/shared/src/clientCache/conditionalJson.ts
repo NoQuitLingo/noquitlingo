@@ -2,6 +2,7 @@ import { CacheReadError, cacheReadErrorForStatus } from "./errors";
 import { runWithRequestDeadline } from "@lumoralingo/api";
 import type { CacheFetchResult, CacheValidators } from "./types";
 import { readBoundedCacheJson } from "./boundedJson";
+import { readContentRetention } from "./localRetention";
 
 /**
  * Explicit conditional HTTP seam for a domain resource, not a GET interceptor.
@@ -16,6 +17,7 @@ interface ConditionalJsonOptions<T> {
   }) => Promise<Response>;
   project: (json: unknown) => T;
   maxResponseBytes?: number;
+  content?: { key: string; revisionOf(data: T): string };
   /** A negotiated resource may bound only its edge response, not server JSON.
    * Runs under the same whole-request deadline and projects exactly once. */
   readJson?: (response: Response, signal: AbortSignal) => Promise<unknown>;
@@ -75,7 +77,15 @@ async function readConditionalCacheJson<T>(
   const cacheable = !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(
     response.headers.get("Cache-Control") ?? "",
   );
+  const retention = options.content
+    ? readContentRetention(response.headers, {
+        key: options.content.key,
+        previous:
+          response.status === 304 ? options.validators.retention : undefined,
+      })
+    : undefined;
   const validators: CacheValidators = {
+    ...(retention ? { retention } : {}),
     ...(response.headers.get("ETag")
       ? { etag: response.headers.get("ETag")! }
       : {}),
@@ -99,6 +109,8 @@ async function readConditionalCacheJson<T>(
             ),
     );
     if (options.signal.aborted) throw new CacheReadError("obsolete");
+    if (retention && options.content?.revisionOf(data) !== retention.revision)
+      throw new CacheReadError("invalid-response");
     return { status: "modified", data, cacheable, ...validators };
   } catch (error) {
     if (error instanceof CacheReadError) throw error;

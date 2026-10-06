@@ -63,7 +63,7 @@ async def test_ticket_controls_preserve_exact_length_through_gzip(delivery, kind
     headers = {
         **user_headers(rt.users[0]),
         "Accept-Encoding": "gzip",
-        "X-Lumora-Accept-Delivery": "v2",
+        "X-Lumora-Accept-Delivery": "v3",
     }
     if kind == "image":
         image = await publish_image(rt)
@@ -92,7 +92,7 @@ async def test_chapter_control_preserves_exact_length_through_gzip(chapter_book)
         headers={
             **book.headers[0],
             "Accept-Encoding": "gzip",
-            "X-Lumora-Accept-Delivery": "v2",
+            "X-Lumora-Accept-Delivery": "v3",
         },
     )
     assert (
@@ -114,7 +114,7 @@ async def test_offline_grants_use_only_public_verification_key_and_bind_full_sou
         response = await resolve(rt, book, variant)
         result = resolved(response)
         claims = rt.owner.security.verify(result["read"]["capability"])
-        assert claims.version == 2 and claims.context is None
+        assert claims.version == 3 and claims.context is None
         assert claims.expires_at == result["read"]["expires_at"]
         assert 0 < claims.expires_at - int(time.time()) <= 300
         assert claims.authority.source.expires_at == claims.expires_at
@@ -154,7 +154,7 @@ async def test_only_v2_opt_in_gets_ticket_and_v1_is_rejected(delivery):
         assert not rt.provider.signings and not rt.provider.calls
         negotiated = await rt.client.get(
             path,
-            headers={**user_headers(rt.users[0]), "X-Lumora-Accept-Delivery": "v2"},
+            headers={**user_headers(rt.users[0]), "X-Lumora-Accept-Delivery": "v3"},
         )
         assert negotiated.status_code == 200
         assert (
@@ -288,7 +288,7 @@ async def test_oversized_optional_ticket_preserves_ordinary_core(
     response = await rt.client.get(
         CORE,
         params={"source_id": book.source_ids[0]},
-        headers={**book.headers[0], "X-Lumora-Accept-Delivery": "v2"},
+        headers={**book.headers[0], "X-Lumora-Accept-Delivery": "v3"},
     )
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("application/json")

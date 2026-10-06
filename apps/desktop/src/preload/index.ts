@@ -4,9 +4,11 @@ import type {
   MediaInvalidation,
 } from "@lumoralingo/shared/client-cache";
 import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
+import type { LocalChange } from "@lumoralingo/shared/local-data";
 import type {
   DesktopRendererLogPayload,
   DesktopDirectoryEntry,
+  DesktopDirectoryPage,
   DesktopPathStat,
   DesktopTaskInput,
   DesktopTaskRecord,
@@ -70,6 +72,39 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
     },
     usage: (scope) => ipcRenderer.invoke(IPC_CHANNELS.mediaCacheUsage, scope),
     repair: () => ipcRenderer.invoke(IPC_CHANNELS.mediaCacheRepair),
+  },
+  localData: {
+    admit: (scope) => ipcRenderer.invoke(IPC_CHANNELS.localDataAdmit, scope),
+    generation: (scope) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDataGeneration, scope),
+    query: (scope, query) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDataQuery, scope, query),
+    checkpoint: (scope, id) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDataCheckpoint, scope, id),
+    apply: (scope, generation, batch) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDataApply, scope, generation, batch),
+    operations: (scope, limit) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDataOperations, scope, limit),
+    quarantine: (scope, id, state) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDataQuarantine, scope, id, state),
+    restrict: (scope) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDataRestrict, scope),
+    subscribe: (listener) => {
+      const handler = (
+        _event: Electron.IpcRendererEvent,
+        change: LocalChange,
+      ) => {
+        if (
+          change &&
+          typeof change.scope === "string" &&
+          Number.isSafeInteger(change.generation)
+        )
+          listener(change);
+      };
+      ipcRenderer.on(IPC_CHANNELS.localDataChanged, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.localDataChanged, handler);
+    },
   },
   clientCache: {
     read: (scope, key, options) =>
@@ -429,6 +464,62 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
       return [] as DesktopDirectoryEntry[];
     }
     return result as DesktopDirectoryEntry[];
+  },
+  listDirectoryPage: async (
+    directoryPath: string,
+    after?: string,
+  ): Promise<DesktopDirectoryPage> => {
+    const unavailable: DesktopDirectoryPage = {
+      status: "unavailable",
+      entries: [],
+      nextCursor: null,
+    };
+    try {
+      const result = await ipcRenderer.invoke(
+        IPC_CHANNELS.listDirectoryPage,
+        directoryPath,
+        after,
+      );
+      if (
+        !result ||
+        typeof result !== "object" ||
+        !Array.isArray(result.entries) ||
+        result.entries.length > 2000 ||
+        !result.entries.every(
+          (entry: DesktopDirectoryEntry) =>
+            entry &&
+            typeof entry.name === "string" &&
+            entry.name.length > 0 &&
+            entry.name.length <= 255 &&
+            entry.name !== "." &&
+            entry.name !== ".." &&
+            !/[\\/\0]/.test(entry.name) &&
+            typeof entry.path === "string" &&
+            entry.path.length > 0 &&
+            typeof entry.isDirectory === "boolean" &&
+            Number.isSafeInteger(entry.size) &&
+            entry.size >= 0 &&
+            Number.isFinite(entry.mtimeMs),
+        ) ||
+        !(
+          (result.status === "complete" && result.nextCursor === null) ||
+          (result.status === "unavailable" &&
+            result.nextCursor === null &&
+            result.entries.length === 0) ||
+          (result.status === "partial" &&
+            typeof result.nextCursor === "string" &&
+            result.nextCursor.length > 0 &&
+            result.nextCursor.length <= 255 &&
+            result.nextCursor !== "." &&
+            result.nextCursor !== ".." &&
+            !/[\\/\0]/.test(result.nextCursor))
+        )
+      )
+        return unavailable;
+      return result as DesktopDirectoryPage;
+    } catch {
+      return unavailable;
+    }
   },
   minimizeWindow: async () => {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.windowMinimize);

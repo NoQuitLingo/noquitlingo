@@ -275,7 +275,7 @@ it.each([
     expect(request.mock.calls[0][0]).toBe(original);
     const init = request.mock.calls[0][1]!;
     expect(new Headers(init.headers).get("X-Lumora-Accept-Delivery")).toBe(
-      "v2",
+      "v3",
     );
     expect(init.redirect).toBe("error");
     expect(blobs.get(image.src)).toMatchObject({

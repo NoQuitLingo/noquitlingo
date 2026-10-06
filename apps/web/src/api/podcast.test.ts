@@ -1,12 +1,38 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./auth", () => ({
+// Both the Web adapter and shared endpoint transport use these primitives.
+vi.mock("../../../../packages/api/src/auth", async (original) => ({
+  ...(await original<typeof import("../../../../packages/api/src/auth")>()),
   apiDelete: vi.fn(),
   apiGet: vi.fn(),
   apiPatch: vi.fn(),
   apiPost: vi.fn(),
-  authFetch: vi.fn(),
 }));
+vi.mock("./auth", async (original) => {
+  const { apiDelete, apiGet, apiPatch, apiPost } =
+    await import("@lumoralingo/api");
+  return {
+    ...(await original<typeof import("./auth")>()),
+    apiDelete,
+    apiGet,
+    apiPatch,
+    apiPost,
+    authFetch: vi.fn(),
+  };
+});
+vi.mock("../lib/webClientCache", async () => {
+  const {
+    ClientReadCache,
+    createMemoryCacheStorage,
+    createClientReadQueryClient,
+  } = await import("@lumoralingo/shared/client-cache");
+  const cache = new ClientReadCache(createMemoryCacheStorage());
+  const queries = createClientReadQueryClient(cache);
+  return {
+    getWebClientCache: () => cache,
+    getWebClientReadQueryClient: () => queries.client,
+  };
+});
 
 import { apiDelete, apiGet, apiPatch, apiPost, authFetch } from "./auth";
 import { authService, subscribeApiMutations } from "@lumoralingo/api";
@@ -123,22 +149,19 @@ describe("podcast API request dedupe", () => {
     expect(mockedApiGet).toHaveBeenCalledTimes(2);
   });
 
-  it("deduplicates concurrent favorite ID fetches", async () => {
+  it("normalizes favorite IDs through the direct endpoint owner", async () => {
     const response = { episode_ids: [42] };
     const deferred = createDeferred<typeof response>();
-    mockedApiGet.mockReturnValueOnce(deferred.promise);
+    mockedApiGet.mockReturnValue(deferred.promise);
 
     const first = getFavoriteEpisodeIds();
     const second = getFavoriteEpisodeIds();
 
-    expect(mockedApiGet).toHaveBeenCalledTimes(1);
+    expect(mockedApiGet).toHaveBeenCalledTimes(2);
     expect(mockedApiGet).toHaveBeenCalledWith("/api/podcast/favorites/ids");
 
     deferred.resolve(response);
-    await expect(Promise.all([first, second])).resolves.toEqual([
-      response,
-      response,
-    ]);
+    await expect(Promise.all([first, second])).resolves.toEqual([[42], [42]]);
   });
 
   it("deduplicates concurrent episode batch fetches with the same IDs", async () => {
@@ -238,9 +261,7 @@ describe("podcast API request dedupe", () => {
       success: true,
     });
 
-    expect(mockedApiGet).toHaveBeenCalledWith("/api/podcast/playlists", {
-      signal: expect.any(AbortSignal),
-    });
+    expect(mockedApiGet).toHaveBeenCalledWith("/api/podcast/playlists");
     expect(mockedApiPost).toHaveBeenCalledWith("/api/podcast/playlists", {
       name: "Focus",
     });

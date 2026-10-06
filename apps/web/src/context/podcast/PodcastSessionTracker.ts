@@ -33,6 +33,17 @@ export class PodcastSessionTracker extends PodcastSessionTrackerCore {
   sendBeacon(reason: "hidden" | "pagehide", isFinished = false): boolean {
     const payload = this.buildPayload(reason, isFinished);
     if (!payload) return false;
+    if (typeof payload.session_id === "string") {
+      void podcastApi.ingestListeningSessionV2(payload).catch((error) =>
+        reportWebActionFailure(error, {
+          operation: "podcast.session.save",
+          severity: "warning",
+        }),
+      );
+      // An asynchronous local write cannot be acknowledged synchronously.
+      // Normal heartbeats/visibility flushes bound the browser termination gap.
+      return false;
+    }
     if (
       typeof navigator === "undefined" ||
       typeof navigator.sendBeacon !== "function"

@@ -1,5 +1,6 @@
 import {
   MEDIA_CACHE_LIMITS,
+  hasRevisionRetention,
   isMediaEntry,
   type MediaEntry,
   type MediaIndex,
@@ -99,7 +100,7 @@ export async function createIndexedDbMediaIndex(): Promise<
           value &&
           isMediaEntry(value) &&
           value.validatedAt <= now &&
-          value.retainUntil > now
+          (hasRevisionRetention(value) || value.retainUntil > now)
             ? { ...value, accessedAt: now }
             : null;
         if (entry) store.put(entry);
@@ -112,14 +113,18 @@ export async function createIndexedDbMediaIndex(): Promise<
         if (
           !isMediaEntry(entry) ||
           entry.validatedAt > now ||
-          entry.retainUntil <= now
+          (!hasRevisionRetention(entry) && entry.retainUntil <= now)
         )
           return "rejected";
         const store = tx.objectStore("entries");
         store.put(entry);
         const entries = (await rows(tx))
           .filter((row) => {
-            if (row.retainUntil > now && isMediaEntry(row)) return true;
+            if (
+              (hasRevisionRetention(row) || row.retainUntil > now) &&
+              isMediaEntry(row)
+            )
+              return true;
             store.delete([row.scope, row.key]);
             return false;
           })
@@ -156,7 +161,11 @@ export async function createIndexedDbMediaIndex(): Promise<
       transaction(async (tx) => {
         const ids: string[] = [];
         for (const row of await rows(tx)) {
-          if (row.retainUntil > now && isMediaEntry(row)) ids.push(row.fileId);
+          if (
+            (hasRevisionRetention(row) || row.retainUntil > now) &&
+            isMediaEntry(row)
+          )
+            ids.push(row.fileId);
           else tx.objectStore("entries").delete([row.scope, row.key]);
         }
         return ids;

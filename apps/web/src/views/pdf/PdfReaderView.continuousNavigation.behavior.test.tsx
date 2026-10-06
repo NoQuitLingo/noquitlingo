@@ -66,18 +66,41 @@ const clipboardMocks = vi.hoisted(() => ({
 
 vi.mock("../../api/pdf", () => pdfApiMocks);
 vi.mock("./useWebPdfReadModel", () => import("./pdfReadModelTestAdapter"));
+vi.mock("../../lib/webClientCache", async () => ({
+  getWebClientCache: (await import("./pdfReadModelTestAdapter"))
+    .getPdfReadModelTestCache,
+}));
 
-vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
+// Canvas/thumbnail scheduling is the subject; media persistence has its own gates.
+vi.mock(
+  "../../components/CachedImage",
+  () => import("../../test/uncachedImageViewMock"),
+);
+
+vi.mock("../../utils/mediaUrl", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/mediaUrl")>()),
+  ...mediaUrlMocks,
+}));
 
 vi.mock("../../api/client", () => apiClientMocks);
 
-vi.mock("../../api/auth", () => authApiMocks);
+vi.mock("../../api/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/auth")>()),
+  ...authApiMocks,
+}));
 
 vi.mock("./pdfDocumentLoader", () => pdfDocumentLoaderMocks);
 
 vi.mock("./pdfTextLayer", () => pdfTextLayerMocks);
 
-vi.mock("../../api/contentAnnotations", () => contentAnnotationMocks);
+vi.mock("../../api/contentAnnotations", async () => ({
+  ...contentAnnotationMocks,
+  ...(
+    await import("./pdfAnnotationApiTestAdapter")
+  ).createPdfAnnotationApiTestAdapter(contentAnnotationMocks),
+  subscribeContentAnnotations: () => () => {},
+  newPdfAnnotationClientId: () => crypto.randomUUID(),
+}));
 
 vi.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
@@ -855,9 +878,11 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     ).toBeVisible();
     // Thumbnail admission follows document/resume effects; a mounted canvas
     // does not mean the thumbnail queue has committed its image yet.
-    expect(await screen.findByAltText("Page 2 thumbnail")).toHaveAttribute(
-      "src",
-      "/asset/pdf%3Asample-pdf%3A0/page-thumbnails%2Fv1%2F1",
+    await waitFor(() =>
+      expect(screen.getByAltText("Page 2 thumbnail")).toHaveAttribute(
+        "src",
+        "/asset/pdf%3Asample-pdf%3A0/page-thumbnails%2Fv1%2F1",
+      ),
     );
 
     await user.click(screen.getByRole("button", { name: "Page thumbnail 2" }));
@@ -888,9 +913,11 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     await screen.findByLabelText("PDF page 1 canvas");
 
     // The fallback image has the same asynchronous admission as thumbnails.
-    expect(await screen.findByAltText("Page 1 thumbnail")).toHaveAttribute(
-      "src",
-      "/asset/pdf%3Asample-pdf%3A0/pages%2F0",
+    await waitFor(() =>
+      expect(screen.getByAltText("Page 1 thumbnail")).toHaveAttribute(
+        "src",
+        "/asset/pdf%3Asample-pdf%3A0/pages%2F0",
+      ),
     );
   });
 
@@ -910,7 +937,10 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     expect(
       within(thumbnailNav).getAllByRole("button", { name: /Page thumbnail/ }),
     ).toHaveLength(370);
-    expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(2);
+    // Canvas readiness precedes admission of the bounded thumbnail queue.
+    await waitFor(() =>
+      expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(2),
+    );
     expect(
       thumbnailNav.querySelector('img[alt="Page 1 thumbnail"]'),
     ).toHaveAttribute(
@@ -976,8 +1006,12 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
       name: "Page thumbnail 50",
     });
     expect(thumbnail.querySelector('img[alt="Page 50 thumbnail"]')).toBeNull();
-    const thumbnailObserver = observerInstances.find((instance) =>
-      instance.observe.mock.calls.some(([target]) => target === thumbnail),
+    // Old admission callbacks are deliberately fenced. Drive the live
+    // observer, not the first observer that once saw this retained DOM node.
+    const thumbnailObserver = observerInstances.find(
+      (instance) =>
+        instance.disconnect.mock.calls.length === 0 &&
+        instance.observe.mock.calls.some(([target]) => target === thumbnail),
     );
     expect(thumbnailObserver).toBeDefined();
 
@@ -990,16 +1024,17 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
         },
       ]);
     });
-    completeAdmittedLoads();
-
-    await waitFor(() =>
+    // Slot release/React publication can settle after the load event. Drain
+    // each admitted batch during the bounded observation, not just one turn.
+    await waitFor(() => {
+      completeAdmittedLoads();
       expect(
         thumbnail.querySelector('img[alt="Page 50 thumbnail"]'),
       ).toHaveAttribute(
         "src",
         "/asset/pdf%3Asample-pdf%3A0/page-thumbnails%2Fv1%2F49",
-      ),
-    );
+      );
+    });
   });
 
   it("scrolls to a page from thumbnails in continuous scroll mode", async () => {

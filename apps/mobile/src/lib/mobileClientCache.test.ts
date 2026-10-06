@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryCacheStorage } from "@lumoralingo/shared/client-cache";
 
+// Transform the real owner graph during collection. Each case still resets its
+// module lifetime; the deadline measures native admission, not cold TS transforms.
+import "./mobileClientCache";
+
 const mocks = vi.hoisted(() => ({ open: vi.fn(), mediaOpen: vi.fn() }));
 vi.mock("./mobileCacheDatabase", () => ({
   createMobileCacheDatabase: mocks.open,

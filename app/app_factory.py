@@ -51,6 +51,9 @@ request_duration_logger = logging.getLogger("app.request_duration")
 REQUEST_DURATION_EXCLUDED_PATHS = {"/health", "/api/verify/health"}
 DIAGNOSTIC_EXPOSE_HEADERS = [
     "X-App-Process-Time-Ms",
+    "X-Lumora-Local-Retention",
+    "X-Lumora-Content-Key",
+    "X-Lumora-Content-Revision",
     "Content-Length",
     "Content-Range",
     "Accept-Ranges",

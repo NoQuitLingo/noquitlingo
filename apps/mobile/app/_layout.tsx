@@ -31,10 +31,12 @@ import {
   useCurrentUser,
   usePodcastStore,
   useSettingsStore,
+  waitForSettingsStoreHydration,
 } from "@lumoralingo/store";
 import {
   initializeAuthRuntimeFromStorage,
   initializePlatformAdapters,
+  waitForMobilePreferenceLocalWrites,
 } from "../src/lib/platform-init";
 import PlayerBar from "../src/components/PlayerBar";
 import {
@@ -87,9 +89,12 @@ import { markStartupPhase } from "../src/features/diagnostics/startupTimeline";
 import { createReadyShellSplashHandoff } from "../src/utils/readyShellSplash";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  getMobileI18nRuntime,
   initializeMobileI18n,
+  MobileLayoutDirectionRestartError,
   synchronizeMobileUiLocale,
 } from "../src/i18n/mobileI18n";
+import { MobileLayoutDirectionRecovery } from "../src/i18n/MobileLayoutDirectionRecovery";
 
 markStartupPhase("root-module");
 // Create a client
@@ -524,14 +529,31 @@ function LocaleSynchronizedApp() {
   const preferredLanguagesKey = preferredLanguages.join("\u0000");
 
   useEffect(() => {
-    void synchronizeMobileUiLocale(localePreference, {
-      preferredLanguages,
-    }).catch((error) => {
-      reportMobileActionFailure(error, {
-        operation: "settings.ui_locale.apply",
-        severity: "warning",
-      });
+    let current = true;
+    void (async () => {
+      // The first render can still contain Zustand's default `system`. Never
+      // overwrite the synchronous bootstrap locale with that unhydrated value,
+      // or tear down React before an account's pending locale edit is durable.
+      await waitForSettingsStoreHydration();
+      await waitForMobilePreferenceLocalWrites();
+      if (!current) return;
+      await synchronizeMobileUiLocale(
+        useSettingsStore.getState().uiLocalePreference,
+        {
+          preferredLanguages,
+          isCurrent: () => current,
+        },
+      );
+    })().catch((error) => {
+      if (current)
+        reportMobileActionFailure(error, {
+          operation: "settings.ui_locale.apply",
+          severity: "warning",
+        });
     });
+    return () => {
+      current = false;
+    };
   }, [localePreference, preferredLanguages, preferredLanguagesKey]);
 
   return <ThemedRootContent />;
@@ -539,6 +561,19 @@ function LocaleSynchronizedApp() {
 
 export default function RootLayout() {
   const [i18nRuntime, setI18nRuntime] = useState<I18nRuntime | null>(null);
+  const [directionRestartFailed, setDirectionRestartFailed] = useState(false);
+  const onRecoveryLayout = useMemo(
+    () =>
+      createReadyShellSplashHandoff(
+        () => SplashScreen.hideAsync(),
+        (error) =>
+          reportMobileActionFailure(error, {
+            operation: "app.splash_screen.hide",
+            severity: "warning",
+          }),
+      ),
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -551,6 +586,12 @@ export default function RootLayout() {
         reportMobileActionFailure(error, {
           operation: "app.i18n.initialize",
         });
+        if (!cancelled && error instanceof MobileLayoutDirectionRestartError) {
+          // Catalog bootstrap succeeded. Present a localized, explicit recovery
+          // instead of hiding the failed native direction behind the splash.
+          setI18nRuntime(getMobileI18nRuntime());
+          setDirectionRestartFailed(true);
+        }
       });
     return () => {
       cancelled = true;
@@ -564,7 +605,16 @@ export default function RootLayout() {
       <I18nProvider runtime={i18nRuntime}>
         <QueryClientProvider client={queryClient}>
           <SafeAreaProvider>
-            <LocaleSynchronizedApp />
+            {directionRestartFailed ? (
+              <MobileAppThemeScope
+                preference={useSettingsStore.getState().theme}
+                style={{ flex: 1 }}
+              >
+                <MobileLayoutDirectionRecovery onLayout={onRecoveryLayout} />
+              </MobileAppThemeScope>
+            ) : (
+              <LocaleSynchronizedApp />
+            )}
           </SafeAreaProvider>
         </QueryClientProvider>
       </I18nProvider>

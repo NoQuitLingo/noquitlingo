@@ -36,6 +36,7 @@ export async function readPageOcr(
     if (
       !options.signal ||
       !options.onExpired ||
+      result.retained ||
       options.signal.aborted ||
       (result.data.status !== "ready" && result.data.status !== "no_text")
     )

@@ -14,6 +14,10 @@ import {
   apiPost,
   type PodcastEpisodeProgressFilter,
 } from "@lumoralingo/api";
+import {
+  usePodcastFavoriteIdsReadModel,
+  usePodcastFavoritesReadModel,
+} from "./usePodcastLists";
 import { podcastActivity } from "../currentActivity/domains/podcast";
 
 export interface PodcastQueryScopeOptions {
@@ -290,18 +294,13 @@ export function usePodcastFeedDetailQuery(
 }
 
 export function useFavoriteEpisodeIds(options: PodcastQueryScopeOptions = {}) {
-  const q = useQuery({
-    queryKey: podcastQueryKeys.favoriteIds(options.scopeKey),
-    queryFn: () => podcastApi.getFavoriteEpisodeIds(),
-    enabled: isQueryEnabled(options),
-  });
-
+  const q = usePodcastFavoriteIdsReadModel(isQueryEnabled(options));
   return {
-    ids: q.data || [],
+    ids: q.data ?? [],
     isLoading: q.isLoading,
-    hasError: Boolean(q.error),
-    failure: q.error ?? null,
-    refetch: q.refetch,
+    hasError: Boolean(q.failure),
+    failure: q.failure ?? null,
+    refetch: q.refresh,
   };
 }
 
@@ -310,19 +309,18 @@ export function usePodcastFavorites(
   offset = 0,
   options: PodcastQueryScopeOptions = {},
 ) {
-  const q = useQuery({
-    queryKey: podcastQueryKeys.favorites(limit, offset, options.scopeKey),
-    queryFn: () => podcastApi.getFavorites(limit, offset),
-    enabled: isQueryEnabled(options),
-  });
-
+  const q = usePodcastFavoritesReadModel(
+    limit,
+    offset,
+    isQueryEnabled(options),
+  );
   return {
-    items: q.data || [],
+    items: q.data ?? [],
     isLoading: q.isLoading,
-    isPaused: q.isPaused,
-    hasError: Boolean(q.error),
-    failure: q.error ?? null,
-    refetch: q.refetch,
+    isPaused: false,
+    hasError: Boolean(q.failure),
+    failure: q.failure ?? null,
+    refetch: q.refresh,
   };
 }
 
@@ -415,6 +413,7 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   });
 
   const addFavoriteMutation = useMutation({
+    networkMode: "always",
     mutationFn: (episode: PodcastMutationTarget) =>
       podcastApi.addFavoriteEpisode(episode.id),
     onSuccess: (_result, episode) => {
@@ -436,6 +435,7 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   });
 
   const removeFavoriteMutation = useMutation({
+    networkMode: "always",
     mutationFn: (episode: PodcastMutationTarget) =>
       podcastApi.removeFavoriteEpisode(episode.id),
     onSuccess: (_result, episode) => {

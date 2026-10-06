@@ -169,13 +169,22 @@ describe("player content representation", () => {
       }),
     );
     const resource = playerCoreResource(request, options);
+    const signal = new AbortController().signal;
     const value = await resource.fetch({
-      signal: new AbortController().signal,
+      signal,
       validators: { etag: '"v0"' },
     });
+    expect(
+      createCacheKey(
+        playerCoreResource(request, { ...options, locale: "zh-CN" }),
+      ),
+    ).toBe(createCacheKey(resource));
     expect(request).toHaveBeenCalledWith(
-      "/api/content/player/podcast/7",
-      expect.objectContaining({ headers: { "If-None-Match": '"v0"' } }),
+      "/api/content/player/podcast/7?core=true",
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+        headers: { "If-None-Match": '"v0"' },
+      }),
     );
     expect(value).toMatchObject({ status: "modified", cacheable: false });
   });

@@ -1,5 +1,14 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { fulfillReadingResponse } from "./helpers/apiMock";
+import {
+  fulfillIdleInteractionRoute,
+  assertInteractionRequestMethod,
+  interactionIdleGetPaths,
+  readingUnits,
+  contentProgressProtocol,
+  learningProtocol,
+  studyData,
+} from "./helpers/interactionLocalData";
 
 const smokeUser = {
   id: "smoke-user",
@@ -11,12 +20,49 @@ const smokeUser = {
   created_at: "2026-05-09T00:00:00.000Z",
 };
 
+const smokeApiMethods = {
+  GET: [
+    ...interactionIdleGetPaths,
+    "/api/auth/registration-status",
+    "/api/auth/me",
+    "/api/settings/preferences",
+    "/api/settings/wordbooks/active-entries",
+    "/api/content/uploads/sessions",
+    "/api/content/continue",
+    "/api/content/source-summary",
+    "/api/content/catalog/epub",
+    "/api/content/catalog/comic",
+    "/api/content/catalog/plain_text",
+    "/api/content/units/epub",
+    "/api/content/bundle",
+    "/api/content/reading/core",
+    "/api/content/reading/state",
+    "/api/content/progress",
+    "/api/content/progress/resolve",
+    "/api/practice/today",
+    "/api/learning/highlight-state",
+    "/api/learning/local/prepare/study/epub%3Atime-machine%3A0",
+    "/api/vocabulary/logs",
+    "/api/vocabulary/unfamiliar-items",
+  ],
+  POST: [
+    "/api/logs",
+    "/api/sentence-study/detect-collocations-batch",
+    "/api/sentence-study/prefetch-collocations",
+    "/api/content/activity",
+    "/api/content/progress/replay",
+    "/api/learning/local/evidence",
+    "/api/analytics/events/batch",
+  ],
+};
+
 async function fulfillJson(route: Route, json: unknown) {
   await route.fulfill({ json });
 }
 
 async function fulfillSyncedPreferences(route: Route) {
   await fulfillJson(route, {
+    schema_version: 1,
     revision: 0,
     preferences: {},
     field_updated_at: {},
@@ -26,6 +72,7 @@ async function fulfillSyncedPreferences(route: Route) {
 
 async function mockLoginApis(page: Page) {
   await page.route("**/api/**", async (route) => {
+    assertInteractionRequestMethod(route, smokeApiMethods);
     const url = new URL(route.request().url());
     if (!url.pathname.startsWith("/api/")) {
       await route.continue();
@@ -59,12 +106,14 @@ async function mockAuthenticatedNavApis(page: Page) {
   });
 
   await page.route("**/api/**", async (route) => {
+    assertInteractionRequestMethod(route, smokeApiMethods);
     const url = new URL(route.request().url());
     if (!url.pathname.startsWith("/api/")) {
       await route.continue();
       return;
     }
 
+    if (await fulfillIdleInteractionRoute(route, url)) return;
     switch (url.pathname) {
       case "/api/auth/me":
         await fulfillJson(route, smokeUser);
@@ -118,6 +167,15 @@ async function mockAuthenticatedReadingApis(page: Page) {
   const firstSentence =
     "The Time Traveller was expounding a recondite matter to us.";
   const secondSentence = "His grey eyes shone and twinkled.";
+  const progress = contentProgressProtocol(sourceId, 2);
+  const learning = learningProtocol([
+    {
+      domain: "study",
+      target: sourceId,
+      data: studyData(sourceId, 2),
+      commands: ["reading.lookup"],
+    },
+  ]);
 
   await page.addInitScript(() => {
     window.localStorage.setItem("access_token", "smoke-token");
@@ -128,8 +186,12 @@ async function mockAuthenticatedReadingApis(page: Page) {
   });
 
   await page.route("**/api/**", async (route) => {
+    assertInteractionRequestMethod(route, smokeApiMethods);
     const request = route.request();
     const url = new URL(request.url());
+    if (await progress.handler(route, url)) return;
+    if (await learning.handler(route, url)) return;
+    if (await fulfillIdleInteractionRoute(route, url)) return;
     if (!url.pathname.startsWith("/api/")) {
       await route.continue();
       return;
@@ -176,8 +238,9 @@ async function mockAuthenticatedReadingApis(page: Page) {
             `Unhandled reading units item_id: ${url.searchParams.get("item_id")}`,
           );
         }
-        await fulfillJson(route, {
-          units: [
+        await fulfillJson(
+          route,
+          readingUnits("time-machine", [
             {
               id: sourceId,
               source_id: sourceId,
@@ -185,8 +248,8 @@ async function mockAuthenticatedReadingApis(page: Page) {
               sentence_count: 2,
               status: "not_started",
             },
-          ],
-        });
+          ]),
+        );
         return;
       case "/api/content/bundle":
       case "/api/content/reading/core":
@@ -204,6 +267,7 @@ async function mockAuthenticatedReadingApis(page: Page) {
           full_text: `${firstSentence} ${secondSentence}`,
           metadata: {
             filename: "time-machine.epub",
+            document_revision: "a".repeat(64),
             source_item_id: "time-machine",
             content_profile: "prose",
             progress_unit: "sentence",

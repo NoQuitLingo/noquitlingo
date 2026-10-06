@@ -40,9 +40,28 @@ def _png_bytes() -> bytes:
 
 
 @pytest.mark.asyncio
-async def test_local_provider_uses_gpu_when_available(tmp_path):
+@pytest.mark.parametrize(
+    "label,content,expected",
+    [
+        ("text", "HELLO", "HELLO"),
+        (
+            "table",
+            "<table><tr><td>A calm garden.</td></tr><tr><td>Read &amp; learn.</td></tr></table>",
+            "A calm garden.\nRead & learn.",
+        ),
+    ],
+)
+async def test_local_provider_uses_gpu_when_available(
+    tmp_path, label, content, expected
+):
     runtime = _Runtime(gpu_available=True)
-    raw = [{"parsing_res_list": ["label: text\nbbox: [1, 2, 11, 12]\ncontent: HELLO"]}]
+    raw = [
+        {
+            "parsing_res_list": [
+                f"label: {label}\nbbox: [1, 2, 11, 12]\ncontent: {content}"
+            ]
+        }
+    ]
     provider = PaddleOcrVlLocalProvider(
         runtime=runtime,
         pipeline_factory=lambda: _Pipeline(raw),
@@ -52,8 +71,8 @@ async def test_local_provider_uses_gpu_when_available(tmp_path):
     result = await provider.scan_image(_png_bytes(), "image/png")
 
     assert runtime.devices[0].startswith("gpu")
-    assert result.engine_signature == "paddleocr-vl-1.6:local:gpu"
-    assert result.regions[0].text == "HELLO"
+    assert result.engine_signature == "paddleocr-vl-1.6:local:gpu:paddle-vl-parser:v2"
+    assert result.regions[0].text == expected
 
 
 @pytest.mark.asyncio
@@ -76,7 +95,7 @@ async def test_local_provider_falls_back_to_cpu_when_gpu_init_fails(tmp_path):
     result = await provider.scan_image(_png_bytes(), "image/png")
 
     assert calls == ["gpu:0", "cpu"]
-    assert result.engine_signature == "paddleocr-vl-1.6:local:cpu"
+    assert result.engine_signature == "paddleocr-vl-1.6:local:cpu:paddle-vl-parser:v2"
     assert result.regions[0].text == "CPU"
 
 

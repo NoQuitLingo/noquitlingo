@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useId, useMemo, useRef } from "react";
 import { useCacheAdmission } from "./useCacheAdmission";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { authService, subscribeApiMutations } from "@lumoralingo/api";
+import {
+  authService,
+  getLocalLearningAccess,
+  subscribeApiMutations,
+} from "@lumoralingo/api";
+import {
+  createReadingBookmarkController,
+  readingBookmarkIdentity,
+} from "../utils/readingBookmarkController";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { ChapterDeliveryTransport } from "../clientCache/chapterDelivery";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
@@ -20,8 +28,8 @@ import {
 import { useReadingContentReadModel } from "./useReadingContentReadModel";
 import { clientReadQueryMeta } from "./clientReadQueryLifecycle";
 
-/** A disposable text preview is not a study session. The caller mounts its
- * interactive owner only for ready content, keyed by scope/canonical ID/revision. */
+/** The caller mounts its interactive owner only when content, the existing
+ * cursor owner and revision-bound learning evidence are ready. */
 export function useSentenceStudyReadModel({
   cache,
   request,
@@ -50,7 +58,7 @@ export function useSentenceStudyReadModel({
       authService.getSessionScope() === scope &&
       !identity.current.binding?.isCurrent())
   ) {
-    const current = authService.captureRuntimeGuard();
+    const current = authService.captureLocalAdmissionGuard();
     identity.current = {
       scope,
       epoch: identity.current.epoch + 1,
@@ -156,6 +164,19 @@ export function useSentenceStudyReadModel({
     queryClient,
     includeSentences: true,
     readPendingProgress: readPending,
+    createBookmark: useMemo(() => {
+      const storage = getPlatformAdapter()?.storage;
+      if (!getLocalLearningAccess() || !binding || !storage) return undefined;
+      return (
+        core: import("../clientCache/resources/readingCore").ReadingCore,
+      ) =>
+        createReadingBookmarkController({
+          storage,
+          binding,
+          identity: readingBookmarkIdentity(core),
+          signal: new AbortController().signal,
+        });
+    }, [binding]),
     prepareProgress: useMemo(() => {
       const storage = getPlatformAdapter()?.storage;
       return binding && storage
@@ -187,7 +208,16 @@ export function useSentenceStudyReadModel({
         if (!core || !binding?.isCurrent())
           throw new CacheReadError("obsolete");
         try {
-          return await readSentenceStudyProgress(boundRequest, core.id, signal);
+          return await readSentenceStudyProgress(
+            boundRequest,
+            core.id,
+            signal,
+            String(
+              core.metadata?.artifact_key ??
+                core.metadata?.document_revision ??
+                core.core_revision,
+            ),
+          );
         } catch (error) {
           if (
             binding.isCurrent() &&

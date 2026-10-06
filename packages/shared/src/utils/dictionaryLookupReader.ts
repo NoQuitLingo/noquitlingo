@@ -3,6 +3,8 @@ import { focusManager, onlineManager } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
 import { CLIENT_CACHE_LIMITS } from "../clientCache/policies";
+import { getLocalDataRuntime, readLocalResource } from "../localData/runtime";
+import { snapshotLocalResource } from "../localData/snapshot";
 import {
   dictionaryLookupResource,
   dictionarySourcesResource,
@@ -73,8 +75,9 @@ export function createCachedDictionaryReader(
 ): DictionaryReader {
   const snapshot = <T>(result: CacheReadResult<T>): Snapshot<T> => ({
     data: result.data,
-    displayUntil:
-      result.updatedAt + CLIENT_CACHE_LIMITS.domains.dictionary.displayMs,
+    displayUntil: result.retained
+      ? undefined
+      : result.updatedAt + CLIENT_CACHE_LIMITS.domains.dictionary.displayMs,
     refreshFailed: result.refreshFailed,
   });
   return {
@@ -88,13 +91,28 @@ export function createCachedDictionaryReader(
         )
           listener(change.kind === "denied" ? "denied" : "invalidate");
       }),
-    sources: async (options) =>
-      snapshot(
+    sources: async (options) => {
+      const runtime = getLocalDataRuntime(cache);
+      if (runtime) {
+        const data = await readLocalResource(
+          runtime,
+          snapshotLocalResource(
+            "saved-results",
+            dictionarySourcesResource(request),
+          ),
+          { signal: options.signal, refresh: options.force },
+        );
+        const saved = { data };
+        options.onCached(saved);
+        return saved;
+      }
+      return snapshot(
         await cache.read(dictionarySourcesResource(request), {
           ...options,
           onCached: (result) => options.onCached(snapshot(result)),
         }),
-      ),
+      );
+    },
     lookup: async (word, ids, options) =>
       snapshot(
         await cache.read(dictionaryLookupResource(request, word, ids), {

@@ -370,6 +370,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/performance/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Local Statistics Snapshot */
+        post: operations["create_local_statistics_snapshot_api_performance_snapshots_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/performance/snapshots/{snapshot_id}/feeds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Local Statistics Feeds */
+        get: operations["get_local_statistics_feeds_api_performance_snapshots__snapshot_id__feeds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/performance/snapshots/{snapshot_id}/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Local Statistics Receipts */
+        get: operations["get_local_statistics_receipts_api_performance_snapshots__snapshot_id__receipts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/performance": {
         parameters: {
             query?: never;
@@ -511,6 +562,23 @@ export interface paths {
          * @description Return units plus reading/study status for a catalog item.
          */
         get: operations["get_content_units_with_status_api_content_units__source_type___item_id__with_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/local-manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Local Manifest */
+        get: operations["get_local_manifest_api_content_local_manifest_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1011,6 +1079,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/annotations/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Local Content Annotations */
+        get: operations["get_local_content_annotations_api_content_annotations_local_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/annotations/local/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replay Local Content Annotation */
+        post: operations["replay_local_content_annotation_api_content_annotations_local_replay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/annotations/{annotation_id}": {
         parameters: {
             query?: never;
@@ -1040,6 +1142,40 @@ export interface paths {
         put?: never;
         /** Post Content Note */
         post: operations["post_content_note_api_content_notes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/notes/local-command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replay Content Note */
+        post: operations["replay_content_note_api_content_notes_local_command_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/notes/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sync Content Notes */
+        get: operations["sync_content_notes_api_content_notes_sync_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2040,6 +2176,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/podcast/local-list-command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replay Local List Command */
+        post: operations["replay_local_list_command_api_podcast_local_list_command_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/podcast/playlists": {
         parameters: {
             query?: never;
@@ -2123,6 +2276,23 @@ export interface paths {
         put?: never;
         /** Move Episode In Podcast Playlist */
         post: operations["move_episode_in_podcast_playlist_api_podcast_playlists__playlist_id__episodes__episode_id__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/session/local-activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Local Listening Activity */
+        post: operations["post_local_listening_activity_api_podcast_session_local_activity_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3494,6 +3664,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/learning/local/prepare/{domain}/{target}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Prepare */
+        get: operations["prepare_api_learning_local_prepare__domain___target__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/learning/local/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replay */
+        post: operations["replay_api_learning_local_evidence_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sentence-study/last-session": {
         parameters: {
             query?: never;
@@ -3540,7 +3744,7 @@ export interface paths {
         };
         /**
          * Get Study Progress
-         * @description Get study progress for an article.
+         * @description Count distinct sentences using their latest observation.
          */
         get: operations["get_study_progress_api_sentence_study__source_id__progress_get"];
         put?: never;
@@ -4040,6 +4244,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/podcast-review/local/prepare/{queue_kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Prepare Local Clips */
+        get: operations["prepare_local_clips_api_podcast_review_local_prepare__queue_kind__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast-review/local/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replay Local Clip */
+        post: operations["replay_local_clip_api_podcast_review_local_evidence_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/podcast-review/assets/{asset_id}": {
         parameters: {
             query?: never;
@@ -4288,6 +4526,40 @@ export interface paths {
         put?: never;
         /** Import Wordbook File */
         post: operations["import_wordbook_file_api_settings_wordbooks_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/wordbooks/local-command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replay Wordbook Command */
+        post: operations["replay_wordbook_command_api_settings_wordbooks_local_command_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/wordbooks/{book_id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Wordbook Entries */
+        get: operations["get_wordbook_entries_api_settings_wordbooks__book_id__entries_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5798,6 +6070,8 @@ export interface components {
         };
         /** ContentActivityRequest */
         ContentActivityRequest: {
+            /** Event Id */
+            event_id?: string | null;
             /**
              * Source Type
              * @enum {string}
@@ -5879,6 +6153,53 @@ export interface components {
             /** Items */
             items: components["schemas"]["ContentAnnotationResponse"][];
         };
+        /** ContentAnnotationLocalCreate */
+        ContentAnnotationLocalCreate: {
+            /**
+             * Source Type
+             * @constant
+             */
+            source_type: "pdf";
+            /** Source Id */
+            source_id: string;
+            /**
+             * Annotation Type
+             * @constant
+             */
+            annotation_type: "highlight";
+            /** Document Revision */
+            document_revision: string;
+            /** Page Index */
+            page_index: number;
+            /** Text */
+            text: string;
+            /** Rects */
+            rects: components["schemas"]["ContentAnnotationRect"][];
+            /**
+             * Color
+             * @enum {string}
+             */
+            color: "yellow" | "green" | "blue" | "pink" | "purple";
+            /** Coordinate Space */
+            coordinate_space?: ("page_normalized_top_left_v1" | "pdf_user_space_v1") | null;
+            /** Page Box */
+            page_box?: ("cropBox" | "mediaBox") | null;
+            /** Page X */
+            page_x?: number | null;
+            /** Page Y */
+            page_y?: number | null;
+            /** Page Width */
+            page_width?: number | null;
+            /** Page Height */
+            page_height?: number | null;
+            /** Page User Unit */
+            page_user_unit?: number | null;
+            /** Page Rotation */
+            page_rotation?: (0 | 90 | 180 | 270) | null;
+            /** Pdf Quad Points */
+            pdf_quad_points?: components["schemas"]["ContentAnnotationQuadPoint"][] | null;
+            selector?: components["schemas"]["ContentAnnotationSelector"] | null;
+        };
         /** ContentAnnotationQuadPoint */
         ContentAnnotationQuadPoint: {
             /** X1 */
@@ -5913,6 +6234,10 @@ export interface components {
         ContentAnnotationResponse: {
             /** Id */
             id: number;
+            /** Client Id */
+            client_id?: string | null;
+            /** Deleted At */
+            deleted_at?: string | null;
             /** User Id */
             user_id: string;
             /** Source Type */
@@ -6337,6 +6662,33 @@ export interface components {
             total_sentences: number;
             /** Sentence Text */
             sentence_text: string;
+        };
+        /** ContentNoteSyncPage */
+        ContentNoteSyncPage: {
+            /** Items */
+            items: components["schemas"]["ContentNoteSyncRow"][];
+            /** Next Id */
+            next_id?: string | null;
+        };
+        /** ContentNoteSyncRow */
+        ContentNoteSyncRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "epub" | "plain_text";
+            /** Source Id */
+            source_id: string;
+            /** Version */
+            version: number;
+            note?: components["schemas"]["ContentNoteResponse"] | null;
+            /** Deleted At */
+            deleted_at?: string | null;
         };
         /** ContentNoteTextRangeAnchorInput */
         ContentNoteTextRangeAnchorInput: {
@@ -8407,6 +8759,8 @@ export interface components {
         LearningStatus: "unseen" | "learning" | "mastered";
         /** LexicalMasteryRequest */
         LexicalMasteryRequest: {
+            /** Operation Id */
+            operation_id?: string | null;
             /** Text */
             text: string;
             /** Mastered */
@@ -8821,6 +9175,70 @@ export interface components {
             /** Last Seq */
             last_seq: number;
         };
+        /** LocalAnnotationCreate */
+        LocalAnnotationCreate: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "create";
+            /**
+             * Client Id
+             * Format: uuid
+             */
+            client_id: string;
+            value: components["schemas"]["ContentAnnotationLocalCreate"];
+        };
+        /** LocalAnnotationDelete */
+        LocalAnnotationDelete: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "delete";
+            /** Source Id */
+            source_id: string;
+            /** Document Revision */
+            document_revision: string;
+            /** Annotation Id */
+            annotation_id?: number | null;
+            /** Client Id */
+            client_id?: string | null;
+        };
+        /** LocalAnnotationReplayRequest */
+        LocalAnnotationReplayRequest: {
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
+            /** Command */
+            command: components["schemas"]["LocalAnnotationCreate"] | components["schemas"]["LocalAnnotationDelete"];
+        };
+        /** LocalAnnotationReplayResponse */
+        LocalAnnotationReplayResponse: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /** Operation Id */
+            operation_id: string;
+            annotation: components["schemas"]["ContentAnnotationResponse"];
+        };
+        /** LocalAnnotationSyncResponse */
+        LocalAnnotationSyncResponse: {
+            /** Items */
+            items: components["schemas"]["ContentAnnotationResponse"][];
+            /** Next Id */
+            next_id: number | null;
+        };
         /** LocalDictionaryImportCapabilitiesResponse */
         LocalDictionaryImportCapabilitiesResponse: {
             /** Enabled */
@@ -8979,6 +9397,136 @@ export interface components {
             /** Is Dir */
             is_dir: boolean;
         };
+        /** LocalLearningCommand */
+        LocalLearningCommand: {
+            /**
+             * Protocol Version
+             * @constant
+             */
+            protocol_version: 1;
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
+            /**
+             * Domain
+             * @enum {string}
+             */
+            domain: "study" | "sentence" | "reading" | "podcast";
+            /** Target */
+            target: string;
+            /** Content Revision */
+            content_revision: string;
+            /** Basis */
+            basis: string;
+            /** Command */
+            command: components["schemas"]["StudyRecord"] | components["schemas"]["StudyEnrollment"] | components["schemas"]["ReadingLookup"] | components["schemas"]["SentenceAnswer"] | components["schemas"]["SentenceCorrection"] | components["schemas"]["ReviewStart"] | components["schemas"]["ReadingSignal"] | components["schemas"]["ReadingProgress"] | components["schemas"]["ReadingComplete"] | components["schemas"]["PodcastProgress"] | components["schemas"]["PodcastComplete"];
+        };
+        /** LocalLearningReceipt */
+        LocalLearningReceipt: {
+            /**
+             * Protocol Version
+             * @default 1
+             * @constant
+             */
+            protocol_version: 1;
+            /** Operation Id */
+            operation_id: string;
+            /**
+             * Domain
+             * @enum {string}
+             */
+            domain: "study" | "sentence" | "reading" | "podcast";
+            /** Target */
+            target: string;
+            /** Content Revision */
+            content_revision: string;
+            /** Command Type */
+            command_type: string;
+            /** Basis */
+            basis: string;
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            };
+        };
+        /** LocalLearningSnapshot */
+        LocalLearningSnapshot: {
+            /**
+             * Protocol Version
+             * @default 1
+             * @constant
+             */
+            protocol_version: 1;
+            /**
+             * Domain
+             * @enum {string}
+             */
+            domain: "study" | "sentence" | "reading" | "podcast";
+            /** Target */
+            target: string;
+            /** Basis */
+            basis: string;
+            /** Content Revision */
+            content_revision: string;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+        };
+        /** LocalNoteCommand */
+        LocalNoteCommand: {
+            /** Operation Id */
+            operation_id: string;
+            /** Command */
+            command: components["schemas"]["LocalNoteCreate"] | components["schemas"]["LocalNoteUpdate"] | components["schemas"]["LocalNoteDelete"];
+        };
+        /** LocalNoteCreate */
+        LocalNoteCreate: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "create";
+            value: components["schemas"]["ContentNoteCreateRequest"];
+        };
+        /** LocalNoteDelete */
+        LocalNoteDelete: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "delete";
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            /** Expected Version */
+            expected_version: number;
+        };
+        /** LocalNoteReceipt */
+        LocalNoteReceipt: {
+            /** Operation Id */
+            operation_id: string;
+            note?: components["schemas"]["ContentNoteResponse"] | null;
+            tombstone?: components["schemas"]["ContentNoteDeleteResponse"] | null;
+        };
+        /** LocalNoteUpdate */
+        LocalNoteUpdate: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "update";
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            value: components["schemas"]["ContentNoteUpdateRequest"];
+        };
         /** LocalSourceLibraryCollection */
         LocalSourceLibraryCollection: {
             /** Collection Db Id */
@@ -9026,6 +9574,12 @@ export interface components {
             /** Mode Capabilities */
             mode_capabilities?: {
                 [key: string]: string;
+            };
+            /** Content Revision */
+            content_revision?: string | null;
+            /** Open Targets */
+            open_targets?: {
+                [key: string]: components["schemas"]["OpenItemResponse"];
             };
             /** Resources */
             resources?: {
@@ -9091,6 +9645,23 @@ export interface components {
              * @default false
              */
             has_more_items: boolean;
+        };
+        /** LocalWordbookCommand */
+        LocalWordbookCommand: {
+            /** Operation Id */
+            operation_id: string;
+            /** Book Id */
+            book_id: number;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "active" | "delete";
+            /**
+             * Is Active
+             * @default false
+             */
+            is_active: boolean;
         };
         /**
          * LogEntryResponse
@@ -9182,6 +9753,10 @@ export interface components {
             query?: {
                 [key: string]: string;
             };
+            /** Canonical Source Id */
+            canonical_source_id?: string | null;
+            /** Document Revision */
+            document_revision?: string | null;
         };
         /** OriginalImageSelection */
         OriginalImageSelection: {
@@ -9467,6 +10042,15 @@ export interface components {
             /** Version */
             version?: string | null;
         };
+        /** PodcastClipBasis */
+        PodcastClipBasis: {
+            /** Clip Id */
+            clip_id: number;
+            /** Basis */
+            basis: string;
+            /** Content Revision */
+            content_revision: string;
+        };
         /** PodcastClipCandidateResponse */
         PodcastClipCandidateResponse: {
             /** Candidate Key */
@@ -9487,6 +10071,81 @@ export interface components {
             score: number;
             /** Is Manual */
             is_manual: boolean;
+        };
+        /** PodcastClipLocalAnswer */
+        PodcastClipLocalAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "clip.answer";
+            /**
+             * Session
+             * Format: uuid
+             */
+            session: string;
+            subject: components["schemas"]["PodcastClipBasis"];
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "understood" | "still_unclear";
+            /** Assistance */
+            assistance?: {
+                [key: string]: boolean;
+            };
+        };
+        /** PodcastClipLocalCommand */
+        PodcastClipLocalCommand: {
+            /**
+             * Protocol Version
+             * @constant
+             */
+            protocol_version: 1;
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
+            /** Command */
+            command: components["schemas"]["PodcastClipLocalStart"] | components["schemas"]["PodcastClipLocalAnswer"];
+        };
+        /** PodcastClipLocalReceipt */
+        PodcastClipLocalReceipt: {
+            /**
+             * Protocol Version
+             * @default 1
+             * @constant
+             */
+            protocol_version: 1;
+            /** Operation Id */
+            operation_id: string;
+            /**
+             * Command Type
+             * @enum {string}
+             */
+            command_type: "clip.start" | "clip.answer";
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            };
+        };
+        /** PodcastClipLocalStart */
+        PodcastClipLocalStart: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "clip.start";
+            /**
+             * Queue Kind
+             * @enum {string}
+             */
+            queue_kind: "new" | "due";
+            /** Expected Session Id */
+            expected_session_id?: number | null;
+            /** Selection */
+            selection: components["schemas"]["PodcastClipBasis"][];
         };
         /** PodcastClipPlanConfirmRequest */
         PodcastClipPlanConfirmRequest: {
@@ -9559,6 +10218,56 @@ export interface components {
             created_at: string;
             /** Confirmed At */
             confirmed_at?: string | null;
+        };
+        /** PodcastClipPreparation */
+        PodcastClipPreparation: {
+            /**
+             * Protocol Version
+             * @default 1
+             * @constant
+             */
+            protocol_version: 1;
+            /**
+             * Queue Kind
+             * @enum {string}
+             */
+            queue_kind: "new" | "due";
+            /**
+             * Prepared At
+             * Format: date-time
+             */
+            prepared_at: string;
+            /** Session Id */
+            session_id?: number | null;
+            inventory: components["schemas"]["PodcastReviewInventoryResponse"];
+            /** Items */
+            items: components["schemas"]["PodcastClipPrepared"][];
+        };
+        /** PodcastClipPrepared */
+        PodcastClipPrepared: {
+            /** Clip Id */
+            clip_id: number;
+            /** Basis */
+            basis: string;
+            /** Content Revision */
+            content_revision: string;
+            clip: components["schemas"]["PodcastReviewClipResponse"];
+        };
+        /** PodcastComplete */
+        PodcastComplete: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "podcast.abandon" | "podcast.complete";
+            /** Session */
+            session: number | string;
+            /** Signals */
+            signals?: components["schemas"]["ContentReviewSignalUpsert"][];
+            /** Result Summary */
+            result_summary?: {
+                [key: string]: unknown;
+            };
         };
         /** PodcastCompletionSyncRequest */
         PodcastCompletionSyncRequest: {
@@ -9686,6 +10395,101 @@ export interface components {
              * @deprecated
              */
             genre?: string | null;
+        };
+        /** PodcastLocalActivityRequest */
+        PodcastLocalActivityRequest: {
+            /** Event Id */
+            event_id: string;
+            /** Episode Id */
+            episode_id: number;
+            /**
+             * Listening Mode
+             * @enum {string}
+             */
+            listening_mode: "normal" | "intensive";
+            /** Timezone */
+            timezone: string;
+            /**
+             * Local Date
+             * Format: date
+             */
+            local_date: string;
+            previous: components["schemas"]["PodcastLocalSnapshot"];
+            current: components["schemas"]["PodcastLocalSnapshot"];
+        };
+        /** PodcastLocalActivityResponse */
+        PodcastLocalActivityResponse: {
+            /**
+             * Status
+             * @default ok
+             * @constant
+             */
+            status: "ok";
+            /** Event Id */
+            event_id: string;
+        };
+        /** PodcastLocalListCommand */
+        PodcastLocalListCommand: {
+            /** Operation Id */
+            operation_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "favorite" | "playlist";
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "set" | "create" | "rename" | "delete" | "add" | "remove" | "move";
+            /** Playlist Id */
+            playlist_id?: string | null;
+            /** Episode Id */
+            episode_id?: number | null;
+            /** Favorite */
+            favorite?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /** Direction */
+            direction?: ("up" | "down") | null;
+        };
+        /** PodcastLocalListReceipt */
+        PodcastLocalListReceipt: {
+            /** Operation Id */
+            operation_id: string;
+            playlist?: components["schemas"]["PodcastPlaylistResponse"] | null;
+            /** Episode Id */
+            episode_id?: number | null;
+            /** Favorite */
+            favorite?: boolean | null;
+            /**
+             * Deleted
+             * @default false
+             */
+            deleted: boolean;
+        };
+        /** PodcastLocalSnapshot */
+        PodcastLocalSnapshot: {
+            /** Seq */
+            seq: number;
+            /** Client Ts Ms */
+            client_ts_ms: number;
+            /** Position Seconds */
+            position_seconds: number;
+            /** Playback Rate */
+            playback_rate: number;
+            /** Is Playing */
+            is_playing: boolean;
+            /**
+             * Is Interacting
+             * @default false
+             */
+            is_interacting: boolean;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "heartbeat" | "pause" | "hidden" | "pagehide" | "end" | "manual";
         };
         /** PodcastPlaybackContextResponse */
         PodcastPlaybackContextResponse: {
@@ -9886,6 +10690,17 @@ export interface components {
             message?: string | null;
             /** Progress Percent */
             progress_percent?: number | null;
+        };
+        /** PodcastProgress */
+        PodcastProgress: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "podcast.progress";
+            /** Session */
+            session: number | string;
+            value: components["schemas"]["PodcastReviewProgressState"];
         };
         /** PodcastProgressRepairExpectedState */
         PodcastProgressRepairExpectedState: {
@@ -10877,6 +11692,16 @@ export interface components {
             /** Db Connected */
             db_connected: boolean;
         };
+        /** ReadingComplete */
+        ReadingComplete: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "reading.complete";
+            /** Session */
+            session: number | string;
+        };
         /** ReadingCoreResponse */
         ReadingCoreResponse: {
             /** Requested Source Id */
@@ -10917,6 +11742,47 @@ export interface components {
             block_id?: string | null;
             /** Block Sentence Index */
             block_sentence_index?: number | null;
+        };
+        /** ReadingLookup */
+        ReadingLookup: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "reading.lookup";
+            value: components["schemas"]["ReadingLookupValue"];
+        };
+        /** ReadingLookupValue */
+        ReadingLookupValue: {
+            /** Word */
+            word: string;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "epub" | "plain_text";
+            /** Source Id */
+            source_id: string;
+            /** Context Sentence */
+            context_sentence: string;
+            /** Source Title */
+            source_title?: string | null;
+            /** Chapter Title */
+            chapter_title?: string | null;
+            /** Sentence Index */
+            sentence_index: number;
+        };
+        /** ReadingProgress */
+        ReadingProgress: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "reading.progress";
+            /** Session */
+            session: number | string;
+            /** Sentence Index */
+            sentence_index?: number | null;
         };
         /**
          * ReadingProgressReplayRequest
@@ -11083,6 +11949,17 @@ export interface components {
             /** Sentence Text */
             sentence_text: string;
         };
+        /** ReadingSignal */
+        ReadingSignal: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "reading.signal";
+            /** Session */
+            session: number | string;
+            value: components["schemas"]["ReadingReviewSignalRequest"];
+        };
         /** ReadingStateMetadata */
         ReadingStateMetadata: {
             resume_anchor?: components["schemas"]["ContentAnchor"] | null;
@@ -11248,6 +12125,14 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** ReviewStart */
+        ReviewStart: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "podcast.start" | "reading.start";
+        };
         /** SaveTranscriptionResultRequest */
         SaveTranscriptionResultRequest: {
             /** Full Text */
@@ -11256,6 +12141,34 @@ export interface components {
             segments: {
                 [key: string]: unknown;
             }[];
+        };
+        /** SentenceAnswer */
+        SentenceAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "sentence.answer";
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "forgot" | "remembered" | "easy";
+        };
+        /** SentenceCorrection */
+        SentenceCorrection: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "sentence.correct";
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "forgot" | "remembered" | "easy";
+            /** Answer */
+            answer: number | string;
         };
         /**
          * SentenceReviewEvidenceRequest
@@ -11456,6 +12369,197 @@ export interface components {
              */
             executor: "server" | "desktop_local";
         };
+        /** StatisticsDailyFeed */
+        StatisticsDailyFeed: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Feed Id */
+            feed_id: number;
+            /** Title */
+            title: string;
+            /** Image Url */
+            image_url?: string | null;
+            /** Normal Seconds */
+            normal_seconds: number;
+            /** Intensive Seconds */
+            intensive_seconds: number;
+        };
+        /** StatisticsDailyRecord */
+        StatisticsDailyRecord: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Sentence Study
+             * @default 0
+             */
+            sentence_study: number;
+            /**
+             * Reading
+             * @default 0
+             */
+            reading: number;
+            /**
+             * Visual Reading
+             * @default 0
+             */
+            visual_reading: number;
+            /**
+             * Youtube
+             * @default 0
+             */
+            youtube: number;
+            /**
+             * Voice
+             * @default 0
+             */
+            voice: number;
+            /**
+             * Sentence Review Ms
+             * @default 0
+             */
+            sentence_review_ms: number;
+            /**
+             * Article Review Ms
+             * @default 0
+             */
+            article_review_ms: number;
+            /**
+             * Podcast Normal
+             * @default 0
+             */
+            podcast_normal: number;
+            /**
+             * Podcast Intensive
+             * @default 0
+             */
+            podcast_intensive: number;
+            /**
+             * Podcast
+             * @default 0
+             */
+            podcast: number;
+        };
+        /** StatisticsFeedPage */
+        StatisticsFeedPage: {
+            /** Snapshot Id */
+            snapshot_id: string;
+            /** Rows */
+            rows: components["schemas"]["StatisticsDailyFeed"][];
+            /** Next Offset */
+            next_offset: number | null;
+        };
+        /** StatisticsReceiptPage */
+        StatisticsReceiptPage: {
+            /** Snapshot Id */
+            snapshot_id: string;
+            /** Event Ids */
+            event_ids: string[];
+            /** Next Offset */
+            next_offset: number | null;
+        };
+        /** StatisticsSnapshotRequest */
+        StatisticsSnapshotRequest: {
+            /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
+        };
+        /** StatisticsSnapshotResponse */
+        StatisticsSnapshotResponse: {
+            /** Snapshot Id */
+            snapshot_id: string;
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /** Timezone */
+            timezone: string;
+            /**
+             * Units
+             * @default seconds-review-milliseconds
+             * @constant
+             */
+            units: "seconds-review-milliseconds";
+            /**
+             * Content Date Semantics
+             * @default recorded-local-date
+             * @constant
+             */
+            content_date_semantics: "recorded-local-date";
+            /**
+             * Event Date Semantics
+             * @default requested-timezone
+             * @constant
+             */
+            event_date_semantics: "requested-timezone";
+            /**
+             * Week Start
+             * @default monday
+             * @constant
+             */
+            week_start: "monday";
+            /**
+             * Coverage Start
+             * Format: date
+             */
+            coverage_start: string;
+            /**
+             * Coverage End
+             * Format: date
+             */
+            coverage_end: string;
+            /** Daily */
+            daily: components["schemas"]["StatisticsDailyRecord"][];
+            /** Windows */
+            windows: components["schemas"]["StatisticsWindowContract"][];
+            /** Receipt Rows */
+            receipt_rows: number;
+            /** Feed Rows */
+            feed_rows: number;
+        };
+        /** StatisticsWindowContract */
+        StatisticsWindowContract: {
+            /**
+             * Days
+             * @enum {integer}
+             */
+            days: 30 | 84 | 365;
+            /**
+             * Start Inclusive
+             * Format: date
+             */
+            start_inclusive: string;
+            /**
+             * End Inclusive
+             * Format: date
+             */
+            end_inclusive: string;
+            /**
+             * Feed Start Inclusive
+             * Format: date
+             */
+            feed_start_inclusive: string;
+            /**
+             * Boundary Through
+             * Format: date
+             */
+            boundary_through: string;
+            /** Boundary Days */
+            boundary_days: components["schemas"]["StatisticsDailyRecord"][];
+            /** Sentence Review Ms */
+            sentence_review_ms: number;
+            /** Article Review Ms */
+            article_review_ms: number;
+            totals: components["schemas"]["PerformanceResponse"];
+        };
         /** StudyBasketItemReference */
         StudyBasketItemReference: {
             /**
@@ -11617,6 +12721,15 @@ export interface components {
              */
             auto_replay_count_used: number;
         };
+        /** StudyEnrollment */
+        StudyEnrollment: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "study.enroll";
+            value: components["schemas"]["SentenceReviewEvidenceRequest"];
+        };
         /**
          * StudyHighlightsResponse
          * @description All words/phrases looked up during study of an article.
@@ -11652,6 +12765,63 @@ export interface components {
             unclear_count: number;
             /** Current Index */
             current_index: number;
+        };
+        /** StudyRecord */
+        StudyRecord: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "study.record";
+            value: components["schemas"]["StudyRecordValue"];
+        };
+        /** StudyRecordValue */
+        StudyRecordValue: {
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "epub" | "plain_text";
+            /** Source Id */
+            source_id: string;
+            /** Sentence Index */
+            sentence_index: number;
+            /** Sentence Text */
+            sentence_text: string;
+            /**
+             * Initial Response
+             * @enum {string}
+             */
+            initial_response: "clear" | "unclear";
+            /** Unclear Choice */
+            unclear_choice?: string | null;
+            /** Simplified Response */
+            simplified_response?: string | null;
+            /** Word Clicks */
+            word_clicks?: string[];
+            /** Phrase Clicks */
+            phrase_clicks?: string[];
+            /**
+             * Dwell Time Ms
+             * @default 0
+             */
+            dwell_time_ms: number;
+            /**
+             * Word Count
+             * @default 0
+             */
+            word_count: number;
+            /** Max Simplify Stage */
+            max_simplify_stage?: number | null;
+            /**
+             * User Id
+             * @default default_user
+             */
+            user_id: string;
+            /** Interaction Events */
+            interaction_events?: {
+                [key: string]: unknown;
+            }[];
         };
         /** StudyTimeDetailResponse */
         StudyTimeDetailResponse: {
@@ -11965,6 +13135,8 @@ export interface components {
         };
         /** UserPreferencesUpdate */
         UserPreferencesUpdate: {
+            /** Operation Id */
+            operation_id?: string | null;
             /** Base Revision */
             base_revision?: number | null;
             /** Changes */
@@ -12346,6 +13518,19 @@ export interface components {
              * @default 0
              */
             total: number;
+        };
+        /** WordbookEntriesPage */
+        WordbookEntriesPage: {
+            /** Book Id */
+            book_id: number;
+            /** Revision */
+            revision: string;
+            /** Words */
+            words: string[];
+            /** Phrases */
+            phrases: string[];
+            /** Next Offset */
+            next_offset: number | null;
         };
         /** WordbookImportResponse */
         WordbookImportResponse: {
@@ -13112,6 +14297,113 @@ export interface operations {
             };
         };
     };
+    create_local_statistics_snapshot_api_performance_snapshots_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatisticsSnapshotRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatisticsSnapshotResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_local_statistics_feeds_api_performance_snapshots__snapshot_id__feeds_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatisticsFeedPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_local_statistics_receipts_api_performance_snapshots__snapshot_id__receipts_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatisticsReceiptPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     api_get_performance_api_performance_get: {
         parameters: {
             query?: {
@@ -13342,6 +14634,39 @@ export interface operations {
             };
         };
     };
+    get_local_manifest_api_content_local_manifest_get: {
+        parameters: {
+            query: {
+                source_id: string;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_content_bundle_api_content_bundle_get: {
         parameters: {
             query: {
@@ -13395,7 +14720,7 @@ export interface operations {
             };
             header?: {
                 "if-none-match"?: string | null;
-                "X-Lumora-Accept-Delivery"?: "v2" | null;
+                "X-Lumora-Accept-Delivery"?: "v3" | null;
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
             path?: never;
@@ -13586,6 +14911,7 @@ export interface operations {
                 target_kind: string;
                 target_id: string;
                 document_revision?: string | null;
+                retained_result?: boolean;
             };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
@@ -14403,7 +15729,7 @@ export interface operations {
                 local_profile_id?: string | null;
             };
             header?: {
-                "X-Lumora-Accept-Delivery"?: "v2" | null;
+                "X-Lumora-Accept-Delivery"?: "v3" | null;
                 Range?: string | null;
                 "If-None-Match"?: string | null;
                 "If-Range"?: string | null;
@@ -14447,7 +15773,7 @@ export interface operations {
                 local_profile_id?: string | null;
             };
             header?: {
-                "X-Lumora-Accept-Delivery"?: "v2" | null;
+                "X-Lumora-Accept-Delivery"?: "v3" | null;
                 Range?: string | null;
                 "If-None-Match"?: string | null;
                 "If-Range"?: string | null;
@@ -14490,7 +15816,7 @@ export interface operations {
                 local_profile_id?: string | null;
             };
             header?: {
-                "X-Lumora-Accept-Delivery"?: "v2" | null;
+                "X-Lumora-Accept-Delivery"?: "v3" | null;
                 Range?: string | null;
                 "If-None-Match"?: string | null;
                 "If-Range"?: string | null;
@@ -14533,7 +15859,7 @@ export interface operations {
                 requested_source_id: string;
             };
             header?: {
-                "X-Lumora-Accept-Delivery"?: "v2" | null;
+                "X-Lumora-Accept-Delivery"?: "v3" | null;
                 "If-None-Match"?: string | null;
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
@@ -14620,6 +15946,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContentAnnotationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_local_content_annotations_api_content_annotations_local_get: {
+        parameters: {
+            query: {
+                source_id: string;
+                document_revision: string;
+                after_id?: number | null;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalAnnotationSyncResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replay_local_content_annotation_api_content_annotations_local_replay_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalAnnotationReplayRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalAnnotationReplayResponse"];
                 };
             };
             /** @description Validation Error */
@@ -14729,6 +16125,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContentNoteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replay_content_note_api_content_notes_local_command_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalNoteCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalNoteReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_content_notes_api_content_notes_sync_get: {
+        parameters: {
+            query?: {
+                after_id?: string | null;
+                limit?: number;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentNoteSyncPage"];
                 };
             };
             /** @description Validation Error */
@@ -14918,6 +16383,7 @@ export interface operations {
         parameters: {
             query?: {
                 track?: number;
+                core?: boolean;
             };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
@@ -15350,7 +16816,9 @@ export interface operations {
     };
     get_rss_audiobook_transcription_api_content_audiobook_books__book_id__chapters__track_id__transcription_get: {
         parameters: {
-            query?: never;
+            query?: {
+                retained_result?: boolean;
+            };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
@@ -16802,6 +18270,41 @@ export interface operations {
             };
         };
     };
+    replay_local_list_command_api_podcast_local_list_command_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PodcastLocalListCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastLocalListReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_podcast_playlists_api_podcast_playlists_get: {
         parameters: {
             query?: never;
@@ -17099,6 +18602,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PodcastPlaylistResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_local_listening_activity_api_podcast_session_local_activity_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PodcastLocalActivityRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastLocalActivityResponse"];
                 };
             };
             /** @description Validation Error */
@@ -18963,8 +20501,11 @@ export interface operations {
         parameters: {
             query?: {
                 source_id?: string[] | null;
+                retained_result?: boolean;
             };
-            header?: never;
+            header?: {
+                "If-None-Match"?: string | null;
+            };
             path: {
                 word: string;
             };
@@ -19898,6 +21439,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LexicalMasteryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_api_learning_local_prepare__domain___target__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                domain: "study" | "sentence" | "reading" | "podcast";
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalLearningSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replay_api_learning_local_evidence_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalLearningCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalLearningReceipt"];
                 };
             };
             /** @description Validation Error */
@@ -20977,6 +22587,74 @@ export interface operations {
             };
         };
     };
+    prepare_local_clips_api_podcast_review_local_prepare__queue_kind__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                queue_kind: "new" | "due";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastClipPreparation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replay_local_clip_api_podcast_review_local_evidence_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PodcastClipLocalCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastClipLocalReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_podcast_clip_asset_api_podcast_review_assets__asset_id__get: {
         parameters: {
             query?: {
@@ -21499,6 +23177,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WordbookImportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replay_wordbook_command_api_settings_wordbooks_local_command_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalWordbookCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_wordbook_entries_api_settings_wordbooks__book_id__entries_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                revision?: string | null;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                book_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WordbookEntriesPage"];
                 };
             };
             /** @description Validation Error */

@@ -7,10 +7,19 @@ import { authService, contentProgressApi } from "@lumoralingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
   type MediaCacheChange,
   type MediaReadCache,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
+import {
+  createMobileLocalFixture,
+  type MobileLocalFixture,
+} from "../../test/localDataFixture";
+import { retainedManifestHeaders } from "../../../../../packages/shared/src/hooks/testing/retainedManifest";
+const readerScope = createCacheScope("https://test", "reader-account");
+const otherScope = createCacheScope("https://test", "other-account");
+let business: MobileLocalFixture;
 import {
   act,
   cleanupAsync,
@@ -378,10 +387,11 @@ describe("ComicReaderScreen OCR", () => {
     await cleanupAsync();
     queries.dispose();
     cache.dispose();
+    business.dispose();
     vi.restoreAllMocks();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     bookmarks.clear();
     const remote = new Map<string, Record<string, unknown>>();
     let version = 1;
@@ -393,7 +403,9 @@ describe("ComicReaderScreen OCR", () => {
     }));
     storage = createMemoryCacheStorage();
     cache = new ClientReadCache(storage);
-    cache.setScope("reader-account");
+    cache.setScope(readerScope);
+    business = await createMobileLocalFixture(cache);
+    business.runtime.setAvailable(true);
     queries = createClientReadQueryClient(cache);
     activityProbe.clear();
     highlightStateMocks.studyWordSet = new Set();
@@ -463,13 +475,19 @@ describe("ComicReaderScreen OCR", () => {
         }
         const url = new URL(path, "https://test");
         const sourceId = url.searchParams.get("source_id")!;
-        if (url.pathname === "/api/content/bundle") {
+        if (url.pathname === "/api/content/local-manifest") {
           const payload = await (
             sourceId.startsWith("pdf:")
               ? comicReaderMocks.getPdfBundle
               : comicReaderMocks.getComicBundle
           )(sourceId);
-          return Response.json(manifestFixture(payload, sourceId));
+          const manifest = manifestFixture(payload, sourceId);
+          const revision = manifest.metadata.document_revision;
+          if (typeof revision !== "string")
+            throw new Error("Invalid fixture revision");
+          return Response.json(manifest, {
+            headers: retainedManifestHeaders(sourceId, revision),
+          });
         }
         if (url.pathname === "/api/content/progress") {
           const revision = url.searchParams.get("document_revision");
@@ -1142,14 +1160,16 @@ describe("ComicReaderScreen OCR", () => {
     comicReaderMocks.getComicBundle.mockResolvedValue(threePageComic());
     await renderReaderAndFlushEffects(<Reader itemId="book-one" />);
     await waitFor(async () =>
-      expect((await storage.usage("reader-account")).entries).toBe(1),
+      expect((await storage.usage(readerScope)).entries).toBe(1),
     );
     await cleanupAsync();
     queries.dispose();
     cache.dispose();
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_001);
     cache = new ClientReadCache(storage);
-    cache.setScope("reader-account");
+    cache.setScope(readerScope);
+    await business.reopen(cache);
+    business.runtime.setAvailable(true);
     queries = createClientReadQueryClient(cache);
     let releaseBundle!: (value: unknown) => void;
     let releaseProgress!: (value: unknown) => void;
@@ -1236,13 +1256,15 @@ describe("ComicReaderScreen OCR", () => {
       });
       await renderReaderAndFlushEffects(<Reader itemId={itemId} />);
       await waitFor(async () =>
-        expect((await storage.usage("reader-account")).entries).toBe(1),
+        expect((await storage.usage(readerScope)).entries).toBe(1),
       );
       await cleanupAsync();
       queries.dispose();
       cache.dispose();
       cache = new ClientReadCache(storage);
-      cache.setScope("reader-account");
+      cache.setScope(readerScope);
+      await business.reopen(cache);
+      business.runtime.setAvailable(true);
       queries = createClientReadQueryClient(cache);
       bundleMock.mockClear();
       progressMock.mockClear();
@@ -1287,14 +1309,16 @@ describe("ComicReaderScreen OCR", () => {
       const itemId = kind === "comic" ? "book-one" : "pdf-one";
       await renderReaderAndFlushEffects(<Reader itemId={itemId} />);
       await waitFor(async () =>
-        expect((await storage.usage("reader-account")).entries).toBe(1),
+        expect((await storage.usage(readerScope)).entries).toBe(1),
       );
       await cleanupAsync();
       queries.dispose();
       cache.dispose();
       vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_001);
       cache = new ClientReadCache(storage);
-      cache.setScope("reader-account");
+      cache.setScope(readerScope);
+      await business.reopen(cache);
+      business.runtime.setAvailable(true);
       queries = createClientReadQueryClient(cache);
       bundleMock.mockRejectedValueOnce(new Error("private refresh detail"));
       await renderReaderAndFlushEffects(<Reader itemId={itemId} />);
@@ -1541,8 +1565,8 @@ describe("ComicReaderScreen OCR", () => {
     );
     comicReaderMocks.trackEvent.mockClear();
     await act(async () => {
-      cache.setScope("other-account");
-      cache.setScope("reader-account");
+      cache.setScope(otherScope);
+      cache.setScope(readerScope);
       release(readyOcrResponse);
       await Promise.resolve();
     });
@@ -1581,8 +1605,8 @@ describe("ComicReaderScreen OCR", () => {
         { timeout: 2_000 },
       );
       await act(async () => {
-        cache.setScope("other-account");
-        cache.setScope("reader-account");
+        cache.setScope(otherScope);
+        cache.setScope(readerScope);
       });
       await waitFor(() =>
         expect(
@@ -1622,7 +1646,7 @@ describe("ComicReaderScreen OCR", () => {
       // callback must neither publish nor delete its replacement's bookmark.
       expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(2);
       expect([...bookmarks.values()].map((raw) => JSON.parse(raw))).toEqual([
-        expect.objectContaining({ scope: "reader-account", pageIndex: 1 }),
+        expect.objectContaining({ scope: readerScope, pageIndex: 1 }),
       ]);
     } finally {
       releaseWrite?.({});

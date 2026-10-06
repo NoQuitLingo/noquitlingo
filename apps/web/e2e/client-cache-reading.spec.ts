@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
 import {
+  retainedReadingHeaders,
+  readRetainedContent,
+  readCommittedLocalData,
+} from "./helpers/retainedContent";
+import { createStudyPreparation } from "./helpers/studyPreparation";
+import {
   e2eAccessToken,
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
@@ -31,20 +37,22 @@ test("Reading restores IndexedDB text before live progress, restores without a z
     title: "Persisted reading chapter",
     full_text: sentences.join(" "),
     sentence_count: sentences.length,
-    blocks: [
-      {
-        type: "image",
-        image_path: "Images/panel.png",
-        image_width: 32,
-        image_height: 32,
-        alt: "Versioned panel",
-      },
-      ...sentences.map((text) => ({
-        type: "paragraph",
-        text,
-        sentences: [text],
-      })),
-    ],
+    blocks: sentences.flatMap((text, index) => [
+      // Keep the retained image in the restored viewport's virtualized window.
+      // The original cursor and image-presence assertions must both be real.
+      ...(index === 18
+        ? [
+            {
+              type: "image",
+              image_path: "Images/panel.png",
+              image_width: 32,
+              image_height: 32,
+              alt: "Versioned panel",
+            },
+          ]
+        : []),
+      { type: "paragraph", text, sentences: [text] },
+    ]),
     metadata: {
       artifact_key: revision,
       filename: "cached-reader.epub",
@@ -66,6 +74,12 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       revisions: { core: revision, study: "content:1" },
     },
   };
+  const preparedStudy = createStudyPreparation(
+    id,
+    revision,
+    sentences.length,
+    0,
+  );
   let phase = "cold";
   let releaseCore!: () => void, releaseState!: () => void;
   const coreBarrier = new Promise<void>((done) => {
@@ -102,27 +116,59 @@ test("Reading restores IndexedDB text before live progress, restores without a z
     if (url.pathname === "/api/content/reading/core") {
       reads.push({ phase, lane: "core" });
       if (phase === "held") await coreBarrier;
-      await route.fulfill({ headers: { etag: '"reading-v1"' }, json: core });
+      expect(route.request().method()).toBe("GET");
+      expect(url.searchParams.get("source_id")).toBe(id);
+      const includeSentences =
+        url.searchParams.get("include_sentences") === "true";
+      await route.fulfill({
+        headers: retainedReadingHeaders(id, revision, includeSentences),
+        json: {
+          ...core,
+          ...(includeSentences
+            ? { sentences: sentences.map((text, index) => ({ text, index })) }
+            : {}),
+        },
+      });
+      return true;
+    }
+    if (
+      url.pathname ===
+      `/api/learning/local/prepare/study/${encodeURIComponent(id)}`
+    ) {
+      expect(route.request().method()).toBe("GET");
+      await route.fulfill({ json: preparedStudy.snapshot() });
       return true;
     }
     if (url.pathname === "/api/content/reading/state") {
-      reads.push({ phase, lane: "state" });
-      if (phase === "held") await stateBarrier;
+      const requestedPhase = phase;
+      reads.push({ phase: requestedPhase, lane: "state" });
+      if (requestedPhase === "held") await stateBarrier;
       await route.fulfill({
         status:
-          phase === "denied" ? 403 : phase === "refresh-failed" ? 503 : 200,
+          requestedPhase === "denied"
+            ? 403
+            : requestedPhase === "refresh-failed"
+              ? 503
+              : 200,
         headers: { "cache-control": "no-store" },
-        json: ["denied", "refresh-failed"].includes(phase) ? {} : state,
+        json: ["denied", "refresh-failed"].includes(requestedPhase)
+          ? {}
+          : state,
       });
       return true;
     }
     if (url.pathname === "/api/content/progress/resolve") {
+      expect(route.request().method()).toBe("GET");
       expect(url.searchParams.get("source_id")).toBe(id);
+      // Cursor validation is held independently of learning decorations. Later
+      // failures belong to Reading state, not a newly invented cursor denial.
+      if (phase === "held") await stateBarrier;
       await route.fulfill({
         json: {
           requested_source_id: id,
           source_type: "epub",
           source_id: id,
+          document_revision: revision,
           anchor: {
             kind: "sentence",
             index: Number(url.searchParams.get("anchor_index")),
@@ -141,16 +187,20 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       return true;
     }
     if (url.pathname === "/api/content/progress/replay") {
+      expect(route.request().method()).toBe("POST");
       const body = await readJsonBody<{
         source_id: string;
         anchor: { index: number };
       }>(route);
       expect(body.source_id).toBe(id);
+      progressWrites.push({ phase, index: body.anchor.index });
       state.metadata.resume_anchor.index = body.anchor.index;
       await route.fulfill({
         json: {
           source_type: "epub",
           source_id: id,
+          document_revision: revision,
+          progress_version: "b".repeat(64),
           anchor: body.anchor,
           updated_at: null,
         },
@@ -158,6 +208,7 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       return true;
     }
     if (url.pathname === "/api/content/progress") {
+      expect(route.request().method()).toBe("PUT");
       const body = await readJsonBody<{
         anchor: { kind: "sentence"; index: number };
       }>(route);
@@ -195,7 +246,13 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       });
       return true;
     }
-    if (url.pathname.startsWith("/api/content/catalog/")) {
+    if (
+      [
+        "/api/content/catalog/epub",
+        "/api/content/catalog/plain_text",
+        "/api/content/catalog/comic",
+      ].includes(url.pathname)
+    ) {
       await route.fulfill({ json: { items: [] } });
       return true;
     }
@@ -213,6 +270,20 @@ test("Reading restores IndexedDB text before live progress, restores without a z
   await expect(
     page.locator('[data-sentence-idx="18"]').first(),
   ).toBeInViewport();
+  await expect
+    .poll(async () =>
+      (await readRetainedContent(page, "reading-core")).some(
+        (row) => row.value.requested_source_id === id,
+      ),
+    )
+    .toBe(true);
+  await expect
+    .poll(async () =>
+      (await readCommittedLocalData(page)).records.some(
+        (row) => row.id === "reading:active",
+      ),
+    )
+    .toBe(true);
   await page.clock.fastForward(60 * 60_000 + 1_000);
   phase = "held";
   try {
@@ -220,12 +291,17 @@ test("Reading restores IndexedDB text before live progress, restores without a z
     const opening = page.getByRole("status", {
       name: "Opening reading chapter",
     });
-    await expect(opening).toBeVisible();
+    await expect(opening).toHaveCount(0);
     await expect(page.getByTestId("reading-cached-preview")).toHaveCount(0);
-    await expect(page.getByText(sentences[0], { exact: true })).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Show WordWise hints" }),
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-sentence-idx="18"]').first(),
+    ).toBeInViewport();
     await expect(
       page.getByRole("img", { name: "Versioned panel" }),
-    ).toHaveCount(0);
+    ).toBeAttached();
     await expect
       .poll(() =>
         reads
@@ -241,9 +317,10 @@ test("Reading restores IndexedDB text before live progress, restores without a z
     expect(progressWrites).toHaveLength(writesAtPreview);
     await expect(
       page.getByRole("button", { name: "Show WordWise hints" }),
-    ).toHaveCount(0);
+    ).toBeVisible();
+    expect(progressWrites.some((write) => write.index === 0)).toBe(false);
     releaseCore();
-    await expect(opening).toBeVisible();
+    await expect(opening).toHaveCount(0);
     releaseState();
     await expect(opening).toHaveCount(0);
     await expect(
@@ -251,15 +328,17 @@ test("Reading restores IndexedDB text before live progress, restores without a z
         .locator(`[data-sentence-idx="${state.metadata.resume_anchor.index}"]`)
         .first(),
     ).toBeInViewport();
-    await page.clock.fastForward(2_000);
+    await page.clock.runFor(2_000);
     expect(progressWrites.some((write) => write.index === 0)).toBe(false);
   } finally {
     releaseCore();
     releaseState();
   }
   phase = "refresh-failed";
+  // Headless Chromium keeps both tabs visible. Match the real document event's
+  // bubbling, so the browser focus owner on window receives this notification.
   await page.evaluate(() =>
-    document.dispatchEvent(new Event("visibilitychange")),
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
   );
   await expect
     .poll(() => reads.some((read) => read.phase === "refresh-failed"))
@@ -279,7 +358,8 @@ test("Reading restores IndexedDB text before live progress, restores without a z
   ).toBeInViewport();
   phase = "recovered";
   await page.clock.fastForward(31_000);
-  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.context().setOffline(true);
+  await page.context().setOffline(false);
   await expect
     .poll(() =>
       reads.some((read) => read.phase === "recovered" && read.lane === "state"),
@@ -356,6 +436,9 @@ test("continuous image reading restores adjacent IndexedDB chapters while their 
       toc,
     },
   });
+  const preparedStudy = [0, 1].map((index) =>
+    createStudyPreparation(id(index), revision, 0),
+  );
   let phase = "cold";
   const reads: Array<{ phase: string; lane: string; id: string | null }> = [];
   const assets: Array<string | null> = [];
@@ -380,14 +463,38 @@ test("continuous image reading restores adjacent IndexedDB chapters while their 
       }
       if (url.pathname === "/api/content/reading/core") {
         const sourceId = url.searchParams.get("source_id");
-        reads.push({ phase, lane: "core", id: sourceId });
-        expect(url.searchParams.get("include_sentences")).toBe("false");
+        const includeSentences = url.searchParams.get("include_sentences");
+        expect(["false", "true"]).toContain(includeSentences);
+        reads.push({
+          phase,
+          lane: includeSentences === "true" ? "study-core" : "core",
+          id: sourceId,
+        });
         const index = sourceId === id(0) ? 0 : 1;
         if (phase === "warm" && index === 1) await held;
+        expect(route.request().method()).toBe("GET");
+        expect([id(0), id(1)]).toContain(sourceId);
         await route.fulfill({
-          json: core(index),
-          headers: { etag: `"pages-${index}"` },
+          json: {
+            ...core(index),
+            ...(includeSentences === "true" ? { sentences: [] } : {}),
+          },
+          headers: retainedReadingHeaders(
+            id(index),
+            revision,
+            includeSentences === "true",
+          ),
         });
+        return true;
+      }
+      const studyIndex = [0, 1].find(
+        (index) =>
+          url.pathname ===
+          `/api/learning/local/prepare/study/${encodeURIComponent(id(index))}`,
+      );
+      if (studyIndex !== undefined) {
+        expect(route.request().method()).toBe("GET");
+        await route.fulfill({ json: preparedStudy[studyIndex].snapshot() });
         return true;
       }
       if (url.pathname === "/api/content/reading/state") {
@@ -424,7 +531,54 @@ test("continuous image reading restores adjacent IndexedDB chapters while their 
         });
         return true;
       }
+      if (url.pathname === "/api/content/progress/resolve") {
+        expect(route.request().method()).toBe("GET");
+        const sourceId = url.searchParams.get("source_id");
+        expect([id(0), id(1)]).toContain(sourceId);
+        expect(url.searchParams.get("anchor_kind")).toBe("page");
+        const index = sourceId === id(0) ? 0 : 1;
+        await route.fulfill({
+          json: {
+            requested_source_id: sourceId,
+            source_type: "epub",
+            source_id: sourceId,
+            document_revision: revision,
+            anchor: {
+              kind: "page",
+              index: Number(url.searchParams.get("anchor_index")),
+            },
+            total: index === 0 ? 2 : 1,
+            content_version: revision,
+            progress_version: "b".repeat(64),
+            progress: {
+              source_type: "epub",
+              source_id: sourceId,
+              anchor: { kind: "page", index: index === 0 ? 1 : 0 },
+              updated_at: null,
+              is_completed: false,
+            },
+          },
+        });
+        return true;
+      }
+      if (url.pathname === "/api/content/progress/replay") {
+        expect(route.request().method()).toBe("POST");
+        const body = route.request().postDataJSON();
+        expect([id(0), id(1)]).toContain(body.source_id);
+        await route.fulfill({
+          json: {
+            source_type: "epub",
+            source_id: body.source_id,
+            document_revision: revision,
+            anchor: body.anchor,
+            updated_at: null,
+            is_completed: false,
+          },
+        });
+        return true;
+      }
       if (url.pathname === "/api/content/progress") {
+        expect(route.request().method()).toBe("PUT");
         const body = await readJsonBody<{ source_id: string; anchor: unknown }>(
           route,
         );
@@ -449,7 +603,13 @@ test("continuous image reading restores adjacent IndexedDB chapters while their 
         await route.fulfill({ json: [] });
         return true;
       }
-      if (url.pathname.startsWith("/api/content/catalog/")) {
+      if (
+        [
+          "/api/content/catalog/epub",
+          "/api/content/catalog/plain_text",
+          "/api/content/catalog/comic",
+        ].includes(url.pathname)
+      ) {
         await route.fulfill({ json: { items: [] } });
         return true;
       }
@@ -461,6 +621,13 @@ test("continuous image reading restores adjacent IndexedDB chapters while their 
       return fulfillNavBootstrapRoute(route, url);
     },
   );
+  // Bind the real authenticated runtime through ordinary navigation first. The
+  // chapter owner is still cold; no retained core is inserted or warmed here.
+  await page.goto("/nav");
+  await expect(
+    page.getByRole("heading", { name: "Home", exact: true }),
+  ).toBeVisible();
+  expect(await readRetainedContent(page, "reading-core")).toHaveLength(0);
   await page.goto(`/reading?source_id=${encodeURIComponent(id(0))}`);
   await expect(
     page.getByRole("heading", { name: "Saved pages 1", exact: true }),
@@ -468,6 +635,16 @@ test("continuous image reading restores adjacent IndexedDB chapters while their 
   await expect(page.locator('figure[data-page-index="1"]')).toBeInViewport();
   await expect
     .poll(() => reads.filter((read) => read.lane === "core").length)
+    .toBe(2);
+  await expect
+    .poll(
+      async () =>
+        (await readRetainedContent(page, "reading-core")).filter(
+          (row) =>
+            [id(0), id(1)].includes(row.value.requested_source_id) &&
+            !Array.isArray(row.value.sentences),
+        ).length,
+    )
     .toBe(2);
   // Wait for the persisted prefetch to reach the renderer's real image path.
   await expect.poll(() => assets).toContain(id(1));
@@ -481,7 +658,12 @@ test("continuous image reading restores adjacent IndexedDB chapters while their 
     await expect(page.locator('figure[data-page-index="1"]')).toBeInViewport();
     await expect
       .poll(() =>
-        reads.filter((read) => read.phase === "warm" && read.id === id(1)),
+        reads.filter(
+          (read) =>
+            read.phase === "warm" &&
+            read.id === id(1) &&
+            read.lane !== "study-core",
+        ),
       )
       .toEqual([{ phase: "warm", lane: "core", id: id(1) }]);
     // Actual wheel intent is required by the continuous reader's resistance zone.
@@ -500,7 +682,12 @@ test("continuous image reading restores adjacent IndexedDB chapters while their 
       page.getByRole("img", { name: "Panel 2", exact: true }),
     ).toBeVisible();
     expect(
-      reads.filter((read) => read.phase === "warm" && read.id === id(1)),
+      reads.filter(
+        (read) =>
+          read.phase === "warm" &&
+          read.id === id(1) &&
+          read.lane !== "study-core",
+      ),
     ).toEqual([{ phase: "warm", lane: "core", id: id(1) }]);
   } finally {
     release();

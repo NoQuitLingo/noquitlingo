@@ -22,13 +22,25 @@
       "types": "./src/pageProgress.ts",
       "default": "./src/pageProgress.ts"
     },
+    "./reading-progress": {
+      "types": "./src/readingProgress.ts",
+      "default": "./src/readingProgress.ts"
+    },
     "./reader-chrome": {
       "types": "./src/hooks/useReaderChrome.ts",
       "default": "./src/hooks/useReaderChrome.ts"
     },
+    "./pdf-annotations": {
+      "types": "./src/pdfAnnotations/index.ts",
+      "default": "./src/pdfAnnotations/index.ts"
+    },
     "./pdf-reader": {
       "types": "./src/pdfReader.ts",
       "default": "./src/pdfReader.ts"
+    },
+    "./local-data": {
+      "types": "./src/localData/index.ts",
+      "default": "./src/localData/index.ts"
     },
     "./client-cache": {
       "types": "./src/clientCache/index.ts",
@@ -58,6 +70,7 @@
   "dependencies": {
     "@lumoralingo/api": "workspace:*",
     "@lumoralingo/i18n": "workspace:*",
+    "@noble/hashes": "^2.3.0",
     "@tanstack/react-query": "^5.102.4",
     "axios": "^1.19.0",
     "zustand": "^5.0.15"

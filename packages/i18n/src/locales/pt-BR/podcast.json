@@ -745,7 +745,7 @@
     "replay": "Repetir",
     "slowerReplay": "Repetir mais devagar",
     "completeTitle": "Revisão concluída",
-    "completeMessage": "Suas respostas foram agendadas para a próxima revisão.",
+    "completeMessage": "Suas respostas da revisão foram salvas.",
     "savingAnswer": "Salvando resposta…",
     "queues": {
       "new": "Novos Clips",

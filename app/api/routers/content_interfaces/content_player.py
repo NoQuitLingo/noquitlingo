@@ -36,6 +36,7 @@ async def get_player_content(
     source_type: str,
     content_id: str,
     track: int = 0,
+    core: bool = False,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
     files: ManagedFiles | None = Depends(get_managed_files),
@@ -58,6 +59,20 @@ async def get_player_content(
     if source_type == "podcast":
         episode_id = int(content_id)
         bundle = await _get_podcast_player_content(episode_id, user_id, db)
+        if core:
+            from app.services.content.core.retained_json import (
+                audio_core,
+                retained_json_key,
+                retained_json_response,
+            )
+
+            projected = await run_in_threadpool(audio_core, bundle)
+            return await retained_json_response(
+                projected,
+                key=retained_json_key("player-core", projected["id"]),
+                revision=projected["metadata"]["local_content_revision"],
+                if_none_match=request.headers.get("if-none-match"),
+            )
         use_gzip = _accepts_gzip(request.headers.get("accept-encoding"))
         encode_started_at = time.perf_counter()
         body, raw_bytes = await run_in_threadpool(
@@ -87,7 +102,14 @@ async def get_player_content(
         )
     if source_type == "audiobook":
         return await _get_audiobook_player_content(
-            content_id, track, user_id, db, files=files, session_factory=session_factory
+            content_id,
+            track,
+            user_id,
+            db,
+            files=files,
+            session_factory=session_factory,
+            core=core,
+            request=request,
         )
 
     raise HTTPException(
@@ -157,19 +179,51 @@ async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSe
             detail="Transcription not available. Please generate transcription first.",
         )
 
+    from types import SimpleNamespace
+
+    episode_value = SimpleNamespace(
+        **{
+            name: getattr(episode, name)
+            for name in (
+                "id",
+                "title",
+                "description",
+                "audio_url",
+                "duration_seconds",
+                "image_url",
+                "published_at",
+                "transcript_segments",
+                "transcript_revision",
+            )
+        }
+    )
+    feed_value = SimpleNamespace(id=feed.id, title=feed.title, image_url=feed.image_url)
+    state_value = (
+        SimpleNamespace(
+            **{
+                name: getattr(user_state, name, None)
+                for name in ("position_seconds", "duration_seconds", "is_finished")
+            }
+        )
+        if user_state
+        else None
+    )
+    await db.close()
     build_started_at = time.perf_counter()
-    bundle = await run_in_threadpool(_build_podcast_player_bundle, episode, feed)
+    bundle = await run_in_threadpool(
+        _build_podcast_player_bundle, episode_value, feed_value
+    )
     build_ms = (time.perf_counter() - build_started_at) * 1000
     total_ms = (time.perf_counter() - started_at) * 1000
     logger.info(
         "Podcast player bundle built: episode_id=%s segments=%s query_ms=%.1f build_ms=%.1f route_ms=%.1f",
         episode_id,
-        len(episode.transcript_segments or []),
+        len(episode_value.transcript_segments or []),
         query_ms,
         build_ms,
         total_ms,
     )
-    return _merge_podcast_user_state(bundle, user_state)
+    return _merge_podcast_user_state(bundle, state_value)
 
 
 def _accepts_gzip(accept_encoding: str | None) -> bool:
@@ -309,6 +363,8 @@ async def _get_audiobook_player_content(
     *,
     files: ManagedFiles | None = None,
     session_factory: AsyncSessionFactory | None = None,
+    core: bool = False,
+    request: Request | None = None,
 ):
     """Get audiobook content for unified player."""
     from app.models.orm import ContentProgressCursor
@@ -320,12 +376,16 @@ async def _get_audiobook_player_content(
             user_id=user_id,
             book_id=book_id,
             track_index=track_index,
-            include_progress=True,
+            include_progress=not core,
         )
         if managed is not None:
             await db.close()
             return audiobook_bundle_response(
-                files, managed, session_factory=session_factory, user_id=user_id
+                files,
+                managed,
+                session_factory=session_factory,
+                user_id=user_id,
+                retained_core=core,
             )
         progress_stmt = select(ContentProgressCursor).where(
             ContentProgressCursor.user_id == user_id,
@@ -348,6 +408,22 @@ async def _get_audiobook_player_content(
         bundle = await AudiobookProvider().fetch(
             book_id=book_id, track_index=track_index
         )
+        if core:
+            from app.services.content.core.retained_json import (
+                audio_core,
+                retained_json_key,
+                retained_json_response,
+            )
+
+            projected = await run_in_threadpool(
+                audio_core, bundle.model_dump(mode="json")
+            )
+            return await retained_json_response(
+                projected,
+                key=retained_json_key("player-core", projected["id"]),
+                revision=projected["metadata"]["local_content_revision"],
+                if_none_match=request.headers.get("if-none-match") if request else None,
+            )
         bundle.metadata = {**dict(bundle.metadata or {}), **personal_state}
         return bundle
     except FileNotFoundError:

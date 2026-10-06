@@ -1,5 +1,9 @@
 import { apiDelete, apiGet, apiPost, apiPut, apiPutForm } from "../auth";
 import type { components } from "../schema";
+import {
+  getLocalPodcastClipAccess,
+  type PodcastClipSaved,
+} from "./podcast-clip-local";
 
 export type PodcastReviewEvidenceInput =
   components["schemas"]["PodcastReviewEvidenceInput"];
@@ -15,8 +19,10 @@ export type PodcastReviewAssetUploadResponse =
   components["schemas"]["PodcastReviewAssetUploadResponse"];
 export type PodcastReviewInventoryResponse =
   components["schemas"]["PodcastReviewInventoryResponse"];
-export type PodcastReviewSessionResponse =
-  components["schemas"]["PodcastReviewSessionResponse"];
+export type PodcastReviewSessionResponse = Omit<
+  components["schemas"]["PodcastReviewSessionResponse"],
+  "id"
+> & { id: string | number };
 export type PodcastReviewAnswerResponse =
   components["schemas"]["PodcastReviewAnswerResponse"];
 export type PodcastReviewClipResponse =
@@ -97,6 +103,8 @@ export const podcastReviewApi = {
   },
 
   getInventory(): Promise<PodcastReviewInventoryResponse> {
+    const local = getLocalPodcastClipAccess();
+    if (local) return local.inventory();
     return apiGet("/api/podcast-review/inventory");
   },
 
@@ -104,6 +112,8 @@ export const podcastReviewApi = {
     queueKind: "new" | "due",
     limit = 20,
   ): Promise<PodcastReviewSessionResponse> {
+    const local = getLocalPodcastClipAccess();
+    if (local) return local.start(queueKind, limit);
     return apiPost("/api/podcast-review/sessions", {
       queue_kind: queueKind,
       limit,
@@ -113,6 +123,8 @@ export const podcastReviewApi = {
   getSession(
     sessionId: string | number,
   ): Promise<PodcastReviewSessionResponse> {
+    const local = getLocalPodcastClipAccess();
+    if (local) return local.session(sessionId);
     return apiGet(`/api/podcast-review/sessions/${encoded(sessionId)}`);
   },
 
@@ -123,7 +135,9 @@ export const podcastReviewApi = {
       outcome: "understood" | "still_unclear";
       assistance: Record<string, boolean>;
     },
-  ): Promise<PodcastReviewAnswerResponse> {
+  ): Promise<PodcastReviewAnswerResponse | PodcastClipSaved> {
+    const local = getLocalPodcastClipAccess();
+    if (local) return local.answer(sessionId, sessionItemId, payload);
     return apiPost(
       `/api/podcast-review/sessions/${encoded(sessionId)}/items/${encoded(sessionItemId)}/answer`,
       payload,

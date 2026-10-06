@@ -1,5 +1,5 @@
 diff --git a/android/src/main/java/expo/modules/audio/AudioModule.kt b/android/src/main/java/expo/modules/audio/AudioModule.kt
-index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..2ca4fdd4e977e323204be877eca325c866baa7c0 100644
+index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..109afa9e652f2fe8db3440fa11d1066eca091166 100644
 --- a/android/src/main/java/expo/modules/audio/AudioModule.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioModule.kt
 @@ -6,6 +6,7 @@ import android.content.Context
@@ -112,7 +112,7 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..2ca4fdd4e977e323204be877eca325c8
  
    private fun retrieveStreamType(uri: Uri): Int = Util.inferContentType(uri)
 diff --git a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
-index f3536d571535db7d6af57f568fce0d7c0b3fb674..cdbee4ac66489e4c9c7e01070cf034b700fbd2c1 100644
+index f3536d571535db7d6af57f568fce0d7c0b3fb674..fb225760fe6d6f3239b30d8969ca142be7ddbbeb 100644
 --- a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
 @@ -2,6 +2,7 @@ package expo.modules.audio
@@ -155,7 +155,7 @@ index f3536d571535db7d6af57f568fce0d7c0b3fb674..cdbee4ac66489e4c9c7e01070cf034b7
      .build(),
    appContext = appContext,
 diff --git a/android/src/main/java/expo/modules/audio/AudioRecords.kt b/android/src/main/java/expo/modules/audio/AudioRecords.kt
-index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..6748b88d942806dcabda11b6b3066357d15de847 100644
+index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..bb1cc97469eb0f8fbd5dc1aa91a33e242b4aff7b 100644
 --- a/android/src/main/java/expo/modules/audio/AudioRecords.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioRecords.kt
 @@ -25,6 +25,7 @@ enum class LoopMode(val value: String) : Enumerable {
@@ -167,7 +167,7 @@ index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..6748b88d942806dcabda11b6b3066357
    @Field val allowsBackgroundRecording: Boolean = false,
    @Field val playsInSilentMode: Boolean = true
 diff --git a/android/src/main/java/expo/modules/audio/AudioStream.kt b/android/src/main/java/expo/modules/audio/AudioStream.kt
-index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..5488ece8333907b9c36ead1e004820e61a589139 100644
+index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..1bcd60b1cfc6dc4832d07aaf3dc33f1c54cafff5 100644
 --- a/android/src/main/java/expo/modules/audio/AudioStream.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioStream.kt
 @@ -138,24 +138,31 @@ class AudioStream(
@@ -217,7 +217,7 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..5488ece8333907b9c36ead1e004820e6
  
    private fun startCaptureLoop(recorder: AudioRecord, config: ResolvedAudioConfig) {
 diff --git a/build/Audio.types.d.ts b/build/Audio.types.d.ts
-index 25604783649fe9b64f6655172f08471a5efcbf45..f722f2670b6e6f66dd388efb77d4465fe1fa88c1 100644
+index 25604783649fe9b64f6655172f08471a5efcbf45..a5c70153dd104074b5ade29ab5ff32cf044aed83 100644
 --- a/build/Audio.types.d.ts
 +++ b/build/Audio.types.d.ts
 @@ -565,6 +565,14 @@ export type AudioMode = {
@@ -236,7 +236,7 @@ index 25604783649fe9b64f6655172f08471a5efcbf45..f722f2670b6e6f66dd388efb77d4465f
       * Whether audio recording should continue when the app moves to the background.
       *
 diff --git a/build/ExpoAudio.js b/build/ExpoAudio.js
-index 977ef78d69ddfa720f7897ee8f6392be9f33d988..d80a4aade50f1ef30c1435cd714e4e8838947806 100644
+index 977ef78d69ddfa720f7897ee8f6392be9f33d988..afc53a3eaf5d4e157c3b96f286cc9f274e4c6391 100644
 --- a/build/ExpoAudio.js
 +++ b/build/ExpoAudio.js
 @@ -407,6 +407,7 @@ export async function setAudioModeAsync(mode) {
@@ -266,10 +266,10 @@ index 0e90deb3fedae8f08474e550164ada1dc0b7b084..9a131dd948d2eb5adf3cf9b759829a0e
    }
  }
 diff --git a/ios/AudioStream.swift b/ios/AudioStream.swift
-index f938eff05ed5f2f21692fc686e36877b120281fa..e8992a006f368ee621454c2c9955a061c48882c4 100644
+index f938eff05ed5f2f21692fc686e36877b120281fa..29c17f5232f3d81d4b50f3463c9c889a609ea6ba 100644
 --- a/ios/AudioStream.swift
 +++ b/ios/AudioStream.swift
-@@ -30,7 +30,19 @@ class AudioStream: SharedObject {
+@@ -30,13 +30,35 @@ class AudioStream: SharedObject {
      guard !isStreaming else { return }
  
      let session = AVAudioSession.sharedInstance()
@@ -290,8 +290,25 @@ index f938eff05ed5f2f21692fc686e36877b120281fa..e8992a006f368ee621454c2c9955a061
      try session.setPreferredSampleRate(requestedSampleRate)
      try session.setActive(true)
  
+     let engine = AVAudioEngine()
+     let inputNode = engine.inputNode
+     let hardwareFormat = inputNode.outputFormat(forBus: 0)
++    // Hosts without an input device (including a simulator on a Mac mini) can
++    // report a zero-channel/zero-rate format. AVAudioNode raises an Objective-C
++    // exception for that format, which Swift cannot catch. Reject it before
++    // either conversion fallback or the normal path installs a recording tap.
++    guard hardwareFormat.sampleRate.isFinite,
++      hardwareFormat.sampleRate > 0,
++      hardwareFormat.channelCount > 0
++    else {
++      throw AudioStreamException("Microphone input is unavailable on this device.")
++    }
+-
++
+     let targetSampleRate = requestedSampleRate
+     let targetChannels = AVAudioChannelCount(requestedChannels)
 diff --git a/src/Audio.types.ts b/src/Audio.types.ts
-index 906753fa4fcab4323c391bc71c77e7c9f39b7379..9a4b42aeffc126410999e0a9314e24db7b01ec34 100644
+index 906753fa4fcab4323c391bc71c77e7c9f39b7379..a65bd6083adf415f2d33158959b9baa2abcfc4dc 100644
 --- a/src/Audio.types.ts
 +++ b/src/Audio.types.ts
 @@ -598,6 +598,14 @@ export type AudioMode = {
@@ -310,7 +327,7 @@ index 906753fa4fcab4323c391bc71c77e7c9f39b7379..9a4b42aeffc126410999e0a9314e24db
     * Whether audio recording should continue when the app moves to the background.
     *
 diff --git a/src/ExpoAudio.ts b/src/ExpoAudio.ts
-index af5998e20da101e74084baaf07f2ab1aa1ae0a00..c608a0decd67026752926d7115e65c059aa26a58 100644
+index af5998e20da101e74084baaf07f2ab1aa1ae0a00..9605cbd1692199ad9efb0c1f29c56bfa6b98f01c 100644
 --- a/src/ExpoAudio.ts
 +++ b/src/ExpoAudio.ts
 @@ -496,6 +496,8 @@ export async function setAudioModeAsync(mode: Partial<AudioMode>): Promise<void>

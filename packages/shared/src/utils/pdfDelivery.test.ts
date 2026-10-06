@@ -473,7 +473,7 @@ describe("PDF document recovery", () => {
       new Headers(h.sessionRequest.mock.calls[2][1].headers).get(
         "X-Lumora-Accept-Delivery",
       ),
-    ).toBe("v2");
+    ).toBe("v3");
   });
 
   it.each(["capacity_exceeded", "transport_unavailable", "deadline_exceeded"])(
@@ -562,7 +562,7 @@ describe("PDF document recovery", () => {
       ).toEqual({
         range: "bytes=2-5",
         "if-range": etag,
-        "x-lumora-accept-delivery": "v2",
+        "x-lumora-accept-delivery": "v3",
       });
       await expect(h.session.request(init)).rejects.toMatchObject({
         name: "PdfDeliveryError",

@@ -199,7 +199,7 @@ it.each([
     const [url, init] = fixture.fetch.mock.calls[0];
     expect(url).toBe(`https://backend.test${stable(rev, variant)}`);
     expect(new Headers(init.headers).get("X-Lumora-Accept-Delivery")).toBe(
-      "v2",
+      "v3",
     );
     expect(new Headers(init.headers).get("Authorization")).toBe(
       "Bearer session-only",

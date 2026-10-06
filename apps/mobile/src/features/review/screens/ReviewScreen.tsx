@@ -40,6 +40,7 @@ export default function ReviewScreen() {
   const {
     queue,
     loading,
+    queueError,
     currentItem,
     currentIndex,
     isRandomMode,
@@ -298,6 +299,7 @@ export default function ReviewScreen() {
         style={surfaces.page}
       >
         <SentenceReviewEmptyState
+          loadFailed={Boolean(queueError)}
           onBack={backToReviewHub}
           onRandomReview={startRandomReview}
           onRefresh={refreshQueue}

@@ -15,6 +15,7 @@ import {
   observeReadingBookmark,
   readReadingBookmark,
   recoverReadingBookmarkConfirmation,
+  restoreReadingBookmarkIfAbsent,
   saveReadingBookmark,
   stageReadingBookmark,
   type ReadingBookmarkOwner,
@@ -105,6 +106,68 @@ beforeEach(() => {
 describe.each(["epub", "plain_text"] as const)(
   "%s durable Reading bookmarks",
   (sourceType) => {
+    it("restores only an absent canonical row while leaving the original legacy receipt byte-identical", async () => {
+      const o = owner(sourceType);
+      const legacy = await writeReadingProgressOutbox(storage, binding, {
+        source_type: sourceType,
+        source_id: o.identity.sourceId,
+        anchor: { kind: "sentence", index: 1 },
+      });
+      const restored = await restoreReadingBookmarkIfAbsent(o, {
+        kind: "sentence",
+        index: 1,
+      });
+      expect(restored.value).toMatchObject({
+        identity: o.identity,
+        anchor: { index: 1 },
+        pending: true,
+        basis: null,
+      });
+      expect((await pending(o))?.raw).toBe(legacy.raw);
+      const once = await restoreReadingBookmarkIfAbsent(o, {
+        kind: "sentence",
+        index: 50,
+      });
+      expect(once.raw).toBe(restored.raw);
+      expect(once.value.alternatives).toBeUndefined();
+    });
+    it("returns a concurrently saved intentional zero rather than stale restoration progress", async () => {
+      const o = owner(sourceType);
+      const [intentional, restored] = await Promise.all([
+        saveReadingBookmark(o, { kind: "sentence", index: 0 }),
+        restoreReadingBookmarkIfAbsent(o, { kind: "sentence", index: 37 }),
+      ]);
+      expect(restored.raw).toBe(intentional.raw);
+      expect((await readReadingBookmark(o))?.value.anchor.index).toBe(0);
+      expect(storage.setItem).toHaveBeenCalledOnce();
+    });
+    it("does not turn restoration disk failure, retirement or an exact-document mismatch into success", async () => {
+      const o = owner(sourceType);
+      storage.setItem.mockRejectedValueOnce(new Error("disk unavailable"));
+      await expect(
+        restoreReadingBookmarkIfAbsent(o, { kind: "sentence", index: 1 }),
+      ).rejects.toThrow("disk unavailable");
+      expect(await readReadingBookmark(o)).toBeNull();
+      const existing = await saveReadingBookmark(o, {
+        kind: "sentence",
+        index: 0,
+      });
+      await expect(
+        restoreReadingBookmarkIfAbsent(
+          {
+            ...o,
+            identity: { ...o.identity, documentRevision: "f".repeat(64) },
+          },
+          { kind: "sentence", index: 1 },
+        ),
+      ).rejects.toThrow("Invalid Reading bookmark");
+      current = false;
+      await expect(
+        restoreReadingBookmarkIfAbsent(o, { kind: "sentence", index: 1 }),
+      ).rejects.toThrow("retired");
+      current = true;
+      expect((await readReadingBookmark(o))!.raw).toBe(existing.raw);
+    });
     it("preserves independent local readers without clock or highest-index ordering", async () => {
       const o = owner(sourceType);
       await prepared(o, 37);

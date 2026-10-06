@@ -3,10 +3,10 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
-import {
-  podcastFeedPageResource,
-  podcastFeedStatePageResource,
-} from "../clientCache/resources/podcastFeed";
+import { createCacheScope } from "../clientCache/identity";
+import { podcastFeedLocalResource } from "../localData/features/podcast";
+import { createHookLocalDataFixture } from "./testing/localDataFixture";
+let local: Awaited<ReturnType<typeof createHookLocalDataFixture>>;
 import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
 import { usePodcastFeedReadModel } from "./usePodcastFeedReadModel";
 
@@ -58,12 +58,13 @@ async function mount() {
   });
   await flush();
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(1_000_000);
   filter = "all";
   cache = new ClientReadCache(createMemoryCacheStorage());
-  cache.setScope("account-a");
+  cache.setScope(createCacheScope("https://backend.test", "account-a"));
+  local = await createHookLocalDataFixture(cache);
   runtime = createClientReadQueryClient(cache);
   request = vi.fn(async (path) =>
     Response.json(
@@ -81,17 +82,23 @@ afterEach(async () => {
   });
   renderer = undefined;
   runtime.dispose();
+  local.dispose();
   cache.dispose();
   vi.useRealTimers();
 });
 
 describe("podcast feed read model", () => {
-  it("retires still-fresh core when only short-lived state confirms denial", async () => {
+  it("withdraws committed metadata on an overdue acquisition denial until explicit retry", async () => {
     await mount();
     await act(async () => renderer?.unmount());
     renderer = undefined;
     runtime.dispose();
-    // Catalog is fresh for five minutes; only state requires a network read.
+    // A new runtime restores committed records and independently revalidates.
+    local.runtime.dispose();
+    cache.dispose();
+    cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope(createCacheScope("https://backend.test", "account-a"));
+    await local.rebind(cache);
     await vi.advanceTimersByTimeAsync(6_000);
     runtime = createClientReadQueryClient(cache);
     request
@@ -112,15 +119,13 @@ describe("podcast feed read model", () => {
     expect(model.data.feed?.title).toBe("Feed");
   });
 
-  it("shows cached episodes while both validations wait and does not invent expired progress or subscription state", async () => {
-    await cache.read(
-      podcastFeedPageResource(request, { ...options, index: 0, offset: 0 }),
-    );
-    await cache.read(
-      podcastFeedStatePageResource(request, {
-        ...options,
-        index: 0,
-        offset: 0,
+  it("restores saved metadata and progress previews during a held synchronization without treating them as live playback authority", async () => {
+    await local.runtime.synchronize(
+      podcastFeedLocalResource(request, {
+        feedId: options.feedId,
+        query: "",
+        filter: "all",
+        limit: options.pageSize,
       }),
     );
     await vi.advanceTimersByTimeAsync(16 * 60_000);
@@ -129,16 +134,16 @@ describe("podcast feed read model", () => {
       .mockReset()
       .mockImplementation(() => new Promise((done) => waiting.push(done)));
     await mount();
-    expect(waiting).toHaveLength(2);
+    expect(waiting).toHaveLength(1);
     expect(model.data.feed?.title).toBe("Feed");
     expect(model.data.episodes.map((episode) => episode.title)).toEqual([
-      "Episode 1",
       "Episode 2",
+      "Episode 1",
     ]);
-    expect(model.data.episodes[0].preview).toBeUndefined();
-    expect(model.data.isSubscribed).toBeUndefined();
-    expect(model.data.episodes[0].transcript_available).toBe(true);
-    expect(model.data.episodes[1].transcript_available).toBe(false);
+    expect(model.data.episodes[0].preview?.position_seconds).toBe(30);
+    expect(model.data.isSubscribed).toBe(true);
+    expect(model.data.episodes[0].transcript_available).toBe(false);
+    expect(model.data.episodes[1].transcript_available).toBe(true);
     expect(model.data.isLoading).toBe(false);
     await act(async () => {
       waiting.forEach((done) => done(Response.json(body())));
@@ -161,14 +166,14 @@ describe("podcast feed read model", () => {
       b = model.actions.loadMore();
     });
     await flush();
-    expect(waiting).toHaveLength(2);
+    expect(waiting).toHaveLength(1);
     await act(async () => {
       waiting.forEach((done) => done(Response.json(body(2))));
       await Promise.all([a, b]);
     });
     await flush();
     expect(model.data.episodes.map((episode) => episode.id)).toEqual([
-      1, 2, 3, 4,
+      4, 3, 2, 1,
     ]);
     expect(
       model.data.episodes.every(
@@ -178,7 +183,7 @@ describe("podcast feed read model", () => {
     expect(model.data.hasNextPage).toBe(false);
   });
 
-  it("removes an old live tail as soon as the refreshed first page changes", async () => {
+  it("retains a saved tail when a refreshed offset page omits it without an authoritative deletion", async () => {
     await mount();
     await act(async () => {
       await model.actions.loadMore();
@@ -199,13 +204,21 @@ describe("podcast feed read model", () => {
       refreshed = model.actions.refresh();
     });
     await flush();
-    expect(model.data.episodes.map((episode) => episode.id)).toEqual([10, 11]);
+    expect(model.data.episodes.map((episode) => episode.id)).toEqual([
+      11, 10, 4, 3,
+    ]);
     await act(async () => {
       waiting.forEach((done) => done(Response.json(body(2, 10))));
       await refreshed;
     });
     await flush();
-    expect(model.data.episodes.every((episode) => episode.id >= 10)).toBe(true);
+    await act(async () => {
+      await model.actions.loadMore();
+    });
+    await flush();
+    expect(model.data.episodes.map((episode) => episode.id)).toEqual([
+      11, 10, 4, 3, 2, 1,
+    ]);
   });
 
   it("does not carry another filter or account's pages while replacement reads wait", async () => {
@@ -219,11 +232,42 @@ describe("podcast feed read model", () => {
     expect(model.data.episodes).toEqual([]);
     expect(model.data.isSubscribed).toBeUndefined();
     await act(async () => {
-      cache.setScope("account-b");
+      cache.setScope(createCacheScope("https://backend.test", "account-b"));
     });
     await flush();
     expect(model.data.feed).toBeUndefined();
     expect(model.data.episodes).toEqual([]);
+  });
+
+  it("does not publish a same-account retired filter failure into the current window", async () => {
+    let rejectOld!: (reason: unknown) => void;
+    request.mockImplementation(async (path) => {
+      if (
+        !new URL(path, "https://backend.test").searchParams.has(
+          "progress_filter",
+        )
+      )
+        return new Promise<Response>((_resolve, reject) => {
+          rejectOld = reject;
+        });
+      const response = body();
+      response.episodes.forEach((episode) => {
+        episode.is_finished = true;
+      });
+      return Response.json(response);
+    });
+    await mount();
+    filter = "finished";
+    await act(async () => renderer!.update(<View />));
+    await flush();
+    expect(model.data.episodes).toHaveLength(2);
+    await act(async () => {
+      rejectOld(new TypeError("private old transport"));
+    });
+    await flush();
+    expect(model.data.failure).toBeNull();
+    expect(model.data.episodes).toHaveLength(2);
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it("keeps metadata on transient state failure and clears denied core until explicit retry", async () => {

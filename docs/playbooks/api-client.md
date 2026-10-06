@@ -92,10 +92,15 @@ an unsuccessful attempt and reinitialize the previous runtime. After
 switching or removing the active account, reinitialize routing with
 `activateAccountById` or `initializeAuthBaseUrlFromStorage`.
 
-Capture `authService.captureRuntimeGuard()` before any asynchronous operation
-that can publish tokens, profiles, downloaded bytes, or business state. A late
-result from account A must be rejected after A to B to A, even if the final scope
-string is equal. A retired read must not clear a newer account.
+Capture `authService.captureRuntimeGuard()` before asynchronous credential,
+verified-profile or HTTP/provider work. Expiring credentials retires that work.
+For an already-admitted local read/edit/activity owner, capture
+`captureLocalAdmissionGuard()` together with its store/cache epoch and domain
+identity instead: credential expiry must not strand a retained local port.
+That guard grants no authority, and both guards retire on account/storage/origin
+changes, logout/removal and revocation. A late result from account A must be rejected
+after A to B to A, even if the final scope string is equal. A retired read must not
+clear a newer account.
 
 Cross-tab registry events can arrive before their asynchronous token writes.
 Retire the old scope immediately, coalesce related storage events, and retry
@@ -141,6 +146,20 @@ Logout clears local tokens before waiting for the remote request. Account remova
 uses `removeAccountById` so the target session and rebuildable read cache are
 cleared without deleting explicit downloads or event outboxes.
 
+Native clients also use an auth-owned retained-local binding for previously
+verified accounts; see [Local data](local-data.md). This binding survives token
+expiry independently of the cached session lease, restores only unprivileged local
+identity, and is revoked by explicit logout/removal or confirmed account revocation.
+Browser authentication keeps its existing lease behavior. Expired credentials
+must not clear retained business data or be treated as explicit logout.
+
+Local feature owners needing the server user ID use
+`getVerifiedLocalSubject(scope, signal)`, not the saved account-profile UUID or
+credential/profile inspection. This auth-owned projection returns only a verified
+subject, performs no HTTP, fences storage waits across A→B→A/cancellation, and
+never falls back from missing native retained authority to a browser snapshot.
+Browser callers still require their existing verified, unexpired session.
+
 A durable explicit-download owner binding is not a cached login and never makes
 `isAuthenticated` true. It may admit only the matching retained media,
 metadata, progress, and learning outboxes after a display lease expires or the
@@ -148,6 +167,16 @@ network is unavailable. Explicit logout/account switching synchronously revokes
 runtime/media admission before asynchronous teardown; returning to a matching
 verified owner can re-admit its retained records. See
 [Audiobook System](audiobook-system.md).
+
+Native retained-enabled account transport with a bound scope, and embedded PDF
+host-owned transport with an installed native renewal handler, both defer HTTP
+without a bearer with a fixed transient 503 before sending any request; it
+must not send credentialless traffic and interpret the resulting 401 as local
+withdrawal. Retained local reads/edits remain admitted independently. Explicit
+renewal is bounded/correlated to the native owner. This guard is deliberately
+narrow: tokenless Desktop Local-Only is host-owned without a native handler and
+remains valid. An expired/missing bearer cannot be exchanged for cookie authority
+or a credentialless 401 interpreted as retained-content withdrawal.
 
 ## Cancellation And Deadlines
 

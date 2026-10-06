@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { retainedManifestHeaders } from "./helpers/retainedContent";
 import { expect, test, type Page } from "@playwright/test";
 import { createTwoPagePdfBytes } from "./helpers/pdfFixture";
 import {
@@ -113,8 +114,19 @@ async function installPdf(page: Page, native = false) {
     releaseProgress = resolve;
   });
   await installStrictApiMock(page, "reader chrome", async (route, url) => {
-    if (url.pathname === "/api/content/bundle") {
+    if (
+      url.pathname === "/api/content/local-manifest" ||
+      (url.pathname === "/api/content/bundle" &&
+        url.searchParams.get("include_text_layer") === "true")
+    ) {
+      expect(url.searchParams.get("source_id")).toBe(sourceId);
+      if (url.pathname === "/api/content/bundle")
+        expect(url.searchParams.get("document_revision")).toBe(revision);
       await route.fulfill({
+        headers:
+          url.pathname === "/api/content/local-manifest"
+            ? retainedManifestHeaders(sourceId, revision)
+            : { "Cache-Control": "no-store" },
         json: {
           id: sourceId,
           source_type: "pdf",
@@ -189,6 +201,39 @@ async function installPdf(page: Page, native = false) {
     return fulfillNavBootstrapRoute(route, url);
   });
   return releaseProgress;
+}
+
+async function expectInitializedDesktopPdfPage(page: Page) {
+  // This 400x600 fixture fits at the reader's 175% cap in the 1280px viewport.
+  // Canvas visibility/sizing can precede its React wrapper-size commit and paint.
+  await expect
+    .poll(() =>
+      page.getByLabel("PDF page 1 canvas").evaluate((canvas) => {
+        const wrapper = canvas.parentElement!;
+        const viewport = canvas.closest("[data-pdf-reader-viewport]")!;
+        const chrome = document.querySelector<HTMLElement>(
+          "[data-reader-chrome]",
+        )!;
+        const canvasBox = canvas.getBoundingClientRect();
+        const wrapperBox = wrapper.getBoundingClientRect();
+        const chromeInset = Number.parseFloat(
+          getComputedStyle(viewport).getPropertyValue("--reader-chrome-height"),
+        );
+        return {
+          canvasSize: [canvasBox.width, canvasBox.height],
+          wrapperSize: [wrapperBox.width, wrapperBox.height],
+          text: wrapper.querySelector(".textLayer")?.textContent,
+          chromeMeasured:
+            chromeInset > 0 && chromeInset === chrome.offsetHeight,
+        };
+      }),
+    )
+    .toEqual({
+      canvasSize: [700, 1050],
+      wrapperSize: [700, 1050],
+      text: "Cached PDF first page",
+      chromeMeasured: true,
+    });
 }
 
 async function expectStableFold(
@@ -341,6 +386,7 @@ for (const mode of ["page", "scroll"] as const) {
       ).toHaveAttribute("aria-expanded", "false");
       await expect(page.getByLabel("PDF page 1 canvas")).toBeVisible();
     }
+    await expectInitializedDesktopPdfPage(page);
     await expectStableFold(page, "[data-pdf-reader-viewport]", 1, 80);
     await expectStableFold(page, "[data-pdf-reader-viewport]", 1, -24);
   });

@@ -1,5 +1,6 @@
 import type { components } from "@lumoralingo/api";
 import { fetchConditionalCacheJson } from "../conditionalJson";
+import { chapterContentKey } from "../localRetention";
 import {
   fetchChapterDelivery,
   type ChapterDeliveryTransport,
@@ -325,10 +326,9 @@ export function readingCoreResource(
     domain: "reading-core",
     representation: "reading-core-v1",
     id: options.sourceId,
-    parameters: {
-      includeSentences: options.includeSentences,
-      locale: options.locale,
-    },
+    // Core learning text is English and independent of the UI locale. Locale
+    // changes must reuse the exact same retained chapter representation.
+    parameters: { includeSentences: options.includeSentences },
     validate: (value): value is ReadingCore => {
       try {
         return (
@@ -384,11 +384,15 @@ export function readingCoreResource(
           signal,
           project,
         });
-      return fetchConditionalCacheJson({
+      return fetchConditionalCacheJson<ReadingCore>({
         signal,
         validators,
         request: initialRequest,
         project,
+        content: {
+          key: chapterContentKey(options.sourceId, options.includeSentences),
+          revisionOf: (core) => core.core_revision,
+        },
       });
     },
   };

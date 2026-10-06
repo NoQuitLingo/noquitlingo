@@ -62,10 +62,15 @@ export * from "./utils/readingBookmarkSync";
 export * from "./utils/readingBookmarkController";
 export * from "./utils/readingBookmarkLifecycle";
 export * from "./utils/readingProgressOutbox";
+export * from "./utils/contentActivityBuffer";
 export * from "./utils/readingProgressWriter";
 export * from "./utils/readingProgressReplay";
 export * from "./utils/readingProgressGroups";
 export * from "./preferences/syncedPreferences";
+export {
+  preferenceJournal,
+  type PreferenceJournal,
+} from "./preferences/preferenceJournal";
 export * from "./theme";
 export * from "./language/learningLanguage";
 export * from "./language/explanationLanguage";
@@ -91,6 +96,8 @@ export * from "./hooks/usePdfReadModel";
 export * from "./hooks/useComicReadModel";
 export * from "./utils/resolveReviewPreviewLaunch";
 export * from "./hooks/usePodcast";
+export * from "./hooks/usePodcastLists";
+export * from "./hooks/useLocalLearningRecords";
 export * from "./hooks/usePodcastReview";
 export * from "./hooks/usePodcastClipPlan";
 export * from "./hooks/useVoicePracticeSession";
@@ -123,6 +130,10 @@ export * from "./hooks/useContentUploadSelection";
 export * from "./hooks/useLibraryCollectionsReadModel";
 export * from "./hooks/useLibraryEntryRemoval";
 export * from "./hooks/usePodcastFeedReadModel";
+export * from "./hooks/usePodcastSubscriptionsReadModel";
+export * from "./hooks/usePodcastEpisodeReadModel";
+export * from "./hooks/useLocalDataResource";
+export * from "./hooks/useLocalSnapshotModel";
 export * from "./hooks/usePodcastFeedJobs";
 export * from "./hooks/useClientReadModel";
 export * from "./hooks/useMediaReadModel";

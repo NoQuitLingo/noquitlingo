@@ -1,5 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { getWebClientReadQueryClient } from "./lib/webClientCache";
 import { I18nProvider } from "@lumoralingo/i18n/react";
 import "@lumoralingo/ui-tokens/generated/css";
 import "./index.css";
@@ -66,9 +68,11 @@ async function bootstrapWebApp() {
     <StrictMode>
       <I18nProvider runtime={i18nRuntime}>
         <LogErrorBoundary>
-          <ToastProvider>
-            <App />
-          </ToastProvider>
+          <QueryClientProvider client={getWebClientReadQueryClient()}>
+            <ToastProvider>
+              <App />
+            </ToastProvider>
+          </QueryClientProvider>
         </LogErrorBoundary>
       </I18nProvider>
     </StrictMode>,

@@ -30,6 +30,10 @@ from app.services.content.core.content_delivery import (
 )
 from app.services.core.managed_files import ManagedFiles
 from app.services.content.core.managed_byte_response import managed_byte_response
+from app.services.content.core.local_retention import (
+    page_image_content_key,
+    retained_image_response,
+)
 from app.services.content.core.bundle_projection import (
     build_core_bundle_payload as _build_core_bundle_payload,
 )
@@ -526,6 +530,43 @@ async def _trigger_epub_reindex(reason: str) -> None:
     )
 
 
+@router.get("/api/content/local-manifest")
+async def get_local_manifest(
+    source_id: str,
+    request: Request,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
+    read_stack: Annotated[AsyncExitStack, Depends(get_content_read_stack)] = None,
+):
+    from app.services.content.core.retained_json import (
+        retained_json_key,
+        retained_json_response,
+        visual_manifest,
+    )
+
+    parsed = parse_source_id(source_id)
+    if parsed is None or parsed.source_type not in {"pdf", "comic"}:
+        raise HTTPException(status_code=400, detail="visual_manifest_source_invalid")
+    payload = await get_content_bundle(
+        source_id=source_id,
+        include_sentences=False,
+        user_id=user_id,
+        db=db,
+        session_factory=session_factory,
+        managed_files=managed_files,
+        read_stack=read_stack,
+    )
+    projected = await run_in_threadpool(visual_manifest, payload)
+    return await retained_json_response(
+        projected,
+        key=retained_json_key("visual-manifest", source_id),
+        revision=projected["metadata"]["document_revision"],
+        if_none_match=request.headers.get("if-none-match"),
+    )
+
+
 @router.get(
     "/api/content/bundle",
     response_model=ContentBundleResponse,
@@ -852,7 +893,7 @@ async def get_reading_core(
     navigation_from_source_id: Annotated[str | None, Query(max_length=2048)] = None,
     navigation_from_revision: Annotated[str | None, Query(max_length=128)] = None,
     accept_delivery: Annotated[
-        Literal["v2"] | None, Header(alias="X-Lumora-Accept-Delivery")
+        Literal["v3"] | None, Header(alias="X-Lumora-Accept-Delivery")
     ] = None,
     delivery: Annotated[ContentDelivery | None, Depends(get_content_delivery)] = None,
     principal: AuthenticatedPrincipal | None = Depends(get_current_user),
@@ -909,7 +950,7 @@ async def get_reading_core(
             )
     if (
         admitted_epub_read is not None
-        and accept_delivery == "v2"
+        and accept_delivery == "v3"
         and if_none_match is None
         and delivery is not None
     ):
@@ -939,24 +980,29 @@ async def get_reading_core(
     )
     await _close_content_db_session_before_file_work(db)
 
-    def serialize_core() -> tuple[bytes, str]:
-        body = (
-            project_reading_core(payload, source_id)
-            .model_dump_json(exclude_none=True)
-            .encode()
-        )
+    def serialize_core() -> tuple[bytes, str, str]:
+        core = project_reading_core(payload, source_id)
+        body = core.model_dump_json(exclude_none=True).encode()
         # GZipMiddleware may encode these bytes after this endpoint returns.
         # The validator names the decoded representation, not encoded bytes.
-        return body, f'W/"reading-core-v1-{hashlib.sha256(body).hexdigest()}"'
+        return (
+            body,
+            f'W/"reading-core-v1-{hashlib.sha256(body).hexdigest()}"',
+            core.core_revision,
+        )
 
-    body, etag = await run_in_threadpool(serialize_core)
+    body, etag, core_revision = await run_in_threadpool(serialize_core)
+    from app.services.content.core.local_retention import (
+        chapter_content_key,
+        local_retention_headers,
+    )
+
     headers = {
         "ETag": etag,
-        "Cache-Control": "private, no-store"
-        if managed_files is not None
-        else "private, no-cache",
-        "Vary": "Authorization, Accept-Encoding"
-        + (", X-Lumora-Accept-Delivery" if admitted_epub_read is not None else ""),
+        **local_retention_headers(
+            key=chapter_content_key(source_id, include_sentences),
+            revision=core_revision,
+        ),
     }
     candidates = [
         part.strip().removeprefix("W/") for part in (if_none_match or "").split(",")
@@ -1079,6 +1125,11 @@ async def get_content_asset(
                     read,
                     read_stack if read_stack is not None else temporary,
                     is_head=is_head,
+                    retained_content_key=(
+                        page_image_content_key(source_id, path, document_revision)
+                        if document_revision and path.startswith("pages/")
+                        else None
+                    ),
                     if_none_match=if_none_match
                     if isinstance(if_none_match, str)
                     else None,
@@ -1144,6 +1195,14 @@ async def get_content_asset(
             raise HTTPException(status_code=409, detail=exc.detail) from exc
         except ComicArchiveError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if document_revision and path.startswith("pages/"):
+            return await retained_image_response(
+                image_data,
+                content_type,
+                key=page_image_content_key(source_id, path, document_revision),
+                is_head=is_head,
+                if_none_match=if_none_match if isinstance(if_none_match, str) else None,
+            )
         return Response(
             content=image_data,
             media_type=content_type,
@@ -1197,6 +1256,16 @@ async def get_content_asset(
                 )
             except PdfRuntimeBusyError as exc:
                 raise _pdf_runtime_busy(exc) from exc
+            if document_revision and path.startswith("pages/"):
+                return await retained_image_response(
+                    image_data,
+                    content_type,
+                    key=page_image_content_key(source_id, path, document_revision),
+                    is_head=is_head,
+                    if_none_match=if_none_match
+                    if isinstance(if_none_match, str)
+                    else None,
+                )
             return Response(
                 content=b"" if is_head else image_data,
                 media_type=content_type,
@@ -1249,6 +1318,14 @@ async def get_content_asset(
         except (FileNotFoundError, IndexError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         revision_addressed = document_revision == resource.document_revision
+        if revision_addressed and path.startswith("pages/"):
+            return await retained_image_response(
+                image_data,
+                content_type,
+                key=page_image_content_key(source_id, path, resource.document_revision),
+                is_head=is_head,
+                if_none_match=if_none_match if isinstance(if_none_match, str) else None,
+            )
         return Response(
             content=image_data,
             media_type=content_type,

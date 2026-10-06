@@ -36,8 +36,13 @@ def build_shelf_cover_resource(
         getattr(item, "item_type", None) == "book"
         and detail.get("storage_mode") == "managed"
     ):
-        # Only the actual SourceItem primary key addresses delivery. Book aliases
-        # and derivative versions are neither numeric IDs nor publication revisions.
+        # Bind both variants to the immutable publication, including generator
+        # changes. The derivative's old short hash is not an access revision.
+        version = _clean_optional_string(
+            getattr(item, "checksum", None)
+            if detail.get("source_format") == "pdf"
+            else getattr(item, "active_epub_artifact_key", None)
+        )
         thumbnail_url = _build_managed_book_cover_url(
             getattr(item, "id", None),
             cover_meta,
@@ -52,6 +57,8 @@ def build_shelf_cover_resource(
             COVER_LARGE_ASSET_PATH,
             version,
         )
+        if thumbnail_url is None and large_url is None:
+            version = None
     else:
         thumbnail_url = _build_podcast_thumbnail_url(item, detail)
         if thumbnail_url is None:

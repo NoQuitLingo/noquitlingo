@@ -130,7 +130,7 @@ describe("navigation read resources", () => {
     ).toThrow();
   });
 
-  it("isolates locale, preview window, collection and device-local response variants", () => {
+  it("shares locale-independent core while isolating preview window, collection and device-local variants", () => {
     const request = vi.fn();
     const base = { locale: "en-US", previewLimit: 12 };
     const keys = [
@@ -141,7 +141,13 @@ describe("navigation read resources", () => {
     ].map((options) =>
       createCacheKey(navigationSummaryResource(request, options)),
     );
-    expect(new Set(keys).size).toBe(4);
+    expect(keys[1]).toBe(keys[0]);
+    expect(new Set(keys).size).toBe(3);
+    expect(
+      createCacheKey(navigationContinueResource(request, { locale: "zh-CN" })),
+    ).toBe(
+      createCacheKey(navigationContinueResource(request, { locale: "en-US" })),
+    );
     expect(
       createCacheKey(navigationContinueResource(request, { locale: "en-US" })),
     ).not.toBe(

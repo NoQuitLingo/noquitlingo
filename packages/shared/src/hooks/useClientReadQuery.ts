@@ -72,6 +72,7 @@ export function useClientReadQuery<T>({
       // observer unmount cancels validation and a later observer reuses it.
       staleTime: (query) => {
         const result = query.state.data?.result;
+        if (result?.stale) return 0;
         const freshMs = CLIENT_CACHE_LIMITS.domains[resource.domain].freshMs;
         return result
           ? Math.max(0, result.updatedAt + freshMs - query.state.dataUpdatedAt)
@@ -146,7 +147,11 @@ export function useClientReadQuery<T>({
   const admittedIdentity = useRef<string | null>(null);
   if (!result || admittedIdentity.current !== identity)
     admittedIdentity.current = null;
-  if (result && result.updatedAt + getCacheDisplayMs(resource) > Date.now())
+  if (
+    result &&
+    (result.retained ||
+      result.updatedAt + getCacheDisplayMs(resource) > Date.now())
+  )
     admittedIdentity.current = identity;
   const usable = Boolean(result && admittedIdentity.current === identity);
 

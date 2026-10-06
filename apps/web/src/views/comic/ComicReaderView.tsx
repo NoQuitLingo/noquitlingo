@@ -12,7 +12,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { runWithRequestDeadline } from "@lumoralingo/api";
+import { contentProgressApi, runWithRequestDeadline } from "@lumoralingo/api";
 import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import {
   message as describeMessage,
@@ -21,6 +21,7 @@ import {
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
+  ContentActivityBuffer,
   getVisualReaderNotice,
   type LookupOrigin,
   type VisualReaderNotice,
@@ -39,7 +40,6 @@ import { BackIconButton } from "../../components/ui";
 import { setLexicalMastery } from "../../api/client";
 import {
   getComicOcrStatus,
-  postComicActivity,
   scanComicOcrPage,
   type ContentOcrResponse,
   type ContentOcrResult,
@@ -753,7 +753,7 @@ function ComicReaderContent({
   const progressHydratedRef = useRef(false);
   const dirtyProgressRef = useRef(false);
   const lastInteractionAtRef = useRef<number | null>(null);
-  const pendingActivityMsRef = useRef(0);
+  const activityBuffer = useRef(new ContentActivityBuffer()).current;
   const pageCountRef = useRef(0);
   const completedTrackedRef = useRef(false);
   const imageFailureTrackedRef = useRef<Set<number>>(new Set());
@@ -1031,7 +1031,7 @@ function ComicReaderContent({
     if (previous !== null) {
       const elapsed = now - previous;
       if (elapsed > 0 && elapsed <= IDLE_THRESHOLD_MS) {
-        pendingActivityMsRef.current += elapsed;
+        activityBuffer.record(previous, now);
       }
     }
     lastInteractionAtRef.current = now;
@@ -1039,25 +1039,28 @@ function ComicReaderContent({
 
   const flushActivity = useCallback(async () => {
     if (!canWrite() || documentChanged) return;
-    const seconds = Math.min(
-      300,
-      Math.floor(pendingActivityMsRef.current / 1000),
-    );
-    if (seconds <= 0) return;
-    pendingActivityMsRef.current = Math.max(
-      0,
-      pendingActivityMsRef.current - seconds * 1000,
-    );
     try {
-      await postComicActivity(sourceId, seconds);
+      await activityBuffer.flush(
+        {
+          source_type: "comic",
+          source_id: sourceId,
+          mode: "reading",
+          update_resume: false,
+        },
+        (request) =>
+          runWithRequestDeadline(
+            (signal) => contentProgressApi.postActivity(request, { signal }),
+            15_000,
+          ),
+        canWrite,
+      );
     } catch (err) {
-      pendingActivityMsRef.current += seconds * 1000;
       reportWebActionFailure(err, {
         operation: "comic.activity.save",
         severity: "warning",
       });
     }
-  }, [canWrite, documentChanged, sourceId]);
+  }, [activityBuffer, canWrite, documentChanged, sourceId]);
 
   const flushProgress = useCallback(
     async (pageIndex = currentPageRef.current, _force = false) => {
