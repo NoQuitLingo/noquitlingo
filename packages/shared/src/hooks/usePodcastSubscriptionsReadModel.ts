@@ -32,16 +32,15 @@ export function usePodcastSubscriptionsReadModel({
   });
   const error =
     local.failure ??
-    (local.refreshStatus === "failed"
+    (enabled && local.refreshStatus === "failed"
       ? new CacheReadError("unavailable")
       : null);
   return {
     data: {
       value: local.data,
       error,
-      isLoading:
-        !local.data && (local.isLoading || local.refreshStatus === "running"),
-      isRefreshing: local.refreshStatus === "running",
+      isLoading: local.isLoading,
+      isRefreshing: enabled && local.refreshStatus === "running",
       availability: local.availability,
       coverage: local.coverage,
     },

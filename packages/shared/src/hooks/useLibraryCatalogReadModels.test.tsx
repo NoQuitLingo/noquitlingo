@@ -15,7 +15,10 @@ import { createCacheScope } from "../clientCache/identity";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
 import { bindLocalDataRuntime } from "../localData/runtime";
 import { createLocalSqliteFixture } from "../localData/testing/sqliteFixture";
-import { AUDIOBOOK_SHELF_ID } from "../localData/features/libraryCatalog";
+import {
+  AUDIOBOOK_SHELF_ID,
+  COMIC_SHELF_ID,
+} from "../localData/features/libraryCatalog";
 import {
   useAudiobookLibraryReadModel,
   useComicLibraryReadModel,
@@ -120,6 +123,67 @@ const comic = {
 };
 
 describe("committed dedicated shelf hooks", () => {
+  it.each(["audiobook", "comic"])(
+    "keeps the %s shelf pending after synchronization finishes but before local publication",
+    async (kind) => {
+      const owner = await fixture();
+      const id = kind === "audiobook" ? AUDIOBOOK_SHELF_ID : COMIC_SHELF_ID;
+      const request = vi.fn(async () =>
+        kind === "audiobook" ? audio() : Response.json({ items: [comic] }),
+      );
+      let release!: () => void;
+      const publication = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let holdRead = false;
+      let heldReads = 0;
+      const query = owner.storage.query.bind(owner.storage);
+      const apply = owner.storage.apply.bind(owner.storage);
+      vi.spyOn(owner.storage, "apply").mockImplementation(
+        async (scope, generation, batch) => {
+          if (batch.checkpoint?.id === id) holdRead = true;
+          return apply(scope, generation, batch);
+        },
+      );
+      vi.spyOn(owner.storage, "query").mockImplementation(
+        async (scope, options) => {
+          if (
+            holdRead &&
+            options.collection === "library-items" &&
+            options.ids?.length
+          ) {
+            heldReads++;
+            await publication;
+          }
+          return query(scope, options);
+        },
+      );
+      try {
+        const useShelf =
+          kind === "audiobook"
+            ? useAudiobookLibraryReadModel
+            : useComicLibraryReadModel;
+        const view = renderHook(() => useShelf(owner.options(request)), {
+          wrapper: owner.wrapper,
+        });
+        await waitFor(() => {
+          expect(heldReads).toBeGreaterThan(0);
+          expect(owner.runtime.refreshState(id)).toBe("idle");
+        });
+        expect(view.result.current.data.hasContent).toBe(false);
+        expect(view.result.current.data.isLoading).toBe(true);
+        expect(view.result.current.data.failure).toBeNull();
+        act(() => release());
+        await waitFor(() =>
+          expect(view.result.current.data.hasContent).toBe(true),
+        );
+        expect(view.result.current.data.isLoading).toBe(false);
+      } finally {
+        release();
+      }
+    },
+  );
+
   it("ordinary audiobook UI reads durable metadata without downloaded bytes after file close/reopen with NEW cache", async () => {
     const owner = await fixture();
     const request = vi.fn(async () => audio());

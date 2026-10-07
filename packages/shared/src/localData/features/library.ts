@@ -332,8 +332,27 @@ export function libraryPageLocalResource(
         },
         options.limit,
       );
-      if (!source && !marker && !members.records.length)
+      if (!source && !marker && !members.records.length) {
+        // Only the complete account directory can attest an absent source.
+        // A missing page alone remains unknown, not an empty library.
+        const directory = await libraryDirectoryLocalResource(
+          request,
+          options.locale,
+        ).read(context);
+        if (
+          directory.complete &&
+          directory.data &&
+          !directory.data.sources.some(
+            (entry) => entry.source_id === options.sourceId,
+          )
+        ) {
+          return {
+            data: { hasMoreLocal: false, hasMoreRemote: false },
+            complete: true,
+          };
+        }
         return { complete: false };
+      }
       const removed = new Set(
         (
           await readRecords(

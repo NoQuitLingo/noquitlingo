@@ -182,6 +182,7 @@ export function useSourceLibraryReadModel({
   // Its usable empty state must survive upload-triggered page acquisition;
   // unknown directory admission still permits the independent page fallback.
   const selectedSourceAbsent =
+    directory.coverage === "complete" &&
     directory.data !== undefined &&
     !directory.data.sources.some((source) => source.source_id === selectedId);
   const refresh = useCallback(
@@ -245,7 +246,8 @@ export function useSourceLibraryReadModel({
     currentRequest,
   ]);
   const retryPages = pageError ? loadMore : page.refresh;
-  const localFailure = directory.failure ?? page.failure;
+  const localFailure =
+    directory.failure ?? (selectedSourceAbsent ? null : page.failure);
   const failure =
     (denied
       ? restricts(state.error)
@@ -265,9 +267,15 @@ export function useSourceLibraryReadModel({
       denied
         ? refresh()
         : Promise.all([
-            ...(failures.directory ? [directory.refresh()] : []),
+            ...(failures.directory || directory.failure
+              ? [directory.refresh()]
+              : []),
             ...(state.error ? [state.refetch()] : []),
-            ...(failures.page || pageError ? [page.refresh()] : []),
+            ...(failures.page ||
+            pageError ||
+            (!selectedSourceAbsent && page.failure)
+              ? [page.refresh()]
+              : []),
           ]),
     [
       denied,
@@ -275,6 +283,9 @@ export function useSourceLibraryReadModel({
       failures.directory,
       failures.page,
       directory.refresh,
+      directory.failure,
+      selectedSourceAbsent,
+      page.failure,
       state.error,
       state.refetch,
       pageError,

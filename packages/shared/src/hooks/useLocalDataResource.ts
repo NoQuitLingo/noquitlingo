@@ -89,10 +89,15 @@ export function useLocalDataResource<T>({
           : new CacheReadError("unavailable");
     });
     const result = await refetch();
-    return failure
+    const refreshFailure =
+      failure ??
+      (result.isSuccess && result.data.data === undefined
+        ? new CacheReadError("unavailable")
+        : undefined);
+    return refreshFailure
       ? {
           ...result,
-          error: failure,
+          error: refreshFailure,
           isError: true,
           isSuccess: false,
           status: "error" as const,
@@ -135,11 +140,29 @@ export function useLocalDataResource<T>({
       revision,
     ],
   );
+  // Query can successfully read an envelope without a business value. A commit
+  // starts another local read, but remote synchronization may finish before that
+  // read publishes. Keep unknown data pending through that publication gap;
+  // usable partial/empty/retained values never wait for background work.
+  const isLoading =
+    enabled &&
+    (!scope ||
+      (state.data === undefined &&
+        !query.error &&
+        (query.isPending || query.isFetching || state.refresh === "running")));
+  const failure = useMemo(
+    () =>
+      query.error ??
+      (enabled && scope && state.data === undefined && !isLoading
+        ? new CacheReadError("unavailable")
+        : null),
+    [query.error, enabled, scope, state.data, isLoading],
+  );
   return {
     ...state,
     refreshStatus: state.refresh,
-    isLoading: enabled && (!scope || query.isLoading),
-    failure: query.error,
+    isLoading,
+    failure,
     refresh,
     revalidate,
     reread: refetch,

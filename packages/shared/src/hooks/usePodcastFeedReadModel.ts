@@ -201,13 +201,10 @@ export function usePodcastFeedReadModel({
       episodes: value?.episodes ?? [],
       isSubscribed: value?.isSubscribed,
       totalEpisodes: value?.totalEpisodes ?? 0,
-      isLoading:
-        valid &&
-        !value &&
-        (local.isLoading || local.refreshStatus === "running"),
+      isLoading: enabled && valid && !denied && local.isLoading,
       isLoadingMore: loadingMore,
       isLoadMoreError: !!loadFailure,
-      isRefreshing: local.refreshStatus === "running",
+      isRefreshing: enabled && valid && local.refreshStatus === "running",
       hasNextPage:
         enabled && valid && !!(value?.hasMoreLocal || value?.hasMoreRemote),
       failure: failure ?? loadFailure,

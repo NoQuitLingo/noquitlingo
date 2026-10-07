@@ -911,6 +911,87 @@ describe("NavDashboard behavior", () => {
     });
   });
 
+  it.each([false, true])(
+    "does not infer onboarding between Continue commit and local publication (knownEmpty=%s)",
+    async (knownEmpty) => {
+      const pending = createDeferred<{ items: ContinueApiItem[] }>();
+      const publication = createDeferred<void>();
+      let holdRead = false;
+      const query = business.storage.query.bind(business.storage);
+      vi.spyOn(business.storage, "query").mockImplementation(
+        async (scope, options) => {
+          if (
+            holdRead &&
+            options.ids?.some((id) => id.includes("navigation-continue-v1"))
+          )
+            await publication.promise;
+          return query(scope, options);
+        },
+      );
+      const resource = snapshotLocalResource(
+        "navigation",
+        navigationContinueResource(authFetch, { locale: "en-US" }),
+      );
+      navMocks.getSourceSummary.mockResolvedValue(
+        sourceSummaryWithReadingPreviews(),
+      );
+      navMocks.getContinueItems.mockReturnValue(pending.promise);
+      try {
+        render(
+          <MemoryRouter>
+            <NavDashboard />
+          </MemoryRouter>,
+        );
+        await screen.findByRole("button", { name: "Book One" });
+        expect(
+          screen.queryByRole("heading", { name: "Setup guide" }),
+        ).toBeNull();
+        holdRead = true;
+        act(() =>
+          pending.resolve({
+            items: knownEmpty
+              ? []
+              : [
+                  {
+                    id: "book",
+                    source_type: "epub",
+                    content_id: "book",
+                    mode: "reading",
+                    title: "Continue book",
+                    path: "/reading?source_id=epub:book:0",
+                  },
+                ],
+          }),
+        );
+        await waitFor(() => {
+          expect(business.runtime.refreshState(resource.id)).toBe("idle");
+          expect(cacheFixture.queries.client.isFetching()).toBe(1);
+        });
+        expect(
+          screen.getByRole("status", { name: /loading home dashboard/i }),
+        ).toBeVisible();
+        expect(screen.queryByRole("heading", { name: "Home" })).toBeNull();
+        expect(
+          screen.queryByRole("heading", { name: "Setup guide" }),
+        ).toBeNull();
+        act(() => publication.resolve());
+        if (knownEmpty)
+          expect(
+            await screen.findByRole("heading", { name: "Home" }),
+          ).toBeVisible();
+        else
+          expect(
+            await screen.findByRole("button", { name: /Continue book/ }),
+          ).toBeVisible();
+        expect(
+          screen.queryByRole("status", { name: /loading home dashboard/i }),
+        ).toBeNull();
+      } finally {
+        publication.resolve();
+      }
+    },
+  );
+
   it("reserves Continue while only the eight-hour-old source summary can restore", async () => {
     // Continue expires for restoration after 15 minutes; source summaries do not.
     const pending = createDeferred<{ items: ContinueApiItem[] }>();

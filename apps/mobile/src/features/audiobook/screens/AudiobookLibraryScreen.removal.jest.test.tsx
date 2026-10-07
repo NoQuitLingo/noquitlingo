@@ -15,7 +15,10 @@ import {
 
 let mockCache: ClientReadCache;
 let mockBooks: AudiobookLibraryItem[] = [];
-const mockDownloads = [
+let mockHasContent = true;
+let mockLoading = false;
+let mockDownloadsLoading = false;
+const retainedDownloads = [
   {
     parentId: "retained-rss/id",
     parentTitle: "Downloaded RSS",
@@ -24,6 +27,7 @@ const mockDownloads = [
     transcript: null,
   },
 ];
+let mockDownloads = retainedDownloads;
 const mockRemove = jest.fn();
 const mockUnsubscribe = jest.fn();
 const mockConfirm = jest.fn();
@@ -45,8 +49,8 @@ jest.mock("@lumoralingo/shared", () => ({
   useAudiobookLibraryReadModel: () => ({
     data: {
       books: mockBooks,
-      hasContent: true,
-      isLoading: false,
+      hasContent: mockHasContent,
+      isLoading: mockLoading,
       failure: null,
     },
     actions: { refresh: mockRefresh },
@@ -62,7 +66,7 @@ jest.mock("@lumoralingo/store", () => ({
 }));
 jest.mock("@tanstack/react-query", () => ({
   ...jest.requireActual("@tanstack/react-query"),
-  useQuery: () => ({ data: mockDownloads, isLoading: false }),
+  useQuery: () => ({ data: mockDownloads, isLoading: mockDownloadsLoading }),
 }));
 jest.mock("../audiobookOfflineQueries", () => ({
   audiobookDownloadsQueryOptions: () => ({}),
@@ -159,8 +163,46 @@ beforeEach(() => {
   mockCache = new ClientReadCache(createMemoryCacheStorage());
   mockCache.setScope("account-a");
   mockBooks = [localBook("managed"), localBook("operator"), rss];
+  mockHasContent = true;
+  mockLoading = false;
+  mockDownloadsLoading = false;
+  mockDownloads = retainedDownloads;
 });
 afterEach(() => mockCache.dispose());
+
+it.each(["server", "downloads"])(
+  "does not show the empty onboarding shelf while %s is still unknown",
+  async (pending) => {
+    mockBooks = [];
+    mockDownloads = [];
+    mockHasContent = pending !== "server";
+    mockLoading = pending === "server";
+    mockDownloadsLoading = pending === "downloads";
+    const view = render(<AudiobookLibraryScreen embeddedInLibraryPager />);
+    expect(screen.getByRole("progressbar", { name: /^Loading/ })).toBeVisible();
+    expect(screen.queryByText("No audiobooks yet")).toBeNull();
+    mockBooks = [localBook("managed")];
+    mockHasContent = true;
+    mockLoading = false;
+    mockDownloadsLoading = false;
+    view.rerender(<AudiobookLibraryScreen embeddedInLibraryPager />);
+    expect(
+      screen.getByRole("button", { name: "Open audiobook managed Book" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("progressbar", { name: /^Loading/ })).toBeNull();
+  },
+);
+
+it("keeps retained downloads usable without waiting for the server shelf", () => {
+  mockBooks = [];
+  mockHasContent = false;
+  mockLoading = true;
+  render(<AudiobookLibraryScreen embeddedInLibraryPager />);
+  expect(
+    screen.getByRole("button", { name: "Open audiobook Downloaded RSS" }),
+  ).toBeVisible();
+  expect(screen.queryByRole("progressbar", { name: /^Loading/ })).toBeNull();
+});
 
 it.each(["managed", "operator"] as const)(
   "removes only the exact server %s ID; cancel and removal do not start playback or refresh",

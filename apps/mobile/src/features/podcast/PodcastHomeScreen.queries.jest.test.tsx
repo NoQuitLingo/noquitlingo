@@ -485,6 +485,75 @@ it("keeps unknown neighboring playlists pending and lets the coordinator publish
   await act(async () => {});
 });
 
+it("does not paint empty Favorites while committed metadata waits for local publication", async () => {
+  mockParams.tab = "favorites";
+  let reply!: (
+    value: Awaited<ReturnType<typeof podcastApi.getFavorites>>,
+  ) => void;
+  let release!: () => void;
+  const publication = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let holdRead = false;
+  const query = fixture.storage.query.bind(fixture.storage);
+  jest
+    .spyOn(fixture.storage, "query")
+    .mockImplementation(async (scope, options) => {
+      if (
+        holdRead &&
+        options.collection === "podcast-memberships" &&
+        options.parent === "favorites"
+      )
+        await publication;
+      return query(scope, options);
+    });
+  jest.mocked(podcastApi.getFavorites).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        reply = resolve;
+      }),
+  );
+  try {
+    renderHome();
+    await waitFor(() =>
+      expect(podcastApi.getFavorites).toHaveBeenCalledTimes(1),
+    );
+    expect(
+      screen.getByRole("progressbar", { name: /loading.*favorites/i }),
+    ).toBeVisible();
+    expect(screen.queryByText("No favorite episodes yet")).toBeNull();
+    holdRead = true;
+    act(() =>
+      reply([
+        {
+          episode: { id: 42, title: "Saved favorite" },
+          feed: { id: 7, title: "Saved show" },
+          favorited_at: "2026-09-01T00:00:00Z",
+        },
+      ] as never),
+    );
+    await waitFor(() => {
+      expect(fixture.runtime.refreshState("podcast:favorite-episodes")).toBe(
+        "idle",
+      );
+      expect(client.isFetching()).toBeGreaterThan(0);
+    });
+    expect(
+      screen.getByRole("progressbar", { name: /loading.*favorites/i }),
+    ).toBeVisible();
+    expect(screen.queryByText("No favorite episodes yet")).toBeNull();
+    expect(screen.queryByText("Favorites unavailable")).toBeNull();
+    act(() => release());
+    expect(await screen.findByText("Saved favorite")).toBeVisible();
+    expect(screen.queryByText("No favorite episodes yet")).toBeNull();
+    expect(
+      screen.queryByRole("progressbar", { name: /loading.*favorites/i }),
+    ).toBeNull();
+  } finally {
+    release();
+  }
+});
+
 it("waits for Favorites to open before requesting its list", async () => {
   renderHome();
   await screen.findByText("Trending show");

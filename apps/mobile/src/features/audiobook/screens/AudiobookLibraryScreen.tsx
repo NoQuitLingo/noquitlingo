@@ -390,7 +390,10 @@ export default function AudiobookTabScreen({
     [actions],
   );
 
-  if (data.isLoading && !data.hasContent && downloads.isLoading) {
+  if (
+    books.length === 0 &&
+    ((data.isLoading && !data.hasContent) || downloads.isLoading)
+  ) {
     return (
       <>
         <AudiobookLibraryLoadingState
