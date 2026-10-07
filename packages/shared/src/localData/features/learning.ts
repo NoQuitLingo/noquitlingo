@@ -29,7 +29,7 @@ import {
   type LocalResource,
   type LocalRecord,
 } from "../contracts";
-import { projectedRecord, readRecord } from "../records";
+import { projectedRecord, readRecord, readRecords } from "../records";
 import {
   getLocalDataRuntime,
   readLocalResource,
@@ -348,11 +348,22 @@ export function learningQueueResource(
       if (!row) return { complete: false };
       const value = row.value as unknown as Queue,
         items: Queue["items"] = [];
+      // A prepared window is bounded to 100 items. Fetch subjects together,
+      // then preserve queue order (including duplicates) and evidence filtering.
+      const subjects = new Map(
+        (
+          await readRecords(
+            context,
+            "review-items",
+            value.items.map((item) => subjectId(domain, String(item.id))),
+          )
+        ).map((row) => [row.id, row.value as unknown as Subject]),
+      );
       let missing = 0,
         conflicts = 0,
         answered = 0;
       for (const item of value.items) {
-        const local = await subject(context, domain, String(item.id));
+        const local = subjects.get(subjectId(domain, String(item.id)));
         if (!local) {
           missing++;
           continue;

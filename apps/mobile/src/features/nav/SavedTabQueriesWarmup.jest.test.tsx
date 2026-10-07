@@ -1,8 +1,9 @@
 import React from "react";
 import { act, cleanupAsync, render } from "@testing-library/react-native";
-import { PerformanceStatsWarmup } from "./PerformanceStatsWarmup";
+import { SavedTabQueriesWarmup } from "./SavedTabQueriesWarmup";
 
 const mockWarmup = jest.fn();
+const mockReviewWarmup = jest.fn();
 const mockCache = {};
 const mockCalendar = {
   timezone: "UTC",
@@ -11,6 +12,7 @@ const mockCalendar = {
 };
 jest.mock("@lumoralingo/shared", () => ({
   usePerformanceStatsWarmup: (...args: unknown[]) => mockWarmup(...args),
+  useReviewHubWarmup: (...args: unknown[]) => mockReviewWarmup(...args),
   useStatisticsCalendar: () => mockCalendar,
 }));
 jest.mock("../../lib/mobileClientCache", () => ({
@@ -23,6 +25,7 @@ let runIdle: IdleRequestCallback;
 const mockCancel = jest.fn();
 beforeEach(() => {
   mockWarmup.mockClear();
+  mockReviewWarmup.mockClear();
   mockCancel.mockClear();
   globalThis.requestIdleCallback = jest.fn((callback) => {
     runIdle = callback;
@@ -37,13 +40,17 @@ afterEach(async () => {
 });
 
 it("does no work or rendering until the idle callback and uses saved-data observers", async () => {
-  const view = render(<PerformanceStatsWarmup />);
+  const view = render(<SavedTabQueriesWarmup />);
   expect(view.toJSON()).toBeNull();
   expect(mockWarmup).not.toHaveBeenCalled();
+  expect(mockReviewWarmup).not.toHaveBeenCalled();
   await act(async () =>
     runIdle({ didTimeout: false, timeRemaining: () => 10 }),
   );
   expect(view.toJSON()).toBeNull();
+  expect(mockReviewWarmup).toHaveBeenCalledWith(
+    expect.objectContaining({ cache: mockCache, locale: "en-US" }),
+  );
   expect(mockWarmup).toHaveBeenCalledWith(
     expect.objectContaining({
       cache: mockCache,
@@ -54,8 +61,9 @@ it("does no work or rendering until the idle callback and uses saved-data observ
 });
 
 it("cancels unmounted Home's scheduled warmup", async () => {
-  const view = render(<PerformanceStatsWarmup />);
+  const view = render(<SavedTabQueriesWarmup />);
   await act(async () => view.unmount());
   expect(mockCancel).toHaveBeenCalledWith(42);
   expect(mockWarmup).not.toHaveBeenCalled();
+  expect(mockReviewWarmup).not.toHaveBeenCalled();
 });

@@ -17,6 +17,8 @@ import {
 import { resolveReviewPreviewLaunch } from "../utils/resolveReviewPreviewLaunch";
 import { clientReadQueryMeta } from "./clientReadQueryLifecycle";
 import { useLocalResourceModel } from "./useLocalSnapshotModel";
+import { useLocalDataResource } from "./useLocalDataResource";
+import { getLocalDataRuntime } from "../localData/runtime";
 import { LocalDataError } from "../localData/contracts";
 import {
   sentenceReviewHubResource,
@@ -34,6 +36,40 @@ function admittedProjection<T>(data: {
     : data.value;
 }
 
+interface ReviewHubRuntime {
+  cache: ClientReadCache;
+  request: NavigationRequest;
+  locale: string;
+  queryClient?: QueryClient;
+}
+function useReviewHubResources(request: NavigationRequest, locale: string) {
+  return useMemo(
+    () => ({
+      sentence: sentenceReviewHubResource(request, locale),
+      reading: readingReviewHubResource(request, locale),
+      podcast: podcastReviewHubResource(request, locale),
+    }),
+    [request, locale],
+  );
+}
+
+/** Observe saved display projections only. No inventory HTTP, material
+ * preparation or launch authority is acquired before visiting Review. */
+export function useReviewHubWarmup({
+  cache,
+  request,
+  locale,
+  queryClient,
+}: ReviewHubRuntime) {
+  const runtime = getLocalDataRuntime(cache);
+  if (!runtime) throw new Error("Local data unavailable");
+  const resources = useReviewHubResources(request, locale);
+  const options = { runtime, queryClient, synchronize: false };
+  useLocalDataResource({ ...options, resource: resources.sentence });
+  useLocalDataResource({ ...options, resource: resources.reading });
+  useLocalDataResource({ ...options, resource: resources.podcast });
+}
+
 /** Three display-only previews plus independently live upload inventory.
  * Cold start has four bounded reads, never a Promise.all barrier before display. */
 export function useReviewHubReadModel({
@@ -43,11 +79,7 @@ export function useReviewHubReadModel({
   queryClient,
   enabled = true,
   podcastEnabled = true,
-}: {
-  cache: ClientReadCache;
-  request: NavigationRequest;
-  locale: string;
-  queryClient?: QueryClient;
+}: ReviewHubRuntime & {
   enabled?: boolean;
   podcastEnabled?: boolean;
 }) {
@@ -55,14 +87,7 @@ export function useReviewHubReadModel({
   const admission = useCacheAdmission(cache);
   const { scope, epoch } = admission;
   const ownerKey = JSON.stringify([scope, epoch]);
-  const resources = useMemo(
-    () => ({
-      sentence: sentenceReviewHubResource(request, locale),
-      reading: readingReviewHubResource(request, locale),
-      podcast: podcastReviewHubResource(request, locale),
-    }),
-    [request, locale],
-  );
+  const resources = useReviewHubResources(request, locale);
   const sentence = useLocalResourceModel(
     cache,
     resources.sentence,

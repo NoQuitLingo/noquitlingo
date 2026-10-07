@@ -29,7 +29,7 @@ import {
 import { Download, ListMusic, Search } from "lucide-react-native";
 
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
-import { PerformanceStatsWarmup } from "../../performance/PerformanceStatsWarmup";
+import { SavedTabQueriesWarmup } from "../SavedTabQueriesWarmup";
 import {
   NoHistoryTaskHero,
   type NoHistoryTaskHeroAction,
@@ -723,7 +723,7 @@ function NavDashboard() {
       className="flex-1 bg-surface-canvas"
       style={surfaces.page}
     >
-      {continueQuery.value || sourceSummary ? <PerformanceStatsWarmup /> : null}
+      {continueQuery.value || sourceSummary ? <SavedTabQueriesWarmup /> : null}
       <MobileNavBackdrop />
       <ScrollView
         testID="mobile-home-scroll"

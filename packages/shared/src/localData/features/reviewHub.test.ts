@@ -26,7 +26,10 @@ import { createMemoryCacheStorage } from "../../clientCache/memoryStorage";
 import { createCacheScope } from "../../clientCache/identity";
 import type { NavigationRequest } from "../../clientCache/resources/navigation";
 import { createClientReadQueryClient } from "../../hooks/clientReadQueryLifecycle";
-import { useReviewHubReadModel } from "../../hooks/useReviewHubReadModel";
+import {
+  useReviewHubReadModel,
+  useReviewHubWarmup,
+} from "../../hooks/useReviewHubReadModel";
 import { resolveReviewPreviewLaunch } from "../../utils/resolveReviewPreviewLaunch";
 import { createIndexedDbLocalDataStorage } from "../indexedDbStorage";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
@@ -350,6 +353,70 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         },
       };
     }
+
+    it("warms only saved projections, observes local answers and retires accounts before the first visit", async () => {
+      const f = await fixture();
+      await f.prepareQueues();
+      await f.reopen();
+      f.forbidHttp();
+      const queries = createClientReadQueryClient(f.cache);
+      disposers.push(queries.dispose);
+      const options = {
+        cache: f.cache,
+        request: f.request,
+        locale: "en-US",
+        queryClient: queries.client,
+      };
+      const synchronize = vi.spyOn(f.runtime, "synchronize");
+      renderHook(() => useReviewHubWarmup(options));
+      const saved = () =>
+        queries.client.getQueriesData<{ data?: unknown }>({
+          queryKey: [
+            "local-data",
+            scopeA,
+            f.runtime.getAdmission()!.epoch,
+            "learning",
+          ],
+        });
+      await waitFor(() => {
+        expect(saved()).toHaveLength(3);
+        expect(saved().every(([, result]) => result?.data !== undefined)).toBe(
+          true,
+        );
+      });
+      expect(synchronize).not.toHaveBeenCalled();
+      expect(f.request).not.toHaveBeenCalled();
+      expect(f.audioRequest).not.toHaveBeenCalled();
+      expect(apiGet).not.toHaveBeenCalled();
+      await act(async () => {
+        await getLocalLearningAccess()!.save(
+          "sentence",
+          "1",
+          { type: "sentence.answer", action: "easy" },
+          version,
+        );
+      });
+      await waitFor(() =>
+        expect(
+          (
+            saved().find(([key]) =>
+              String(key[4]).includes("review-hub-sentence"),
+            )?.[1]?.data as { dueCount?: number }
+          )?.dueCount,
+        ).toBe(0),
+      );
+      const view = renderHook(() => useReviewHubReadModel(options));
+      expect(view.result.current.data).toMatchObject({
+        loading: false,
+        sentence: { dueCount: 0 },
+        reading: { dueCount: 1 },
+        podcast: { newCount: 1 },
+      });
+      await act(async () => f.cache.setScope(scopeB));
+      expect(view.result.current.data.sentence).toBeUndefined();
+      expect(view.result.current.data.reading).toBeUndefined();
+      expect(view.result.current.data.podcast).toBeUndefined();
+    });
 
     it("closes and reopens prepared normal Hub data offline before the Hub ever saved a preview", async () => {
       const f = await fixture();

@@ -15,7 +15,12 @@ import { createIndexedDbLocalDataStorage } from "../indexedDbStorage";
 import { LocalDataRuntime } from "../runtime";
 import type { PreparationRecipe } from "../contracts";
 import { projectedRecord } from "../records";
-import { learningSubjectResource, registerLearning } from "./learning";
+import { localInputDigest } from "../identity";
+import {
+  learningQueueResource,
+  learningSubjectResource,
+  registerLearning,
+} from "./learning";
 
 vi.mock("@lumoralingo/api", async (original) => ({
   ...(await original<typeof import("@lumoralingo/api")>()),
@@ -103,6 +108,91 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       );
       return { runtime, storage, access: getLocalLearningAccess()! };
     }
+    it.each(["sentence", "reading"] as const)(
+      "restores a full %s window in two queries without changing order or evidence filtering",
+      async (domain) => {
+        const { runtime } = await fixture(domain);
+        const context = await runtime.context();
+        const ids = Array.from({ length: 100 }, (_, i) => 100 - i);
+        ids[ids.indexOf(10)] = 9; // Duplicate selections keep their original order.
+        await context.commit({
+          origin: "remote",
+          upserts: [
+            projectedRecord(
+              "resource-snapshots",
+              `learning:queue:${domain}:due`,
+              {
+                items: ids.map((id) => ({ id })),
+                count: 100,
+                due_count: 101,
+                total_count: 999,
+              },
+            ),
+            ...Array.from({ length: 100 }, (_, i) => i + 1)
+              .filter((id) => id !== 7)
+              .map((id) =>
+                projectedRecord(
+                  "review-items",
+                  `${domain}:${localInputDigest(String(id))}`,
+                  {
+                    snapshot: { ...snapshot(domain), target: String(id) },
+                    data: {
+                      eligible: id !== 4,
+                      item: { id: -1, title: `Item ${id}` },
+                    },
+                    head: null,
+                    preparedAt: 1,
+                    ...(id === 2 ? { completed: true } : {}),
+                    ...(id === 3 ? { action: "easy" } : {}),
+                    ...(id === 5 ? { failure: "conflict" } : {}),
+                    ...(id === 6 ? { failure: "restricted" } : {}),
+                  },
+                ),
+              ),
+          ],
+        });
+        const query = vi.fn(context.query);
+        const result = await learningQueueResource(domain).read({
+          ...context,
+          query,
+        });
+        expect(query).toHaveBeenCalledTimes(2);
+        expect(query.mock.calls[1][0]).toMatchObject({
+          collection: "review-items",
+          limit: 200,
+        });
+        expect(query.mock.calls[1][0].ids).toHaveLength(100);
+        expect(result.data?.items.map((item) => item.id)).toEqual(
+          ids.filter((id) => id < 2 || id > 7),
+        );
+        expect(result.data?.items[0].learning_version).toEqual(version);
+        expect(result).toMatchObject({
+          complete: false,
+          data: {
+            count: 97,
+            due_count: 98,
+            total_count: 999,
+            preparation: { window: 100, ready: 94, missing: 1, conflicts: 2 },
+          },
+        });
+        const emptyContext = await runtime.context();
+        await emptyContext.commit({
+          origin: "remote",
+          upserts: [
+            projectedRecord(
+              "resource-snapshots",
+              `learning:queue:${domain}:due`,
+              { items: [], count: 0 },
+            ),
+          ],
+        });
+        query.mockClear();
+        expect(
+          await learningQueueResource(domain).read({ ...emptyContext, query }),
+        ).toMatchObject({ complete: true, data: { items: [], count: 0 } });
+        expect(query).toHaveBeenCalledTimes(1);
+      },
+    );
     it("keeps a lost response retry and chains subsequent corrections to the original answer", async () => {
       const { runtime, storage, access } = await fixture();
       const answer = await access.save(
