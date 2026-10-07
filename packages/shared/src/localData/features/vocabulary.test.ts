@@ -10,6 +10,7 @@ import { createLocalSqliteFixture } from "../testing/sqliteFixture";
 import { LocalDataRuntime } from "../runtime";
 import { createCacheScope } from "../../clientCache/identity";
 import { canonicalizeLexicalText } from "../../utils/lexicalIdentity";
+import { projectedRecord } from "../records";
 import {
   highlightsLocalResource,
   registerVocabulary,
@@ -95,6 +96,78 @@ describe("local vocabulary", () => {
     expect(
       (await resource.read(await runtime.context())).data?.mastered.words,
     ).toContain("word");
+  });
+  it("applies bulk mastery overrides without rebuilding the whole mastered set per item", async () => {
+    const { runtime } = await fixture();
+    const words = Array.from({ length: 500 }, (_, i) => `known-${i}`);
+    const incoming = Array.from({ length: 100 }, (_, i) => `new-${i}`);
+    vi.spyOn(highlightStateApi, "fetchRemote").mockResolvedValue({
+      notModified: false,
+      etag: null,
+      snapshot: {
+        ...snapshot(),
+        wordbook: { words: [], phrases: [] },
+        unfamiliar: {
+          words: [...words, ...incoming],
+          phrases: ["known phrase", "unknown phrase"],
+        },
+        mastered: { words, phrases: ["known phrase", "known phrase"] },
+      },
+    });
+    const resource = highlightsLocalResource(),
+      context = await runtime.context();
+    await resource.synchronize(context);
+    await context.commit({
+      origin: "remote",
+      upserts: Array.from({ length: 100 }, (_, i) =>
+        projectedRecord(
+          "vocabulary",
+          `mastery:${String(i).padStart(3, "0")}`,
+          {
+            canonical_text: i < 50 ? words[i] : incoming[i],
+            item_type: "word",
+            mastered: i >= 50,
+          },
+          { parent: "mastery" },
+        ),
+      ),
+    });
+    const OriginalSet = globalThis.Set;
+    let largeCopies = 0;
+    class ObservedSet<T> extends OriginalSet<T> {
+      constructor(values?: Iterable<T> | null) {
+        super(values);
+        if (
+          Array.isArray(values) &&
+          values.length >= 400 &&
+          values.some(
+            (value) => typeof value === "string" && value.startsWith("known-"),
+          )
+        )
+          largeCopies++;
+      }
+    }
+    let read: Awaited<ReturnType<typeof resource.read>>;
+    globalThis.Set = ObservedSet;
+    try {
+      read = await resource.read(context);
+    } finally {
+      globalThis.Set = OriginalSet;
+    }
+    expect(largeCopies).toBe(1);
+    expect(read.data?.mastered.words).toEqual([
+      ...words.slice(50),
+      ...incoming.slice(50),
+    ]);
+    expect(read.data?.unfamiliar.words).toEqual([
+      ...words.slice(0, 50),
+      ...incoming.slice(0, 50),
+    ]);
+    expect(read.data?.mastered.phrases).toEqual([
+      "known phrase",
+      "known phrase",
+    ]);
+    expect(read.data?.unfamiliar.phrases).toEqual(["unknown phrase"]);
   });
   it("rejects a pre-edit snapshot even when the new edit has already been acknowledged", async () => {
     const { runtime, storage } = await fixture();

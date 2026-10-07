@@ -89,6 +89,47 @@ it("publishes chapter pages atomically and restores every saved chapter after a 
   runtime.setScope(createCacheScope("https://audio.test", "b"));
   expect((await resource.read(await runtime.context())).data).toBeUndefined();
 });
+it("batches immutable chapter pages while preserving published order and revision guards", async () => {
+  const { storage, close } = await createLocalSqliteFixture();
+  cleanups.push(close);
+  const runtime = new LocalDataRuntime(async () => storage);
+  runtime.setAvailable(false);
+  cleanups.push(() => runtime.dispose());
+  runtime.setScope(createCacheScope("https://audio.test", "a"));
+  const resource = audiobookBookResource("rss-book"),
+    context = await runtime.context();
+  vi.spyOn(audiobookApi, "fetchBookDetails").mockResolvedValue(book(1001));
+  await resource.synchronize(context);
+  const query = vi.fn(async (options: Parameters<typeof context.query>[0]) => {
+    const result = await context.query(options);
+    return { ...result, records: [...result.records].reverse() };
+  });
+  const read = await resource.read({ ...context, query });
+  expect(query).toHaveBeenCalledTimes(2);
+  expect(query.mock.calls[1][0].ids).toHaveLength(11);
+  expect(read.data?.chapters.map((chapter) => chapter.track_index)).toEqual(
+    Array.from({ length: 1001 }, (_, index) => index),
+  );
+  for (const broken of ["missing", "revision"] as const) {
+    const guarded = await resource.read({
+      ...context,
+      query: async (options) => {
+        const result = await context.query(options);
+        if (options.collection !== "library-units") return result;
+        return {
+          ...result,
+          records:
+            broken === "missing"
+              ? result.records.slice(1)
+              : result.records.map((row, index) =>
+                  index === 0 ? { ...row, revision: "different" } : row,
+                ),
+        };
+      },
+    });
+    expect(guarded).toEqual({ complete: false });
+  }
+});
 it("does not persist transport URLs in audiobook metadata", () => {
   const projected = projectAudiobookBook(book(1), "rss-book");
   expect(projected.chapters[0]).not.toHaveProperty("audio_url");

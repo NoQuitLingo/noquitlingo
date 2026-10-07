@@ -120,6 +120,90 @@ describe("mobile local highlight subscriber", () => {
     );
   });
 
+  it("coalesces publication bursts into one running read and one fresh pass", async () => {
+    mocks.read.mockResolvedValue({ data: snapshot, complete: true });
+    await refreshActiveWordbookSnapshot();
+    const unbind = bindActiveWordbookSnapshot(getLocalDataRuntime()!);
+    const notify = mocks.subscribe.mock.calls[0]![0] as (
+      event?: LocalChange,
+    ) => void;
+    const reads = mocks.read.mock.calls.length;
+    let release!: (value: unknown) => void;
+    const replacement = {
+      ...snapshot,
+      revision: "v2:latest",
+      wordbook: { words: ["latest"], phrases: [] },
+    };
+    mocks.read
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+      )
+      .mockResolvedValue({ data: replacement, complete: true });
+    const commit: LocalChange = {
+      scope: "account-a",
+      generation: 1,
+      kind: "commit",
+      collections: ["wordbooks"],
+    };
+    notify(commit);
+    await vi.waitFor(() => expect(release).toBeDefined());
+    for (let i = 0; i < 20; i++) notify(commit);
+    expect(mocks.read).toHaveBeenCalledTimes(reads + 1);
+    expect(getHighlightStateSnapshot()).toBe(snapshot);
+    const publish = mocks.setWords.mock.calls.length;
+    release({ data: { ...snapshot, revision: "v2:stale" }, complete: true });
+    await vi.waitFor(() =>
+      expect(getHighlightStateSnapshot()).toBe(replacement),
+    );
+    expect(mocks.read).toHaveBeenCalledTimes(reads + 2);
+    expect(mocks.setWords).toHaveBeenCalledTimes(publish + 1);
+    unbind();
+  });
+
+  it("does not make a new admission wait for a retired publication read", async () => {
+    mocks.read.mockResolvedValue({ data: snapshot, complete: true });
+    await refreshActiveWordbookSnapshot();
+    const unbind = bindActiveWordbookSnapshot(getLocalDataRuntime()!);
+    const notify = mocks.subscribe.mock.calls[0]![0] as (
+      event?: LocalChange,
+    ) => void;
+    let release!: (value: unknown) => void;
+    const replacement = {
+      ...snapshot,
+      revision: "v2:new-admission",
+      wordbook: { words: ["new account"], phrases: [] },
+    };
+    mocks.read
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+      )
+      .mockResolvedValue({ data: replacement, complete: true });
+    notify({
+      scope: "account-a",
+      generation: 1,
+      kind: "commit",
+      collections: ["wordbooks"],
+    });
+    await vi.waitFor(() => expect(release).toBeDefined());
+    mocks.epoch = 3;
+    notify();
+    expect(getHighlightStateSnapshot().wordbook.words).toEqual([]);
+    await vi.waitFor(() =>
+      expect(getHighlightStateSnapshot()).toBe(replacement),
+    );
+    release({ data: snapshot, complete: true });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(getHighlightStateSnapshot()).toBe(replacement);
+    unbind();
+  });
+
   it("does not mistake missing preparation data for an empty highlight publication", async () => {
     mocks.read.mockResolvedValue({ data: snapshot, complete: true });
     await refreshActiveWordbookSnapshot();

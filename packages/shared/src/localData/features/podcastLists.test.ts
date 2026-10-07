@@ -5,10 +5,12 @@ import { ClientReadCache } from "../../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../../clientCache/memoryStorage";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
 import { bindLocalDataRuntime, LocalDataRuntime } from "../runtime";
-import { projectedRecord } from "../records";
+import { projectedRecord, newestFirst } from "../records";
+import type { SavedPodcastEpisode } from "./podcast";
 import type { LocalResource } from "../contracts";
 import {
   podcastFavoriteIdsLocalResource,
+  podcastFavoritesLocalResource,
   podcastPlaylistsLocalResource,
   registerPodcastLists,
   subscribePodcastLists,
@@ -161,6 +163,122 @@ describe("Podcast list admission notifications", () => {
 });
 
 describe("Podcast list business ownership", () => {
+  it("reads only the requested favorite window without draining complete membership history", async () => {
+    const { runtime } = await owner(),
+      context = await runtime.context();
+    const date = "2026-10-04T00:00:00Z";
+    const membership = Array.from({ length: 1000 }, (_, index) => {
+      const episodeId = index + 1;
+      return projectedRecord(
+        "podcast-memberships",
+        `favorite:${episodeId}`,
+        {
+          episodeId,
+          favorite: true,
+          favoritedAt: date,
+        },
+        { parent: "favorites", order: newestFirst(date, episodeId) },
+      );
+    });
+    for (let offset = 0; offset < membership.length; offset += 200)
+      await context.commit({
+        origin: "remote",
+        upserts: membership.slice(offset, offset + 200),
+      });
+    const episodes = Array.from({ length: 300 }, (_, index) => {
+      const id = 1000 - index;
+      const episode: SavedPodcastEpisode = {
+        id,
+        guid: `episode-${id}`,
+        title: `Episode ${id}`,
+        audio_url: "",
+        feed_id: 1,
+        transcript_available: false,
+      };
+      return projectedRecord("podcast-episodes", String(id), episode);
+    });
+    for (let offset = 0; offset < episodes.length; offset += 200)
+      await context.commit({
+        origin: "remote",
+        upserts: episodes.slice(offset, offset + 200),
+      });
+    await context.commit({
+      origin: "remote",
+      upserts: [
+        projectedRecord("podcast-feeds", "1", {
+          id: 1,
+          title: "Feed",
+          rss_url: "",
+        }),
+      ],
+      checkpoint: {
+        id: "podcast:favorite-membership",
+        recipe: 1,
+        cursor: null,
+        snapshot: null,
+        coverage: "complete",
+        synchronizedAt: 1,
+      },
+    });
+    const query = vi.fn(context.query);
+    const first = await podcastFavoritesLocalResource(200).read({
+      ...context,
+      query,
+    });
+    expect(first.complete).toBe(true);
+    expect(first.data?.map((item) => item.episode.id)).toEqual(
+      Array.from({ length: 200 }, (_, index) => 1000 - index),
+    );
+    const membershipQueries = () =>
+      query.mock.calls.filter(
+        ([options]) => options.collection === "podcast-memberships",
+      );
+    expect(membershipQueries()).toHaveLength(1);
+    query.mockClear();
+    const page = await podcastFavoritesLocalResource(30, 190).read({
+      ...context,
+      query,
+    });
+    expect(page.data?.map((item) => item.episode.id)).toEqual(
+      Array.from({ length: 30 }, (_, index) => 810 - index),
+    );
+    expect(membershipQueries().map(([options]) => options.limit)).toEqual([
+      200, 20,
+    ]);
+    await podcastApi.removeFavoriteEpisode(990);
+    const removed = await podcastFavoritesLocalResource(200).read(context);
+    expect(removed.data).toHaveLength(200);
+    expect(removed.data?.some((item) => item.episode.id === 990)).toBe(false);
+    expect(removed.data?.at(-1)?.episode.id).toBe(800);
+    expect(
+      (await podcastFavoriteIdsLocalResource().read(context)).data,
+    ).toHaveLength(999);
+    expect(
+      (await podcastFavoritesLocalResource(30, 2000).read(context)).data,
+    ).toEqual([]);
+    expect(apiGet).not.toHaveBeenCalled();
+  });
+
+  it("preserves unknown, locally removed and admitted-empty favorites", async () => {
+    const { runtime } = await owner(),
+      context = await runtime.context();
+    const resource = podcastFavoritesLocalResource(20);
+    expect(await resource.read(context)).toEqual({ complete: false });
+    await podcastApi.removeFavoriteEpisode(7);
+    expect(await resource.read(context)).toEqual({ data: [], complete: false });
+    await context.commit({
+      origin: "remote",
+      checkpoint: {
+        id: "podcast:favorite-membership",
+        recipe: 1,
+        cursor: null,
+        snapshot: null,
+        coverage: "complete",
+        synchronizedAt: 1,
+      },
+    });
+    expect(await resource.read(context)).toEqual({ data: [], complete: true });
+  });
   it("keeps offline creation, reordering and intentional removal through failed refresh", async () => {
     const { runtime } = await owner();
     const playlist = await podcastApi.createPlaylist("My list");

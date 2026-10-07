@@ -23,7 +23,12 @@ import {
   type LocalCursor,
 } from "../contracts";
 import { localInputDigest } from "../identity";
-import { projectedRecord, readRecord, recordObject } from "../records";
+import {
+  projectedRecord,
+  readRecord,
+  readRecords,
+  recordObject,
+} from "../records";
 import { defineFeatureData } from "../registry";
 import {
   getLocalDataRuntime,
@@ -192,9 +197,16 @@ export function audiobookBookResource(
       };
       if (!Array.isArray(value.pages) || value.pages.length > 100)
         return { complete: false };
+      // At most 100 immutable pages fit in one bounded native query. SQL order
+      // is not chapter order; reconstruct using the published page sequence.
+      const pages = new Map(
+        (await readRecords(context, "library-units", value.pages)).map(
+          (page) => [page.id, page],
+        ),
+      );
       const chapters: AudiobookChapter[] = [];
       for (const pageId of value.pages) {
-        const page = await readRecord(context, "library-units", pageId);
+        const page = pages.get(pageId);
         const pageChapters = recordObject(page)?.chapters;
         if (
           !page ||

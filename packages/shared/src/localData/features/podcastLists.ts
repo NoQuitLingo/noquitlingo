@@ -96,7 +96,11 @@ const collections = [
   "podcast-episodes",
   "podcast-feeds",
 ] as const;
-async function members(context: LocalReadContext, parent: string) {
+async function members(
+  context: LocalReadContext,
+  parent: string,
+  maxRows = Infinity,
+) {
   const rows: LocalRecord[] = [];
   let after: LocalCursor | undefined;
   do {
@@ -104,11 +108,11 @@ async function members(context: LocalReadContext, parent: string) {
       collection: "podcast-memberships",
       parent,
       after,
-      limit: 200,
+      limit: Math.min(200, maxRows - rows.length),
     });
     rows.push(...page.records);
     after = page.next ?? undefined;
-  } while (after);
+  } while (after && rows.length < maxRows);
   return rows;
 }
 function favoriteRecord(value: Favorite) {
@@ -249,7 +253,9 @@ export function podcastFavoritesLocalResource(
     feature: "podcast-lists",
     collections,
     async read(context) {
-      const membership = await members(context, "favorites"),
+      // Presentation needs only this ordered window. Complete ID inventory and
+      // authoritative reconciliation still use the unbounded membership owner.
+      const membership = await members(context, "favorites", offset + limit),
         checkpoint = await context.checkpoint(favoritesId);
       if (
         !membership.length &&

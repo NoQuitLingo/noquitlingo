@@ -49,7 +49,10 @@ export const detachActiveWordbookSnapshot = () => {
   publish(EMPTY_SNAPSHOT);
 };
 
-async function restore(runtime: LocalDataRuntime) {
+async function restore(
+  runtime: LocalDataRuntime,
+  isCurrent: () => boolean = () => true,
+) {
   const selected = ++generation,
     admission = runtime.getAdmission();
   if (!admission) {
@@ -58,6 +61,7 @@ async function restore(runtime: LocalDataRuntime) {
   }
   const value = await highlightsLocalResource().read(await runtime.context());
   if (
+    !isCurrent() ||
     selected !== generation ||
     admission.scope !== runtime.getAdmission()?.scope ||
     admission.epoch !== runtime.getAdmission()?.epoch
@@ -72,15 +76,34 @@ async function restore(runtime: LocalDataRuntime) {
 export function bindActiveWordbookSnapshot(runtime: LocalDataRuntime) {
   let admission = runtime.getAdmission();
   const resource = highlightsLocalResource();
-  return runtime.subscribe((event) => {
+  let flight: { dirty: boolean } | undefined;
+  const reread = () => {
+    if (flight) {
+      flight.dirty = true;
+      generation++; // The running read predates this commit; do not publish it.
+      return;
+    }
+    const owner = { dirty: false };
+    flight = owner;
+    void (async () => {
+      do {
+        owner.dirty = false;
+        await restore(runtime, () => flight === owner).catch(() => undefined);
+      } while (flight === owner && owner.dirty);
+    })().finally(() => {
+      if (flight === owner) flight = undefined;
+    });
+  };
+  const unsubscribe = runtime.subscribe((event) => {
     const current = runtime.getAdmission();
     if (
       admission?.scope !== current?.scope ||
       admission?.epoch !== current?.epoch
     ) {
       admission = current;
+      flight = undefined; // New admission must not wait for the retired read.
       detachActiveWordbookSnapshot();
-      if (current) void restore(runtime).catch(() => undefined);
+      if (current) reread();
       return;
     }
     // Sync-status notifications do not revoke admitted highlight data. A commit
@@ -95,8 +118,12 @@ export function bindActiveWordbookSnapshot(runtime: LocalDataRuntime) {
         event.checkpoints?.includes(resource.id) ||
         (!event.collections.length && event.checkpoints === undefined))
     )
-      void restore(runtime).catch(() => undefined);
+      reread();
   });
+  return () => {
+    flight = undefined;
+    unsubscribe();
+  };
 }
 export const refreshActiveWordbookSnapshot = async (): Promise<boolean> => {
   const runtime = getLocalDataRuntime();

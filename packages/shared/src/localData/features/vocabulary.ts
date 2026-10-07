@@ -339,18 +339,25 @@ export function highlightsLocalResource(): LocalResource<HighlightStateResponse>
           groups[value.group].words.push(...value.entries.words);
           groups[value.group].phrases.push(...value.entries.phrases);
         }
+      // Apply every override to one set per touched field, rather than copying
+      // the entire mastered vocabulary for every pending/local mastery row.
+      const mastery = new Map<"words" | "phrases", Set<string>>();
       for (const row of overrides) {
         const value = row.value as unknown as LexicalMasteryResponse;
         const field = value.item_type === "word" ? "words" : "phrases";
-        const set = new Set(groups.mastered[field]);
+        let set = mastery.get(field);
+        if (!set) {
+          set = new Set(groups.mastered[field]);
+          mastery.set(field, set);
+        }
         if (value.mastered) set.add(value.canonical_text);
         else set.delete(value.canonical_text);
-        groups.mastered[field] = [...set];
       }
       const wordbook = await activeEntries(context);
       if (wordbook) groups.wordbook = wordbook;
       for (const field of ["words", "phrases"] as const) {
-        const mastered = new Set(groups.mastered[field]);
+        const mastered = mastery.get(field) ?? new Set(groups.mastered[field]);
+        if (mastery.has(field)) groups.mastered[field] = [...mastered];
         groups.unfamiliar[field] = groups.unfamiliar[field].filter(
           (item) => !mastered.has(item),
         );
