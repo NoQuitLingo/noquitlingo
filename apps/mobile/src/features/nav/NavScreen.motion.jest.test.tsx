@@ -85,6 +85,10 @@ jest.mock("@lumoralingo/shared", () => ({
     items.slice(0, count),
   useNavigationReadModel: () => mockNavigationReadModel(),
 }));
+// Saved-query warming has its own storage/idle tests; this suite isolates motion.
+jest.mock("../performance/PerformanceStatsWarmup", () => ({
+  PerformanceStatsWarmup: () => null,
+}));
 jest.mock("../audiobook/startAudiobookListening", () => ({
   startAudiobookListening: jest.fn(),
 }));

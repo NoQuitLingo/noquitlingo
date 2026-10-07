@@ -433,11 +433,11 @@ export const SectionCard = ({
   );
 };
 
-export const DailyTrendChart = ({
+export const DailyTrendChart = memo(function DailyTrendChart({
   dailyData,
 }: {
   dailyData: DailyStudyEntry[];
-}) => {
+}) {
   const { formatter, t } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const { studyTimeSeries } = usePerformanceThemeValues();
@@ -669,7 +669,7 @@ export const DailyTrendChart = ({
       </View>
     </View>
   );
-};
+});
 
 const HeatmapWeekdayLabels = memo(function HeatmapWeekdayLabels({
   labels,
@@ -991,11 +991,11 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
   );
 });
 
-export const PodcastRanking = ({
+export const PodcastRanking = memo(function PodcastRanking({
   channels,
 }: {
   channels: PodcastChannelEntry[];
-}) => {
+}) {
   const { formatter, t } = useI18n();
   const { chartColors } = usePerformanceThemeValues();
   const themedStyles = useThemedStyles(styles);
@@ -1114,7 +1114,7 @@ export const PodcastRanking = ({
       })}
     </View>
   );
-};
+});
 
 export const MemoryCurveChart = ({
   data,

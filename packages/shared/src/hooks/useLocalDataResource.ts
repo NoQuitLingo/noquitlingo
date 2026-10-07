@@ -75,11 +75,14 @@ export function useLocalDataResource<T>({
   resource,
   queryClient,
   enabled = true,
+  synchronize = true,
 }: {
   runtime: LocalDataRuntime;
   resource: LocalResource<T>;
   queryClient?: QueryClient;
   enabled?: boolean;
+  /** Observe committed data without starting remote work (e.g. idle warmup). */
+  synchronize?: boolean;
 }) {
   const [revision, changed] = useReducer((value: number) => value + 1, 0);
   useSyncExternalStore(
@@ -161,7 +164,7 @@ export function useLocalDataResource<T>({
     [runtime, resource, reread, enabled, scope],
   );
   useEffect(() => {
-    if (!enabled || !scope) {
+    if (!enabled || !scope || !synchronize) {
       setSynchronizing(false);
       return;
     }
@@ -177,7 +180,7 @@ export function useLocalDataResource<T>({
     return () => {
       current = false;
     };
-  }, [runtime, resource, enabled, scope, epoch]);
+  }, [runtime, resource, enabled, scope, epoch, synchronize]);
   const refresh = useCallback(async () => {
     // A retained callback must not acquire the next account's data before its
     // post-sync reread discovers that the original admission has retired.

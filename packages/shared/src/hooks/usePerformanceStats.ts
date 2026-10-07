@@ -8,6 +8,9 @@ import {
   StatisticsSnapshotExpiredError,
 } from "../localData/features/statistics";
 import { ApiError } from "@lumoralingo/api";
+import { getLocalDataRuntime } from "../localData/runtime";
+import { snapshotLocalResource } from "../localData/snapshot";
+import { useLocalDataResource } from "./useLocalDataResource";
 import { CacheReadError } from "../clientCache/errors";
 import { LocalDataError, type LocalResource } from "../localData/contracts";
 import { projectedRecord, readRecord } from "../localData/records";
@@ -30,7 +33,7 @@ export interface PerformanceReadRuntime {
   locale: string;
   queryClient?: QueryClient;
 }
-function useStatistics(
+function useStatisticsResource(
   days: number,
   granularity: PerformanceGranularity,
   runtime: PerformanceReadRuntime,
@@ -106,13 +109,47 @@ function useStatistics(
       NonNullable<Awaited<ReturnType<typeof owner.read>>["data"]>
     >;
   }, [timezone, dateKey, days, granularity]);
+  return resource;
+}
+function useStatistics(
+  days: number,
+  granularity: PerformanceGranularity,
+  runtime: PerformanceReadRuntime,
+) {
   return useLocalResourceModel(
     runtime.cache,
-    resource,
+    useStatisticsResource(days, granularity, runtime),
     true,
     runtime.queryClient,
   );
 }
+
+/** Restore the initial screen's exact Query identities from durable records.
+ * This has no transport/preparation side effects and no screen rendering. The
+ * observers keep activity, publication and denial changes current while idle. */
+export function usePerformanceStatsWarmup(runtime: PerformanceReadRuntime) {
+  const local = getLocalDataRuntime(runtime.cache);
+  if (!local) throw new Error("Local data unavailable");
+  const selected = useStatisticsResource(30, "day", runtime);
+  const annual = useStatisticsResource(365, "day", runtime);
+  const profile = useMemo(
+    () =>
+      snapshotLocalResource(
+        "statistics",
+        performanceProfileResource(runtime.request),
+      ),
+    [runtime.request],
+  );
+  const options = {
+    runtime: local,
+    queryClient: runtime.queryClient,
+    synchronize: false,
+  };
+  useLocalDataResource({ ...options, resource: selected });
+  useLocalDataResource({ ...options, resource: annual });
+  useLocalDataResource({ ...options, resource: profile });
+}
+
 export function usePerformanceStats(
   days: number,
   granularity: PerformanceGranularity,

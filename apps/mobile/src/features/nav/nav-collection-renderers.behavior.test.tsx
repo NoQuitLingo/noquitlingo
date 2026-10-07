@@ -70,6 +70,10 @@ vi.mock("@lumoralingo/shared", async (original) => ({
   }),
 }));
 
+// Navigation behavior supplies display-only data, not the durable Stats owner.
+vi.mock("../performance/PerformanceStatsWarmup", () => ({
+  PerformanceStatsWarmup: () => null,
+}));
 vi.mock("../audiobook/startAudiobookListening", () => ({
   startAudiobookListening: mocks.startAudiobookListening,
 }));

@@ -27,6 +27,7 @@ import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
 import { getStatisticsCalendar } from "./useStatisticsCalendar";
 import {
   usePerformanceStats,
+  usePerformanceStatsWarmup,
   useStudyTimeDetail,
   type PerformanceReadRuntime,
 } from "./usePerformanceStats";
@@ -175,7 +176,9 @@ async function restart() {
   cache.dispose();
   cache = new ClientReadCache(createMemoryCacheStorage());
   cache.setScope(scopeA);
+  unbindActivity();
   await local.rebind(cache);
+  unbindActivity = registerActivityCommands(local.runtime);
   local.runtime.setAvailable(false);
   queries = createClientReadQueryClient(cache);
   runtime = { ...runtime, cache, queryClient: queries.client };
@@ -236,6 +239,149 @@ afterEach(async () => {
   onlineManager.setOnline(true);
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+function Warmup() {
+  usePerformanceStatsWarmup(runtime);
+  return null;
+}
+
+describe("local-only statistics warmup", () => {
+  it("restores saved screen queries before the first visit without remote work", async () => {
+    await prepare();
+    await prepareProfile();
+    await restart();
+    local.runtime.setAvailable(true);
+    const synchronize = vi.spyOn(local.runtime, "synchronize");
+    await act(async () => {
+      renderer = create(<Warmup />);
+    });
+    await flush();
+    const warmed = queries.client.getQueriesData({
+      queryKey: [
+        "local-data",
+        scopeA,
+        local.runtime.getAdmission()!.epoch,
+        "statistics",
+      ],
+    });
+    expect(warmed).toHaveLength(3);
+    expect(
+      warmed.every(([, result]) => (result as { data?: unknown }).data),
+    ).toBe(true);
+    expect(synchronize).not.toHaveBeenCalled();
+    expect(apiPost).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledOnce();
+    local.runtime.setAvailable(false);
+    await act(async () => {
+      renderer!.update(
+        <>
+          <Warmup />
+          <Harness />
+        </>,
+      );
+    });
+    expect(values()).toEqual([10, 10, 10, 10]);
+    expect(stats.isLoading).toBe(false);
+    expect(stats.isProfileLoading).toBe(false);
+    expect(detail.isLoading).toBe(false);
+    expect(annual.isLoading).toBe(false);
+  });
+
+  it("keeps local contributions current without acquiring another snapshot", async () => {
+    await prepare();
+    await prepareProfile();
+    await restart();
+    await act(async () => {
+      renderer = create(<Warmup />);
+    });
+    await flush();
+    await act(async () => {
+      await contentProgressApi.postActivity({
+        source_type: "epub",
+        source_id: "epub:book:0",
+        mode: "reading",
+        local_date: "2026-09-08",
+        active_seconds_delta: 300,
+      });
+    });
+    await flush();
+    await act(async () => {
+      renderer!.update(
+        <>
+          <Warmup />
+          <Harness />
+        </>,
+      );
+    });
+    expect(values()).toEqual([15, 10, 15, 15]);
+    expect(apiPost).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledOnce();
+  });
+
+  it("does not admit warm snapshots across account retirement", async () => {
+    await prepare();
+    await prepareProfile();
+    await restart();
+    await act(async () => {
+      renderer = create(<Warmup />);
+    });
+    await flush();
+    await act(async () => cache.setScope(scopeB));
+    await flush();
+    await act(async () => {
+      renderer!.update(
+        <>
+          <Warmup />
+          <Harness />
+        </>,
+      );
+    });
+    expect(values()).toEqual([undefined, undefined, undefined, undefined]);
+    expect(apiPost).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledOnce();
+  });
+
+  it("observes report denial before the first screen mount", async () => {
+    await prepare();
+    await prepareProfile();
+    await restart();
+    await act(async () => {
+      renderer = create(<Warmup />);
+    });
+    await flush();
+    await act(async () => {
+      await (
+        await local.runtime.context()
+      ).commit({
+        origin: "remote",
+        upserts: [
+          {
+            collection: "resource-snapshots",
+            id: "statistics:admission:UTC",
+            parent: "statistics:admission",
+            order: "statistics:admission:UTC",
+            search: "",
+            revision: null,
+            value: { restricted: true },
+          },
+        ],
+      });
+    });
+    await flush();
+    await act(async () => {
+      renderer!.update(
+        <>
+          <Warmup />
+          <Harness />
+        </>,
+      );
+    });
+    expect(values()).toEqual([undefined, 10, undefined, undefined]);
+    expect(stats.error).toMatchObject({ code: "restricted" });
+    expect(apiPost).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledOnce();
+  });
 });
 
 describe("committed statistics lifecycle", () => {
