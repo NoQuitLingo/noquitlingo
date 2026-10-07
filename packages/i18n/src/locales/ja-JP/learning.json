@@ -193,6 +193,7 @@
       "export": "学習傾向をエクスポート"
     },
     "errors": {
+      "sectionUnavailable": "現在は表示できません。",
       "detailsTitle": "一部の傾向を利用できません",
       "detailsMessage": "詳しい学習時間の傾向を読み込めませんでした。概要は引き続き確認できます。",
       "unavailableTitle": "学習インサイトを利用できません",

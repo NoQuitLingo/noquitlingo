@@ -284,8 +284,10 @@ for (const { width, theme } of [
       }
       await expectStableFrames(row, "temporary peek");
       await expect(row).toHaveAttribute("data-audio-segment-visible", "true");
-      await expect(timestamp).toHaveCSS("filter", "blur(3px)");
-      await expect(timestamp).toHaveAttribute("aria-hidden", "true");
+      // Manual peeks reveal both text and timestamp; only replay-context reveals
+      // keep timestamps masked. Mask still preserves the playback indicator slot.
+      await expect(timestamp).toHaveCSS("filter", "none");
+      await expect(timestamp).not.toHaveAttribute("aria-hidden");
       await expect(
         row.locator("[data-audio-segment-playback-indicator]"),
       ).toHaveCSS("visibility", "hidden");

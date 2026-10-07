@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ReviewPreviewLaunch } from "@lumoralingo/shared";
+import { authService } from "@lumoralingo/api";
+import {
+  assertReadRefreshSucceeded,
+  type ReviewPreviewLaunch,
+} from "@lumoralingo/shared";
 import { CacheReadError } from "@lumoralingo/shared/client-cache";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -12,6 +16,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import {
   isMessageDescriptor,
+  message,
   type MessageDescriptor,
   type MessageKey,
 } from "@lumoralingo/i18n";
@@ -19,6 +24,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 
 import AppTopNav from "../components/layout/AppTopNav";
 import { ForwardArrowIcon } from "../components/ui/DirectionalIcons";
+import { useOptionalToast } from "../components/ui/Toast";
 import { CoverArtwork } from "./navDashboard/coverCard";
 import { resolveLargeCoverImageUrl } from "../utils/coverResource";
 import { ReviewModeNavigator } from "./reviewWorkspace/ReviewModeNavigator";
@@ -297,16 +303,23 @@ function ActiveModePanel({
 }) {
   const navigate = useNavigate();
   const { formatter, t } = useI18n();
+  const toast = useOptionalToast();
   const launchRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
   const [launchBusy, setLaunchBusy] = useState(false);
-  const [launchFailed, setLaunchFailed] = useState(false);
-  useEffect(() => () => launchRef.current?.abort(), []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      launchRef.current?.abort();
+    };
+  }, []);
   const startReading = async () => {
     if (!resolveLaunch || launchRef.current) return;
     const controller = new AbortController();
     launchRef.current = controller;
     setLaunchBusy(true);
-    setLaunchFailed(false);
+    const isCurrent = authService.captureRuntimeGuard();
     try {
       const launch = await resolveLaunch("reading", controller.signal);
       if (controller.signal.aborted) return;
@@ -322,9 +335,14 @@ function ActiveModePanel({
     } catch (error) {
       if (
         !controller.signal.aborted &&
+        isCurrent() &&
         !(error instanceof CacheReadError && error.code === "obsolete")
       ) {
-        setLaunchFailed(true);
+        toast?.addToast(
+          t("learning:reviewHub.unavailableMessage"),
+          "info",
+          4500,
+        );
         reportWebActionFailure(error, {
           operation: "review.workspace.start",
           severity: "warning",
@@ -525,16 +543,29 @@ function ActiveModePanel({
                 ? () => {
                     if (retryingSync) return;
                     setRetryingSync(true);
+                    const isCurrent = authService.captureRuntimeGuard();
                     void flushPendingPodcastClipUploads({
                       onProgress: setSyncProgress,
                     })
-                      .then(() => requestReviewWorkspaceRefresh())
-                      .catch((retryError) =>
+                      .then(() => {
+                        if (mountedRef.current && isCurrent())
+                          requestReviewWorkspaceRefresh();
+                      })
+                      .catch((retryError) => {
                         reportWebActionFailure(retryError, {
                           operation: "podcast.clips.sync.retry",
-                        }),
-                      )
-                      .finally(() => setRetryingSync(false));
+                        });
+                        if (mountedRef.current && isCurrent())
+                          toast?.addToast(
+                            t("learning:reviewHub.podcast.syncFailed"),
+                            "info",
+                            4500,
+                          );
+                      })
+                      .finally(() => {
+                        if (mountedRef.current && isCurrent())
+                          setRetryingSync(false);
+                      });
                   }
                 : undefined
             }
@@ -543,11 +574,6 @@ function ActiveModePanel({
           />
         ) : activeMode === "reading" && resolveLaunch ? (
           <>
-            {launchFailed ? (
-              <p role="alert" className="mt-4 text-sm text-status-warning-fg">
-                {t("learning:reviewHub.unavailableMessage")}
-              </p>
-            ) : null}
             <button
               type="button"
               disabled={launchBusy}
@@ -579,8 +605,43 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
   const isDesktopLocalOnly =
     Boolean(desktopRuntime?.isDesktop) &&
     desktopRuntime?.desktopRuntimeMode === "local-only";
-  const { data, loading, error, retry, ready, complete, scope, resolveLaunch } =
-    useReviewWorkspaceData(initialData, !isDesktopLocalOnly);
+  const {
+    data,
+    loading,
+    error,
+    errors,
+    retry,
+    ready,
+    complete,
+    scope,
+    resolveLaunch,
+  } = useReviewWorkspaceData(initialData, !isDesktopLocalOnly);
+  const toast = useOptionalToast();
+  const refreshFlight = useRef<object | null>(null);
+  useEffect(() => {
+    refreshFlight.current = null;
+    return () => {
+      refreshFlight.current = null;
+    };
+  }, [scope]);
+  const manualRefresh = async () => {
+    if (refreshFlight.current) return;
+    const flight = {};
+    refreshFlight.current = flight;
+    const isCurrent = authService.captureRuntimeGuard();
+    try {
+      assertReadRefreshSucceeded(await retry());
+    } catch {
+      if (refreshFlight.current === flight && isCurrent())
+        toast?.addToast(
+          t("learning:reviewHub.unavailableMessage"),
+          "info",
+          4500,
+        );
+    } finally {
+      if (refreshFlight.current === flight) refreshFlight.current = null;
+    }
+  };
   const [recentMode, setRecentMode] = useState<ReviewModeId | null>(null);
 
   const urlMode = useMemo(
@@ -660,7 +721,10 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {loading ? <ReviewWorkspaceLoading /> : null}
               {error ? (
-                <ReviewWorkspaceError message={error} onRetry={retry} />
+                <ReviewWorkspaceError
+                  message={error}
+                  onRetry={() => void manualRefresh()}
+                />
               ) : null}
               {!loading && activeMode && ready[activeMode] ? (
                 <ActiveModePanel
@@ -672,7 +736,14 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
                 />
               ) : null}
               {!loading && activeMode && !ready[activeMode] && !error ? (
-                <ReviewWorkspaceLoading />
+                errors?.[activeMode] ? (
+                  <ReviewWorkspaceError
+                    message={message("learning:reviewHub.unavailableMessage")}
+                    onRetry={() => void manualRefresh()}
+                  />
+                ) : (
+                  <ReviewWorkspaceLoading />
+                )
               ) : null}
               {!loading && !error && !activeMode && complete ? (
                 <ReviewWorkspaceEmpty />

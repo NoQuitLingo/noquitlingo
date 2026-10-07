@@ -245,6 +245,74 @@ describe("PerformanceReport loading", () => {
     ).toBeEnabled();
   });
 
+  it("does not insert a warning or make summary claims when only the profile is available", async () => {
+    apiMocks.apiGet.mockResolvedValue(profileData);
+    apiMocks.apiPost.mockRejectedValue(new Error("private snapshot failure"));
+    render(
+      <MemoryRouter>
+        <PerformanceReport />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("80%")).toBeVisible();
+    await screen.findAllByText("Not available right now.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/Your summary is still available/)).toBeNull();
+    expect(screen.getAllByText("—")).toHaveLength(3);
+    expect(
+      screen.getByRole("button", { name: "Export Learning Trends" }),
+    ).toBeDisabled();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Refresh learning insights" }));
+    expect(await screen.findByRole("status")).toBeVisible();
+    expect(screen.getByText("80%")).toBeVisible();
+    expect(screen.queryByText("private snapshot failure")).toBeNull();
+  });
+
+  it("does not insert a partial warning when committed metrics are available but the profile fails", async () => {
+    apiMocks.apiGet.mockImplementation(async (url: string) => {
+      if (url.includes("/receipts")) return statisticsReceiptPage(url);
+      throw new Error("private profile failure");
+    });
+    await prepareStatistics(business);
+    render(
+      <MemoryRouter>
+        <PerformanceReport />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("1h 30m")).toBeVisible();
+    await waitFor(() =>
+      expect(apiMocks.apiGet).toHaveBeenCalledWith(
+        "/api/sentence-study/profile",
+        expect.anything(),
+      ),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText("private profile failure")).toBeNull();
+    expect(screen.getByText("Study time chart")).toBeVisible();
+  });
+
+  it("waits for the pending profile instead of flashing whole-report recovery", async () => {
+    const held = createDeferred<typeof profileData>();
+    apiMocks.apiGet.mockImplementation(() => held.promise);
+    apiMocks.apiPost.mockRejectedValue(new Error("private snapshot failure"));
+    render(
+      <MemoryRouter>
+        <PerformanceReport />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(apiMocks.apiPost).toHaveBeenCalled());
+    expect(
+      screen.getByRole("status", { name: "Loading statistics dashboard" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => held.resolve(profileData));
+    expect(await screen.findByText("80%")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("replaces the skeleton with the existing fetch error state", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     apiMocks.apiGet.mockRejectedValue(new Error("network unavailable"));

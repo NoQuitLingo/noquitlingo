@@ -395,6 +395,55 @@ describe("committed statistics lifecycle", () => {
     expect(request).toHaveBeenCalledOnce();
   });
 
+  it("retains every published report window when an immutable acquisition expires, then recovers on explicit retry", async () => {
+    await prepare();
+    await prepareProfile();
+    await mount();
+    expect(values()).toEqual([10, 10, 10, 10]);
+    value = 20;
+    included = ["event:included"];
+    vi.mocked(apiGet).mockRejectedValue(new ApiError(410, "snapshot_expired"));
+    await act(async () => {
+      await Promise.all([stats.refetch(), detail.refetch(), annual.refetch()]);
+    });
+    await flush();
+    expect(values()).toEqual([10, 20, 10, 10]);
+    expect(stats.error).toMatchObject({ code: "unavailable" });
+    expect(
+      (
+        await local.storage.query(scopeA, {
+          collection: "resource-snapshots",
+          ids: [`statistics:admission:${runtime.calendar.timezone}`],
+          limit: 1,
+        })
+      ).records,
+    ).toEqual([]);
+    expect(apiPost).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+    });
+    await flush();
+    expect(apiPost).toHaveBeenCalledTimes(2);
+    expect(values()).toEqual([10, 20, 10, 10]);
+    vi.mocked(apiGet).mockImplementation(
+      async (path) =>
+        ({
+          snapshot_id: String(path).split("/")[4],
+          event_ids: included,
+          next_offset: null,
+        }) as never,
+    );
+    await act(async () => {
+      await Promise.all([stats.refetch(), detail.refetch(), annual.refetch()]);
+    });
+    await flush();
+    expect(apiPost).toHaveBeenCalledTimes(3);
+    expect(values()).toEqual([20, 20, 20, 20]);
+  });
+
   it("retains committed history past cache age and transient failure, but withdraws denial until explicit retry", async () => {
     await prepare();
     await prepareProfile();

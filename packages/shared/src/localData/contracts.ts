@@ -151,6 +151,9 @@ export interface LocalResource<T> {
   refreshMs?: number;
   read(context: LocalReadContext): Promise<{ data?: T; complete: boolean }>;
   synchronize(context: LocalReadContext): Promise<void>;
+  /** Coordinated foreground owners can require committed publication after
+   * sharing a bounded background step. Omit on one-step preparation resources. */
+  isSynchronizationComplete?(context: LocalReadContext): Promise<boolean>;
 }
 export interface PreparationRecipe {
   id: string;

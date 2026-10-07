@@ -17,6 +17,10 @@ import {
 import { createClientReadQueryClient } from "@lumoralingo/shared";
 
 import ReviewHubScreen from "./ReviewHubScreen";
+import {
+  getActiveNativeNotice,
+  resetNativeNoticesForTests,
+} from "../../../components/ui/nativeNotice";
 import { createConsumerLocalDataFixture } from "../../../test/consumerLocalDataFixture";
 let local: Awaited<ReturnType<typeof createConsumerLocalDataFixture>>;
 const scope = createCacheScope("https://hub.test", "test-account");
@@ -146,6 +150,7 @@ const initialMetrics = {
 
 describe("ReviewHubScreen protected covers", () => {
   beforeEach(async () => {
+    resetNativeNoticesForTests();
     mockReviewStorage = createMemoryCacheStorage();
     mockReviewCache = new ClientReadCache(mockReviewStorage, {
       now: () => Date.now(),
@@ -194,10 +199,78 @@ describe("ReviewHubScreen protected covers", () => {
   });
 
   afterEach(async () => {
+    resetNativeNoticesForTests();
     await cleanupAsync();
     local.dispose();
     mockReviewQueries.dispose();
     mockReviewCache.dispose();
+  });
+
+  const renderScreen = () =>
+    render(
+      <SafeAreaProvider initialMetrics={initialMetrics}>
+        <QueryClientProvider client={mockReviewQueries.client}>
+          <ReviewHubScreen />
+        </QueryClientProvider>
+      </SafeAreaProvider>,
+    );
+
+  it("keeps a healthy Article layout quiet when another queue fails, with one notice on explicit refresh", async () => {
+    mockReviewHub.getPodcastInventory.mockRejectedValue(
+      new Error("private provider error"),
+    );
+    renderScreen();
+    expect(await screen.findByText("Continue article review")).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        mockReviewHub.getPodcastInventory.mock.calls.length,
+      ).toBeGreaterThanOrEqual(2),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Some review queues/)).toBeNull();
+    expect(getActiveNativeNotice()).toBeNull();
+    const cover = screen.getByTestId("review-cover-stage-reading");
+    await act(async () => {
+      const refresh =
+        screen.getByTestId("review-hub-scroll").props.refreshControl.props
+          .onRefresh;
+      refresh();
+      refresh();
+    });
+    await waitFor(() => expect(getActiveNativeNotice()?.tone).toBe("info"));
+    expect(screen.getByTestId("review-cover-stage-reading")).toBe(cover);
+    expect(screen.getByText("Continue article review")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("private provider error")).toBeNull();
+  });
+
+  it("keeps recovery in the selected queue when its required content is missing", async () => {
+    mockReviewHub.getReadingQueue.mockRejectedValue(
+      new Error("private server error"),
+    );
+    renderScreen();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText("Try again")).toBeTruthy();
+    expect(getActiveNativeNotice()).toBeNull();
+    expect(screen.queryByText("private server error")).toBeNull();
+  });
+
+  it("reports an explicit live launch failure without inserting a layout warning", async () => {
+    renderScreen();
+    expect(await screen.findByText("Continue article review")).toBeTruthy();
+    mockReviewHub.getReadingQueue.mockRejectedValue(
+      new Error("private launch failure"),
+    );
+    fireEvent.press(screen.getByText("Continue article review"));
+    await waitFor(() =>
+      expect(getActiveNativeNotice()?.dedupeKey).toBe(
+        "review-hub-start-failed",
+      ),
+    );
+    expect(screen.getByText("Continue article review")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("private launch failure")).toBeNull();
+    expect(mockReviewHub.push).not.toHaveBeenCalled();
   });
 
   it("mounts the scoped cover owner without waiting for online token readiness", async () => {
@@ -294,7 +367,11 @@ describe("ReviewHubScreen protected covers", () => {
         expect(mockReviewHub.flushClips).toHaveBeenCalled();
         expect(screen.getAllByText("Chapter 1").length).toBeGreaterThan(0);
         await act(async () => fail.forEach((reject) => reject()));
-        await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+        await waitFor(() =>
+          expect(mockReviewHub.getPodcastInventory).toHaveBeenCalled(),
+        );
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(getActiveNativeNotice()).toBeNull();
         expect(screen.queryByText("private server error")).toBeNull();
         expect(screen.getByText("Continue article review")).toBeTruthy();
         mockReviewHub.getReadingQueue.mockResolvedValue({

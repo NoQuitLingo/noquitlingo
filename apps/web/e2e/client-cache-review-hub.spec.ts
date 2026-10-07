@@ -249,6 +249,11 @@ test("review hub silently restores previews before held reads, retains transient
   await expect(
     page.getByRole("heading", { name: "Saved review chapter", exact: true }),
   ).toBeVisible();
+  const retainedTitleY = (
+    await page
+      .getByRole("heading", { name: "Saved review chapter", exact: true })
+      .boundingBox()
+  )?.y;
   await expect
     .poll(() => calls.filter((call) => call.phase === "warm").length)
     .toBe(4);
@@ -287,17 +292,34 @@ test("review hub silently restores previews before held reads, retains transient
   } finally {
     release();
   }
+  // Background failure cannot insert recovery chrome into a usable preview.
   await expect(
     page.getByRole("button", { name: "Try again", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "Saved review chapter", exact: true }),
   ).toBeVisible();
+  expect(
+    (
+      await page
+        .getByRole("heading", { name: "Saved review chapter", exact: true })
+        .boundingBox()
+    )?.y,
+  ).toBe(retainedTitleY);
   await expect(page.getByText("private review backend diagnostic")).toHaveCount(
     0,
   );
   phase = "denied";
-  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  // Revalidate through a real restart, not an obsolete partial-error Retry.
+  await reloadWithControlledCacheRestoration(
+    page,
+    () => calls.filter((call) => call.phase === "denied").length,
+    4,
+  );
+  await expect(
+    page.getByRole("button", { name: "Try again", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Saved review chapter", exact: true }),
   ).toHaveCount(0);

@@ -225,11 +225,12 @@ export function useReviewHubReadModel({
   const hasData = Boolean(
     sentenceValue || readingValue || (podcastEnabled && podcastValue),
   );
-  const error =
-    sentence.data.error ||
-    reading.data.error ||
-    (podcastEnabled && (podcast.data.error || live.error)) ||
-    null;
+  const errors = {
+    sentence: sentence.data.error,
+    reading: reading.data.error,
+    podcast: podcastEnabled ? podcast.data.error || live.error : null,
+  };
+  const error = errors.sentence || errors.reading || errors.podcast || null;
   return {
     data: {
       scope,
@@ -239,6 +240,7 @@ export function useReviewHubReadModel({
       sync,
       hasData,
       error,
+      errors,
       complete: Boolean(
         sentenceValue &&
         readingValue &&

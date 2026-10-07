@@ -324,6 +324,44 @@ describe("StatsScreen", () => {
     expect(screen.getByText(currentLabel())).toBeTruthy();
     expect(screen.queryByText("private backend diagnostic")).toBeNull();
   });
+  it("keeps a cold snapshot failure out of the layout when profile data is available", async () => {
+    realSummary();
+    fixture.runtime.setAvailable(true);
+    jest
+      .mocked(apiPost)
+      .mockRejectedValue(new Error("private snapshot failure"));
+    render(<StatsScreen />);
+    expect(await screen.findByText("80%")).toBeTruthy();
+    await screen.findAllByText("Not available right now.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Learning insights unavailable")).toBeNull();
+    expect(screen.queryByText(/Your summary is still available/)).toBeNull();
+    expect(screen.getAllByText("—")).toHaveLength(3);
+    expect(screen.getByLabelText("Export Learning Trends")).toBeDisabled();
+    expect(mockShowRefreshNotice).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByLabelText("Refresh learning insights"));
+    await waitFor(() => expect(mockShowRefreshNotice).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("80%")).toBeTruthy();
+    expect(screen.queryByText("private snapshot failure")).toBeNull();
+  });
+
+  it("shows one recovery state rather than empty report cards when all cold reads fail", async () => {
+    realSummary();
+    fixture.runtime.setAvailable(true);
+    jest.mocked(apiPost).mockRejectedValue(new Error("private unavailable"));
+    jest.mocked(apiGet).mockRejectedValue(new Error("private unavailable"));
+    render(<StatsScreen />);
+    expect(
+      await screen.findByRole("button", { name: "Try again" }),
+    ).toBeTruthy();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByTestId("stats-kpi-strip")).toBeNull();
+    expect(screen.queryByText("Learning Trends")).toBeNull();
+    expect(screen.queryByText(/Your summary is still available/)).toBeNull();
+    expect(screen.queryByText("private unavailable")).toBeNull();
+    expect(mockShowRefreshNotice).not.toHaveBeenCalled();
+  });
+
   it("renders section-by-section skeletons inside the tab safe-area shell", () => {
     const view = render(<StatsScreen />);
     const json = view.toJSON();
@@ -436,9 +474,11 @@ describe("StatsScreen", () => {
     expect(screen.queryByTestId("stats-loading-skeleton")).toBeNull();
     expect(screen.queryByTestId("stats-kpi-loading")).toBeNull();
     expect(screen.queryByText("private backend error")).toBeNull();
-    expect(screen.getByText("Learning insights unavailable")).toBeTruthy();
+    expect(screen.queryByText("Learning insights unavailable")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getAllByText("—")).toHaveLength(3);
-    fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getByText("80%")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Refresh learning insights"));
     expect(mockRefetch).toHaveBeenCalledTimes(1);
   });
   it("selects the latest trend bar after switching from Week back to committed Day data", async () => {
@@ -732,19 +772,22 @@ describe("StatsScreen", () => {
     await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1));
     expect(mockRefetch).toHaveBeenCalledTimes(1);
   });
-  it("retries failed local details without displaying backend text", async () => {
+  it("keeps usable summary data quiet and retries missing details through the existing refresh action", async () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     const query = jest
       .spyOn(fixture.storage, "checkpoint")
       .mockRejectedValue(new Error("private provider detail"));
     render(<StatsScreen />);
-    const retry = await screen.findByRole("button", { name: "Try again" });
+    await screen.findAllByText("Not available right now.");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(mockShowRefreshNotice).not.toHaveBeenCalled();
     expect(screen.queryByText("private provider detail")).toBeNull();
     query.mockRestore();
     await act(async () => {
       await seed();
     });
-    fireEvent.press(retry);
+    fireEvent.press(screen.getByLabelText("Refresh learning insights"));
     await screen.findByText(currentLabel());
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(apiPost).toHaveBeenCalledTimes(1);

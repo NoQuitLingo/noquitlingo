@@ -1,4 +1,6 @@
 import type { Page, Route } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { getCalendarDateKey } from "@lumoralingo/i18n";
 import { retainedReadingHeaders } from "./retainedContent";
 
 export const e2eUser = {
@@ -228,17 +230,21 @@ export async function installStrictApiMock(
       "/api/content/catalog/epub",
       "/api/content/catalog/comic",
       "/api/content/catalog/plain_text",
+      "/api/content/audiobook/library",
       "/api/content/units/epub",
       "/api/content/units/plain_text",
       "/api/content/ocr",
       "/api/review/queue",
+      "/api/review/stats",
       "/api/reading-review/queue",
       "/api/podcast-review/inventory",
+      "/api/content-review/podcast/queue",
       "/api/sentence-study/profile",
       "/api/settings/wordbooks",
       "/api/dictionary/local-imports/capabilities",
       "/api/vocabulary/logs",
       "/api/podcast/favorites/ids",
+      "/api/podcast/recently-played",
     ]);
     const writePaths = new Set([
       "/api/auth/refresh",
@@ -274,6 +280,9 @@ export async function installStrictApiMock(
         ) ||
         /^\/api\/learning\/local\/prepare\/(study|sentence|reading|podcast)\/[^/]+$/.test(
           url.pathname,
+        ) ||
+        /^\/api\/podcast-review\/local\/prepare\/(new|due)$/.test(
+          url.pathname,
         )) &&
       request.method() !== "GET"
     )
@@ -282,11 +291,84 @@ export async function installStrictApiMock(
       );
 
     if (await handler(route, url)) return;
+    if (await fulfillPassivePreparationRoute(route, url)) return;
 
     throw new Error(
       `Unhandled ${scope} API route: ${request.method()} ${url.pathname}${url.search}`,
     );
   });
+}
+
+/** Only declared passive acquisition defaults, after the scenario's complete
+ * handler has had first refusal. Never consume an unmocked shelf page or mutation. */
+async function fulfillPassivePreparationRoute(route: Route, url: URL) {
+  const method = route.request().method();
+  if (
+    url.pathname === "/api/content/local-source-library" &&
+    method === "GET" &&
+    url.searchParams.get("items_limit") === "0" &&
+    [null, "true", "false"].includes(
+      url.searchParams.get("include_collections"),
+    ) &&
+    [...url.searchParams.keys()].every((key) =>
+      ["items_limit", "include_collections"].includes(key),
+    )
+  ) {
+    await fulfillJson(route, { schema_version: "1.0", sources: [] });
+    return true;
+  }
+  if (
+    method === "GET" &&
+    [
+      "/api/review/queue",
+      "/api/reading-review/queue",
+      "/api/content-review/podcast/queue",
+    ].includes(url.pathname) &&
+    url.searchParams.get("limit") === "100" &&
+    [...url.searchParams.keys()].every((key) => key === "limit")
+  ) {
+    await fulfillJson(
+      route,
+      url.pathname === "/api/review/queue"
+        ? { items: [], count: 0 }
+        : { items: [], due_count: 0, total_count: 0 },
+    );
+    return true;
+  }
+  if (url.pathname === "/api/review/stats" && method === "GET" && !url.search) {
+    await fulfillJson(route, {
+      total_items: 0,
+      due_items: 0,
+      total_reviews: 0,
+    });
+    return true;
+  }
+  if (
+    method === "GET" &&
+    /^\/api\/podcast-review\/local\/prepare\/(new|due)$/.test(url.pathname) &&
+    !url.search
+  ) {
+    await fulfillJson(route, {
+      protocol_version: 1,
+      queue_kind: url.pathname.endsWith("/new") ? "new" : "due",
+      prepared_at: new Date().toISOString(),
+      session_id: null,
+      inventory: {
+        new_count: 0,
+        due_count: 0,
+        pending_sync_count: 0,
+        upload_failed_count: 0,
+      },
+      items: [],
+    });
+    return true;
+  }
+  if (
+    (url.pathname === "/api/performance/snapshots" && method === "POST") ||
+    (url.pathname === "/api/content/audiobook/library" && method === "GET")
+  )
+    return fulfillNavBootstrapRoute(route, url);
+  return false;
 }
 
 export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
@@ -295,6 +377,7 @@ export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     "/api/auth/me": ["GET"],
     "/api/settings/preferences": ["GET", "PATCH"],
     "/api/logs": ["POST"],
+    "/api/settings/wordbooks": ["GET"],
     "/api/settings/wordbooks/active-entries": ["GET"],
     "/api/learning/highlight-state": ["GET"],
     "/api/vocabulary/unfamiliar-items": ["GET"],
@@ -404,6 +487,11 @@ export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
+  if (url.pathname === "/api/settings/wordbooks") {
+    await fulfillJson(route, { items: [] });
+    return true;
+  }
+
   if (url.pathname === "/api/settings/wordbooks/active-entries") {
     await fulfillJson(route, { words: [] });
     return true;
@@ -461,6 +549,56 @@ export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
   return false;
 }
 export async function fulfillNavBootstrapRoute(route: Route, url: URL) {
+  // Passive preparation can acquire an empty report away from the Stats route.
+  // Domain-specific handlers run before this bootstrap fallback and own their data.
+  if (
+    url.pathname === "/api/performance/snapshots" &&
+    route.request().method() === "POST" &&
+    !url.search
+  ) {
+    const body = await readJsonBody<{ timezone: string }>(route);
+    if (
+      typeof body.timezone !== "string" ||
+      !body.timezone ||
+      Object.keys(body).some((key) => key !== "timezone")
+    )
+      throw new Error("Invalid bootstrap Statistics snapshot request");
+    const asOf = new Date();
+    const end = getCalendarDateKey(asOf, body.timezone);
+    const start = (days: number) =>
+      new Date(Date.parse(`${end}T12:00:00Z`) - (days - 1) * 86400000)
+        .toISOString()
+        .slice(0, 10);
+    await fulfillJson(route, {
+      snapshot_id: randomUUID(),
+      as_of: asOf.toISOString(),
+      timezone: body.timezone,
+      units: "seconds-review-milliseconds",
+      week_start: "monday",
+      content_date_semantics: "recorded-local-date",
+      event_date_semantics: "requested-timezone",
+      coverage_start: start(365),
+      coverage_end: end,
+      daily: [],
+      feed_rows: 0,
+      receipt_rows: 0,
+      windows: [30, 84, 365].map((days) => ({
+        days,
+        start_inclusive: start(days),
+        end_inclusive: end,
+        feed_start_inclusive: start(days),
+        boundary_through: start(days),
+        boundary_days: [],
+        sentence_review_ms: 0,
+        article_review_ms: 0,
+        totals: {
+          study_time: { total_minutes: 0, total_seconds: 0 },
+          reading_stats: { total_words: 0, articles_count: 0 },
+        },
+      })),
+    });
+    return true;
+  }
   if (route.request().method() !== "GET") return false;
   switch (url.pathname) {
     case "/api/content/continue":
@@ -477,6 +615,22 @@ export async function fulfillNavBootstrapRoute(route: Route, url: URL) {
         },
       });
       return true;
+    case "/api/content/audiobook/library": {
+      const limit = Number(url.searchParams.get("limit"));
+      const offset = Number(url.searchParams.get("offset"));
+      if (
+        !Number.isInteger(limit) ||
+        limit < 1 ||
+        limit > 200 ||
+        offset !== 0 ||
+        [...url.searchParams.keys()].some(
+          (key) => key !== "limit" && key !== "offset",
+        )
+      )
+        throw new Error("Invalid empty audiobook bootstrap page request");
+      await fulfillJson(route, { items: [], total: 0, limit, offset });
+      return true;
+    }
     case "/api/content/catalog/epub":
     case "/api/content/catalog/comic":
     case "/api/content/catalog/plain_text":
@@ -489,6 +643,7 @@ export async function fulfillNavBootstrapRoute(route: Route, url: URL) {
       });
       return true;
     case "/api/podcast/feeds":
+    case "/api/podcast/recently-played":
       await fulfillJson(route, []);
       return true;
     default:

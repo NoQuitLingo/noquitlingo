@@ -576,6 +576,205 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       },
     );
 
+    it("a foreground call sharing a background page completes publication instead of returning a missing report", async () => {
+      const f = await fixture(adapter);
+      const recipes = new Map<string, PreparationRecipe>();
+      const register = f.runtime.registerRecipe.bind(f.runtime);
+      vi.spyOn(f.runtime, "registerRecipe").mockImplementation((recipe) => {
+        recipes.set(recipe.id, recipe);
+        return register(recipe);
+      });
+      cleanup.push(registerStatisticsPreparation(f.runtime));
+      const context = await f.runtime.context();
+      const entered = deferred();
+      const response = deferred<ReturnType<typeof snapshot>>();
+      serve();
+      vi.mocked(apiPost).mockImplementation(() => {
+        entered.resolve();
+        return response.promise as never;
+      });
+      const background = recipes.get("statistics:history")!.run(context);
+      await entered.promise;
+      const foreground = [
+        f.runtime.synchronize(resource()),
+        f.runtime.synchronize(resource()),
+      ];
+      response.resolve(snapshot(ids[1], zone, true));
+      await Promise.all([background, ...foreground]);
+      expect(vi.mocked(apiPost)).toHaveBeenCalledTimes(1);
+      expect(await context.checkpoint(activeId)).toMatchObject({
+        snapshot: ids[1],
+        coverage: "complete",
+      });
+      expect((await resource().read(context)).data).toBeDefined();
+    });
+
+    it("foreground resumes an idle unfinished background snapshot without posting another snapshot", async () => {
+      const f = await fixture(adapter);
+      const recipes = new Map<string, PreparationRecipe>();
+      const register = f.runtime.registerRecipe.bind(f.runtime);
+      vi.spyOn(f.runtime, "registerRecipe").mockImplementation((recipe) => {
+        recipes.set(recipe.id, recipe);
+        return register(recipe);
+      });
+      cleanup.push(registerStatisticsPreparation(f.runtime));
+      const context = await f.runtime.context();
+      serve();
+      await recipes.get("statistics:history")!.run(context);
+      expect(await context.checkpoint(activeId)).toBeNull();
+      await f.runtime.synchronize(resource());
+      expect(vi.mocked(apiPost)).toHaveBeenCalledTimes(1);
+      expect(await context.checkpoint(activeId)).toMatchObject({
+        snapshot: ids[1],
+        coverage: "complete",
+      });
+      expect((await resource().read(context)).data).toBeDefined();
+    });
+
+    it("sharing the background publication step does not create another snapshot", async () => {
+      const f = await fixture(adapter);
+      const recipes = new Map<string, PreparationRecipe>();
+      const register = f.runtime.registerRecipe.bind(f.runtime);
+      vi.spyOn(f.runtime, "registerRecipe").mockImplementation((recipe) => {
+        recipes.set(recipe.id, recipe);
+        return register(recipe);
+      });
+      cleanup.push(registerStatisticsPreparation(f.runtime));
+      const context = await f.runtime.context();
+      serve();
+      const recipe = recipes.get("statistics:history")!;
+      for (let i = 0; i < 7; i++) expect(await recipe.run(context)).toBe(true);
+      const entered = deferred();
+      const release = deferred();
+      const apply = f.storage.apply.bind(f.storage);
+      vi.spyOn(f.storage, "apply").mockImplementation(async (...args) => {
+        if (args[2].checkpoint?.id === activeId) {
+          entered.resolve();
+          await release.promise;
+        }
+        return apply(...args);
+      });
+      const background = recipe.run(context);
+      await entered.promise;
+      const foreground = f.runtime.synchronize(resource());
+      release.resolve();
+      await Promise.all([background, foreground]);
+      expect(vi.mocked(apiPost)).toHaveBeenCalledTimes(1);
+      expect(await context.checkpoint(activeId)).toMatchObject({
+        snapshot: ids[1],
+      });
+    });
+
+    it.each([403, 410, "timeout"] as const)(
+      "does not continue a shared background %s failure",
+      async (status) => {
+        const f = await fixture(adapter);
+        const recipes = new Map<string, PreparationRecipe>();
+        const register = f.runtime.registerRecipe.bind(f.runtime);
+        vi.spyOn(f.runtime, "registerRecipe").mockImplementation((recipe) => {
+          recipes.set(recipe.id, recipe);
+          return register(recipe);
+        });
+        cleanup.push(registerStatisticsPreparation(f.runtime));
+        const context = await f.runtime.context();
+        const entered = deferred();
+        const release = deferred();
+        const failure =
+          status === "timeout"
+            ? new RequestTimeoutError()
+            : new ApiError(status, "private upstream");
+        vi.mocked(apiPost).mockImplementation(() => {
+          entered.resolve();
+          return release.promise.then(() => {
+            throw failure;
+          }) as never;
+        });
+        const background = recipes.get("statistics:history")!.run(context);
+        await entered.promise;
+        const foreground = f.runtime.synchronize(resource());
+        const settled = Promise.allSettled([background, foreground]);
+        release.resolve();
+        expect(await settled).toEqual([
+          { status: "rejected", reason: failure },
+          { status: "rejected", reason: failure },
+        ]);
+        expect(vi.mocked(apiPost)).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(apiGet)).not.toHaveBeenCalled();
+        expect(await context.checkpoint(activeId)).toBeNull();
+      },
+    );
+
+    it("fences continuation through account ABA during asynchronous completion validation", async () => {
+      const f = await fixture(adapter);
+      const recipes = new Map<string, PreparationRecipe>();
+      const register = f.runtime.registerRecipe.bind(f.runtime);
+      vi.spyOn(f.runtime, "registerRecipe").mockImplementation((recipe) => {
+        recipes.set(recipe.id, recipe);
+        return register(recipe);
+      });
+      cleanup.push(registerStatisticsPreparation(f.runtime));
+      serve();
+      await recipes.get("statistics:history")!.run(await f.runtime.context());
+      const entered = deferred();
+      const release = deferred<boolean>();
+      const foreground = f.runtime.synchronize({
+        ...resource(),
+        isSynchronizationComplete: () => {
+          entered.resolve();
+          return release.promise;
+        },
+      });
+      await entered.promise;
+      const obsolete = expect(foreground).rejects.toMatchObject({
+        code: "retired",
+      });
+      f.runtime.setScope(scopeB);
+      await f.runtime.context();
+      f.runtime.setScope(scopeA);
+      await f.runtime.context();
+      release.resolve(false);
+      await obsolete;
+      expect(vi.mocked(apiPost)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(apiGet)).not.toHaveBeenCalled();
+    });
+
+    it("does not turn a failure during completion validation into an automatic retry", async () => {
+      const f = await fixture(adapter);
+      const recipes = new Map<string, PreparationRecipe>();
+      const register = f.runtime.registerRecipe.bind(f.runtime);
+      vi.spyOn(f.runtime, "registerRecipe").mockImplementation((recipe) => {
+        recipes.set(recipe.id, recipe);
+        return register(recipe);
+      });
+      cleanup.push(registerStatisticsPreparation(f.runtime));
+      const context = await f.runtime.context();
+      serve();
+      const recipe = recipes.get("statistics:history")!;
+      for (let i = 0; i < 3; i++) await recipe.run(context);
+      const entered = deferred();
+      const release = deferred<boolean>();
+      const foreground = f.runtime.synchronize({
+        ...resource(),
+        isSynchronizationComplete: () => {
+          entered.resolve();
+          return release.promise;
+        },
+      });
+      await entered.promise;
+      vi.mocked(apiGet).mockRejectedValue(
+        new ApiError(503, "private unavailable"),
+      );
+      await expect(recipe.run(context)).rejects.toMatchObject({ status: 503 });
+      const failed = expect(foreground).rejects.toMatchObject({
+        code: "unavailable",
+      });
+      release.resolve(false);
+      await failed;
+      expect(vi.mocked(apiGet)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(apiPost)).toHaveBeenCalledTimes(1);
+      expect(await context.checkpoint(activeId)).toBeNull();
+    });
+
     it("background history still commits exactly one bounded page per turn", async () => {
       const f = await fixture(adapter);
       const recipes = new Map<string, PreparationRecipe>();

@@ -193,6 +193,7 @@
       "export": "학습 추세 내보내기"
     },
     "errors": {
+      "sectionUnavailable": "지금은 표시할 수 없습니다.",
       "detailsTitle": "일부 추세를 사용할 수 없음",
       "detailsMessage": "자세한 학습 시간 추세를 불러오지 못했습니다. 요약은 계속 볼 수 있습니다.",
       "unavailableTitle": "학습 인사이트를 사용할 수 없음",

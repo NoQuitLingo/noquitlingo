@@ -193,6 +193,7 @@
       "export": "Exportar tendências de aprendizagem"
     },
     "errors": {
+      "sectionUnavailable": "Indisponível no momento.",
       "detailsTitle": "Algumas tendências estão indisponíveis",
       "detailsMessage": "Não foi possível carregar as tendências detalhadas do tempo de estudo. Seu resumo continua disponível.",
       "unavailableTitle": "Estatísticas de aprendizagem indisponíveis",

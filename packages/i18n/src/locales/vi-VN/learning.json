@@ -193,6 +193,7 @@
       "export": "Xuất Xu hướng Học tập"
     },
     "errors": {
+      "sectionUnavailable": "Hiện chưa khả dụng.",
       "detailsTitle": "Một số xu hướng không khả dụng",
       "detailsMessage": "Chúng tôi không thể tải xu hướng thời gian học chi tiết. Bản tóm tắt của bạn vẫn khả dụng.",
       "unavailableTitle": "Thông tin học tập không khả dụng",

@@ -67,6 +67,15 @@ export const statisticsData = defineFeatureData({
   ],
   commands: [],
 });
+/** Immutable acquisition expiry is local preparation state, not an admission
+ * response. It never revokes access to an already published report. */
+export class StatisticsSnapshotExpiredError extends Error {
+  readonly status = 410;
+  constructor() {
+    super("Statistics snapshot expired");
+    this.name = "StatisticsSnapshotExpiredError";
+  }
+}
 const fields = [
   "reading",
   "sentence_study",
@@ -782,6 +791,17 @@ export function statisticsLocalResource(options: {
         complete: options.dateKey === snapshot.coverage_end,
       };
     },
+    async isSynchronizationComplete(context) {
+      const pending = await context.checkpoint(pendingId(options.timezone));
+      if (pending?.coverage === "complete" && pending.snapshot === null)
+        throw new StatisticsSnapshotExpiredError();
+      const active = await context.checkpoint(id);
+      // The active pointer is the publication receipt; the trailing preparation
+      // checkpoint may still be committing after every required page is durable.
+      return Boolean(
+        active?.snapshot && (!pending || pending.snapshot === active.snapshot),
+      );
+    },
     synchronize: async (context) => {
       const startedAt = performance.now();
       for (;;) {
@@ -799,7 +819,7 @@ export function statisticsLocalResource(options: {
         // The one-page helper resets an expired acquisition for an explicit retry.
         // Do not turn that reset into an automatic new-snapshot/410 loop.
         if (pending?.coverage === "complete" && pending.snapshot === null)
-          throw new ApiError(410, "Statistics snapshot expired");
+          throw new StatisticsSnapshotExpiredError();
       }
     },
   };
@@ -874,6 +894,7 @@ export function registerStatisticsPreparation(runtime: LocalDataRuntime) {
       await runtime.synchronize(
         {
           ...resource,
+          isSynchronizationComplete: undefined,
           synchronize: async (ctx) => {
             more = await synchronizeStatistics(ctx, zone);
           },

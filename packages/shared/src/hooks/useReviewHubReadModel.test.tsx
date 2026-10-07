@@ -278,6 +278,9 @@ describe("review landing-page cache", () => {
     expect(model.data.sentence).toBeDefined();
     expect(model.data.reading).toBeDefined();
     expect(model.data.podcast).toBeUndefined();
+    expect(model.data.errors.podcast).toBeTruthy();
+    expect(model.data.errors.sentence).toBeNull();
+    expect(model.data.errors.reading).toBeNull();
     expect(model.data.sync).toBeUndefined();
     expect((await storage.usage(scopeA)).entries).toBe(0);
     const deniedCalls = request.mock.calls.filter(
@@ -306,6 +309,11 @@ describe("review landing-page cache", () => {
     });
     await flush();
     expect(model.data.complete).toBe(true);
+    expect(model.data.errors).toEqual({
+      sentence: null,
+      reading: null,
+      podcast: null,
+    });
   });
 
   it("keeps admitted preview counts past cache age instead of clearing them or claiming zero due", async () => {

@@ -46,6 +46,7 @@ const GRANULARITY_LABEL_KEYS: Record<PerformanceGranularity, MessageKey> = {
   month: "learning:performance.granularity.month",
 };
 
+// Recovery presentation for missing report data, not retained refresh failures.
 export function PerformanceRefreshNotice({
   showingSavedData,
   onRetry,
@@ -94,10 +95,9 @@ const PerformanceReport = () => {
     stats: data,
     profile,
     isLoading,
+    isProfileLoading,
     error,
     profileError,
-    showingSavedData,
-    asOf,
     refetch,
   } = usePerformanceStats(days, granularity, runtime);
   const detailQuery = useStudyTimeDetail(days, granularity, runtime);
@@ -106,7 +106,11 @@ const PerformanceReport = () => {
   const contributionDaily = yearQuery.data?.daily ?? [];
   const hasData = Boolean(data || profile || studyTimeDetail || yearQuery.data);
   const loading =
-    !hasData && (isLoading || detailQuery.isLoading || yearQuery.isLoading);
+    !hasData &&
+    (isLoading ||
+      isProfileLoading ||
+      detailQuery.isLoading ||
+      yearQuery.isLoading);
   const loadError =
     error || profileError || detailQuery.error || yearQuery.error;
   const refresh = () =>
@@ -153,7 +157,7 @@ const PerformanceReport = () => {
     <p className="py-8 text-center text-sm text-text-muted">
       {t(
         detailQuery.error
-          ? "learning:performance.errors.detailsMessage"
+          ? "learning:performance.errors.sectionUnavailable"
           : "common:status.loading",
       )}
     </p>
@@ -234,25 +238,6 @@ const PerformanceReport = () => {
               </div>
             </div>
           </header>
-          {hasData &&
-          ((error && !data) ||
-            (profileError && !profile) ||
-            (detailQuery.error && !detailQuery.data) ||
-            (yearQuery.error && !yearQuery.data)) ? (
-            <PerformanceRefreshNotice
-              showingSavedData={false}
-              onRetry={() => {
-                void refresh();
-              }}
-            />
-          ) : null}
-          {showingSavedData && asOf ? (
-            <p role="status" className="mb-4 text-sm text-text-muted">
-              {t("learning:performance.errors.savedCoverage", {
-                date: formatter.formatInstant(asOf),
-              })}
-            </p>
-          ) : null}
           {loading ? (
             <PerformanceReportSkeleton />
           ) : !hasData ? (
@@ -271,9 +256,7 @@ const PerformanceReport = () => {
                 <button
                   type="button"
                   className="mt-4 rounded-lg bg-action-primary-bg px-4 py-2 text-sm font-semibold text-action-primary-fg"
-                  onClick={() => {
-                    void refresh();
-                  }}
+                  onClick={() => void manualRefresh()}
                 >
                   {t("learning:performance.actions.retry")}
                 </button>
@@ -441,7 +424,7 @@ const PerformanceReport = () => {
                     <p className="py-8 text-center text-sm text-text-muted">
                       {t(
                         yearQuery.error
-                          ? "learning:performance.errors.detailsMessage"
+                          ? "learning:performance.errors.sectionUnavailable"
                           : "common:status.loading",
                       )}
                     </p>

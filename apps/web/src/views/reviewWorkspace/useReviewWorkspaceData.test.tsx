@@ -222,7 +222,7 @@ describe("useReviewWorkspaceData", () => {
       total_count: 3,
       items: [],
     });
-    mocks.getPodcastInventory.mockRejectedValueOnce(podcastError);
+    mocks.getPodcastInventory.mockRejectedValue(podcastError);
 
     const { result } = renderHook(() => useReviewWorkspaceData());
 
@@ -230,11 +230,10 @@ describe("useReviewWorkspaceData", () => {
       expect(result.current.loading).toBe(false);
     });
 
-    await waitFor(() =>
-      expect(result.current.error).toEqual({
-        id: "learning:reviewHub.unavailableMessage",
-      }),
-    );
+    await waitFor(() => expect(result.current.errors?.podcast).toBeTruthy());
+    expect(result.current.error).toBeNull();
+    expect(result.current.errors?.sentence).toBeNull();
+    expect(result.current.errors?.reading).toBeNull();
     expect(result.current.data.sentence.dueCount).toBe(2);
     expect(result.current.data.reading.dueCount).toBe(1);
     expect(result.current.ready.podcast).toBe(false);

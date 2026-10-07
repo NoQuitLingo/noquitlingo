@@ -193,6 +193,7 @@
       "export": "Ekspor Tren Belajar"
     },
     "errors": {
+      "sectionUnavailable": "Saat ini belum tersedia.",
       "detailsTitle": "Beberapa tren tidak tersedia",
       "detailsMessage": "Kami tidak dapat memuat tren waktu belajar terperinci. Ringkasan Anda tetap tersedia.",
       "unavailableTitle": "Wawasan belajar tidak tersedia",

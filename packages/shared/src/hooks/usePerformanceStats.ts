@@ -3,7 +3,10 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import { performanceProfileResource } from "../clientCache/resources/statistics";
-import { statisticsLocalResource } from "../localData/features/statistics";
+import {
+  statisticsLocalResource,
+  StatisticsSnapshotExpiredError,
+} from "../localData/features/statistics";
 import { ApiError } from "@lumoralingo/api";
 import { CacheReadError } from "../clientCache/errors";
 import { LocalDataError, type LocalResource } from "../localData/contracts";
@@ -48,6 +51,18 @@ function useStatistics(
           throw new LocalDataError("restricted");
         return owner.read(context);
       },
+      async isSynchronizationComplete(context) {
+        const restriction = await readRecord(
+          context,
+          "resource-snapshots",
+          admissionId,
+        );
+        if (restriction) {
+          if (!context.refreshRequested) throw new LocalDataError("restricted");
+          return false;
+        }
+        return owner.isSynchronizationComplete!(context);
+      },
       async synchronize(context) {
         const restriction = await readRecord(
           context,
@@ -65,6 +80,7 @@ function useStatistics(
             });
         } catch (error) {
           if (
+            !(error instanceof StatisticsSnapshotExpiredError) &&
             error instanceof ApiError &&
             [403, 404, 410].includes(error.status)
           ) {
@@ -130,6 +146,7 @@ export function usePerformanceStats(
     asOf: model.data.value?.asOf,
     coverage: model.data.coverage,
     isLoading: model.data.isLoading,
+    isProfileLoading: profileQuery.isLoading,
     isRefreshing: model.data.isRefreshing || profileQuery.isFetching,
     error: model.data.error,
     profileError: profileQuery.error,

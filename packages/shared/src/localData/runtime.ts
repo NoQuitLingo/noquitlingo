@@ -1,5 +1,6 @@
 import { runWithRequestDeadline } from "@lumoralingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
+import { CacheReadError } from "../clientCache/errors";
 import type { createFeatureRegistry } from "./registry";
 import {
   LOCAL_DATA_LIMITS,
@@ -34,7 +35,11 @@ export class LocalDataRuntime {
   private opening?: Promise<LocalDataStorage>;
   private activation: Promise<void> = Promise.resolve();
   private listeners = new Set<(change?: LocalChange) => void>();
-  private flights = new Map<string, Promise<void>>();
+  private flights = new Map<
+    string,
+    { work: Promise<void>; revision: number }
+  >();
+  private refreshRevision = 0;
   private refreshes = new Map<string, SyncState>();
   private recipes = new Map<string, PreparationRecipe>();
   private commands = new Map<string, LocalCommand>();
@@ -266,9 +271,10 @@ export class LocalDataRuntime {
       });
   }
   requestRefresh() {
+    this.refreshRevision++;
     this.refreshes.clear();
     this.recipeDue.clear();
-    this.wake();
+    this.wakeSoon();
   }
   synchronize<T>(resource: LocalResource<T>, force = false): Promise<void> {
     this.featureRegistry?.registry.get(
@@ -276,7 +282,17 @@ export class LocalDataRuntime {
       this.featureRegistry.platform,
     );
     const existing = this.flights.get(resource.id);
-    if (existing) return existing;
+    if (existing)
+      return resource.isSynchronizationComplete ||
+        existing.revision !== this.refreshRevision
+        ? this.completeSharedSynchronization(
+            resource,
+            existing.work,
+            force,
+            this.admission,
+            existing.revision,
+          )
+        : existing.work;
     const previous = this.refreshes.get(resource.id);
     if (!this.enabled) {
       this.refreshes.set(resource.id, {
@@ -288,26 +304,90 @@ export class LocalDataRuntime {
       return Promise.resolve();
     }
     if (!force && previous && previous.due > this.now())
-      return Promise.resolve();
+      return previous.status === "idle" && resource.isSynchronizationComplete
+        ? this.completeSharedSynchronization(
+            resource,
+            Promise.resolve(),
+            force,
+            this.admission,
+            this.refreshRevision,
+          )
+        : Promise.resolve();
+    return this.startSynchronization(resource, force);
+  }
+  private async completeSharedSynchronization<T>(
+    resource: LocalResource<T>,
+    shared: Promise<void>,
+    force: boolean,
+    admission: Admission | null,
+    revision: number,
+  ): Promise<void> {
+    // A page receipt is not a completed report. Never continue a rejected flight
+    // or hand an old caller's resource to a newly activated account, including ABA.
+    await shared;
+    for (;;) {
+      if (!admission || admission !== this.admission)
+        throw new LocalDataError("retired");
+      // An accepted mutation can invalidate work after it publishes local data,
+      // but before the shared promise settles. Coalesce one fresh acquisition.
+      if (revision !== this.refreshRevision)
+        return this.synchronize(resource, force);
+      if (!resource.isSynchronizationComplete) return;
+      const flight = this.flights.get(resource.id);
+      if (flight) {
+        await flight.work;
+        continue;
+      }
+      const before = this.refreshes.get(resource.id);
+      const complete = await resource.isSynchronizationComplete({
+        ...(await this.context()),
+        refreshRequested: force,
+      });
+      if (admission !== this.admission) throw new LocalDataError("retired");
+      if (revision !== this.refreshRevision)
+        return this.synchronize(resource, force);
+      if (complete) return;
+      // Validation yields to other owners. Recheck before reserving a continuation
+      // so all foreground windows still share one acquisition, without extra POSTs.
+      if (this.flights.has(resource.id)) continue;
+      const current = this.refreshes.get(resource.id);
+      if (current?.status === "failed") throw new CacheReadError("unavailable");
+      if (current !== before) continue;
+      if (!this.enabled || (!force && current?.status === "deferred"))
+        return this.synchronize(resource, force);
+      // Preserve the caller's explicit-retry authority, not a fabricated force.
+      return this.startSynchronization(resource, force);
+    }
+  }
+  private startSynchronization<T>(
+    resource: LocalResource<T>,
+    force: boolean,
+  ): Promise<void> {
+    const previous = this.refreshes.get(resource.id);
     this.refreshes.set(resource.id, {
       status: "running",
       due: 0,
       failures: previous?.failures ?? 0,
     });
     const epoch = this.epoch;
+    const revision = this.refreshRevision;
     let work: Promise<void>;
     work = (async () => {
       try {
         const context = await this.context();
+        if (epoch !== this.epoch) throw new LocalDataError("retired");
         await resource.synchronize({ ...context, refreshRequested: force });
         if (epoch !== this.epoch) return;
+        const invalidated = revision !== this.refreshRevision;
         this.refreshes.set(resource.id, {
           status: "idle",
-          due:
-            this.now() +
-            (resource.refreshMs ?? LOCAL_DATA_LIMITS.metadataRefreshMs),
+          due: invalidated
+            ? 0
+            : this.now() +
+              (resource.refreshMs ?? LOCAL_DATA_LIMITS.metadataRefreshMs),
           failures: 0,
         });
+        if (invalidated) this.wakeSoon();
       } catch (error) {
         if (epoch !== this.epoch) return;
         const failures = (previous?.failures ?? 0) + 1;
@@ -325,7 +405,7 @@ export class LocalDataRuntime {
         this.emit();
       }
     })();
-    this.flights.set(resource.id, work);
+    this.flights.set(resource.id, { work, revision });
     this.emit();
     return work;
   }
@@ -373,6 +453,11 @@ export class LocalDataRuntime {
     this.recipeDue.delete(id);
     this.wake();
   }
+  private wakeSoon() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
+    this.wake();
+  }
   wake() {
     if (this.timer || !this.enabled || !this.admission) return;
     this.timer = setTimeout(() => {
@@ -392,6 +477,7 @@ export class LocalDataRuntime {
           (this.recipeDue.get(item.id) ?? 0) <= this.now(),
       );
       if (!recipe) continue;
+      const revision = this.refreshRevision;
       this.preparation.add(kind);
       // Move selected recipe to the tail: one large collection cannot starve peers.
       this.recipes.delete(recipe.id);
@@ -402,7 +488,10 @@ export class LocalDataRuntime {
           if (epoch === this.epoch)
             this.recipeDue.set(
               recipe.id,
-              this.now() + (more ? 1000 : LOCAL_DATA_LIMITS.metadataRefreshMs),
+              revision !== this.refreshRevision
+                ? 0
+                : this.now() +
+                    (more ? 1000 : LOCAL_DATA_LIMITS.metadataRefreshMs),
             );
         } catch {
           if (epoch === this.epoch)
@@ -412,7 +501,10 @@ export class LocalDataRuntime {
             );
         } finally {
           this.preparation.delete(kind);
-          this.wake();
+          // The idle poll must not hold due peers behind a finished batch. Release
+          // the slot and schedule the next bounded turn, preserving recipe due dates.
+          if (epoch === this.epoch) this.wakeSoon();
+          else this.wake();
         }
       })();
     }

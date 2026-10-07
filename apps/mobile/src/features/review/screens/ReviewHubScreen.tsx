@@ -1,4 +1,4 @@
-import { authFetch } from "@lumoralingo/api";
+import { authFetch, authService } from "@lumoralingo/api";
 import { useReviewHubReadModel } from "@lumoralingo/shared";
 import { CacheReadError } from "@lumoralingo/shared/client-cache";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
@@ -22,6 +22,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -37,6 +38,11 @@ import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SafeScreen } from "../../../components/ui/SafeScreen";
+import {
+  showNativeNotice,
+  showRefreshNotice,
+} from "../../../components/ui/nativeNotice";
+import { useManualRefresh } from "../../../hooks/useManualRefresh";
 import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
 import { mobileRoutes } from "../../../navigation/routes";
 import { rgbaToken } from "../../../styles/tokens";
@@ -305,6 +311,7 @@ export default function ReviewHubScreen() {
     (state) => state.setLastReviewMode,
   );
   const [focused, setFocused] = useState(true);
+  const focusedRef = useRef(true);
   const { data: preview, actions: reviewActions } = useReviewHubReadModel({
     cache: getMobileClientCache(),
     request: authFetch,
@@ -336,24 +343,29 @@ export default function ReviewHubScreen() {
         preview.sync),
     ),
   };
-  const [actionWarning, setActionWarning] = useState<MessageDescriptor | null>(
-    null,
-  );
   const error =
-    !preview.hasData && preview.error
+    !preview.hasData && !loading && preview.error
       ? describeMessage("learning:reviewHub.mobileUnavailableMessage")
       : null;
-  const warning =
-    actionWarning ??
-    (preview.hasData && preview.error
-      ? describeMessage("learning:reviewHub.podcast.partialWarning")
-      : null);
   const loadData = reviewActions.retry;
+  const manualRefresh = useManualRefresh(
+    loadData,
+    `${preview.scope}:${focused}`,
+    () => {
+      if (focusedRef.current)
+        showRefreshNotice(
+          describeMessage(
+            preview.hasData
+              ? "learning:reviewHub.podcast.partialWarning"
+              : "learning:reviewHub.mobileUnavailableMessage",
+          ),
+        );
+    },
+  );
   const resolveLaunch = reviewActions.resolveLaunch;
   const launchRef = useRef<AbortController | null>(null);
   const [starting, setStarting] = useState<ReviewModeId | null>(null);
   useEffect(() => {
-    setActionWarning(null);
     setStarting(null);
     return () => {
       launchRef.current?.abort();
@@ -393,6 +405,7 @@ export default function ReviewHubScreen() {
   const initialFocus = useRef(true);
   useFocusEffect(
     useCallback(() => {
+      focusedRef.current = true;
       setFocused(true);
       if (initialFocus.current) initialFocus.current = false;
       else void loadData();
@@ -406,7 +419,11 @@ export default function ReviewHubScreen() {
           },
         );
       }
-      return () => setFocused(false);
+      return () => {
+        focusedRef.current = false;
+        setFocused(false);
+        launchRef.current?.abort();
+      };
     }, [loadData, podcastScopeKey]),
   );
 
@@ -443,7 +460,6 @@ export default function ReviewHubScreen() {
       const controller = new AbortController();
       launchRef.current = controller;
       setStarting(mode);
-      setActionWarning(null);
       try {
         const launch = await resolveLaunch(mode, controller.signal);
         if (controller.signal.aborted) return;
@@ -467,9 +483,13 @@ export default function ReviewHubScreen() {
             operation: "review_hub.start",
             severity: "warning",
           });
-          setActionWarning(
-            describeMessage("learning:reviewHub.mobileUnavailableMessage"),
-          );
+          showNativeNotice({
+            message: describeMessage(
+              "learning:reviewHub.mobileUnavailableMessage",
+            ),
+            tone: "info",
+            dedupeKey: "review-hub-start-failed",
+          });
         }
       } finally {
         if (launchRef.current === controller) {
@@ -499,15 +519,32 @@ export default function ReviewHubScreen() {
 
   const retryPodcastClipSync = useCallback(() => {
     if (!podcastScopeKey) return;
+    const isCurrent = authService.captureRuntimeGuard();
+    const cache = getMobileClientCache();
+    const admission = cache.getAdmission();
     void flushPendingPodcastClipUploads(podcastScopeKey)
-      .then(() => loadData())
+      .then(() => {
+        if (
+          isCurrent() &&
+          cache.getAdmission() === admission &&
+          focusedRef.current
+        )
+          return loadData();
+      })
       .catch((error) => {
         reportMobileActionFailure(error, {
           operation: "podcast.review_clips.sync_retry",
         });
-        setActionWarning(
-          describeMessage("learning:reviewHub.podcast.syncFailed"),
-        );
+        if (
+          isCurrent() &&
+          cache.getAdmission() === admission &&
+          focusedRef.current
+        )
+          showNativeNotice({
+            message: describeMessage("learning:reviewHub.podcast.syncFailed"),
+            tone: "info",
+            dedupeKey: "review-hub-sync-failed",
+          });
       });
   }, [loadData, podcastScopeKey]);
 
@@ -629,7 +666,14 @@ export default function ReviewHubScreen() {
   return (
     <SafeScreen>
       <ScrollView
+        testID="review-hub-scroll"
         className="flex-1"
+        refreshControl={
+          <RefreshControl
+            refreshing={manualRefresh.refreshing}
+            onRefresh={() => void manualRefresh.refresh()}
+          />
+        }
         contentContainerStyle={[
           themedReviewHubStyles.scrollContent,
           themedReviewHubStyles.contentMaxWidth,
@@ -648,15 +692,7 @@ export default function ReviewHubScreen() {
           <ReviewHubFeedbackNotice
             message={error}
             tone="error"
-            onRetry={() => void loadData()}
-          />
-        ) : null}
-
-        {warning ? (
-          <ReviewHubFeedbackNotice
-            message={warning}
-            tone="warning"
-            onRetry={() => void loadData()}
+            onRetry={() => void manualRefresh.refresh()}
           />
         ) : null}
 
@@ -711,14 +747,18 @@ export default function ReviewHubScreen() {
                               : undefined
                         }
                       />
+                    ) : preview.errors[mode.id] ? (
+                      <ReviewHubFeedbackNotice
+                        message={describeMessage(
+                          "learning:reviewHub.mobileUnavailableMessage",
+                        )}
+                        tone="error"
+                        onRetry={() => void manualRefresh.refresh()}
+                      />
                     ) : (
                       <View className="items-center py-12">
                         <Text className="text-sm text-text-muted">
-                          {t(
-                            preview.error
-                              ? "learning:reviewHub.mobileUnavailableMessage"
-                              : "learning:reviewHub.loadingShort",
-                          )}
+                          {t("learning:reviewHub.loadingShort")}
                         </Text>
                       </View>
                     )}

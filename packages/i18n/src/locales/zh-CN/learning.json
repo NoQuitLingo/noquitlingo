@@ -193,6 +193,7 @@
       "export": "导出学习趋势"
     },
     "errors": {
+      "sectionUnavailable": "暂时无法显示。",
       "detailsTitle": "部分趋势暂时不可用",
       "detailsMessage": "无法加载详细学习时长趋势，但学习摘要仍然可用。",
       "unavailableTitle": "暂时无法加载学习洞察",

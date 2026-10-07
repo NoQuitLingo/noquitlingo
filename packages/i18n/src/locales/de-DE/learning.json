@@ -193,6 +193,7 @@
       "export": "Lerntrends exportieren"
     },
     "errors": {
+      "sectionUnavailable": "Derzeit nicht verfügbar.",
       "detailsTitle": "Einige Trends sind nicht verfügbar",
       "detailsMessage": "Die detaillierten Trends zur Lernzeit konnten nicht geladen werden. Ihre Übersicht ist weiterhin verfügbar.",
       "unavailableTitle": "Lernstatistiken nicht verfügbar",

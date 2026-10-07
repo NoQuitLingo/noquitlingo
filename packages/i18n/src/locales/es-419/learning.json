@@ -193,6 +193,7 @@
       "export": "Exportar tendencias"
     },
     "errors": {
+      "sectionUnavailable": "No disponible por ahora.",
       "detailsTitle": "Algunas tendencias no están disponibles",
       "detailsMessage": "No pudimos cargar las tendencias detalladas de tiempo de estudio. El resumen sigue disponible.",
       "unavailableTitle": "Estadísticas no disponibles",

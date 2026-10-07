@@ -781,10 +781,9 @@ export const PerformanceLoadingAndCacheNotices: Story = {
         <PerformanceReportSkeleton />
       </StorySection>
       <StorySection
-        title="Refresh failures"
-        description="The warning distinguishes retained saved metrics from a failure without a prior snapshot."
+        title="Unavailable report"
+        description="Recovery is for missing report data. Usable metrics stay in place silently during background refresh failures."
       >
-        <PerformanceRefreshNotice showingSavedData onRetry={noop} />
         <PerformanceRefreshNotice showingSavedData={false} onRetry={noop} />
       </StorySection>
     </div>

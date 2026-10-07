@@ -193,6 +193,7 @@
       "export": "Export Learning Trends"
     },
     "errors": {
+      "sectionUnavailable": "Not available right now.",
       "detailsTitle": "Some trends are unavailable",
       "detailsMessage": "We couldn't load the detailed study-time trends. Your summary is still available.",
       "unavailableTitle": "Learning insights unavailable",

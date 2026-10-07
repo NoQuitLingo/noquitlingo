@@ -272,11 +272,6 @@ export const LoadingAndCacheNotices = {
       <View className="mt-6">
         <PerformanceRefreshNotice
           kind="summary"
-          showingSavedData
-          onRetry={noop}
-        />
-        <PerformanceRefreshNotice
-          kind="details"
           showingSavedData={false}
           onRetry={noop}
         />

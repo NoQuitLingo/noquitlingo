@@ -1321,6 +1321,11 @@ describe("BooksLibraryScreen", () => {
   });
 
   it("searches the full shelf and renders one stable result page", async () => {
+    // Measure foreground search requests, not unrelated background catalog turns.
+    // Keep the real runtime/transport enabled so accidental search HTTP still fails.
+    removeLibraryOwner?.();
+    removeLibraryOwner = undefined;
+    expect(business.runtime.canSynchronize()).toBe(true);
     const source = localLibrary.sources[0]!;
     const items = [
       ...source.items,
@@ -2152,72 +2157,115 @@ describe("BooksLibraryScreen", () => {
     tail.sources[0]!.items.push(
       ...Array.from({ length: 49 }, (_, index) => filler(48 + index)),
     );
+    // Background preparation can advance past the two foreground pages. Returning
+    // the head again at offset 100 relocates those IDs and invents an order change.
+    const allItems = [
+      ...head.sources[0]!.items,
+      ...tail.sources[0]!.items,
+      ...Array.from({ length: 136 }, (_, index) => filler(97 + index)),
+    ];
+    let releaseLaterPage!: () => void;
+    let laterPageStarted!: () => void;
+    const laterPage = new Promise<void>((resolve) => {
+      releaseLaterPage = resolve;
+    });
+    const laterPageRequested = new Promise<void>((resolve) => {
+      laterPageStarted = resolve;
+    });
     sourcesScreenMocks.getLocalSourceLibrary.mockImplementation(
       async (request) => {
         if (request.itemsLimit === 0) return directory;
-        const page = request.itemsOffset === 50 ? tail : head;
+        const offset = request.itemsOffset ?? 0;
+        // Keep preparation live, but control its third response at the transport
+        // boundary. A 108-row local window legitimately fills beyond 100 once
+        // that background page publishes; it is not a third foreground gesture.
+        if (offset >= 100) {
+          laterPageStarted();
+          await laterPage;
+        }
+        const items = allItems.slice(offset, offset + request.itemsLimit);
         return {
-          ...page,
-          sources: page.sources.map((source) => ({
-            ...source,
-            items_limit: request.itemsLimit,
-            items_offset: request.itemsOffset,
-            has_more_items: true,
-          })),
+          ...head,
+          sources: [
+            {
+              ...head.sources[0]!,
+              items,
+              items_limit: request.itemsLimit,
+              items_offset: offset,
+              has_more_items: offset + items.length < allItems.length,
+            },
+          ],
         };
       },
     );
-    await renderSourcesScreen();
+    try {
+      await renderSourcesScreen();
 
-    await waitFor(() =>
-      expect(screen.getByLabelText("Open Book One details")).toBeTruthy(),
-    );
-    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
-      itemsLimit: 0,
-    });
-    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
-      collectionKey: null,
-      itemsLimit: 50,
-      itemsOffset: 0,
-      sourceId: "builtin:reading:local",
-    });
-    expect(screen.getAllByLabelText(/^Open .* details$/)).toHaveLength(36);
-    expect(screen.getByLabelText("All collections, 236 items")).toBeTruthy();
-    expect(screen.getByLabelText("Open Book One details")).toBeTruthy();
-    expect(screen.getByLabelText("Open Blocked Book details")).toBeTruthy();
-    expect(screen.getByTestId("source-shelf-grid").type).toBe("LegendList");
-
-    const acquisitions = cacheFixture.request.mock.calls.length;
-    fireEvent(screen.getByTestId("source-shelf-grid"), "onEndReached");
-    await waitFor(() =>
-      expect(screen.getAllByLabelText(/^Open .* details$/)).toHaveLength(50),
-    );
-    expect(cacheFixture.request).toHaveBeenCalledTimes(acquisitions);
-    fireEvent(screen.getByTestId("source-shelf-grid"), "onEndReached");
-    await waitFor(() =>
-      expect(screen.getByLabelText("Open Book Two details")).toBeTruthy(),
-    );
-    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
-      collectionKey: null,
-      itemsLimit: 50,
-      itemsOffset: 50,
-      sourceId: "builtin:reading:local",
-    });
-    expect(screen.getByLabelText("All collections, 236 items")).toBeTruthy();
-    const itemButtons = screen
-      .UNSAFE_getAllByType(Pressable)
-      .map((node) => node.props.accessibilityLabel)
-      .filter(
-        (label) => typeof label === "string" && label.startsWith("Open "),
+      await waitFor(() =>
+        expect(screen.getByLabelText("Open Book One details")).toBeTruthy(),
       );
-    expect(
-      itemButtons.filter((label) => !label.startsWith("Open Page book ")),
-    ).toEqual([
-      "Open Book One details",
-      "Open Blocked Book details",
-      "Open Book Two details",
-    ]);
-    expect(itemButtons).toHaveLength(100);
+      expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
+        itemsLimit: 0,
+      });
+      expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
+        collectionKey: null,
+        itemsLimit: 50,
+        itemsOffset: 0,
+        sourceId: "builtin:reading:local",
+      });
+      expect(screen.getAllByLabelText(/^Open .* details$/)).toHaveLength(36);
+      expect(screen.getByLabelText("All collections, 236 items")).toBeTruthy();
+      expect(screen.getByLabelText("Open Book One details")).toBeTruthy();
+      expect(screen.getByLabelText("Open Blocked Book details")).toBeTruthy();
+      expect(screen.getByTestId("source-shelf-grid").type).toBe("LegendList");
+
+      const acquisitions = cacheFixture.request.mock.calls.length;
+      fireEvent(screen.getByTestId("source-shelf-grid"), "onEndReached");
+      await waitFor(() =>
+        expect(screen.getAllByLabelText(/^Open .* details$/)).toHaveLength(50),
+      );
+      expect(cacheFixture.request).toHaveBeenCalledTimes(acquisitions);
+      fireEvent(screen.getByTestId("source-shelf-grid"), "onEndReached");
+      await waitFor(() =>
+        expect(screen.getByLabelText("Open Book Two details")).toBeTruthy(),
+      );
+      expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
+        collectionKey: null,
+        itemsLimit: 50,
+        itemsOffset: 50,
+        sourceId: "builtin:reading:local",
+      });
+      expect(screen.getByLabelText("All collections, 236 items")).toBeTruthy();
+      await act(async () => {
+        await laterPageRequested;
+      });
+      await waitFor(() =>
+        expect(screen.getAllByLabelText(/^Open .* details$/)).toHaveLength(100),
+      );
+      const itemButtons = screen
+        .UNSAFE_getAllByType(Pressable)
+        .map((node) => node.props.accessibilityLabel)
+        .filter(
+          (label) => typeof label === "string" && label.startsWith("Open "),
+        );
+      expect(
+        itemButtons.filter((label) => !label.startsWith("Open Page book ")),
+      ).toEqual([
+        "Open Book One details",
+        "Open Blocked Book details",
+        "Open Book Two details",
+      ]);
+      expect(itemButtons).toHaveLength(100);
+      await act(async () => {
+        releaseLaterPage();
+      });
+      await waitFor(() =>
+        expect(screen.getAllByLabelText(/^Open .* details$/)).toHaveLength(108),
+      );
+      expect(screen.getByLabelText("All collections, 236 items")).toBeTruthy();
+    } finally {
+      releaseLaterPage();
+    }
   });
 
   it("uses hardware back to leave book detail before route navigation", async () => {

@@ -18,11 +18,13 @@ export function PerformanceRefreshNotice({
   return (
     <View
       accessibilityLiveRegion="polite"
-      accessibilityRole="alert"
       className="mb-6 rounded-xl border border-border-default bg-surface-card p-4"
       style={nativeWindFallbacks.borderDefault}
     >
-      <Text className="font-semibold text-text-primary">
+      <Text
+        accessibilityRole="alert"
+        className="font-semibold text-text-primary"
+      >
         {t(
           isSummaryFailure
             ? "learning:performance.errors.unavailableTitle"

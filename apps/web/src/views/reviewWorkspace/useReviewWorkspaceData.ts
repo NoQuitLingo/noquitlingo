@@ -59,7 +59,7 @@ export function useReviewWorkspaceData(
     ],
   );
   const error: MessageDescriptor | null =
-    !initialData && preview.error
+    !initialData && !preview.hasData && !preview.loading && preview.error
       ? message("learning:reviewHub.unavailableMessage")
       : null;
   useEffect(() => {
@@ -81,6 +81,7 @@ export function useReviewWorkspaceData(
   return {
     data,
     error,
+    errors: initialData ? undefined : preview.errors,
     retry,
     scope: preview.scope,
     loading: !initialData && preview.loading,
