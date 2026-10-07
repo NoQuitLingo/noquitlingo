@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { authService } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -38,6 +39,8 @@ export default function PodcastPlaylistsView() {
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const loadSequence = useRef(0);
+  const hasFetchedOnce = useRef(false);
   const [playlistCoverUrls, setPlaylistCoverUrls] = useState<
     Record<string, string[]>
   >({});
@@ -56,32 +59,46 @@ export default function PodcastPlaylistsView() {
     desktopRuntimeState?.desktopRuntimeMode === "local-only";
 
   const loadPlaylists = useCallback(async () => {
+    const sequence = ++loadSequence.current;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const isCurrent = () =>
+      sequence === loadSequence.current && runtimeCurrent();
     try {
-      setLoading(true);
+      if (!hasFetchedOnce.current) setLoading(true);
       setLoadError(null);
-      setPlaylists(await getPlaylists());
+      const current = await getPlaylists();
+      if (!isCurrent()) return;
+      setPlaylists(current);
+      hasFetchedOnce.current = true;
     } catch (error: unknown) {
-      setLoadError(
-        getErrorMessage(
-          error,
-          describeMessage("podcast:playlists.unavailableMessage"),
-          "podcast.playlists.load",
-        ),
+      if (!isCurrent()) return;
+      const feedback = getErrorMessage(
+        error,
+        describeMessage("podcast:playlists.unavailableMessage"),
+        "podcast.playlists.load",
       );
+      if (!hasFetchedOnce.current) setLoadError(feedback);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void loadPlaylists();
-    return subscribePodcastLists(
+    const unsubscribe = subscribePodcastLists(
       () => void loadPlaylists(),
       () => {
+        loadSequence.current++;
+        hasFetchedOnce.current = false;
+        setLoading(true);
         setPlaylists([]);
         setPlaylistCoverUrls({});
       },
     );
+    return () => {
+      unsubscribe();
+      loadSequence.current++;
+    };
   }, [loadPlaylists]);
 
   useEffect(() => {
@@ -105,7 +122,7 @@ export default function PodcastPlaylistsView() {
             operation: "podcast.playlists.covers.load",
             severity: "warning",
           });
-          setPlaylistCoverUrls({});
+          // Optional enrichment failure does not revoke already usable covers.
         }
       }
     }

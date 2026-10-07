@@ -47,6 +47,28 @@ describe("useRefreshDashboardOnFocus", () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
+  it.each([false, true])(
+    "settles a rejected background read without another focus subscription (synchronous=%s)",
+    async (synchronous) => {
+      const refetch = vi.fn(() => {
+        const error = new Error("retired focus read");
+        if (synchronous) throw error;
+        return Promise.reject(error);
+      });
+      function Harness() {
+        useRefreshDashboardOnFocus({ enabled: true, refetch });
+        return React.createElement("TestHarness");
+      }
+      render(<Harness />);
+      await act(async () => {
+        focusEffects.callbacks[0]?.();
+        focusEffects.callbacks[0]?.();
+      });
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(focusEffects.callbacks).toHaveLength(1);
+    },
+  );
+
   it("does not refresh while disabled", () => {
     const refetch = vi.fn();
 

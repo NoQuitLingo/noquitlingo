@@ -365,7 +365,10 @@ async function fulfillPassivePreparationRoute(route: Route, url: URL) {
   }
   if (
     (url.pathname === "/api/performance/snapshots" && method === "POST") ||
-    (url.pathname === "/api/content/audiobook/library" && method === "GET")
+    (url.pathname === "/api/content/audiobook/library" && method === "GET") ||
+    (url.pathname === "/api/content/catalog/comic" &&
+      method === "GET" &&
+      !url.search)
   )
     return fulfillNavBootstrapRoute(route, url);
   return false;

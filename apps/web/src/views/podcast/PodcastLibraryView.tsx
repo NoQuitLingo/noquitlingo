@@ -7,7 +7,11 @@ import type { ChangeEvent } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { podcastRecentResource } from "@lumoralingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
-import { useLocalSnapshotModel } from "@lumoralingo/shared";
+import {
+  assertReadRefreshSucceeded,
+  useLocalSnapshotModel,
+  type ReadRefreshOutcome,
+} from "@lumoralingo/shared";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,
@@ -182,6 +186,17 @@ export default function PodcastLibraryView() {
 
   const { addToast } = useToast();
 
+  async function retryLibraryRead(read: () => Promise<ReadRefreshOutcome>) {
+    const cache = getWebClientCache();
+    const admission = cache.getAdmission();
+    try {
+      assertReadRefreshSucceeded(await read());
+    } catch {
+      if (cache.getAdmission().epoch === admission.epoch)
+        addToast(t("common:refreshFailures.podcast"), "info", 4500);
+    }
+  }
+
   useDetailedActivitySource({
     ownerId: "web:podcast-library",
     domain: "podcast",
@@ -306,7 +321,8 @@ export default function PodcastLibraryView() {
         }
       }
 
-      loadFeeds();
+      // Import already succeeded; this follow-up can retire with the page.
+      void loadFeeds().catch(() => undefined);
     } catch (err: unknown) {
       const feedback = resolveWebActionFailure(
         err,
@@ -596,7 +612,7 @@ export default function PodcastLibraryView() {
               <>
                 <button
                   type="button"
-                  onClick={() => void loadFeeds()}
+                  onClick={() => void retryLibraryRead(loadFeeds)}
                   aria-label={t("podcast:actions.refreshLibrary")}
                   className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
                   title={t("podcast:actions.refreshLibrary")}
@@ -663,7 +679,7 @@ export default function PodcastLibraryView() {
               </p>
               <button
                 type="button"
-                onClick={() => void loadFeeds()}
+                onClick={() => void retryLibraryRead(loadFeeds)}
                 className="mt-3 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
               >
                 {t("common:actions.retry")}
@@ -709,7 +725,7 @@ export default function PodcastLibraryView() {
             <RecentlyPlayed
               items={recentItems}
               error={recentError}
-              onRetry={() => void recent.actions.refresh()}
+              onRetry={() => void retryLibraryRead(recent.actions.refresh)}
               onResume={setSelectedContinueItem}
             />
           )}

@@ -327,12 +327,14 @@ describe.each([
     expect(screen.queryByText("Try again")).toBeNull();
     expectTitleVisible(title);
     mocks.request.mockRejectedValue(new Error("offline"));
+    resetNativeNoticesForTests();
     await act(async () =>
       mocks.cache!.setScope(createCacheScope("https://other.test", "alice")),
     );
     expectTitleHidden(title);
     await flush();
     expectTitleHidden(title);
+    expect(getActiveNativeNotice()).toBeNull();
   });
   it("keeps background refresh quiet and shows the spinner only for a gesture", async () => {
     vi.useFakeTimers();
@@ -421,6 +423,24 @@ describe.each([
     const count = mocks.request.mock.calls.length;
     await flush();
     expect(mocks.request).toHaveBeenCalledTimes(count);
+    expect(getActiveNativeNotice()).toBeNull();
+  });
+  it("reports an explicit recovery Retry through the existing notice", async () => {
+    vi.useFakeTimers();
+    mocks.cache = new ClientReadCache(createMemoryCacheStorage());
+    mocks.cache.setScope(createCacheScope("https://backend.test", "alice"));
+    mocks.request.mockRejectedValue(new Error("private network detail"));
+    await mount(Screen);
+    await flush();
+    expect(getActiveNativeNotice()).toBeNull();
+    fireEvent.press(screen.getByText("Try again"));
+    await flush();
+    expect(getActiveNativeNotice()?.message).toEqual(
+      message("common:refreshFailures.library"),
+    );
+    expect(getActiveNativeNotice()?.placement).toBe("bottom");
+    expectTitleHidden(title);
+    expect(screen.queryByText("private network detail")).toBeNull();
   });
   it("retains an admitted catalog past cache age", async () => {
     vi.useFakeTimers();

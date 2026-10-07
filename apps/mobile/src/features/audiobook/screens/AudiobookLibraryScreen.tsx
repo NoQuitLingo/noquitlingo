@@ -409,7 +409,7 @@ export default function AudiobookTabScreen({
       <>
         <AudiobookLibraryErrorState
           embeddedInLibraryPager={embeddedInLibraryPager}
-          onRetry={() => void refreshAll()}
+          onRetry={() => void manualRefresh.refresh()}
         />
         <LibraryEntryRemovalSheet {...removal} />
       </>
@@ -461,7 +461,9 @@ export default function AudiobookTabScreen({
         onAddFile={user ? () => chooseFiles("audiobook") : undefined}
         onClose={() => setAddVisible(false)}
         onSubscribed={() => {
-          void actions.refresh();
+          // Accepted subscription data remains owned by the local model. This
+          // follow-up notification may retire while an account is switching.
+          void actions.refresh().catch(() => undefined);
         }}
       />
     </>

@@ -528,6 +528,23 @@ export function statisticsLocalResource(options: {
       "activity-events",
       "resource-snapshots",
     ],
+    shouldReread(change) {
+      // Prepared pages are deliberately invisible until the active pointer is
+      // committed. Reprojecting the previous report for every page only competes
+      // with native acquisition, and can restart missing-data loading sections.
+      return !(
+        change.checkpoints?.includes(pendingId(options.timezone)) &&
+        !change.checkpoints.includes(id) &&
+        change.collections.every((collection) =>
+          [
+            "statistics-days",
+            "statistics-feeds",
+            "statistics-inclusions",
+            "resource-snapshots",
+          ].includes(collection),
+        )
+      );
+    },
     async read(context) {
       const active = await context.checkpoint(id);
       const cursor = active?.cursor as { id: string } | undefined;
@@ -793,8 +810,10 @@ export function statisticsLocalResource(options: {
     },
     async isSynchronizationComplete(context) {
       const pending = await context.checkpoint(pendingId(options.timezone));
-      if (pending?.coverage === "complete" && pending.snapshot === null)
+      if (pending?.coverage === "complete" && pending.snapshot === null) {
+        if (context.refreshRequested) return false;
         throw new StatisticsSnapshotExpiredError();
+      }
       const active = await context.checkpoint(id);
       // The active pointer is the publication receipt; the trailing preparation
       // checkpoint may still be committing after every required page is durable.
@@ -804,6 +823,9 @@ export function statisticsLocalResource(options: {
     },
     synchronize: async (context) => {
       const startedAt = performance.now();
+      const initial = await context.checkpoint(pendingId(options.timezone));
+      let restartedExpired =
+        initial?.coverage === "complete" && initial.snapshot === null;
       for (;;) {
         // Bound acquisition between completed pages, not the lifetime of actual
         // native commits. Partial pages retain their original resumable cursor.
@@ -816,10 +838,16 @@ export function statisticsLocalResource(options: {
         );
         if (!more) return;
         const pending = await context.checkpoint(pendingId(options.timezone));
-        // The one-page helper resets an expired acquisition for an explicit retry.
-        // Do not turn that reset into an automatic new-snapshot/410 loop.
-        if (pending?.coverage === "complete" && pending.snapshot === null)
+        // One explicit gesture may replace an expired resumable acquisition.
+        // Background/focus work never retries it, and a second expiry stops
+        // within the same original deadline rather than creating a POST loop.
+        if (pending?.coverage === "complete" && pending.snapshot === null) {
+          if (context.refreshRequested && !restartedExpired) {
+            restartedExpired = true;
+            continue;
+          }
           throw new StatisticsSnapshotExpiredError();
+        }
       }
     },
   };

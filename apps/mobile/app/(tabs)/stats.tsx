@@ -235,7 +235,9 @@ export default function StatsScreen() {
         return;
       }
 
-      void Promise.all([refetch(), fetchStudyDetails()]);
+      // Background work can retire during an account/window transition.
+      // Explicit gestures own notices; focus must not leak that rejection.
+      void Promise.all([refetch(), fetchStudyDetails()]).catch(() => undefined);
     }, [fetchStudyDetails, refetch]),
   );
 

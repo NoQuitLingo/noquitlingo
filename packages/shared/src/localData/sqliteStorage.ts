@@ -122,6 +122,7 @@ export async function createSqliteLocalDataStorage(
     }
   }
   const store: LocalDataStorage = {
+    publishesOwnCommits: true,
     async admit(input) {
       const scope = localScope(input);
       const generation = await database.transaction(async (tx) => {
@@ -320,6 +321,7 @@ export async function createSqliteLocalDataStorage(
           scope,
           generation: expected,
           collections: outcome.collections,
+          ...(batch.checkpoint ? { checkpoints: [batch.checkpoint.id] } : {}),
           kind: "commit",
         });
       return outcome;

@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
   getRecentlyPlayed: vi.fn(),
   playEpisode: vi.fn(),
   resolveEpisode: vi.fn(),
+  addToast: vi.fn(),
   cache: null as unknown as ClientReadCache,
   queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
 }));
@@ -89,7 +90,7 @@ vi.mock("../../components/ui", () => ({
   DialogButton: ({ children, ...props }: { children: ReactNode }) => (
     <button {...props}>{children}</button>
   ),
-  useToast: () => ({ addToast: vi.fn() }),
+  useToast: () => ({ addToast: mocks.addToast }),
 }));
 
 vi.mock("../../utils/desktopBridge", () => ({
@@ -119,7 +120,7 @@ describe("PodcastLibraryView cover actions", () => {
     mocks.queries = createClientReadQueryClient(mocks.cache);
     business = await createWebLocalFixture(mocks.cache);
     unregisterPodcast = registerPodcastPreparation(business.runtime, authFetch);
-    mocks.getSubscriptions.mockResolvedValue([
+    mocks.getSubscriptions.mockReset().mockResolvedValue([
       {
         author: "Host",
         episode_count: 3,
@@ -130,6 +131,7 @@ describe("PodcastLibraryView cover actions", () => {
     ]);
     mocks.getRecentlyPlayed.mockReset().mockResolvedValue([]);
     mocks.playEpisode.mockReset();
+    mocks.addToast.mockReset();
     mocks.resolveEpisode.mockReset();
     window.localStorage.clear();
   });
@@ -251,6 +253,71 @@ describe("PodcastLibraryView cover actions", () => {
     mocks.getRecentlyPlayed.mockResolvedValueOnce([recentItem]);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByRole("button", { name: /Continue Episode/ });
+  });
+
+  it("keeps the subscription layout and gives an info notice for an explicit refresh failure", async () => {
+    render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+    const card = await screen.findByRole("link", { name: /Library Podcast/ });
+    mocks.getSubscriptions.mockRejectedValueOnce(
+      new Error("private refresh detail"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh podcast library" }),
+    );
+    await waitFor(() =>
+      expect(mocks.addToast).toHaveBeenCalledWith(
+        expect.any(String),
+        "info",
+        4500,
+      ),
+    );
+    expect(mocks.addToast).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("link", { name: /Library Podcast/ })).toBe(card);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(mocks.addToast.mock.calls.flat()).not.toContain(
+      "private refresh detail",
+    );
+  });
+
+  it("settles a retired explicit library refresh without notifying the next account", async () => {
+    render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("link", { name: /Library Podcast/ });
+    let finish!: (rows: unknown[]) => void;
+    mocks.getSubscriptions.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh podcast library" }),
+    );
+    await waitFor(() => expect(finish).toBeTypeOf("function"));
+    mocks.getSubscriptions.mockResolvedValue([
+      { id: 8, title: "Next account podcast", episode_count: 1 },
+    ]);
+    await act(async () => {
+      const nextScope = createCacheScope(
+        "https://podcast.test",
+        "account-next",
+      );
+      authService.setSessionScope(nextScope);
+      mocks.cache.setScope(nextScope);
+      finish([{ id: 7, title: "Old account podcast", episode_count: 3 }]);
+    });
+    await screen.findByRole("link", { name: /Next account podcast/ });
+    expect(
+      screen.queryByRole("link", { name: /Old account podcast/ }),
+    ).toBeNull();
+    expect(mocks.addToast).not.toHaveBeenCalled();
   });
 
   it("retires the previous account's Continue preview before a new account read finishes", async () => {

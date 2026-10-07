@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiGet, apiPost, authService, podcastApi } from "@lumoralingo/api";
 import { createCacheScope } from "../../clientCache/identity";
+import { ClientReadCache } from "../../clientCache/clientReadCache";
+import { createMemoryCacheStorage } from "../../clientCache/memoryStorage";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
-import { LocalDataRuntime } from "../runtime";
+import { bindLocalDataRuntime, LocalDataRuntime } from "../runtime";
+import { projectedRecord } from "../records";
+import type { LocalResource } from "../contracts";
 import {
   podcastFavoriteIdsLocalResource,
   podcastPlaylistsLocalResource,
   registerPodcastLists,
+  subscribePodcastLists,
   synchronizePlaylists,
 } from "./podcastLists";
 
@@ -39,6 +44,121 @@ async function owner() {
   cleanup.push(registerPodcastLists(runtime));
   return { runtime, storage };
 }
+
+async function observedOwner() {
+  const { storage, close } = await createLocalSqliteFixture();
+  const cache = new ClientReadCache(createMemoryCacheStorage());
+  cache.setScope(createCacheScope("https://backend.test", "a"));
+  const runtime = bindLocalDataRuntime(cache, async () => storage);
+  vi.spyOn(runtime, "wake").mockImplementation(() => undefined);
+  runtime.setAvailable(false);
+  await runtime.context();
+  const changed = vi.fn(),
+    retired = vi.fn();
+  const unsubscribe = subscribePodcastLists(changed, retired);
+  cleanup.push(
+    close,
+    () => cache.dispose(),
+    () => runtime.dispose(),
+    unsubscribe,
+  );
+  return { runtime, storage, changed, retired };
+}
+
+const unrelatedResource: LocalResource<number> = {
+  id: "statistics:notification-control",
+  feature: "statistics",
+  collections: ["resource-snapshots"],
+  read: async () => ({ data: 1, complete: true }),
+  synchronize: async () => undefined,
+};
+
+describe("Podcast list admission notifications", () => {
+  it("does not retire or reload lists for deferred, running or completed synchronization", async () => {
+    const { runtime, changed, retired } = await observedOwner();
+    await runtime.synchronize(unrelatedResource);
+    runtime.setAvailable(true);
+    await runtime.synchronize(unrelatedResource, true);
+    expect(changed).not.toHaveBeenCalled();
+    expect(retired).not.toHaveBeenCalled();
+    expect(runtime.getAdmission()).not.toBeNull();
+    expect(apiGet).not.toHaveBeenCalled();
+  });
+
+  it("observes list records and empty-list checkpoints, not unrelated publications", async () => {
+    const { runtime, changed, retired } = await observedOwner();
+    const context = await runtime.context();
+    await context.commit({
+      origin: "remote",
+      upserts: [projectedRecord("notes", "unrelated", { text: "fixture" })],
+      checkpoint: {
+        id: "statistics:pending:UTC",
+        recipe: 1,
+        cursor: null,
+        coverage: "partial",
+        snapshot: "report",
+        synchronizedAt: 1,
+      },
+    });
+    expect(changed).not.toHaveBeenCalled();
+    await context.commit({
+      origin: "remote",
+      upserts: [
+        projectedRecord(
+          "podcast-memberships",
+          "favorite:7",
+          {
+            episodeId: 7,
+            favorite: true,
+            favoritedAt: "2026-01-01T00:00:00Z",
+          },
+          { parent: "favorites" },
+        ),
+      ],
+    });
+    expect(changed).toHaveBeenCalledTimes(1);
+    for (const id of ["podcast:favorite-membership", "podcast:playlists"])
+      await context.commit({
+        origin: "remote",
+        checkpoint: {
+          id,
+          recipe: 1,
+          cursor: null,
+          coverage: "complete",
+          snapshot: null,
+          synchronizedAt: 2,
+        },
+      });
+    expect(changed).toHaveBeenCalledTimes(3);
+    expect(retired).not.toHaveBeenCalled();
+  });
+
+  it("withdraws on real account changes and reactivates without extra sync-state retirement", async () => {
+    const { runtime, changed, retired } = await observedOwner();
+    runtime.setScope(createCacheScope("https://backend.test", "b"));
+    expect(retired).toHaveBeenCalledTimes(1);
+    expect(changed).not.toHaveBeenCalled();
+    await runtime.context();
+    expect(changed).toHaveBeenCalledTimes(1);
+    runtime.setScope(createCacheScope("https://backend.test", "a"));
+    await runtime.context();
+    expect(retired).toHaveBeenCalledTimes(2);
+    expect(changed).toHaveBeenCalledTimes(2);
+    await runtime.synchronize(unrelatedResource);
+    expect(retired).toHaveBeenCalledTimes(2);
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it("withdraws a restricted owner once and ignores subsequent deferred-state notices", async () => {
+    const { runtime, changed, retired } = await observedOwner();
+    await runtime.restrict(runtime.getAdmission()!.scope);
+    expect(retired).toHaveBeenCalledTimes(1);
+    expect(changed).not.toHaveBeenCalled();
+    await runtime.synchronize(unrelatedResource);
+    expect(retired).toHaveBeenCalledTimes(1);
+    expect(changed).not.toHaveBeenCalled();
+  });
+});
 
 describe("Podcast list business ownership", () => {
   it("keeps offline creation, reordering and intentional removal through failed refresh", async () => {

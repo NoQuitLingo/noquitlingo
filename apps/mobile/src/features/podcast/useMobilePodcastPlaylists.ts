@@ -33,7 +33,9 @@ export function useMobilePodcastPlaylists(_enabled = true) {
   // another playlist copy or makes an uncommitted edit look saved.
   const setPlaylists = useCallback(
     (_update: SetStateAction<PodcastPlaylist[]>) => {
-      void reread();
+      // This notification has no awaiting caller; retired account work must
+      // settle quietly while current read failures remain in the local model.
+      void reread().catch(() => undefined);
     },
     [reread],
   );

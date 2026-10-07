@@ -125,6 +125,78 @@ describe("podcast playlist navigation", () => {
     vi.restoreAllMocks();
   });
 
+  it.each([false, true])(
+    "keeps an admitted empty playlist shelf during a held or failed reread (failure=%s)",
+    async (failure) => {
+      const context = await business.runtime.context();
+      await context.commit({
+        origin: "remote",
+        removals: [
+          { collection: "podcast-memberships", id: "playlist:pl_learning" },
+        ],
+        checkpoint: {
+          id: "podcast:playlists",
+          recipe: 1,
+          cursor: null,
+          coverage: "complete",
+          snapshot: null,
+          synchronizedAt: 1,
+        },
+      });
+      render(
+        <MemoryRouter>
+          <PodcastPlaylistsView />
+        </MemoryRouter>,
+        { wrapper: business.wrapper },
+      );
+      const empty = await screen.findByText("No playlists yet");
+      const held = deferred<void>(),
+        started = deferred<void>();
+      const query = business.storage.query.bind(business.storage);
+      let hold = true;
+      vi.spyOn(business.storage, "query").mockImplementation(
+        async (scope, request) => {
+          if (
+            hold &&
+            request.collection === "podcast-memberships" &&
+            request.parent === "playlists"
+          ) {
+            hold = false;
+            started.resolve();
+            await held.promise;
+            if (failure) throw new Error("local reread unavailable");
+          }
+          return query(scope, request);
+        },
+      );
+      try {
+        await act(async () => {
+          await context.commit({
+            origin: "remote",
+            checkpoint: {
+              id: "podcast:playlists",
+              recipe: 1,
+              cursor: null,
+              coverage: "complete",
+              snapshot: null,
+              synchronizedAt: 2,
+            },
+          });
+          await started.promise;
+        });
+        expect(screen.getByText("No playlists yet")).toBe(empty);
+        await act(async () => held.resolve());
+        expect(screen.getByText("No playlists yet")).toBe(empty);
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(mocks.apiGet).toHaveBeenCalledTimes(1);
+        expect(mocks.apiPost).not.toHaveBeenCalled();
+        expect(mocks.addToast).not.toHaveBeenCalled();
+      } finally {
+        held.resolve();
+      }
+    },
+  );
+
   it("does not flash a loading label while entering a saved playlist or returning through held SQL reads", async () => {
     const detailRead = deferred<void>(),
       episodeLoad = deferred<typeof episodeBatch>(),

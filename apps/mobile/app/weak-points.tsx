@@ -9,8 +9,9 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { onlineManager, useInfiniteQuery } from "@tanstack/react-query";
 import { apiGet } from "@lumoralingo/api";
+import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { ChevronLeft, Search } from "lucide-react-native";
 import {
@@ -22,6 +23,10 @@ import {
 
 import { useMobileTheme } from "../src/theme/mobileThemeContext";
 import { refreshMobileQueryConnectivity } from "../src/lib/queryLifecycle";
+import { getMobileClientCache } from "../src/lib/mobileClientCache";
+import { CacheReadError } from "@lumoralingo/shared/client-cache";
+import { useManualRefresh } from "../src/hooks/useManualRefresh";
+import { showRefreshNotice } from "../src/components/ui/nativeNotice";
 type ItemType = "all" | "word" | "phrase";
 type SortType = "recent" | "count";
 
@@ -78,7 +83,6 @@ export default function WeakPointsRoute() {
     isPaused,
     error,
     refetch,
-    isFetching,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -95,6 +99,26 @@ export default function WeakPointsRoute() {
 
   const items = data?.pages.flatMap((page) => page.items) || [];
   const total = data?.pages[0]?.total || 0;
+  const refreshScope = `${getMobileClientCache().getScope()}:${itemType}:${sort}:${query.trim()}`;
+  const manualRefresh = useManualRefresh(
+    async () => {
+      refreshMobileQueryConnectivity();
+      if (!onlineManager.isOnline()) throw new CacheReadError("unavailable");
+      return refetch();
+    },
+    refreshScope,
+    () =>
+      showRefreshNotice(message("learning:weakPoints.errors.mobileMessage")),
+  );
+  const loadMore = useManualRefresh(
+    async () => {
+      refreshMobileQueryConnectivity();
+      if (!onlineManager.isOnline()) throw new CacheReadError("unavailable");
+      return fetchNextPage();
+    },
+    refreshScope,
+    () => showRefreshNotice(message("learning:weakPoints.errors.moreMessage")),
+  );
 
   useEffect(() => {
     setExpandedItems(new Set());
@@ -228,17 +252,14 @@ export default function WeakPointsRoute() {
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color={colors.text.primary} />
         </View>
-      ) : error || (isPaused && items.length === 0) ? (
+      ) : !data && (error || isPaused) ? (
         <View className="flex-1 items-center justify-center px-6">
           <Text className="text-action-destructive-bg text-center mb-3">
             {t("learning:weakPoints.errors.mobileMessage")}
           </Text>
           <TouchableOpacity
             accessibilityRole="button"
-            onPress={() => {
-              refreshMobileQueryConnectivity();
-              void refetch();
-            }}
+            onPress={() => void manualRefresh.refresh()}
             className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
             style={nativeWindFallbacks.borderDefault}
           >
@@ -252,14 +273,14 @@ export default function WeakPointsRoute() {
           data={items}
           keyExtractor={getWeakPointItemKey}
           contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
-          refreshing={isFetching}
-          onRefresh={() => refetch()}
+          refreshing={manualRefresh.refreshing}
+          onRefresh={() => void manualRefresh.refresh()}
           ListEmptyComponent={<WeakPointsEmptyState />}
           ListFooterComponent={
             hasNextPage ? (
               <TouchableOpacity
-                onPress={() => void fetchNextPage()}
-                disabled={isFetchingNextPage}
+                onPress={() => void loadMore.refresh()}
+                disabled={isFetchingNextPage || loadMore.refreshing}
                 className="bg-surface-card border border-border-default rounded-xl p-4 items-center mt-2"
                 style={nativeWindFallbacks.borderDefault}
               >

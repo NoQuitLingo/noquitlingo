@@ -125,8 +125,10 @@ it("ignores an updater retained by the previous account", async () => {
   mount();
   await screen.findByText("Learning mix");
   const previousUpdater = model.setPlaylists;
-  act(() => mockCache.setScope(accountB));
-  await fixture.runtime.context();
+  await act(async () => {
+    mockCache.setScope(accountB);
+    await fixture.runtime.context();
+  });
   jest
     .mocked(apiGet)
     .mockResolvedValue([{ ...list[0], name: "Account B mix" }] as never);
@@ -134,10 +136,14 @@ it("ignores an updater retained by the previous account", async () => {
     await prepare();
   });
   await screen.findByText("Account B mix");
+  const query = jest.spyOn(fixture.storage, "query");
+  const requests = jest.mocked(apiGet).mock.calls.length;
   await act(async () => {
     previousUpdater([]);
   });
   expect(screen.getByText("Account B mix")).toBeTruthy();
+  expect(query).not.toHaveBeenCalled();
+  expect(apiGet).toHaveBeenCalledTimes(requests);
 });
 it("leaves playlist network preparation to the coordinator, not tab or picker enable", async () => {
   const view = mount(false);

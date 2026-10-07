@@ -459,15 +459,36 @@ export function subscribePodcastLists(
 ) {
   const runtime = getLocalDataRuntime();
   if (!runtime) return () => undefined;
+  let admission = runtime.getAdmission();
+  const checkpoints = new Set([
+    favoritesId,
+    playlistsId,
+    editsId,
+    "podcast:favorite-episodes",
+    "podcast:playlist-episodes",
+  ]);
   return runtime.subscribe((event) => {
-    if (!event || event.kind === "restriction") {
-      retired();
-      if (runtime.getAdmission()) changed();
-    } else if (
-      event.kind === "commit" &&
-      event.collections.some((item) =>
+    const current = runtime.getAdmission();
+    // An absent change also announces sync start/idle/deferred state. Only an
+    // actual admission transition can withdraw already admitted list contents.
+    if (
+      admission?.scope !== current?.scope ||
+      admission?.epoch !== current?.epoch
+    ) {
+      const previous = admission;
+      admission = current;
+      if (previous) retired();
+      if (current) changed();
+      return;
+    }
+    if (
+      event?.kind === "commit" &&
+      event.scope === admission?.scope &&
+      (event.collections.some((item) =>
         collections.includes(item as (typeof collections)[number]),
-      )
+      ) ||
+        event.checkpoints?.some((id) => checkpoints.has(id)) ||
+        (!event.collections.length && event.checkpoints === undefined))
     )
       changed();
   });

@@ -418,7 +418,8 @@ describe("committed statistics lifecycle", () => {
         })
       ).records,
     ).toEqual([]);
-    expect(apiPost).toHaveBeenCalledTimes(2);
+    // The explicit gesture replaces expiry once; repeated expiry still stops.
+    expect(apiPost).toHaveBeenCalledTimes(3);
     await act(async () => {
       focusManager.setFocused(false);
       focusManager.setFocused(true);
@@ -426,7 +427,7 @@ describe("committed statistics lifecycle", () => {
       onlineManager.setOnline(true);
     });
     await flush();
-    expect(apiPost).toHaveBeenCalledTimes(2);
+    expect(apiPost).toHaveBeenCalledTimes(3);
     expect(values()).toEqual([10, 20, 10, 10]);
     vi.mocked(apiGet).mockImplementation(
       async (path) =>
@@ -440,7 +441,7 @@ describe("committed statistics lifecycle", () => {
       await Promise.all([stats.refetch(), detail.refetch(), annual.refetch()]);
     });
     await flush();
-    expect(apiPost).toHaveBeenCalledTimes(3);
+    expect(apiPost).toHaveBeenCalledTimes(4);
     expect(values()).toEqual([20, 20, 20, 20]);
   });
 

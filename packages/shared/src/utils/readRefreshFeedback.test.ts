@@ -14,6 +14,25 @@ describe("explicit read refresh feedback", () => {
     ).not.toThrow();
   });
 
+  it("accepts ordinary infinite-query pages without inventing a failed refresh", () => {
+    expect(() =>
+      assertReadRefreshSucceeded({
+        data: {
+          pages: [
+            { items: [], total: 0 },
+            { items: ["fixture"] },
+            { result: null },
+          ],
+        },
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertReadRefreshSucceeded({
+        data: { pages: [{ items: [] }, { result: { refreshFailed: true } }] },
+      }),
+    ).toThrow(CacheReadError);
+  });
+
   it("does not mistake resolved retained-cache results for refresh success", () => {
     expect(() =>
       assertReadRefreshSucceeded({

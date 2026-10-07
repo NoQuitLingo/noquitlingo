@@ -17,7 +17,10 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { performanceProfileResource } from "@lumoralingo/shared/client-cache";
 import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
-import { statisticsLocalResource } from "@lumoralingo/shared/local-data";
+import {
+  statisticsLocalResource,
+  synchronizeStatistics,
+} from "@lumoralingo/shared/local-data";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
@@ -36,6 +39,8 @@ const mockUsePerformanceStats = jest.fn();
 const mockRefetch = jest.fn(async () => undefined);
 const mockRouterPush = jest.fn();
 const mockFocusEffects: Array<() => void | (() => void)> = [];
+let mockFocusActive: boolean | undefined;
+const mockFocusActivations = jest.fn();
 let mockStatsCache: ClientReadCache;
 let fixture: MobileLocalFixture;
 let clock: jest.SpyInstance;
@@ -72,6 +77,12 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockRouterPush }),
   useFocusEffect: (effect: () => void | (() => void)) => {
     mockFocusEffects.push(effect);
+    jest.requireActual("react").useEffect(() => {
+      if (mockFocusActive) {
+        mockFocusActivations();
+        return effect();
+      }
+    }, [effect, mockFocusActive]);
   },
 }));
 jest.mock("@lumoralingo/api", () => ({
@@ -208,6 +219,7 @@ beforeEach(async () => {
     .mockReset()
     .mockImplementation(() => new Promise(() => undefined));
   mockFocusEffects.length = 0;
+  mockFocusActive = undefined;
   mockUsePerformanceStats.mockReset().mockReturnValue({
     stats: undefined,
     profile: null,
@@ -225,6 +237,175 @@ afterEach(async () => {
 });
 
 describe("StatsScreen", () => {
+  it("publishes one cold paged report without rereading staged pages or resubscribing focus on every update", async () => {
+    realSummary();
+    mockFocusActive = true;
+    fixture.runtime.setAvailable(true);
+    await fixture.runtime.synchronize(
+      snapshotLocalResource(
+        "statistics",
+        performanceProfileResource(authFetch),
+      ),
+      true,
+    );
+    const snapshot = {
+      ...statisticsSnapshot(),
+      daily: Array.from({ length: 245 }, (_, index) => {
+        const date = new Date(`${statisticsDate()}T12:00:00Z`);
+        date.setUTCDate(date.getUTCDate() - (244 - index));
+        return { date: date.toISOString().slice(0, 10), reading: 60 };
+      }),
+      feed_rows: 474,
+      receipt_rows: 2454,
+    };
+    let releasePost!: () => void,
+      releaseLastPage!: () => void,
+      lastRequested!: () => void;
+    const post = new Promise<void>((resolve) => {
+      releasePost = resolve;
+    });
+    const lastPage = new Promise<void>((resolve) => {
+      releaseLastPage = resolve;
+    });
+    const requested = new Promise<void>((resolve) => {
+      lastRequested = resolve;
+    });
+    jest.mocked(apiPost).mockImplementation(async () => {
+      await post;
+      return snapshot as never;
+    });
+    jest.mocked(apiGet).mockImplementation(async (path) => {
+      if (path === "/api/sentence-study/profile") return profile as never;
+      const url = new URL(String(path), "https://api.test");
+      const offset = Number(url.searchParams.get("offset"));
+      const snapshotId = url.pathname.split("/")[4];
+      expect(url.searchParams.get("limit")).toBe("200");
+      if (url.pathname.endsWith("/feeds")) {
+        const count = Math.min(200, snapshot.feed_rows - offset);
+        return {
+          snapshot_id: snapshotId,
+          // Historical rows repeat feeds across dates; they are not 474
+          // different channels rendered in a single ranking.
+          rows: Array.from({ length: count }, (_, index) => {
+            const ordinal = offset + index;
+            const feedId = (ordinal % 2) + 1;
+            return {
+              date: snapshot.daily.at(-(Math.floor(ordinal / 2) + 1))!.date,
+              feed_id: feedId,
+              title: `Fixture feed ${feedId}`,
+              image_url: null,
+              normal_seconds: 1,
+              intensive_seconds: 0,
+            };
+          }),
+          next_offset:
+            offset + count < snapshot.feed_rows ? offset + count : null,
+        } as never;
+      }
+      expect(url.pathname.endsWith("/receipts")).toBe(true);
+      if (offset === 2400) {
+        lastRequested();
+        await lastPage;
+      }
+      const count = Math.min(200, snapshot.receipt_rows - offset);
+      return {
+        snapshot_id: snapshotId,
+        event_ids: Array.from(
+          { length: count },
+          (_, index) => `fixture:${offset + index}`,
+        ),
+        next_offset:
+          offset + count < snapshot.receipt_rows ? offset + count : null,
+      } as never;
+    });
+    const checkpoints = jest.spyOn(fixture.storage, "checkpoint");
+    const activeReads = () =>
+      checkpoints.mock.calls.filter(
+        ([, id]) => id === `statistics:active:${statisticsZone()}`,
+      ).length;
+    render(<StatsScreen />);
+    try {
+      await screen.findByTestId("stats-kpi-loading");
+      await waitFor(() => expect(clients[0].isFetching()).toBe(0));
+      const initialReads = activeReads();
+      expect(initialReads).toBeGreaterThan(0);
+      await act(async () => {
+        releasePost();
+        await requested;
+      });
+      expect(activeReads()).toBe(initialReads);
+      expect(screen.getByTestId("stats-kpi-loading")).toBeTruthy();
+      expect(screen.queryByText("Not available right now.")).toBeNull();
+      expect(mockFocusActivations).toHaveBeenCalledTimes(1);
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      await act(async () => releaseLastPage());
+      await screen.findByText("1h 30m");
+      expect(
+        await screen.findByTestId("stats-learning-trends-content"),
+      ).toBeTruthy();
+      expect(screen.queryByTestId("stats-kpi-loading")).toBeNull();
+      expect(screen.queryByTestId("stats-loading-skeleton")).toBeNull();
+      expect(mockFocusActivations).toHaveBeenCalledTimes(1);
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      expect(mockShowRefreshNotice).not.toHaveBeenCalled();
+      expect(
+        jest
+          .mocked(apiGet)
+          .mock.calls.filter(([path]) => String(path).includes("/snapshots/"))
+          .length,
+      ).toBe(16);
+      await act(async () => {
+        await fixture.runtime.synchronize(resource());
+      });
+      expect(apiPost).toHaveBeenCalledTimes(1);
+    } finally {
+      releasePost();
+      releaseLastPage();
+    }
+  });
+  it("acquires once on a real return focus, not on the report's publication renders", async () => {
+    realSummary();
+    await seed();
+    fixture.runtime.setAvailable(true);
+    await fixture.runtime.synchronize(
+      snapshotLocalResource(
+        "statistics",
+        performanceProfileResource(authFetch),
+      ),
+      true,
+    );
+    fixture.runtime.setAvailable(false);
+    mockFocusActive = true;
+    const view = render(<StatsScreen />);
+    await screen.findByText("1h 30m");
+    await screen.findByTestId("stats-learning-trends-content");
+    await waitFor(() => expect(clients[0].isFetching()).toBe(0));
+    expect(mockFocusActivations).toHaveBeenCalledTimes(1);
+    jest
+      .mocked(apiPost)
+      .mockClear()
+      .mockImplementation(async () => statisticsSnapshot() as never);
+    fixture.runtime.setAvailable(true);
+    mockFocusActive = false;
+    view.rerender(<StatsScreen />);
+    mockFocusActive = true;
+    view.rerender(<StatsScreen />);
+    await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await fixture.runtime.synchronize(resource());
+    });
+    await waitFor(() =>
+      expect(
+        fixture.runtime.refreshState(`statistics:active:${statisticsZone()}`),
+      ).toBe("idle"),
+    );
+    await waitFor(() => expect(clients[0].isFetching()).toBe(0));
+    expect(mockFocusActivations).toHaveBeenCalledTimes(2);
+    expect(apiPost).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("1h 30m")).toBeTruthy();
+    expect(screen.queryByTestId("stats-kpi-loading")).toBeNull();
+    expect(mockShowRefreshNotice).not.toHaveBeenCalled();
+  });
   it("restores the actual shared stats model and RN screen before held requests after reopening SQL and Query runtime", async () => {
     realSummary();
     await seed();
@@ -324,6 +505,76 @@ describe("StatsScreen", () => {
     expect(screen.getByText(currentLabel())).toBeTruthy();
     expect(screen.queryByText("private backend diagnostic")).toBeNull();
   });
+  it("one refresh gesture replaces an expired pending snapshot while keeping the published report visible", async () => {
+    realSummary();
+    await seed();
+    fixture.runtime.setAvailable(true);
+    await fixture.runtime.synchronize(
+      snapshotLocalResource(
+        "statistics",
+        performanceProfileResource(authFetch),
+      ),
+      true,
+    );
+    fixture.runtime.setAvailable(false);
+    const context = await fixture.runtime.context();
+    const expired = { ...statisticsSnapshot(), feed_rows: 1 };
+    jest.mocked(apiPost).mockResolvedValue(expired as never);
+    await synchronizeStatistics(context, statisticsZone());
+    await synchronizeStatistics(context, statisticsZone());
+    render(<StatsScreen />);
+    await screen.findByText("1h 30m");
+    await screen.findByText("80%");
+    const fresh = statisticsSnapshot({ minutes: 120 });
+    let release!: () => void, requested!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const entered = new Promise<void>((resolve) => {
+      requested = resolve;
+    });
+    jest
+      .mocked(apiPost)
+      .mockClear()
+      .mockImplementation(async () => {
+        requested();
+        await held;
+        return fresh as never;
+      });
+    jest.mocked(apiGet).mockImplementation(async (path) => {
+      if (path === "/api/sentence-study/profile") return profile as never;
+      if (String(path).includes(`/${expired.snapshot_id}/feeds`)) {
+        const { ApiError } = jest.requireActual("@lumoralingo/api");
+        throw new ApiError(410, "fixture snapshot expired");
+      }
+      return statisticsReceiptPage(String(path)) as never;
+    });
+    fixture.runtime.setAvailable(true);
+    fireEvent.press(screen.getByLabelText("Refresh learning insights"));
+    try {
+      await act(async () => {
+        await entered;
+      });
+      expect(screen.getByText("1h 30m")).toBeTruthy();
+      expect(screen.queryByTestId("stats-kpi-loading")).toBeNull();
+      expect(mockShowRefreshNotice).not.toHaveBeenCalled();
+      await act(async () => release());
+      await screen.findByText("2h");
+      await waitFor(() =>
+        expect(
+          screen.getByLabelText("Refresh learning insights"),
+        ).not.toBeDisabled(),
+      );
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      expect(mockShowRefreshNotice).not.toHaveBeenCalled();
+      expect(
+        await context.checkpoint(`statistics:active:${statisticsZone()}`),
+      ).toMatchObject({ snapshot: fresh.snapshot_id });
+    } finally {
+      release();
+    }
+  });
+
   it("keeps a cold snapshot failure out of the layout when profile data is available", async () => {
     realSummary();
     fixture.runtime.setAvailable(true);
@@ -791,6 +1042,23 @@ describe("StatsScreen", () => {
     await screen.findByText(currentLabel());
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(apiPost).toHaveBeenCalledTimes(1);
+  });
+  it("settles a rejected background focus refresh without disturbing the retained report", async () => {
+    await seed();
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+    mockRefetch.mockRejectedValueOnce(new Error("retired focus read"));
+    render(<StatsScreen />);
+    await screen.findByText(currentLabel());
+    const effect = mockFocusEffects.at(-1)!;
+    effect();
+    await act(async () => {
+      effect();
+    });
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("42m")).toBeTruthy();
+    expect(screen.getByText(currentLabel())).toBeTruthy();
+    expect(screen.queryByTestId("stats-kpi-loading")).toBeNull();
+    expect(mockShowRefreshNotice).not.toHaveBeenCalled();
   });
   it("refreshes stats and the single shared snapshot when returning to the Stats tab", async () => {
     await seed();

@@ -21,8 +21,10 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { onlineManager } from "@tanstack/react-query";
 import { authFetch, authService } from "@lumoralingo/api";
 import {
+  assertReadRefreshSucceeded,
   pickStablePreviewSources,
   useNavigationReadModel,
+  type ReadRefreshOutcome,
 } from "@lumoralingo/shared";
 import { Download, ListMusic, Search } from "lucide-react-native";
 
@@ -36,7 +38,10 @@ import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { audiobookPlaybackService } from "../../../services/AudiobookPlaybackService";
 import { startAudiobookListening } from "../../audiobook/startAudiobookListening";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
-import { showNativeNotice } from "../../../components/ui/nativeNotice";
+import {
+  showNativeNotice,
+  showRefreshNotice,
+} from "../../../components/ui/nativeNotice";
 import { mobileRoutes } from "../../../navigation/routes";
 import { markReadingPreviewNavigationStart } from "../../reading/previewNavigationTiming";
 import {
@@ -230,6 +235,25 @@ function NavDashboard() {
     refreshSummary,
     revalidate,
   } = navigation.actions;
+
+  const retryHomeRead = useCallback(
+    async (...reads: Array<() => Promise<ReadRefreshOutcome>>) => {
+      const cache = getMobileClientCache();
+      const admission = cache.getAdmission();
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      try {
+        assertReadRefreshSucceeded(
+          await Promise.all(reads.map((read) => read())),
+        );
+      } catch {
+        if (runtimeCurrent() && cache.getAdmission().epoch === admission.epoch)
+          showRefreshNotice(
+            describeMessage("navigation:dashboard.errors.homeMessage"),
+          );
+      }
+    },
+    [],
+  );
 
   // Runtime mutation/progress invalidation already targets mounted Query owners.
   // Focus is ordinary revalidation, never an explicit denial retry.
@@ -682,10 +706,7 @@ function NavDashboard() {
       <TouchableOpacity
         className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
         style={nativeWindFallbacks.borderDefault}
-        onPress={() => {
-          void refetchContinue();
-          void refreshSummary();
-        }}
+        onPress={() => void retryHomeRead(refetchContinue, refreshSummary)}
       >
         <Text className="text-text-secondary text-[11px] font-bold uppercase">
           {t("common:actions.retry")}
@@ -738,7 +759,9 @@ function NavDashboard() {
                   <Text className="text-text-muted text-xs mt-1 leading-5">
                     {t("navigation:dashboard.errors.homeMessage")}
                   </Text>
-                  <TouchableOpacity onPress={() => void refetchContinue()}>
+                  <TouchableOpacity
+                    onPress={() => void retryHomeRead(refetchContinue)}
+                  >
                     <Text className="text-text-secondary text-xs py-3">
                       {t("common:actions.retry")}
                     </Text>
@@ -842,7 +865,7 @@ function NavDashboard() {
                   <TouchableOpacity
                     className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
                     style={nativeWindFallbacks.borderDefault}
-                    onPress={() => void refreshSummary()}
+                    onPress={() => void retryHomeRead(refreshSummary)}
                   >
                     <Text className="text-text-secondary text-[11px] font-bold uppercase">
                       {t("navigation:dashboard.actions.retrySources")}

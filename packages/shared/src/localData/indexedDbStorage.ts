@@ -74,7 +74,13 @@ export async function createIndexedDbLocalDataStorage(
         localInteger(data.generation);
         if (
           !["commit", "admission", "restriction"].includes(data.kind) ||
-          !Array.isArray(data.collections)
+          !Array.isArray(data.collections) ||
+          (data.checkpoints !== undefined &&
+            (!Array.isArray(data.checkpoints) ||
+              data.checkpoints.length > LOCAL_DATA_LIMITS.batchRecords ||
+              data.checkpoints.some(
+                (id) => typeof id !== "string" || id.length > 4096,
+              )))
         )
           return;
         emit(data, true);
@@ -125,6 +131,7 @@ export async function createIndexedDbLocalDataStorage(
       sequence: 0,
     };
   const store: LocalDataStorage = {
+    publishesOwnCommits: true,
     async admit(input) {
       const scope = localScope(input);
       const generation = await transaction(
@@ -403,6 +410,7 @@ export async function createIndexedDbLocalDataStorage(
           scope,
           generation,
           collections: outcome.collections,
+          ...(batch.checkpoint ? { checkpoints: [batch.checkpoint.id] } : {}),
           kind: "commit",
         });
       return outcome;

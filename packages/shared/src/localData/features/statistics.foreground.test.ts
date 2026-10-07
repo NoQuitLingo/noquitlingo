@@ -811,6 +811,102 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(await context.checkpoint(activeId)).toBeNull();
     });
 
+    it("one explicit refresh replaces an expired partial acquisition and coalesces all report windows", async () => {
+      const f = await fixture(adapter);
+      const context = await f.runtime.context();
+      vi.mocked(apiPost).mockResolvedValue(snapshot());
+      await finish(context);
+      vi.mocked(apiPost).mockResolvedValue({
+        ...snapshot(ids[1]),
+        feed_rows: 1,
+      });
+      await synchronizeStatistics(context, zone);
+      await synchronizeStatistics(context, zone);
+      vi.mocked(apiPost).mockClear().mockResolvedValue(snapshot(ids[2]));
+      vi.mocked(apiGet).mockRejectedValueOnce(new ApiError(410, "expired"));
+      await Promise.all(
+        [30, 84, 365].map((days) =>
+          f.runtime.synchronize(
+            statisticsLocalResource({
+              timezone: zone,
+              dateKey: day,
+              days,
+              granularity: "day",
+            }),
+            true,
+          ),
+        ),
+      );
+      expect(apiGet).toHaveBeenCalledTimes(1);
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      expect(await context.checkpoint(activeId)).toMatchObject({
+        snapshot: ids[2],
+        coverage: "complete",
+      });
+      expect(
+        (await resource().read(context)).data?.totals.study_time.total_seconds,
+      ).toBe(7);
+    });
+
+    it("a repeatedly expired explicit refresh stops after one replacement and preserves the active report", async () => {
+      const f = await fixture(adapter);
+      const context = await f.runtime.context();
+      vi.mocked(apiPost).mockResolvedValue(snapshot());
+      await finish(context);
+      vi.mocked(apiPost)
+        .mockClear()
+        .mockResolvedValueOnce({ ...snapshot(ids[1]), feed_rows: 1 })
+        .mockResolvedValueOnce({ ...snapshot(ids[2]), feed_rows: 1 });
+      vi.mocked(apiGet).mockRejectedValue(new ApiError(410, "expired"));
+      await expect(
+        f.runtime.synchronize(resource(), true),
+      ).rejects.toMatchObject({ status: 410 });
+      expect(apiPost).toHaveBeenCalledTimes(2);
+      expect(apiGet).toHaveBeenCalledTimes(2);
+      expect(await context.checkpoint(activeId)).toMatchObject({
+        snapshot: ids[0],
+      });
+      await f.runtime.synchronize(resource());
+      expect(apiPost).toHaveBeenCalledTimes(2);
+      expect(
+        (await resource().read(context)).data?.totals.study_time.total_seconds,
+      ).toBe(7);
+    });
+
+    it("an explicit caller joining an expired background step starts only one fresh replacement", async () => {
+      const f = await fixture(adapter);
+      const context = await f.runtime.context();
+      vi.mocked(apiPost).mockResolvedValue({
+        ...snapshot(ids[1]),
+        feed_rows: 1,
+      });
+      await synchronizeStatistics(context, zone);
+      await synchronizeStatistics(context, zone);
+      vi.mocked(apiPost).mockClear().mockResolvedValue(snapshot(ids[2]));
+      vi.mocked(apiGet).mockRejectedValueOnce(new ApiError(410, "expired"));
+      const entered = deferred(),
+        release = deferred();
+      const background = f.runtime.synchronize({
+        ...resource(),
+        isSynchronizationComplete: undefined,
+        async synchronize(ctx) {
+          await synchronizeStatistics(ctx, zone);
+          entered.resolve();
+          await release.promise;
+        },
+      });
+      await entered.promise;
+      const foreground = f.runtime.synchronize(resource(), true);
+      release.resolve();
+      await Promise.all([background, foreground]);
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      expect(apiGet).toHaveBeenCalledTimes(1);
+      expect(await context.checkpoint(activeId)).toMatchObject({
+        snapshot: ids[2],
+        coverage: "complete",
+      });
+    });
+
     it("repeated 410 stops each foreground attempt and only an explicit retry acquires a new snapshot", async () => {
       const f = await fixture(adapter);
       const context = await f.runtime.context();

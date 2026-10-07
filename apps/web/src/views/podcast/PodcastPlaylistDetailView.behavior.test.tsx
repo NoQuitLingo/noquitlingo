@@ -9,6 +9,7 @@ import {
   type PodcastListCommand,
 } from "@lumoralingo/api";
 import { podcastPlaylistsLocalResource } from "@lumoralingo/shared/local-data";
+import { projectedRecord } from "../../../../../packages/shared/src/localData/records";
 import type { ClientReadCache } from "@lumoralingo/shared/client-cache";
 import { getPlaylistById } from "../../utils/podcastPlaylists";
 import {
@@ -188,6 +189,108 @@ describe("PodcastPlaylistDetailView", () => {
     expect(mocks.getEpisodesBatch).toHaveBeenCalledWith([42, 43]);
     expect(mocks.playEpisode).not.toHaveBeenCalled();
   });
+
+  it("keeps mounted rows through unrelated synchronization status updates", async () => {
+    renderDetail();
+    await screen.findByText("Resume episode");
+    const handle = screen.getByRole("button", {
+      name: "Reorder Current episode",
+    });
+    const status = await screen.findByRole("status");
+    business.runtime.setAvailable(false);
+    await act(async () => {
+      await business.runtime.synchronize({
+        feature: "statistics",
+        id: "statistics:status-control",
+        collections: ["resource-snapshots"],
+        read: async () => ({ complete: false }),
+        synchronize: async () => undefined,
+      });
+    });
+    expect(
+      screen.getByRole("button", { name: "Reorder Current episode" }),
+    ).toBe(handle);
+    expect(screen.getByRole("status")).toBe(status);
+    expect(mocks.getEpisodesBatch).toHaveBeenCalledTimes(1);
+    expect(mocks.addToast).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    "retains sortable rows while a committed-list reread is held or fails (failure=%s)",
+    async (failure) => {
+      renderDetail();
+      await screen.findByText("Resume episode");
+      const handle = screen.getByRole("button", {
+        name: "Reorder Current episode",
+      });
+      const status = await screen.findByRole("status");
+      let release!: () => void, entered!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const started = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      const query = business.storage.query.bind(business.storage);
+      let hold = true;
+      vi.spyOn(business.storage, "query").mockImplementation(
+        async (scope, request) => {
+          if (
+            hold &&
+            request.collection === "podcast-memberships" &&
+            request.ids?.includes("playlist:pl_learning")
+          ) {
+            hold = false;
+            entered();
+            await held;
+            if (failure) throw new Error("local reread unavailable");
+          }
+          return query(scope, request);
+        },
+      );
+      try {
+        const context = await business.runtime.context();
+        await act(async () => {
+          await context.commit({
+            origin: "remote",
+            upserts: [
+              projectedRecord(
+                "podcast-memberships",
+                "playlist:pl_learning",
+                {
+                  playlist: {
+                    ...serverPlaylist,
+                    items: [...serverPlaylist.items].reverse(),
+                  },
+                  deleted: false,
+                },
+                { parent: "playlists" },
+              ),
+            ],
+          });
+          await started;
+        });
+        expect(
+          screen.getByRole("button", { name: "Reorder Current episode" }),
+        ).toBe(handle);
+        expect(screen.getByRole("status")).toBe(status);
+        await act(async () => release());
+        await waitFor(() =>
+          expect(visibleOrder()).toEqual(
+            failure
+              ? ["Current episode", "Resume episode"]
+              : ["Resume episode", "Current episode"],
+          ),
+        );
+        expect(screen.getByRole("status")).toBe(status);
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(mocks.addToast).not.toHaveBeenCalled();
+        expect(mocks.getEpisodesBatch).toHaveBeenCalledTimes(1);
+      } finally {
+        release();
+      }
+    },
+  );
 
   it("reorders items without replacing the list with a loading state", async () => {
     mockPlaylistRowRects();

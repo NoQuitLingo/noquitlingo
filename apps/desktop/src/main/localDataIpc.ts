@@ -71,6 +71,7 @@ export function registerLocalDataIpcHandlers(options: {
           scope,
           generation,
           collections: result.collections,
+          ...(batch.checkpoint ? { checkpoints: [batch.checkpoint.id] } : {}),
           kind: "commit",
         });
       return result;

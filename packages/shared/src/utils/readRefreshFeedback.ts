@@ -29,14 +29,14 @@ export function assertReadRefreshSucceeded(outcome: ReadRefreshOutcome): void {
     | {
         error?: unknown;
         result?: { refreshFailed?: boolean } | null;
-        pages?: readonly { result: { refreshFailed?: boolean } }[];
+        pages?: readonly { result?: { refreshFailed?: boolean } | null }[];
       }
     | undefined;
   const error = result.error ?? data?.error;
   if (error) throw error;
   if (
     data?.result?.refreshFailed ||
-    data?.pages?.some((page) => page.result.refreshFailed)
+    data?.pages?.some((page) => page?.result?.refreshFailed)
   ) {
     throw new CacheReadError("unavailable");
   }

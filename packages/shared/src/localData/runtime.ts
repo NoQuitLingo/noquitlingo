@@ -247,12 +247,16 @@ export class LocalDataRuntime {
         );
         check();
         if (result.status === "obsolete") throw new LocalDataError("retired");
-        this.emit({
-          scope: admission.scope,
-          generation: admission.generation,
-          kind: "commit",
-          collections: result.collections,
-        });
+        // SQL/IndexedDB already publish this exact receipt. IPC can subscribe
+        // only to peers, and still requires the caller's local notification.
+        if (!storage.publishesOwnCommits || !storage.subscribe)
+          this.emit({
+            scope: admission.scope,
+            generation: admission.generation,
+            kind: "commit",
+            collections: result.collections,
+            ...(batch.checkpoint ? { checkpoints: [batch.checkpoint.id] } : {}),
+          });
         return result;
       },
     };

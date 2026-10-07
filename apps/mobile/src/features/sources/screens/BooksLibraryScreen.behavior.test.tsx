@@ -2164,6 +2164,14 @@ describe("BooksLibraryScreen", () => {
       ...tail.sources[0]!.items,
       ...Array.from({ length: 136 }, (_, index) => filler(97 + index)),
     ];
+    let releaseTailPage!: () => void;
+    let tailPageStarted!: () => void;
+    const tailPage = new Promise<void>((resolve) => {
+      releaseTailPage = resolve;
+    });
+    const tailPageRequested = new Promise<void>((resolve) => {
+      tailPageStarted = resolve;
+    });
     let releaseLaterPage!: () => void;
     let laterPageStarted!: () => void;
     const laterPage = new Promise<void>((resolve) => {
@@ -2176,6 +2184,10 @@ describe("BooksLibraryScreen", () => {
       async (request) => {
         if (request.itemsLimit === 0) return directory;
         const offset = request.itemsOffset ?? 0;
+        if (offset === 50) {
+          tailPageStarted();
+          await tailPage;
+        }
         // Keep preparation live, but control its third response at the transport
         // boundary. A 108-row local window legitimately fills beyond 100 once
         // that background page publishes; it is not a third foreground gesture.
@@ -2218,7 +2230,11 @@ describe("BooksLibraryScreen", () => {
       expect(screen.getByLabelText("Open Book One details")).toBeTruthy();
       expect(screen.getByLabelText("Open Blocked Book details")).toBeTruthy();
       expect(screen.getByTestId("source-shelf-grid").type).toBe("LegendList");
-
+      // Let real background preparation enter its second request, then hold
+      // that response. Its independent start is not a local gesture's HTTP.
+      await act(async () => {
+        await tailPageRequested;
+      });
       const acquisitions = cacheFixture.request.mock.calls.length;
       fireEvent(screen.getByTestId("source-shelf-grid"), "onEndReached");
       await waitFor(() =>
@@ -2226,6 +2242,7 @@ describe("BooksLibraryScreen", () => {
       );
       expect(cacheFixture.request).toHaveBeenCalledTimes(acquisitions);
       fireEvent(screen.getByTestId("source-shelf-grid"), "onEndReached");
+      await act(async () => releaseTailPage());
       await waitFor(() =>
         expect(screen.getByLabelText("Open Book Two details")).toBeTruthy(),
       );
@@ -2239,6 +2256,15 @@ describe("BooksLibraryScreen", () => {
       await act(async () => {
         await laterPageRequested;
       });
+      expect(
+        booksShelfAcquisitions().map(([path]) =>
+          Number(
+            new URL(path, "https://fixture.test").searchParams.get(
+              "items_offset",
+            ),
+          ),
+        ),
+      ).toEqual([0, 50, 100]);
       await waitFor(() =>
         expect(screen.getAllByLabelText(/^Open .* details$/)).toHaveLength(100),
       );
@@ -2264,6 +2290,7 @@ describe("BooksLibraryScreen", () => {
       );
       expect(screen.getByLabelText("All collections, 236 items")).toBeTruthy();
     } finally {
+      releaseTailPage();
       releaseLaterPage();
     }
   });

@@ -346,7 +346,8 @@ export default function NavDashboard() {
   }, []);
 
   const loadDashboard = useCallback(
-    () => Promise.all([refresh(), desktopSummary.refresh()]),
+    () =>
+      Promise.all([refresh(), desktopSummary.refresh()]).catch(() => undefined),
     [refresh, desktopSummary.refresh],
   );
   const refreshReadingSourceSummary = useCallback(
@@ -354,7 +355,7 @@ export default function NavDashboard() {
       if (getWebClientCache().getScope() !== scope) return;
       // Refresh the summary section, not Continue. Replace its complete entity
       // rather than maintaining independently aged fragments in screen state.
-      void refreshSummary();
+      void refreshSummary().catch(() => undefined);
       refreshSourcePreviews();
     },
     [refreshSummary, refreshSourcePreviews],
@@ -391,7 +392,7 @@ export default function NavDashboard() {
       )
         return;
       lastAttempt = Date.now();
-      void revalidate();
+      void revalidate().catch(() => undefined);
     };
     document.addEventListener("visibilitychange", onForeground);
     window.addEventListener("online", onForeground);

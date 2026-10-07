@@ -242,7 +242,8 @@ export default function ComicLibraryScreen({
       void syncImageAuthToken();
       // Embedded pager pages stay mounted and their cache-backed models own
       // revalidation. A category switch must not trigger a second visible load.
-      if (hasFocused.current && !embeddedInLibraryPager) void refreshAll();
+      if (hasFocused.current && !embeddedInLibraryPager)
+        void refreshAll().catch(() => undefined);
       hasFocused.current = true;
     }, [
       activeInLibraryPager,
@@ -342,8 +343,8 @@ export default function ComicLibraryScreen({
   }, []);
 
   const retryCatalogLoad = useCallback(() => {
-    void refreshAll();
-  }, [refreshAll]);
+    void manualRefresh.refresh();
+  }, [manualRefresh.refresh]);
 
   const initialLoading = library.data.isLoading && !library.data.hasContent;
   const failureMessage =

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { authService } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
@@ -239,6 +240,8 @@ export default function PodcastPlaylistDetailView() {
   const [isReordering, setIsReordering] = useState(false);
   const showLoading = useDelayedLoading(!playlistLoaded || loading);
   const loadedEpisodeDataKeyRef = useRef<string | null>(null);
+  const playlistReadSequence = useRef(0);
+  const hasLoadedPlaylist = useRef(false);
   const reorderInFlightRef = useRef(false);
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
@@ -264,37 +267,63 @@ export default function PodcastPlaylistDetailView() {
     }),
   );
   const loadPlaylist = useCallback(async () => {
-    setPlaylistLoaded(false);
+    const sequence = ++playlistReadSequence.current;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const isCurrent = () =>
+      sequence === playlistReadSequence.current && runtimeCurrent();
+    // A same-owner commit rereads in place, without unmounting an active drag.
+    if (!hasLoadedPlaylist.current) setPlaylistLoaded(false);
     setLoadError(null);
     try {
       const current = await getPlaylistById(playlistId);
+      if (!isCurrent()) return;
       setPlaylist(current);
+      hasLoadedPlaylist.current = true;
     } catch (error: unknown) {
-      setPlaylist(null);
-      setLoadError(
-        getErrorMessage(
-          error,
-          describeMessage("podcast:playlists.detail.loadFailedMessage"),
-          "podcast.playlist.load",
-        ),
+      if (!isCurrent()) return;
+      const feedback = getErrorMessage(
+        error,
+        describeMessage("podcast:playlists.detail.loadFailedMessage"),
+        "podcast.playlist.load",
       );
+      if (!hasLoadedPlaylist.current) {
+        setPlaylist(null);
+        setLoadError(feedback);
+      }
     } finally {
-      setPlaylistLoaded(true);
+      if (isCurrent()) setPlaylistLoaded(true);
     }
   }, [playlistId]);
 
   useEffect(() => {
+    hasLoadedPlaylist.current = false;
+    loadedEpisodeDataKeyRef.current = null;
+    setPlaylist(null);
+    setItems([]);
+    setItemsError(null);
     void loadPlaylist();
-    return subscribePodcastLists(
+    const unsubscribe = subscribePodcastLists(
       () => void loadPlaylist(),
       () => {
+        playlistReadSequence.current++;
+        hasLoadedPlaylist.current = false;
+        loadedEpisodeDataKeyRef.current = null;
+        setPlaylistLoaded(false);
         setPlaylist(null);
         setItems([]);
+        setItemsError(null);
       },
     );
+    return () => {
+      unsubscribe();
+      playlistReadSequence.current++;
+    };
   }, [loadPlaylist]);
 
   useEffect(() => {
+    let cancelled = false;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const isCurrent = () => !cancelled && runtimeCurrent();
     async function loadItems() {
       if (!playlist || episodeIds.length === 0) {
         loadedEpisodeDataKeyRef.current = episodeDataKey;
@@ -312,6 +341,7 @@ export default function PodcastPlaylistDetailView() {
         setLoading(true);
         setItemsError(null);
         const data = (await readPodcastLibraryEpisodes(episodeIds)).data;
+        if (!isCurrent()) return;
         const orderedEpisodeIds = episodeIds;
 
         loadedEpisodeDataKeyRef.current = getEpisodeDataKey(
@@ -320,6 +350,7 @@ export default function PodcastPlaylistDetailView() {
         );
         setItems(sortEpisodeBatchItems(data, orderedEpisodeIds));
       } catch (error: unknown) {
+        if (!isCurrent()) return;
         setItemsError(
           getErrorMessage(
             error,
@@ -330,11 +361,14 @@ export default function PodcastPlaylistDetailView() {
           ),
         );
       } finally {
-        setLoading(false);
+        if (isCurrent()) setLoading(false);
       }
     }
 
     void loadItems();
+    return () => {
+      cancelled = true;
+    };
   }, [
     playlist,
     episodeIdsKey,
@@ -559,7 +593,7 @@ export default function PodcastPlaylistDetailView() {
         </button>
       </div>
 
-      {itemsError ? (
+      {itemsError && items.length === 0 ? (
         <div
           role="alert"
           className="mb-4 rounded-2xl border border-status-error-fg/25 bg-status-error-fg/5 p-4"

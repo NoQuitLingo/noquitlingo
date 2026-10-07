@@ -2,6 +2,7 @@ import React from "react";
 import {
   act,
   cleanupAsync,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -20,6 +21,11 @@ import NavScreen from "./screens/NavScreen";
 
 let mockCache: ClientReadCache;
 const mockRequest = jest.fn();
+const mockShowRefreshNotice = jest.fn();
+jest.mock("../../components/ui/nativeNotice", () => ({
+  showNativeNotice: jest.fn(),
+  showRefreshNotice: (...args: unknown[]) => mockShowRefreshNotice(...args),
+}));
 jest.mock("@lumoralingo/api", () => ({
   ...jest.requireActual("@lumoralingo/api"),
   authFetch: (...args: unknown[]) => mockRequest(...args),
@@ -78,6 +84,7 @@ let fixture: MobileLocalFixture;
 let client: QueryClient;
 beforeEach(async () => {
   mockRequest.mockReset();
+  mockShowRefreshNotice.mockReset();
   mockCache = new ClientReadCache(createMemoryCacheStorage());
   mockCache.setScope(createCacheScope("https://home.test", "new-login"));
   fixture = await createMobileLocalFixture(mockCache);
@@ -92,6 +99,67 @@ afterEach(async () => {
   fixture.dispose();
   mockCache.dispose();
   jest.restoreAllMocks();
+});
+
+it("settles a failed explicit Home Retry through the existing notice", async () => {
+  mockRequest.mockRejectedValue(new Error("private network detail"));
+  render(
+    <QueryClientProvider client={client}>
+      <NavScreen />
+    </QueryClientProvider>,
+  );
+  const retry = await screen.findByText("Try again");
+  expect(mockShowRefreshNotice).not.toHaveBeenCalled();
+  fireEvent.press(retry);
+  await waitFor(() =>
+    expect(mockShowRefreshNotice).toHaveBeenCalledWith({
+      id: "navigation:dashboard.errors.homeMessage",
+    }),
+  );
+  expect(mockShowRefreshNotice).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("private network detail")).toBeNull();
+  expect(screen.queryByText(/5-minute session/)).toBeNull();
+});
+
+it("settles a held Home Retry quietly when the account withdraws", async () => {
+  mockRequest.mockRejectedValue(new Error("offline"));
+  render(
+    <QueryClientProvider client={client}>
+      <NavScreen />
+    </QueryClientProvider>,
+  );
+  const retry = await screen.findByText("Try again");
+  const pending: Array<{ path: string; resolve: (reply: Response) => void }> =
+    [];
+  const reply = (path: string) =>
+    Response.json(
+      path.includes("/continue?")
+        ? { items: [] }
+        : {
+            schema_version: "1",
+            collections: {
+              reading: { count: 0, previews: [] },
+              podcast: { count: 0, previews: [] },
+              audiobook: { count: 0, previews: [] },
+              "visual-reading": { count: 0, previews: [] },
+            },
+          },
+    );
+  let held = true;
+  mockRequest.mockImplementation(async (path: string) => {
+    if (!held) return reply(path);
+    return new Promise<Response>((resolve) => pending.push({ path, resolve }));
+  });
+  fireEvent.press(retry);
+  await waitFor(() => expect(pending).toHaveLength(2));
+  held = false;
+  await act(async () => {
+    mockCache.setScope(createCacheScope("https://home.test", "next-account"));
+    pending.forEach(({ path, resolve }) => resolve(reply(path)));
+  });
+  await screen.findByText("Add something to start learning");
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(mockShowRefreshNotice).not.toHaveBeenCalled();
 });
 
 it.each([false, true])(

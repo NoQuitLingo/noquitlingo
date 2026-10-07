@@ -30,7 +30,11 @@ export function useRefreshDashboardOnFocus({
       }
 
       const refreshTask = InteractionManager.runAfterInteractions(() => {
-        void refetch();
+        // A focus read has no awaiting UI caller and may retire on account
+        // withdrawal. Keep it quiet; explicit Retry actions own feedback.
+        void (async () => {
+          await refetch();
+        })().catch(() => undefined);
       });
 
       return () => refreshTask.cancel();

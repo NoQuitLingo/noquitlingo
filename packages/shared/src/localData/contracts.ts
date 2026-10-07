@@ -101,6 +101,8 @@ export interface LocalChange {
   scope: string;
   generation: number;
   collections: readonly LocalCollection[];
+  /** Committed checkpoint identities distinguish preparation from publication. */
+  checkpoints?: readonly string[];
   kind: "commit" | "admission" | "restriction";
 }
 
@@ -124,6 +126,9 @@ export interface LocalDataStorage {
   ): Promise<void>;
   /** Revokes work and quarantines pending changes; never deletes user content. */
   restrict(scope: string): Promise<void>;
+  /** apply publishes its own durable receipts before resolving. IPC subscriptions
+   * may deliver only peer changes, so subscription presence alone is insufficient. */
+  readonly publishesOwnCommits?: true;
   subscribe?(listener: (change: LocalChange) => void): () => void;
 }
 export interface LocalReadState<T> {
@@ -148,6 +153,8 @@ export interface LocalResource<T> {
   id: string;
   queryKey?: string;
   collections: readonly LocalCollection[];
+  /** A domain may exclude durable staging that cannot change its visible value. */
+  shouldReread?(change: LocalChange): boolean;
   refreshMs?: number;
   read(context: LocalReadContext): Promise<{ data?: T; complete: boolean }>;
   synchronize(context: LocalReadContext): Promise<void>;
