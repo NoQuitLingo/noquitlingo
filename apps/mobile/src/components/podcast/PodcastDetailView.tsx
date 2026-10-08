@@ -65,6 +65,7 @@ import {
 
 interface Props {
   data: FeedDetailResponse;
+  channelAction?: ReactNode;
   isRefreshing?: boolean;
   isUpdating?: boolean;
   updateFailed?: boolean;
@@ -286,6 +287,17 @@ const styles = createThemedStyles(({ colors }) => ({
   episodeProgressFill: {
     backgroundColor: colors.action.primaryBg,
     height: "100%",
+  },
+  channelActions: {
+    alignItems: "center",
+    end: 12,
+    gap: 8,
+    position: "absolute",
+    top: 12,
+    zIndex: 1,
+  },
+  channelInfoWithActions: {
+    paddingEnd: 44,
   },
   descriptionScroll: {
     maxHeight: 180,
@@ -762,6 +774,7 @@ function areEpisodeRowsEqual(
 
 export const PodcastDetailView = ({
   data,
+  channelAction,
   isRefreshing,
   isUpdating = false,
   updateFailed = false,
@@ -851,25 +864,38 @@ export const PodcastDetailView = ({
   const renderHeader = () => (
     <View className="p-3 pb-2">
       <View
+        testID="podcast-channel-card"
         className="relative mb-3 rounded-2xl border bg-surface-card p-3"
         style={STYLE_BORDER_DEFAULT}
       >
-        {onRefresh ? (
-          <TouchableOpacity
-            onPress={onRefresh}
-            disabled={!!isRefreshDisabled || !!isRefreshing}
-            className="absolute right-3 top-3 z-10 h-9 w-9 items-center justify-center rounded-full border bg-surface-raised"
-            style={STYLE_BORDER_DEFAULT}
-            accessibilityLabel={t(
-              isRefreshing ? "podcast:feed.refreshing" : "podcast:feed.refresh",
-            )}
+        {channelAction || onRefresh ? (
+          <View
+            testID="podcast-channel-actions"
+            style={themedStyles.channelActions}
           >
-            {isRefreshing ? (
-              <ActivityIndicator size="small" color={colors.text.muted} />
-            ) : (
-              <RefreshCw size={15} color={colors.text.muted} />
-            )}
-          </TouchableOpacity>
+            {channelAction}
+            {onRefresh ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={onRefresh}
+                disabled={!!isRefreshDisabled || !!isRefreshing}
+                hitSlop={4}
+                className="h-9 w-9 items-center justify-center rounded-full border bg-surface-raised"
+                style={STYLE_BORDER_DEFAULT}
+                accessibilityLabel={t(
+                  isRefreshing
+                    ? "podcast:feed.refreshing"
+                    : "podcast:feed.refresh",
+                )}
+              >
+                {isRefreshing ? (
+                  <ActivityIndicator size="small" color={colors.text.muted} />
+                ) : (
+                  <RefreshCw size={15} color={colors.text.muted} />
+                )}
+              </TouchableOpacity>
+            ) : null}
+          </View>
         ) : null}
 
         <View className="mb-3 flex-row">
@@ -878,7 +904,14 @@ export const PodcastDetailView = ({
             className="h-20 w-20 rounded-xl bg-surface-card"
           />
 
-          <View className="ml-3 flex-1 justify-center pr-10">
+          <View
+            className="ms-3 flex-1 justify-center"
+            style={
+              channelAction || onRefresh
+                ? themedStyles.channelInfoWithActions
+                : undefined
+            }
+          >
             <Text
               className="mb-1 text-text-primary text-lg font-bold font-serif"
               numberOfLines={2}

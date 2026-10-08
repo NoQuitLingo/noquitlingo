@@ -872,22 +872,27 @@ describe("StatsScreen", () => {
       expect(StyleSheet.flatten(card.props.style).flexBasis).toBe("48%");
     });
   });
-  it("does not apply shadows to stats cards", () => {
+  it("does not apply shadows to the stats selector or cards", () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     const view = render(<StatsScreen />);
-    view
-      .UNSAFE_getAllByProps({ testID: "stats-kpi-card" })
-      .filter((card) => card.children.length > 1)
-      .forEach((card) => {
-        for (const key of [
-          "shadowColor",
-          "shadowOffset",
-          "shadowOpacity",
-          "shadowRadius",
-          "elevation",
-        ])
-          expect(StyleSheet.flatten(card.props.style)).not.toHaveProperty(key);
-      });
+    const surfaces = [
+      view.getByTestId("stats-granularity-selector"),
+      ...view.getAllByTestId("performance-section-card"),
+      ...view
+        .UNSAFE_getAllByProps({ testID: "stats-kpi-card" })
+        .filter((card) => card.children.length > 1),
+    ];
+    expect(view.getAllByTestId("performance-section-card")).toHaveLength(3);
+    surfaces.forEach((surface) => {
+      for (const key of [
+        "shadowColor",
+        "shadowOffset",
+        "shadowOpacity",
+        "shadowRadius",
+        "elevation",
+      ])
+        expect(StyleSheet.flatten(surface.props.style)).not.toHaveProperty(key);
+    });
   });
   it("does not render the Problem Distribution panel", () => {
     mockUsePerformanceStats.mockReturnValue({

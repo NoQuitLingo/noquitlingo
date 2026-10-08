@@ -76,7 +76,7 @@ const EMPTY_STUDY_DETAIL: StudyTimeDetailData = {
   podcast_channels: [],
 };
 
-const styles = createThemedStyles(({ colors, shadows }) => ({
+const styles = createThemedStyles(({ colors }) => ({
   surfaceStrong: {
     backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
     borderWidth: 1,
@@ -86,7 +86,6 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
     borderWidth: 1,
     borderColor: colors.border.subtle,
-    ...shadows.soft,
   },
   trendLoadingContainer: {
     minHeight: 244,
@@ -327,6 +326,7 @@ export default function StatsScreen() {
           <View className="flex-row items-center justify-between">
             <View
               className="flex-row rounded-xl bg-surface-raised p-1"
+              testID="stats-granularity-selector"
               style={themedStyles.controlSurface}
             >
               {PERFORMANCE_GRANULARITY_OPTIONS.map((option) => (

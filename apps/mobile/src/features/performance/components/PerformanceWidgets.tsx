@@ -92,7 +92,7 @@ const DAILY_TREND_SIDE_PADDING_PX = 8;
 const DAILY_TREND_END_PADDING_PX = 2;
 const HEATMAP_END_PADDING_PX = 20;
 
-const styles = createThemedStyles(({ colors, shadows, themeId }) => {
+const styles = createThemedStyles(({ colors, themeId }) => {
   const { STYLE_PODCAST_EPISODE_LIST_ROW } = podcastStylesByTheme[themeId];
 
   return {
@@ -100,7 +100,6 @@ const styles = createThemedStyles(({ colors, shadows, themeId }) => {
       backgroundColor: rgbaToken(colors.surface.cardRgb, 0.95),
       borderWidth: 1,
       borderColor: colors.border.subtle,
-      ...shadows.soft,
     },
     sectionIconChip: {
       backgroundColor: rgbaToken(colors.status.infoRgb, 0.1),
@@ -410,6 +409,7 @@ export const SectionCard = ({
   return (
     <View
       className="relative overflow-hidden rounded-2xl mb-6"
+      testID="performance-section-card"
       style={themedStyles.sectionSurface}
     >
       <View className="p-4">

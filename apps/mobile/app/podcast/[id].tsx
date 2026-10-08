@@ -22,6 +22,7 @@ import {
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
+import { PodcastSubscribeButton } from "../../src/features/podcast/PodcastSubscribeButton";
 import { audioService } from "../../src/services/AudioService";
 import { ChevronLeft } from "lucide-react-native";
 import {
@@ -716,6 +717,7 @@ export default function PodcastDetailScreen() {
 
       {/* Header */}
       <View
+        testID="podcast-channel-header"
         className="h-14 flex-row items-center px-4 border-b bg-surface-card"
         style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
       >
@@ -737,6 +739,14 @@ export default function PodcastDetailScreen() {
 
       <PodcastDetailView
         data={data}
+        channelAction={
+          feedModel.data.isSubscribed === false ? (
+            <PodcastSubscribeButton
+              feed={data.feed}
+              isSubscribed={feedModel.data.isSubscribed}
+            />
+          ) : null
+        }
         isRefreshing={refreshBusy}
         isUpdating={canRetainFilterView}
         updateFailed={canRetainFilterView && Boolean(feedModel.data.failure)}

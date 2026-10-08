@@ -190,6 +190,27 @@ for (const theme of ["light", "dark"] as const) {
       );
     });
 
+    it("exposes busy icon actions without allowing duplicate presses", async () => {
+      const onPress = jest.fn();
+      render(
+        <IconButton
+          accessibilityLabel="Subscribe"
+          busy
+          disabled
+          icon={<Text>+</Text>}
+          onPress={onPress}
+        />,
+        { wrapper: wrap },
+      );
+      const action = screen.getByRole("button", {
+        name: "Subscribe",
+        busy: true,
+      });
+      expect(action).toBeDisabled();
+      await userEvent.setup().press(action);
+      expect(onPress).not.toHaveBeenCalled();
+    });
+
     it("keeps input alpha and focus visible without changing field geometry", () => {
       const onChangeText = jest.fn();
       render(

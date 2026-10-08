@@ -19,6 +19,7 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
+import { PodcastSubscribeButton } from "../../src/features/podcast/PodcastSubscribeButton";
 import { ChevronLeft } from "lucide-react-native";
 import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
 import {
@@ -284,6 +285,7 @@ export default function PodcastPreviewScreen() {
 
       {/* Header */}
       <View
+        testID="podcast-channel-header"
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
@@ -296,7 +298,7 @@ export default function PodcastPreviewScreen() {
           <ChevronLeft color={colors.text.primary} size={24} />
         </TouchableOpacity>
         <Text
-          className="text-text-primary font-bold ml-2 text-sm"
+          className="text-text-primary font-bold ms-2 text-sm flex-1"
           numberOfLines={1}
         >
           {t("podcast:feed.previewTitle", { title: data.feed.title })}
@@ -305,6 +307,14 @@ export default function PodcastPreviewScreen() {
 
       <PodcastDetailView
         data={filteredData}
+        channelAction={
+          data.is_subscribed === false ? (
+            <PodcastSubscribeButton
+              feed={data.feed}
+              isSubscribed={data.is_subscribed}
+            />
+          ) : null
+        }
         progressFilter={progressFilter}
         onProgressFilterChange={setProgressFilter}
         onPlayEpisode={handlePlayEpisode}

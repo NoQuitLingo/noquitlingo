@@ -117,6 +117,9 @@ vi.mock("../../components/podcast/PodcastDetailView", async () => {
 });
 
 vi.mock("./PodcastPlaylistModal", () => ({ PodcastPlaylistModal: () => null }));
+vi.mock("./PodcastSubscribeButton", () => ({
+  PodcastSubscribeButton: () => null,
+}));
 
 vi.mock("../../utils/podcastPlaylists", () => ({
   addEpisodeToPlaylist: vi.fn(),

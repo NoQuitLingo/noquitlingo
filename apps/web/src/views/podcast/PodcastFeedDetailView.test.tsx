@@ -13,7 +13,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PodcastFeedDetailView from "./PodcastFeedDetailView";
-import { authService } from "@lumoralingo/api";
+import { authService, podcastApi as domainPodcastApi } from "@lumoralingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -117,14 +117,14 @@ const mocks = vi.hoisted(() => ({
   usePodcast: vi.fn(),
   usePodcastPlaybackProgress: vi.fn(),
   addToast: vi.fn(),
+  subscribeToPodcast: vi.fn(),
 }));
 
 vi.mock("../../api/podcast", () => ({
   getFeedDetail: mocks.getFeedDetail,
   getFavoriteEpisodeIds: mocks.getFavoriteEpisodeIds,
   checkEpisodeSizes: vi.fn(async () => ({ updated: {} })),
-  refreshFeed: vi.fn(async () => ({ new_episodes: 0 })),
-  subscribeToPodcast: vi.fn(async () => ({})),
+  subscribeToPodcast: mocks.subscribeToPodcast,
   addFavoriteEpisode: vi.fn(async () => ({})),
   removeFavoriteEpisode: vi.fn(async () => ({})),
   startTranscription: vi.fn(async () => ({})),
@@ -199,6 +199,7 @@ describe("PodcastFeedDetailView", () => {
     cacheFixture.queries.dispose();
     cacheFixture.cache.dispose();
     authService.setSessionScope(null);
+    vi.restoreAllMocks();
   });
 
   beforeEach(async () => {
@@ -240,6 +241,7 @@ describe("PodcastFeedDetailView", () => {
     });
     mocks.getFavoriteEpisodeIds.mockResolvedValue({ episode_ids: [] });
     mocks.getFeedDetail.mockResolvedValue(feedDetailResponse);
+    mocks.subscribeToPodcast.mockResolvedValue({});
     mocks.usePodcastPlaybackProgress.mockReturnValue({
       currentTime: 0,
       duration: 0,
@@ -392,6 +394,99 @@ describe("PodcastFeedDetailView", () => {
     );
   }
 
+  it("offers a neutral subscribe icon in the channel card rather than the page header", async () => {
+    const unsubscribedFeed = { ...feedDetailResponse, is_subscribed: false };
+    mocks.getFeedDetail.mockResolvedValue(unsubscribedFeed);
+    vi.spyOn(domainPodcastApi, "getFeed").mockResolvedValue(unsubscribedFeed);
+    const pending = createDeferred<unknown>();
+    mocks.subscribeToPodcast.mockReturnValue(pending.promise);
+    renderDetail();
+
+    const button = await screen.findByRole("button", {
+      name: "Subscribe to 6 Minute English",
+    });
+    expect(button.closest("header")).toBeNull();
+    expect(screen.getByTestId("podcast-feed-info-card").contains(button)).toBe(
+      true,
+    );
+    for (const token of [
+      "end-3",
+      "top-3",
+      "rounded-full",
+      "border-border-default",
+      "bg-surface-raised",
+      "text-text-secondary",
+      "hover:bg-surface-raisedHover",
+    ]) {
+      expect(button.className).toContain(token);
+    }
+    expect(button.className).not.toMatch(
+      /bg-surface-inverse|text-text-inverse|shadow/,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Refresh podcast" }),
+    ).toBeNull();
+    expect(
+      screen.getAllByRole("button", { name: /Subscribe to/ }),
+    ).toHaveLength(1);
+    expect(screen.queryByText("Subscribe")).toBeNull();
+
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(mocks.subscribeToPodcast).toHaveBeenCalledOnce(),
+    );
+    expect(mocks.subscribeToPodcast).toHaveBeenCalledWith(
+      feedDetailResponse.feed.rss_url,
+      { id: 2, title: "6 Minute English" },
+    );
+    expect(button.hasAttribute("disabled")).toBe(true);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(button);
+    expect(mocks.subscribeToPodcast).toHaveBeenCalledOnce();
+
+    mocks.getFeedDetail.mockResolvedValue(feedDetailResponse);
+    await act(async () => pending.resolve({}));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /Subscribe to/ })).toBeNull(),
+    );
+    expect(mocks.addToast).toHaveBeenCalledWith(
+      "Subscribed successfully",
+      "success",
+    );
+  });
+
+  it("keeps the channel-card subscribe action available after a failed subscription", async () => {
+    const unsubscribedFeed = { ...feedDetailResponse, is_subscribed: false };
+    mocks.getFeedDetail.mockResolvedValue(unsubscribedFeed);
+    vi.spyOn(domainPodcastApi, "getFeed").mockResolvedValue(unsubscribedFeed);
+    const error = new Error("private provider stack https://secret.test/token");
+    mocks.subscribeToPodcast.mockRejectedValueOnce(error);
+    renderDetail();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Subscribe to/ }),
+    );
+    await waitFor(() => expect(mocks.addToast).toHaveBeenCalled());
+    expect(mocks.addToast.mock.calls[0]?.[0]).not.toContain(error.message);
+    expect(mocks.addToast.mock.calls[0]?.[1]).toBe("error");
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("button", { name: /Subscribe to/ })
+          .hasAttribute("disabled"),
+      ).toBe(false),
+    );
+  });
+
+  it("shows neither subscribe nor refresh actions for a subscribed feed", async () => {
+    renderDetail();
+    await screen.findByText("Episode 101");
+    expect(screen.queryByRole("button", { name: /Subscribe to/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Refresh podcast" }),
+    ).toBeNull();
+  });
+
   it("restores committed content and progress after SQLite reopen while all remote reads remain pending", async () => {
     mocks.getFeedDetail.mockResolvedValue(finishedFeedDetailResponse);
     const view = renderDetail();
@@ -419,7 +514,7 @@ describe("PodcastFeedDetailView", () => {
     renderDetail();
     expect(await screen.findByText("Episode 101")).toBeTruthy();
     expect(screen.getByTestId("episode-position").textContent).toBe("360");
-    expect(screen.queryByRole("button", { name: "Subscribe" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Subscribe to/ })).toBeNull();
     expect(screen.queryByText(/Loading podcast/i)).toBeNull();
     // Committed progress has no HTTP preview TTL. Playback still resolves its
     // independent live/download authority, rather than borrowing this cursor.
@@ -470,7 +565,9 @@ describe("PodcastFeedDetailView", () => {
       cacheFixture.request.mockResolvedValue(
         new Response(null, { status: 403 }),
       );
-      fireEvent.click(screen.getByRole("button", { name: "Refresh podcast" }));
+      fireEvent.click(
+        screen.getAllByRole("button", { name: "Unfinished" })[0]!,
+      );
       await waitFor(() => expect(screen.queryByText("Episode 101")).toBeNull());
       if (readmit) {
         cacheFixture.request.mockImplementation(async () =>

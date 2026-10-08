@@ -45,9 +45,7 @@ describe("generated token integration", () => {
 
   it("uses generated RN shadows on source-adjacent card surfaces", () => {
     const files = [
-      "app/(tabs)/stats.tsx",
       "src/features/settings/SettingsStorySurfaces.tsx",
-      "src/features/performance/components/PerformanceWidgets.tsx",
       "src/features/podcast/PodcastCards.tsx",
     ];
 
@@ -61,5 +59,17 @@ describe("generated token integration", () => {
       "src/features/podcast/screens/PodcastHomeScreen.tsx",
     );
     expect(podcastHomeSource).not.toContain("shadowSoft");
+  });
+
+  it("keeps mobile statistics surfaces shadow-free", () => {
+    for (const file of [
+      "app/(tabs)/stats.tsx",
+      "src/features/performance/components/PerformanceWidgets.tsx",
+    ]) {
+      const source = readProjectFile(file);
+      expect(source).not.toMatch(
+        /shadows\.|shadow(?:Color|Offset|Opacity|Radius)|elevation\s*:|shadow-/,
+      );
+    }
   });
 });

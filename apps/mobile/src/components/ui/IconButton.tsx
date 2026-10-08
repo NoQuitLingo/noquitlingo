@@ -9,6 +9,7 @@ interface IconButtonProps {
   icon: ReactNode;
   onPress: () => void;
   disabled?: boolean;
+  busy?: boolean;
   className?: string;
   style?: ViewStyle | ViewStyle[];
 }
@@ -18,6 +19,7 @@ export function IconButton({
   icon,
   onPress,
   disabled,
+  busy,
   className,
   style,
 }: IconButtonProps) {
@@ -27,7 +29,7 @@ export function IconButton({
     <StyledPressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled: Boolean(disabled) }}
+      accessibilityState={{ disabled: Boolean(disabled), busy }}
       onPress={onPress}
       disabled={disabled}
       hitSlop={4}

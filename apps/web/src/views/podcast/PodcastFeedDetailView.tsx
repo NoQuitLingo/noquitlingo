@@ -17,7 +17,6 @@ import {
   runWithRequestDeadline,
 } from "@lumoralingo/api";
 import {
-  assertReadRefreshSucceeded,
   usePodcastFeedReadModel,
   usePodcastFeedJobs,
 } from "@lumoralingo/shared";
@@ -40,7 +39,6 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import {
-  RefreshCw,
   Loader2,
   Headphones,
   Rss,
@@ -232,7 +230,6 @@ export default function PodcastFeedDetailView() {
     null,
   );
   const [liveSizes, setLiveSizes] = useState<Record<number, number>>({});
-  const [refreshing, setRefreshing] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [showTranscriptActionHint, setShowTranscriptActionHint] = useState(
@@ -466,7 +463,6 @@ export default function PodcastFeedDetailView() {
     setPlaylistDialogEpisode(null);
     setFavoriteLoading({});
     setResolvingEpisodeId(null);
-    setRefreshing(false);
     setSubscribing(false);
     checkedSizeIdsRef.current.clear();
     if (runtimeReady && cacheScope) {
@@ -672,46 +668,6 @@ export default function PodcastFeedDetailView() {
 
     return () => clearTimeout(timer);
   }, [searchInput]);
-
-  const manualRefreshFlight = useRef(false);
-  async function handleRefresh() {
-    if (manualRefreshFlight.current) return;
-    if (localOnlyMode) {
-      addToast(t("podcast:feed.localRefreshMessage"), "info");
-      return;
-    }
-
-    const isCurrent = capturePageGuard();
-    manualRefreshFlight.current = true;
-    try {
-      setRefreshing(true);
-      const result = await runWithRequestDeadline(
-        (signal) => podcastApi.refreshFeed(feedId, { signal }),
-        15_000,
-      );
-      if (!isCurrent()) return;
-      assertReadRefreshSucceeded(await loadFeed());
-      if (!isCurrent()) return;
-      addToast(
-        t("podcast:feed.newEpisodesFound", {
-          count: result.new_episodes,
-          formattedCount: formatter.formatNumber(result.new_episodes),
-        }),
-        "success",
-      );
-    } catch (e: unknown) {
-      if (!isCurrent()) return;
-      getErrorMessage(
-        e,
-        describeMessage("common:refreshFailures.podcast"),
-        "podcast.feed.refresh",
-      );
-      addToast(t("common:refreshFailures.podcast"), "info", 4500);
-    } finally {
-      manualRefreshFlight.current = false;
-      if (isCurrent()) setRefreshing(false);
-    }
-  }
 
   async function handleSubscribe() {
     if (localOnlyMode) {
@@ -1571,7 +1527,7 @@ export default function PodcastFeedDetailView() {
     );
   }
 
-  const isRefreshing = refreshing;
+  const showSubscribeAction = !localOnlyMode && isSubscribed === false;
 
   return (
     <div className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-surface-canvas pb-32 font-sans text-text-primary">
@@ -1626,21 +1582,23 @@ export default function PodcastFeedDetailView() {
         >
           <div className="absolute inset-0 bg-gradient-to-r from-action-primary-bg/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none" />
 
-          {!localOnlyMode && (
+          {showSubscribeAction && (
             <button
               type="button"
-              onClick={() => handleRefresh()}
-              disabled={isRefreshing}
-              className="absolute end-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface-card/95 text-text-secondary backdrop-blur transition-colors hover:bg-surface-raisedHover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
-              aria-label={t(
-                isRefreshing
-                  ? "podcast:feed.refreshing"
-                  : "podcast:feed.refresh",
-              )}
+              onClick={handleSubscribe}
+              disabled={subscribing}
+              aria-label={t("podcast:actions.subscribeTo", {
+                title: feed.title,
+              })}
+              title={t("podcast:actions.subscribeTo", { title: feed.title })}
+              aria-busy={subscribing || undefined}
+              className="absolute end-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-surface-raised text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <RefreshCw
-                className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`}
-              />
+              {subscribing ? (
+                <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus aria-hidden="true" className="h-4 w-4" />
+              )}
             </button>
           )}
 
@@ -1660,7 +1618,9 @@ export default function PodcastFeedDetailView() {
             </div>
           )}
 
-          <div className="flex-1 min-w-0 space-y-3 relative z-10 pe-10 sm:pe-12">
+          <div
+            className={`flex-1 min-w-0 space-y-3 relative z-10 ${showSubscribeAction ? "pe-10 sm:pe-12" : ""}`}
+          >
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold font-serif text-text-primary tracking-tight leading-tight">
                 {feed.title}
@@ -1700,21 +1660,6 @@ export default function PodcastFeedDetailView() {
 
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
-                {!localOnlyMode && isSubscribed === false && (
-                  <button
-                    onClick={handleSubscribe}
-                    disabled={subscribing}
-                    className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-4 py-2 text-xs font-bold uppercase tracking-wider bg-action-primary-bg text-text-inverse rounded-xl hover:bg-action-primary-bg/90 transition-colors shadow-lg shadow-action-primary-bg/20 disabled:opacity-70 disabled:cursor-not-allowed sm:w-auto"
-                  >
-                    {subscribing ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <Plus className="w-3 h-3" />
-                    )}
-                    {t("podcast:feed.subscribe")}
-                  </button>
-                )}
-
                 {feed.website_url && (
                   <a
                     href={feed.website_url}
