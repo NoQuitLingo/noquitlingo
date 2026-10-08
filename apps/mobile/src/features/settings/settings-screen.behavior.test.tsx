@@ -1201,11 +1201,47 @@ describe("SettingsScreen saved accounts", () => {
         headers: { Authorization: "Bearer avatar-token" },
       });
       expect(image.props.cachePolicy).toBe("none");
+      // The native source can be ready while its bytes are still loading. Keep
+      // the visible initials rather than showing the avatar's empty dark shell.
+      expect(screen.getByText("R")).toBeTruthy();
+      fireEvent(image, "display");
+      expect(screen.queryByText("R")).toBeNull();
       await act(async () => switchAvatarAccount(null));
       expect(screen.queryByTestId("settings-profile-picture")).toBeNull();
       expect(screen.getByText("R")).toBeTruthy();
     },
   );
+
+  it("keeps the stored avatar intact across Account entry, return, and a fresh screen mount", async () => {
+    settingsMocks.user.avatar_url = managedAvatarPath;
+    const view = renderWithProviders(<SettingsScreen />);
+    fireEvent(await screen.findByTestId("settings-profile-picture"), "display");
+
+    fireEvent.press(screen.getByTestId("settings-category-account"));
+    expect(settingsMocks.push).toHaveBeenCalledWith("/settings/account");
+
+    for (const element of [
+      <AccountSettingsScreen />,
+      <SettingsScreen />,
+      <SettingsScreen key="reopened" />,
+    ]) {
+      view.rerender(element);
+      const image = await screen.findByTestId("settings-profile-picture");
+      expect(image.props.source.uri).toBe(
+        `https://backend.test${managedAvatarPath}`,
+      );
+      expect(screen.getByText("R")).toBeTruthy();
+      fireEvent(image, "display");
+      expect(screen.queryByText("R")).toBeNull();
+    }
+
+    expect(settingsMocks.user.avatar_url).toBe(managedAvatarPath);
+    expect(settingsMocks.uploadAvatar).not.toHaveBeenCalled();
+    expect(
+      settingsMocks.requestMediaLibraryPermissionsAsync,
+    ).not.toHaveBeenCalled();
+    expect(settingsMocks.refreshUser).not.toHaveBeenCalled();
+  });
 
   it("requires admission before opening a native permission prompt", async () => {
     settingsMocks.cache!.setScope(null);

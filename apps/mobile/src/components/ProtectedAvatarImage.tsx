@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { AppState } from "react-native";
+import { AppState, StyleSheet, View } from "react-native";
 import { Image, type ImageProps } from "expo-image";
 import { authService } from "@lumoralingo/api";
 import { useCacheAdmission } from "@lumoralingo/shared";
@@ -45,6 +45,9 @@ export function ProtectedAvatarImage({
   const path = canonicalAvatarPath(avatarUrl);
   const sequence = useRef(0);
   const [snapshot, setSnapshot] = useState<AvatarSnapshot | null>(null);
+  const [displayedIdentity, setDisplayedIdentity] = useState<string | null>(
+    null,
+  );
 
   useLayoutEffect(() => {
     if (!admission.scope || !path || cache.getAdmission() !== admission) {
@@ -163,15 +166,35 @@ export function ProtectedAvatarImage({
     return <>{fallback}</>;
   }
   return (
-    <Image
-      key={snapshot.identity}
-      recyclingKey={snapshot.identity}
-      cachePolicy="none"
-      contentFit="cover"
-      source={snapshot.source}
-      style={style}
-      testID={testID}
-      onError={snapshot.onError}
-    />
+    <View style={style}>
+      <Image
+        key={snapshot.identity}
+        recyclingKey={snapshot.identity}
+        cachePolicy="none"
+        contentFit="cover"
+        source={snapshot.source}
+        style={StyleSheet.absoluteFill}
+        testID={testID}
+        onError={snapshot.onError}
+        onDisplay={() => {
+          if (snapshot.isCurrent()) setDisplayedIdentity(snapshot.identity);
+        }}
+      />
+      {displayedIdentity !== snapshot.identity ? (
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.fallback]}
+        >
+          {fallback}
+        </View>
+      ) : null}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  fallback: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

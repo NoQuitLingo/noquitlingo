@@ -117,6 +117,59 @@ it("waits for admission, then uses live bearer headers with no native cache", as
   expect(cacheRead).not.toHaveBeenCalled();
 });
 
+it("keeps initials visible until the native image is displayed", async () => {
+  render(tree());
+  await act(async () => {});
+
+  // A URL and bearer do not mean native image pixels are ready. During an
+  // outage or slow decode, replacing the initials exposes the black shell.
+  expect(image()).toBeTruthy();
+  expect(screen.getByText("R")).toBeTruthy();
+
+  act(() => fireEvent(image(), "display"));
+  expect(screen.queryByText("R")).toBeNull();
+
+  await act(async () => fireEvent(image(), "error"));
+  expect(screen.getByText("R")).toBeTruthy();
+  expect(refresh).toHaveBeenCalledTimes(1);
+  act(() => fireEvent(image(), "display"));
+  expect(screen.queryByText("R")).toBeNull();
+});
+
+it("cannot let a previous image's display event hide a replacement's initials", async () => {
+  const view = render(tree());
+  await act(async () => {});
+  const oldDisplay = image().props.onDisplay;
+  act(() => fireEvent(image(), "display"));
+
+  view.rerender(tree(otherPath));
+  await act(async () => {});
+  expect(screen.getByText("R")).toBeTruthy();
+  act(() => oldDisplay());
+  expect(screen.getByText("R")).toBeTruthy();
+
+  act(() => fireEvent(image(), "display"));
+  expect(screen.queryByText("R")).toBeNull();
+});
+
+it("cannot reuse display readiness after an account A-to-B-to-A round trip", async () => {
+  render(tree());
+  await act(async () => {});
+  const oldDisplay = image().props.onDisplay;
+  act(() => fireEvent(image(), "display"));
+
+  await act(async () => {
+    switchAccount("account-b");
+    switchAccount("account-a");
+  });
+  expect(screen.getByText("R")).toBeTruthy();
+  act(() => oldDisplay());
+  expect(screen.getByText("R")).toBeTruthy();
+
+  act(() => fireEvent(image(), "display"));
+  expect(screen.queryByText("R")).toBeNull();
+});
+
 it.each([
   null,
   "",
