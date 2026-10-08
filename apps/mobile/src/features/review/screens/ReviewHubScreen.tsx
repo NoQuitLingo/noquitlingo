@@ -37,7 +37,7 @@ import { useReviewModePager } from "../useReviewModePager";
 import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { SafeScreen } from "../../../components/ui/SafeScreen";
+import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
 import {
   showNativeNotice,
   showRefreshNotice,
@@ -161,13 +161,28 @@ export function ReviewHubFeedbackNotice({
   );
 }
 
-export function ReviewHubLoadingState() {
+export function ReviewHubLoadingState({
+  inPager = false,
+}: {
+  inPager?: boolean;
+}) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
+  const styles = useThemedStyles(reviewHubStyles);
   return (
-    <View className="items-center justify-center py-12">
-      <ActivityIndicator size="large" color={colors.text.primary} />
-      <Text className="mt-3 text-xs uppercase tracking-widest text-text-muted">
+    <View
+      testID="review-hub-loading"
+      accessibilityRole="progressbar"
+      accessibilityLabel={t("learning:reviewHub.loadingShort")}
+      style={[styles.loadingCard, inPager ? null : styles.modePagerViewport]}
+    >
+      <View
+        testID="review-loading-cover"
+        style={[styles.coverStage, styles.loadingCover]}
+      >
+        <ActivityIndicator size="large" color={colors.text.primary} />
+      </View>
+      <Text className="mt-4 text-xs uppercase tracking-widest text-text-muted">
         {t("learning:reviewHub.loadingShort")}
       </Text>
     </View>
@@ -208,7 +223,7 @@ const EMPTY_DATA: ReviewHubData = {
   },
 };
 
-const DEFAULT_REVIEW_COVER_ASPECT_RATIO = 2 / 3;
+const REVIEW_COVER_ASPECT_RATIO = 2 / 3;
 const REVIEW_COVER_WIDTH = 220;
 
 const reviewCoverBadgeTextClass =
@@ -257,35 +272,6 @@ const sentencePreviewTitle = (
 ) => {
   const text = item?.sentence_text?.trim();
   return text || fallback;
-};
-
-const imageLoadAspectRatio = (event: unknown) => {
-  const candidate = event as
-    | {
-        source?: { width?: unknown; height?: unknown };
-        nativeEvent?: {
-          width?: unknown;
-          height?: unknown;
-          source?: { width?: unknown; height?: unknown };
-        };
-      }
-    | null
-    | undefined;
-  const source =
-    candidate?.source ??
-    candidate?.nativeEvent?.source ??
-    candidate?.nativeEvent;
-  const width = Number(source?.width || 0);
-  const height = Number(source?.height || 0);
-  if (
-    !Number.isFinite(width) ||
-    !Number.isFinite(height) ||
-    width <= 0 ||
-    height <= 0
-  ) {
-    return null;
-  }
-  return width / height;
 };
 
 const toDueCounts = (data: ReviewHubData): ReviewDueCounts => ({
@@ -664,7 +650,7 @@ export default function ReviewHubScreen() {
   const scrollBottomPadding = Math.max(insets.bottom + 112, 128);
 
   return (
-    <SafeScreen>
+    <MobileTabScreen testID="review-hub-screen">
       <ScrollView
         testID="review-hub-scroll"
         className="flex-1"
@@ -756,11 +742,7 @@ export default function ReviewHubScreen() {
                         onRetry={() => void manualRefresh.refresh()}
                       />
                     ) : (
-                      <View className="items-center py-12">
-                        <Text className="text-sm text-text-muted">
-                          {t("learning:reviewHub.loadingShort")}
-                        </Text>
-                      </View>
+                      <ReviewHubLoadingState inPager />
                     )}
                   </View>
                 ))}
@@ -769,7 +751,7 @@ export default function ReviewHubScreen() {
           </GestureDetector>
         ) : null}
       </ScrollView>
-    </SafeScreen>
+    </MobileTabScreen>
   );
 }
 
@@ -935,32 +917,9 @@ function ReviewCoverStage({
   // refresh and authenticates its own network requests. Do not hide that owner
   // behind a second token-readiness gate or include tokens in its source identity.
   const imageSource = imageUrl ? { uri: imageUrl } : undefined;
-  const usesLoadedImageAspect = mode !== "podcast";
-  const [loadedImageAspect, setLoadedImageAspect] = useState<{
-    aspectRatio: number;
-    imageUrl?: string;
-  } | null>(null);
+  // Decode changes only the image inside the reserved frame, never the card's
+  // height. Contain preserves book artwork without moving the actions below it.
   const [captionExpanded, setCaptionExpanded] = useState(false);
-  const imageAspectRatio =
-    usesLoadedImageAspect &&
-    loadedImageAspect &&
-    loadedImageAspect.imageUrl === imageUrl
-      ? loadedImageAspect.aspectRatio
-      : null;
-
-  const handleImageLoad = useCallback(
-    (event: unknown) => {
-      if (!usesLoadedImageAspect) return;
-      const aspectRatio = imageLoadAspectRatio(event);
-      if (aspectRatio === null) return;
-      setLoadedImageAspect((current) =>
-        current?.imageUrl === imageUrl && current.aspectRatio === aspectRatio
-          ? current
-          : { aspectRatio, imageUrl },
-      );
-    },
-    [imageUrl, usesLoadedImageAspect],
-  );
 
   const eyebrow = t(
     mode === "sentence"
@@ -975,10 +934,7 @@ function ReviewCoverStage({
       testID={`review-cover-stage-${mode}`}
       accessibilityLabel={t("learning:reviewHub.coverA11y")}
       className="relative items-center justify-center"
-      style={[
-        themedReviewHubStyles.coverStage,
-        imageAspectRatio ? { aspectRatio: imageAspectRatio } : undefined,
-      ]}
+      style={themedReviewHubStyles.coverStage}
     >
       <View
         testID={`review-cover-visual-frame-${mode}`}
@@ -992,7 +948,6 @@ function ReviewCoverStage({
             source={imageSource}
             style={themedReviewHubStyles.coverImage}
             contentFit={mode === "podcast" ? "cover" : "contain"}
-            onLoad={handleImageLoad}
           />
         ) : (
           <View className="absolute inset-0 items-center justify-center bg-surface-canvas px-8">
@@ -1252,7 +1207,7 @@ const reviewHubStyles = createThemedStyles(({ colors }) => ({
     marginStart: 6,
   },
   coverStage: {
-    aspectRatio: DEFAULT_REVIEW_COVER_ASPECT_RATIO,
+    aspectRatio: REVIEW_COVER_ASPECT_RATIO,
     width: REVIEW_COVER_WIDTH,
   },
   coverVisualFrame: {
@@ -1295,6 +1250,18 @@ const reviewHubStyles = createThemedStyles(({ colors }) => ({
     marginTop: 40,
     overflow: "hidden",
     width: "100%",
+  },
+  loadingCard: {
+    alignItems: "center",
+    paddingVertical: 12,
+  },
+  loadingCover: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: rgbaToken(colors.surface.subtleRgb, 0.5),
+    borderColor: colors.border.default,
+    borderRadius: 24,
+    borderWidth: 1,
   },
   scrollContent: {
     padding: 16,

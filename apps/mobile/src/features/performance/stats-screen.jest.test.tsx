@@ -1,5 +1,5 @@
 import React from "react";
-import { Dimensions, StyleSheet } from "react-native";
+import { Dimensions, ScrollView, StyleSheet } from "react-native";
 import {
   act,
   cleanupAsync,
@@ -59,6 +59,7 @@ jest
   .mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 1 });
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: "SafeAreaView",
+  useSafeAreaInsets: () => ({ top: 40, right: 6, bottom: 24, left: 4 }),
 }));
 jest.mock("react-native-svg", () => ({
   Circle: "Circle",
@@ -613,20 +614,16 @@ describe("StatsScreen", () => {
     expect(mockShowRefreshNotice).not.toHaveBeenCalled();
   });
 
-  it("renders section-by-section skeletons inside the tab safe-area shell", () => {
-    const view = render(<StatsScreen />);
-    const json = view.toJSON();
-    expect(Array.isArray(json) ? json[0]?.type : json?.type).toBe(
-      "SafeAreaView",
-    );
-    expect(view.UNSAFE_getByType("SafeAreaView" as any).props.edges).toEqual([
-      "top",
-      "left",
-      "right",
-    ]);
+  it("reserves safe-area padding on the first render while body skeletons load", () => {
+    render(<StatsScreen />);
+    expect(screen.getByTestId("stats-screen")).toHaveStyle({
+      paddingTop: 40,
+      paddingRight: 6,
+      paddingBottom: 0,
+      paddingLeft: 4,
+    });
     for (const id of [
       "stats-loading-skeleton",
-      "stats-controls-skeleton",
       "stats-trends-skeleton",
       "stats-activity-skeleton",
       "stats-podcast-skeleton",
@@ -640,6 +637,22 @@ describe("StatsScreen", () => {
     ).toHaveLength(7);
     expect(screen.queryByText("ANALYZING METRICS...")).toBeNull();
   });
+  it("keeps the first-entry controls and scroll host mounted while the report loads", () => {
+    (globalThis as { __DEV__?: boolean }).__DEV__ = false;
+    const view = render(<StatsScreen />);
+    const day = screen.getByTestId("stats-granularity-day");
+    const scroll = view.UNSAFE_getByType(ScrollView);
+    expect(screen.getByTestId("stats-loading-skeleton")).toBeTruthy();
+    expect(screen.queryByText("42m")).toBeNull();
+
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+    view.rerender(<StatsScreen />);
+    expect(screen.getByTestId("stats-granularity-day")).toBe(day);
+    expect(view.UNSAFE_getByType(ScrollView)).toBe(scroll);
+    expect(screen.queryByTestId("stats-loading-skeleton")).toBeNull();
+    expect(screen.getByText("42m")).toBeTruthy();
+  });
+
   it("renders day week month granularity controls in the loaded state", () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     render(<StatsScreen />);

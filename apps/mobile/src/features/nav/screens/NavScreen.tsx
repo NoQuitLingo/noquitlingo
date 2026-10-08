@@ -16,7 +16,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
 import { useFocusEffect, useRouter } from "expo-router";
 import { onlineManager } from "@tanstack/react-query";
 import { authFetch, authService } from "@lumoralingo/api";
@@ -718,11 +718,7 @@ function NavDashboard() {
   ) : null;
 
   return (
-    <SafeAreaView
-      edges={["top", "left", "right"]}
-      className="flex-1 bg-surface-canvas"
-      style={surfaces.page}
-    >
+    <MobileTabScreen testID="mobile-home-screen">
       {continueQuery.value || sourceSummary ? <SavedTabQueriesWarmup /> : null}
       <MobileNavBackdrop />
       <ScrollView
@@ -990,6 +986,6 @@ function NavDashboard() {
           </>
         ) : null}
       </ScrollView>
-    </SafeAreaView>
+    </MobileTabScreen>
   );
 }

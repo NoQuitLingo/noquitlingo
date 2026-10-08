@@ -13,7 +13,8 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
+import { ScrollView as GestureScrollView } from "react-native-gesture-handler";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -1526,8 +1527,14 @@ export function PodcastHomeScreen() {
                       </Text>
                     </View>
 
-                    <ScrollView
+                    <GestureScrollView
+                      testID="podcast-continue-listening-rail"
                       horizontal
+                      // Own horizontal drags even at an edge, but leave taps
+                      // available to the episode cards until a drag begins.
+                      disallowInterruption
+                      shouldActivateOnStart={false}
+                      nestedScrollEnabled
                       showsHorizontalScrollIndicator={false}
                       contentContainerStyle={{ paddingEnd: 4 }}
                     >
@@ -1604,7 +1611,7 @@ export function PodcastHomeScreen() {
                           </TouchableOpacity>
                         );
                       })}
-                    </ScrollView>
+                    </GestureScrollView>
                   </View>
                 ) : null}
               </>
@@ -2300,11 +2307,7 @@ export function PodcastHomeScreen() {
   };
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      edges={["top", "left", "right"]}
-      style={surfaces.page}
-    >
+    <MobileTabScreen testID="podcast-screen">
       <PodcastTabPager
         key={downloadScopeKey ?? "pending"}
         tabs={tabs}
@@ -2382,7 +2385,7 @@ export function PodcastHomeScreen() {
         onCreatePlaylist={handleCreatePlaylistFromModal}
         onSelectPlaylist={handleSelectPlaylist}
       />
-    </SafeAreaView>
+    </MobileTabScreen>
   );
 }
 

@@ -1,6 +1,7 @@
 import React from "react";
 import { AppState } from "react-native";
-import { act, render, screen } from "@testing-library/react-native";
+import { act, screen } from "@testing-library/react-native";
+import { renderWithProviders as render } from "../../test/renderWithProviders";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { withTiming } from "react-native-reanimated";
 

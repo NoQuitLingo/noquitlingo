@@ -10,7 +10,7 @@ import {
   StyleSheet,
   InteractionManager,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { MobileTabScreen } from "../../navigation/MobileTabScreen";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
@@ -604,7 +604,7 @@ function SettingsScreen({
   screen?: SettingsRouteScreen;
 }) {
   const { formatMessage, formatter, t } = useI18n();
-  const { colors, nativeWindFallbacks, surfaces } = useMobileTheme();
+  const { colors, nativeWindFallbacks } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const { logout, user, changePassword, isLoading, refreshUser } =
     useAuthStore();
@@ -2036,12 +2036,7 @@ function SettingsScreen({
   };
 
   return (
-    <SafeAreaView
-      edges={["top", "left", "right"]}
-      className="flex-1 bg-surface-canvas"
-      style={surfaces.page}
-      testID={`settings-screen-${screen}`}
-    >
+    <MobileTabScreen testID={`settings-screen-${screen}`}>
       <ScrollView ref={settingsScrollViewRef} className="flex-1 px-6 pt-6">
         {renderScreenContent()}
       </ScrollView>
@@ -2102,7 +2097,7 @@ function SettingsScreen({
           </Text>
         ) : null}
       </SettingsPasswordDialog>
-    </SafeAreaView>
+    </MobileTabScreen>
   );
 }
 

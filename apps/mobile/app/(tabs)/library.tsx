@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { MobileTabScreen } from "../../src/navigation/MobileTabScreen";
 import { BookOpen, Headphones, Images } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -9,7 +9,6 @@ import { MobileTopTabPager } from "../../src/components/ui/MobileTopTabPager";
 import AudiobookLibraryScreen from "../../src/features/audiobook/screens/AudiobookLibraryScreen";
 import { BooksLibraryScreen } from "../../src/features/sources/screens/BooksLibraryScreen";
 import ComicLibraryScreen from "../../src/features/visual-reading/ComicLibraryScreen";
-import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 import { featureReleaseStatus } from "@lumoralingo/shared/feature-release";
 import {
   useFeatureEnabled,
@@ -35,7 +34,6 @@ export default function LibraryTabRoute() {
     category?: string | string[];
   }>();
   const { t } = useI18n();
-  const { surfaces } = useMobileTheme();
   const comicsEnabled = useFeatureEnabled("comics");
   const settingsReady = useFeatureSettingsReady();
   const parsedCategory = resolveLibraryTabCategory(category);
@@ -141,11 +139,7 @@ export default function LibraryTabRoute() {
   );
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      edges={["top", "left", "right"]}
-      style={surfaces.page}
-    >
+    <MobileTabScreen testID="library-screen">
       <MobileNavBackdrop />
       <MobileTopTabPager
         activeTab={activeCategory}
@@ -156,6 +150,6 @@ export default function LibraryTabRoute() {
         tabs={tabs}
         testIDPrefix="library"
       />
-    </SafeAreaView>
+    </MobileTabScreen>
   );
 }

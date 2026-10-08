@@ -8,11 +8,11 @@ import {
   act,
   cleanupAsync,
   fireEvent,
-  render,
   screen,
   waitFor,
 } from "@testing-library/react-native";
 import { podcastApi, apiGet, apiPost } from "@lumoralingo/api";
+import { renderWithProviders as render } from "../../test/renderWithProviders";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,

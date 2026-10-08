@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { MobileTabScreen } from "../../src/navigation/MobileTabScreen";
 import {
   usePerformanceStats,
   useStudyTimeDetail,
@@ -100,6 +100,7 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
   kpiCard: {
     flexBasis: "48%",
     flexGrow: 1,
+    minHeight: 66,
   },
   kpiLoadingOverlay: {
     ...StyleSheet.absoluteFill,
@@ -156,7 +157,7 @@ const buildLearningTrendsCsv = (
 
 export default function StatsScreen() {
   const { formatter, t, locale } = useI18n();
-  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const [granularity, setGranularity] = useState<PerformanceGranularity>("day");
@@ -241,26 +242,17 @@ export default function StatsScreen() {
     }, [fetchStudyDetails, refetch]),
   );
 
-  // Only the first load owns the whole-screen skeleton. A new range must not
-  // unmount the independent annual grid or discard its selected date/scroll.
-  if (
+  // Cold loading belongs to the body, not a replacement page/scroll host.
+  // Keep the real controls and their geometry mounted across publication.
+  const isInitialLoading =
     !hasData &&
     !hasLoadedStatsRef.current &&
-    (isLoading ||
+    Boolean(
+      isLoading ||
       isProfileLoading ||
       detailQuery.isLoading ||
-      yearQuery.isLoading)
-  ) {
-    return (
-      <SafeAreaView
-        edges={["top", "left", "right"]}
-        className="flex-1 bg-surface-canvas"
-        style={surfaces.page}
-      >
-        <StatsLoadingSkeleton />
-      </SafeAreaView>
+      yearQuery.isLoading,
     );
-  }
 
   const study_time = stats?.study_time;
   const reading_stats = stats?.reading_stats;
@@ -326,12 +318,7 @@ export default function StatsScreen() {
   };
 
   return (
-    <SafeAreaView
-      edges={["top", "left", "right"]}
-      className="flex-1 bg-surface-canvas"
-      style={surfaces.page}
-      testID="stats-screen"
-    >
+    <MobileTabScreen testID="stats-screen">
       <ScrollView
         className="flex-1 px-4 pt-4"
         contentContainerStyle={{ paddingBottom: 120 }}
@@ -405,7 +392,9 @@ export default function StatsScreen() {
           ) : null}
         </View>
 
-        {!hasData && (missingDetails || missingSummary) ? (
+        {isInitialLoading ? <StatsLoadingSkeleton /> : null}
+
+        {!isInitialLoading && !hasData && (missingDetails || missingSummary) ? (
           <PerformanceRefreshNotice
             kind={missingSummary ? "summary" : "details"}
             showingSavedData={false}
@@ -645,6 +634,6 @@ export default function StatsScreen() {
           </>
         ) : null}
       </ScrollView>
-    </SafeAreaView>
+    </MobileTabScreen>
   );
 }

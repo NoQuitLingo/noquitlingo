@@ -540,6 +540,40 @@ describe("PodcastHomeScreen FlatList layout", () => {
     expect(screen.queryByText("Download failed")).toBeNull();
   });
 
+  it("keeps Continue Listening drags in the rail without swallowing episode presses", async () => {
+    routerMocks.params = {};
+    podcastHomeMocks.getRecentlyPlayed.mockResolvedValue([
+      {
+        episode: {
+          id: 42,
+          title: "Continue episode",
+          duration_seconds: 600,
+          position_seconds: 30,
+          is_finished: false,
+        },
+        feed: { id: 7, title: "Test Feed" },
+      },
+    ]);
+    render(<PodcastHomeScreen />);
+    const episode = await screen.findByText("Continue episode");
+    const rail = screen.getByTestId("podcast-continue-listening-rail");
+
+    // Android interception is native: lock the same handler contract used by
+    // Library collection rails, including the single-item/edge case.
+    expect(rail.props).toMatchObject({
+      horizontal: true,
+      nestedScrollEnabled: true,
+      disallowInterruption: true,
+      shouldActivateOnStart: false,
+    });
+    fireEvent.press(episode);
+    expect(routerMocks.push).toHaveBeenCalledWith({
+      pathname: "/podcast/player",
+      params: { episodeId: "42", sourceType: "library", sourceName: "Library" },
+    });
+    expect(routerMocks.setParams).not.toHaveBeenCalled();
+  });
+
   it("refreshes Continue Listening when the library regains focus", async () => {
     routerMocks.params = {};
     podcastHomeMocks.getRecentlyPlayed

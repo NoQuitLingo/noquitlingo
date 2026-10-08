@@ -1,4 +1,5 @@
 import React from "react";
+import { StyleSheet } from "react-native";
 import {
   act,
   cleanupAsync,
@@ -271,6 +272,50 @@ describe("ReviewHubScreen protected covers", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText("private launch failure")).toBeNull();
     expect(mockReviewHub.push).not.toHaveBeenCalled();
+  });
+
+  it("reserves the first cover's geometry while its queue loads", async () => {
+    const readingReply = await mockReviewHub.getReadingQueue();
+    let publishReading!: (value: typeof readingReply) => void;
+    mockReviewHub.getReadingQueue.mockReturnValue(
+      new Promise((resolve) => {
+        publishReading = resolve;
+      }),
+    );
+    mockReviewHub.getSentenceQueue.mockReturnValue(new Promise(() => {}));
+    mockReviewHub.getPodcastInventory.mockReturnValue(new Promise(() => {}));
+    renderScreen();
+    const loadingCover = await screen.findByTestId("review-loading-cover");
+    const reserved = StyleSheet.flatten(loadingCover.props.style);
+    const scroll = screen.getByTestId("review-hub-scroll");
+
+    await act(async () => publishReading(readingReply));
+    await screen.findByText("Continue article review");
+    expect(screen.getByTestId("review-hub-scroll")).toBe(scroll);
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("review-cover-stage-reading").props.style,
+      ),
+    ).toMatchObject({
+      width: reserved.width,
+      aspectRatio: reserved.aspectRatio,
+    });
+  });
+
+  it("keeps the review card in place when the first cover finishes loading", async () => {
+    renderScreen();
+    await screen.findByText("Continue article review");
+    const stage = screen.getByTestId("review-cover-stage-reading");
+    const before = StyleSheet.flatten(stage.props.style);
+    const image = screen.UNSAFE_getByType("ReviewCoverImage" as never);
+
+    fireEvent(image, "load", { source: { width: 800, height: 800 } });
+    expect(StyleSheet.flatten(stage.props.style)).toMatchObject({
+      width: before.width,
+      aspectRatio: before.aspectRatio,
+    });
+    expect(image.props.contentFit).toBe("contain");
+    expect(screen.getByText("Continue article review")).toBeTruthy();
   });
 
   it("mounts the scoped cover owner without waiting for online token readiness", async () => {
