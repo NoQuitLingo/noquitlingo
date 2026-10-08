@@ -606,7 +606,7 @@ export async function installStudySummaryReadFailure(
 ) {
   await page.addInitScript(
     ({ sourceId, total }) => {
-      const state = { enabled: false, attempts: 0 };
+      const state = { enabled: false, attempts: 0, armed: true };
       Object.assign(window, { __interactionSummaryReadFailure: state });
       const put = IDBObjectStore.prototype.put;
       IDBObjectStore.prototype.put = function (value, ...args) {
@@ -622,6 +622,10 @@ export async function installStudySummaryReadFailure(
           this.transaction.addEventListener(
             "complete",
             () => {
+              // A later replay/publication must not re-enable a fault that the
+              // test explicitly cleared before retrying the summary.
+              if (!state.armed) return;
+              state.armed = false;
               state.enabled = true;
             },
             { once: true },
