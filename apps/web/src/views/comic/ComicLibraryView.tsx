@@ -34,6 +34,7 @@ import {
   LibraryHubToolbar,
 } from "../../components/library/LibraryHubShell";
 import { libraryPortraitGridClass } from "../../components/library/libraryHubStyles";
+import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import { trackEvent } from "../../utils/analyticsTracker";
 import { resolveCoverImageUrl } from "../../utils/mediaUrl";
 import {
@@ -555,7 +556,7 @@ export default function ComicLibraryView() {
                       {problemText ? (
                         <span
                           title={problemText}
-                          className="absolute start-2 top-2 z-10 inline-flex max-w-[90%] items-center gap-1 rounded-full border border-status-warning-fg/55 bg-status-warning-fg px-2 py-1 text-[9px] font-black uppercase tracking-wide text-text-inverse shadow-soft"
+                          className="absolute start-2 top-2 z-10 inline-flex max-w-[calc(100%-3.5rem)] items-center gap-1 rounded-full border border-status-warning-fg/55 bg-status-warning-fg px-2 py-1 text-[9px] font-black uppercase tracking-wide text-text-inverse shadow-soft"
                         >
                           <AlertTriangle
                             className="h-3 w-3 shrink-0"
@@ -564,7 +565,7 @@ export default function ComicLibraryView() {
                           <span className="truncate">{problemText}</span>
                         </span>
                       ) : (
-                        <div className="absolute end-2 top-2 rounded-full border border-border-default bg-surface-card/90 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-muted">
+                        <div className="absolute start-2 top-2 rounded-full border border-border-default bg-surface-card/90 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-muted">
                           {item.format || t("content:comic.defaultFormat")}
                         </div>
                       )}
@@ -605,17 +606,20 @@ export default function ComicLibraryView() {
                 );
 
                 return (
-                  <article key={id} className="flex h-full flex-col text-start">
+                  <article
+                    key={id}
+                    className="group relative flex h-full flex-col text-start"
+                  >
                     {canOpen ? (
                       <button
                         type="button"
                         onClick={() => openComic(item, index)}
-                        className="group flex w-full flex-1 flex-col text-start"
+                        className="flex w-full flex-1 flex-col text-start"
                       >
                         {content}
                       </button>
                     ) : (
-                      <div className="group flex w-full flex-1 flex-col text-start opacity-90">
+                      <div className="flex w-full flex-1 flex-col text-start opacity-90">
                         {content}
                       </div>
                     )}
@@ -623,6 +627,7 @@ export default function ComicLibraryView() {
                       <button
                         type="button"
                         aria-label={t("content:libraryRemoval.a11y", { title })}
+                        title={t("content:libraryRemoval.action")}
                         onClick={() =>
                           removal.actions.request({
                             kind: "comic",
@@ -630,13 +635,9 @@ export default function ComicLibraryView() {
                             title,
                           })
                         }
-                        className="mt-2 inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-status-error-fg/25 px-3 text-xs font-semibold text-status-error-fg hover:bg-status-error-fg/10 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
+                        className={`absolute end-2 top-2 z-20 transition-transform duration-300 group-hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${coverOverlayActionMenuButtonClass} hover:text-status-error-fg`}
                       >
-                        <Trash2
-                          className="h-3.5 w-3.5 shrink-0"
-                          aria-hidden="true"
-                        />
-                        {t("content:libraryRemoval.action")}
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     ) : null}
                   </article>

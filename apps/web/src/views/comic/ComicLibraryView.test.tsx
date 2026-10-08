@@ -71,6 +71,7 @@ vi.mock("../../currentActivity/useDetailedActivitySource", () => ({
 vi.mock("../../utils/analyticsTracker", () => ({ trackEvent: vi.fn() }));
 import ComicLibraryView from "./ComicLibraryView";
 import { ToastProvider } from "../../components/ui/Toast";
+import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 
 beforeEach(() => {
   mocks.uploads = true;
@@ -106,7 +107,7 @@ it("opens the production picker with an explicit Comic destination", () => {
     screen.getByText("Comics: CBZ, CBR, ZIP, RAR, or image-page EPUB."),
   ).not.toBeNull();
 });
-it("uses a sibling removal button and the exact comic ID without opening the reader", async () => {
+it("uses a compact cover-corner removal button and the exact comic ID without opening the reader", async () => {
   const itemId = " exact / comic? id ";
   mocks.items = [
     {
@@ -123,11 +124,24 @@ it("uses a sibling removal button and the exact comic ID without opening the rea
     );
   const { container } = view();
   expect(container.querySelector("button button")).toBeNull();
-  fireEvent.click(
-    screen.getByRole("button", {
-      name: "Remove Readable Comic from your library",
-    }),
+  const remove = screen.getByRole("button", {
+    name: "Remove Readable Comic from your library",
+  });
+  expect(remove.parentElement?.tagName).toBe("ARTICLE");
+  expect(remove.textContent).toBe("");
+  expect(remove.title).toBe(
+    getWebI18nRuntime().t("content:libraryRemoval.action"),
   );
+  for (const className of [
+    "absolute",
+    "end-2",
+    "top-2",
+    "group-hover:-translate-y-1",
+    ...coverOverlayActionMenuButtonClass.split(" "),
+  ]) {
+    expect(remove.classList.contains(className)).toBe(true);
+  }
+  fireEvent.click(remove);
   expect(screen.getByLabelText("current location").textContent).toBe("/comic");
   const dialog = screen.getByRole("dialog", {
     name: getWebI18nRuntime().t("content:libraryRemoval.title"),
@@ -174,6 +188,9 @@ it("keeps removal available on unreadable comics, hides ID fallbacks, and safely
   const remove = screen.getByRole("button", {
     name: "Remove Unreadable Comic from your library",
   });
+  expect(remove.textContent).toBe("");
+  expect(remove.classList.contains("top-2")).toBe(true);
+  expect(remove.classList.contains("end-2")).toBe(true);
   fireEvent.click(remove);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(request).not.toHaveBeenCalled();
@@ -196,6 +213,23 @@ it("keeps removal available on unreadable comics, hides ID fallbacks, and safely
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(request).toHaveBeenCalledTimes(2);
   expect(request.mock.calls[1][1]?.signal).toBe(signal);
+});
+
+it("still opens the reader from the comic card after cancelling cover removal", () => {
+  const itemId = "comic / readable";
+  mocks.items = [{ id: itemId, title: "Readable Comic", page_count: 4 }];
+  view();
+  const remove = screen.getByRole("button", {
+    name: "Remove Readable Comic from your library",
+  });
+  fireEvent.click(remove);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  const open = screen.getByText("Readable Comic").closest("button");
+  expect(open).not.toBeNull();
+  fireEvent.click(open!);
+  expect(screen.getByLabelText("current location").textContent).toBe(
+    `/comic/${encodeURIComponent(itemId)}`,
+  );
 });
 
 it("does not advertise a picker when the upload owner is unavailable", () => {
