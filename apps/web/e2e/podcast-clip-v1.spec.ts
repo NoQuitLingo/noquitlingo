@@ -146,6 +146,21 @@ async function handlePlayerSupportRoute(route: Route, url: URL) {
         last_seq: 1,
       });
       return true;
+    case `/api/podcast/episode/${episodeId}/position/completion-sync`: {
+      expect(route.request().method()).toBe("POST");
+      const body = await readJsonBody<Record<string, unknown>>(route);
+      expect(body).toMatchObject({
+        sync_kind: "completion",
+        is_finished: true,
+        duration_seconds: Math.round(sourceDurationSeconds),
+      });
+      expect(Number(body.position_seconds)).toBeCloseTo(
+        sourceDurationSeconds,
+        1,
+      );
+      await fulfillJson(route, { success: true, is_finished: true });
+      return true;
+    }
     case `/api/podcast/episode/${episodeId}/position/sync`:
       await fulfillJson(route, { ok: true });
       return true;

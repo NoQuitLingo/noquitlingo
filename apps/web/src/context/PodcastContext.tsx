@@ -141,6 +141,9 @@ interface PodcastContextValue {
   playbackRate: number;
   downloadState: Record<number, DownloadItemState>;
   offlineEpisodes: Set<number>;
+  offlineEpisodesLoading: boolean;
+  offlineEpisodesError: boolean;
+  reloadOfflineEpisodes: () => void;
   storageInfo: StorageInfo | null;
   finishedEpisodes: Set<number>;
   liveCaptions: LiveCaptionState;
@@ -687,6 +690,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const {
     downloadState,
     offlineEpisodes,
+    offlineEpisodesLoading,
+    offlineEpisodesError,
+    reloadOfflineEpisodes,
     storageInfo,
     startDownload,
     cancelDownload,
@@ -2384,6 +2390,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       // Download State
       downloadState,
       offlineEpisodes,
+      offlineEpisodesLoading,
+      offlineEpisodesError,
+      reloadOfflineEpisodes,
       storageInfo,
       finishedEpisodes,
       liveCaptions,
@@ -2421,6 +2430,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       isPlaying,
       liveCaptions,
       offlineEpisodes,
+      offlineEpisodesLoading,
+      offlineEpisodesError,
+      reloadOfflineEpisodes,
       pause,
       playEpisode,
       playbackErrorEpisodeId,

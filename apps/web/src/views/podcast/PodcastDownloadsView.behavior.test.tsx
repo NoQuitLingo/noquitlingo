@@ -114,6 +114,9 @@ describe("PodcastDownloadsView", () => {
       startDownload: vi.fn(),
       removeDownload: vi.fn(),
       clearAllDownloads: vi.fn(),
+      offlineEpisodesLoading: false,
+      offlineEpisodesError: false,
+      reloadOfflineEpisodes: vi.fn(),
       downloadState: {
         42: { status: "downloading", progress: 64 },
       },
@@ -124,6 +127,174 @@ describe("PodcastDownloadsView", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("does not show an empty state while the download index is hydrating", async () => {
+    const context = mocks.usePodcast();
+    mocks.usePodcast.mockReturnValue({
+      ...context,
+      offlineEpisodes: new Set(),
+      offlineEpisodesLoading: true,
+      downloadState: {},
+    });
+    let resolveMetadata!: (items: unknown[]) => void;
+    mocks.getEpisodesBatch.mockReturnValue(
+      new Promise((resolve) => {
+        resolveMetadata = resolve;
+      }),
+    );
+    const { rerender } = render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.queryByText("No downloaded episodes"),
+    ).not.toBeInTheDocument();
+    expect(mocks.getEpisodesBatch).not.toHaveBeenCalled();
+
+    mocks.usePodcast.mockReturnValue({
+      ...context,
+      offlineEpisodesLoading: false,
+      downloadState: {},
+    });
+    rerender(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.queryByText("No downloaded episodes"),
+    ).not.toBeInTheDocument();
+    await act(async () => {
+      resolveMetadata([
+        {
+          episode: {
+            id: 42,
+            title: "Science Hour",
+            audio_url: "https://example.com/science.mp3",
+          },
+          feed: { id: 7, title: "Learning Feed" },
+        },
+      ]);
+    });
+    expect(await screen.findByText("Science Hour")).toBeVisible();
+    expect(
+      screen.queryByText("No downloaded episodes"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a genuine empty state only after index hydration succeeds", async () => {
+    const context = mocks.usePodcast();
+    mocks.usePodcast.mockReturnValue({
+      ...context,
+      offlineEpisodes: new Set(),
+      offlineEpisodesLoading: true,
+      downloadState: {},
+    });
+    const { rerender } = render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.queryByText("No downloaded episodes"),
+    ).not.toBeInTheDocument();
+    mocks.usePodcast.mockReturnValue({
+      ...mocks.usePodcast(),
+      offlineEpisodesLoading: false,
+    });
+    rerender(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("No downloaded episodes")).toBeVisible();
+    expect(mocks.getEpisodesBatch).not.toHaveBeenCalled();
+  });
+
+  it("shows retryable recovery rather than an empty state for an unavailable index", async () => {
+    const context = mocks.usePodcast();
+    mocks.usePodcast.mockReturnValue({
+      ...context,
+      offlineEpisodes: new Set(),
+      offlineEpisodesError: true,
+      downloadState: {},
+    });
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't load your downloads",
+    );
+    expect(
+      screen.queryByText("No downloaded episodes"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(context.reloadOfflineEpisodes).toHaveBeenCalledOnce();
+    expect(mocks.getEpisodesBatch).not.toHaveBeenCalled();
+  });
+
+  it("settles when the hydrated IDs have no available episode metadata", async () => {
+    mocks.getEpisodesBatch.mockResolvedValue([]);
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("No downloaded episodes")).toBeVisible();
+  });
+
+  it("discards an older metadata response after the episode ID set changes", async () => {
+    let finishOld!: (items: unknown[]) => void;
+    mocks.getEpisodesBatch.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishOld = resolve;
+      }),
+    );
+    const { rerender } = render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+    mocks.usePodcast.mockReturnValue({
+      ...mocks.usePodcast(),
+      offlineEpisodes: new Set([99]),
+      downloadState: {},
+    });
+    mocks.getEpisodesBatch.mockResolvedValueOnce([
+      {
+        episode: {
+          id: 99,
+          title: "New download",
+          audio_url: "https://example.com/new.mp3",
+        },
+        feed: { id: 7, title: "Learning Feed" },
+      },
+    ]);
+    rerender(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("New download")).toBeVisible();
+    await act(async () =>
+      finishOld([
+        {
+          episode: {
+            id: 42,
+            title: "Old download",
+            audio_url: "https://example.com/old.mp3",
+          },
+          feed: { id: 7, title: "Learning Feed" },
+        },
+      ]),
+    );
+    expect(screen.getByText("New download")).toBeVisible();
+    expect(screen.queryByText("Old download")).not.toBeInTheDocument();
   });
 
   it("shows safe retryable copy when download metadata cannot load", async () => {

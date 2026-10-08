@@ -217,6 +217,25 @@ export const usePodcastDownloadManager = ({
   );
   const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
   const offlineScopeHash = authService.getSessionScope();
+  const [offlineRefreshVersion, setOfflineRefreshVersion] = useState(0);
+  const [offlineIndexResult, setOfflineIndexResult] = useState<{
+    key: string;
+    failed: boolean;
+  } | null>(null);
+  const offlineIndexKey = JSON.stringify([
+    offlineScopeHash,
+    scopeRefreshKey,
+    desktopRuntime,
+    allowBackendMetadataLookup,
+    offlineRefreshVersion,
+  ]);
+  const offlineEpisodesLoading =
+    !authReady || offlineIndexResult?.key !== offlineIndexKey;
+  const offlineEpisodesError =
+    !offlineEpisodesLoading && offlineIndexResult?.failed === true;
+  const reloadOfflineEpisodes = useCallback(() => {
+    setOfflineRefreshVersion((version) => version + 1);
+  }, []);
 
   const downloadTaskTitlesRef = useRef<Record<number, string>>({});
   const downloadActivityProgressRef = useRef<Record<number, number>>({});
@@ -263,6 +282,7 @@ export const usePodcastDownloadManager = ({
     const isCurrent = () => !cancelled && isRuntimeCurrent();
     setDownloadState({});
     setOfflineEpisodes(new Set());
+    setOfflineIndexResult(null);
     downloadTaskTitlesRef.current = {};
     downloadActivityRefs.current = {};
     downloadActivityProgressRef.current = {};
@@ -306,8 +326,11 @@ export const usePodcastDownloadManager = ({
         });
       }
       setOfflineEpisodes(new Set(ids));
+      setOfflineIndexResult({ key: offlineIndexKey, failed: false });
     })().catch((error) => {
-      if (isCurrent()) reportIndexFailure(error);
+      if (!isCurrent()) return;
+      reportIndexFailure(error);
+      setOfflineIndexResult({ key: offlineIndexKey, failed: true });
     });
     void getStorageEstimate()
       .then((info) => {
@@ -327,6 +350,7 @@ export const usePodcastDownloadManager = ({
     desktopRuntime,
     offlineScopeHash,
     scopeRefreshKey,
+    offlineIndexKey,
     t,
     reportIndexFailure,
   ]);
@@ -833,6 +857,9 @@ export const usePodcastDownloadManager = ({
   return {
     downloadState,
     offlineEpisodes,
+    offlineEpisodesLoading,
+    offlineEpisodesError,
+    reloadOfflineEpisodes,
     storageInfo,
     startDownload,
     cancelDownload,

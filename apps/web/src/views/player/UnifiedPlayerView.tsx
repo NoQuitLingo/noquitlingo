@@ -897,7 +897,11 @@ export default function UnifiedPlayerView() {
   );
 
   // Audio Player Hook
-  const { state: audioState, actions: audioActions } = useAudioPlayer({
+  const {
+    state: audioState,
+    actions: audioActions,
+    audioRef,
+  } = useAudioPlayer({
     audioUrl: resolveBackendResourceUrl(audioUrl, {
       accessTokenFallback: "never",
     }),
@@ -915,6 +919,7 @@ export default function UnifiedPlayerView() {
       bundle,
       audioState,
       audioActions,
+      audioRef,
       desktopLocal: localOnlyMode,
     });
   const audioActionsRef = useRef(audioActions);

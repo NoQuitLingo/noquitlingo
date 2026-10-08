@@ -158,6 +158,9 @@ export default function PodcastDownloadsView() {
     togglePlayPause,
     // Use context for offline state and downloads
     offlineEpisodes,
+    offlineEpisodesLoading = false,
+    offlineEpisodesError = false,
+    reloadOfflineEpisodes,
     storageInfo,
     startDownload,
     removeDownload,
@@ -173,9 +176,12 @@ export default function PodcastDownloadsView() {
   } = useGlobalState();
 
   const [episodes, setEpisodes] = useState<EpisodeBatchItem[]>([]);
+  const [loadedMetadataIdsKey, setLoadedMetadataIdsKey] = useState<
+    string | null
+  >(null);
   const [loading, setLoading] = useState(true);
-  const showLoading = useDelayedLoading(loading);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const metadataLoadVersionRef = useRef(0);
   // storageInfo is now from context
   const [deleting, setDeleting] = useState<Record<number, boolean>>({});
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
@@ -240,6 +246,18 @@ export default function PodcastDownloadsView() {
 
     return [...new Set([...offlineIds, ...downloadingIds])].join(",");
   }, [offlineEpisodes, downloadState]);
+  const downloadsLoading =
+    !runtimeReady ||
+    offlineEpisodesLoading ||
+    (!offlineEpisodesError &&
+      (loading ||
+        (episodes.length === 0 &&
+          loadedMetadataIdsKey !== episodeMetadataIdsKey &&
+          !loadError)));
+  const showLoading = useDelayedLoading(downloadsLoading);
+  const downloadsError = offlineEpisodesError
+    ? t("podcast:downloads.unavailableMessage")
+    : loadError;
   const transcriptHintEpisodeId = useMemo(
     () =>
       episodes.find(
@@ -293,15 +311,19 @@ export default function PodcastDownloadsView() {
 
   // Load offline episodes
   const loadEpisodes = useCallback(async () => {
-    if (!runtimeReady) {
+    const loadVersion = ++metadataLoadVersionRef.current;
+    if (!runtimeReady || offlineEpisodesLoading || offlineEpisodesError) {
       return;
     }
+    const isCurrent = () => metadataLoadVersionRef.current === loadVersion;
     const allIds = episodeMetadataIdsKey
       ? episodeMetadataIdsKey.split(",").map((id) => Number(id))
       : [];
 
     if (allIds.length === 0) {
       setEpisodes([]);
+      setLoadedMetadataIdsKey(episodeMetadataIdsKey);
+      setLoadError(null);
       setLoading(false);
       return;
     }
@@ -312,6 +334,7 @@ export default function PodcastDownloadsView() {
       const episodesData = localOnlyMode
         ? await getLocalPodcastEpisodesBatch(allIds)
         : ((await podcastApi.getEpisodesBatch(allIds)) as EpisodeBatchItem[]);
+      if (!isCurrent()) return;
 
       // Sort by recently added (reverse order of allIds)
       // offlineEpisodes preserves insertion order (oldest -> newest)
@@ -339,11 +362,13 @@ export default function PodcastDownloadsView() {
         : sortedEpisodes;
 
       setEpisodes(nextEpisodes);
+      setLoadedMetadataIdsKey(episodeMetadataIdsKey);
       let activeJobStatuses: Record<number, string> = {};
       if (!localOnlyMode && nextEpisodes.length > 0) {
         const jobs = await podcastApi.getPodcastTranscriptionJobsBatch(
           nextEpisodes.map((item) => item.episode.id),
         );
+        if (!isCurrent()) return;
         activeJobStatuses = mapActiveTranscriptionJobsToTranscriptStatus(jobs);
       }
       if (nextEpisodes.length > 0) {
@@ -361,6 +386,7 @@ export default function PodcastDownloadsView() {
         }));
       }
     } catch (e: unknown) {
+      if (!isCurrent()) return;
       setLoadError(
         getErrorMessage(
           e,
@@ -376,14 +402,28 @@ export default function PodcastDownloadsView() {
         ),
       );
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [episodeMetadataIdsKey, localOnlyMode, runtimeReady]);
+  }, [
+    episodeMetadataIdsKey,
+    localOnlyMode,
+    runtimeReady,
+    offlineEpisodesLoading,
+    offlineEpisodesError,
+  ]);
 
   useEffect(() => {
     // Metadata reloads only when the ordered episode ID set changes; progress renders from downloadState.
     void loadEpisodes();
+    return () => {
+      metadataLoadVersionRef.current += 1;
+    };
   }, [loadEpisodes]);
+
+  const retryDownloads = () => {
+    if (offlineEpisodesError) reloadOfflineEpisodes();
+    else void loadEpisodes();
+  };
 
   const activeTranscriptEpisodeIdsKey = useMemo(
     () =>
@@ -1079,19 +1119,19 @@ export default function PodcastDownloadsView() {
           </div>
         </div>
 
-        {loadError && episodes.length > 0 ? (
+        {downloadsError && episodes.length > 0 ? (
           <section
             role="status"
             className="rounded-2xl border border-status-warning-fg/30 bg-status-warning-fg/10 p-4 text-sm text-status-warning-fg"
           >
             <p>
               {t("podcast:downloads.currentListShown", {
-                message: loadError,
+                message: downloadsError,
               })}
             </p>
             <button
               type="button"
-              onClick={() => void loadEpisodes()}
+              onClick={retryDownloads}
               className="mt-2 rounded-lg border border-status-warning-fg/40 px-3 py-2 font-semibold hover:bg-status-warning-fg/10"
             >
               {t("common:actions.retry")}
@@ -1100,7 +1140,7 @@ export default function PodcastDownloadsView() {
         ) : null}
 
         {/* Episode list */}
-        {loading && episodes.length === 0 ? (
+        {downloadsLoading && episodes.length === 0 ? (
           <div
             role={showLoading ? "status" : undefined}
             className="flex flex-col items-center justify-center gap-4 py-24 opacity-50"
@@ -1117,15 +1157,15 @@ export default function PodcastDownloadsView() {
               </>
             ) : null}
           </div>
-        ) : loadError && episodes.length === 0 ? (
+        ) : downloadsError && episodes.length === 0 ? (
           <section
             role="alert"
             className="navigation-content-entrance mx-auto max-w-xl rounded-2xl border border-status-error-fg/30 bg-status-error-fg/10 p-5 text-center text-status-error-fg"
           >
-            <p>{loadError}</p>
+            <p>{downloadsError}</p>
             <button
               type="button"
-              onClick={() => void loadEpisodes()}
+              onClick={retryDownloads}
               className="mt-3 rounded-lg border border-status-error-fg/40 px-3 py-2 text-sm font-semibold hover:bg-status-error-fg/10"
             >
               {t("common:actions.retry")}

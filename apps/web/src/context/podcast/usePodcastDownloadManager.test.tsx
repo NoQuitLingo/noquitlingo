@@ -56,6 +56,57 @@ describe("usePodcastDownloadManager", () => {
     mocks.loadOfflineEpisodeIds.mockResolvedValue([]);
   });
 
+  it("keeps download hydration pending until the authenticated index has loaded", async () => {
+    let finish!: (ids: number[]) => void;
+    mocks.loadOfflineEpisodeIds.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { result, rerender } = renderHook(
+      ({ ready }) =>
+        usePodcastDownloadManager({
+          desktopRuntime: true,
+          authReady: ready,
+          scopeRefreshKey: "scope",
+          updateDesktopContentDownloadDir: vi.fn(),
+          addToast: vi.fn(),
+        }),
+      { initialProps: { ready: false } },
+    );
+    expect(result.current.offlineEpisodesLoading).toBe(true);
+    expect(mocks.loadOfflineEpisodeIds).not.toHaveBeenCalled();
+    rerender({ ready: true });
+    expect(result.current.offlineEpisodesLoading).toBe(true);
+    await act(async () => finish([42]));
+    expect(result.current.offlineEpisodesLoading).toBe(false);
+    expect(result.current.offlineEpisodesError).toBe(false);
+    expect([...result.current.offlineEpisodes]).toEqual([42]);
+  });
+
+  it("distinguishes an unavailable index from a confirmed empty index and allows retry", async () => {
+    mocks.loadOfflineEpisodeIds.mockRejectedValueOnce(new Error("unavailable"));
+    const { result } = renderHook(() =>
+      usePodcastDownloadManager({
+        desktopRuntime: true,
+        authReady: true,
+        scopeRefreshKey: "scope",
+        updateDesktopContentDownloadDir: vi.fn(),
+        addToast: vi.fn(),
+      }),
+    );
+    await waitFor(() => expect(result.current.offlineEpisodesError).toBe(true));
+    expect(result.current.offlineEpisodesLoading).toBe(false);
+    mocks.loadOfflineEpisodeIds.mockResolvedValueOnce([]);
+    act(() => result.current.reloadOfflineEpisodes());
+    await waitFor(() =>
+      expect(result.current.offlineEpisodesLoading).toBe(false),
+    );
+    expect(result.current.offlineEpisodesError).toBe(false);
+    expect([...result.current.offlineEpisodes]).toEqual([]);
+  });
+
   it("restores pending desktop downloads after a refresh", async () => {
     localStorage.setItem(
       "lumoralingo.podcast.pendingDesktopDownloads.v2::scope",
@@ -293,7 +344,9 @@ describe("usePodcastDownloadManager", () => {
     await waitFor(() =>
       expect(result.current.offlineEpisodes.has(99)).toBe(true),
     );
+    expect(result.current.offlineEpisodesLoading).toBe(false);
     await act(async () => finish([42]));
+    expect(result.current.offlineEpisodesLoading).toBe(false);
     expect([...result.current.offlineEpisodes]).toEqual([99]);
   });
 
