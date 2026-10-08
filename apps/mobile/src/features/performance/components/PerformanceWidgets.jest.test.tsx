@@ -1,6 +1,6 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { VirtualizedList, StyleSheet } from "react-native";
+import { ScrollView, VirtualizedList, StyleSheet } from "react-native";
 import { createI18nRuntime } from "@lumoralingo/i18n";
 import { I18nProvider } from "@lumoralingo/i18n/react";
 
@@ -40,6 +40,53 @@ jest.mock("lucide-react-native", () => ({
 }));
 
 describe("PerformanceWidgets", () => {
+  it.each([1, 60])(
+    "aligns a %s-day chart only during initial geometry settlement, never over a user's scroll",
+    (days) => {
+      const dailyData = Array.from({ length: days }, (_, index) => ({
+        date: new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10),
+        total: 60,
+        reading: 60,
+        sentence_study: 0,
+        voice: 0,
+      }));
+      const view = render(<DailyTrendChart dailyData={dailyData} />);
+      const chartScroll = () => view.UNSAFE_getByType(ScrollView);
+      const native = chartScroll().props.ref.current;
+      const toEnd = jest.spyOn(native, "scrollToEnd");
+      const toStart = jest.spyOn(native, "scrollTo");
+      const alignment = days === 60 ? toEnd : toStart;
+      try {
+        fireEvent(chartScroll(), "contentSizeChange", 0, 0);
+        expect(alignment).not.toHaveBeenCalled();
+        fireEvent(chartScroll(), "contentSizeChange", 600, 160);
+        fireEvent(chartScroll(), "contentSizeChange", 600, 160);
+        expect(alignment).toHaveBeenCalledTimes(1);
+        fireEvent(chartScroll(), "contentSizeChange", 630, 160);
+        expect(alignment).toHaveBeenCalledTimes(2);
+
+        fireEvent(chartScroll(), "scrollBeginDrag", {
+          nativeEvent: { contentOffset: { x: 120, y: 0 } },
+        });
+        fireEvent(chartScroll(), "contentSizeChange", 700, 160);
+        view.rerender(
+          <DailyTrendChart
+            dailyData={dailyData.map((day) => ({
+              ...day,
+              total: 120,
+              reading: 120,
+            }))}
+          />,
+        );
+        fireEvent(chartScroll(), "contentSizeChange", 750, 160);
+        expect(alignment).toHaveBeenCalledTimes(2);
+        expect(days === 60 ? toStart : toEnd).not.toHaveBeenCalled();
+      } finally {
+        toEnd.mockRestore();
+        toStart.mockRestore();
+      }
+    },
+  );
   it("renders empty states without hiding the annual heatmap shell", () => {
     render(
       <>

@@ -442,6 +442,7 @@ export const DailyTrendChart = memo(function DailyTrendChart({
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const { studyTimeSeries } = usePerformanceThemeValues();
   const scrollRef = useRef<ScrollView | null>(null);
+  const initialAlignmentRef = useRef({ extent: "", userOwned: false });
   const [selectedBarIndex, setSelectedBarIndex] = useState<number | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const [hiddenSeries, setHiddenSeries] = useState<Set<StudyTimeSeriesKey>>(
@@ -530,7 +531,22 @@ export const DailyTrendChart = memo(function DailyTrendChart({
           horizontal
           showsHorizontalScrollIndicator={false}
           className="pb-1"
-          onContentSizeChange={() => {
+          onScrollBeginDrag={() => {
+            initialAlignmentRef.current.userOwned = true;
+          }}
+          onContentSizeChange={(width, height) => {
+            const alignment = initialAlignmentRef.current;
+            const extent = `${width}:${height}:${useScrollableLayout}`;
+            if (
+              alignment.userOwned ||
+              width <= 0 ||
+              height <= 0 ||
+              alignment.extent === extent
+            )
+              return;
+            // Initial geometry may settle twice. After a user starts scrolling,
+            // neither a repeated layout nor fresh data may pull them to the end.
+            alignment.extent = extent;
             if (useScrollableLayout) {
               scrollRef.current?.scrollToEnd({ animated: false });
             } else {
