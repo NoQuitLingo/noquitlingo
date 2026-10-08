@@ -133,11 +133,12 @@ export function usePodcastFeedReadModel({
     resource,
     queryClient,
     enabled: enabled && valid,
+    continuityKey: identity,
   });
   const value = denied ? undefined : local.data;
   const refresh = useCallback(() => local.refresh(), [local.refresh]);
   const loadMore = useCallback(async () => {
-    if (!enabled || !valid || loadingMore) return;
+    if (!enabled || !valid || loadingMore || local.isPlaceholderData) return;
     setLoadFailure(null);
     if (value?.hasMoreLocal) {
       setWindow({ identity, limit: limit + pageSize });
@@ -175,6 +176,7 @@ export function usePodcastFeedReadModel({
     enabled,
     valid,
     loadingMore,
+    local.isPlaceholderData,
     value,
     runtime,
     resource,
@@ -202,7 +204,7 @@ export function usePodcastFeedReadModel({
       isSubscribed: value?.isSubscribed,
       totalEpisodes: value?.totalEpisodes ?? 0,
       isLoading: enabled && valid && !denied && local.isLoading,
-      isLoadingMore: loadingMore,
+      isLoadingMore: loadingMore || local.isPlaceholderData,
       isLoadMoreError: !!loadFailure,
       isRefreshing: enabled && valid && local.refreshStatus === "running",
       hasNextPage:

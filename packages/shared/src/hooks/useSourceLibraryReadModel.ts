@@ -135,7 +135,13 @@ export function useSourceLibraryReadModel({
   });
   const selectedId = sourceId ?? directory.data?.sources[0]?.source_id ?? null;
   const denied = syncDenied || restricts(state.error);
-  const identity = JSON.stringify([epoch, selectedId, collectionKey, pageSize]);
+  const identity = JSON.stringify([
+    epoch,
+    selectedId,
+    collectionKey,
+    pageSize,
+    locale,
+  ]);
   const [window, setWindow] = useState({ identity, limit: pageSize });
   const limit = window.identity === identity ? window.limit : pageSize;
   const [loadingMore, setLoadingMore] = useState(false);
@@ -163,6 +169,7 @@ export function useSourceLibraryReadModel({
     resource,
     enabled: enabled && !!selectedId,
     queryClient,
+    continuityKey: identity,
   });
   const sources = useMemo<LocalSourceLibrarySource[]>(() => {
     if (denied) return [];
@@ -195,7 +202,8 @@ export function useSourceLibraryReadModel({
     [directory.refresh, state.refetch, selectedId, page.refresh],
   );
   const loadMore = useCallback(async () => {
-    if (!enabled || !selectedId || loadingMore) return;
+    if (!enabled || !selectedId || loadingMore || page.isPlaceholderData)
+      return;
     setPageError(null);
     if (page.data?.hasMoreLocal) {
       setWindow({ identity, limit: limit + pageSize });
@@ -233,6 +241,7 @@ export function useSourceLibraryReadModel({
     enabled,
     selectedId,
     loadingMore,
+    page.isPlaceholderData,
     page.data,
     runtime,
     resource,
@@ -305,6 +314,7 @@ export function useSourceLibraryReadModel({
       isLoadingMore:
         !selectedSourceAbsent &&
         (loadingMore ||
+          page.isPlaceholderData ||
           (page.refreshStatus === "running" &&
             !page.data?.source?.items.length)),
       isRefreshing:

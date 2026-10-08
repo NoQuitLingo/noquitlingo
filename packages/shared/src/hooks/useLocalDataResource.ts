@@ -76,6 +76,7 @@ export function useLocalDataResource<T>({
   queryClient,
   enabled = true,
   synchronize = true,
+  continuityKey,
 }: {
   runtime: LocalDataRuntime;
   resource: LocalResource<T>;
@@ -83,6 +84,9 @@ export function useLocalDataResource<T>({
   enabled?: boolean;
   /** Observe committed data without starting remote work (e.g. idle warmup). */
   synchronize?: boolean;
+  /** Retain an admitted display while only its local window grows. Semantic
+   * selection/filter changes must use a different key; scope/epoch are fenced. */
+  continuityKey?: string;
 }) {
   const [revision, changed] = useReducer((value: number) => value + 1, 0);
   useSyncExternalStore(
@@ -125,6 +129,25 @@ export function useLocalDataResource<T>({
       networkMode: "always",
       retry: false,
       staleTime: 0,
+      meta: { localDataContinuityKey: continuityKey },
+      placeholderData: (previous, previousQuery) => {
+        const previousKey = previousQuery?.queryKey;
+        const error = previousQuery?.state.error;
+        if (
+          continuityKey === undefined ||
+          !enabled ||
+          !scope ||
+          previous?.data === undefined ||
+          previousKey?.[0] !== "local-data" ||
+          previousKey[1] !== scope ||
+          previousKey[2] !== epoch ||
+          previousKey[3] !== resource.feature ||
+          previousQuery?.meta?.localDataContinuityKey !== continuityKey ||
+          (error instanceof LocalDataError && error.code === "restricted")
+        )
+          return undefined;
+        return previous;
+      },
     },
     queryClient,
   );
@@ -272,6 +295,7 @@ export function useLocalDataResource<T>({
     ...state,
     refreshStatus: state.refresh,
     isLoading,
+    isPlaceholderData: query.isPlaceholderData,
     failure,
     refresh,
     revalidate,

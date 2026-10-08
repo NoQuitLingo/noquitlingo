@@ -2314,7 +2314,7 @@ describe("BooksLibraryScreen", () => {
     expect(sourcesScreenMocks.back).not.toHaveBeenCalled();
   });
 
-  it("restores the shelf scroll offset after returning from item details", async () => {
+  it("retains native shelf position without a scroll command when returning from details", async () => {
     await renderSourcesScreen();
 
     const shelf = screen.getByTestId("source-shelf-grid");
@@ -2330,10 +2330,8 @@ describe("BooksLibraryScreen", () => {
 
     expect(screen.getByTestId("source-shelf-grid")).toBe(shelf);
     expect(shelf.props.initialScrollOffset).toBeUndefined();
-    expect(sourcesScreenMocks.legendListScrollToOffset).toHaveBeenCalledWith({
-      animated: false,
-      offset: 1800,
-    });
+    expect(sourcesScreenMocks.legendListScrollState.scroll).toBe(1800);
+    expect(sourcesScreenMocks.legendListScrollToOffset).not.toHaveBeenCalled();
   });
 
   it("captures the current list scroll from LegendList when opening item details", async () => {
@@ -2349,10 +2347,8 @@ describe("BooksLibraryScreen", () => {
 
     expect(screen.getByTestId("source-shelf-grid")).toBe(shelf);
     expect(shelf.props.initialScrollOffset).toBeUndefined();
-    expect(sourcesScreenMocks.legendListScrollToOffset).toHaveBeenCalledWith({
-      animated: false,
-      offset: 1750,
-    });
+    expect(sourcesScreenMocks.legendListScrollState.scroll).toBe(1750);
+    expect(sourcesScreenMocks.legendListScrollToOffset).not.toHaveBeenCalled();
   });
 
   it("restores eligible books before remote validations finish after the SQLite connection and Query runtime restart", async () => {

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useMemo } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
@@ -302,3 +303,109 @@ it("fences missing-value readiness and late publication across A to B to A", asy
     current.resolve();
   }
 });
+
+function observeWindow(owner: Awaited<ReturnType<typeof fixture>>) {
+  return renderHook(
+    ({ limit, selection, retain }) => {
+      const resource = useMemo(
+        () => ({
+          ...owner.resource,
+          queryKey: `${selection}:${limit}`,
+          async read(context: Parameters<typeof owner.resource.read>[0]) {
+            const value = await owner.resource.read(context);
+            return { ...value, data: value.data?.slice(0, limit) };
+          },
+        }),
+        [limit, selection],
+      );
+      return useLocalDataResource({
+        runtime: owner.runtime,
+        resource,
+        queryClient: owner.client,
+        synchronize: false,
+        continuityKey: retain ? selection : undefined,
+      });
+    },
+    { initialProps: { limit: 2, selection: "books", retain: true } },
+  );
+}
+
+it("keeps admitted rows during a larger local-window read without acquiring more data", async () => {
+  const owner = await fixture();
+  await owner.save(["One", "Two", "Three", "Four"]);
+  const view = observeWindow(owner);
+  await waitFor(() => expect(view.result.current.data).toEqual(["One", "Two"]));
+  const gate = deferred();
+  owner.holdRead(gate.promise);
+  try {
+    view.rerender({ limit: 4, selection: "books", retain: true });
+    await waitFor(() =>
+      expect(view.result.current.isPlaceholderData).toBe(true),
+    );
+    expect(view.result.current.data).toEqual(["One", "Two"]);
+    expect(view.result.current.isLoading).toBe(false);
+    expect(owner.resource.synchronize).not.toHaveBeenCalled();
+    act(() => gate.resolve());
+    await waitFor(() =>
+      expect(view.result.current.data).toEqual(["One", "Two", "Three", "Four"]),
+    );
+    expect(view.result.current.isPlaceholderData).toBe(false);
+  } finally {
+    gate.resolve();
+  }
+});
+
+it.each([
+  "selection",
+  "account",
+  "epoch",
+  "disabled-continuity",
+  "restricted",
+] as const)(
+  "does not retain a window across %s boundaries",
+  async (boundary) => {
+    const owner = await fixture();
+    await owner.save(["One", "Two", "Three", "Four"]);
+    const view = observeWindow(owner);
+    await waitFor(() =>
+      expect(view.result.current.data).toEqual(["One", "Two"]),
+    );
+    const gate = deferred();
+    owner.holdRead(gate.promise);
+    try {
+      if (boundary === "restricted") {
+        owner.resource.read = async () => {
+          await gate.promise;
+          throw new LocalDataError("restricted");
+        };
+      }
+      view.rerender({
+        limit: 4,
+        selection: boundary === "selection" ? "comics" : "books",
+        retain: boundary !== "disabled-continuity",
+      });
+      if (boundary === "account" || boundary === "epoch") {
+        act(() => {
+          owner.cache.setScope(
+            createCacheScope("https://readiness.test", "bob"),
+          );
+          if (boundary === "epoch")
+            owner.cache.setScope(
+              createCacheScope("https://readiness.test", "alice"),
+            );
+        });
+      }
+      if (boundary === "restricted") {
+        expect(view.result.current.data).toEqual(["One", "Two"]);
+        act(() => gate.resolve());
+        await waitFor(() =>
+          expect(view.result.current.availability).toBe("restricted"),
+        );
+      }
+      expect(view.result.current.data).toBeUndefined();
+      expect(view.result.current.isPlaceholderData).toBe(false);
+    } finally {
+      gate.resolve();
+    }
+  },
+);

@@ -1285,7 +1285,12 @@ export function BooksLibraryScreen({
                 : undefined
             }
             imageAuthToken={imageAuthToken}
-            initialScrollOffset={shelfScrollOffsetRef.current}
+            initialScrollOffset={
+              initialShelfSessionRef.current?.accountScopeKey ===
+              accountScopeKey
+                ? initialShelfSessionRef.current.scrollOffset
+                : 0
+            }
             isLoading={
               loading ||
               refreshing ||

@@ -561,4 +561,61 @@ describe("source library content and short-lived state model", () => {
     expect(model.data.sources[0].items).toHaveLength(52);
     expect(model.data.hasNextPage).toBe(false);
   });
+
+  it("retains admitted books while the next local window is read and coalesces end-reached callbacks", async () => {
+    const full = library();
+    full.sources[0].item_count = 6;
+    full.sources[0].items = Array.from({ length: 6 }, (_, index) => ({
+      ...full.sources[0].items[0],
+      item_db_id: index + 1,
+      item_id: `book-${index + 1}`,
+      title: `Book ${index + 1}`,
+    }));
+    request.mockImplementation(async () => Response.json(full));
+    await mount();
+    expect(model.data.sources[0].items).toHaveLength(2);
+    const transportCount = request.mock.calls.length;
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const read = local.storage.query.bind(local.storage);
+    const observedWindowSizes: number[] = [];
+    vi.spyOn(local.storage, "query").mockImplementation(
+      async (scope, query) => {
+        if (query.collection === "library-items") {
+          observedWindowSizes.push(query.ids?.length ?? 0);
+          await pending;
+        }
+        return read(scope, query);
+      },
+    );
+    try {
+      await act(async () => {
+        await model.actions.loadMore();
+      });
+      await flush();
+      expect(model.data.hasPage).toBe(true);
+      expect(model.data.sources[0].items).toHaveLength(2);
+      expect(renderer!.toJSON()).toBe("Book 1");
+      expect(model.data.isLoading).toBe(false);
+      expect(model.data.isLoadingMore).toBe(true);
+      await act(async () => {
+        await Promise.all(
+          Array.from({ length: 10 }, () => model.actions.loadMore()),
+        );
+      });
+      await flush();
+      expect(observedWindowSizes).toEqual([4]);
+      await act(async () => {
+        release();
+      });
+      await flush();
+      expect(model.data.sources[0].items).toHaveLength(4);
+      expect(model.data.isLoadingMore).toBe(false);
+      expect(request).toHaveBeenCalledTimes(transportCount);
+    } finally {
+      release();
+    }
+  });
 });

@@ -88,6 +88,62 @@ afterEach(async () => {
 });
 
 describe("podcast feed read model", () => {
+  it("keeps episodes visible during an expanded local read without another transport request", async () => {
+    const full = body();
+    full.total_episodes = 6;
+    full.episodes = Array.from({ length: 6 }, (_, index) => ({
+      ...full.episodes[0],
+      id: index + 1,
+      guid: String(index + 1),
+      title: `Episode ${index + 1}`,
+    }));
+    request.mockImplementation(async () => Response.json(full));
+    await mount();
+    expect(model.data.episodes.map((row) => row.id)).toEqual([6, 5]);
+    const transportCount = request.mock.calls.length;
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const read = local.storage.query.bind(local.storage);
+    const windows: number[] = [];
+    vi.spyOn(local.storage, "query").mockImplementation(
+      async (scope, query) => {
+        if (query.collection === "podcast-episodes") {
+          windows.push(query.limit);
+          await pending;
+        }
+        return read(scope, query);
+      },
+    );
+    try {
+      await act(async () => {
+        await model.actions.loadMore();
+      });
+      await flush();
+      expect(model.data.episodes.map((row) => row.id)).toEqual([6, 5]);
+      expect(renderer!.toJSON()).toBe("Episode 6,Episode 5");
+      expect(model.data.feed?.title).toBe("Feed");
+      expect(model.data.isLoading).toBe(false);
+      expect(model.data.isLoadingMore).toBe(true);
+      await act(async () => {
+        await Promise.all(
+          Array.from({ length: 10 }, () => model.actions.loadMore()),
+        );
+      });
+      await flush();
+      expect(windows).toEqual([5]);
+      await act(async () => {
+        release();
+      });
+      await flush();
+      expect(model.data.episodes.map((row) => row.id)).toEqual([6, 5, 4, 3]);
+      expect(model.data.isLoadingMore).toBe(false);
+      expect(request).toHaveBeenCalledTimes(transportCount);
+    } finally {
+      release();
+    }
+  });
   it("withdraws committed metadata on an overdue acquisition denial until explicit retry", async () => {
     await mount();
     await act(async () => renderer?.unmount());

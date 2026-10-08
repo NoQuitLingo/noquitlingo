@@ -89,7 +89,11 @@ export function SourceShelfGrid({
   const resolvedLoadingMessage =
     loadingMessage ?? t("sources:library.loading.shelfItems");
   const listRef = useRef<LegendListRef>(null);
-  const restoredOffsetRef = useRef<number | null>(null);
+  const scrollSessionRef = useRef({
+    shelfIdentity,
+    offset: initialScrollOffset,
+    restored: false,
+  });
   // Never start an initial-scroll session against the empty/loading list: a
   // saved offset may lie beyond its skeleton. Restore it once real rows arrive.
   const legendListInitialScrollOffset = useRef(
@@ -99,12 +103,25 @@ export function SourceShelfGrid({
   ).current;
 
   const restoreScrollOffset = useCallback(() => {
-    if (initialScrollOffset <= 0 || items.length === 0) return;
-    void listRef.current?.scrollToOffset({
-      animated: false,
-      offset: initialScrollOffset,
-    });
-  }, [items.length, initialScrollOffset]);
+    const session = scrollSessionRef.current;
+    if (session.shelfIdentity !== shelfIdentity) {
+      // A collection selection is a navigation command; a page append or
+      // background refresh is not. Keep the list mounted and reset only here.
+      scrollSessionRef.current = { shelfIdentity, offset: 0, restored: true };
+      void listRef.current?.scrollToOffset({ animated: false, offset: 0 });
+      return;
+    }
+    if (session.restored || items.length === 0) return;
+    // Consume even a zero offset. Live scroll reports must never become new
+    // restoration commands on a later data commit and cancel native momentum.
+    session.restored = true;
+    if (session.offset > 0) {
+      void listRef.current?.scrollToOffset({
+        animated: false,
+        offset: session.offset,
+      });
+    }
+  }, [items.length, shelfIdentity]);
 
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -181,12 +198,7 @@ export function SourceShelfGrid({
     [emptyContent, resolvedEmptyMessage, themedStyles],
   );
 
-  useEffect(() => {
-    if (initialScrollOffset <= 0 || items.length === 0) return;
-    if (restoredOffsetRef.current === initialScrollOffset) return;
-    restoredOffsetRef.current = initialScrollOffset;
-    restoreScrollOffset();
-  }, [items.length, initialScrollOffset, restoreScrollOffset]);
+  useEffect(restoreScrollOffset, [restoreScrollOffset]);
 
   return (
     <SelectedShelfContext.Provider value={shelfIdentity}>
