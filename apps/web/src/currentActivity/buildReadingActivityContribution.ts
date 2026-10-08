@@ -33,21 +33,35 @@ export interface BuildReadingActivityContributionInput {
 function normalizeText(value: unknown): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
 }
-export function collectReadingSentences(
-  article: ReadingArticleInput | null | undefined,
-): string[] {
-  if (!article) return [];
+// Content owners replace immutable article snapshots. Reuse the adapter array
+// so the shared window builder can reuse its indexed/normalized snapshot too.
+const sentenceSnapshots = new WeakMap<ReadingArticleInput, string[]>();
+function prepareReadingSentences(article: ReadingArticleInput): string[] {
+  const cached = sentenceSnapshots.get(article);
+  if (cached) return cached;
   const blockSentences = (article.blocks || [])
     .flatMap((block) =>
       Array.isArray(block.sentences) ? block.sentences.map(normalizeText) : [],
     )
     .filter(Boolean);
-  if (blockSentences.length > 0) return blockSentences;
-  return (article.sentences || [])
-    .map((sentence) =>
-      normalizeText(typeof sentence === "string" ? sentence : sentence.text),
-    )
-    .filter(Boolean);
+  const prepared =
+    blockSentences.length > 0
+      ? blockSentences
+      : (article.sentences || [])
+          .map((sentence) =>
+            normalizeText(
+              typeof sentence === "string" ? sentence : sentence.text,
+            ),
+          )
+          .filter(Boolean);
+  sentenceSnapshots.set(article, prepared);
+  return prepared;
+}
+export function collectReadingSentences(
+  article: ReadingArticleInput | null | undefined,
+): string[] {
+  // Public collectors still return an independently mutable array.
+  return article ? [...prepareReadingSentences(article)] : [];
 }
 function clampRange(
   range: { start: number; end: number } | null | undefined,
@@ -65,7 +79,7 @@ export function buildReadingActivityContribution(
 ): ActivityContributionV1 | null {
   const article = input.article;
   if (!article?.id) return null;
-  const sentences = collectReadingSentences(article);
+  const sentences = prepareReadingSentences(article);
   const sentenceCount = Math.max(
     Number(article.sentence_count || 0),
     sentences.length,

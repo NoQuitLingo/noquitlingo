@@ -49,6 +49,7 @@ import {
 
 let business: MobileLocalFixture;
 let removeLibraryOwner: (() => void) | undefined;
+let removeLibraryPreparationRecipes: Array<() => void>;
 let cacheStorage: ReturnType<typeof createMemoryCacheStorage>;
 async function reopenBooksBusiness() {
   removeLibraryOwner?.();
@@ -591,10 +592,19 @@ describe("BooksLibraryScreen", () => {
       createCacheScope("https://server-a.test", "user-a"),
     );
     business = await createMobileLocalFixture(cacheFixture.cache);
+    const preparationRegistration = vi.spyOn(
+      business.runtime,
+      "registerRecipe",
+    );
     removeLibraryOwner = registerLibraryPreparation(
       business.runtime,
       cacheFixture.request,
     );
+    removeLibraryPreparationRecipes =
+      preparationRegistration.mock.results.flatMap((result) =>
+        result.type === "return" ? [result.value] : [],
+      );
+    preparationRegistration.mockRestore();
     business.runtime.setAvailable(true);
     cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
     cacheFixture.request.mockReset();
@@ -1138,6 +1148,10 @@ describe("BooksLibraryScreen", () => {
   });
 
   it("removes only the selected book with exact item_id, retains the shelf, and offers direct retry", async () => {
+    // Measure retry-owned reads, not ambient catalog turns. Retain mutation
+    // handling and enabled foreground networking: an accidental retry GET fails.
+    removeLibraryPreparationRecipes.forEach((remove) => remove());
+    expect(business.runtime.canSynchronize()).toBe(true);
     let rejectRemoval!: (error: Error) => void;
     sourcesScreenMocks.removeLibraryEntry.mockImplementationOnce(
       () =>

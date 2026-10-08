@@ -1,8 +1,46 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildMediaActivityContribution } from "./buildMediaActivityContribution";
 
 describe("buildMediaActivityContribution", () => {
+  it("prepares immutable transcripts once across speed, position and segment changes", () => {
+    const text = vi.fn((index: number) => `Sentence ${index}.`);
+    const segments = Array.from({ length: 792 }, (_, index) => ({
+      index,
+      get text() {
+        return text(index);
+      },
+      startTime: index * 4,
+      endTime: index * 4 + 4,
+    }));
+    const input = {
+      sourceType: "podcast",
+      contentId: "episode",
+      segments,
+      activeSegmentIndex: 0,
+      playback: {
+        isPlaying: true,
+        positionSec: 0,
+        playbackRate: 1,
+        durationSec: 3200,
+      },
+    };
+    const first = buildMediaActivityContribution(input)!;
+    text.mockClear();
+    const next = buildMediaActivityContribution({
+      ...input,
+      activeSegmentIndex: 1,
+      playback: { ...input.playback, positionSec: 4, playbackRate: 0.75 },
+    })!;
+    expect(text).not.toHaveBeenCalled();
+    expect(next).not.toBe(first);
+    expect(next.state).toMatchObject({
+      playback: { playbackRate: 0.75, positionSec: 4 },
+      activeSegment: { index: 1 },
+    });
+    buildMediaActivityContribution({ ...input, segments: [...segments] });
+    expect(text).toHaveBeenCalledTimes(792);
+  });
   it("projects audiobook activity by stable chapter identity", () => {
     const contribution = buildMediaActivityContribution({
       sourceType: "audiobook",

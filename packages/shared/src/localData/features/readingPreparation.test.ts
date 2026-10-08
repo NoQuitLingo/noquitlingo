@@ -257,6 +257,25 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       };
     }
 
+    it("restarts a directory sweep after its persisted terminal cursor", async () => {
+      const f = await fixture();
+      const first = await f.start();
+      const directoryRecipe = first.recipes.find(
+        (recipe) => recipe.id === "reading:directories",
+      )!;
+      await directoryRecipe.run(first.context);
+      expect(
+        (await first.context.checkpoint("reading:prepare-directories"))?.cursor,
+      ).toEqual({ after: null });
+
+      const resumed = await f.start();
+      const resumedRecipe = resumed.recipes.find(
+        (recipe) => recipe.id === "reading:directories",
+      )!;
+      await expect(resumedRecipe.run(resumed.context)).resolves.toBe(false);
+      expect(f.request).not.toHaveBeenCalled();
+    });
+
     it("prepares active and recent books, directoryless entries and exact sparse neighbors beyond the first directory page", async () => {
       const f = await fixture(),
         run = await f.start();

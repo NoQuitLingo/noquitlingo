@@ -426,10 +426,11 @@ export function registerReadingPreparation(
       const checkpoint = await context.checkpoint(
         "reading:prepare-directories",
       );
-      const after = (
-        checkpoint?.cursor as
-          { after?: { order: string; id: string } } | undefined
-      )?.after;
+      const after =
+        (
+          checkpoint?.cursor as
+            { after?: { order: string; id: string } | null } | undefined
+        )?.after ?? undefined;
       const page = await context.query({
         collection: "library-items",
         after,

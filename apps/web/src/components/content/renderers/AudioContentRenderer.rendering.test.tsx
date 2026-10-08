@@ -98,6 +98,58 @@ describe("AudioPlayerUI transcript render isolation", () => {
     expect(virtuosoRenderCount).toBe(1);
   });
 
+  it("does not rebuild transcript rows when the live player replaces its actions", () => {
+    const bundle = {
+      id: "podcast-live-actions",
+      source_type: "podcast" as const,
+      title: "Live controls",
+      blocks: [],
+    };
+    const segments = [
+      {
+        index: 0,
+        text: "Stable row.",
+        sentences: ["Stable row."],
+        startTime: 0,
+        endTime: 180,
+      },
+    ];
+    const onAudioSegmentReplay = vi.fn();
+    const { rerender } = render(
+      <AudioPlayerUI
+        bundle={bundle}
+        segments={segments}
+        state={state(1)}
+        actions={actions}
+        onAudioSegmentReplay={onAudioSegmentReplay}
+      />,
+    );
+    const latest = {
+      ...actions,
+      seekToSegment: vi.fn(),
+      play: vi.fn(),
+      skip: vi.fn(),
+    };
+    rerender(
+      <AudioPlayerUI
+        bundle={bundle}
+        segments={segments}
+        state={{ ...state(61), playbackRate: 0.75 }}
+        actions={latest}
+        onAudioSegmentReplay={onAudioSegmentReplay}
+      />,
+    );
+
+    expect(virtuosoRenderCount).toBe(1);
+    expect(screen.getByRole("button", { name: "0.75x" }).textContent).toBe(
+      "0.75x",
+    );
+    fireEvent.click(document.querySelector("[data-audio-segment-index]")!);
+    expect(latest.seekToSegment).toHaveBeenCalledExactlyOnceWith(0);
+    expect(latest.play).toHaveBeenCalledOnce();
+    expect(onAudioSegmentReplay).toHaveBeenCalledOnce();
+  });
+
   it("does not scroll the transcript when only visibility changes", () => {
     const sharedProps = {
       bundle: {

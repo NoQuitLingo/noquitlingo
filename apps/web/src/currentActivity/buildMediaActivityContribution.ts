@@ -3,6 +3,7 @@ import {
   type ActivityContributionV1,
   type LookupSelectionActivityState,
   type MediaActivityState,
+  type NormalizedMediaSegmentInput,
   type PlaybackActivityState,
   type StudyBasketItemActivityState,
 } from "@lumoralingo/shared/current-activity";
@@ -38,6 +39,26 @@ function segmentText(segment: MediaSegmentInput): string {
   return ((segment.sentences || []).join(" ") || segment.text || "")
     .replace(/\s+/g, " ")
     .trim();
+}
+// The player supplies immutable segment snapshots. Keep the adapter's array
+// identity too, otherwise the shared normalizer's WeakMap is defeated every tick.
+const segmentSnapshots = new WeakMap<
+  MediaSegmentInput[],
+  NormalizedMediaSegmentInput[]
+>();
+function prepareSegments(
+  segments: MediaSegmentInput[],
+): NormalizedMediaSegmentInput[] {
+  const cached = segmentSnapshots.get(segments);
+  if (cached) return cached;
+  const prepared = segments.map((segment) => ({
+    index: segment.index,
+    text: segmentText(segment),
+    startSeconds: segment.startTime,
+    endSeconds: segment.endTime,
+  }));
+  segmentSnapshots.set(segments, prepared);
+  return prepared;
 }
 function resourceType(sourceType: string | undefined): string {
   if (sourceType === "podcast") return "podcast_episode";
@@ -79,12 +100,7 @@ export function buildMediaActivityContribution(
     sourceType: input.sourceType,
     playback: input.playback,
     activeSegmentIndex: input.activeSegmentIndex,
-    segments: input.segments.map((segment) => ({
-      index: segment.index,
-      text: segmentText(segment),
-      startSeconds: segment.startTime,
-      endSeconds: segment.endTime,
-    })),
+    segments: prepareSegments(input.segments),
     transcriptVisibleRange: input.transcriptVisibleRange,
     subtitleOffsetSeconds: input.subtitleOffsetSeconds,
     intensiveListening: input.intensiveListening,

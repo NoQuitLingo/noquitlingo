@@ -57,12 +57,13 @@ export function registerThumbnailPreparation(
     run: async (context) => {
       const checkpoint = await context.checkpoint("library:thumbnails");
       const cursor = checkpoint?.cursor as
-        { family?: number; after?: LocalCursor } | undefined;
+        { family?: number; after?: LocalCursor | null } | undefined;
       const family = cursor?.family ?? 0;
       const page = await context.query({
         collection: families[family],
         limit: 1,
-        after: cursor?.after,
+        // Checkpoints persist a terminal cursor as null, not a query cursor.
+        after: cursor?.after ?? undefined,
       });
       const row = page.records[0]?.value as
         | {

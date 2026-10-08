@@ -192,6 +192,50 @@ describe("useProtectedAvatarUrl DOM ownership", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(revokeUrl).not.toHaveBeenCalled();
     view.unmount();
+    expect(revokeUrl).not.toHaveBeenCalled();
+    cache.setScope(null);
+    expect(revokeUrl).toHaveBeenCalledExactlyOnceWith(
+      "blob:protected-avatar-1",
+    );
+  });
+
+  it("keeps the admitted avatar painted on route remount without another fetch", async () => {
+    fetchMock
+      .mockResolvedValueOnce(response())
+      .mockReturnValue(new Promise(() => {}));
+    const onCommit = vi.fn();
+    const view = render(<Avatar key="stats" onCommit={onCommit} />);
+    await screen.findByRole("img");
+    const source = screen.getByRole("img").getAttribute("src");
+    onCommit.mockClear();
+
+    view.rerender(<Avatar key="settings" onCommit={onCommit} />);
+
+    expect(onCommit.mock.calls[0]).toEqual([source]);
+    expect(screen.getByRole("img")).toHaveAttribute("src", source);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(revokeUrl).not.toHaveBeenCalled();
+  });
+
+  it("shares one private image across concurrent account surfaces and retires it on logout", async () => {
+    const pending = deferred<Response>();
+    fetchMock.mockReturnValue(pending.promise);
+    render(
+      <>
+        <Avatar />
+        <Avatar />
+      </>,
+    );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    await act(async () => {
+      pending.resolve(response());
+    });
+    expect(screen.getAllByRole("img")).toHaveLength(2);
+    expect(createUrl).toHaveBeenCalledOnce();
+    await act(async () => {
+      activate(null);
+    });
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(revokeUrl).toHaveBeenCalledExactlyOnceWith(
       "blob:protected-avatar-1",
     );
@@ -437,6 +481,8 @@ describe("useProtectedAvatarUrl DOM ownership", () => {
     });
     expect(createUrl).toHaveBeenCalledOnce();
     view.unmount();
+    expect(revokeUrl).not.toHaveBeenCalled();
+    cache.setScope(null);
     expect(revokeUrl).toHaveBeenCalledExactlyOnceWith(
       "blob:protected-avatar-1",
     );

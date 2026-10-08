@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import { authService, runWithRequestDeadline } from "@lumoralingo/api";
 import { useCacheAdmission } from "@lumoralingo/shared";
 import { fetchProtectedAvatar } from "../api/auth";
@@ -65,85 +65,133 @@ async function readAvatar(
   }
 }
 
-/** A view-owned, revocable avatar, never a persistent/rebuildable media cache entry. */
+type AvatarCache = ReturnType<typeof getWebClientCache>;
+type AvatarAdmission = ReturnType<AvatarCache["getAdmission"]>;
+interface AvatarEntry {
+  path: string;
+  admission: AvatarAdmission;
+  url: string | null;
+  listeners: Set<() => void>;
+  isCurrent(): boolean;
+  retire(): void;
+}
+
+// One bounded, memory-only private image per admitted cache/runtime. Completed
+// images survive route remounts; logout, account ABA, replacement and disposal
+// revoke them. Neither bytes nor URLs enter the persistent read/media caches.
+const avatars = new WeakMap<AvatarCache, AvatarEntry>();
+
+function acquireAvatar(
+  cache: AvatarCache,
+  path: string,
+  admission: AvatarAdmission,
+  runtimeCurrent: () => boolean,
+): AvatarEntry {
+  const previous = avatars.get(cache);
+  if (
+    previous?.path === path &&
+    previous.admission === admission &&
+    previous.isCurrent()
+  )
+    return previous;
+  previous?.retire();
+
+  const controller = new AbortController();
+  let retired = false;
+  let unsubscribe = () => {};
+  const entry: AvatarEntry = {
+    path,
+    admission,
+    url: null,
+    listeners: new Set(),
+    isCurrent: () =>
+      !retired &&
+      !controller.signal.aborted &&
+      runtimeCurrent() &&
+      cache.getAdmission() === admission,
+    retire() {
+      if (retired) return;
+      retired = true;
+      controller.abort();
+      unsubscribe();
+      if (entry.url) URL.revokeObjectURL(entry.url);
+      entry.url = null;
+      if (avatars.get(cache) === entry) avatars.delete(cache);
+      for (const listener of entry.listeners) listener();
+    },
+  };
+  avatars.set(cache, entry);
+  unsubscribe = cache.subscribe(() => {
+    if (!entry.isCurrent()) entry.retire();
+  });
+  void runWithRequestDeadline(
+    async (signal) => {
+      const response = await fetchProtectedAvatar(path, { signal });
+      if (!entry.isCurrent() || signal.aborted) {
+        void response.body?.cancel().catch(() => {});
+        return null;
+      }
+      return readAvatar(response, signal);
+    },
+    AVATAR_DEADLINE_MS,
+    controller.signal,
+  )
+    .then((blob) => {
+      if (!blob || !entry.isCurrent()) return;
+      entry.url = URL.createObjectURL(blob);
+      for (const listener of entry.listeners) listener();
+    })
+    .catch(() => {
+      entry.retire();
+    });
+  return entry;
+}
+
 export function useProtectedAvatarUrl(
   avatarUrl?: string | null,
 ): string | null {
   const cache = getWebClientCache();
   const admission = useCacheAdmission(cache);
-  // This immutable render fence owns no resources. Controllers/Blob URLs belong
-  // only to committed effects, including StrictMode's replacement setup.
+  // Render fences allocate no resources, including abandoned Suspense renders.
   const [runtimeCurrent, setRuntimeCurrent] = useState(() =>
     authService.captureRuntimeGuard(),
   );
-  if (!runtimeCurrent()) {
+  if (!runtimeCurrent())
     setRuntimeCurrent(() => authService.captureRuntimeGuard());
-  }
-  const [display, setDisplay] = useState<{
-    path: string;
-    admission: typeof admission;
-    url: string;
-    isCurrent: () => boolean;
-  } | null>(null);
 
-  useEffect(() => {
-    if (
-      !avatarUrl ||
-      !admission.scope ||
-      !runtimeCurrent() ||
-      cache.getAdmission() !== admission
-    )
-      return;
-    const controller = new AbortController();
-    let retired = false;
-    let objectUrl: string | null = null;
-    const isCurrent = () =>
-      !retired &&
-      !controller.signal.aborted &&
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (
+        !avatarUrl ||
+        !admission.scope ||
+        !runtimeCurrent() ||
+        cache.getAdmission() !== admission
+      ) {
+        avatars.get(cache)?.retire();
+        return () => {};
+      }
+      const entry = acquireAvatar(cache, avatarUrl, admission, runtimeCurrent);
+      entry.listeners.add(listener);
+      return () => {
+        entry.listeners.delete(listener);
+        // In-flight work still belongs to mounted consumers. Keep only completed
+        // artwork between routes; a retired transport cannot publish later.
+        if (!entry.url && entry.listeners.size === 0) entry.retire();
+      };
+    },
+    [avatarUrl, admission, cache, runtimeCurrent],
+  );
+
+  const snapshot = useCallback(() => {
+    const entry = avatars.get(cache);
+    return entry &&
       runtimeCurrent() &&
-      cache.getAdmission() === admission;
-    const retire = () => {
-      retired = true;
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      objectUrl = null;
-    };
-    const unsubscribe = cache.subscribe(() => {
-      if (!isCurrent()) retire();
-    });
-    void runWithRequestDeadline(
-      async (signal) => {
-        const response = await fetchProtectedAvatar(avatarUrl, { signal });
-        // Also retire bodies returned by an adapter that ignored cancellation.
-        if (!isCurrent() || signal.aborted) {
-          void response.body?.cancel().catch(() => {});
-          return null;
-        }
-        return readAvatar(response, signal);
-      },
-      AVATAR_DEADLINE_MS,
-      controller.signal,
-    )
-      .then((blob) => {
-        if (!blob || !isCurrent()) return;
-        objectUrl = URL.createObjectURL(blob);
-        setDisplay({ path: avatarUrl, admission, url: objectUrl, isCurrent });
-      })
-      .catch(() => {
-        // Optional private artwork fails closed to the existing initials/icon.
-        retire();
-      });
-    return () => {
-      unsubscribe();
-      retire();
-    };
+      entry.path === avatarUrl &&
+      entry.admission === admission &&
+      entry.isCurrent()
+      ? entry.url
+      : null;
   }, [avatarUrl, admission, cache, runtimeCurrent]);
 
-  // Render admission suppresses the old source before effect cleanup runs.
-  return display &&
-    display.path === avatarUrl &&
-    display.admission === admission &&
-    display.isCurrent()
-    ? display.url
-    : null;
+  return useSyncExternalStore(subscribe, snapshot, () => null);
 }

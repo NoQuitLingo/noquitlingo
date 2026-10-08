@@ -1,6 +1,13 @@
 // apps/web/src/components/content/renderers/AudioContentRenderer.tsx
 
-import React, { memo, useCallback, useMemo, useRef, useEffect } from "react";
+import React, {
+  memo,
+  useCallback,
+  useMemo,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+} from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
 import {
@@ -1072,23 +1079,27 @@ export function AudioPlayerUI({
     [onAudioSegmentReplay, segments],
   );
 
-  // Handle segment click to seek
-  const handleSegmentClick = useCallback(
-    (index: number) => {
-      if (index === state.activeSegmentIndex) {
-        reportReplay(index, "button", "active_segment");
-        actions.seekToSegment(index);
-        void actions.play();
-        return;
-      }
+  // Playback ticks replace the actions object. Rows need a stable interaction
+  // delegate, not new props on every speed/position update. Publish only committed
+  // state so clicks still use the latest player and replay authority.
+  const segmentInteractionRef = useRef({ actions, reportReplay, state });
+  useLayoutEffect(() => {
+    segmentInteractionRef.current = { actions, reportReplay, state };
+  }, [actions, reportReplay, state]);
+  const handleSegmentClick = useCallback((index: number) => {
+    const current = segmentInteractionRef.current;
+    if (index === current.state.activeSegmentIndex) {
+      current.reportReplay(index, "button", "active_segment");
+      current.actions.seekToSegment(index);
+      void current.actions.play();
+      return;
+    }
 
-      actions.seekToSegment(index);
-      if (!state.isPlaying) {
-        actions.play();
-      }
-    },
-    [actions, reportReplay, state.activeSegmentIndex, state.isPlaying],
-  );
+    current.actions.seekToSegment(index);
+    if (!current.state.isPlaying) {
+      void current.actions.play();
+    }
+  }, []);
 
   const handlePrevSegment = useCallback(() => {
     const currentIndex = Math.max(0, state.activeSegmentIndex);
