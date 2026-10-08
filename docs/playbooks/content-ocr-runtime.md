@@ -7,6 +7,12 @@ description: Use when configuring, packaging, deploying, or debugging Content OC
 
 > **When to use**: configuring or diagnosing Content OCR provider selection, PaddleOCR-VL dependency installation, desktop packaged behavior, CLI/self-hosted OCR paths, or provider unavailable errors.
 
+## Ownership
+
+`app/services/content/ocr/` owns provider selection and scan orchestration;
+`provider_factory.py` selects providers and `content_ocr_service.py` owns scans.
+API routes delegate to this package and the App-owned OCR runtime.
+
 ## Provider Modes
 
 Comic OCR results now bind to the archive's exact SHA256 `document_revision`,

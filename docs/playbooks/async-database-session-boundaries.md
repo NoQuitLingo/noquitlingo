@@ -9,9 +9,12 @@ description: Use when an async backend path combines database access with provid
 
 A pooled connection or open transaction must not cross an external AI/network wait, a queue wait, a streaming-response lifetime, or long file/CPU work unless a reviewed atomicity invariant requires it.
 
-Transfer only scalars, immutable dataclasses, serialized models, or bytes across that boundary. Never share one `AsyncSession` across concurrent tasks.
+Transfer only scalars, immutable dataclasses, serialized models, or bytes across that boundary. Never share one `AsyncSession` across concurrent tasks; create an isolated session per task, including tasks passed to `asyncio.gather`.
 
 ## Standard Shape
+
+API routes may be `async def`, but blocking or CPU-bound work must run in a worker
+thread/process or a synchronous endpoint. Never block the event loop.
 
 Use the injected factory from `app/core/db.py` and let the owning service orchestrate distinct phases:
 

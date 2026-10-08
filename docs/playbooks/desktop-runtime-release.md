@@ -303,6 +303,8 @@ administered server settings.
 
 ## Web/Desktop Integration
 
+- Desktop local development must support configured `http://` IP backends. A
+  Web-entry CSP must not force `upgrade-insecure-requests` for those backends.
 - Desktop uses one unified download base directory (`desktopContentDownloadDir`).
 - Podcast offline audio is saved under `<desktopContentDownloadDir>/podcasts`.
 - Explicit audiobook audio is stored by Electron under its managed user-data

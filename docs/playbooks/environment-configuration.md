@@ -225,11 +225,13 @@ interruption never migrates an utterance to another profile.
 
 ### Self-host quoting and reload semantics
 
-The Self-host file is parsed by Docker Compose. Keep secret values inside outer
-single quotes when they may contain `$`, `#`, or spaces, and preserve the quotes
-already present in the template. For example:
+The Self-host file is parsed by Docker Compose. Keep CORS/WS JSON arrays inside
+outer single quotes. Also quote secret values when they may contain `$`, `#`, or
+spaces, and preserve the quotes already present in the template. For example:
 
 ```env
+CORS_ALLOWED_ORIGINS='[]'
+WS_ALLOWED_ORIGINS='[]'
 PODCAST_INDEX_API_SECRET='paste-the-secret-here'
 ```
 

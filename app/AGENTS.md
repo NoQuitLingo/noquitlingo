@@ -309,7 +309,7 @@ app/
 - `app/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/api/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/api/deps/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/api/deps/auth.py`: 处理认证相关业务。
+- `app/api/deps/auth.py`: Provides router-facing compatibility exports/wrappers for authentication dependencies owned by `app/api/security/auth_deps.py`.
 - `app/api/router.py`: 聚合并注册所有 API 子路由。
 - `app/api/routers/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/api/routers/ai_tools/__init__.py`: 声明 Python 包并导出模块入口。
@@ -371,7 +371,7 @@ app/
 - `app/api/routers/voice_interfaces/voice_session.py`: 处理语音会话管理逻辑。
 - `app/api/security/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/api/security/auth_deps.py`: 提供鉴权依赖与用户解析。
-- `app/app_factory.py`: 组装 FastAPI 应用、路由和中间件。
+- `app/app_factory.py`: Builds the FastAPI app and middleware, including the composed `api_router` from `app/api/router.py`.
 - `app/config.py`: 集中定义环境变量与运行配置。
 - `app/core/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/core/db.py`: 提供数据库连接与会话工厂。

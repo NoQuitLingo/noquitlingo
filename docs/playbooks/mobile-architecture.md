@@ -45,6 +45,8 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   their normal network semantics; no whole-query persistence is installed.
 
 - Mobile stack is React Native + Expo + NativeWind.
+- Expo SDK 57's native shell pins `react-native-worklets@0.10.1`; keep the JS
+  dependency aligned unless the SDK/native shell upgrades together.
 - With Expo SDK 57, import navigation hooks such as `useIsFocused` from
   `expo-router` (or the matching supported `expo-router/*` entry), not directly
   from `@react-navigation/*`. Do not add the retired direct dependency to repair
@@ -164,6 +166,10 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Prose Reading uses conservative FlatList settings with clipping disabled because paragraph cells have dynamic measured heights; stale recycled/clipped measurements can briefly overlap adjacent paragraphs or create large temporary gaps. Image/page reading may keep LegendList recycling separately.
 
 ## Mobile Reading Load and Render Contract
+
+- Mobile Reading is native-first under `apps/mobile/src/features/reading/native/`;
+  do not reintroduce the retired WebView Reading path. The isolated PDF WebView
+  is a separate renderer, not a prose Reading fallback.
 
 - Initial Reading publication waits for eligible content and the selected durable
   bookmark. `ReadingEntryState` shows ordinary loading or actionable position
@@ -369,7 +375,7 @@ and screenshots follow the permissions in
 - Memoize Mobile media-to-activity segment projection by the transcript array, independently of playback ticks and selected rows. A fresh full-transcript `map` inside the activity update defeats snapshot reuse.
 - Builders return independent bounded copies. Preserve blank filtering, sparse/duplicate explicit indices, positional fallback, timing normalization and window sizes; caching must not leak mutable entries between published snapshots.
 - Podcast playback context is an observable immutable snapshot: publication copies/freezes the outer context and queue array; reads return the same reference until publication/reset. Episode entries remain owner-managed immutable values, not deep copies. Memoize activity source/queue projection separately from position ticks and queue-index lookup by episode ID. Context-only changes must notify the bridge even when playback is paused.
-- Cache by the immutable inputs that actually determine preparation; do not add progress/selection dependencies or recreate those inputs on each tick. Weak keys allow unused snapshots to be collected; they do not eliminate cold preparation cost. Keep domain-specific normalization separate; see [Native Reading Vocabulary Snapshots](content-renderer.md#native-reading-vocabulary-snapshots).
+- Cache by the immutable inputs that actually determine preparation; do not add progress/selection dependencies or recreate those inputs on each tick. Weak keys allow unused snapshots to be collected; they do not eliminate cold preparation cost. Keep domain-specific normalization separate; see [Native Rendering Performance Contracts](content-renderer.md#native-rendering-performance-contracts).
 - Publication and owner cleanup have different lifetimes. An effect cleanup runs on dependency changes, not only on unmount: progress updates must not clear caption metadata or cancel a pending pause confirmation. Keep owner teardown separate from publication, while retaining explicit cancellation for episode changes, playback restart and completion.
 
 ## Stats Query Ownership

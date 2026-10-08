@@ -49,6 +49,11 @@ Keep vocabulary and study channels independent. The Reading wordlist toggle may
 control `highlightSet`, but it must not hide `studyWordSet` or
 `studyPhraseSet`. Never reintroduce a combined `studyHighlightSet`.
 
+Collocation display filtering follows the global `collocationDisplayLevel`
+(`basic|core|full`) for Web, audio and native consumers. Shared filtering logic
+lives in `packages/shared/src/utils/collocationHighlight.ts`; do not duplicate
+platform-specific level policies.
+
 Collocations are sentence-specific. Pass `getCollocations` through every
 renderer layer; do not pass one static array to all sentences. Audio content must
 forward it through `AudioPlayerUI` and `AudioSegmentBlock` before

@@ -303,6 +303,12 @@ explicit retry.
 
 ## Media Cache
 
+Lists and cards prefer structured thumbnails (`artwork.thumbnail_url`,
+`cover.thumbnail_url`, or flat `thumbnail_url`) over original-size media URLs.
+Do not embed `data:image` payloads in catalogs or saved resource identities.
+The bounded, display-only encoded fallback described below is not a catalog
+payload or permission to persist inline image data.
+
 Only rebuildable raster media belongs here. Images use a SHA-256 key derived from
 a credential-free descriptor, an opaque platform-owned filename, a validated MIME
 type, and atomic file publication. Never persist inline base64, arbitrary URLs, or

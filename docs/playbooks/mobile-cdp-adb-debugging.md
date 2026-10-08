@@ -92,6 +92,7 @@ Do not hide fallback evidence behind Argent wrappers. If Argent cannot discover 
 
 ### Foreground And Automation Pitfalls
 
+- Avoid `adb exec-out screencap -p > ...` in automated agent flows unless the user explicitly asks for screenshots; prefer logcat/text verification.
 - Use `lumoralingo://nav` for explicit Home and assert the resulting `/nav` pathname. `/` can resolve to the Review Hub or a retained landing state; a successful `open-url` response is not a foreground-ready assertion. Pair the router path with scenario-owned controls before profiling, not during the measured interaction.
 - React Navigation retains inactive routes. A component tree containing a button does not prove that button is on the active screen. Conversely, aggressive on-screen filtering can prune tall RN parent containers and hide valid descendants. Use route, host and control evidence together.
 - Native modal/sheet tree coordinates may be relative to the modal host rather than the full screen. Verify physical gestures through the selected row or dismissed sheet. Rediscover dynamic Home/Continue cards before each replay instead of reusing stale coordinates.

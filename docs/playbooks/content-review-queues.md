@@ -48,6 +48,10 @@ Sentence, Reading and Podcast Clip Review own separate domain data and share the
 
 ## Reading Session Lifecycle
 
+Clients use `/api/reading-review/*` to submit progress and qualifying Session
+Signals; they never submit Ratings or due dates. Rating mapping and scheduling
+remain owned by `app/services/learning/reading_review_service.py`.
+
 - `POST /api/reading-review/items/{item_id}/sessions` creates or resumes the Item's single unfinished Session.
 - Progress and qualifying Session Signals persist immediately. Back, refresh, or app termination leaves the Session resumable and does not change the Schedule.
 - Session start returns the unmastered Evidence as `review_targets`. Web and Mobile present these targets as the review agenda and let each row jump to its evidence sentence. Session Signals remain durable Rating evidence but do not become extra agenda rows; a matching target may show the factual `Looked up again` status and the panel may show the total saved lookup count.

@@ -31,9 +31,11 @@ logic.
 | Shared logic                  | `test`, `typecheck` in `@lumoralingo/shared`                             |
 | Desktop                       | `pnpm test:desktop:smoke`, `pnpm test:desktop:e2e`                       |
 
-Packages without stable scripts are not silently represented as covered. Run
-the complete gate matching the final touched area; the staged-change pre-commit
-hook is fast feedback, not final verification.
+Packages without stable scripts are not silently represented as covered. Prefer
+focused checks for affected behavior, following
+[Post-change verification](post-change-verification.md). Broader gates are for
+broad/shared impact, uncertain coverage, or explicit requests, not the default;
+pre-commit feedback alone is not proof of adequate coverage.
 
 The complete frontend gate gives each Vitest/Jest suite its own internal worker
 pool while Turbo schedules heavyweight package tasks one at a time. Web and
@@ -289,6 +291,13 @@ own its fixtures.
 For local environment and device failures see
 [Local Environment Troubleshooting](local-environment-troubleshooting.md),
 [Mobile CDP/ADB Debugging](mobile-cdp-adb-debugging.md), and the Maestro README.
+
+### Argent Test Worktrees
+
+Only when worktree testing is explicitly requested, create the Argent sibling
+with `pnpm argent:worktree -- <feature-branch>` and start the coding agent in the
+printed directory. Before opening a PR to `dev`, drop the temporary Argent setup
+commit and verify the PR diff contains no Argent environment files.
 
 ## Fixtures And Mocks
 

@@ -4,6 +4,11 @@ This snapshot freezes the client-visible protocol for ZIP/CBZ, CBR/RAR, and imag
 
 ## Stable Identifiers
 
+For manifest-backed Comic content, `ComicManifest` in
+`app/services/content_providers/comic/types.py` owns the ordered page entries.
+Clients consume the projected page references and treat `pages/{index}` as
+opaque backend-owned assets; never reconstruct archive entry names.
+
 - Stable source type: `comic`
 - Stable source id: `comic:{item_id}:0`
 - Stable unit index: `0`
@@ -479,4 +484,5 @@ Rules:
 - Do not assume `item_id` equals filename.
 - Do not infer page count from local files.
 - Do not implement OCR outside the unified Content OCR capability and access-control path.
+- Every new Comic format requires dependency and threat-model review.
 - Do not add 7z archive, PDF, MOBI, or non-v1 OCR behavior under this protocol without dependency and threat-model review.

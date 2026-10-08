@@ -192,10 +192,16 @@ ZONE`; SQLite binds UTC-normalized naive values and restores UTC-aware datetimes
 Its public `timezone` metadata remains true; only the SQLite dialect's physical
 codec reports false. Do not change aware-column guards to accept naive semantics.
 Calendar `Date` columns and local-date strings are not instants and stay unchanged.
+Python writes use the UTC-aware helpers in `app/core/datetime_utils.py`.
 Server defaults and `onupdate=func.now()` remain database-owned; the result adapter
 also normalizes their values. Filters must bind through the typed ORM column.
 Test actual ORM insert/reopen/default/filter/API serialization, not only direct
 calls to `TypeDecorator.process_bind_param`.
+
+For a new migration of naive instants, classify each column's provenance and
+timezone semantics explicitly before writing PostgreSQL `USING` conversion SQL:
+historical `Asia/Shanghai` wall-clock data and UTC-semantic instants require
+different treatment. Do not infer an imported dump's timezone without evidence.
 
 This adapter change does not shift existing SQLite rows or run a data migration.
 The supported Local-Only store was introduced in `49ecf073` (2026-07-03), after
@@ -208,6 +214,11 @@ already-migrated PostgreSQL database or to SQLite defaults. An externally import
 pre-contract/naive wall-clock dump needs its own explicit provenance and conversion
 plan. Offset information already discarded by an old SQLite writer cannot be
 reconstructed by relabeling every historical value.
+
+### JSON persistence
+
+Persist Pydantic values into JSON/JSONB columns with `model_dump(mode="json")`
+so datetimes and other typed values are JSON-compatible.
 
 ### Transactions and recovery
 

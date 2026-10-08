@@ -86,6 +86,11 @@ extend it; a local Vite build cannot detect a file absent only inside Docker.
 nested `.env`, `.env.*`, `.dev.vars`, and `.dev.vars.*` files out of Docker build
 contexts; operator S3/Cloudflare credentials are runtime inputs, never image inputs.
 
+The production image installs Debian `p7zip-full` alongside official `7zz` for
+Comic CBR/RAR support. Prefer official `7zz`: Debian `p7zip-full` alone can report
+Rar/Rar5 support while failing newer RAR5 compression methods. Preserve final-image capability probes for both `Rar` and `Rar5`, and
+verify representative archive extraction when changing this tooling.
+
 The builder does not require a clean worktree. It records the exact `HEAD` and
 `release.source_dirty` in the manifest. It builds App and Gateway, preserves the
 previous PostgreSQL metadata, and writes:

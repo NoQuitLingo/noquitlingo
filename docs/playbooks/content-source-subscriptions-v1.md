@@ -113,6 +113,9 @@ description: Use when changing source-summary, local source library, shelf-item 
 
 ## Private Library Entries
 
+Learning state, including progress, notes, vocabulary mastery and review state,
+remains private to its account even when canonical content bytes are shared.
+
 `library_entries` retains active/removed account membership independently of shared
 canonical bytes and learning history. The preparatory singular owner column has
 been converted and retired. Operator adoption grants explicit entries; new

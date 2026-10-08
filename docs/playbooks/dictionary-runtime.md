@@ -27,6 +27,9 @@ WordNet/OpenGloss conversion, and isolated progressive rebuilds, use
 
 ## Ownership Boundaries
 
+Keep the dictionary API route thin: delegate resource discovery and parsed
+lookups to the owning services below rather than reproducing their logic.
+
 ### Resource lifecycle
 
 - `app/services/dictionary/resource_service.py` owns dictionary asset/resource discovery.

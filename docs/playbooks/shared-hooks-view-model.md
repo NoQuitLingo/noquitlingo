@@ -15,6 +15,15 @@ Use this playbook when extracting reusable Web/Mobile business logic.
 - Keep platform rendering, layout, accessibility labels, and navigation wiring in `apps/web` or `apps/mobile`.
 - If a hook needs platform behavior, depend on an injected adapter or a shared platform abstraction under `packages/shared/src/platform/` instead of importing app code.
 
+## Current Activity Context
+
+- Per-domain owners project `ongoing` state and confirmed `recent` facts; the
+  Context projection does not replace authoritative domain state.
+- Consumers import this contract only from `@lumoralingo/shared/current-activity`,
+  not the root shared barrel or internal `src/currentActivity/*` paths.
+- Runtime ownership and shape follow the accepted, implemented
+  [Current Activity Context architecture](../plans/2026-08-24-current-activity-context-architecture.md).
+
 ## Examples
 
 - `useWordExplainer` exposes explanation state and lookup actions.

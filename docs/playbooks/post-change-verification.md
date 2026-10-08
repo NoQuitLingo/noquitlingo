@@ -17,11 +17,16 @@ screenshots. The test commands and platform-specific procedures live in
    boundaries (API, persistence, native runtime, generated artifacts, release
    tooling). Preserve unrelated dirty-worktree changes; do not claim they were
    verified by checks scoped to this task.
-2. Run focused tests and static checks for fast feedback, then run the **complete
-   gate matching the final touched area** before handoff. The pre-commit hook is
-   not a substitute. Use the commands in `AGENTS.md` and the testing playbooks;
-   for example, `pnpm test:ci` covers the Web/Mobile fast gate, while Web
-   bootstrap/E2E-sensitive changes need `./scripts/test.ps1 -Full`.
+2. Prefer the smallest focused tests and static checks that reliably cover the
+   changed behavior and affected boundaries. Full suites are costly and are not
+   the default; widen to package, cross-client, or full gates only when
+   broad/shared impact, uncertain coverage, or an explicit request warrants it.
+   Keep testing proportionate to risk. Avoid redundant cases, tedious low-value
+   assertions, and over-engineered fixtures when existing coverage is sufficient.
+   Use the commands in `AGENTS.md` and the testing playbooks as needed. When a
+   broader gate is needed, run it once over the final commit range before handoff
+   or push, not after every intermediate commit. Pre-commit feedback alone is
+   not proof of adequate coverage.
 3. Add runtime or manual acceptance only for boundaries automated checks cannot
    establish. Verify the changed behavior and relevant error/empty/loaded states,
    not just that the app starts. If a required runtime is unavailable, report the
@@ -43,6 +48,11 @@ screenshots. The test commands and platform-specific procedures live in
 - **Self-host release/runtime:** follow
   [Single-host Deployment verification](self-host-release.md#verification) for
   the changed release boundary.
+
+The pre-commit hook is a fast staged-change feedback layer: formatting, static
+checks and related tests, with conservative full-package fallbacks for
+shared/configuration/deletion changes. Assess its coverage against the changed
+behavior; add only the checks needed to close gaps or satisfy a required gate.
 
 ## Live Runtime And UI Checks
 

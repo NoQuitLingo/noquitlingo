@@ -198,6 +198,12 @@ com.lumoralingo.practice` followed by relaunch can recover stale process state
   and reader route. Preserve accounts, downloads, bookmarks, database evidence
   and original reverse mappings; never clear app data to recover the test.
 
+## Android Runtime Preflight
+
+Restart a wedged Android emulator/dev client before blaming product code. For
+failures before ADB registration, diagnose the host before recreating the AVD;
+recreate it only when there is separate evidence that its image or data is corrupt.
+
 ## Linux Argent Android emulator exits before ADB registration
 
 ### Symptom
