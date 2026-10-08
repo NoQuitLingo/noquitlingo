@@ -82,11 +82,16 @@ export function useLocalResourceModel<T>(
     enabled,
     queryClient,
   });
-  const error =
-    local.failure ??
-    (enabled && local.refreshStatus === "failed"
-      ? new CacheReadError("unavailable")
-      : null);
+  // A failed refresh can coexist with usable saved data. Keep its error stable
+  // across unrelated redraws so consumers report one failure, not every render.
+  const error = useMemo(
+    () =>
+      local.failure ??
+      (enabled && local.refreshStatus === "failed"
+        ? new CacheReadError("unavailable")
+        : null),
+    [local.failure, enabled, local.refreshStatus],
+  );
   return {
     data: {
       value: local.data,

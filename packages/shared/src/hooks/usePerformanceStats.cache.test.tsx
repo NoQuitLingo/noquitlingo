@@ -612,6 +612,21 @@ describe("committed statistics lifecycle", () => {
     await flush();
     expect(values()).toEqual([10, 10, 10, 10]);
     expect(stats.error).toMatchObject({ code: "unavailable" });
+    const refreshFailure = stats.error;
+    const profileFailure = stats.profileError;
+    const failedRefreshCalls =
+      vi.mocked(apiPost).mock.calls.length + request.mock.calls.length;
+    // Background observations redraw normal retained charts. Neither their error
+    // identity nor transport count should change without another refresh attempt.
+    for (let render = 0; render < 3; render++) {
+      await rerender();
+      expect(values()).toEqual([10, 10, 10, 10]);
+      expect(stats.error).toBe(refreshFailure);
+      expect(stats.profileError).toBe(profileFailure);
+    }
+    expect(
+      vi.mocked(apiPost).mock.calls.length + request.mock.calls.length,
+    ).toBe(failedRefreshCalls);
     vi.mocked(apiPost).mockRejectedValue(
       new ApiError(403, "statistics_denied"),
     );
