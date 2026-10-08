@@ -20,12 +20,14 @@ export function AudiobookAddSheetFrame({
   children,
   dismissible,
   height,
+  onClosed,
   onDismiss,
   visible,
 }: {
   children: ReactNode;
   dismissible: boolean;
   height: number;
+  onClosed?: () => void;
   onDismiss: () => void;
   visible: boolean;
 }) {
@@ -39,6 +41,7 @@ export function AudiobookAddSheetFrame({
       navigationBarTranslucent
       presentationStyle="overFullScreen"
       statusBarTranslucent
+      onDismiss={onClosed}
       onRequestClose={dismissible ? onDismiss : undefined}
       transparent
       visible={visible}

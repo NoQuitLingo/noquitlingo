@@ -1,7 +1,8 @@
-import { useEffect, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import {
   ActivityIndicator,
   Keyboard,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,7 +20,11 @@ import {
   X,
   type LucideProps,
 } from "lucide-react-native";
-import { audiobookApi, type AudiobookFeedPreview } from "@lumoralingo/api";
+import {
+  authService,
+  audiobookApi,
+  type AudiobookFeedPreview,
+} from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { AudiobookAddSheetFrame } from "./AudiobookAddSheetFrame";
@@ -107,9 +112,23 @@ export function AudiobookAddSheet({
     null,
   );
   const [failure, setFailure] = useState<"preview" | "subscribe" | null>(null);
+  const pendingFilePickerRef = useRef<{
+    open: () => void | Promise<void>;
+    isCurrent: () => boolean;
+  } | null>(null);
+
+  useEffect(
+    () => () => {
+      pendingFilePickerRef.current = null;
+    },
+    [],
+  );
 
   useEffect(() => {
-    if (visible) return;
+    if (visible) {
+      pendingFilePickerRef.current = null;
+      return;
+    }
     setStep("methods");
     setFeedUrl("");
     setPreview(null);
@@ -119,6 +138,7 @@ export function AudiobookAddSheet({
 
   const close = () => {
     if (operation) return;
+    pendingFilePickerRef.current = null;
     Keyboard.dismiss();
     onClose();
   };
@@ -162,9 +182,25 @@ export function AudiobookAddSheet({
   };
 
   const openFilePicker = () => {
-    if (!onAddFile || operation) return;
+    if (!onAddFile || operation || pendingFilePickerRef.current) return;
+    Keyboard.dismiss();
+    if (Platform.OS === "ios") {
+      // UIKit cannot present the picker while this native modal is dismissing.
+      pendingFilePickerRef.current = {
+        open: onAddFile,
+        isCurrent: authService.captureRuntimeGuard(),
+      };
+      onClose();
+      return;
+    }
     onClose();
     void onAddFile();
+  };
+
+  const completeModalDismissal = () => {
+    const pending = pendingFilePickerRef.current;
+    pendingFilePickerRef.current = null;
+    if (pending?.isCurrent()) void pending.open();
   };
 
   const title = t(
@@ -177,6 +213,7 @@ export function AudiobookAddSheet({
     <AudiobookAddSheetFrame
       visible={visible}
       onDismiss={close}
+      onClosed={completeModalDismissal}
       dismissible={!operation}
       height={
         step === "methods"

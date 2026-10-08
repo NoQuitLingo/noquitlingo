@@ -4,6 +4,7 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Modal,
+  Platform,
   StyleSheet,
 } from "react-native";
 import {
@@ -54,6 +55,7 @@ jest.mock("../../../utils/mobileActionFailure", () => ({
   reportMobileActionFailure: jest.fn(),
 }));
 
+import { authService } from "@lumoralingo/api";
 import { AudiobookAddSheet } from "./AudiobookAddSheet";
 
 const feedPreview = {
@@ -106,6 +108,7 @@ describe("AudiobookAddSheet", () => {
   });
 
   it("opens file and RSS choices in a compact sheet over the Library", () => {
+    jest.replaceProperty(Platform, "OS", "android");
     const onAddFile = jest.fn();
     const onClose = jest.fn();
     render(
@@ -134,6 +137,71 @@ describe("AudiobookAddSheet", () => {
     fireEvent.press(screen.getByRole("button", { name: "Add file" }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onAddFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the iOS sheet dismissal before opening the file picker", () => {
+    jest.replaceProperty(Platform, "OS", "ios");
+    const onAddFile = jest.fn();
+    const onClose = jest.fn();
+    render(
+      <AudiobookAddSheet
+        visible
+        onAddFile={onAddFile}
+        onClose={onClose}
+        onSubscribed={jest.fn()}
+      />,
+    );
+
+    const modal = screen.UNSAFE_getByType(Modal);
+    fireEvent.press(screen.getByRole("button", { name: "Add file" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onAddFile).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByRole("button", { name: "Add file" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent(modal, "dismiss");
+    expect(onAddFile).toHaveBeenCalledTimes(1);
+    fireEvent(modal, "dismiss");
+    expect(onAddFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not open a queued iOS picker for a retired account runtime", () => {
+    jest.replaceProperty(Platform, "OS", "ios");
+    let current = true;
+    jest
+      .spyOn(authService, "captureRuntimeGuard")
+      .mockReturnValue(() => current);
+    const onAddFile = jest.fn();
+    render(
+      <AudiobookAddSheet
+        visible
+        onAddFile={onAddFile}
+        onClose={jest.fn()}
+        onSubscribed={jest.fn()}
+      />,
+    );
+    const modal = screen.UNSAFE_getByType(Modal);
+    fireEvent.press(screen.getByRole("button", { name: "Add file" }));
+    current = false;
+    fireEvent(modal, "dismiss");
+    expect(onAddFile).not.toHaveBeenCalled();
+  });
+
+  it("abandons a queued iOS picker when its sheet owner unmounts", () => {
+    jest.replaceProperty(Platform, "OS", "ios");
+    const onAddFile = jest.fn();
+    const view = render(
+      <AudiobookAddSheet
+        visible
+        onAddFile={onAddFile}
+        onClose={jest.fn()}
+        onSubscribed={jest.fn()}
+      />,
+    );
+    const didDismiss = screen.UNSAFE_getByType(Modal).props.onDismiss;
+    fireEvent.press(screen.getByRole("button", { name: "Add file" }));
+    view.unmount();
+    act(() => didDismiss?.());
+    expect(onAddFile).not.toHaveBeenCalled();
   });
 
   it("keeps URL entry compact and returns to choices on Back", () => {
