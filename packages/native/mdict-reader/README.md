@@ -1,6 +1,19 @@
-# Linked dictionaries — P0 native proof
+# Linked dictionaries — native proof and experimental hosts
 
-An experimental shared Rust reader, a Windows CLI helper, and a standalone Android SAF/JNI harness. **Not enabled in LumoraLingo's production popups/settings.** Expo/Electron catalog/IPC integration belongs to P1+.
+The shared Rust reader includes a P0 CLI/standalone Android SAF/JNI proof and
+P1–P4 Electron/Expo host integration. Experimental catalog, progressive lookup,
+inert presentation and existing-popup/settings code is implemented, but
+**normal releases remain disabled and no target is release-qualified**. The
+contracts and harness commands below describe P0; they are not evidence that
+production-module or packaged-host acceptance passed.
+
+Current implementation, gates and blockers are recorded in the
+[continuation evidence](../../../docs/plans/2026-10-09-linked-local-dictionaries-continuation.md).
+Desktop uses the upstream source-bound persistent index and disposable native
+host; Android uses READ-only SAF/JNI and a dedicated restricted WebView. The
+actual Electron baseline gates pass after bootstrap correction. The real
+Reading popup journey and Android DevLauncher project loading remain blocked;
+no physical production-module image/audio or packaged Mac acceptance is claimed.
 
 This client-only path does not change Python's artifact-first dictionary runtime, V2 APIs, or compiled-artifact policy. No server, account token, SQLite conversion, full-file copy, or definition/resource extraction is needed.
 
@@ -17,9 +30,9 @@ This client-only path does not change Python's artifact-first dictionary runtime
 - No durable sidecar/index is created in P0. The upstream cold locator scans keys, not definitions. TLD's 4,362,467 rows exceed the current 1,000,000-row ceiling and produce `limit-exceeded`; persistent-index integration is a P1 prerequisite for this source.
 - P0 folder pairing is intentionally one direct-child MDX/MDD pair and a selected companion CSS. It is not the production recursive catalog/multipart mapping.
 - CLI paths are trusted operator inputs, **not a renderer bridge contract**. Production must expose opaque source/presentation IDs and generation-bound capabilities.
-- Existing-source identity/replacement, catalog reconciliation, sanitized HTML/CSS hosts, source composition/privacy, and the actual popup are later phases.
+- P0 does not establish existing-source replacement, catalog reconciliation, inert HTML/CSS hosts, source composition/privacy or actual-popup acceptance. The P1–P4 implementation and separate, incomplete acceptance evidence are linked above.
 
-## Qualified format/limits
+## Admitted P0 format/limits (not release qualification)
 
 Host admission: MDict v2, MDX UTF-8/UTF-16LE; MDD UTF-16LE keys and opaque resources; raw/zlib/LZO blocks; encryption flags 0/`No` and ordinary flag-2 key-info encoding. Protected flags 1/3, v1 and other encodings are explicitly unsupported by this wrapper even when upstream can parse some variants.
 
@@ -73,6 +86,10 @@ Use **Link local folder** and Android's actual system picker. No shell-injected 
 ```powershell
 python packages/native/mdict-reader/scripts/android_acceptance.py --serial "<ADB_SERIAL>" --output tmp/mdict-p0-evaluation/android-offline --reboot-offline
 ```
+
+**Do not run reboot options when the operator prohibits reboot.** This session's
+Mac continuation explicitly prohibits it; production-module reboot persistence
+stays unverified, regardless of earlier P0 evidence.
 
 This explicitly reboots, disables Wi-Fi/mobile data, tests the restored read-only grant and previously unseen default `banana` resources, rejects a native non-seekable pipe, and checks cancellation. Original radio settings are persisted before reboot and restored in `finally`; if USB does not return, reconnect/unlock and restore manually. `--after-reboot-offline` resumes after a **documented previous reboot** without another reboot; it cannot prove a reboot by itself. Use different `--word/--image/--audio` arguments for other corpora.
 

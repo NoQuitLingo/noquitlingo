@@ -232,15 +232,50 @@ stream relay, not LAN exposure. The development client still fails to load the
 project; there is **no physical production-module popup/media acceptance pass**.
 No reboot, grant revocation, original-file alteration or existing-app data
 clear has occurred. Networking, installation and failed loading receipts remain
-under `p5-gates/android-runtime/`. Test-owned services/mappings are still active
-for investigation and require narrowly owned cleanup before handoff.
+under `p5-gates/android-runtime/`. Test-owned Metro and IPv4 stream-relay sessions were stopped after matching exact
+executables, command arguments and PGIDs. Only the owned `tcp:8081 → tcp:18081`
+ADB reverse mapping was removed after verifying its destination. P0 foreground
+was restored; Wi-Fi/data/airplane/timeout remain `1/0/0/1800000`, and all three
+existing packages plus the approved isolated variant remain installed. No app
+data was cleared or app uninstalled. Cleanup receipts are
+`p5-gates/android-runtime/{cleanup.json,restored-foreground.txt,owned-services-after.txt}`.
+The user's Windows SSH terminal was not stopped; it can now be closed manually.
+
+## Final authored-source verification and blocked handoff
+
+The Desktop correction is committed as
+`b563c46e21a8e09917ce9ab9e8c62c7331951457`. A final `pnpm test:ci` rerun passed
+(exit 0, **17/17 tasks all cached**; no freshly executed suite count is claimed).
+The current Android JS export passed (exit 0; 82 files, a 17 MB Hermes bundle),
+including the final native-confirmation JS correction. Neither establishes that
+the physical app loaded that JS. All 5,582 tracked/nonignored authored files
+matched before/after, SHA-256
+`972590443eba1309b46eb97fcce6e8b4ad767b32e98dfc9e252e7b6cb4fc7e0f`.
+Receipts: `p5-gates/final-authored-gates/20261009T143050Z-9fad9a54/`;
+current export: `p5-gates/final-current-android-export/`.
+
+A diagnostic Virtuoso prop-identity stabilization did **not** resolve the real
+Reading error. It was fully reverted; the authored tree was clean at final
+validation. No speculative virtual-renderer change is included. The exact
+repeating dependency remains unconfirmed; the confirmed full-stack locus is
+Virtuoso's prop-publication stream, before a dictionary token lookup. A final
+Web production build on the restored source passed:
+`p5-gates/final-current-web-build.log`. Every failed runtime attempt remains red.
+
+**P5 is blocked, not complete.** Production-module popup/media/lifecycle and
+privacy/offline matrices could not run past Android project loading; the
+existing Reading popup journey could not run past its render loop. Native bounds
+are not CPU/RSS/peak-disk/decoder or multi-sample latency evidence. Packaged Mac
+acceptance was not attempted after these failures; available disk remained about
+6.1 GiB, with no unrelated caches/data removed. No push, PR, merge, deployment,
+Windows checkout access or signing-key transfer occurred.
 
 ## Remaining acceptance boundaries
 
 P1–P5 production acceptance remains incomplete. Experimental popups mount only
 inert, policy-prepared content through dedicated native hosts; normal releases
-remain disabled. Final frozen P4 package gates, physical production-module checks,
-packaged Desktop checks, complete popup/V2 regressions, grant/replacement/security
+remain disabled. Physical production-module checks, packaged Desktop checks,
+complete popup/V2 regressions, grant/replacement/security
 matrices and controlled performance samples must be recorded separately.
 Windows/Linux/MAS and other unavailable targets must not be represented as
 qualified by a Mac build.
