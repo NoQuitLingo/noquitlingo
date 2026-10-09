@@ -27,6 +27,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { useAudiobookPlayback } from "../../context/AudiobookPlaybackContext";
 import { transcribeAudiobook } from "../../api/audiobook";
 import { useModalFocus } from "../../hooks/useModalFocus";
+import { usePlayerNoticeClearance } from "../../hooks/usePlayerNoticeClearance";
 import {
   DesktopAudioPlayerBar,
   DesktopAudioPlayerIdentity,
@@ -273,12 +274,11 @@ export default function AudiobookPlayerBar() {
     [addToast, book, isRss, navigate, pathname, playback, t],
   );
 
-  if (
-    !book ||
-    !chapter ||
-    ownership.kind !== "audiobook-normal" ||
-    pathname.startsWith("/player/")
-  ) {
+  const playerBarVisible =
+    ownership.kind === "audiobook-normal" && !pathname.startsWith("/player/");
+  usePlayerNoticeClearance(Boolean(book && chapter && playerBarVisible));
+
+  if (!book || !chapter || !playerBarVisible) {
     return null;
   }
 

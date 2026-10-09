@@ -10,6 +10,7 @@ import {
   type PlaybackQueueItem,
 } from "../../context/PodcastContext";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
+import { usePlayerNoticeClearance } from "../../hooks/usePlayerNoticeClearance";
 import { useLocation } from "react-router-dom";
 import {
   Play,
@@ -1034,17 +1035,7 @@ export function PlayerBarSurface({
     togglePlayPause,
   ]);
 
-  useEffect(() => {
-    const documentRoot = document.documentElement;
-    if (!reservePlayerNoticeClearance) {
-      documentRoot.style.removeProperty("--app-player-notice-clearance");
-      return;
-    }
-    documentRoot.style.setProperty("--app-player-notice-clearance", "5rem");
-    return () => {
-      documentRoot.style.removeProperty("--app-player-notice-clearance");
-    };
-  }, [reservePlayerNoticeClearance]);
+  usePlayerNoticeClearance(reservePlayerNoticeClearance);
 
   if (!shouldShowPlayerBar) {
     return null;

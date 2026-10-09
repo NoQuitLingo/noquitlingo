@@ -24,8 +24,9 @@ These are the execution methods for the audit, not permission for production
 fault injection, deployment, device resets or unbounded provider jobs. The user
 subsequently authorized autonomous execution and demonstrated-defect repairs,
 requested no questions or interim conversational reports, and required a normal
-commit after each completed logical part. Continue through all approved available
-work rather than stopping at a pilot; use notifications for important information.
+commit after each completed logical part. At most **three verification subagents**
+may run concurrently. Continue through all approved available work rather than
+stopping at a pilot; notifications may report progress and important information.
 Do not bypass hooks, weaken contracts or fabricate qualification to satisfy that
 completion instruction. Physical iPhone is confirmed unavailable: hardware-only
 cells remain explicitly blocked, without preventing available-device execution.
