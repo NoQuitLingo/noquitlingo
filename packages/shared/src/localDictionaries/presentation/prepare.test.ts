@@ -1,0 +1,275 @@
+import { describe, expect, it, vi } from "vitest";
+import { prepareDictionaryDocument } from "./prepare";
+import {
+  dictionaryThemeCss,
+  fragmentId,
+  resolveDictionaryLogicalPath,
+  validatePreparedDictionaryDocument,
+} from "./policy";
+const assetBase = "lumora-dictionary://assets/presentation/capability/asset/";
+const prepare = (text: string, extra = {}) =>
+  prepareDictionaryDocument({ text, assetBase, ...extra });
+describe("inert linked dictionary presentation", () => {
+  it("removes scripts, events, forms, frames, meta/base and foreign namespaces before serialization", async () => {
+    const p = await prepare(
+      `<base href="https://remote.test/"><meta http-equiv="refresh" content="0;url=https://remote.test"><script>fetch('https://remote.test')</script><p onclick="evil()">US</p><iframe srcdoc="secret"></iframe><form action="https://remote.test"><input></form><svg><a xlink:href="javascript:evil()">x</a></svg><math><annotation-xml><script>evil()</script></annotation-xml></math><object data="file:///private">x</object><template><script>evil()</script></template>`,
+    );
+    expect(p.html).toBe("<p>US</p>");
+    expect(p.warnings).toContain("active-content-removed");
+  });
+  it("preserves structure and escapes text without executing markup", async () => {
+    const p = await prepare(
+      `<h2>US</h2><p>&lt;script&gt; &amp; phonetics <span class="phonetic">ə</span></p><table><tr><td colspan="2">definition</td></tr></table>`,
+    );
+    expect(p.html).toContain("&lt;script&gt;");
+    expect(p.html).toContain('class="phonetic"');
+    expect(p.html).toContain('colspan="2"');
+  });
+  it("rewrites same-source assets, srcset, entry/audio links and fragments into bounded capabilities", async () => {
+    const p = await prepare(
+      `<p id="target">US</p><a href="#target">fragment</a><a href="entry://us">entry</a><a href="sound://sound\\voice.wav">voice</a><img src="\\Images\\US.PNG" srcset="small.png 1x, big.png 2x"><audio src="sound/voice.wav" autoplay></audio>`,
+    );
+    expect(p.assets.map((a) => a.path)).toEqual([
+      "sound/voice.wav",
+      "Images/US.PNG",
+      "small.png",
+      "big.png",
+    ]);
+    expect(p.html).toContain(`href="#${fragmentId("target")}"`);
+    expect(p.html).not.toContain("entry://");
+    expect(p.html).not.toContain("sound://");
+    expect(p.html).not.toContain("autoplay");
+    expect(p.html).toContain(assetBase + "a1");
+    expect(p.links).toEqual([
+      { id: "l0", kind: "entry", word: "us" },
+      { id: "l1", kind: "audio", assetId: "a0" },
+      { id: "l2", kind: "audio", assetId: "a0" },
+    ]);
+  });
+  it("makes external links inert and rejects arbitrary launcher schemes", async () => {
+    const p = await prepare(
+      `<a target="_blank" href="https://example.org/article">external</a><a href="intent://bad">bad</a><a href="javascript:evil()">bad</a><a href="file:///private">bad</a><a href="data:text/html,bad">bad</a>`,
+    );
+    expect(p.links).toEqual([
+      { id: "l0", kind: "external", url: "https://example.org/article" },
+    ]);
+    expect(p.html).not.toMatch(/target=|intent:|javascript:|file:|data:/);
+  });
+  it.each([
+    "https://remote.test/image.png",
+    "//remote.test/x.png",
+    "file:///private.png",
+    "content://provider/x.png",
+    "C:\\private.png",
+    "../../private.png",
+    "%2e%2e/%2e%2e/private.png",
+    "%00x.png",
+    "data:image/svg+xml,bad",
+  ])("blocks unauthorized image path %s", async (path) => {
+    const p = await prepare(`<img src="${path}" srcset="${path} 1x">`);
+    expect(p.html).not.toContain('src="');
+    expect(p.assets).toHaveLength(0);
+  });
+  it("AST-filters CSS, including escaped schemes, custom-property URLs and active functions", async () => {
+    const p = await prepare(
+      `<style>@import "https://remote.test/evil.css"; .a {color:red;background:url(https://remote.test/x);width:expression(evil());behavior:url(x.htc);--hidden:url(https://remote.test/y)}#target{font-style:italic}</style><p id="target" style="background-image:url(\\68 ttps://remote.test/x); color:blue" class="a">US</p>`,
+    );
+    expect(p.css).not.toMatch(/remote|expression|behavior/);
+    expect(p.css).toContain("color:red");
+    expect(p.css).toContain("#" + fragmentId("target"));
+    expect(p.html).toContain('style="color:blue"');
+    expect(p.warnings).toContain("styles-limited");
+  });
+  it("resolves CSS-relative font/images and stops import cycles", async () => {
+    const sheet = vi.fn(
+      async (path: string) =>
+        ({
+          "styles/main.css":
+            '@import "other.css";@font-face{font-family:Phonetic;src:url(../fonts/ipa.woff2) format("woff2")}p{background-image:url(../images/x.png)}',
+          "styles/other.css": '@import "main.css";p{font-family:Phonetic}',
+        })[path],
+    );
+    const p = await prepare("<p>US</p>", {
+      stylesheets: ["styles/main.css"],
+      stylesheet: sheet,
+    });
+    expect(p.assets.map((a) => a.path)).toEqual([
+      "fonts/ipa.woff2",
+      "images/x.png",
+    ]);
+    expect(p.css).toContain("@font-face");
+    expect(p.css).not.toContain("@import");
+    expect(sheet).toHaveBeenCalledTimes(2);
+    expect(p.warnings).toContain("styles-limited");
+  });
+  it("bounds import depth and total decoded stylesheet bytes", async () => {
+    const sheet = vi.fn(
+      async (path: string) =>
+        `@import "${Number(path.split(".")[0]) + 1}.css";p{color:red}`,
+    );
+    const p = await prepare("<p>US</p>", {
+      stylesheets: ["0.css"],
+      stylesheet: sheet,
+    });
+    expect(sheet.mock.calls.length).toBeLessThanOrEqual(4);
+    expect(p.warnings).toContain("styles-limited");
+    await expect(
+      prepare("<p>US</p>", {
+        stylesheets: ["big.css"],
+        stylesheet: async () => " ".repeat(256 * 1024 + 1),
+      }),
+    ).rejects.toMatchObject({ code: "limit-exceeded" });
+  });
+  it("prevents source IDs/names from clobbering the trusted host", async () => {
+    const p = await prepare(
+      '<p id="ld-theme" name="parent">US</p><img id="location" name="document" src="x.png">',
+    );
+    expect(p.html).toContain(`id="${fragmentId("ld-theme")}"`);
+    expect(p.html).not.toContain("name=");
+  });
+  it("bounds nodes, depth, attributes, assets and link maps rather than silently truncating", async () => {
+    await expect(
+      prepare("<div>".repeat(65) + "US" + "</div>".repeat(65)),
+    ).rejects.toMatchObject({ code: "limit-exceeded" });
+    await expect(prepare("<p>x</p>".repeat(20_001))).rejects.toMatchObject({
+      code: "limit-exceeded",
+    });
+    await expect(
+      prepare(
+        "<p " +
+          Array.from({ length: 25 }, (_, i) => `data-${i}="x"`).join(" ") +
+          ">x</p>",
+      ),
+    ).rejects.toMatchObject({ code: "limit-exceeded" });
+    await expect(
+      prepare(
+        Array.from({ length: 129 }, (_, i) => `<img src="${i}.png">`).join(""),
+      ),
+    ).rejects.toMatchObject({ code: "limit-exceeded" });
+    await expect(
+      prepare(
+        Array.from(
+          { length: 129 },
+          (_, i) => `<a href="entry://${i}">x</a>`,
+        ).join(""),
+      ),
+    ).rejects.toMatchObject({ code: "limit-exceeded" });
+  });
+  it("validates closed prepared-data schemas at the privileged boundary", async () => {
+    const p = await prepare('<img src="x.png">');
+    expect(() => validatePreparedDictionaryDocument(p)).not.toThrow();
+    expect(() =>
+      validatePreparedDictionaryDocument({ ...p, path: "/private" }),
+    ).toThrow();
+    expect(() =>
+      validatePreparedDictionaryDocument({
+        ...p,
+        assets: [{ id: "a0", path: "../private" }],
+      }),
+    ).toThrow();
+    expect(() =>
+      validatePreparedDictionaryDocument({
+        ...p,
+        links: [{ id: "l0", kind: "audio", assetId: "other" }],
+      }),
+    ).toThrow();
+  });
+  it("supports bounded relative traversal only within logical resource scope", () => {
+    expect(
+      resolveDictionaryLogicalPath("../font.woff2", "styles/main.css"),
+    ).toBe("font.woff2");
+    expect(
+      resolveDictionaryLogicalPath("../../font.woff2", "styles/main.css"),
+    ).toBeUndefined();
+    expect(resolveDictionaryLogicalPath("\\Images\\X.PNG")).toBe(
+      "Images/X.PNG",
+    );
+  });
+  it("fences CSS recursion before recursive parser/walker allocation", async () => {
+    await expect(
+      prepare(
+        "<style>" +
+          "@media all{".repeat(2000) +
+          "p{color:red}" +
+          "}".repeat(2000) +
+          "</style>",
+      ),
+    ).rejects.toMatchObject({ code: "limit-exceeded" });
+    const p = await prepare(
+      '<style>p{content:"((((((((((((((((((((";color:red}p{font-size:100000000px}</style>',
+    );
+    expect(p.css).toContain("color:red");
+    expect(p.css).not.toContain("100000000");
+  });
+  it("decodes URL filenames once and preserves literal percent/hash/question characters", async () => {
+    const p = await prepare(
+      '<img src="a%23b.png"><img src="a%2520b.png"><img src="a%3Fb.png">',
+    );
+    expect(p.assets.map((a) => a.path)).toEqual([
+      "a#b.png",
+      "a%20b.png",
+      "a?b.png",
+    ]);
+    expect(() => validatePreparedDictionaryDocument(p)).not.toThrow();
+  });
+  it("uses collision-free fragment IDs and decodes CSS identifier escapes", async () => {
+    const p = await prepare(
+      '<style>#a\\.b{color:red}</style><p id="a.b">x</p><p id=" ">one</p><p id="_20">two</p>',
+    );
+    expect(fragmentId(" ")).not.toBe(fragmentId("_20"));
+    expect(p.css).toContain("#" + fragmentId("a.b"));
+    expect(p.html).toContain(`id="${fragmentId("a.b")}"`);
+  });
+  it("marks HTML-linked stylesheet roots active with the same depth/cycle budget", async () => {
+    const sheet = vi.fn(async () => '@import "a.css";p{color:red}');
+    const p = await prepare(
+      '<link rel="alternate stylesheet" href="a.css"><p>US</p>',
+      { stylesheet: sheet },
+    );
+    expect(sheet).toHaveBeenCalledTimes(1);
+    expect(p.css.match(/color:red/g)).toHaveLength(1);
+    expect(p.warnings).toContain("styles-limited");
+  });
+  it("rejects invalid srcset descriptors before allocating assets", async () => {
+    const p = await prepare(
+      '<img srcset="' +
+        Array.from({ length: 129 }, (_, i) => `${i}.png invalid`).join(",") +
+        '"><img srcset="zero.png 0w, fractional.png 1.5w, ok.png 2x">',
+    );
+    expect(p.assets.map((a) => a.path)).toEqual(["ok.png"]);
+    expect(p.html).not.toMatch(/zero|fractional|invalid/);
+  });
+  it("resolves document-relative image/audio/stylesheet and inline CSS paths", async () => {
+    const sheet = vi.fn(async () => "p{color:red}");
+    const p = await prepare(
+      '<img src="../images/x.png"><a href="sound://../voice.wav">voice</a><link rel="stylesheet" href="../style.css"><p style="background:url(../bg.png)">US</p>',
+      { documentPath: "entries/item.html", stylesheet: sheet },
+    );
+    expect(p.assets.map((a) => a.path)).toEqual([
+      "images/x.png",
+      "voice.wav",
+      "bg.png",
+    ]);
+    expect(sheet).toHaveBeenCalledWith("style.css");
+  });
+  it("injects resolved theme values without universally overriding icon fonts", () => {
+    const theme = {
+      background: "#ffffff",
+      foreground: "#111111",
+      link: "#222222",
+      border: "#333333",
+      fontFamily: "Arial, sans-serif",
+      fontSize: 16,
+      lineHeight: 1.5,
+      colorScheme: "light" as const,
+    };
+    expect(dictionaryThemeCss(theme)).toContain("--ld-bg:#ffffff");
+    expect(dictionaryThemeCss(theme)).not.toContain("*{");
+    expect(dictionaryThemeCss(theme, true)).not.toContain(
+      "color:var(--ld-fg)!important",
+    );
+    expect(() =>
+      dictionaryThemeCss({ ...theme, background: "red;}</style>" }),
+    ).toThrow();
+  });
+});

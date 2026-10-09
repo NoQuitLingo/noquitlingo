@@ -13,6 +13,10 @@ export default defineConfig({
           i18n: "src/main/i18n.ts",
           desktopSettings: "src/main/desktopSettings.ts",
           localDictionaryCatalog: "src/main/localDictionaries/catalog.ts",
+          localDictionaryPresentation:
+            "src/main/localDictionaries/presentation.ts",
+          localDictionaryPolicy:
+            "../../packages/shared/src/localDictionaries/presentation/index.ts",
           desktopProfileStore: "src/main/desktopProfileStore.ts",
           localRecoveryCommand: "src/main/localRecoveryCommand.ts",
           localRecoveryController: "src/main/localRecoveryController.ts",

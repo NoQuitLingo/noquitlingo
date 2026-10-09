@@ -1,3 +1,7 @@
+import type {
+  DictionaryPresentationRequest,
+  DictionaryPresentationData,
+} from "./presentation/types";
 /** Client-only contracts. Paths, content URIs and native record offsets stay host-side. */
 export type LocalDictionaryErrorCode =
   | "invalid-request"
@@ -123,11 +127,17 @@ export type LocalDictionaryRequest =
       documentId: string;
       requestId: string;
     }
-  | { operation: "retire" };
+  | { operation: "retire" }
+  | DictionaryPresentationRequest;
 export type LocalDictionaryResponse =
   | {
       status: "ok";
-      data: DeviceCatalog | DeviceLookupResult | DeviceDocument | null;
+      data:
+        | DeviceCatalog
+        | DeviceLookupResult
+        | DeviceDocument
+        | DictionaryPresentationData
+        | null;
     }
   | { status: "error"; code: LocalDictionaryErrorCode };
 export interface LocalDictionaryPort {

@@ -429,6 +429,27 @@ internal class DictionaryStore(private val context: Context) {
     checkIdentity(s); work.check(); if (s.getString("revision") != revision) fail("source-changed")
     return bytes ?: fail("resource-missing")
   }
+  @Synchronized fun authorizePresentation(installationId: String, revision: String, documentId: String, work: Work) {
+    restore(); work.check()
+    val s = source(installationId); val ref = references[documentId] ?: fail("source-changed")
+    if (!s.getBoolean("enabled") || s.getString("status") != "ready" || s.getString("revision") != revision || ref.getString("installationId") != installationId || ref.getString("revision") != revision) fail("source-changed")
+    checkIdentity(s); work.check(); if (s.getString("revision") != revision) fail("source-changed")
+  }
+  @Synchronized fun verifyPresentationSource(installationId: String, revision: String, work: Work) {
+    restore(); work.check()
+    val s = source(installationId)
+    if (!s.getBoolean("enabled") || s.getString("status") != "ready" || s.getString("revision") != revision) fail("source-changed")
+    checkIdentity(s); work.check(); if (s.getString("revision") != revision) fail("source-changed")
+  }
+  @Synchronized fun presentationTheme(installationId: String, revision: String): Boolean {
+    val s = source(installationId)
+    if (!s.getBoolean("enabled") || s.getString("status") != "ready" || s.getString("revision") != revision) fail("source-changed")
+    return s.getString("themeMode") == "dictionary"
+  }
+  fun admitWork(id: String): Work = synchronized(jobs) {
+    if (jobs.size >= 8) fail("limit-exceeded")
+    Work().also { if (jobs.putIfAbsent(id, it) != null) fail("invalid-request") }
+  }
   @Synchronized fun terminal(requestId: String, cancelled: Boolean) { operation?.takeIf { it.optString("requestId") == requestId }?.put("phase", if (cancelled) "cancelled" else "failed"); emit() }
   fun cancelAll() { jobs.values.forEach { it.cancel() }; retirePresentations?.invoke() }
 }

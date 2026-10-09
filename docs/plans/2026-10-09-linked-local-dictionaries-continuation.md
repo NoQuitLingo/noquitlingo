@@ -77,9 +77,46 @@ Earlier hard-coded technical-locale ordering, changed empty/default selection
 expectations, unit seams and a concurrent test-typing failure are retained as red
 receipts. The passing rerun does not retroactively turn them into passes.
 
+## P3 progress (hosts unmounted; not viewer/release acceptance)
+
+- Pinned parse5 7.3.0 and css-tree 3.2.1 use inert tree/AST preparation with
+  explicit HTML/CSS node/depth/byte/asset/link/import limits. No source HTML is
+  inserted into a live DOM during preparation. Narrow upstream CSS entry points
+  avoid the full engine's Node-only grammar-data filesystem imports.
+- Publisher scripts/handlers/forms/foreign namespaces and unexpected schemes
+  are removed. Logical filenames decode once, scoped assets/links have opaque
+  IDs, fragment IDs are collision-free, CSS identifiers are decoded, and import
+  roots/cycles/relative paths and strict srcset descriptors are tested.
+- Resolved themes and a packaged app-authored CSP-hashed bridge feed dedicated
+  Desktop protocol and Android WebViewAssetLoader hosts. Unknown requests have
+  local blocked responses, not network fallback. Raster/font/audio MIME and
+  per-presentation resource budgets are separate from measured process memory.
+- Host review found and corrected cached-page identity omission, Android
+  admission-after-background races and view-handoff retirement. Queued native
+  requests carry lifecycle tickets captured at admission; current-source checks
+  do not depend on document-reference retention after publication.
+- 34 shared presentation tests pass. The post-fix frozen `pnpm test:ci` gate
+  passed **17/17 tasks** (exit 0, 150.566 seconds; 7 cached, 10 executed) and
+  Desktop typecheck passed (exit 0, 6.968 seconds). Package logs report 8,933
+  passing tests including cached results, with 2,966 in the shared suite.
+  Before/after source manifests match. Receipt:
+  `p3-gates/full-ci/20261009T111643Z-0a23ec97/receipt.json`.
+- `pnpm --filter @lumoralingo/desktop test:local-dictionaries` passes the original
+  catalog check and new Node/native scoped protocol check (read-only originals,
+  GIF/WAV/Range, closed links, denied URLs/methods/capabilities, theme updates,
+  retirement, cached text-only replacement detection, unlink/integrity).
+- Android arm64 module compilation and eight JVM tests pass after lifecycle
+  fixes. Receipts: `p3-gates/android-presentation/run-20261009T110721Z-UvQBfp/`.
+  No APK installation or device operation occurred in these compile checks.
+- Evidence is under `tmp/linked-dictionaries-continuation/p3-gates/` (ignored).
+  Earlier srcset/test-fixture and bundled JSON-module failures remain separate
+  red receipts. Node/JVM tests do not prove Electron/WebView rendering, actual
+  offline fonts/audio, spoofed-message handling on a device, or target packaging.
+  The existing popup has not yet mounted any publisher content.
+
 ## Remaining acceptance boundaries
 
-P2–P5 are still in progress. No arbitrary publisher HTML may be mounted until
+P1–P5 production acceptance remains incomplete. No arbitrary publisher HTML may be mounted until
 the maintained inert HTML/CSS policy and dedicated native hosts are verified.
 Physical production-module checks, packaged Desktop checks, complete popup and
 V2 regression gates, grant/replacement/security matrices and controlled

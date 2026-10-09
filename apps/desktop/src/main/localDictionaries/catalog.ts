@@ -872,6 +872,49 @@ export class DesktopDictionaryCatalog {
       stylesheets: source.stylesheets,
     };
   }
+  /** A host-owned lease is admitted only from a current opaque record reference.
+   * Theme updates use the catalog snapshot, never reopen dictionary records. */
+  async authorizePresentation(
+    installationId: string,
+    revision: string,
+    documentId: string,
+  ) {
+    await this.ready;
+    if (!this.supported) fail("unsupported");
+    const source = this.source(installationId);
+    const ref = this.refs.get(documentId);
+    if (
+      !source.enabled ||
+      source.status !== "ready" ||
+      source.revision !== revision ||
+      !ref ||
+      ref.source !== installationId ||
+      ref.revision !== revision
+    )
+      fail("source-changed");
+    await this.assertIdentity(source);
+    if (source.revision !== revision) fail("source-changed");
+  }
+  async verifyPresentationSource(
+    installationId: string,
+    revision: string,
+    signal: AbortSignal,
+  ) {
+    await this.ready;
+    const source = this.source(installationId);
+    if (
+      !this.supported ||
+      !source.enabled ||
+      source.status !== "ready" ||
+      source.revision !== revision
+    )
+      fail("source-changed");
+    alive(signal);
+    await this.assertIdentity(source);
+    alive(signal);
+    if (source.revision !== revision || !this.stored.sources.includes(source))
+      fail("source-changed");
+  }
   /** Presentation host only. No resource-path operation is exposed to renderer IPC. */
   async resource(
     installationId: string,

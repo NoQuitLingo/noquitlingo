@@ -34,6 +34,14 @@ copyFileSync(
   join(native, "THIRD_PARTY_NOTICES.md"),
   join(dirname(destination), "THIRD_PARTY_NOTICES.md"),
 );
+copyFileSync(
+  join(repo, "packages/shared/src/localDictionaries/presentation/bridge.js"),
+  join(repo, "apps/desktop/resources/mdict/bridge.js"),
+);
+copyFileSync(
+  join(repo, "packages/shared/src/localDictionaries/presentation/THIRD_PARTY_NOTICES.md"),
+  join(repo, "apps/desktop/resources/mdict/PRESENTATION_NOTICES.md"),
+);
 console.log(
   `Built native dictionary host: ${process.platform}/${process.arch}`,
 );

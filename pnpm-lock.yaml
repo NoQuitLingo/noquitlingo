@@ -503,10 +503,19 @@ importers:
       axios:
         specifier: ^1.19.0
         version: 1.19.0
+      css-tree:
+        specifier: 3.2.1
+        version: 3.2.1
+      parse5:
+        specifier: 7.3.0
+        version: 7.3.0
       zustand:
         specifier: ^5.0.15
         version: 5.0.15(@types/react@19.2.3)(react@19.2.3)(use-sync-external-store@1.6.0(react@19.2.3))
     devDependencies:
+      "@types/css-tree":
+        specifier: 2.3.11
+        version: 2.3.11
       react:
         specifier: 19.2.3
         version: 19.2.3
@@ -5339,6 +5348,12 @@ packages:
     resolution:
       {
         integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==,
+      }
+
+  "@types/css-tree@2.3.11":
+    resolution:
+      {
+        integrity: sha512-aEokibJOI77uIlqoBOkVbaQGC9zII0A+JH1kcTNKW2CwyYWD8KM6qdo+4c77wD3wZOQfJuNWAr9M4hdk+YhDIg==,
       }
 
   "@types/debug@4.1.13":
@@ -17586,7 +17601,9 @@ snapshots:
       metro-runtime: 0.84.5
     transitivePeerDependencies:
       - "@babel/core"
+      - bufferutil
       - supports-color
+      - utf-8-validate
 
   "@react-native/normalize-colors@0.74.89": {}
 
@@ -18111,6 +18128,8 @@ snapshots:
     dependencies:
       "@types/deep-eql": 4.0.2
       assertion-error: 2.0.1
+
+  "@types/css-tree@2.3.11": {}
 
   "@types/debug@4.1.13":
     dependencies:

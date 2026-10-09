@@ -2,13 +2,33 @@ import {
   app,
   dialog,
   ipcMain,
+  protocol,
   type BrowserWindow,
   type IpcMainInvokeEvent,
 } from "electron";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DesktopDictionaryCatalog } from "./catalog";
+import { DesktopDictionaryPresentation } from "./presentation";
+import {
+  validateLocalDictionaryRequest,
+  type LocalDictionaryRequest,
+} from "@lumoralingo/shared/local-dictionaries";
 import { IPC_CHANNELS } from "../../shared/ipc";
+
+// Before app.ready; no service workers, bypassCSP or file privileges.
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "lumora-dictionary",
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+    },
+  },
+]);
 
 export function registerLocalDictionaryIpc(options: {
   getMainWindow: () => BrowserWindow | null;
@@ -48,6 +68,24 @@ export function registerLocalDictionaryIpc(options: {
       return result.canceled ? null : (result.filePaths[0] ?? null);
     },
   );
+  const bridgePath = app.isPackaged
+    ? join(process.resourcesPath, "mdict", "bridge.js")
+    : fileURLToPath(
+        new URL(
+          "../../../../packages/shared/src/localDictionaries/presentation/bridge.js",
+          import.meta.url,
+        ),
+      );
+  let bridge = "";
+  try {
+    bridge = readFileSync(bridgePath, "utf8");
+  } catch {
+    /* missing packaged bridge fails closed, not app startup */
+  }
+  const presentations = new DesktopDictionaryPresentation(catalog, bridge);
+  protocol.handle("lumora-dictionary", (request) =>
+    presentations.respond(request),
+  );
   catalog.subscribe(() => {
     const window = options.getMainWindow();
     if (window && !window.isDestroyed())
@@ -60,8 +98,35 @@ export function registerLocalDictionaryIpc(options: {
         event,
         IPC_CHANNELS.localDictionariesRequest,
       );
-      return catalog.request(raw);
+      let request: LocalDictionaryRequest;
+      try {
+        request = validateLocalDictionaryRequest(raw);
+      } catch {
+        return { status: "error", code: "invalid-request" };
+      }
+      if (request.operation.startsWith("presentation-"))
+        return presentations.request(request);
+      if (request.operation === "cancel")
+        presentations.cancel(request.requestId);
+      if (
+        [
+          "retire",
+          "unlink",
+          "policy",
+          "enabled",
+          "refresh",
+          "reconnect",
+          "rebuild",
+        ].includes(request.operation)
+      )
+        presentations.retire();
+      return catalog.request(request);
     },
   );
-  return catalog;
+  return {
+    close: async () => {
+      presentations.retire();
+      await catalog.close();
+    },
+  };
 }

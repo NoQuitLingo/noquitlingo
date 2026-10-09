@@ -16,13 +16,19 @@ import java.util.concurrent.atomic.AtomicReference
 class LocalDictionariesModule : Module() {
   private val main = Handler(Looper.getMainLooper())
   private val executor = ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, ArrayBlockingQueue<Runnable>(8))
-  private val store by lazy { DictionaryStore(requireNotNull(appContext.reactContext).applicationContext).also { it.onChange = { sendEvent("onCatalogChanged", mapOf("changed" to true)) } } }
+  private val store by lazy { DictionaryRuntime.store(requireNotNull(appContext.reactContext).applicationContext).also { it.onChange = { sendEvent("onCatalogChanged", mapOf("changed" to true)) } } }
+  private val presentations by lazy { DictionaryRuntime.presentation(requireNotNull(appContext.reactContext).applicationContext) }
   private data class Picker(val request: JSONObject, val work: Work, val promise: Promise)
   private val picker = AtomicReference<Picker?>()
   override fun definition() = ModuleDefinition {
     Name("LocalDictionaries")
     Events("onCatalogChanged")
     Function("isAvailable") { BuildConfig.LINKED_DICTIONARIES_ENABLED }
+    View(LocalDictionaryView::class) {
+      Events("onDictionaryEvent")
+      Prop("presentation") { view: LocalDictionaryView, value: String? -> view.setPresentation(value) }
+      Prop("scrollOffset") { view: LocalDictionaryView, value: Double? -> if (value != null) view.restoreScroll(value) }
+    }
     AsyncFunction("request") { raw: String, promise: Promise ->
       try {
         val request = validateRequest(raw)
@@ -49,9 +55,10 @@ class LocalDictionariesModule : Module() {
             } catch (e: Exception) { picker.compareAndSet(active, null); store.jobs.remove(request.getString("requestId")); resolveError(promise, e) }
           }
         } else {
+          val ticket = if (op.startsWith("presentation-")) presentations.admissionTicket() else null
           val id = request.optString("requestId", token())
           val work = admit(id)
-          submit(promise, id, work) { store.request(request, work) }
+          submit(promise, id, work) { if (ticket != null) presentations.request(request, work, ticket) else store.request(request, work) }
         }
       } catch (e: Exception) { resolveError(promise, e) }
     }
@@ -71,18 +78,18 @@ class LocalDictionariesModule : Module() {
         }
       }
     }
-    OnActivityEntersBackground { store.retirePresentations?.invoke() }
+    OnActivityEntersBackground { presentations.setForeground(false) }
+    OnActivityEntersForeground { presentations.setForeground(true) }
     OnDestroy {
+      presentations.retire()
       store.cancelAll()
       picker.getAndSet(null)?.let { resolveError(it.promise, DictionaryFailure("cancelled")) }
+      store.onChange = null
       executor.shutdown() // queued/running jobs retire cooperatively, keep ownership until JNI returns
     }
   }
   private fun admit(id: String): Work {
-    if (store.jobs.size >= 8) fail("limit-exceeded")
-    val work = Work()
-    if (store.jobs.putIfAbsent(id, work) != null) fail("invalid-request")
-    return work
+    return store.admitWork(id)
   }
   private fun submit(promise: Promise, id: String? = null, work: Work = Work(), block: () -> JSONObject?) {
     try {
@@ -107,7 +114,7 @@ class LocalDictionariesModule : Module() {
 /** Exact closed schema at the native boundary, not just TypeScript annotations. */
 internal fun validateRequest(raw: String): JSONObject = try { validateRequestObject(raw) } catch (_: org.json.JSONException) { fail("invalid-request") }
 private fun validateRequestObject(raw: String): JSONObject {
-  if (raw.toByteArray().size > 65536) fail("invalid-request")
+  if (raw.toByteArray().size > 4 * 1024 * 1024) fail("invalid-request")
   val r = JSONObject(raw)
   val fields = when (r.getString("operation")) {
     "catalog", "retire" -> emptySet()
@@ -121,12 +128,12 @@ private fun validateRequestObject(raw: String): JSONObject {
     "rebuild" -> setOf("installationId", "requestId")
     "lookup" -> setOf("installationId", "query", "offset", "requestId")
     "document" -> setOf("installationId", "revision", "documentId", "requestId")
-    else -> fail("invalid-request")
+    else -> if (r.getString("operation").startsWith("presentation-")) presentationFields(r.getString("operation")) else fail("invalid-request")
   }
   if (r.keys().asSequence().toSet() != fields + "operation") fail("invalid-request")
   val id = Regex("^[a-zA-Z0-9_-]{1,100}$")
   for (field in fields) {
-    if (field in setOf("installationId", "folderId", "requestId", "revision", "documentId") && (r.opt(field) !is String || !id.matches(r.getString(field)))) fail("invalid-request")
+    if (field in setOf("installationId", "folderId", "requestId", "revision", "documentId", "presentationId", "capability", "linkId") && (r.opt(field) !is String || !id.matches(r.getString(field)))) fail("invalid-request")
   }
   if (r.has("enabled") && r.opt("enabled") !is Boolean) fail("invalid-request")
   if (r.has("policy") && r.optString("policy") !in setOf("local-only", "selected-online")) fail("invalid-request")
@@ -137,5 +144,6 @@ private fun validateRequestObject(raw: String): JSONObject {
     val a = r.getJSONArray("installationIds"); if ((0 until a.length()).any { a.opt(it) !is String }) fail("invalid-request"); val values = (0 until a.length()).map { a.getString(it) }
     if (a.length() > 32 || values.toSet().size != a.length() || values.any { !id.matches(it) }) fail("invalid-request")
   }
+  if (r.getString("operation").startsWith("presentation-")) validatePresentationRequest(r)
   return r
 }

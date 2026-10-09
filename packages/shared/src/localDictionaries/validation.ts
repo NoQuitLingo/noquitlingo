@@ -1,5 +1,10 @@
 import type { LocalDictionaryRequest } from "./types";
 import { LOCAL_DICTIONARY_LIMITS } from "./types";
+import {
+  canonicalDictionaryLogicalPath,
+  validatePreparedDictionaryDocument,
+  validateResolvedDictionaryTheme,
+} from "./presentation/policy";
 const id = (v: unknown) =>
   typeof v === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(v);
 const fields: Record<LocalDictionaryRequest["operation"], string[]> = {
@@ -17,6 +22,28 @@ const fields: Record<LocalDictionaryRequest["operation"], string[]> = {
   lookup: ["installationId", "query", "offset", "requestId"],
   document: ["installationId", "revision", "documentId", "requestId"],
   retire: [],
+  "presentation-begin": [
+    "installationId",
+    "revision",
+    "documentId",
+    "requestId",
+  ],
+  "presentation-stylesheet": [
+    "presentationId",
+    "capability",
+    "path",
+    "requestId",
+  ],
+  "presentation-publish": [
+    "presentationId",
+    "capability",
+    "prepared",
+    "theme",
+    "requestId",
+  ],
+  "presentation-theme": ["presentationId", "capability", "theme"],
+  "presentation-action": ["presentationId", "capability", "linkId"],
+  "presentation-close": ["presentationId", "capability"],
 };
 /** Privileged boundary: closed union, exact fields, bounded strings and arrays. */
 export function validateLocalDictionaryRequest(
@@ -46,10 +73,27 @@ export function validateLocalDictionaryRequest(
         "requestId",
         "revision",
         "documentId",
+        "presentationId",
+        "capability",
+        "linkId",
       ].includes(key) &&
       !id(v)
     )
       throw new Error("invalid-request");
+    if (key === "capability" && (typeof v !== "string" || v.length < 32))
+      throw new Error("invalid-request");
+    if (
+      key === "path" &&
+      (typeof v !== "string" ||
+        canonicalDictionaryLogicalPath(v) !== v ||
+        !v.toLowerCase().endsWith(".css"))
+    )
+      throw new Error("invalid-request");
+    if (key === "prepared") validatePreparedDictionaryDocument(v);
+    if (key === "theme")
+      validateResolvedDictionaryTheme(
+        v as Parameters<typeof validateResolvedDictionaryTheme>[0],
+      );
     if (key === "enabled" && typeof v !== "boolean")
       throw new Error("invalid-request");
     if (key === "themeMode" && v !== "app" && v !== "dictionary")
