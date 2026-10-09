@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -129,19 +135,22 @@ async function start() {
   throw new Error(`Isolated Local-Only backend failed readiness\n${logs}`);
 }
 
-async function request(path, options = {}) {
+async function request(path, options = {}, expectedStatus = 200) {
   const response = await fetch(`${origin}${path}`, {
     ...options,
     headers: {
       "X-Lumora-Local-Profile-Id": profileId,
-      "Content-Type": "application/json",
+      // Fetch must supply the actual multipart boundary for managed intake.
+      ...(options.body instanceof FormData
+        ? {}
+        : { "Content-Type": "application/json" }),
       ...options.headers,
     },
     signal: AbortSignal.timeout(10_000),
   });
   assert.equal(
     response.status,
-    200,
+    expectedStatus,
     `${path}: HTTP ${response.status}\n${logs}`,
   );
   return response.json();
@@ -180,22 +189,46 @@ try {
   const runtime = await request("/api/desktop-local/runtime");
   assert.equal(resolve(runtime.content_root), resolve(contentRoot));
   await request("/api/content/source-summary");
-  let indexedBook;
-  const indexingDeadline = Date.now() + 90_000;
-  while (Date.now() < indexingDeadline) {
-    const catalog = await request("/api/content/catalog/epub");
-    indexedBook = catalog.items.find(
-      (item) =>
-        item.filename?.includes("mobile-e2e-reading") &&
-        item.index_status === "indexed",
-    );
-    if (indexedBook) break;
-    await delay(300);
-  }
-  assert.ok(
-    indexedBook,
-    `Frozen EPUB worker did not publish its catalog item\n${startupLogs}\n${logs}`,
+  // Loose input files are not publications or private Library Entries. Use
+  // normal intake so the frozen worker owns validation, publication and access.
+  const file = readFileSync(
+    join(contentRoot, "library/books/mobile-e2e-reading.epub"),
   );
+  const form = new FormData();
+  form.append(
+    "file",
+    new Blob([file], { type: "application/epub+zip" }),
+    "mobile-e2e-reading.epub",
+  );
+  let upload = await request(
+    "/api/content/uploads",
+    { method: "POST", body: form },
+    202,
+  );
+  assert.equal(upload.content_kind, "reading");
+  assert.equal(upload.format, "epub");
+  assert.equal(upload.size_bytes, file.length);
+  const indexingDeadline = Date.now() + 90_000;
+  while (upload.status !== "ready" && Date.now() < indexingDeadline) {
+    assert.ok(
+      !["failed", "removed"].includes(upload.status),
+      `Frozen EPUB intake failed: ${upload.error?.code ?? upload.status}\n${logs}`,
+    );
+    await delay(300);
+    upload = await request(
+      `/api/content/uploads/${encodeURIComponent(upload.upload_id)}`,
+    );
+  }
+  assert.equal(
+    upload.status,
+    "ready",
+    `Frozen EPUB worker did not complete managed publication\n${startupLogs}\n${logs}`,
+  );
+  assert.ok(upload.item_id);
+  const catalog = await request("/api/content/catalog/epub");
+  const indexedBook = catalog.items.find((item) => item.id === upload.item_id);
+  assert.ok(indexedBook, "Ready intake must include this local profile's book");
+  assert.equal(indexedBook.index_status, "indexed");
   const units = await request(
     `/api/content/units/epub?item_id=${encodeURIComponent(indexedBook.id)}&mode=reading`,
   );
@@ -243,6 +276,20 @@ try {
   await start();
   const second = await request("/api/desktop-local/mutations");
   assert.deepEqual(second.items, first.items);
+  const restoredUpload = await request(
+    `/api/content/uploads/${encodeURIComponent(upload.upload_id)}`,
+  );
+  assert.equal(restoredUpload.status, "ready");
+  assert.equal(restoredUpload.item_id, indexedBook.id);
+  const restoredBundle = await request(
+    `/api/content/bundle?source_id=${encodeURIComponent(units.units[0].source_id)}`,
+  );
+  assert.ok(
+    JSON.stringify(restoredBundle).includes(
+      "The seeded reader opens a real EPUB chapter.",
+    ),
+    "Managed worker output must remain readable after the frozen runtime restarts",
+  );
 
   const database = new DatabaseSync(databasePath, {
     readOnly: true,
@@ -272,6 +319,26 @@ try {
         [4, "audiobook-transcription-jobs-v1"],
         [5, "podcast-transcript-revision-v1"],
         [6, "comic-ocr-job-revision-v1"],
+        [7, "content-upload-assets-v1"],
+        [8, "managed-audiobook-upload-sessions-v1"],
+        [9, "rss-audiobook-learning-v1"],
+        [10, "source-item-ownership-v1"],
+        [11, "managed-object-lifecycle-v1"],
+        [12, "private-library-entries-v1"],
+        [13, "content-publication-maps-v1"],
+        [14, "retire-preparatory-content-owner-v1"],
+        [15, "private-upload-intent-and-domain-identity-v1"],
+        [16, "upload-processing-identity-v1"],
+        [17, "comic-upload-domain-v1"],
+        [18, "normalized-audiobook-transcripts-v1"],
+        [19, "audiobook-transcript-staging-v1"],
+        [20, "audiobook-generated-transcripts-v1"],
+        [21, "managed-user-avatars-v1"],
+        [22, "managed-podcast-review-assets-v1"],
+        [23, "managed-generated-images-v1"],
+        [24, "local-activity-receipts-v1"],
+        [25, "local-command-receipts-v1"],
+        [26, "local-pdf-annotations-v1"],
       ],
     );
   } finally {
@@ -280,7 +347,7 @@ try {
 
   await request("/api/desktop-local/backup"); // Portable logical export stays available.
   console.log(
-    "Local-Only frozen sidecar: spawned EPUB indexing/bundle, schema, scoped auth, concurrent dedupe, WAL restart and logical export passed.",
+    "Local-Only frozen sidecar: managed EPUB intake/worker/bundle restart, schema, scoped auth, concurrent dedupe, WAL restart and logical export passed.",
   );
 } finally {
   await stop();
