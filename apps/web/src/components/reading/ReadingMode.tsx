@@ -1003,6 +1003,11 @@ const ScopedReadingMode = () => {
   const fetchBooks = useCallback(
     async (preferredBookId?: string) => {
       setIsLoading(true);
+      // A known Library/deep-link target can read its retained directory now.
+      // Catalog refresh is independent and must not gate that local owner.
+      if (preferredBookId) {
+        setSelectedBookFilename((current) => current ?? preferredBookId);
+      }
       try {
         const data = await getReadingCatalog(runtimeSettings);
         const items = (data.items || []) as BookItem[];
@@ -1031,7 +1036,8 @@ const ScopedReadingMode = () => {
         }
 
         if (nextBookId) {
-          setSelectedBookFilename(nextBookId);
+          // A late catalog response must not replace a newer book selection.
+          setSelectedBookFilename((current) => current ?? nextBookId);
           return;
         }
       } catch (e) {
@@ -1049,7 +1055,7 @@ const ScopedReadingMode = () => {
         );
         addToast(formatMessage(feedback.messageDescriptor), "error");
       }
-      setIsLoading(false);
+      if (!preferredBookId) setIsLoading(false);
     },
     [addToast, formatMessage, runtimeSettings],
   );

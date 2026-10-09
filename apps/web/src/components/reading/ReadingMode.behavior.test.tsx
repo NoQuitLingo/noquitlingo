@@ -2774,11 +2774,54 @@ describe("ReadingMode behavior", () => {
     });
   });
 
-  it("shows a loading state instead of the empty state while the requested book catalog is pending", async () => {
+  it.each(["pending", "unavailable"])(
+    "opens the requested saved directory while the catalog is %s",
+    async (catalogState) => {
+      const catalog = createDeferred<{ items: [] }>();
+      readingApiMocks.getEpubCatalog.mockImplementation(() =>
+        catalogState === "pending"
+          ? catalog.promise
+          : Promise.reject(new Error("catalog unavailable")),
+      );
+      readingApiMocks.getEpubUnitsWithStatus.mockResolvedValue({
+        units: [
+          {
+            source_id: "epub:book-one:0",
+            title: "Chapter One",
+            sentence_count: 12,
+          },
+        ],
+      });
+
+      render(
+        <StrictMode>
+          <ToastProvider>
+            <MemoryRouter initialEntries={["/reading?book_id=book-one"]}>
+              <ReadingMode />
+            </MemoryRouter>
+          </ToastProvider>
+        </StrictMode>,
+      );
+
+      expect(
+        await screen.findByRole("heading", { name: "Chapter One" }),
+      ).toBeVisible();
+      expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalledWith(
+        "book-one",
+        { limit: 80, offset: 0 },
+        null,
+      );
+      expect(screen.queryByText(/loading library/i)).not.toBeInTheDocument();
+    },
+  );
+
+  it("shows a loading state instead of the empty state while the requested directory is pending", async () => {
     const catalog = createDeferred<{
       items: Array<{ id: string; title: string; size_bytes: number }>;
     }>();
+    const units = createDeferred<{ units: [] }>();
     readingApiMocks.getEpubCatalog.mockReturnValue(catalog.promise);
+    readingApiMocks.getEpubUnitsWithStatus.mockReturnValue(units.promise);
 
     render(
       <ToastProvider>
@@ -2793,10 +2836,6 @@ describe("ReadingMode behavior", () => {
       screen.queryByText(/no articles available/i),
     ).not.toBeInTheDocument();
 
-    catalog.resolve({
-      items: [{ id: "book-one", title: "Book One", size_bytes: 1024 }],
-    });
-
     await waitFor(() => {
       expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalledWith(
         "book-one",
@@ -2804,6 +2843,11 @@ describe("ReadingMode behavior", () => {
         null,
       );
     });
+    catalog.resolve({
+      items: [{ id: "book-one", title: "Book One", size_bytes: 1024 }],
+    });
+    units.resolve({ units: [] });
+    expect(await screen.findByText(/no articles available/i)).toBeVisible();
   });
 
   it("marks a chapter as read from the card action without opening it", async () => {
