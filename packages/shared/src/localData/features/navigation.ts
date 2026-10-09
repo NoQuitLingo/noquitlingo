@@ -67,6 +67,7 @@ export function navigationContinueLocalResource(
         parent: "reading:entries",
         limit: 20,
       });
+      const remoteItems = remote.data?.items ?? [];
       const local: NavigationContinueItem[] = [];
       const binding = createReadingProgressBinding(
         context.scope,
@@ -87,15 +88,25 @@ export function navigationContinueLocalResource(
           signal: context.signal,
         });
         if (!saved || saved.value.completed) continue;
+        const existing = remoteItems.find(
+          (item) =>
+            item.source_type === "epub" &&
+            item.mode === "reading" &&
+            item.source_id === entry.sourceId,
+        );
+        // A bookmark owns the local position, not the book's display metadata.
+        // Keep the server card's cover, grouping identity and activity ordering.
         local.push({
-          id: `reading:${entry.sourceId}`,
-          source_type: "epub",
-          content_id: entry.sourceId,
-          source_id: entry.sourceId,
-          mode: "reading",
-          title: entry.title,
-          chapter_title: entry.title,
-          path: `/reading?source_id=${encodeURIComponent(entry.sourceId)}`,
+          ...(existing ?? {
+            id: `reading:${entry.sourceId}`,
+            source_type: "epub",
+            content_id: entry.sourceId,
+            source_id: entry.sourceId,
+            mode: "reading",
+            title: entry.title,
+            chapter_title: entry.title,
+            path: `/reading?source_id=${encodeURIComponent(entry.sourceId)}`,
+          }),
           progress_percent:
             (100 * (saved.value.anchor.index + 1)) /
             entry.bookmarkIdentity.total,
@@ -104,8 +115,11 @@ export function navigationContinueLocalResource(
       const ids = new Set(local.map((item) => item.source_id));
       const items = [
         ...local,
-        ...(remote.data?.items ?? []).filter(
-          (item) => !ids.has(item.source_id),
+        ...remoteItems.filter(
+          (item) =>
+            item.source_type !== "epub" ||
+            item.mode !== "reading" ||
+            !ids.has(item.source_id),
         ),
       ].slice(0, 20);
       return {
