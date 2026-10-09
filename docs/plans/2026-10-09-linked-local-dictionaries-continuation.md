@@ -196,6 +196,45 @@ archive. Desktop Node/native catalog/presentation gates passed on both earlier
 frozen P4 runs. These are verified implementation milestones, not P4/P5 physical
 or packaged exit-criteria passes.
 
+## P5 runtime findings and Desktop bootstrap correction
+
+Actual Electron gates exposed two defects that fast/type/Node checks missed:
+session-backed dictionary protocol registration ran before `app.whenReady`,
+and the sandbox preload read unavailable `process.env`. The first smoke run
+failed in the compiled-preload VM; the first E2E launcher timed out after the
+session-readiness exception. Those red receipts remain under
+`tmp/linked-dictionaries-continuation/p5-gates/desktop-regressions/`.
+
+Protocol registration now follows app readiness while scheme privileges remain
+pre-ready. Main supplies the experimental/non-MAS capability through a sandbox
+argument; preload no longer relies on environment access. The new compiled
+sandbox/bootstrap test, native catalog and presentation checks passed. Desktop
+typecheck, **actual Electron smoke**, runtime E2E and Context Inspector E2E all
+passed (exit 0; 15.6/12.2/20.7 seconds respectively). Receipts and monitored
+unchanged source hashes:
+`p5-gates/desktop-bootstrap-final/20261009T065518-validator/` beneath the
+continuation evidence directory. These baseline runtime passes do not establish
+a linked-dictionary popup journey or packaged release acceptance.
+
+The separate real-Web/Reading fixture progressed through actual native folder
+link/enable after completing isolated Desktop setup and awaiting asynchronous
+controls. Its current Reading attempt remains **red** with React error #185;
+fixture compatibility and the mounted render loop are being investigated.
+Earlier timeout, setup and asynchronous-control failures are preserved, not
+represented as passes. The full-stack receipt is
+`p5-gates/desktop-runtime-full-stack/runtime-report.json`.
+
+The approved separate Android variant was installed without overwriting existing
+apps. The user's Windows loopback SSH relay is running; both Windows and phone
+HTTP health checks reach Mac Metro (`packager-status:running`). Mac Metro's
+IPv6-only localhost listener is reached through a narrowly owned IPv4-loopback
+stream relay, not LAN exposure. The development client still fails to load the
+project; there is **no physical production-module popup/media acceptance pass**.
+No reboot, grant revocation, original-file alteration or existing-app data
+clear has occurred. Networking, installation and failed loading receipts remain
+under `p5-gates/android-runtime/`. Test-owned services/mappings are still active
+for investigation and require narrowly owned cleanup before handoff.
+
 ## Remaining acceptance boundaries
 
 P1–P5 production acceptance remains incomplete. Experimental popups mount only

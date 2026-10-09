@@ -27,7 +27,7 @@
     "test:tray-icons": "pnpm run desktop:runtime:ensure && node scripts/tray-icons.test.mjs",
     "build:sidecar:backend": "node scripts/build-sidecar-backend.mjs",
     "build:mdict": "node scripts/build-mdict-host.mjs",
-    "test:local-dictionaries": "pnpm build:mdict && pnpm build && node scripts/local-dictionaries.test.mjs && node scripts/local-dictionary-presentation.test.mjs",
+    "test:local-dictionaries": "pnpm build:mdict && pnpm build && node scripts/local-dictionaries.test.mjs && node scripts/local-dictionary-presentation.test.mjs && node scripts/local-dictionary-bootstrap.test.mjs",
     "dist": "pnpm build && pnpm build:mdict && pnpm build:sidecar:backend && electron-builder",
     "dist:win": "pnpm build && pnpm build:mdict && pnpm build:sidecar:backend && electron-builder --win",
     "dist:win:signed": "pnpm build && pnpm build:mdict && pnpm build:sidecar:backend && electron-builder --win --config.win.signAndEditExecutable=true",

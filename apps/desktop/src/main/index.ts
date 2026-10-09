@@ -1453,6 +1453,11 @@ function createMainWindow() {
     ...styleOptions,
     webPreferences: {
       preload: resolvePreloadPath(),
+      additionalArguments:
+        process.env.LUMORALINGO_LINKED_DICTIONARIES_EXPERIMENTAL === "1" &&
+        !process.mas
+          ? ["--lumoralingo-linked-dictionaries=1"]
+          : [],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -2083,10 +2088,6 @@ ipcMain.handle(IPC_CHANNELS.exportDiagnosticsBundle, async (event) => {
   }
 });
 
-localDictionaryCatalog = registerLocalDictionaryIpc({
-  getMainWindow: () => mainWindow,
-  assertTrustedIpcSender,
-});
 registerFileSystemIpcHandlers({
   getMainWindow: () => mainWindow,
   assertTrustedIpcSender,
@@ -2287,6 +2288,11 @@ app.whenReady().then(async () => {
     });
   }
 
+  // protocol.handle uses defaultSession and is only valid after app readiness.
+  localDictionaryCatalog = registerLocalDictionaryIpc({
+    getMainWindow: () => mainWindow,
+    assertTrustedIpcSender,
+  });
   registerLocalMediaProtocolHandler({
     isDesktopPathAllowed,
     logDesktop,
