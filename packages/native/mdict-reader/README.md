@@ -1,0 +1,81 @@
+# Linked dictionaries — P0 native proof
+
+An experimental shared Rust reader, a Windows CLI helper, and a standalone Android SAF/JNI harness. **Not enabled in LumoraLingo's production popups/settings.** Expo/Electron catalog/IPC integration belongs to P1+.
+
+This client-only path does not change Python's artifact-first dictionary runtime, V2 APIs, or compiled-artifact policy. No server, account token, SQLite conversion, full-file copy, or definition/resource extraction is needed.
+
+## Contracts
+
+- Host opens original MDX/MDD files read-only. Rust consumes owned files; Android explicitly duplicates borrowed PFDs, closes only its duplicates, and performs positional container reads. The bounded companion CSS read is exclusively owned/serialized; its shared cursor is not promised to be preserved.
+- Android uses the real `ACTION_OPEN_DOCUMENT_TREE` picker, only persists READ, opens `content://` through `ContentResolver("r")`, and currently admits only the system external-storage provider.
+- Unknown/non-regular/non-seekable inputs or unreliable lengths fail explicitly. No `rw`, all-files permission, guessed path, download or copy fallback.
+- Open parses metadata only. Lookup preserves original case, physical duplicate identity and bounded pages. Bodies/resources load only when requested.
+- Same-dictionary redirects detect cycles and stop after 16 hops. Header StyleSheet triplets have bounded substitution. Returned text remains **untrusted**.
+- Wire checksums are verified for data actually read. Opening metadata is not full-file validation.
+- The harness has no Internet/storage permission or WebView. It displays text, a bounded decoded image, and on-demand local native audio. A single bounded temporary audio file is permitted. It never executes dictionary HTML/scripts.
+- There is one worker/job and at most one MDX and one MDD reader. Cancellation also fences UI publication after native completion.
+- No durable sidecar/index is created in P0. The upstream cold locator scans keys, not definitions. TLD's 4,362,467 rows exceed the current 1,000,000-row ceiling and produce `limit-exceeded`; persistent-index integration is a P1 prerequisite for this source.
+- P0 folder pairing is intentionally one direct-child MDX/MDD pair and a selected companion CSS. It is not the production recursive catalog/multipart mapping.
+- CLI paths are trusted operator inputs, **not a renderer bridge contract**. Production must expose opaque source/presentation IDs and generation-bound capabilities.
+- Existing-source identity/replacement, catalog reconciliation, sanitized HTML/CSS hosts, source composition/privacy, and the actual popup are later phases.
+
+## Qualified format/limits
+
+Host admission: MDict v2, MDX UTF-8/UTF-16LE; MDD UTF-16LE keys and opaque resources; raw/zlib/LZO blocks; encryption flags 0/`No` and ordinary flag-2 key-info encoding. Protected flags 1/3, v1 and other encodings are explicitly unsupported by this wrapper even when upstream can parse some variants.
+
+| Bound                                      | MDX                     | MDD    |
+| ------------------------------------------ | ----------------------- | ------ |
+| Parser working-memory accounting per open  | 64 MiB                  | 48 MiB |
+| Locator                                    | 1,000,000 rows / 32 MiB | Same   |
+| Decoded block                              | 4 MiB                   | 16 MiB |
+| Compressed block                           | 16 MiB                  | 16 MiB |
+| Materialized document/resource             | 2 MiB                   | 8 MiB  |
+| Header / key-index / record-index metadata | 1 / 8 / 8 MiB           | Same   |
+
+Other limits: 100,000 entries per key block, 8 MiB retained block metadata, 8 results/page, 1,024 UTF-8 query/path bytes, 256 KiB companion, 16 queries/proof, 128 direct child entries (including directories), and 4 million image pixels (dimensions at most 4,096). These are finite rejection ceilings, not preallocation targets. Parser accounting excludes returned caller buffers, allocator capacity and platform runtime; actual process peak RSS is reported separately. No total-process-memory claim follows from these counters.
+
+## Focused verification
+
+From repository root, Rust 1.98.1:
+
+```powershell
+cargo test --locked --manifest-path packages/native/mdict-reader/Cargo.toml --workspace --all-targets
+cargo clippy --locked --manifest-path packages/native/mdict-reader/Cargo.toml --all-targets -- -D warnings
+cargo fmt --manifest-path packages/native/mdict-reader/Cargo.toml --package lumoralingo-mdict-reader --check
+```
+
+Synthetic fixtures are authored in `tests/`, including an independent LZO v2 writer. They test raw/zlib/UTF-8/UTF-16LE, exact `A/a`/`US/us`, duplicates, redirects, StyleSheet, checksum/corruption, bounded materialization, cancellation, handle ownership and no source writes. Upstream's three pre-existing private-corpus tests remain explicitly ignored; real compatibility is tested separately, not misrepresented as CI coverage.
+
+### Windows
+
+```powershell
+./packages/native/mdict-reader/scripts/prove_desktop.ps1
+# Or use an explicitly granted operator folder (must directly contain one MDX):
+./packages/native/mdict-reader/scripts/prove_desktop.ps1 -DictionaryRoot "<DICTIONARY_ROOT>" -Word apple -ImageKey "img/apple.jpg" -AudioKey "hwd/bre/6/brelasdeapple.mp3"
+```
+
+The no-argument script shows a real Windows folder picker; the native helper is a separate process, not an Electron main-thread decoder. It reports metadata-only open I/O, cold/warm lookup, record reads, memory and resource SHA-256. `--save-media` is an optional test helper output to an **existing derived directory outside the original tree**, never an archive extraction.
+
+### Physical Android (arm64)
+
+Needs JDK 17, SDK 36, NDK 27+, Rust Android target, and an authorized USB device:
+
+```powershell
+rustup target add aarch64-linux-android
+python packages/native/mdict-reader/scripts/build_android.py --install
+adb shell am start -n com.lumoralingo.mdictp0/.MainActivity
+```
+
+Provision permitted test files yourself into a local Documents/Download subfolder outside app storage. Developer `adb push` is **test setup**, not app import/copy behavior. Keep licensed files and diagnostic HTML/images out of Git.
+
+Use **Link local folder** and Android's actual system picker. No shell-injected grant is accepted by the test flow. Read the originals, choose scoped image/audio keys, and play the local audio. Then:
+
+```powershell
+python packages/native/mdict-reader/scripts/android_acceptance.py --serial "<ADB_SERIAL>" --output tmp/mdict-p0-evaluation/android-offline --reboot-offline
+```
+
+This explicitly reboots, disables Wi-Fi/mobile data, tests the restored read-only grant and previously unseen default `banana` resources, rejects a native non-seekable pipe, and checks cancellation. Original radio settings are persisted before reboot and restored in `finally`; if USB does not return, reconnect/unlock and restore manually. `--after-reboot-offline` resumes after a **documented previous reboot** without another reboot; it cannot prove a reboot by itself. Use different `--word/--image/--audio` arguments for other corpora.
+
+The harness is `com.lumoralingo.mdictp0`, separate from the installed LumoraLingo app. SDK/generated JNI libraries/build products are ignored. This is not an EAS preview app, production Expo module or packaged desktop release.
+
+See [dependency gate](VENDORED.md), [P0 evidence](../../../docs/plans/2026-10-08-linked-local-dictionaries-p0.md), [active implementation plan](../../../docs/plans/linked-local-dictionaries.md), and [Mac continuation handoff](../../../docs/plans/2026-10-08-linked-local-dictionaries-mac-handoff.md).
