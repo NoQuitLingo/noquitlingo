@@ -11,10 +11,14 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 mod metrics;
+mod persistent_index;
 pub mod proof;
+pub use persistent_index::{IndexReport, MAX_INDEX_BYTES, MAX_INDEX_SCRATCH_BYTES};
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(target_os = "android")]
+mod android_host;
 
 pub const MIB: usize = 1024 * 1024;
 pub const MAX_QUERY_BYTES: usize = 1024;
@@ -177,6 +181,7 @@ pub struct Dictionary {
     mdx: MdxFile,
     control: Arc<SourceControl>,
     styles: HashMap<String, (String, String)>,
+    index: Option<mdictlib::KeyIndex>,
 }
 impl Dictionary {
     /// Takes ownership; the host must open read-only. Does not reopen any path.
@@ -188,6 +193,7 @@ impl Dictionary {
             mdx,
             control,
             styles,
+            index: None,
         })
     }
     pub fn metadata(&self) -> Metadata {
@@ -206,7 +212,7 @@ impl Dictionary {
             return Err(error("invalid-request", "invalid bounded page"));
         }
         self.control.checkpoint()?;
-        let Some(page) = self.mdx.locate_page(query.trim(), offset, limit)? else {
+        let Some(page) = self.locate(query.trim(), offset, limit)? else {
             return Ok(LookupPage {
                 status: "not-found",
                 basis: None,
@@ -236,6 +242,21 @@ impl Dictionary {
         })
     }
 
+    fn locate(
+        &self,
+        query: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Option<mdictlib::KeyMatchPage>> {
+        self.control.checkpoint()?;
+        Ok(match &self.index {
+            Some(index) => self
+                .mdx
+                .locate_page_with_key_index(index, query, offset, limit)?,
+            None => self.mdx.locate_page(query, offset, limit)?,
+        })
+    }
+
     pub fn load_document(&self, ordinal: u64) -> Result<Document> {
         self.control.checkpoint()?;
         let original = self
@@ -260,7 +281,7 @@ impl Dictionary {
                 }
                 let target = target.trim_end_matches(['\r', '\n']);
                 validate_query(target)?;
-                let Some(page) = self.mdx.locate_page(target, 0, 1)? else {
+                let Some(page) = self.locate(target, 0, 1)? else {
                     return Err(error("redirect-missing", "redirect target absent"));
                 };
                 current = page

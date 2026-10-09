@@ -369,6 +369,7 @@ export type DesktopDirectoryPage =
     };
 
 export type LumoraDesktopApi = {
+  localDictionaries: import("@lumoralingo/shared/local-dictionaries").LocalDictionaryPort;
   mediaCache: {
     read(
       scope: string,

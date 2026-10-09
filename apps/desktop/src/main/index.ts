@@ -53,6 +53,9 @@ import {
   getDesktopWindowStyleOptions,
 } from "./windowFrame";
 import { registerFileSystemIpcHandlers } from "./fileSystemIpc";
+import { registerLocalDictionaryIpc } from "./localDictionaries/ipc";
+let localDictionaryCatalog:
+  ReturnType<typeof registerLocalDictionaryIpc> | undefined;
 import {
   createDesktopClientCacheStore,
   type DesktopClientCacheStore,
@@ -2080,6 +2083,10 @@ ipcMain.handle(IPC_CHANNELS.exportDiagnosticsBundle, async (event) => {
   }
 });
 
+localDictionaryCatalog = registerLocalDictionaryIpc({
+  getMainWindow: () => mainWindow,
+  assertTrustedIpcSender,
+});
 registerFileSystemIpcHandlers({
   getMainWindow: () => mainWindow,
   assertTrustedIpcSender,
@@ -2395,6 +2402,7 @@ app.on("before-quit", (event) => {
       // Backup publication precedes worker exit/cleanup. Drain the complete
       // operation before its services and frozen profile handles are closed.
       await localRecoveryController.waitForIdle();
+      await localDictionaryCatalog?.close();
       shutdownPhase = "services";
       await Promise.all([
         managedBackendController.stopForRecovery(),

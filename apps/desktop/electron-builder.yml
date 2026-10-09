@@ -12,6 +12,10 @@ files:
   - out/**
   - package.json
 extraResources:
+  - from: resources/mdict
+    to: mdict
+    filter:
+      - "**/*"
   - from: resources/backend
     to: backend
     filter:

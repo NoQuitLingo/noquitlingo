@@ -18,6 +18,7 @@ mdictlib = { version = "=0.2.8", path = "vendor/mdictlib", features = ["lzo"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+tempfile = "3"
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"

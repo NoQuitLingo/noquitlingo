@@ -6,6 +6,10 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./local-dictionaries": {
+      "types": "./src/localDictionaries/index.ts",
+      "default": "./src/localDictionaries/index.ts"
+    },
     "./feature-release": {
       "types": "./src/featureRelease.ts",
       "default": "./src/featureRelease.ts"

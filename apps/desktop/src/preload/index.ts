@@ -42,6 +42,19 @@ import type {
 import { MAIN_IPC_CHANNELS as IPC_CHANNELS } from "../shared/mainIpcChannels";
 
 contextBridge.exposeInMainWorld("lumoraDesktop", {
+  localDictionaries: {
+    request: (request) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDictionariesRequest, request),
+    subscribe: (listener) => {
+      const handler = () => listener();
+      ipcRenderer.on(IPC_CHANNELS.localDictionariesChanged, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.localDictionariesChanged,
+          handler,
+        );
+    },
+  },
   mediaCache: {
     read: (scope, key) =>
       ipcRenderer.invoke(IPC_CHANNELS.mediaCacheRead, scope, key),

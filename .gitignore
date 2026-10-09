@@ -94,6 +94,11 @@ apps/mobile/build-*.apk
 # Repository-local generated state, private configuration, and benchmarks
 /.local/
 
+# Generated native dictionary host (built per platform/architecture).
+/apps/desktop/resources/mdict/
+/apps/mobile/modules/local-dictionaries/android/build/
+/apps/mobile/modules/local-dictionaries/android/src/main/jniLibs/
+
 # Generated native desktop sidecars (built per platform/architecture).
 /apps/desktop/resources/backend/lumoralingo-backend
 /apps/desktop/resources/backend/lumoralingo-dictionary-service

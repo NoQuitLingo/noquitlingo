@@ -1,4 +1,6 @@
 export const MAIN_IPC_CHANNELS = {
+  localDictionariesRequest: "desktop:local-dictionaries:request",
+  localDictionariesChanged: "desktop:local-dictionaries:changed",
   localDataAdmit: "desktop:local-data:admit",
   localDataGeneration: "desktop:local-data:generation",
   localDataQuery: "desktop:local-data:query",
