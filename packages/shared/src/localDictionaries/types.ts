@@ -131,6 +131,8 @@ export type LocalDictionaryResponse =
     }
   | { status: "error"; code: LocalDictionaryErrorCode };
 export interface LocalDictionaryPort {
+  /** Static native-shell capability; host still validates every operation. */
+  available?: boolean;
   request(request: LocalDictionaryRequest): Promise<LocalDictionaryResponse>;
   subscribe(listener: () => void): () => void;
 }

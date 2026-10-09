@@ -65,6 +65,7 @@ export function pairDictionaryFiles(
       if (peers.length > 1 || new Set(parts).size !== parts.length)
         warnings.push("ambiguous-pairing");
       if (!candidates.length) warnings.push("media-unavailable");
+      if (candidates.length > 32) warnings.push("media-limit");
       if (parts.length && (!parts.includes(0) || parts.some((n, i) => n !== i)))
         warnings.push("incomplete-media");
       const css = files.filter(
@@ -79,7 +80,11 @@ export function pairDictionaryFiles(
         warnings.push("ambiguous-stylesheets");
       return {
         mdx,
-        mdds: warnings.includes("ambiguous-pairing") ? [] : candidates,
+        mdds:
+          warnings.includes("ambiguous-pairing") ||
+          warnings.includes("media-limit")
+            ? []
+            : candidates,
         resourceRoot: root,
         stylesheets,
         warnings,

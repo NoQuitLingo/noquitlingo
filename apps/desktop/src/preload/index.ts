@@ -43,6 +43,9 @@ import { MAIN_IPC_CHANNELS as IPC_CHANNELS } from "../shared/mainIpcChannels";
 
 contextBridge.exposeInMainWorld("lumoraDesktop", {
   localDictionaries: {
+    available:
+      process.env.LUMORALINGO_LINKED_DICTIONARIES_EXPERIMENTAL === "1" &&
+      !process.mas,
     request: (request) =>
       ipcRenderer.invoke(IPC_CHANNELS.localDictionariesRequest, request),
     subscribe: (listener) => {

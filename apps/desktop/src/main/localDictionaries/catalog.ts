@@ -240,6 +240,24 @@ export class DesktopDictionaryCatalog {
         )
       )
         fail("invalid-request");
+      for (const source of data.sources) {
+        if (
+          !Array.isArray(source.mdds) ||
+          !Array.isArray(source.companions) ||
+          source.mdds.length > 32 ||
+          source.companions.length > L.files ||
+          !/^\d+$/.test(source.indexBytes) ||
+          Number(source.indexBytes) > 64 * 1024 * 1024
+        )
+          fail("invalid-request");
+        if (
+          source.index &&
+          (dirname(source.index) !==
+            join(this.area, "indexes", source.installationId) ||
+            !/^[a-f0-9-]{36}\.index$/.test(basename(source.index)))
+        )
+          fail("invalid-request");
+      }
       this.stored = data;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT")
@@ -260,6 +278,26 @@ export class DesktopDictionaryCatalog {
         await this.assertIdentity(source);
       } catch {
         /* source-specific state */
+      }
+    }
+    await this.cleanDerivedFiles();
+  }
+  private async cleanDerivedFiles() {
+    const indexes = await opendir(join(this.area, "indexes"));
+    for await (const directory of indexes) {
+      if (!directory.isDirectory() || !/^[a-f0-9-]{36}$/.test(directory.name))
+        continue;
+      const root = join(this.area, "indexes", directory.name);
+      const files = await opendir(root);
+      for await (const file of files) {
+        const path = join(root, file.name);
+        if (
+          (file.isDirectory() && file.name.startsWith("mdict-stage-")) ||
+          (file.isFile() &&
+            /^[a-f0-9-]{36}\.index$/.test(file.name) &&
+            !this.stored.sources.some((s) => s.index === path))
+        )
+          await rm(path, { recursive: file.isDirectory(), force: true });
       }
     }
   }
@@ -521,6 +559,7 @@ export class DesktopDictionaryCatalog {
       partial: result.partial,
     };
     await this.persist();
+    await this.cleanDerivedFiles();
   }
   async request(raw: unknown): Promise<LocalDictionaryResponse> {
     try {
@@ -719,10 +758,18 @@ export class DesktopDictionaryCatalog {
           data.bytes;
         if (total > L.diskIndexBytes) fail("limit-exceeded");
         const previous = source.index;
+        const previousBytes = source.indexBytes;
         source.index = destination;
         source.indexBytes = String(data.bytes);
-        await this.persist();
-        if (previous) await rm(previous, { force: true });
+        try {
+          await this.persist();
+        } catch (e) {
+          source.index = previous;
+          source.indexBytes = previousBytes;
+          throw e;
+        }
+        if (previous)
+          await rm(previous, { force: true }).catch(() => undefined);
         this.operation.phase = "complete";
         this.emit();
       } catch (e) {

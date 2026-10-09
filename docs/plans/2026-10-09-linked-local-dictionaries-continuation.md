@@ -38,8 +38,17 @@ Receipts: `tmp/linked-dictionaries-continuation/p0-gates/` (ignored).
   sort memory is 8 MiB, index output is at most 64 MiB and scratch upper bound is
   512 MiB. App catalog publishes a complete immutable artifact only after the
   complete source generation is rechecked. These are bounds, not measured RSS.
-- Production Android Expo SAF/JNI source is being compiled and integrated;
-  native source existence is not physical-device acceptance.
+- Production Android Expo SAF/JNI module compiles against the application's
+  installed NDK 27.1.12297006. The arm64 Rust library, Kotlin/Java compilation
+  and two closed-schema native JVM tests pass. It uses READ-only system tree
+  grants, seekable regular PFDs, private/no-backup registrations, bounded jobs,
+  cancellation and derived-index ownership/rollback. This is not physical-device
+  acceptance. The isolated variant does not change normal app identity/signing.
+- Android build receipts: `tmp/linked-dictionaries-continuation/p1-android-build/`.
+  The final successful run is `root-ndk-recheck.log` / `.exit` / `-timing.log`.
+  Earlier configuration and Maven HTTP failures are preserved. A one-run ignored
+  Gradle init uses Google's Maven Central mirror and Plugin Portal markers; no
+  project dependency/toolchain versions or global Gradle settings were changed.
 
 Current focused receipts: `tmp/linked-dictionaries-continuation/p1-gates/`.
 The Desktop synthetic original-file test exercises read-only directory access,
