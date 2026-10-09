@@ -108,7 +108,7 @@ async function setup(words = ["learn"]) {
       reader: createCachedDictionaryReader(cache, request),
       word,
       keyWord,
-      sourceIds: [],
+      sourceIds: undefined,
       onChange: (value) => {
         state = value;
       },

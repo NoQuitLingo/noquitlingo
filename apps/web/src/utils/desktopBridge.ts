@@ -162,6 +162,7 @@ type NativePathName =
   "home" | "downloads" | "documents" | "desktop" | "temp" | "appData";
 
 export type DesktopApi = {
+  localDictionaries?: LumoraDesktopApi["localDictionaries"];
   mediaCache?: LumoraDesktopApi["mediaCache"];
   clientCache?: LumoraDesktopApi["clientCache"];
   localData?: LumoraDesktopApi["localData"];

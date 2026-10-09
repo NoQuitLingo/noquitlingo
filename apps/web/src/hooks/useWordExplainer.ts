@@ -1,4 +1,6 @@
 import { useCallback, useMemo } from "react";
+import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
+import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
 import {
   buildLookupObservationAnalyticsEvent,
   createCachedDictionaryReader,
@@ -38,10 +40,18 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   } = useGlobalState();
   const desktopRuntime = useOptionalDesktopRuntime();
 
-  const dictionaryReader = useMemo(
-    () => createCachedDictionaryReader(getWebClientCache(), authFetch),
-    [],
-  );
+  const devicePort =
+    typeof window !== "undefined" &&
+    window.lumoraDesktop?.localDictionaries?.available
+      ? window.lumoraDesktop.localDictionaries
+      : undefined;
+  const device = useDeviceDictionaryCatalog(devicePort);
+  const dictionaryReader = useMemo(() => {
+    const remote = createCachedDictionaryReader(getWebClientCache(), authFetch);
+    return devicePort
+      ? createLinkedDictionaryReader(devicePort, remote)
+      : remote;
+  }, [devicePort]);
 
   const onContextualLookupTelemetry = useMemo(
     () => (event: ContextualLookupTelemetryEvent) => {
@@ -75,8 +85,13 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     explanationLocale: options.explanationLocale ?? settings.explanationLocale,
     onLookupLogged: callerLookupObserver,
     onLookupObservation,
+    lookupPolicy: options.lookupPolicy ?? device.data.lookupPolicy,
     dictionarySourceIds:
-      options.dictionarySourceIds ?? settings.enabledDictionarySourceIds,
+      options.dictionarySourceIds !== undefined
+        ? options.dictionarySourceIds
+        : settings.enabledDictionarySourceIds.length
+          ? settings.enabledDictionarySourceIds
+          : undefined,
     contextualLookupMaxTurns:
       options.contextualLookupMaxTurns ?? settings.contextualLookupMaxTurns,
     dictionaryReader:
@@ -104,7 +119,12 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const lookupContribution = useMemo<ActivityContributionV1 | null>(() => {
     const context = explainer.lookupObservationContext;
-    if (!context || !explainer.selectedWord) return null;
+    if (
+      !context ||
+      !explainer.selectedWord ||
+      explainer.lookupPolicy === "local-only"
+    )
+      return null;
     const turnCount = explainer.conversation.data.messages.filter(
       (message) => message.role === "user",
     ).length;
@@ -148,6 +168,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     explainer.isExplaining,
     explainer.isGeneratingImage,
     explainer.lookupObservationContext,
+    explainer.lookupPolicy,
     explainer.selectedWord,
   ]);
 

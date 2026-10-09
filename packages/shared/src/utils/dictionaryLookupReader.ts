@@ -22,17 +22,22 @@ import {
   type InspectorData,
 } from "./dictionaryLookupModel";
 
-interface Snapshot<T> {
+export interface DictionarySnapshot<T> {
   data: T;
   displayUntil?: number;
   refreshFailed?: boolean;
 }
-interface ReadOptions<T> {
+export interface DictionaryReadOptions<T> {
   signal: AbortSignal;
   force: boolean;
-  onCached: (snapshot: Snapshot<T>) => void;
+  onCached: (snapshot: DictionarySnapshot<T>) => void;
 }
+type Snapshot<T> = DictionarySnapshot<T>;
+type ReadOptions<T> = DictionaryReadOptions<T>;
 export interface DictionaryReader {
+  /** A composed reader owns independent source leases and progressive publication. */
+  observe?: (options: DictionaryLookupOptions) => DictionaryLookupOwner;
+  preservesCase?: boolean;
   sources(
     options: ReadOptions<DictionarySourceListResult>,
   ): Promise<Snapshot<DictionarySourceListResult>>;
@@ -130,15 +135,24 @@ export interface DictionaryLookupState {
 
 /** One visible lookup owner. The cache owns persistence, this owner only joins
  * source configuration + phrase/keyword reads. Logging and AI stay outside it. */
-export function observeDictionaryLookup(options: {
+export interface DictionaryLookupOptions {
   reader: DictionaryReader;
   word: string;
   keyWord?: string;
-  sourceIds: string[];
+  /** Undefined is unset/default; [] is an intentional empty selection. */
+  sourceIds?: string[];
   explanationLocale?: string;
   onChange: (state: DictionaryLookupState) => void;
   onScopeRetired: () => void;
-}) {
+}
+export interface DictionaryLookupOwner {
+  retry(): void;
+  dispose(): void;
+}
+export function observeDictionaryLookup(
+  options: DictionaryLookupOptions,
+): DictionaryLookupOwner {
+  if (options.reader.observe) return options.reader.observe(options);
   const { reader, word } = options;
   const scope = reader.getScope?.();
   let alive = true;

@@ -57,6 +57,26 @@ index reuse, optional CSS replacement retirement, MDD retrieval, cancellation,
 strict request/path validation and unlink byte integrity. This is a Node/native
 boundary test, **not an Electron GUI or packaged-app acceptance run**.
 
+## P2 progress (not popup/release acceptance)
+
+The shared reader injection now composes independent device and remote owners.
+Device results publish per source, preserve original-case queries and carry opaque
+HTML document references; remote cache expiry/denial cannot remove them. Explicit
+empty selection is distinct from unset defaults. Local-only policy suppresses
+shared automatic AI/prefetch/history logging/telemetry and device IDs stay out of
+remote dispatch and AI provenance. Platform adapters use the local catalog outside
+account-synced settings. Popup-owned usages/history/TTS and HTML integration are
+still P3/P4 work, not covered by shared tests.
+
+Evidence: 65 focused tests, 2,929 full shared tests and three additional mounted
+catalog view-model tests passed; all four shared/Web/Mobile/Desktop typechecks
+passed. The stable matching broad `pnpm test:ci` gate passed **17/17 tasks**
+(exit 0, 154 seconds, no source changes during the run). Its receipt is
+`tmp/linked-dictionaries-continuation/p2-gates/stable-p2-test-ci.result.json`.
+Earlier hard-coded technical-locale ordering, changed empty/default selection
+expectations, unit seams and a concurrent test-typing failure are retained as red
+receipts. The passing rerun does not retroactively turn them into passes.
+
 ## Remaining acceptance boundaries
 
 P2–P5 are still in progress. No arbitrary publisher HTML may be mounted until

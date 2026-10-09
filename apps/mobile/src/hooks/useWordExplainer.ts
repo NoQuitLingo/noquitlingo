@@ -1,4 +1,10 @@
 import { authFetch, lexicalMasteryApi } from "@lumoralingo/api";
+import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
+import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
+import {
+  localDictionaryPort,
+  isLocalDictionaryAvailable,
+} from "../../modules/local-dictionaries";
 import { useCallback, useMemo, useRef } from "react";
 import {
   buildLookupObservationAnalyticsEvent,
@@ -238,10 +244,19 @@ const prefetchMobileExplanation: WordExplanationPrefetcher = async (
 };
 
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
-  const dictionaryReader = useMemo(
-    () => createCachedDictionaryReader(getMobileClientCache(), authFetch),
-    [],
-  );
+  const devicePort = isLocalDictionaryAvailable()
+    ? localDictionaryPort
+    : undefined;
+  const device = useDeviceDictionaryCatalog(devicePort);
+  const dictionaryReader = useMemo(() => {
+    const remote = createCachedDictionaryReader(
+      getMobileClientCache(),
+      authFetch,
+    );
+    return devicePort
+      ? createLinkedDictionaryReader(devicePort, remote)
+      : remote;
+  }, [devicePort]);
   const explanationStoreRef = useRef<MobileExplanationStore | null>(null);
   if (!explanationStoreRef.current) {
     explanationStoreRef.current = createMobileExplanationStore();
@@ -302,8 +317,13 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     onContextualLookupTelemetry,
     onLookupObservation,
     deferDictionaryLookup: options.deferDictionaryLookup ?? false,
+    lookupPolicy: options.lookupPolicy ?? device.data.lookupPolicy,
     dictionarySourceIds:
-      options.dictionarySourceIds ?? enabledDictionarySourceIds,
+      options.dictionarySourceIds !== undefined
+        ? options.dictionarySourceIds
+        : enabledDictionarySourceIds.length
+          ? enabledDictionarySourceIds
+          : undefined,
     contextualLookupMaxTurns:
       options.contextualLookupMaxTurns ?? contextualLookupMaxTurns,
   });
@@ -322,7 +342,12 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const lookupContribution = useMemo<ActivityContributionV1 | null>(() => {
     const context = explainer.lookupObservationContext;
-    if (!context || !explainer.selectedWord) return null;
+    if (
+      !context ||
+      !explainer.selectedWord ||
+      explainer.lookupPolicy === "local-only"
+    )
+      return null;
     const turnCount = explainer.conversation.data.messages.filter(
       (message) => message.role === "user",
     ).length;
@@ -366,6 +391,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     explainer.isExplaining,
     explainer.isGeneratingImage,
     explainer.lookupObservationContext,
+    explainer.lookupPolicy,
     explainer.selectedWord,
   ]);
 

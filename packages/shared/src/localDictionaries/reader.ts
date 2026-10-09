@@ -1,0 +1,387 @@
+import {
+  observeDictionaryLookup,
+  type DictionaryLookupOptions,
+  type DictionaryLookupOwner,
+  type DictionaryReader,
+} from "../utils/dictionaryLookupReader";
+import type {
+  InspectorData,
+  InspectorSourceData,
+  DictionaryMultiLookupResult,
+} from "../utils/dictionaryLookupModel";
+import type {
+  DeviceCatalog,
+  DeviceLookupResult,
+  DeviceSource,
+  LocalDictionaryErrorCode,
+  LocalDictionaryPort,
+  LocalDictionaryRequest,
+} from "./types";
+
+let sequence = 0;
+export const dictionaryRequestId = () => `ld_${Date.now()}_${++sequence}`;
+export const deviceSourceId = (installationId: string) =>
+  `device:${installationId}`;
+export class LocalDictionaryReadError extends Error {
+  constructor(public readonly code: LocalDictionaryErrorCode) {
+    super(code);
+  }
+}
+
+/** Cancellation addresses an owned job; it never exposes a locator or offset. */
+export async function requestLocalDictionary<T>(
+  port: LocalDictionaryPort,
+  request: LocalDictionaryRequest,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (signal?.aborted) throw new LocalDictionaryReadError("cancelled");
+  const abort = () => {
+    if ("requestId" in request)
+      void port
+        .request({ operation: "cancel", requestId: request.requestId })
+        .catch(() => undefined);
+  };
+  signal?.addEventListener("abort", abort, { once: true });
+  try {
+    const response = await port.request(request);
+    if (signal?.aborted) throw new LocalDictionaryReadError("cancelled");
+    if (response.status !== "ok")
+      throw new LocalDictionaryReadError(response.code);
+    return response.data as T;
+  } finally {
+    signal?.removeEventListener("abort", abort);
+  }
+}
+export const readDeviceCatalog = (
+  port: LocalDictionaryPort,
+  signal?: AbortSignal,
+) =>
+  requestLocalDictionary<DeviceCatalog>(port, { operation: "catalog" }, signal);
+
+const initialSource = (source: DeviceSource): InspectorSourceData => ({
+  sourceId: deviceSourceId(source.installationId),
+  displayName: source.title,
+  source: { origin: "device", installationId: source.installationId },
+  revision: source.revision,
+  found: false,
+  entries: [],
+  status: source.status === "ready" ? "pending" : "unavailable",
+  ...(source.code ? { code: source.code } : {}),
+});
+const foundSource = (
+  source: DeviceSource,
+  result: DeviceLookupResult,
+): InspectorSourceData => ({
+  ...initialSource(source),
+  revision: result.revision,
+  status: result.status,
+  found: result.status === "found",
+  ...(result.status === "found" ? { body: result.body } : {}),
+  ...("code" in result ? { code: result.code } : {}),
+});
+const errorSource = (
+  source: DeviceSource,
+  error: unknown,
+): InspectorSourceData => ({
+  ...initialSource(source),
+  status: "error",
+  code: error instanceof LocalDictionaryReadError ? error.code : "read-failed",
+});
+const querySource = (
+  port: LocalDictionaryPort,
+  source: DeviceSource,
+  word: string,
+  signal: AbortSignal,
+) =>
+  requestLocalDictionary<DeviceLookupResult>(
+    port,
+    {
+      operation: "lookup",
+      installationId: source.installationId,
+      query: word.trim().replace(/\s+/g, " "),
+      offset: 0,
+      requestId: dictionaryRequestId(),
+    },
+    signal,
+  );
+
+/** One profile-local catalog, separate remote observer/lease. No device ID or
+ * definition can reach the existing remote reader. Online reads require both
+ * the host's policy and an explicit, nonempty remote selection. */
+export function createLinkedDictionaryReader(
+  port: LocalDictionaryPort,
+  remote: DictionaryReader,
+): DictionaryReader {
+  const reader: DictionaryReader = {
+    preservesCase: true,
+    // These compatibility operations are device-only. The composed observer
+    // dispatches online reads through the existing remote owner, independently.
+    sources: async ({ signal }) => {
+      const catalog = await readDeviceCatalog(port, signal);
+      return {
+        data: {
+          items: catalog.sources
+            .filter((s) => s.enabled)
+            .map((s) => ({
+              source_id: deviceSourceId(s.installationId),
+              display_name: s.title,
+              status: s.status,
+              capabilities: ["entry"],
+              format: "mdict",
+            })),
+          runtime: { state: "ready" },
+        },
+      };
+    },
+    lookup: async (word, ids, { signal }) => {
+      const catalog = await readDeviceCatalog(port, signal);
+      const results: DeviceLookupResult[] = [];
+      for (const source of catalog.sources.filter(
+        (s) => s.enabled && ids.includes(deviceSourceId(s.installationId)),
+      )) {
+        results.push(await querySource(port, source, word, signal));
+      }
+      return {
+        data: {
+          word,
+          found: results.some((r) => r.status === "found"),
+          results,
+        } as DictionaryMultiLookupResult,
+      };
+    },
+    // A device profile remains readable with no remote auth/cache scope.
+    getScope: () => `device-profile:${remote.getScope?.() ?? "offline"}`,
+    subscribe: (listener) =>
+      remote.subscribe?.((event) => {
+        if (event === "scope") listener("scope");
+      }) ?? (() => undefined),
+    observe: (options) => observeLinkedDictionary(port, remote, options),
+  };
+  return reader;
+}
+
+function observeLinkedDictionary(
+  port: LocalDictionaryPort,
+  remote: DictionaryReader,
+  options: DictionaryLookupOptions,
+): DictionaryLookupOwner {
+  type Slot = {
+    source: DeviceSource;
+    controller: AbortController;
+    data: InspectorSourceData;
+    signature: string;
+  };
+  const slots = new Map<string, Slot>();
+  let alive = true;
+  let catalog: DeviceCatalog | undefined;
+  let catalogPending = true;
+  let remoteData: InspectorData | null = null;
+  let remotePending = false;
+  let remoteOwner: DictionaryLookupOwner | undefined;
+  let remoteIdentity: string | undefined;
+  let reloading = false;
+  let dirty = false;
+  const scope = remote.getScope?.();
+  const catalogController = new AbortController();
+  const publish = () => {
+    if (!alive) return;
+    const local = (catalog?.sources ?? [])
+      .filter((s) => s.enabled)
+      .sort((a, b) => a.order - b.order)
+      .map((s) => slots.get(s.installationId)?.data ?? initialSource(s));
+    const online = (remoteData?.sources ?? []).map((s) => ({
+      ...s,
+      source: {
+        origin: "remote" as const,
+        backendScope: scope ?? "online",
+        sourceId: s.sourceId,
+      },
+    }));
+    const sources = [...local, ...online];
+    options.onChange({
+      data: {
+        word: options.word,
+        sources,
+        found: sources.some((s) => s.found),
+        lookupPolicy: catalog?.policy ?? "local-only",
+        ...(remoteData?.refreshFailed ? { refreshFailed: true } : {}),
+        ...(!sources.length && !catalogPending
+          ? { dictionaryState: "unavailable" as const }
+          : {}),
+      },
+      pending:
+        catalogPending ||
+        remotePending ||
+        local.some((s) => s.status === "pending"),
+    });
+  };
+  const syncRemote = () => {
+    const ids =
+      options.sourceIds?.filter((id) => !id.startsWith("device:")) ?? [];
+    const allowed =
+      catalog?.policy === "selected-online" &&
+      ids.length > 0 &&
+      (!remote.getScope || Boolean(remote.getScope()));
+    const identity = JSON.stringify([allowed, ids]);
+    if (remoteIdentity === identity) return;
+    remoteIdentity = identity;
+    remoteOwner?.dispose();
+    remoteOwner = undefined;
+    remoteData = null;
+    remotePending = allowed;
+    if (allowed)
+      remoteOwner = observeDictionaryLookup({
+        ...options,
+        reader: remote,
+        word: options.word.toLowerCase(),
+        keyWord: options.keyWord?.toLowerCase(),
+        sourceIds: ids,
+        onChange: (state) => {
+          if (!alive) return;
+          remoteData = state.data;
+          remotePending = state.pending;
+          publish();
+        },
+        onScopeRetired: retire,
+      });
+  };
+  let running = 0;
+  const queue: Slot[] = [];
+  const drain = () => {
+    while (alive && running < 2 && queue.length) {
+      const slot = queue.shift()!;
+      if (
+        slot.controller.signal.aborted ||
+        slots.get(slot.source.installationId) !== slot
+      )
+        continue;
+      running++;
+      void querySource(port, slot.source, options.word, slot.controller.signal)
+        .then((result) => {
+          if (
+            !alive ||
+            slot.controller.signal.aborted ||
+            slots.get(slot.source.installationId) !== slot
+          )
+            return;
+          // The host fences file identity; do not admit a changed generation here.
+          if (result.revision !== slot.source.revision) {
+            slot.data = errorSource(
+              slot.source,
+              new LocalDictionaryReadError("source-changed"),
+            );
+            return;
+          }
+          slot.data = foundSource(slot.source, result);
+        })
+        .catch((error) => {
+          if (
+            alive &&
+            !slot.controller.signal.aborted &&
+            slots.get(slot.source.installationId) === slot
+          )
+            slot.data = errorSource(slot.source, error);
+        })
+        .finally(() => {
+          running--;
+          publish();
+          drain();
+        });
+    }
+  };
+  const accept = (next: DeviceCatalog) => {
+    catalog = next;
+    catalogPending = false;
+    const enabled = next.sources.filter((s) => s.enabled);
+    const ids = new Set(enabled.map((s) => s.installationId));
+    for (const [id, slot] of slots)
+      if (!ids.has(id)) {
+        slot.controller.abort();
+        slots.delete(id);
+      }
+    for (const source of enabled) {
+      const signature = JSON.stringify([
+        source.revision,
+        source.status,
+        source.code,
+      ]);
+      const old = slots.get(source.installationId);
+      if (old?.signature === signature) {
+        old.source = source;
+        old.data.displayName = source.title;
+        continue;
+      }
+      old?.controller.abort();
+      const slot: Slot = {
+        source,
+        signature,
+        controller: new AbortController(),
+        data: initialSource(source),
+      };
+      slots.set(source.installationId, slot);
+      if (source.status === "ready") queue.push(slot);
+    }
+    syncRemote();
+    publish();
+    drain();
+  };
+  const reload = () => {
+    if (!alive) return;
+    if (reloading) {
+      dirty = true;
+      return;
+    }
+    reloading = true;
+    void readDeviceCatalog(port, catalogController.signal)
+      .then((next) => {
+        if (alive) accept(next);
+      })
+      .catch(() => {
+        if (alive) {
+          catalogPending = false;
+          publish();
+        }
+      })
+      .finally(() => {
+        reloading = false;
+        if (dirty) {
+          dirty = false;
+          reload();
+        }
+      });
+  };
+  function dispose() {
+    if (!alive) return;
+    alive = false;
+    catalogController.abort();
+    remoteOwner?.dispose();
+    for (const slot of slots.values()) slot.controller.abort();
+    slots.clear();
+    queue.length = 0;
+    unsubscribe();
+    unsubscribeScope();
+  }
+  function retire() {
+    if (!alive) return;
+    dispose();
+    options.onChange({ data: null, pending: false });
+    options.onScopeRetired();
+  }
+  const unsubscribe = port.subscribe(reload);
+  const unsubscribeScope =
+    remote.subscribe?.((event) => {
+      if (event === "scope") retire();
+    }) ?? (() => undefined);
+  publish();
+  reload();
+  return {
+    dispose,
+    retry() {
+      for (const slot of slots.values()) slot.controller.abort();
+      slots.clear();
+      queue.length = 0;
+      remoteOwner?.retry();
+      reload();
+    },
+  };
+}

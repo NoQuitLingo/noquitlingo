@@ -1,4 +1,9 @@
 import type { DictionaryRuntimeState } from "@lumoralingo/api";
+import type {
+  DictionaryHtmlBody,
+  DictionarySourceRef,
+  LocalDictionaryErrorCode,
+} from "../localDictionaries/types";
 import {
   toDictionaryDisplayEntry,
   type DictionaryDisplayEntry,
@@ -12,6 +17,7 @@ export interface InspectorData {
   found: boolean;
   dictionaryState?: DictionaryRuntimeState;
   refreshFailed?: boolean;
+  lookupPolicy?: "local-only" | "selected-online";
 }
 
 export interface InspectorSourceData {
@@ -21,6 +27,13 @@ export interface InspectorSourceData {
   entry?: DictionaryDisplayEntry;
   entries: DictionaryDisplayEntry[];
   raw?: any;
+  source?: DictionarySourceRef;
+  revision?: string;
+  body?:
+    | DictionaryHtmlBody
+    | { kind: "structured"; entries: DictionaryDisplayEntry[] };
+  status?: "pending" | "found" | "not-found" | "unavailable" | "error";
+  code?: LocalDictionaryErrorCode;
 }
 
 export interface DictionarySourceSummary {
@@ -97,6 +110,7 @@ export const toInspectorSourceData = (
     found: Boolean(lookup?.found && displayEntry),
     entry: displayEntry || undefined,
     entries: displayEntry ? [displayEntry] : [],
+    body: { kind: "structured", entries: displayEntry ? [displayEntry] : [] },
     raw: lookup,
   };
 };
@@ -282,7 +296,7 @@ export function getDictionaryFallbackWord(
 }
 export function resolveDictionaryLookupConfig(
   response: DictionarySourceListResult,
-  configured: string[],
+  configured?: string[],
 ) {
   const items = Array.isArray(response.items) ? response.items : [];
   const dictionaryState = normalizeDictionaryRuntimeState(
@@ -292,15 +306,14 @@ export function resolveDictionaryLookupConfig(
   const ready = items
     .filter(isReadyEntrySource)
     .map((source) => source.source_id);
-  const sourceIds = configured.length
-    ? configured.filter((id) => ready.includes(id))
-    : getDefaultDictionarySourceIds(items);
+  const sourceIds =
+    configured !== undefined
+      ? configured.filter((id) => ready.includes(id))
+      : getDefaultDictionarySourceIds(items);
   return {
     sourceIds,
     sourceMetaById: new Map(items.map((source) => [source.source_id, source])),
-    skipLookup:
-      dictionaryState !== "ready" ||
-      (configured.length > 0 && !sourceIds.length),
+    skipLookup: dictionaryState !== "ready" || !sourceIds.length,
     dictionaryState,
   };
 }

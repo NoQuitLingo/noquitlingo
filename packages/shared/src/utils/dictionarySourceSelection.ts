@@ -60,18 +60,14 @@ export const normalizeDictionarySourceSelection = (
 };
 
 export const resolveDictionarySourceSelection = (
-  configuredSourceIds: string[],
+  configuredSourceIds: string[] | undefined,
   readySourceIds: string[],
   fallbackSourceIds: string[] = readySourceIds,
-) => {
-  const normalizedSourceIds = normalizeDictionarySourceSelection(
-    configuredSourceIds,
+) =>
+  normalizeDictionarySourceSelection(
+    configuredSourceIds === undefined ? fallbackSourceIds : configuredSourceIds,
     readySourceIds,
   );
-  return normalizedSourceIds.length > 0
-    ? normalizedSourceIds
-    : normalizeDictionarySourceSelection(fallbackSourceIds, readySourceIds);
-};
 
 const insertSourceByPreferredOrder = (
   currentSourceIds: string[],
@@ -116,9 +112,7 @@ export const toggleDictionarySourceSelection = (
   const enabled = currentReadySourceIds.includes(sourceId);
 
   if (enabled) {
-    return currentReadySourceIds.length > 1
-      ? currentReadySourceIds.filter((item) => item !== sourceId)
-      : currentReadySourceIds;
+    return currentReadySourceIds.filter((item) => item !== sourceId);
   }
 
   return normalizeDictionarySourceSelection(

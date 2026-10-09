@@ -17,9 +17,21 @@ const basename = (path: string) => path.split("/").pop() ?? "";
 const parent = (path: string) =>
   path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
 const stem = (file: DiscoveredFile) => basename(file.relativePath).slice(0, -4);
-const natural = (a: string, b: string) =>
-  a.localeCompare(b, "en", { numeric: true, sensitivity: "variant" }) ||
-  (a < b ? -1 : a > b ? 1 : 0);
+/** Technical file ordering is stable across UI locales/platforms, not product copy. */
+const natural = (a: string, b: string) => {
+  const left = a.split(/([0-9]+)/);
+  const right = b.split(/([0-9]+)/);
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    if (left[i] === right[i]) continue;
+    if (i % 2 === 1) {
+      const x = left[i].replace(/^0+/, "") || "0";
+      const y = right[i].replace(/^0+/, "") || "0";
+      if (x.length !== y.length) return x.length - y.length;
+      if (x !== y) return x < y ? -1 : 1;
+    } else return left[i] < right[i] ? -1 : 1;
+  }
+  return left.length - right.length || (a < b ? -1 : a > b ? 1 : 0);
+};
 /** Does not guess unrelated resource archives. Ambiguity is surfaced, not merged. */
 export function pairDictionaryFiles(
   files: DiscoveredFile[],

@@ -35,6 +35,13 @@ vi.mock("@lumoralingo/shared", () => ({
 vi.mock("../currentActivity/useFocusedActivitySource", () => ({
   useFocusedActivitySource: vi.fn(),
 }));
+// This file invokes the platform transport wrapper without a React renderer;
+// the independent device catalog hook has mounted-hook coverage in shared.
+vi.mock("@lumoralingo/shared/local-dictionaries/view-model", () => ({
+  useDeviceDictionaryCatalog: () => ({
+    data: { lookupPolicy: "selected-online", supported: false },
+  }),
+}));
 
 const storeMockState = vi.hoisted(() => ({
   enabledDictionarySourceIds: ["local_ldoce"],
@@ -151,15 +158,22 @@ describe("mobile useWordExplainer wrapper", () => {
     );
   });
 
-  it("passes an empty account selection so shared lookup can use default sources", () => {
+  it("passes an unset legacy account selection so shared lookup can use default sources", () => {
     storeMockState.enabledDictionarySourceIds = [];
 
     useWordExplainer({ logLookups: false });
 
     expect(useSharedWordExplainer).toHaveBeenCalledWith(
       expect.objectContaining({
-        dictionarySourceIds: [],
+        dictionarySourceIds: undefined,
       }),
+    );
+  });
+
+  it("preserves an explicitly supplied empty selection", () => {
+    useWordExplainer({ dictionarySourceIds: [] });
+    expect(useSharedWordExplainer).toHaveBeenCalledWith(
+      expect.objectContaining({ dictionarySourceIds: [] }),
     );
   });
 

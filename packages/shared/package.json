@@ -6,6 +6,14 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./local-dictionaries/view-model": {
+      "types": "./src/hooks/useDeviceDictionaryCatalog.ts",
+      "default": "./src/hooks/useDeviceDictionaryCatalog.ts"
+    },
+    "./local-dictionaries/reader": {
+      "types": "./src/localDictionaries/reader.ts",
+      "default": "./src/localDictionaries/reader.ts"
+    },
     "./local-dictionaries": {
       "types": "./src/localDictionaries/index.ts",
       "default": "./src/localDictionaries/index.ts"

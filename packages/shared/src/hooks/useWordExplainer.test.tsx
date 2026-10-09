@@ -41,6 +41,12 @@ import {
   dictionaryLookupResource,
 } from "../clientCache/resources/dictionary";
 import { createCachedDictionaryReader } from "../utils/dictionaryLookupReader";
+import { createLinkedDictionaryReader } from "../localDictionaries/reader";
+import type {
+  LocalDictionaryPort,
+  LocalDictionaryRequest,
+  LocalDictionaryResponse,
+} from "../localDictionaries/types";
 import { createHookLocalDataFixture } from "./testing/localDataFixture";
 import { createCacheScope } from "../clientCache/identity";
 import {
@@ -299,6 +305,107 @@ describe("useWordExplainer lookup logging", () => {
     );
     apiGet.mockClear();
   });
+
+  it.each(["US", "us", "A", "a"])(
+    "routes the actual popup action %s exactly and suppresses automatic local-only network effects",
+    async (word) => {
+      const requests: LocalDictionaryRequest[] = [];
+      const port: LocalDictionaryPort = {
+        subscribe: () => () => undefined,
+        async request(r): Promise<LocalDictionaryResponse> {
+          requests.push(r);
+          if (r.operation === "catalog")
+            return {
+              status: "ok",
+              data: {
+                supported: true,
+                qualified: false,
+                folders: [],
+                policy: "local-only",
+                sources: [
+                  {
+                    installationId: "opaque",
+                    folderId: "folder",
+                    revision: "r1",
+                    title: "Device",
+                    enabled: true,
+                    order: 0,
+                    status: "ready",
+                    warnings: [],
+                    contentBytes: "100",
+                    indexBytes: "0",
+                    themeMode: "app",
+                  },
+                ],
+              },
+            };
+          if (r.operation === "lookup")
+            return {
+              status: "ok",
+              data: {
+                source: { origin: "device", installationId: "opaque" },
+                status: "found",
+                revision: "r1",
+                body: {
+                  kind: "html",
+                  total: 1,
+                  documents: [{ documentId: "record", headword: r.query }],
+                },
+              },
+            };
+          return { status: "ok", data: null };
+        },
+      };
+      const remote = { sources: vi.fn(), lookup: vi.fn() };
+      const reader = createLinkedDictionaryReader(port, remote);
+      const stream = vi.fn();
+      const prefetch = vi.fn();
+      const logged = vi.fn();
+      const observation = vi.fn();
+      let hook!: ReturnType<typeof useWordExplainer>;
+      function Harness() {
+        hook = useWordExplainer({
+          dictionaryReader: reader,
+          lookupPolicy: "local-only",
+          dictionarySourceIds: ["online"],
+          streamExplanation: stream,
+          prefetchExplanation: prefetch,
+          onLookupLogged: logged,
+          onLookupObservation: observation,
+        });
+        return null;
+      }
+      await act(async () => {
+        create(<Harness />);
+      });
+      await act(async () => {
+        hook.handleWordClick(word, "An original reading context.");
+        await flushPromises();
+      });
+      expect(requests.find((r) => r.operation === "lookup")).toMatchObject({
+        query: word,
+      });
+      expect(hook.inspectorData?.sources[0].body).toMatchObject({
+        kind: "html",
+        documents: [{ headword: word }],
+      });
+      act(() => {
+        hook.prefetchContextExplanation(word, "A sentence.");
+        hook.recordLookupInteraction({
+          type: "section_viewed",
+          section: "history",
+        });
+      });
+      expect(stream).not.toHaveBeenCalled();
+      expect(prefetch).not.toHaveBeenCalled();
+      expect(logged).not.toHaveBeenCalled();
+      expect(observation).not.toHaveBeenCalled();
+      expect(remote.sources).not.toHaveBeenCalled();
+      expect(remote.lookup).not.toHaveBeenCalled();
+      expect(apiGet).not.toHaveBeenCalled();
+      expect(apiPost).not.toHaveBeenCalled();
+    },
+  );
 
   it("can open lookup data without posting a global vocabulary log", async () => {
     const onLookupLogged = vi.fn();

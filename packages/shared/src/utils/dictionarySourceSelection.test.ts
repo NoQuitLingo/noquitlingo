@@ -124,8 +124,24 @@ describe("dictionary source selection", () => {
 
   it("uses the fallback order when no explicit source is configured", () => {
     expect(
-      resolveDictionarySourceSelection([], readySources, ["free_ecdict"]),
+      resolveDictionarySourceSelection(undefined, readySources, [
+        "free_ecdict",
+      ]),
     ).toEqual(["free_ecdict"]);
+  });
+
+  it("keeps explicit empty or unavailable selections empty and can disable the last source", () => {
+    expect(resolveDictionarySourceSelection([], readySources)).toEqual([]);
+    expect(resolveDictionarySourceSelection(["missing"], readySources)).toEqual(
+      [],
+    );
+    expect(
+      toggleDictionarySourceSelection(
+        ["free_ecdict"],
+        readySources,
+        "free_ecdict",
+      ),
+    ).toEqual([]);
   });
 
   it("reactivates a source at its previous ordered position", () => {
