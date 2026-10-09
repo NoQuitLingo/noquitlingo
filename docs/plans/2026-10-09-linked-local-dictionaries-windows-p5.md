@@ -165,5 +165,63 @@ or enable normal releases on the strength of these bounded Windows/phone receipt
 
 ## Integration replay
 
-Pending local replay and final-tree verification. The original feature history is
-preserved; `dev` must not be checked out, reset or merged during the import.
+Replay completed on `feat/linked-local-dictionaries-windows-p5`, starting from
+local `dev` snapshot `ddd1063e6af9d37f64a92d63b5a467b850d8be2e`. The verified source
+freeze is `98c5726658ceee7aa099a7e027cdccb7b157cbb8`; the subsequent handoff commit
+changes documentation only. The eight original feature commits and Windows fix
+were replayed in order; the two superseded Mac baseline commits were not replayed.
+
+| Original commit | Replayed commit | Scope                                |
+| --------------- | --------------- | ------------------------------------ |
+| `3a4390dbe`     | `e2366f773`     | P0 native foundation                 |
+| `fd0f3ab71`     | `792e056a7`     | Desktop catalog/indexes              |
+| `cf9be3add`     | `b30ffa79b`     | Android SAF/catalog                  |
+| `e1668792d`     | `71276097a`     | Progressive lookup/local-only        |
+| `d8935b5a1`     | `94af74d4b`     | Presentation/native hosts            |
+| `47b6a98fd`     | `a0b189165`     | Existing popup/settings integration  |
+| `b563c46e2`     | `5eaaab891`     | Electron readiness/sandbox           |
+| `76de8b5db`     | `6c1680dd1`     | Original blocked-P5 handoff          |
+| `4d78ef3bd`     | `98c572665`     | Verified Windows/Android corrections |
+
+There were no conflicts. Parent review of the five overlapping paths preserved
+newer `dev`'s verified-account-owner admission/rollback, retained requested-book
+directory loading, player audio-ref ownership, and thin dictionary-route guidance.
+`git range-diff` matched eight patches exactly; the popup/settings integration
+patch differed only in context around that preserved playbook guidance. Mapping,
+range-diff, reviewed diffs and the primary checkout baseline are recorded in
+`dev-replay-preflight/`.
+
+Final source-freeze gates:
+
+- `dev-replay-gates/frontend-normalized/`: `pnpm test:ci` exited 0 in 386.659 s,
+  **17/17 tasks, zero cached**; all tasks freshly executed. Before/after bytes of
+  5,591 authored files matched and the source tree stayed clean.
+- The first CI run in `dev-replay-gates/frontend/` stopped at a generated i18n
+  check: an unchanged message-key file retained CRLF checkout bytes. The pinned
+  repository generator and `check:generated` passed; all 18 generated outputs
+  then matched HEAD raw bytes. No generated content, assertion, timeout or global
+  Git setting changed. The first red receipt remains preserved.
+- `dev-replay-gates/desktop-corrected/`: Desktop typecheck (7.171 s), native
+  helper/Electron build plus catalog/presentation/compiled-bootstrap gates
+  (23.971 s), Web production build (25.174 s), and actual Electron Reading journey
+  with automatic pronunciation enabled (7.369 s) all exited 0. Image decoding,
+  real Chromium MDD audio, US navigation/Escape, restarted-process unseen lookup
+  and unlink/original hashes passed. Owned fixture/profile directories were
+  removed; before/after authored bytes and HEAD matched. An earlier malformed
+  validation wrapper in `desktop/` ran no application gate and is retained as
+  infrastructure-failure evidence, not an application-test failure.
+
+The native reader, Android production module, shared presentation and dependency
+lock are byte-identical Git trees to the earlier verified Windows fix. Their
+native/JVM/APK/physical-phone receipts above are retained for those unchanged
+subsystems; **no fresh final-replay phone, reboot, packaged-cold-offline or full
+P5 acceptance is claimed**. The newer `dev` frozen managed-EPUB sidecar test is
+also preserved; it is not covered by the controlled dictionary fixture.
+
+Import this branch by fetching its ref only into the primary repository, without
+checkout/reset/merge, and verify `dev`, index and the 115 untracked P0 originals
+against `dev-replay-preflight/primary-before.json`. Preserve the original imported
+feature ref and the independent source branch. The untracked files may obstruct a
+future checkout/merge; reconcile them explicitly rather than removing them.
+Normal releases remain disabled, catalogs remain `qualified: false`, and the
+remaining P5 acceptance task stays open. No push, PR, merge or deployment.
