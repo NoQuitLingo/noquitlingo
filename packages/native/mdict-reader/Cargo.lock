@@ -213,6 +213,7 @@ dependencies = [
  "lzokay",
  "mdictlib",
  "miniz_oxide",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

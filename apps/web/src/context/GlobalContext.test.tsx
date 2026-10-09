@@ -41,6 +41,7 @@ const contextMocks = vi.hoisted(() => ({
     snapshot: { words: [] as string[], phrases: [] as string[], total: 0 },
   })),
   initializeAuthBaseUrlFromSettings: vi.fn(),
+  readActiveAccount: vi.fn(),
   isDesktopRuntime: vi.fn(() => false),
   loadDesktopSettingsSnapshot: vi.fn(),
   patchDesktopSettingsSnapshot: vi.fn(),
@@ -62,7 +63,7 @@ vi.mock("../components/ui/Toast", () => ({
 }));
 
 vi.mock("../auth/accountProfiles", () => ({
-  getActiveAccountProfile: () => contextMocks.activeAccount,
+  getActiveAccountProfile: () => contextMocks.readActiveAccount(),
 }));
 
 vi.mock("../api/userSettings", () => ({
@@ -113,6 +114,9 @@ describe("GlobalContext synced preferences", () => {
       email: "ada@example.com",
       backendBaseUrl: "https://api.example.com",
     };
+    contextMocks.readActiveAccount.mockImplementation(
+      () => contextMocks.activeAccount,
+    );
     contextMocks.getActiveWordbookEntries.mockResolvedValue({
       notModified: false,
       etag: null,
@@ -211,6 +215,38 @@ describe("GlobalContext synced preferences", () => {
       expect(result.current.state.settings.contextualLookupMaxTurns).toBe(4);
       expect(document.documentElement.dataset.theme).toBe("dark");
     });
+  });
+
+  it("hydrates an absent dictionary selection idempotently with fresh account profiles", async () => {
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        enabledDictionarySourceIds: ["previous-account-source"],
+        enabledDictionarySourceSelectionExplicit: true,
+      }),
+    );
+    let profileReads = 0;
+    contextMocks.readActiveAccount.mockImplementation(() => {
+      // Production reads deserialize a fresh profile. Bound a regression so a
+      // passive-effect loop fails instead of hanging the test process.
+      if (++profileReads > 100)
+        throw new Error("preference hydration render loop");
+      return { ...contextMocks.activeAccount };
+    });
+    const { result, rerender } = renderHook(() => useGlobalState(), {
+      wrapper,
+    });
+    await waitFor(() => {
+      expect(result.current.state.settings.enabledDictionarySourceIds).toEqual(
+        [],
+      );
+      expect(
+        result.current.state.settings.enabledDictionarySourceSelectionExplicit,
+      ).toBe(false);
+    });
+    const settledSettings = result.current.state.settings;
+    rerender();
+    expect(result.current.state.settings).toBe(settledSettings);
   });
 
   it("routes system theme updates while applying the resolved theme", async () => {

@@ -65,10 +65,12 @@ fn upstream_index_is_atomic_lazy_bounded_and_preserves_exact_duplicates_and_redi
     assert_eq!(fs::read(&path).unwrap(), original);
     assert_eq!(fs::read_dir(source.path()).unwrap().count(), 1);
     assert_eq!(fs::read_dir(derived.path()).unwrap().count(), 1);
+    let published = fs::read(&index).unwrap();
     assert!(
         d.build_index(&index).is_err(),
         "never overwrite a healthy index"
     );
+    assert_eq!(fs::read(&index).unwrap(), published);
     assert_eq!(fs::read_dir(derived.path()).unwrap().count(), 1);
     let mut reopened = open(&path, Arc::default());
     reopened.use_index(&index).unwrap();

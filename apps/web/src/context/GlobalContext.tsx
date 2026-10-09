@@ -366,8 +366,12 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
         Object.hasOwn(incoming, "enabledDictionarySourceIds")
       ) {
         next.enabledDictionarySourceSelectionExplicit = explicit;
-        if (!Object.hasOwn(incoming, "enabledDictionarySourceIds"))
+        if (
+          !Object.hasOwn(incoming, "enabledDictionarySourceIds") &&
+          prev.enabledDictionarySourceIds.length > 0
+        ) {
           next.enabledDictionarySourceIds = [];
+        }
         changed =
           next.enabledDictionarySourceSelectionExplicit !==
             prev.enabledDictionarySourceSelectionExplicit ||

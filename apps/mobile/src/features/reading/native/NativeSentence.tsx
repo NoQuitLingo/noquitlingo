@@ -818,6 +818,26 @@ export const NativeSentence = React.memo(function NativeSentence({
         lookupText = normalizeReadingLookupText(resolvedLookupText);
       }
 
+      // Highlight/mastery keys remain normalized. Dictionary lookup gets the
+      // actual occurrence's surface (including case/apostrophes), not that key.
+      const queryPattern = new RegExp(
+        lookupText
+          .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+          .replace(/'/g, "['’]")
+          .replace(/ /g, "\\s+"),
+        "giu",
+      );
+      const surface = Array.from(text.matchAll(queryPattern)).find(
+        (match) =>
+          typeof span.charStart === "number" &&
+          typeof span.charEnd === "number" &&
+          match.index <= span.charStart &&
+          match.index + match[0].length >= span.charEnd &&
+          normalizeReadingLookupText(match[0]) === lookupText,
+      )?.[0];
+      const dictionaryQuery =
+        surface?.trim().replace(/\s+/g, " ") || lookupText;
+
       const activationTime = getNow();
       const isStillTap = () =>
         !hasScrollGestureSignalSince(
@@ -848,7 +868,7 @@ export const NativeSentence = React.memo(function NativeSentence({
           sinceLastScrollEventMs: touchState?.sinceLastScrollEventMs ?? null,
           eventTimeMs: handlerStartedAt,
         });
-        onWordPress?.(lookupText, text, sentenceIndex, span.keyWord);
+        onWordPress?.(dictionaryQuery, text, sentenceIndex, span.keyWord);
         const handlerEndedAt = getNow();
         onBenchmarkEvent?.({
           type: "lookup-handler-end",

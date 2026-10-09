@@ -10,7 +10,6 @@ import {
   rename,
   rm,
   stat,
-  writeFile,
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import {
@@ -328,12 +327,9 @@ export class DesktopDictionaryCatalog {
   private async persist() {
     const stage = join(this.area, "catalog-" + randomUUID() + ".tmp");
     try {
-      await writeFile(stage, JSON.stringify(this.stored), {
-        flag: "wx",
-        mode: 0o600,
-      });
-      const fd = await open(stage, "r");
+      const fd = await open(stage, "wx", 0o600);
       try {
+        await fd.writeFile(JSON.stringify(this.stored));
         await fd.sync();
       } finally {
         await fd.close();

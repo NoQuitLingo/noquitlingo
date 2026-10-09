@@ -49,7 +49,7 @@ internal class DictionaryPresentation(private val context: Context, private val 
   }
   fun finishDelivery(work: Work, delivered: Boolean) { delivery.finish(work, delivered) }
   private val bridge = runCatching { context.assets.open("linked-dictionaries/bridge.js").use { stream ->
-    val bytes = stream.readBytes(); if (bytes.size > 8192) fail("limit-exceeded"); bytes.toString(Charsets.UTF_8)
+    val bytes = stream.readBytes(); if (bytes.size > 8192) fail("limit-exceeded"); htmlScriptText(bytes.toString(Charsets.UTF_8))
   } }.getOrDefault("")
   private val hash = Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(bridge.toByteArray()), Base64.NO_WRAP)
   init { store.retirePresentations = { retire() } }

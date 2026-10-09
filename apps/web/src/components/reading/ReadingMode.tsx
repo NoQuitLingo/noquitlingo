@@ -679,6 +679,7 @@ const ScopedReadingMode = () => {
   // Word explanation (shared hook)
   const {
     selectedWord,
+    automaticLookupAudioAllowed,
     inspectorData,
     isInspecting,
     retryDictionary,
@@ -2784,7 +2785,7 @@ const ScopedReadingMode = () => {
         return;
       }
 
-      if (settings.autoPronounce) {
+      if (settings.autoPronounce && automaticLookupAudioAllowed) {
         playTtsAudio(word, "lookup_term", "auto");
       }
 
@@ -2905,6 +2906,7 @@ const ScopedReadingMode = () => {
       collectArticleSentences,
       effectiveMarkerModeEnabled,
       formatMessage,
+      automaticLookupAudioAllowed,
       hookOpenLookup,
       isDesktopLocalOnly,
       isContentReviewMode,

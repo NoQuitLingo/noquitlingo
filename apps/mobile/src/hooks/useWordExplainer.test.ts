@@ -37,9 +37,13 @@ vi.mock("../currentActivity/useFocusedActivitySource", () => ({
 }));
 // This file invokes the platform transport wrapper without a React renderer;
 // the independent device catalog hook has mounted-hook coverage in shared.
+const deviceMocks = vi.hoisted(() => ({
+  supported: false,
+  catalog: undefined as undefined | { sources: Array<{ enabled: boolean }> },
+}));
 vi.mock("@lumoralingo/shared/local-dictionaries/view-model", () => ({
   useDeviceDictionaryCatalog: () => ({
-    data: { lookupPolicy: "selected-online", supported: false },
+    data: { ...deviceMocks, lookupPolicy: "selected-online" },
   }),
 }));
 
@@ -127,6 +131,8 @@ beforeEach(() => {
     recordLookupInteraction: vi.fn(),
     conversation: { data: { messages: [], status: "idle" } },
   } as unknown as ReturnType<typeof useSharedWordExplainer>);
+  deviceMocks.supported = false;
+  deviceMocks.catalog = undefined;
   storeMockState.enabledDictionarySourceIds = ["local_ldoce"];
   storeMockState.contextualLookupMaxTurns = 7;
   eventSourceMockState.instances = [];
@@ -137,6 +143,26 @@ afterEach(() => {
 });
 
 describe("mobile useWordExplainer wrapper", () => {
+  it.each([
+    ["local-only", false, undefined, false],
+    ["selected-online", false, undefined, true],
+    ["selected-online", true, undefined, false],
+    ["selected-online", true, { sources: [{ enabled: true }] }, false],
+    ["selected-online", true, { sources: [{ enabled: false }] }, true],
+  ] as const)(
+    "fences automatic lookup audio for policy %s and device state %s/%s",
+    (policy, supported, catalog, allowed) => {
+      deviceMocks.supported = supported;
+      deviceMocks.catalog = catalog
+        ? { sources: [...catalog.sources] }
+        : undefined;
+      vi.mocked(useSharedWordExplainer).mockReturnValue({
+        ...vi.mocked(useSharedWordExplainer).getMockImplementation()?.(),
+        lookupPolicy: policy,
+      } as unknown as ReturnType<typeof useSharedWordExplainer>);
+      expect(useWordExplainer().automaticLookupAudioAllowed).toBe(allowed);
+    },
+  );
   it("passes the account settings dictionary source selection and follow-up limit", () => {
     useWordExplainer({ logLookups: false });
 

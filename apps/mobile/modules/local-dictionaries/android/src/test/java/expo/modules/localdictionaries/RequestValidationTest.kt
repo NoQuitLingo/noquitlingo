@@ -2,8 +2,17 @@ package expo.modules.localdictionaries
 
 import org.junit.Assert.*
 import org.junit.Test
+import org.json.JSONObject
 
 class RequestValidationTest {
+  @Test fun missingOrNullNativeTitlesUseTheBoundedFilename() {
+    val fallback = "dictionary.mdx"
+    assertEquals(fallback, dictionaryTitle(JSONObject(), fallback))
+    assertEquals(fallback, dictionaryTitle(JSONObject().put("title", JSONObject.NULL), fallback))
+    assertEquals(fallback, dictionaryTitle(JSONObject().put("title", " "), fallback))
+    assertEquals("Authored title", dictionaryTitle(JSONObject().put("title", "Authored title"), fallback))
+    assertEquals(256, dictionaryTitle(JSONObject(), "x".repeat(300)).length)
+  }
   @Test fun acceptsClosedBoundedOperations() {
     assertEquals("catalog", validateRequest("{\"operation\":\"catalog\"}").getString("operation"))
     assertEquals("US", validateRequest("{\"operation\":\"lookup\",\"installationId\":\"opaque-id\",\"requestId\":\"opaque-request\",\"offset\":0,\"query\":\"US\"}").getString("query"))

@@ -9,6 +9,11 @@ class PresentationPolicyTest {
   private val cap = "x".repeat(43)
   private fun theme() = JSONObject().put("background", "#fff").put("foreground", "#111").put("link", "#222").put("border", "#333").put("fontFamily", "Arial, sans-serif").put("fontSize", 16).put("lineHeight", 1.5).put("colorScheme", "light")
   private fun bad(action: () -> Unit) { try { action(); fail("test-expected-rejection") } catch (e: DictionaryFailure) { assertNotEquals("test-expected-rejection", e.code) } }
+  @Test fun trustedScriptTextMatchesHtmlNewlinePreprocessing() {
+    val expected = "first\nsecond\nthird\n"
+    assertEquals(expected, htmlScriptText("first\r\nsecond\rthird\n"))
+    assertEquals(expected, htmlScriptText(expected))
+  }
   @Test fun presentationSchemasAreClosedAndDoNotOfferFileOrBinaryReads() {
     validateRequest(JSONObject().put("operation", "presentation-theme").put("presentationId", "presentation").put("capability", cap).put("theme", theme()).toString())
     for (path in listOf("../private.css", "file:///private.css", "image.png", "x\u0000.css")) bad { validateRequest(JSONObject().put("operation", "presentation-stylesheet").put("presentationId", "presentation").put("capability", cap).put("path", path).put("requestId", "request").toString()) }

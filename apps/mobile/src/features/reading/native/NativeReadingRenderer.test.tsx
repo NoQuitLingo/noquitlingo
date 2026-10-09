@@ -828,7 +828,7 @@ describe("NativeReadingRenderer", () => {
       });
 
       expect(onWordPress).toHaveBeenCalledWith(
-        "focus",
+        "Focus",
         "Focus helps memory.",
         1,
         undefined,
@@ -839,7 +839,7 @@ describe("NativeReadingRenderer", () => {
       });
 
       expect(onWordPress).toHaveBeenCalledWith(
-        "focus",
+        "Focus",
         "Focus on clarity.",
         0,
         undefined,
@@ -850,7 +850,7 @@ describe("NativeReadingRenderer", () => {
       });
 
       expect(onWordPress).toHaveBeenCalledWith(
-        "focus",
+        "Focus",
         "Focus returns later.",
         8,
         undefined,

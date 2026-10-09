@@ -416,7 +416,20 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   );
   useFocusedActivitySource("mobile:lookup-inspector", lookupSourceInput);
 
-  return { ...explainer, addToReview, explanationStore };
+  // A tap precedes source selection. Never start cloud audio while a device
+  // catalog is unresolved or an enabled device source could own the popup;
+  // mixed-source users can explicitly pronounce an online tab instead.
+  const automaticLookupAudioAllowed =
+    explainer.lookupPolicy === "selected-online" &&
+    (!device.data.supported ||
+      (device.data.catalog !== undefined &&
+        !device.data.catalog.sources.some((source) => source.enabled)));
+  return {
+    ...explainer,
+    addToReview,
+    explanationStore,
+    automaticLookupAudioAllowed,
+  };
 }
 
 export default useWordExplainer;

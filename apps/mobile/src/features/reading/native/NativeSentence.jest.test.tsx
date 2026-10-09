@@ -73,7 +73,38 @@ describe("NativeSentence", () => {
 
     fireEvent.press(screen.getByText("ChatGPT"));
 
-    expect(onWordPress).toHaveBeenCalledWith("chatgpt", text, 0, undefined);
+    expect(onWordPress).toHaveBeenCalledWith("ChatGPT", text, 0, undefined);
+  });
+
+  it.each(["US", "us", "A", "a"])(
+    "preserves the visible %s dictionary query separately from learning keys",
+    (word) => {
+      const onWordPress = jest.fn();
+      render(
+        <NativeSentence
+          text={word}
+          sentenceIndex={0}
+          onWordPress={onWordPress}
+        />,
+      );
+      fireEvent.press(screen.getByText(word));
+      expect(onWordPress).toHaveBeenCalledWith(word, word, 0, undefined);
+    },
+  );
+
+  it("preserves the surface of a phrase without changing its normalized highlight", () => {
+    const text = "A Big Deal.";
+    const onWordPress = jest.fn();
+    render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={0}
+        studyPhraseSet={new Set(["big deal"])}
+        onWordPress={onWordPress}
+      />,
+    );
+    fireEvent.press(screen.getByText("Deal"));
+    expect(onWordPress).toHaveBeenCalledWith("Big Deal", text, 0, undefined);
   });
 
   it("queries only visible highlights in highlighted lookup scope", () => {
@@ -192,7 +223,7 @@ describe("NativeSentence", () => {
 
     fireEvent.press(screen.getByText("ChatGPT"));
 
-    expect(onWordPress).toHaveBeenCalledWith("chatgpt", text, 0, undefined);
+    expect(onWordPress).toHaveBeenCalledWith("ChatGPT", text, 0, undefined);
   });
 
   it("falls back to the Latin token when a late lookup target contains Han", () => {
@@ -210,7 +241,7 @@ describe("NativeSentence", () => {
     fireEvent.press(screen.getByTestId("token-0-chatgpt"));
 
     expect(onWordPress).toHaveBeenCalledWith(
-      "chatgpt",
+      "ChatGPT",
       "ChatGPT works.",
       0,
       undefined,
@@ -335,7 +366,7 @@ describe("NativeSentence", () => {
       });
 
       expect(onWordPress).toHaveBeenCalledWith(
-        "focus",
+        "Focus",
         "Focus on clarity.",
         0,
         undefined,

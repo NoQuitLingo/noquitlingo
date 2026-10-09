@@ -2947,7 +2947,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       trackWordClick();
       lastKnownSentenceIndexRef.current = sentenceIndex;
 
-      if (autoPronounce) {
+      if (autoPronounce && explainer.automaticLookupAudioAllowed) {
         playTtsAudio(word, "lookup_term", "auto");
       }
 
@@ -3085,6 +3085,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       article?.title,
       accessToken,
       autoPronounce,
+      explainer.automaticLookupAudioAllowed,
       explainWordClick,
       id,
       markerModePrefetchExplanation,

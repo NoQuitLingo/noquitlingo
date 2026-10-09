@@ -1,6 +1,6 @@
 # LumoraLingo: linked local dictionaries — final implementation plan
 
-**Status:** implementation in progress. The bounded P0 spike passed Windows/physical-Android qualification and subsequent Apple Silicon Mac native validation; P1–P5 production integration and release acceptance remain pending. See [P0 evidence](2026-10-08-linked-local-dictionaries-p0.md) and [Mac continuation handoff](2026-10-08-linked-local-dictionaries-mac-handoff.md).
+**Status:** P0 and P1–P4 implementation are committed; bounded Windows/physical-Android continuation gates pass, but **P5 release acceptance is incomplete**. Normal releases remain disabled and catalogs remain `qualified: false`. See [P0 evidence](2026-10-08-linked-local-dictionaries-p0.md), [Mac continuation](2026-10-09-linked-local-dictionaries-continuation.md), and [Windows P5 evidence and remaining blockers](2026-10-09-linked-local-dictionaries-windows-p5.md).
 
 **Target:** Desktop and Android.
 
@@ -446,7 +446,7 @@ Run the test matrix below against packaged apps. Measure initial linking, metada
 
 Record engine version, fixture hashes/provenance, platform/device, measurements and remaining compatibility limitations. Only enable the feature after the no-copy, offline, security and V2-regression gates pass.
 
-**Next implementation task:** continue on the prepared Mac branch with P1 catalog, scoped folder access and safe lifecycle, including bounded persistent-index integration before admitting TLD. Only the approved LDOCE pair is currently on the Mac; obtain permission to transfer any additional large-source corpus needed for index qualification. Keep Android as a required target; the P0 standalone harness is not the production Expo module or existing-popup integration.
+**Next acceptance task:** complete the release gates still open in the [Windows continuation](2026-10-09-linked-local-dictionaries-windows-p5.md). Production-module popup/index/media checks now exist, but do not qualify other providers, kernels or packaged targets. TLD remains unavailable and the 1,000,000-row admission limit stays unchanged. Obtain approval before any additional corpus transfer, reboot or release enablement.
 
 ## 13. Acceptance test matrix
 

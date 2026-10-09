@@ -390,6 +390,7 @@ export default function UnifiedPlayerView() {
   // Word explanation
   const {
     selectedWord,
+    automaticLookupAudioAllowed,
     inspectorData,
     isInspecting,
     retryDictionary,
@@ -1727,7 +1728,7 @@ export default function UnifiedPlayerView() {
       const cleanWord = word.toLowerCase().trim();
       if (!cleanWord) return;
 
-      if (settings.autoPronounce) {
+      if (settings.autoPronounce && automaticLookupAudioAllowed) {
         handlePlayInspectorAudio(cleanWord);
       }
 
@@ -1848,6 +1849,7 @@ export default function UnifiedPlayerView() {
       activityResourceId,
       activityResourceSourceId,
       handlePlayInspectorAudio,
+      automaticLookupAudioAllowed,
       hookOpenLookup,
       settings.autoPronounce,
       sourceType,

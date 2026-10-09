@@ -160,6 +160,17 @@ const reviewActivityMocks = vi.hoisted(() => ({
 
 const globalStateMocks = vi.hoisted(() => ({
   activeWordbookWords: [] as string[],
+  autoPronounce: false,
+}));
+const lookupAudioMocks = vi.hoisted(() => ({
+  play: vi.fn(async () => undefined),
+  stop: vi.fn(async () => undefined),
+}));
+vi.mock("../../utils/ttsAudio", () => ({
+  TtsPlaybackSession: class {
+    play = lookupAudioMocks.play;
+    stop = lookupAudioMocks.stop;
+  },
 }));
 const readerViewMocks = vi.hoisted(() => ({
   deferInitialPositionReady: false,
@@ -472,7 +483,7 @@ vi.mock("../../context/GlobalContext", () => ({
     state: {
       settings: {
         activeWordbookWords: globalStateMocks.activeWordbookWords,
-        autoPronounce: false,
+        autoPronounce: globalStateMocks.autoPronounce,
         collocationDisplayLevel: "core",
         markerModePrefetchExplanation: false,
         readingWordWiseEnabled: false,
@@ -561,6 +572,9 @@ describe("ReadingMode behavior", () => {
     cacheFixture.cache.setScope(scope);
     authService.setSessionScope(scope);
     globalStateMocks.activeWordbookWords = [];
+    globalStateMocks.autoPronounce = false;
+    lookupAudioMocks.play.mockClear();
+    lookupAudioMocks.stop.mockClear();
     readerViewMocks.deferInitialPositionReady = false;
     readerViewMocks.completeInitialPosition = null;
     readerViewMocks.publishVisibleRange = null;
@@ -729,6 +743,43 @@ describe("ReadingMode behavior", () => {
       prefetchContextExplanation: vi.fn(),
     });
   });
+
+  it.each([false, true])(
+    "respects the automatic cloud lookup audio fence (allowed: %s)",
+    async (allowed) => {
+      globalStateMocks.autoPronounce = true;
+      sharedMocks.useWordExplainer.mockReturnValue({
+        ...sharedMocks.useWordExplainer.getMockImplementation()?.(),
+        automaticLookupAudioAllowed: allowed,
+      });
+      readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+      readingApiMocks.getReadingBundle.mockResolvedValue({
+        id: "epub:book-one:0",
+        title: "Chapter One",
+        source_type: "epub",
+        blocks: [],
+        sentences: ["The rule was opaque."],
+        metadata: {},
+        study_highlights: [],
+        unclear_sentences: [],
+      });
+      render(
+        <ToastProvider>
+          <MemoryRouter
+            initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+          >
+            <ReadingMode />
+          </MemoryRouter>
+        </ToastProvider>,
+      );
+      const user = userEvent.setup();
+      await user.click(
+        await screen.findByRole("button", { name: /mark opaque/i }),
+      );
+      expect(sharedMocks.handleWordClick).toHaveBeenCalled();
+      expect(lookupAudioMocks.play).toHaveBeenCalledTimes(allowed ? 1 : 0);
+    },
+  );
 
   describe("real cache and progress lifecycle", () => {
     const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks");

@@ -20,6 +20,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class DictionaryFailure(val code: String) : Exception(code)
 internal fun fail(code: String): Nothing = throw DictionaryFailure(code)
 internal fun token() = UUID.randomUUID().toString()
+internal fun dictionaryTitle(info: JSONObject, fallback: String) =
+  ((info.opt("title") as? String)?.takeIf { it.isNotBlank() } ?: fallback).take(256)
 internal fun digest(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 internal class Work(val cancelled: AtomicBoolean = AtomicBoolean(false), @Volatile var nativeId: Long = 0, val cancellationSignal: CancellationSignal = CancellationSignal()) {
   fun check() { if (cancelled.get()) fail("cancelled") }
@@ -310,7 +312,7 @@ internal class DictionaryStore(private val context: Context) {
         .put("contentBytes", (listOf(mdx) + mdds).sumOf { it.getString("size").toLong() }.toString()).put("indexBytes", "0")
         .put("mdx", mdx).put("mdds", JSONArray(mdds)).put("companions", JSONArray(companions)).put("resourceRoot", root).put("stylesheets", JSONArray(styles.map { it.getString("relativePath").substringAfterLast('/') }))
       if (old?.optString("revision") == revision && old.has("index")) s.put("index", old.getString("index")).put("indexBytes", old.getString("indexBytes"))
-      try { val info = native(mdx, JSONObject().put("operation", "check"), work).first; s.put("title", info.optString("title", name).take(256)) }
+      try { val info = native(mdx, JSONObject().put("operation", "check"), work).first; s.put("title", dictionaryTitle(info, name)) }
       catch (e: Exception) { work.check(); s.put("status", if (e is DictionaryFailure && e.code == "unsupported") "unsupported" else "error").put("code", if (e is DictionaryFailure) e.code else "read-failed") }
       replacements.add(s)
     }

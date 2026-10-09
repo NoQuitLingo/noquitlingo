@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   mkdtemp,
   mkdir,
@@ -60,7 +60,7 @@ try {
         "packages/shared/src/localDictionaries/presentation/bridge.js",
       ),
       "utf8",
-    ),
+    ).then((bridge) => bridge.replace(/\r\n?/g, "\n").replace(/\n/g, "\r\n")),
   );
   const ok = async (promise) => {
     const r = await promise;
@@ -144,7 +144,19 @@ try {
   );
   const text = await page.text();
   assert.ok(text.includes("Authored fruit fixture"));
-  assert.ok(text.includes("sha256-"));
+  const embeddedBridge = text.match(/<script\b[^>]*>([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(embeddedBridge);
+  // HTML input preprocessing normalizes both CRLF and lone CR before CSP
+  // computes an inline script hash. Exercise CRLF even on a Unix checkout.
+  const parsedBridgeHash = createHash("sha256")
+    .update(embeddedBridge.replace(/\r\n?/g, "\n"))
+    .digest("base64");
+  assert.ok(
+    page.headers
+      .get("content-security-policy")
+      .includes(`script-src 'sha256-${parsedBridgeHash}'`),
+    "CSP must authorize the actual HTML-parsed trusted bridge bytes",
+  );
   assert.ok(!text.includes(originals));
   const image = prepared.assets.find((a) => a.path === "img/test.gif");
   const imageResponse = await presenter.respond(

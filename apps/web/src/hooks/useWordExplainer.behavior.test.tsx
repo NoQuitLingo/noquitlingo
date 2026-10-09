@@ -18,6 +18,16 @@ const sharedMocks = vi.hoisted(() => ({
   useWordExplainer: vi.fn(),
 }));
 
+const deviceMocks = vi.hoisted(() => ({
+  supported: false,
+  catalog: undefined as undefined | { sources: Array<{ enabled: boolean }> },
+}));
+vi.mock("@lumoralingo/shared/local-dictionaries/view-model", () => ({
+  useDeviceDictionaryCatalog: () => ({
+    data: { ...deviceMocks, lookupPolicy: "selected-online" },
+  }),
+}));
+
 const activityMocks = vi.hoisted(() => ({
   useActivitySource: vi.fn(),
 }));
@@ -100,6 +110,7 @@ describe("web useWordExplainer", () => {
     sharedMocks.useWordExplainer.mockReset();
     sharedMocks.useWordExplainer.mockReturnValue({
       selectedWord: null,
+      lookupPolicy: "selected-online",
       lookupObservationContext: null,
       activeInspectorSection: "dictionary",
       explainStyle: "default",
@@ -115,6 +126,8 @@ describe("web useWordExplainer", () => {
     activityProbe.clear();
     apiClientMocks.setLexicalMastery.mockReset();
     latestExplainer = null;
+    deviceMocks.supported = false;
+    deviceMocks.catalog = undefined;
     globalStateMocks.settings = {
       enabledDictionarySourceIds: ["free_ecdict", "free_wiktextract_en"],
       contextualLookupMaxTurns: 8,
@@ -136,6 +149,28 @@ describe("web useWordExplainer", () => {
       }),
     );
   });
+
+  it.each([
+    ["local-only", false, undefined, false],
+    ["selected-online", false, undefined, true],
+    ["selected-online", true, undefined, false],
+    ["selected-online", true, { sources: [{ enabled: true }] }, false],
+    ["selected-online", true, { sources: [{ enabled: false }] }, true],
+  ] as const)(
+    "fences automatic lookup audio for policy %s and device state %s/%s",
+    (policy, supported, catalog, allowed) => {
+      deviceMocks.supported = supported;
+      deviceMocks.catalog = catalog
+        ? { sources: [...catalog.sources] }
+        : undefined;
+      sharedMocks.useWordExplainer.mockReturnValue({
+        ...sharedMocks.useWordExplainer.getMockImplementation()?.(),
+        lookupPolicy: policy,
+      });
+      render(<Harness />);
+      expect(latestExplainer?.automaticLookupAudioAllowed).toBe(allowed);
+    },
+  );
 
   it("keeps an explicitly supplied follow-up limit", () => {
     render(<Harness options={{ contextualLookupMaxTurns: 3 }} />);

@@ -45,7 +45,10 @@ export class DesktopDictionaryPresentation {
     private catalog: DesktopDictionaryCatalog,
     private bridge: string,
   ) {
-    this.bridgeHash = createHash("sha256").update(bridge).digest("base64");
+    // Inline script CSP hashes cover HTML-parsed bytes. HTML preprocessing
+    // normalizes CRLF/lone CR, including Windows checkout line endings.
+    this.bridge = bridge.replace(/\r\n?/g, "\n");
+    this.bridgeHash = createHash("sha256").update(this.bridge).digest("base64");
     catalog.subscribe(() => {
       const a = this.active;
       if (

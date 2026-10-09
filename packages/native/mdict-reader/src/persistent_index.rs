@@ -1,5 +1,5 @@
 //! Rebuildable, source-bound upstream indexes. No definition/resource extraction.
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
 
@@ -125,10 +125,10 @@ impl Dictionary {
         // checksums and prove positive candidates against the source on lookup.
         drop(self.mdx.open_key_index(&artifact, &before, &opts)?);
         self.control.checkpoint()?;
-        // hard_link has create-new semantics on Windows and Unix (rename may
-        // overwrite). Both files are on the same app-owned filesystem. Removal
-        // of staging leaves a complete, synced immutable artifact.
-        fs::hard_link(&artifact, destination)?;
+        // Publish only a complete synced artifact, atomically and without
+        // replacing an existing destination. Android app SELinux domains deny
+        // hard links, so use the kernel's no-replace rename there instead.
+        publish_index(&artifact, destination)?;
         Ok(IndexReport {
             revision: KEY_INDEX_REVISION,
             bytes: report.bytes_written(),
@@ -139,6 +139,19 @@ impl Dictionary {
             rows: before.key_count().to_string(),
         })
     }
+}
+
+#[cfg(target_os = "android")]
+fn publish_index(artifact: &Path, destination: &Path) -> std::io::Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    // Fail closed if this filesystem/kernel cannot provide NOREPLACE. Never
+    // substitute an existence check followed by an overwriting rename.
+    renameat_with(CWD, artifact, CWD, destination, RenameFlags::NOREPLACE).map_err(Into::into)
+}
+
+#[cfg(not(target_os = "android"))]
+fn publish_index(artifact: &Path, destination: &Path) -> std::io::Result<()> {
+    std::fs::hard_link(artifact, destination)
 }
 
 struct BoundedSink {

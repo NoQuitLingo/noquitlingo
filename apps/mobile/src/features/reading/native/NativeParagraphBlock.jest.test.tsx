@@ -114,7 +114,7 @@ describe("NativeParagraphBlock", () => {
     fireEvent.press(screen.getByTestId("token-4-focus"));
 
     expect(onWordPress).toHaveBeenCalledWith(
-      "focus",
+      "Focus",
       "Focus on clarity.",
       4,
       undefined,
@@ -226,7 +226,7 @@ describe("NativeParagraphBlock", () => {
     fireEvent.press(screen.getByTestId("token-4-focus"));
 
     expect(onWordPress).toHaveBeenCalledWith(
-      "focus on",
+      "Focus on",
       "Focus on clarity.",
       4,
       undefined,
@@ -285,7 +285,7 @@ describe("NativeParagraphBlock", () => {
       loaded = true;
       fireEvent.press(screen.getByTestId("token-4-focus"));
       expect(onWordPress).toHaveBeenCalledWith(
-        replaceSnapshot ? "focus on" : "focus",
+        replaceSnapshot ? "Focus on" : "Focus",
         "Focus on clarity.",
         4,
         undefined,

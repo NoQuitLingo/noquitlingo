@@ -4,6 +4,9 @@ import org.json.JSONObject
 import org.json.JSONArray
 
 internal const val PRESENTATION_VERSION = "linked-html-1"
+// CSP hashes inline script text after HTML newline preprocessing, not raw
+// checkout bytes. Use the same canonical text for both the hash and the page.
+internal fun htmlScriptText(value: String) = value.replace("\r\n", "\n").replace("\r", "\n")
 internal fun exact(value: JSONObject, keys: Set<String>) { if (value.keys().asSequence().toSet() != keys) fail("invalid-request") }
 internal fun canonicalPath(value: String): Boolean = value.isNotEmpty() && value.length <= 1024 && value.none { it.code < 32 || it.code == 127 || it == ':' || it == '\\' } && !value.startsWith('/') && value.split('/').none { it.isEmpty() || it == "." || it == ".." }
 internal fun presentationFields(op: String): Set<String> = when (op) {
