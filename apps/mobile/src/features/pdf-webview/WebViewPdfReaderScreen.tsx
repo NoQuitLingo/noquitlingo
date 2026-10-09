@@ -215,6 +215,7 @@ function NativePdfReaderLifetime({
   const authRecoveryRef = useRef<Promise<string | null> | null>(null);
   const accessTokenRef = useRef<string | null>(null);
   const visualFallbackRequestedRef = useRef(false);
+  const documentLoadStartedRef = useRef(false);
   if (!ttsSessionRef.current) {
     ttsSessionRef.current = new TtsPlaybackSession();
   }
@@ -949,6 +950,30 @@ function NativePdfReaderLifetime({
             injectedJavaScriptBeforeContentLoaded
           }
           onMessage={handleMessage}
+          onLoadStart={(event) => {
+            if (
+              !isCurrent() ||
+              !isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)
+            )
+              return;
+            if (!documentLoadStartedRef.current) {
+              documentLoadStartedRef.current = true;
+              return;
+            }
+            // A document reload resets all renderer port request IDs. Replace
+            // its native lifetime too, rather than reusing the surviving hosts'
+            // monotonic counters or admitting late work into the new document.
+            aliveRef.current = false;
+            readerGenerationRef.current += 1;
+            authRecoveryRef.current = null;
+            previewActions.retire();
+            webViewRef.current?.injectJavaScript(
+              buildNativePdfReaderScript({ type: "RETIRE" }, session),
+            );
+            webViewRef.current?.stopLoading();
+            void ttsSessionRef.current?.stop();
+            onRestart();
+          }}
           onShouldStartLoadWithRequest={(request) => {
             const allowed = isAllowedPdfReaderUrl(request.url, readerUrl);
             if (!allowed) {

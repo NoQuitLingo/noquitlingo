@@ -586,6 +586,245 @@ describe("native PDF host lifetime", () => {
     },
   );
 
+  it("recreates all PDF business ports when a document reload resets renderer request IDs", async () => {
+    vi.spyOn(mobilePageProgressStore, "read").mockResolvedValue(
+      "retained-native-bookmark",
+    );
+    renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+    await screen.findByTestId("native-pdf-webview");
+    const oldProps = mocks.props;
+    const oldOwner = bootstrap(oldProps).session;
+    const revision = `sha256:${"a".repeat(64)}`;
+    const progressKey = pageProgressKey({
+      scope,
+      sourceType: "pdf",
+      sourceId: oldOwner.sourceId,
+      revision,
+      pageCount: 3,
+    });
+    const cacheKey = createCacheKey({
+      domain: "visual-content",
+      representation: "pdf-manifest-v1",
+      id: oldOwner.sourceId,
+      parameters: {},
+    });
+    const request = (props: any, requestId: number) => {
+      const expiresAt = Date.now() + 1_500;
+      message(props, {
+        type: "PDF_PROGRESS_REQUEST",
+        requestId,
+        expiresAt,
+        operation: "read",
+        key: progressKey,
+      });
+      message(props, {
+        type: "PDF_CACHE_REQUEST",
+        requestId,
+        expiresAt,
+        operation: "read",
+        key: cacheKey,
+      });
+      message(props, {
+        type: "PDF_ANNOTATIONS_REQUEST",
+        requestId,
+        expiresAt,
+        operation: "list",
+        sourceId: oldOwner.sourceId,
+        revision,
+      });
+    };
+    const replies = (owner: PdfReaderSession) =>
+      mocks.inject.mock.calls.flatMap(([script]) => {
+        const literal = /data: (".*") }/.exec(script)?.[1];
+        const reply = literal
+          ? unwrapPdfReaderMessage(JSON.parse(literal), owner)
+          : null;
+        return reply ? [reply] : [];
+      });
+    const expectedReplies = (requestId: number) => [
+      {
+        type: "PDF_PROGRESS_RESULT",
+        requestId,
+        ok: true,
+        result: "retained-native-bookmark",
+      },
+      {
+        type: "PDF_CACHE_RESULT",
+        requestId,
+        ok: true,
+        result: { generation: 0, entry: null },
+      },
+      // This fixture has no local-data runtime. Its real annotation host must
+      // still reply with the honest storage error, not silently drop the ID.
+      {
+        type: "PDF_ANNOTATIONS_RESULT",
+        requestId,
+        ok: false,
+        code: "storage-unavailable",
+      },
+    ];
+    await act(async () => {
+      oldProps.onLoadStart?.({
+        nativeEvent: { url: `${baseUrl}/mobile-pdf/another-book` },
+      });
+      oldProps.onLoadStart?.({ nativeEvent: { url: oldProps.source.uri } });
+      request(oldProps, 3);
+    });
+    await waitFor(() =>
+      expect(replies(oldOwner)).toEqual(
+        expect.arrayContaining(expectedReplies(3)),
+      ),
+    );
+    expect(bootstrap().session.id).toBe(oldOwner.id);
+    expect(mocks.stopLoading).not.toHaveBeenCalled();
+
+    // WKWebView/Android emit a new top-level load when window.location.reload
+    // replaces the JavaScript document but leaves its native host mounted.
+    await act(async () => {
+      oldProps.onLoadStart?.({ nativeEvent: { url: oldProps.source.uri } });
+    });
+    await screen.findByTestId("native-pdf-webview");
+    const newProps = mocks.props;
+    const newOwner = bootstrap(newProps).session;
+    await act(async () => {
+      newProps.onLoadStart?.({ nativeEvent: { url: newProps.source.uri } });
+      request(newProps, 1);
+    });
+    await waitFor(() =>
+      expect(replies(newOwner)).toEqual(
+        expect.arrayContaining(expectedReplies(1)),
+      ),
+    );
+    expect(newOwner).toEqual({ ...oldOwner, id: newOwner.id });
+    expect(newOwner.id).not.toBe(oldOwner.id);
+    expect(mocks.stopLoading).toHaveBeenCalledTimes(1);
+    expect(bootstrap().session.id).toBe(newOwner.id);
+
+    mocks.inject.mockClear();
+    await act(async () => {
+      request(oldProps, 4);
+      // Retired document callbacks cannot restart the replacement again.
+      oldProps.onLoadStart?.({ nativeEvent: { url: oldProps.source.uri } });
+      message(
+        newProps,
+        { type: "PDF_INTERACTION", sourceId: oldOwner.sourceId },
+        oldOwner,
+      );
+    });
+    expect(replies(oldOwner)).toHaveLength(0);
+    expect(bootstrap().session.id).toBe(newOwner.id);
+  });
+
+  it("drains an admitted bookmark CAS across reload without delivering old storage or auth replies", async () => {
+    let finishSave!: () => void;
+    let finishAuth!: () => void;
+    let saved: string | null = null;
+    vi.spyOn(mobilePageProgressStore, "read").mockImplementation(
+      async () => saved,
+    );
+    const save = vi
+      .spyOn(mobilePageProgressStore, "compareAndSet")
+      .mockImplementation(
+        async (_key, _expected, next) =>
+          new Promise<boolean>((resolve) => {
+            finishSave = () => {
+              saved = next;
+              resolve(true);
+            };
+          }),
+      );
+    vi.mocked(authService.refreshAccessToken).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finishAuth = resolve;
+        }),
+    );
+    renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+    await screen.findByTestId("native-pdf-webview");
+    const oldProps = mocks.props;
+    const oldOwner = bootstrap(oldProps).session;
+    const bookmark = {
+      schema: 1,
+      scope,
+      sourceType: "pdf" as const,
+      sourceId: oldOwner.sourceId,
+      revision: `sha256:${"a".repeat(64)}`,
+      pageCount: 3,
+      pageIndex: 2,
+      completed: false,
+      pending: true,
+      baseVersion: "b".repeat(64),
+      writeId: "accepted-before-reload",
+    };
+    const key = pageProgressKey(bookmark);
+    const next = JSON.stringify(bookmark);
+    await act(async () => {
+      oldProps.onLoadStart({ nativeEvent: { url: oldProps.source.uri } });
+      message(oldProps, {
+        type: "PDF_PROGRESS_REQUEST",
+        requestId: 3,
+        expiresAt: Date.now() + 1_500,
+        operation: "compareAndSet",
+        key,
+        expected: null,
+        next,
+      });
+      message(oldProps, {
+        type: "PDF_AUTH_REQUIRED",
+        sourceId: oldOwner.sourceId,
+        requestId: 4,
+      });
+    });
+    await waitFor(() => {
+      expect(save).toHaveBeenCalledWith(key, null, next);
+      expect(authService.refreshAccessToken).toHaveBeenCalledTimes(1);
+    });
+    await act(async () => {
+      oldProps.onLoadStart({ nativeEvent: { url: oldProps.source.uri } });
+      // This same-turn message arrives before React has unmounted the old view.
+      message(oldProps, {
+        type: "WORD_TAPPED",
+        sourceId: oldOwner.sourceId,
+        pageIndex: 0,
+        text: "retired",
+      });
+    });
+    await screen.findByTestId("native-pdf-webview");
+    const newProps = mocks.props;
+    const newOwner = bootstrap(newProps).session;
+    expect(newOwner.id).not.toBe(oldOwner.id);
+    mocks.inject.mockClear();
+    await act(async () => {
+      finishSave();
+      finishAuth();
+    });
+    expect(saved).toBe(next);
+    expect(mocks.openLookup).not.toHaveBeenCalled();
+    expect(mocks.inject).not.toHaveBeenCalled();
+    await act(async () => {
+      message(newProps, {
+        type: "PDF_PROGRESS_REQUEST",
+        requestId: 1,
+        expiresAt: Date.now() + 1_500,
+        operation: "read",
+        key,
+      });
+    });
+    await waitFor(() => {
+      const literal = /data: (".*") }/.exec(
+        mocks.inject.mock.lastCall?.[0],
+      )?.[1];
+      expect(
+        literal && unwrapPdfReaderMessage(JSON.parse(literal), newOwner),
+      ).toEqual({
+        type: "PDF_PROGRESS_RESULT",
+        requestId: 1,
+        ok: true,
+        result: next,
+      });
+    });
+  });
+
   it("does not stop the live native WebView during a StrictMode effect probe", async () => {
     renderWithProviders(
       <React.StrictMode>

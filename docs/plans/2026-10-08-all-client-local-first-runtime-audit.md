@@ -2,8 +2,9 @@
 
 ## Status and mandate
 
-**Execution approved and started. Environment/build preparation is in progress;
-no breadth qualification or application fix is claimed complete.**
+**Runtime execution is in progress; the audit is not complete. Completed repairs
+have separate artifact-bound verification. Partial assertions, prerequisite checks
+and regression gates do not establish complete scenario or breadth qualification.**
 
 The user requests **all supported Desktop and Mobile local-first scenarios**,
 not just the cover failures. The extension retains its declared ownership scope.
