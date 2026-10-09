@@ -218,7 +218,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   };
 
   const handleLogout = async () => {
-    if (isLoggingOut) {
+    if (isLoggingOut || isSwitchingAccount || removingAccountId) {
       return;
     }
 
@@ -764,11 +764,13 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             <button
               type="button"
               role="menuitem"
-              onClick={() => setAccountPendingRemoval(activeAccount)}
-              disabled={isLoggingOut || Boolean(removingAccountId)}
+              onClick={() => void handleLogout()}
+              disabled={
+                isLoggingOut || isSwitchingAccount || Boolean(removingAccountId)
+              }
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-cardHover hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label={t("auth:account.actions.removeActiveFromDevice")}
-              title={t("auth:account.actions.removeFromDevice")}
+              aria-label={t("auth:account.actions.logOut")}
+              title={t("auth:account.actions.logOut")}
             >
               {isLoggingOut || removingAccountId === activeAccount.id ? (
                 <span className="h-3.5 w-3.5 rounded-full border border-border-default border-t-action-primary-bg animate-spin" />
@@ -858,6 +860,21 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         <UserPlus className="h-4 w-4" />
         <span>{t("auth:account.actions.addAccountCompact")}</span>
       </button>
+      {activeAccount ? (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => setAccountPendingRemoval(activeAccount)}
+          disabled={
+            isSwitchingAccount || isLoggingOut || Boolean(removingAccountId)
+          }
+          aria-label={t("auth:account.actions.removeActiveFromDevice")}
+          className="inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm text-text-muted transition-colors hover:bg-surface-cardHover hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <Trash2 className="h-4 w-4" />
+          <span>{t("auth:account.actions.removeFromDevice")}</span>
+        </button>
+      ) : null}
       <ConfirmDialog
         isOpen={accountPendingRemoval !== null}
         onClose={() => setAccountPendingRemoval(null)}

@@ -3,6 +3,7 @@ import {
   authService,
   CACHED_SESSION_LEASE_MS,
   type UserProfile,
+  type VerifiedUserAdmission,
 } from "@lumoralingo/api";
 import { useAuthStore } from "@lumoralingo/store";
 
@@ -23,6 +24,14 @@ function bind(scope: string) {
 async function settle() {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 }
+function admission(profile: UserProfile | null): VerifiedUserAdmission {
+  return {
+    user: profile,
+    scope: authService.getSessionScope(),
+    reboundFrom: null,
+    isCurrent: authService.captureRuntimeGuard(),
+  };
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -32,7 +41,9 @@ beforeEach(() => {
   bind("backend/account-a");
   useAuthStore.setState({ isInitialized: false });
   vi.spyOn(authService, "getCachedCurrentUser").mockResolvedValue(null);
-  vi.spyOn(authService, "getCurrentUser").mockResolvedValue(user);
+  vi.spyOn(authService, "getCurrentUserWithAdmission").mockImplementation(
+    async () => admission(user),
+  );
 });
 afterEach(() => {
   state()._clearSession();
@@ -83,8 +94,8 @@ describe("mobile session display admission", () => {
 
   it("publishes a scoped lease before a suspended online verification", async () => {
     const until = lease();
-    let resolve!: (value: UserProfile | null) => void;
-    vi.mocked(authService.getCurrentUser).mockReturnValue(
+    let resolve!: (value: VerifiedUserAdmission) => void;
+    vi.mocked(authService.getCurrentUserWithAdmission).mockReturnValue(
       new Promise((done) => {
         resolve = done;
       }),
@@ -97,14 +108,14 @@ describe("mobile session display admission", () => {
       isInitialized: true,
       isLoading: false,
     });
-    resolve(null);
+    resolve(admission(null));
     await initialized;
     expect(state().user).toBeNull();
   });
 
   it("does not extend a lease on a temporary failure and expires visible data", async () => {
     const until = lease();
-    vi.mocked(authService.getCurrentUser).mockRejectedValue(
+    vi.mocked(authService.getCurrentUserWithAdmission).mockRejectedValue(
       new Error("offline"),
     );
     await state()._initialize();
@@ -117,8 +128,8 @@ describe("mobile session display admission", () => {
 
   it("expires a visible lease while the network is still pending", async () => {
     lease();
-    let resolve!: (value: UserProfile) => void;
-    vi.mocked(authService.getCurrentUser).mockReturnValue(
+    let resolve!: (value: VerifiedUserAdmission) => void;
+    vi.mocked(authService.getCurrentUserWithAdmission).mockReturnValue(
       new Promise((done) => {
         resolve = done;
       }),
@@ -127,15 +138,16 @@ describe("mobile session display admission", () => {
     await settle();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(state().user).toBeNull();
-    resolve(user);
+    resolve(admission(user));
     await pending;
     expect(state().user).toEqual(user);
   });
 
   it("rejects old account results even when both accounts use the same backend", async () => {
     lease();
-    let resolve!: (value: UserProfile) => void;
-    vi.mocked(authService.getCurrentUser).mockReturnValueOnce(
+    const oldAdmission = admission(user);
+    let resolve!: (value: VerifiedUserAdmission) => void;
+    vi.mocked(authService.getCurrentUserWithAdmission).mockReturnValueOnce(
       new Promise((done) => {
         resolve = done;
       }),
@@ -146,15 +158,17 @@ describe("mobile session display admission", () => {
     expect(state().user).toBeNull();
     vi.mocked(authService.getCachedCurrentUser).mockResolvedValue(null);
     const next = { ...user, id: "other-reader" };
-    vi.mocked(authService.getCurrentUser).mockResolvedValue(next);
+    vi.mocked(authService.getCurrentUserWithAdmission).mockImplementation(
+      async () => admission(next),
+    );
     await state().refreshUser();
-    resolve(user);
+    resolve(oldAdmission);
     await pending;
     expect(state().user).toEqual(next);
   });
 
   it("does not admit an offline first login without a verified snapshot", async () => {
-    vi.mocked(authService.getCurrentUser).mockRejectedValue(
+    vi.mocked(authService.getCurrentUserWithAdmission).mockRejectedValue(
       new Error("offline"),
     );
     await state()._initialize();
@@ -177,11 +191,50 @@ describe("mobile session display admission", () => {
     expect(state().user).toBeNull();
     bind("backend/account-b");
     const next = { ...user, id: "other-reader" };
-    vi.mocked(authService.getCurrentUser).mockResolvedValue(next);
+    vi.mocked(authService.getCurrentUserWithAdmission).mockImplementation(
+      async () => admission(next),
+    );
     await state().refreshUser();
     resolve();
     await logout;
     expect(state().user).toEqual(next);
+  });
+
+  it("admits a login after its own canonical owner rebind", async () => {
+    vi.spyOn(authService, "login").mockResolvedValue({});
+    vi.mocked(authService.getCurrentUserWithAdmission).mockImplementation(
+      async () => {
+        const reboundFrom = authService.getSessionScope();
+        bind("backend/original-owner");
+        return { ...admission(user), reboundFrom };
+      },
+    );
+    await state().login("reader@example.com", "unused");
+    expect(state()).toMatchObject({
+      sessionScope: "backend/original-owner",
+      user,
+      isLoading: false,
+    });
+  });
+
+  it("rejects the owner handoff after a subsequent account switch and return", async () => {
+    vi.spyOn(authService, "login").mockResolvedValue({});
+    vi.mocked(authService.getCurrentUserWithAdmission).mockImplementation(
+      async () => {
+        const reboundFrom = authService.getSessionScope();
+        bind("backend/original-owner");
+        const owned = { ...admission(user), reboundFrom };
+        bind("backend/account-b");
+        bind("backend/original-owner");
+        return owned;
+      },
+    );
+    await expect(
+      state().login("reader@example.com", "unused"),
+    ).rejects.toMatchObject({
+      name: "AuthRuntimeChangedError",
+    });
+    expect(state().user).toBeNull();
   });
 
   it("coalesces foreground refresh and never exposes raw errors as store copy", async () => {
@@ -195,6 +248,6 @@ describe("mobile session display admission", () => {
     const first = state().refreshUser();
     expect(state().refreshUser()).toBe(first);
     await first;
-    expect(authService.getCurrentUser).toHaveBeenCalledTimes(1);
+    expect(authService.getCurrentUserWithAdmission).toHaveBeenCalledTimes(1);
   });
 });

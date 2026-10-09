@@ -13,6 +13,7 @@ import {
 import {
   createAccountAwareTokenStorage,
   normalizeBackendOrigin,
+  resolveVerifiedAccountOwner,
 } from "@lumoralingo/shared/accounts";
 import { createCacheScope } from "@lumoralingo/shared/client-cache";
 import { getWebClientCache } from "../lib/webClientCache";
@@ -51,6 +52,7 @@ const localProfileTokenStorage = {
   removeItem: () => {},
 };
 function bindLocalProfileTokenStorage() {
+  authService.setVerifiedAccountResolver(null);
   authService.setStorage(localProfileTokenStorage);
   authService.setTokenRefreshOwner("host");
 }
@@ -70,6 +72,35 @@ function bindAccountTokenStorage(storage: StorageLike) {
     accountTokenAdapters.set(storage, adapter);
   }
   authService.setStorage(adapter);
+  authService.setVerifiedAccountResolver(async ({ user, scope, isCurrent }) => {
+    const resolvedScope = await resolveVerifiedAccountOwner(
+      storage,
+      scope,
+      user,
+      isCurrent,
+    );
+    return {
+      scope: resolvedScope,
+      isSelected: () => {
+        const registry = readAccountRegistry(storage);
+        const account = registry.accounts.find(
+          (item) => item.id === registry.activeAccountId,
+        );
+        return Boolean(
+          account &&
+          createCacheScope(account.backendBaseUrl, account.id) ===
+            resolvedScope,
+        );
+      },
+      onScopeBound: (current) => {
+        if (!current()) throw new AuthRuntimeChangedError();
+        signalAudiobookOwnerRevocation(scope);
+        retireActiveWebAudioOwner();
+        getWebClientCache().setScope(null);
+        authScopeListeners.forEach((listener) => listener());
+      },
+    };
+  });
 }
 
 export const getAuthSessionScope = () => authService.getSessionScope();

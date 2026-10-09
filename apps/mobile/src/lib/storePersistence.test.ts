@@ -237,7 +237,14 @@ describe("Zustand persisted-store upgrade compatibility", () => {
     const stores = await import("@lumoralingo/store");
     const { authService } = await import("@lumoralingo/api");
     vi.spyOn(authService, "getCachedCurrentUser").mockResolvedValue(null);
-    vi.spyOn(authService, "getCurrentUser").mockResolvedValue(null);
+    vi.spyOn(authService, "getCurrentUserWithAdmission").mockImplementation(
+      async () => ({
+        user: null,
+        scope: authService.getSessionScope(),
+        reboundFrom: null,
+        isCurrent: authService.captureRuntimeGuard(),
+      }),
+    );
     stores.setStorageAdapter(storage);
     await waitForHydration(stores);
     expect(stores.useAuthStore.getState().user).toBeNull();

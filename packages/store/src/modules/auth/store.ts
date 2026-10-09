@@ -4,6 +4,7 @@ import {
   authService,
   AuthRuntimeChangedError,
   CACHED_SESSION_LEASE_MS,
+  type VerifiedUserAdmission,
 } from "@lumoralingo/api";
 import { zustandStorage } from "../../lib/storage";
 import type { AuthState, User } from "./types";
@@ -22,6 +23,20 @@ function cancelSessionWork() {
 export const useAuthStore = create<AuthState>()((set, get) => {
   const current = (epoch: number, scope: string | null) =>
     generation === epoch && authService.getSessionScope() === scope;
+
+  const acceptsAdmission = (
+    epoch: number,
+    scope: string | null,
+    admission: VerifiedUserAdmission,
+  ) =>
+    admission.isCurrent() &&
+    ((current(epoch, scope) && admission.scope === scope) ||
+      // Exactly the verified operation's single routing-only rebind is allowed.
+      // A later selection/ABA advances the epoch or retires the admission ticket.
+      (generation === epoch + 1 &&
+        admission.reboundFrom === scope &&
+        admission.scope === get().sessionScope &&
+        admission.scope === authService.getSessionScope()));
 
   function publish(
     user: User | null,
@@ -77,10 +92,11 @@ export const useAuthStore = create<AuthState>()((set, get) => {
             publish(cached.user, cached.verifiedAt + CACHED_SESSION_LEASE_MS);
           else await restoreRetained(epoch, scope);
         }
-        const user = await authService.getCurrentUser();
-        if (!current(epoch, scope)) return;
-        if (user) publish(user, Date.now() + CACHED_SESSION_LEASE_MS);
-        else await restoreRetained(epoch, scope);
+        const admission = await authService.getCurrentUserWithAdmission();
+        if (!acceptsAdmission(epoch, scope, admission)) return;
+        if (admission.user)
+          publish(admission.user, Date.now() + CACHED_SESSION_LEASE_MS);
+        else await restoreRetained(generation, admission.scope);
       } catch {
         if (!current(epoch, scope)) return;
         // A temporary verification failure neither logs out an admitted session
@@ -118,9 +134,13 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         if (!current(epoch, scope)) throw new AuthRuntimeChangedError();
       });
       if (!current(epoch, scope)) throw new AuthRuntimeChangedError();
-      const user = await authService.getCurrentUser();
-      if (!current(epoch, scope)) throw new AuthRuntimeChangedError();
-      publish(user, user ? Date.now() + CACHED_SESSION_LEASE_MS : null);
+      const admission = await authService.getCurrentUserWithAdmission();
+      if (!acceptsAdmission(epoch, scope, admission))
+        throw new AuthRuntimeChangedError();
+      publish(
+        admission.user,
+        admission.user ? Date.now() + CACHED_SESSION_LEASE_MS : null,
+      );
     } catch (error) {
       if (current(epoch, scope)) {
         set({

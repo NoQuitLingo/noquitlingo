@@ -481,8 +481,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setError(null);
       try {
         await apiLogin(email, password);
-        const userData = await getCurrentUser();
-        setUser(userData as AuthUser | null);
+        const admission = await authService.getCurrentUserWithAdmission();
+        if (!admission.isCurrent()) throw new AuthRuntimeChangedError();
+        setUser(admission.user as AuthUser | null);
       } catch (err: unknown) {
         reportWebActionFailure(err, { operation: "auth.login" });
         setError(describeMessage("auth:session.signInFailed"));

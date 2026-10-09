@@ -12,6 +12,7 @@ export * from "./utils/serverDisplay";
 export * from "./utils/actionFailureFeedback";
 export * from "./utils/voiceProtocolSafety";
 export * from "./utils/accountRegistry";
+export * from "./utils/accountOwners";
 export * from "./utils/podcastSessionTracker";
 export * from "./utils/podcastPlaybackControls";
 export * from "./utils/audioDownloadManifest";

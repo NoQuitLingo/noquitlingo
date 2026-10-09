@@ -52,6 +52,26 @@ const REFRESH_TOKEN_KEY = "refresh_token";
 type RequestHeadersProvider = () => HeadersInit | Promise<HeadersInit>;
 export type AccessTokenListener = (token: string | null) => void;
 
+export interface VerifiedAccountResolution {
+  scope: string;
+  /** Routing only; must not start another verification or publish a user. */
+  onScopeBound?: (isCurrent: () => boolean) => void;
+  isSelected?: () => boolean;
+}
+export type VerifiedAccountResolver = (context: {
+  user: UserProfile;
+  scope: string;
+  isCurrent: () => boolean;
+}) => Promise<VerifiedAccountResolution | null>;
+
+/** A fresh /me result plus its operation-owned canonical-scope handoff. */
+export interface VerifiedUserAdmission {
+  user: UserProfile | null;
+  scope: string | null;
+  reboundFrom: string | null;
+  isCurrent: () => boolean;
+}
+
 export class AuthSessionExpiredError extends Error {
   readonly status = 401;
   constructor() {
@@ -206,6 +226,11 @@ export class AuthService {
   private tokenClearReason: "expired" | "revoked" | "logout" | null = null;
   private retainedWrites: Promise<void> = Promise.resolve();
   private revokedLocalScopes = new Set<string>();
+  private verifiedAccountResolver: VerifiedAccountResolver | null = null;
+  private currentUserFlight: {
+    generation: number;
+    promise: Promise<VerifiedUserAdmission>;
+  } | null = null;
 
   setRetainedLocalAccessEnabled(enabled: boolean) {
     if (this.retainedLocalAccessEnabled !== enabled)
@@ -312,6 +337,10 @@ export class AuthService {
 
   getSessionScope() {
     return this.sessionScope;
+  }
+
+  setVerifiedAccountResolver(resolver: VerifiedAccountResolver | null) {
+    this.verifiedAccountResolver = resolver;
   }
 
   /** Embedded readers receive access tokens from their native host. They must
@@ -855,30 +884,69 @@ export class AuthService {
    * Get current user profile
    */
   async getCurrentUser(): Promise<UserProfile | null> {
-    return runWithRequestDeadline(
-      (signal) => this.loadCurrentUser(signal),
-      15_000,
-    );
+    const admission = await this.getCurrentUserWithAdmission();
+    if (!admission.isCurrent()) throw new AuthRuntimeChangedError();
+    return admission.user;
+  }
+
+  getCurrentUserWithAdmission(): Promise<VerifiedUserAdmission> {
+    if (this.currentUserFlight?.generation === this.runtimeGeneration)
+      return this.currentUserFlight.promise;
+    const flight = {
+      generation: this.runtimeGeneration,
+      promise: Promise.resolve()
+        .then(() => {
+          this.assertRuntime(flight.generation);
+          return runWithRequestDeadline(
+            (signal) =>
+              this.loadCurrentUser(signal, () => {
+                if (this.currentUserFlight === flight)
+                  flight.generation = this.runtimeGeneration;
+              }),
+            15_000,
+          );
+        })
+        .finally(() => {
+          if (this.currentUserFlight === flight) this.currentUserFlight = null;
+        }),
+    };
+    this.currentUserFlight = flight;
+    return flight.promise;
   }
 
   private async loadCurrentUser(
     signal: AbortSignal,
-  ): Promise<UserProfile | null> {
-    const generation = this.runtimeGeneration;
+    onOwnRebind: () => void,
+  ): Promise<VerifiedUserAdmission> {
+    let generation = this.runtimeGeneration;
+    const sourceScope = this.sessionScope;
+    let selected = () => true;
+    const result = (
+      user: UserProfile | null,
+      reboundFrom: string | null = null,
+    ) => {
+      const guard = this.captureRuntimeGuard();
+      return {
+        user,
+        scope: this.sessionScope,
+        reboundFrom,
+        isCurrent: () => guard() && selected(),
+      };
+    };
     const token = await this.getAccessToken();
     this.assertRuntime(generation);
-    if (!token) return null;
+    if (!token) return result(null);
     let response: Response;
     try {
       response = await this.authFetch(`${API_BASE}/me`, { signal });
     } catch (error) {
-      if (error instanceof AuthSessionExpiredError) return null;
+      if (error instanceof AuthSessionExpiredError) return result(null);
       throw error;
     }
     this.assertRuntime(generation);
     if (response.status === 401 || response.status === 403) {
       await this.clearTokens(response.status === 403 ? "revoked" : "expired");
-      return null;
+      return result(null);
     }
     if (!response.ok)
       throw await apiErrorFromResponse(
@@ -890,12 +958,47 @@ export class AuthService {
     if (signal.aborted) throw new RequestTimeoutError();
     if (isRecord(responseUser) && responseUser.is_active === false) {
       await this.clearTokens("revoked");
-      return null;
+      return result(null);
     }
     const user = normalizeSessionUser(responseUser);
     if (!user) throw new ApiError(502, "Session verification unavailable");
+    let reboundFrom: string | null = null;
+    if (sourceScope && this.verifiedAccountResolver) {
+      const initiatingGeneration = generation;
+      const resolution = await this.verifiedAccountResolver({
+        user,
+        scope: sourceScope,
+        isCurrent: () =>
+          this.runtimeGeneration === initiatingGeneration && !signal.aborted,
+      });
+      this.assertRuntime(initiatingGeneration);
+      if (signal.aborted) throw new RequestTimeoutError();
+      if (resolution) {
+        selected = resolution.isSelected ?? selected;
+        if (!selected()) throw new AuthRuntimeChangedError();
+        if (resolution.scope !== sourceScope) {
+          // Only this verified operation may exchange its retired guard. Every
+          // other old-runtime request remains obsolete, including A -> B -> A.
+          this.setSessionScope(resolution.scope);
+          generation = this.runtimeGeneration;
+          onOwnRebind();
+          const boundGeneration = generation;
+          resolution.onScopeBound?.(
+            () =>
+              this.runtimeGeneration === boundGeneration &&
+              !signal.aborted &&
+              selected(),
+          );
+          this.assertRuntime(boundGeneration);
+          reboundFrom = sourceScope;
+        }
+      }
+    }
+    if (signal.aborted) throw new RequestTimeoutError();
+    if (!selected()) throw new AuthRuntimeChangedError();
     await this.rememberVerifiedUser(user, generation);
-    return user;
+    if (!selected()) throw new AuthRuntimeChangedError();
+    return result(user, reboundFrom);
   }
 
   /**

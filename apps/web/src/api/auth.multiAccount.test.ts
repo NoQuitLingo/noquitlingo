@@ -20,6 +20,7 @@ import {
   removeAccountById,
   getAuthSessionScope,
   initializeAuthBaseUrlFromStorage,
+  subscribeAuthSessionScope,
 } from "./auth";
 
 afterEach(() => {
@@ -29,6 +30,76 @@ afterEach(() => {
 });
 
 describe("api/auth multi-account routing", () => {
+  it("reconnects a removed production login to its verified original owner before admission", async () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        values.set(key, value);
+      },
+      removeItem: (key: string) => {
+        values.delete(key);
+      },
+    };
+    const backendBaseUrl = "https://production.test";
+    const user = {
+      id: "1",
+      email: "learner@test.com",
+      username: null,
+      avatar_url: null,
+      role: "user",
+      is_active: true,
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    const token = `fixture.${btoa(JSON.stringify({ sub: user.id }))}.signature`;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(user), { status: 200 })),
+    );
+    const original = createOrUpdateAccountProfile(
+      { email: user.email, backendBaseUrl },
+      storage,
+    );
+    activateAccountById(original.id, storage);
+    await authService.setAccessToken(token, 3600, "fixture-refresh");
+    await authService.getCurrentUser();
+    const originalScope = createCacheScope(backendBaseUrl, original.id);
+    values.set(`podcast-downloads:${originalScope}`, "retained-audio");
+    removeAccountById(original.id, storage);
+    const replacement = createOrUpdateAccountProfile(
+      { email: user.email, backendBaseUrl },
+      storage,
+    );
+    expect(replacement.id).not.toBe(original.id);
+    activateAccountById(replacement.id, storage);
+    await authService.setAccessToken(token, 3600, "new-fixture-refresh");
+    const changed = vi.fn();
+    const unsubscribe = subscribeAuthSessionScope(changed);
+    try {
+      const ticket = await authService.getCurrentUserWithAdmission();
+      expect(ticket.scope).toBe(originalScope);
+      expect(ticket.reboundFrom).toBe(
+        createCacheScope(backendBaseUrl, replacement.id),
+      );
+      expect(ticket.isCurrent()).toBe(true);
+      expect(ticket.user).toEqual(user);
+      expect(changed).toHaveBeenCalledOnce();
+      expect(getAuthSessionScope()).toBe(originalScope);
+      expect(getWebClientCache().getScope()).toBeNull();
+      expect(values.get(`podcast-downloads:${originalScope}`)).toBe(
+        "retained-audio",
+      );
+      const registry = JSON.parse(values.get("auth_account_registry_v1")!);
+      expect(registry.activeAccountId).toBe(original.id);
+      expect(registry.tokensByAccountId[original.id].refreshToken).toBe(
+        "new-fixture-refresh",
+      );
+      expect(registry.tokensByAccountId[replacement.id]).toBeUndefined();
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("prefers active account backend over global override settings", () => {
     const storage = {
       getItem: (key: string) => {

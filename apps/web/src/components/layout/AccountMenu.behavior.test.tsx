@@ -145,6 +145,36 @@ function chooseAvatar(
   return input;
 }
 
+describe("AccountMenu compact logout", () => {
+  it("signs out without removing the saved account", async () => {
+    render(
+      <MemoryRouter>
+        <AccountMenu mode="menu" />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("menuitem", { name: "Log out" }));
+    expect(mockLogout).toHaveBeenCalledOnce();
+    expect(mockRemoveAccountProfile).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps removal as a separate confirmed action", async () => {
+    render(
+      <MemoryRouter>
+        <AccountMenu mode="menu" />
+      </MemoryRouter>,
+    );
+    await userEvent.click(
+      screen.getByRole("menuitem", {
+        name: "Remove active account from this device",
+      }),
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(mockLogout).not.toHaveBeenCalled();
+    expect(mockRemoveAccountProfile).not.toHaveBeenCalled();
+  });
+});
+
 describe("AccountMenu settings mode", () => {
   beforeEach(() => {
     mockActivateAccountById.mockClear();
@@ -410,8 +440,8 @@ describe("AccountMenu menu mode", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Switch Account")).toBeInTheDocument();
     expect(
-      screen.queryByRole("menuitem", { name: /^Log out$/ }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("menuitem", { name: /^Log out$/ }),
+    ).toBeInTheDocument();
 
     await user.click(
       screen.getByRole("menuitem", {

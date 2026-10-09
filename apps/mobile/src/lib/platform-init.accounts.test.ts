@@ -61,15 +61,22 @@ async function runtime() {
     new Promise(() => undefined),
   );
   vi.spyOn(authService, "getCachedCurrentUser").mockResolvedValue(null);
-  vi.spyOn(authService, "getCurrentUser").mockResolvedValue({
-    id: "user-a",
-    email: "a@example.com",
-    username: null,
-    avatar_url: null,
-    role: "user",
-    is_active: true,
-    created_at: "2026-09-07T00:00:00Z",
-  });
+  vi.spyOn(authService, "getCurrentUserWithAdmission").mockImplementation(
+    async () => ({
+      user: {
+        id: "user-a",
+        email: "a@example.com",
+        username: null,
+        avatar_url: null,
+        role: "user",
+        is_active: true,
+        created_at: "2026-09-07T00:00:00Z",
+      },
+      scope: authService.getSessionScope(),
+      reboundFrom: null,
+      isCurrent: authService.captureRuntimeGuard(),
+    }),
+  );
   platform.initializePlatformAdapters();
   await platform.initializeAuthRuntimeFromStorage();
   const scope = (id: string) =>
@@ -84,9 +91,89 @@ afterEach(async () => {
   const { useAuthStore } = await import("@lumoralingo/store");
   useAuthStore.getState()._clearSession();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("mobile account/cache runtime", () => {
+  it.each(["startup", "login"])(
+    "admits the retained owner during %s without exposing the temporary scope",
+    async (entry) => {
+      const app = await runtime();
+      vi.mocked(app.authService.getCurrentUserWithAdmission).mockRestore();
+      const { ACCOUNT_OWNERS_STORAGE_KEY } =
+        await import("@lumoralingo/shared");
+      const { mobileStorageAsync } = await import("./mmkvStorage");
+      await mobileStorageAsync.setItem(
+        ACCOUNT_OWNERS_STORAGE_KEY,
+        JSON.stringify({
+          version: 1,
+          owners: [
+            {
+              backendBaseUrl: "https://account.example.com",
+              subject: "user-a",
+              profileId: "retained-a",
+              email: "a@example.com",
+              createdAt: "2026-01-01T00:00:00Z",
+            },
+          ],
+        }),
+      );
+      const token = `fixture.${btoa(JSON.stringify({ sub: "user-a" }))}.signature`;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          async (url) =>
+            new Response(
+              JSON.stringify(
+                String(url).endsWith("/login")
+                  ? {
+                      access_token: token,
+                      expires_in: 3600,
+                      refresh_token: "fixture-refresh",
+                    }
+                  : {
+                      id: "user-a",
+                      email: "a@example.com",
+                      username: null,
+                      avatar_url: null,
+                      role: "user",
+                      is_active: true,
+                      created_at: "2026-01-01T00:00:00Z",
+                    },
+              ),
+              { status: 200 },
+            ),
+        ),
+      );
+      vi.clearAllMocks();
+      if (entry === "startup") {
+        await app.authService.setAccessToken(token, 3600);
+        await app.state()._initialize();
+      } else {
+        await app.state().login("a@example.com", "unused");
+      }
+      expect(app.state()).toMatchObject({
+        sessionScope: app.scope("retained-a"),
+        user: { id: "user-a" },
+        isLoading: false,
+      });
+      expect(app.authService.getSessionScope()).toBe(app.scope("retained-a"));
+      expect((await app.readMobileAccountRegistry()).activeAccountId).toBe(
+        "retained-a",
+      );
+      expect(cache.setScope).not.toHaveBeenCalledWith(app.scope("a"));
+      expect(cache.setScope).toHaveBeenLastCalledWith(app.scope("retained-a"));
+      expect(bindNativeCacheOwner).toHaveBeenLastCalledWith(
+        app.scope("retained-a"),
+      );
+      const { refreshActiveNativePodcastSyncScopeId } =
+        await import("./persistenceScope");
+      const { warmAuthenticatedSseHeader } = await import("./sseAuthCache");
+      expect(refreshActiveNativePodcastSyncScopeId).toHaveBeenCalledOnce();
+      expect(warmAuthenticatedSseHeader).toHaveBeenCalledOnce();
+    },
+  );
+
   it("binds the actual backend/account and enables cache only after admission", async () => {
     const app = await runtime();
     expect(app.authService.getSessionScope()).toBe(app.scope("a"));
@@ -129,7 +216,7 @@ describe("mobile account/cache runtime", () => {
     expect(app.authService.getSessionScope()).toBe(app.scope("a"));
     expect(app.state().user?.id).toBe("user-a");
     expect(bindNativeCacheOwner).not.toHaveBeenCalled();
-    expect(app.authService.getCurrentUser).not.toHaveBeenCalled();
+    expect(app.authService.getCurrentUserWithAdmission).not.toHaveBeenCalled();
     expect(refreshActiveNativePodcastSyncScopeId).not.toHaveBeenCalled();
     expect(invalidateAuthenticatedSseHeader).not.toHaveBeenCalled();
     expect(warmAuthenticatedSseHeader).not.toHaveBeenCalled();

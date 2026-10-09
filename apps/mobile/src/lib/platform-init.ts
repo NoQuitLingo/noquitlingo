@@ -17,6 +17,7 @@ import {
   migrateLegacySingleAccount,
   normalizeBackendOrigin,
   readAccountRegistry,
+  resolveVerifiedAccountOwner,
   removeAccountProfile,
   rollbackLoginAccountAttempt as rollbackSharedLoginAccountAttempt,
   setActiveAccount,
@@ -24,7 +25,11 @@ import {
   type AccountRegistry,
   type LoginAccountAttempt,
 } from "@lumoralingo/shared";
-import { authService, preferencesApi } from "@lumoralingo/api";
+import {
+  authService,
+  AuthRuntimeChangedError,
+  preferencesApi,
+} from "@lumoralingo/api";
 import {
   setStorageAdapter,
   useAuthStore,
@@ -66,6 +71,7 @@ let settingsStoreUnsubscribe: (() => void) | null = null;
 let backendSettingsKey = "";
 let applyingSyncedPreferences = false;
 let runtimeBindingGeneration = 0;
+let pendingVerifiedOwnerScope: string | null = null;
 const mobilePreferencesRefreshPromises = new Map<string, Promise<void>>();
 const mobilePreferenceLocalWrites = new Set<Promise<void>>();
 let activeMobilePreferences: {
@@ -371,6 +377,7 @@ async function suspendMobileAuthRuntime() {
   // synchronously, while the auth scope remains available until native release
   // facts and account-scoped cancellations have settled.
   runtimeBindingGeneration++;
+  pendingVerifiedOwnerScope = null;
   retireMobilePreferences();
   const previousScopePromise = Promise.resolve()
     .then(() => getActiveMobilePersistenceScope())
@@ -502,6 +509,12 @@ export async function beginMobileLoginAccountAttempt(input: {
 export async function rollbackMobileLoginAccountAttempt(
   attempt: LoginAccountAttempt,
 ): Promise<void> {
+  // Do not retire a committed canonical owner or a newer selected account.
+  if (
+    !attempt.createdNewAccount ||
+    (await readMobileAccountRegistry()).activeAccountId !== attempt.accountId
+  )
+    return;
   await suspendMobileAuthRuntime();
   await rollbackSharedLoginAccountAttempt(attempt, mobileStorageAdapter);
   invalidateMobilePersistenceScopeCache();
@@ -530,6 +543,30 @@ export function initializePlatformAdapters() {
 
   // 1. Set storage adapter for auth tokens and store persistence
   authService.setStorage(createAccountAwareTokenStorage(mobileStorageAdapter));
+  authService.setVerifiedAccountResolver(async ({ user, scope, isCurrent }) => {
+    const resolvedScope = await resolveVerifiedAccountOwner(
+      mobileStorageAdapter,
+      scope,
+      user,
+      isCurrent,
+    );
+    return {
+      scope: resolvedScope,
+      onScopeBound: (current: () => boolean) => {
+        if (!current()) throw new AuthRuntimeChangedError();
+        // Retire pending routing before binding the one operation-owned epoch.
+        // Preferences/network preparation resume only after user admission.
+        runtimeBindingGeneration++;
+        retireMobilePreferences();
+        invalidateMobilePersistenceScopeCache();
+        invalidateAuthenticatedSseHeader();
+        getMobileClientCache().setScope(null);
+        bindMedia3PlaybackCacheOwner(resolvedScope);
+        pendingVerifiedOwnerScope = resolvedScope;
+        useAuthStore.getState()._bindSession(resolvedScope);
+      },
+    };
+  });
   authService.setRetainedLocalAccessEnabled(true);
   authService.setRequestHeadersProvider(() => ({
     "Accept-Language": getResolvedMobileUiLocale(),
@@ -544,13 +581,31 @@ export function initializePlatformAdapters() {
     if (state.user && state.sessionScope) {
       bindMedia3PlaybackCacheOwner(state.sessionScope);
     }
-    getMobileClientCache().setScope(
+    const admittedScope =
       state.user &&
-        (state.retainedLocalAccess ||
-          (state.displayUntil && state.displayUntil > Date.now()))
+      (state.retainedLocalAccess ||
+        (state.displayUntil && state.displayUntil > Date.now()))
         ? state.sessionScope
-        : null,
-    );
+        : null;
+    getMobileClientCache().setScope(admittedScope);
+    if (admittedScope && admittedScope === pendingVerifiedOwnerScope) {
+      pendingVerifiedOwnerScope = null;
+      // Finish owner-dependent preparation only after canonical admission.
+      // Startup has no login-screen callback to refresh these bindings for it.
+      void syncMobilePreferencesOnce().catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "settings.preferences.owner_rebind",
+          severity: "warning",
+        });
+      });
+      void refreshActiveNativePodcastSyncScopeId().catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "podcast.native_sync_scope.owner_rebind",
+          severity: "warning",
+        });
+      });
+      void warmAuthenticatedSseHeader();
+    }
     if (STARTUP_TIMELINE_ENABLED && getMobileClientCache().getScope())
       markStartupPhase("auth-admitted");
   });
