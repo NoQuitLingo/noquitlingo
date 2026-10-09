@@ -167,8 +167,8 @@ or enable normal releases on the strength of these bounded Windows/phone receipt
 
 Replay completed on `feat/linked-local-dictionaries-windows-p5`, starting from
 local `dev` snapshot `ddd1063e6af9d37f64a92d63b5a467b850d8be2e`. The verified source
-freeze is `98c5726658ceee7aa099a7e027cdccb7b157cbb8`; the subsequent handoff commit
-changes documentation only. The eight original feature commits and Windows fix
+freeze is `98c5726658ceee7aa099a7e027cdccb7b157cbb8`; subsequent handoff commits
+change documentation only. The eight original feature commits and Windows fix
 were replayed in order; the two superseded Mac baseline commits were not replayed.
 
 | Original commit | Replayed commit | Scope                                |
@@ -218,10 +218,19 @@ subsystems; **no fresh final-replay phone, reboot, packaged-cold-offline or full
 P5 acceptance is claimed**. The newer `dev` frozen managed-EPUB sidecar test is
 also preserved; it is not covered by the controlled dictionary fixture.
 
-Import this branch by fetching its ref only into the primary repository, without
-checkout/reset/merge, and verify `dev`, index and the 115 untracked P0 originals
-against `dev-replay-preflight/primary-before.json`. Preserve the original imported
-feature ref and the independent source branch. The untracked files may obstruct a
+The default whole-import `git diff --check` reports CRLF endings in the original
+P0 Windows Gradle wrapper/upstream MIT license and final blank lines in two P0
+notice copies. Those four artifacts are byte-identical to the original imported
+commit and are deliberately preserved. The Windows-fix/handoff scope and all
+other imported files pass the whitespace check; this is not a claim that the
+unfiltered whole-import check passes. Exact commands, warnings and the four
+limited exclusions are recorded in `dev-replay-gates/whitespace/`.
+
+The branch was imported by fetching its ref only into the primary repository,
+without checkout/reset/merge. `dev`, index and all 115 untracked P0 filenames and
+bytes matched `dev-replay-preflight/primary-before.json`; the final verification
+receipt is `dev-replay-preflight/final-integration.json`. The original imported
+feature ref and independent source branch were preserved. The untracked files may obstruct a
 future checkout/merge; reconcile them explicitly rather than removing them.
 Normal releases remain disabled, catalogs remain `qualified: false`, and the
 remaining P5 acceptance task stays open. No push, PR, merge or deployment.
