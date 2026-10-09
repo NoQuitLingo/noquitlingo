@@ -51,6 +51,7 @@ import type {
   DictionarySourceSummary,
 } from "@lumoralingo/api";
 import { dictionaryApi } from "../api/dictionary";
+import { DeviceDictionarySettings } from "./settings/DeviceDictionarySettings";
 import {
   SUPPORTED_EXPLANATION_LOCALES,
   getServerHostLabel,
@@ -284,6 +285,7 @@ const COLLOCATION_DISPLAY_LEVEL_OPTIONS: CollocationDisplayLevel[] = [
 ];
 
 interface WebSettings {
+  enabledDictionarySourceSelectionExplicit?: boolean;
   betaFeaturesEnabled: boolean;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
@@ -896,7 +898,11 @@ const SettingsPage = () => {
     },
   } = useDictionarySourceSelection({
     sources: dictionarySources,
-    configuredSourceIds: settings.enabledDictionarySourceIds || [],
+    configuredSourceIds:
+      settings.enabledDictionarySourceSelectionExplicit ||
+      settings.enabledDictionarySourceIds?.length
+        ? settings.enabledDictionarySourceIds
+        : undefined,
     updateSelection: (sourceIds) =>
       updateSetting("enabledDictionarySourceIds", sourceIds),
   });
@@ -2029,7 +2035,7 @@ const SettingsPage = () => {
             const queryable = isQueryableDictionarySource(source);
             const enabled =
               queryable && activeDictionarySourceIds.includes(source.source_id);
-            const lockedOn = enabled && activeDictionarySourceIds.length <= 1;
+            const lockedOn = false;
             return (
               <SortableDictionarySourceRow
                 key={source.source_id}
@@ -2520,6 +2526,7 @@ const SettingsPage = () => {
                     />
                   </div>
                 ) : null}
+                {showDictionaryRows ? <DeviceDictionarySettings /> : null}
                 {showDictionaryRows && !isDesktopSettingsLayout ? (
                   <div className="space-y-3 rounded-xl border border-border bg-surface-raised/30 p-4">
                     <div className="overflow-hidden rounded-lg border border-border bg-surface-canvas">

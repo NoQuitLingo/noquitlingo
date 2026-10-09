@@ -114,11 +114,94 @@ receipts. The passing rerun does not retroactively turn them into passes.
   offline fonts/audio, spoofed-message handling on a device, or target packaging.
   The existing popup has not yet mounted any publisher content.
 
+## P4 integration (experimental; runtime acceptance still pending)
+
+- Pure shared presentation/duplicate-entry view models prepare the active record,
+  publish only capability-scoped URLs, cancel owned requests and close late
+  successful sessions. Duplicate pages retain one bounded reference page; scroll
+  state retains at most 32 installation/revision/document keys.
+- Existing Web `WordInspector` and Android `DictionaryModal` mount one active
+  HTML/native viewer. Inactive structured-tab retention remains bounded; hidden
+  HTML tabs do not retain viewers. Desktop uses `sandbox="allow-scripts"` without
+  same-origin privileges and checks both frame source and opaque message origin.
+  Android binds the dedicated optional Expo native view, outside the outer modal
+  ScrollView. Theme commands do not reread records or reset owned scroll state.
+- Entry actions preserve original case, reading context and UI-only source
+  provenance. External HTTP(S) actions require confirmation. Local-only/unresolved
+  policy fences popup history/usages/images/cloud audio/context explanation; active
+  device tabs never offer cloud pronunciation, even with selected-online policy.
+- Device folder settings are independent of remote auth/discovery/import gates
+  and account-synced preferences. The exact native-capability-scoped recovery route
+  is accessible without remote authentication; general settings remain protected.
+  Link/refresh/reconnect/unlink/enable/order/index/theme/policy and controlled
+  recovery copy are localized in all 15 supported UI locales.
+- Online selection distinguishes unset legacy/default empty arrays from explicit
+  empty intent using existing preference journal timestamps/pending changes and a
+  nonsynced local marker. The last source can be disabled; unavailable configured
+  IDs survive edits. Unmount flushes pending intent, and local drafts do not revert
+  to defaults before the account journal acknowledges them. No server schema or
+  synchronization payload field was added.
+- Independent popup review found a post-installation Android cancellation gap:
+  cancellation could suppress a successful begin response while retaining its
+  unpublished capability. Both native completion boundaries now discard only the
+  exact undelivered lease. Successful delivery and newer leases are preserved;
+  mutable native work uses identity-based ownership. A JVM regression covers this
+  delivery guard. The review was static, not physical-device acceptance.
+- Focused pre-freeze checks passed: 66 shared tests, 7 Web selection tests,
+  5 Web popup/device-settings UI tests, 27 Mobile popup/settings/auth-route tests,
+  4 Mobile preference-projection tests and Shared/Web/Mobile typechecks. New
+  late-publication/URL-denial and online-policy pronunciation regressions were
+  added afterward and still require the final frozen-tree gate.
+- The first frozen full gate failed on render-time scroll-ref access in Web.
+  Stable, bounded scroll maps now use state ownership. The next lint layer caught
+  a direct Web generated-TS token import; the Web adapter now resolves semantic
+  generated CSS in a layout effect, including pre-root-attribute theme changes.
+  Tests inject the actual generated CSS, not hard-coded colors. Corrected Web
+  lint/typecheck and seven popup/settings UI tests pass; Mobile lint also passes.
+  The second frozen frontend run reached Mobile and found a direct native-alert
+  contract violation in folder removal. It now uses the existing scoped native
+  confirmation owner, with abort on screen departure; three mounted cancellation/
+  confirmation tests and the native-dialog usage guard pass. Earlier red gates
+  are retained; the complete corrected frozen frontend gate is still required.
+- Android production-module compilation and nine JVM tests pass (zero failures,
+  errors or skips). The existing isolated configuration builds an arm64 debug APK:
+  `com.lumoralingo.practice.linkeddev`, 111,264,379 bytes, SHA-256
+  `59480191ad875c6d1c2a6aa2b56b1ed39aac6f16269c260c8469c4d9fb4b866a`.
+  Assembly passed in 624 seconds with SDK automatic installation disabled; only
+  installed platform 36/build-tools 36.0.0/NDK 27.1.12297006/CMake 3.22.1 were used.
+  No installation/device operation occurred in these checks. Native sources were
+  unchanged; parent-announced frontend ref corrections do not enter this debug
+  APK's separately served JS bundle. Receipts: `p4-gates/android-app/`.
+  Available disk is now approximately 6.45 GiB; monitor before packaging.
+- Receipts, including corrected test-seam/selection expectation/type, CSS fixture
+  loader and lint failures, remain under `tmp/linked-dictionaries-continuation/p4-gates/`. A `.test.tsx`
+  filename supplied to the Web UI gate was not selected by its behavior-only
+  config; actual popup coverage uses `.behavior.test.tsx`. Green exit codes from
+  the earlier mismatched command are not claimed as that coverage.
+
+### Final frozen P4 fast gate
+
+`pnpm test:ci` passed **17/17 tasks** (exit 0, 50.225 seconds; 13 cached,
+4 executed). Logs report **8,960 passing tests**, including cached suites:
+Shared 2,976; Web unit 1,593/UI 1,013; Mobile Vitest 2,028/Jest 998;
+API 252; i18n 63; tokens 37. Both Mobile test logs and lint/typecheck logs
+were updated, not inherited from the red run. Desktop typecheck passed
+(exit 0, 7.761 seconds). All 5,581 tracked/nonignored authored paths matched
+before/after, manifest SHA-256
+`39712bbbafb9038518b950bf74d0213549af66accddfe75ee4321a29ec8dd159`.
+Final receipts are at `tmp/p4-gates/frozen-full/20261009T130306Z-abb23e58/`.
+The two prior frozen red receipts remain under `p4-gates/frozen-full/`;
+for the second receipt use `actual-package-task-logs/`, not its failed recursive
+archive. Desktop Node/native catalog/presentation gates passed on both earlier
+frozen P4 runs. These are verified implementation milestones, not P4/P5 physical
+or packaged exit-criteria passes.
+
 ## Remaining acceptance boundaries
 
-P1–P5 production acceptance remains incomplete. No arbitrary publisher HTML may be mounted until
-the maintained inert HTML/CSS policy and dedicated native hosts are verified.
-Physical production-module checks, packaged Desktop checks, complete popup and
-V2 regression gates, grant/replacement/security matrices and controlled
-performance samples must be recorded separately. Windows/Linux/MAS and other
-unavailable targets must not be represented as qualified by a Mac build.
+P1–P5 production acceptance remains incomplete. Experimental popups mount only
+inert, policy-prepared content through dedicated native hosts; normal releases
+remain disabled. Final frozen P4 package gates, physical production-module checks,
+packaged Desktop checks, complete popup/V2 regressions, grant/replacement/security
+matrices and controlled performance samples must be recorded separately.
+Windows/Linux/MAS and other unavailable targets must not be represented as
+qualified by a Mac build.

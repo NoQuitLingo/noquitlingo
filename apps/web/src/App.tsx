@@ -58,6 +58,9 @@ const VoxtralRealtimeDebugView = lazy(
   () => import("./views/debug/VoxtralRealtimeDebugView"),
 );
 const SettingsPage = lazy(() => import("./views/SettingsPage"));
+const DeviceDictionarySettingsPage = lazy(
+  () => import("./views/settings/DeviceDictionarySettingsPage"),
+);
 const WeakPointsView = lazy(() => import("./views/WeakPointsView"));
 
 // Podcast
@@ -361,6 +364,10 @@ function AppRoutes() {
               <Navigate to="/nav" replace />
             )
           }
+        />
+        <Route
+          path="/settings/device-dictionaries"
+          element={<DeviceDictionarySettingsPage />}
         />
         <Route
           path="/settings"

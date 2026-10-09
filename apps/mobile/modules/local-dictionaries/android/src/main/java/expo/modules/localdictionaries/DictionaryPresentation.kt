@@ -41,6 +41,13 @@ internal class DictionaryPresentation(private val context: Context, private val 
   private val works = ConcurrentHashMap.newKeySet<Work>()
   private val main = Handler(Looper.getMainLooper())
   private var player: MediaPlayer? = null
+  private val delivery = PresentationDelivery<Work, PresentationLease> { a ->
+    val observed = state.get()
+    if (observed.lease === a && state.compareAndSet(observed, State(observed.epoch + 1, null))) {
+      main.post { if (state.get().lease == null) stopAudio(); a.view?.get()?.retired(a.id) }
+    }
+  }
+  fun finishDelivery(work: Work, delivered: Boolean) { delivery.finish(work, delivered) }
   private val bridge = runCatching { context.assets.open("linked-dictionaries/bridge.js").use { stream ->
     val bytes = stream.readBytes(); if (bytes.size > 8192) fail("limit-exceeded"); bytes.toString(Charsets.UTF_8)
   } }.getOrDefault("")
@@ -61,7 +68,9 @@ internal class DictionaryPresentation(private val context: Context, private val 
   private fun <T> track(work: Work, action: () -> T): T {
     works.add(work)
     val deadline = Runnable { work.cancel() }; main.postDelayed(deadline, 300_000)
-    try { work.check(); val result = action(); work.check(); return result } finally { main.removeCallbacks(deadline); works.remove(work) }
+    try { work.check(); val result = action(); work.check(); return result }
+    catch (e: Exception) { finishDelivery(work, false); throw e }
+    finally { main.removeCallbacks(deadline); works.remove(work) }
   }
   fun request(r: JSONObject, work: Work, ticket: Long): JSONObject? {
     admission.verify(ticket)
@@ -74,6 +83,7 @@ internal class DictionaryPresentation(private val context: Context, private val 
         val capability = Base64.encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) }, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         val a = PresentationLease(token(), capability, r.getString("installationId"), r.getString("revision"), r.getString("documentId"))
         work.check(); admission.verify(ticket); if (!state.compareAndSet(observed, State(observed.epoch, a))) fail("cancelled")
+        delivery.installed(work, a)
         a.session
       }
     }

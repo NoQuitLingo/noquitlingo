@@ -30,6 +30,8 @@ export interface SettingsState {
   backendOverrideEnabled: boolean;
   backendBaseUrl: string;
   enabledDictionarySourceIds: string[];
+  /** Local projection of explicit preference intent; never a synced key. */
+  enabledDictionarySourceSelectionExplicit?: boolean;
   contextualLookupMaxTurns: number;
   learningLanguage: string;
   explanationLocale: ExplanationLocale | null;

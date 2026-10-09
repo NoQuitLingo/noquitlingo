@@ -11,6 +11,40 @@ import {
 } from "./authGuard";
 
 describe("mobile podcast routes under Jest", () => {
+  it("admits only the exact capability-scoped device dictionary settings route without remote auth", () => {
+    const input = { hasUser: false, deviceDictionarySettingsAvailable: true };
+    expect(
+      getMobileAuthGuardRedirect({
+        ...input,
+        segments: ["settings", "device-dictionaries"],
+      }),
+    ).toBeNull();
+    expect(
+      getMobileAuthGuardRedirect({
+        ...input,
+        segments: ["settings", "dictionaries"],
+      }),
+    ).toBe(mobileRoutes.authLogin());
+    expect(
+      getMobileAuthGuardRedirect({
+        ...input,
+        segments: ["settings", "account"],
+      }),
+    ).toBe(mobileRoutes.authLogin());
+    expect(
+      getMobileAuthGuardRedirect({
+        ...input,
+        deviceDictionarySettingsAvailable: false,
+        segments: ["settings", "device-dictionaries"],
+      }),
+    ).toBe(mobileRoutes.authLogin());
+    expect(
+      getMobileAuthGuardRedirect({
+        ...input,
+        segments: ["settings", "device-dictionaries", "account"],
+      }),
+    ).toBe(mobileRoutes.authLogin());
+  });
   it("builds native visual reading routes", () => {
     expect(mobileRoutes.visualReadingLibrary()).toBe(
       "/(tabs)/library?category=comics",

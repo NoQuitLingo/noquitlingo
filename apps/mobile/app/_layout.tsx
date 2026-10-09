@@ -39,6 +39,7 @@ import {
   waitForMobilePreferenceLocalWrites,
 } from "../src/lib/platform-init";
 import PlayerBar from "../src/components/PlayerBar";
+import { isLocalDictionaryAvailable } from "../modules/local-dictionaries";
 import {
   isTabNavigatorPath,
   shouldHideGlobalPlayerBar,
@@ -384,6 +385,15 @@ function RootContent() {
   // Auth Guard
   useEffect(() => {
     if (!isInitialized || !fontsLoaded) return;
+    // Only this exact device-only page bypasses remote auth; account/server
+    // settings retain their existing guards and never mount here.
+    if (
+      isLocalDictionaryAvailable() &&
+      segments.join("/") === "settings/device-dictionaries"
+    ) {
+      authRedirectRequestRef.current = null;
+      return;
+    }
     if (isAuthLoading && !user) return;
     if (
       !user &&

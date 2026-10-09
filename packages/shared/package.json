@@ -10,6 +10,14 @@
       "types": "./src/localDictionaries/presentation/index.ts",
       "default": "./src/localDictionaries/presentation/index.ts"
     },
+    "./local-dictionaries/presentation-view-model": {
+      "types": "./src/hooks/useDictionaryPresentation.ts",
+      "default": "./src/hooks/useDictionaryPresentation.ts"
+    },
+    "./local-dictionaries/entries-view-model": {
+      "types": "./src/hooks/useDeviceDictionaryEntries.ts",
+      "default": "./src/hooks/useDeviceDictionaryEntries.ts"
+    },
     "./local-dictionaries/view-model": {
       "types": "./src/hooks/useDeviceDictionaryCatalog.ts",
       "default": "./src/hooks/useDeviceDictionaryCatalog.ts"

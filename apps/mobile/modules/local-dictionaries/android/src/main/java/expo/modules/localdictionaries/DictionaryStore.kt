@@ -21,7 +21,7 @@ internal class DictionaryFailure(val code: String) : Exception(code)
 internal fun fail(code: String): Nothing = throw DictionaryFailure(code)
 internal fun token() = UUID.randomUUID().toString()
 internal fun digest(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
-internal data class Work(val cancelled: AtomicBoolean = AtomicBoolean(false), @Volatile var nativeId: Long = 0, val cancellationSignal: CancellationSignal = CancellationSignal()) {
+internal class Work(val cancelled: AtomicBoolean = AtomicBoolean(false), @Volatile var nativeId: Long = 0, val cancellationSignal: CancellationSignal = CancellationSignal()) {
   fun check() { if (cancelled.get()) fail("cancelled") }
   fun cancel() { cancelled.set(true); cancellationSignal.cancel(); if (nativeId != 0L) NativeReader.cancel(nativeId) }
 }

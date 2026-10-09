@@ -11,6 +11,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -109,8 +110,7 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
   const { formatter, t } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
-  const rowInteractionDisabled =
-    !queryable || (enabled && activeSourceCount <= 1);
+  const rowInteractionDisabled = !queryable;
   const rowVisuallyDisabled = !queryable;
   const canMoveUp = enabled && activeSourceIndex > 0;
   const canMoveDown =
@@ -240,13 +240,15 @@ export function DictionarySourceSettingsSection({
   const { formatMessage, t } = useI18n();
   const { nativeWindFallbacks } = useMobileTheme();
   const [draftDictionarySourceIds, setDraftDictionarySourceIds] = useState<
-    string[]
-  >([]);
+    string[] | undefined
+  >(undefined);
   const [savePending, setSavePending] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<MessageDescriptor | null>(null);
   const activeDictionarySourceIdsRef = useRef<string[]>([]);
-  const dictionarySourceIdsRef = useRef<string[]>([]);
+  const dictionarySourceIdsRef = useRef<string[] | undefined>(undefined);
+  const persistedSourceIdsRef = useRef(enabledDictionarySourceIds);
+  const localIntentRef = useRef(false);
   const dictionarySourceOrderRef = useRef<string[]>([]);
   const onSetEnabledDictionarySourceIdsRef = useRef(
     onSetEnabledDictionarySourceIds,
@@ -274,8 +276,16 @@ export function DictionarySourceSettingsSection({
   const dictionaryUnavailable = dictionaryRuntimeState
     ? dictionaryRuntimeState !== "ready"
     : readyDictionarySourceIds.length === 0;
-  readyDictionarySourceIdsRef.current = readyDictionarySourceIds;
-  onSetEnabledDictionarySourceIdsRef.current = onSetEnabledDictionarySourceIds;
+  useLayoutEffect(() => {
+    readyDictionarySourceIdsRef.current = readyDictionarySourceIds;
+    onSetEnabledDictionarySourceIdsRef.current =
+      onSetEnabledDictionarySourceIds;
+    persistedSourceIdsRef.current = enabledDictionarySourceIds;
+  }, [
+    readyDictionarySourceIds,
+    onSetEnabledDictionarySourceIds,
+    enabledDictionarySourceIds,
+  ]);
   const dictionarySourceById = useMemo(
     () =>
       new Map(dictionarySources.map((source) => [source.source_id, source])),
@@ -283,18 +293,15 @@ export function DictionarySourceSettingsSection({
   );
   const readyDictionarySourceIdsKey = readyDictionarySourceIds.join("|");
   const enabledDictionarySourceIdsKey = enabledDictionarySourceIds.join("|");
-  const draftDictionarySourceIdsKey = draftDictionarySourceIds.join("|");
-  const persistedDictionarySourceIds = resolveDictionarySourceSelection(
-    enabledDictionarySourceIds,
-    readyDictionarySourceIds,
-  );
+  const draftDictionarySourceIdsKey = draftDictionarySourceIds?.join("|");
+  const persistedDictionarySourceIds = enabledDictionarySourceIds;
   const activeDictionarySourceIds = resolveDictionarySourceSelection(
-    draftDictionarySourceIds.length > 0
-      ? draftDictionarySourceIds
-      : enabledDictionarySourceIds,
+    draftDictionarySourceIds ?? enabledDictionarySourceIds,
     readyDictionarySourceIds,
   );
-  activeDictionarySourceIdsRef.current = activeDictionarySourceIds;
+  useLayoutEffect(() => {
+    activeDictionarySourceIdsRef.current = activeDictionarySourceIds;
+  }, [activeDictionarySourceIds]);
   const orderedDictionarySources = useMemo(
     () => [
       ...activeDictionarySourceIds
@@ -313,7 +320,7 @@ export function DictionarySourceSettingsSection({
     [activeDictionarySourceIds],
   );
   const hasUnsavedChanges = !areDictionarySourceSelectionsEqual(
-    activeDictionarySourceIds,
+    draftDictionarySourceIds ?? persistedDictionarySourceIds,
     persistedDictionarySourceIds,
   );
 
@@ -355,18 +362,32 @@ export function DictionarySourceSettingsSection({
 
   useEffect(() => {
     if (ignoreExternalOrderSyncRef.current) return;
-    if (hasUnsavedChanges || savePending || saving) return;
+    if (
+      pendingSaveSourceIdsRef.current ||
+      failedSaveSourceIdsRef.current ||
+      savePending ||
+      saving
+    )
+      return;
+    if (localIntentRef.current) {
+      if (
+        !dictionarySourceIdsRef.current ||
+        !areDictionarySourceSelectionsEqual(
+          dictionarySourceIdsRef.current,
+          persistedDictionarySourceIds,
+        )
+      )
+        return;
+      localIntentRef.current = false;
+    }
     dictionarySourceIdsRef.current = persistedDictionarySourceIds;
     rememberDictionarySourceOrder(persistedDictionarySourceIds);
     if (
       areDictionarySourceSelectionsEqual(
-        draftDictionarySourceIds,
+        draftDictionarySourceIds ?? persistedDictionarySourceIds,
         persistedDictionarySourceIds,
       )
     ) {
-      return;
-    }
-    if (draftDictionarySourceIds.length === 0) {
       return;
     }
     setDraftDictionarySourceIds(persistedDictionarySourceIds);
@@ -456,27 +477,34 @@ export function DictionarySourceSettingsSection({
 
   const getCurrentDictionarySourceIds = useCallback(
     () =>
-      dictionarySourceIdsRef.current.length > 0
-        ? dictionarySourceIdsRef.current
-        : activeDictionarySourceIdsRef.current,
+      localIntentRef.current
+        ? (dictionarySourceIdsRef.current ?? persistedSourceIdsRef.current)
+        : persistedSourceIdsRef.current,
     [],
   );
 
   const handleToggleDictionarySource = useCallback(
     (sourceId: string) => {
       const currentSourceIds = getCurrentDictionarySourceIds();
-      const nextSourceIds = toggleDictionarySourceSelection(
+      const readyNext = toggleDictionarySourceSelection(
         currentSourceIds,
         readyDictionarySourceIdsRef.current,
         sourceId,
         getPreferredDictionarySourceOrder(),
       );
+      const nextSourceIds = [
+        ...readyNext,
+        ...currentSourceIds.filter(
+          (id) => !readyDictionarySourceIdsRef.current.includes(id),
+        ),
+      ];
 
       if (areDictionarySourceSelectionsEqual(currentSourceIds, nextSourceIds)) {
         return;
       }
 
       dictionarySourceIdsRef.current = nextSourceIds;
+      localIntentRef.current = true;
       if (nextSourceIds.includes(sourceId)) {
         rememberDictionarySourceOrder(nextSourceIds);
       }
@@ -512,8 +540,14 @@ export function DictionarySourceSettingsSection({
         nextSourceIds[targetIndex],
         nextSourceIds[sourceIndex],
       ];
+      nextSourceIds.push(
+        ...getCurrentDictionarySourceIds().filter(
+          (id) => !readyDictionarySourceIdsRef.current.includes(id),
+        ),
+      );
 
       dictionarySourceIdsRef.current = nextSourceIds;
+      localIntentRef.current = true;
       rememberDictionarySourceOrder(nextSourceIds);
       setDraftDictionarySourceIds(nextSourceIds);
       scheduleSaveDictionarySources(nextSourceIds);
@@ -552,9 +586,14 @@ export function DictionarySourceSettingsSection({
     SortableGridDragEndCallback<DictionarySourceSummary>
   >(
     ({ data, fromIndex, toIndex }) => {
-      const nextSourceIds = data
-        .filter((source) => activeDictionarySourceIdSet.has(source.source_id))
-        .map((source) => source.source_id);
+      const nextSourceIds = [
+        ...data
+          .filter((source) => activeDictionarySourceIdSet.has(source.source_id))
+          .map((source) => source.source_id),
+        ...getCurrentDictionarySourceIds().filter(
+          (id) => !readyDictionarySourceIdsRef.current.includes(id),
+        ),
+      ];
       const currentSourceIds = resolveDictionarySourceSelection(
         getCurrentDictionarySourceIds(),
         readyDictionarySourceIdsRef.current,
@@ -564,8 +603,10 @@ export function DictionarySourceSettingsSection({
       }
 
       dictionarySourceIdsRef.current = nextSourceIds;
+      localIntentRef.current = true;
       rememberDictionarySourceOrder(nextSourceIds);
       setDraftDictionarySourceIds((currentSourceIds) =>
+        currentSourceIds !== undefined &&
         areDictionarySourceSelectionsEqual(currentSourceIds, nextSourceIds)
           ? currentSourceIds
           : nextSourceIds,

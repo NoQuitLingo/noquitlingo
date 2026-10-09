@@ -121,7 +121,9 @@ export function useSyncedPreferences({
     [updatePreferences],
   );
   return {
-    data: owner ? saved : { ...LOCAL, preferences: local },
+    data: owner
+      ? saved
+      : { ...LOCAL, preferences: local, configuredKeys: Object.keys(local) },
     actions: { updatePreference, updatePreferences, refreshPreferences },
   };
 }

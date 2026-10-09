@@ -99,6 +99,7 @@ import {
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { DesignSystemSettingsRow } from "./DesignSystemSettingsRow";
 import { DictionarySourceSettingsSection } from "./DictionarySourceSettingsSection";
+import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
 import { ClientCacheSettingsPanel } from "./ClientCacheSettingsPanel";
 import {
   ExpoSettingsCheckbox,
@@ -630,6 +631,7 @@ function SettingsScreen({
     backendOverrideEnabled,
     backendBaseUrl,
     enabledDictionarySourceIds,
+    enabledDictionarySourceSelectionExplicit,
     contextualLookupMaxTurns,
     setTheme,
     setUiLocalePreference,
@@ -827,6 +829,7 @@ function SettingsScreen({
     [dictionarySources],
   );
   const selectedDictionarySourceIds =
+    enabledDictionarySourceSelectionExplicit ||
     enabledDictionarySourceIds.length > 0
       ? enabledDictionarySourceIds
       : defaultDictionarySourceIds;
@@ -1871,6 +1874,9 @@ function SettingsScreen({
   const renderDictionaries = () => (
     <>
       {renderHeader(t("settings:dictionaries.title"))}
+      <UntitledSection>
+        <DeviceDictionarySettings />
+      </UntitledSection>
       <UntitledSection>
         <DictionarySourceSettingsSection
           dictionaryMessage={dictionaryMessage}

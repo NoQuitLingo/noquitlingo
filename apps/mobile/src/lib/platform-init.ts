@@ -103,6 +103,7 @@ function getActiveMobileAccount(
 
 export function applySyncedPreferencesToSettingsStore(
   preferences: Record<string, unknown> | null | undefined,
+  configuredKeys?: readonly string[],
 ) {
   if (!preferences) {
     return;
@@ -113,12 +114,28 @@ export function applySyncedPreferencesToSettingsStore(
   if (syncable.explanationLocale === null) {
     delete syncable.explanationLocale;
   }
-  if (Object.keys(syncable).length === 0) {
+  if (Object.keys(syncable).length === 0 && configuredKeys === undefined) {
     return;
   }
   applyingSyncedPreferences = true;
   try {
-    useSettingsStore.setState(syncable);
+    useSettingsStore.setState({
+      ...syncable,
+      ...(configuredKeys !== undefined ||
+      Object.hasOwn(syncable, "enabledDictionarySourceIds")
+        ? {
+            enabledDictionarySourceSelectionExplicit:
+              configuredKeys?.includes("enabledDictionarySourceIds") === true ||
+              (Array.isArray(syncable.enabledDictionarySourceIds) &&
+                syncable.enabledDictionarySourceIds.length > 0),
+            enabledDictionarySourceIds: Array.isArray(
+              syncable.enabledDictionarySourceIds,
+            )
+              ? (syncable.enabledDictionarySourceIds as string[])
+              : [],
+          }
+        : {}),
+    });
   } finally {
     applyingSyncedPreferences = false;
   }
@@ -148,6 +165,11 @@ function getSyncableSettingsChanges(
       changes[key] = value;
     }
   }
+  if (
+    state.enabledDictionarySourceSelectionExplicit === true &&
+    previousState.enabledDictionarySourceSelectionExplicit !== true
+  )
+    changes.enabledDictionarySourceIds = current.enabledDictionarySourceIds;
   return changes;
 }
 
@@ -176,7 +198,11 @@ function bindMobilePreferences(active: MobileAccountScope) {
     owner,
     unsubscribe: owner.subscribe(() => {
       if (activeMobilePreferences === binding) {
-        applySyncedPreferencesToSettingsStore(owner.getSnapshot().preferences);
+        const snapshot = owner.getSnapshot();
+        applySyncedPreferencesToSettingsStore(
+          snapshot.preferences,
+          snapshot.configuredKeys ?? [],
+        );
       }
     }),
   };

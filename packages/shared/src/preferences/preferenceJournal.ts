@@ -33,6 +33,9 @@ interface Pending {
 }
 export interface PreferenceState {
   preferences: Record<string, unknown>;
+  /** Existing field timestamps and durable pending edits distinguish defaults
+   * from explicit empty selections without changing server preference schemas. */
+  configuredKeys?: string[];
   revision: number;
   hydrated: boolean;
   syncStatus:
@@ -151,6 +154,12 @@ export class PreferenceJournal {
           ]),
         ),
       },
+      configuredKeys: [
+        ...new Set([
+          ...Object.keys(this.snapshot.field_updated_at),
+          ...Object.keys(this.pending.changes),
+        ]),
+      ],
       revision: this.snapshot.revision,
       hydrated: this.loaded,
       syncStatus: status,

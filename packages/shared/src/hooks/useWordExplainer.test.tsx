@@ -379,12 +379,24 @@ describe("useWordExplainer lookup logging", () => {
         create(<Harness />);
       });
       await act(async () => {
-        hook.handleWordClick(word, "An original reading context.");
+        hook.handleWordClick(
+          word,
+          "An original reading context.",
+          undefined,
+          undefined,
+          {
+            sourceTerm: "US",
+            relation: "dictionary-entry",
+            dictionarySourceId: "device:opaque",
+          },
+        );
         await flushPromises();
       });
       expect(requests.find((r) => r.operation === "lookup")).toMatchObject({
         query: word,
       });
+      expect(hook.inspectorData?.preferredSourceId).toBe("device:opaque");
+      expect(hook.currentSentenceContext).toBe("An original reading context.");
       expect(hook.inspectorData?.sources[0].body).toMatchObject({
         kind: "html",
         documents: [{ headword: word }],

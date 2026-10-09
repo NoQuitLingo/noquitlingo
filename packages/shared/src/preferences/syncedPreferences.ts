@@ -85,6 +85,7 @@ export const LOCAL_ONLY_SETTING_KEYS = new Set([
   "reminderTime",
   "podcastProxyPlaybackEnabled",
   "lastReviewMode",
+  "enabledDictionarySourceSelectionExplicit",
 ]);
 
 const syncedKeySet = new Set<string>(SYNCED_PREFERENCE_KEYS);

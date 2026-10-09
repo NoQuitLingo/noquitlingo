@@ -89,7 +89,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     dictionarySourceIds:
       options.dictionarySourceIds !== undefined
         ? options.dictionarySourceIds
-        : settings.enabledDictionarySourceIds.length
+        : settings.enabledDictionarySourceSelectionExplicit ||
+            settings.enabledDictionarySourceIds.length
           ? settings.enabledDictionarySourceIds
           : undefined,
     contextualLookupMaxTurns:

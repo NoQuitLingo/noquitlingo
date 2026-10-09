@@ -5,12 +5,25 @@ module.exports = {
   // Local-data identity uses the same ESM hashing implementation as native.
   // Transform it, rather than mocking account/content identity in UI suites.
   transformIgnorePatterns: expoPreset.transformIgnorePatterns.map((pattern) =>
-    pattern.replace("(.pnpm|", "(.pnpm|@noble/hashes|"),
+    pattern.replace(
+      "(.pnpm|",
+      "(.pnpm|@noble/hashes|parse5|css-tree|entities|",
+    ),
   ),
   rootDir: ".",
   setupFilesAfterEnv: ["<rootDir>/src/test/jestSetup.ts"],
   testMatch: ["<rootDir>/src/**/*.jest.test.ts?(x)"],
   moduleNameMapper: {
+    "^@lumoralingo/shared/local-dictionaries/presentation-view-model$":
+      "<rootDir>/../../packages/shared/src/hooks/useDictionaryPresentation.ts",
+    "^@lumoralingo/shared/local-dictionaries/entries-view-model$":
+      "<rootDir>/../../packages/shared/src/hooks/useDeviceDictionaryEntries.ts",
+    "^@lumoralingo/shared/local-dictionaries/view-model$":
+      "<rootDir>/../../packages/shared/src/hooks/useDeviceDictionaryCatalog.ts",
+    "^@lumoralingo/shared/local-dictionaries/(.*)$":
+      "<rootDir>/../../packages/shared/src/localDictionaries/$1",
+    "^@lumoralingo/shared/local-dictionaries$":
+      "<rootDir>/../../packages/shared/src/localDictionaries/index.ts",
     "^@lumoralingo/shared/feature-release$":
       "<rootDir>/../../packages/shared/src/featureRelease.ts",
     "^@lumoralingo/shared/reader-chrome$":

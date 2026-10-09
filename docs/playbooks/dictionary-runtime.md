@@ -25,6 +25,27 @@ WordNet/OpenGloss conversion, and isolated progressive rebuilds, use
 - Shared dictionary contracts, schemas, and parsers live under `packages/python/lumoralingo_dictionary/`.
 - The shared package is installed as `lumoralingo-dictionary` and imported in code as `lumoralingo_dictionary`.
 
+## Linked device originals (experimental client-only path)
+
+Linked local dictionaries are a separate, release-disabled Desktop/Android path;
+they do not change the server artifact-first contracts above. See the
+[active plan](../plans/linked-local-dictionaries.md) and
+[continuation evidence](../plans/2026-10-09-linked-local-dictionaries-continuation.md).
+
+- Native hosts under `apps/desktop/src/main/localDictionaries/` and
+  `apps/mobile/modules/local-dictionaries/` own read-only folder grants, private
+  catalogs, bounded upstream indexes and original-file resource access.
+- `@lumoralingo/shared/local-dictionaries/*` owns client contracts, independent
+  lookup composition, inert HTML/CSS preparation and pure presentation owners.
+- Device settings use only the native capability, not server import capability,
+  backend locality, tokens or synced preferences. Never upload device IDs,
+  locators, definitions or resource bytes. Unlink retains all original files.
+- Only one active capability-scoped viewer may be mounted. Close, source/account
+  retirement and backgrounding release owned work/audio; theme changes do not
+  reread records. Local-only policy also fences popup history/usages/cloud TTS.
+- Node/JVM/fast gates are not packaged Electron or physical WebView acceptance;
+  do not enable normal-release support from those checks.
+
 ## Ownership Boundaries
 
 Keep the dictionary API route thin: delegate resource discovery and parsed

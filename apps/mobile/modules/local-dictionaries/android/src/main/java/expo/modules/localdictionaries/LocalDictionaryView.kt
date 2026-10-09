@@ -122,7 +122,7 @@ class LocalDictionaryView(context: Context, appContext: AppContext) : ExpoView(c
     web?.evaluateJavascript("window.postMessage($message, '*')", null)
   }
   internal fun handedOff(id: String) { if (currentId == id) release() }
-  internal fun retired(id: String) { if (currentId == id) { dispatch(JSONObject().put("type", "retired").toString()); release() } }
+  internal fun retired(id: String) { if (currentId == id) { dispatch(JSONObject().put("type", "retired").put("presentationId", id).put("capability", currentCapability).toString()); release() } }
   private fun release() {
     val id = currentId; currentId = null; currentCapability = null
     val view = web; web = null

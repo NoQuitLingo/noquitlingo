@@ -68,6 +68,8 @@ export interface LookupSourceMeta {
 export interface LookupOrigin {
   sourceTerm: string;
   relation?: string;
+  /** UI-only provenance. Never included in remote explanation payloads. */
+  dictionarySourceId?: string;
 }
 
 export interface LookupLoggedPayload {
@@ -87,6 +89,7 @@ interface DictionaryLookupRequest {
   dictionaryQuery: string;
   keyWord?: string;
   dictionaryKeyWord?: string;
+  preferredSourceId?: string;
   contentRevision?: string;
 }
 
@@ -266,7 +269,11 @@ const getPersistedDictionarySourceIds = (): string[] | undefined => {
     const webSettings = window.localStorage.getItem(WEB_SETTINGS_STORAGE_KEY);
     if (webSettings) {
       const parsed = JSON.parse(webSettings);
-      if (Array.isArray(parsed?.enabledDictionarySourceIds)) {
+      if (
+        Array.isArray(parsed?.enabledDictionarySourceIds) &&
+        (parsed.enabledDictionarySourceSelectionExplicit === true ||
+          parsed.enabledDictionarySourceIds.length > 0)
+      ) {
         return normalizeSourceIds(parsed.enabledDictionarySourceIds);
       }
     }
@@ -280,7 +287,11 @@ const getPersistedDictionarySourceIds = (): string[] | undefined => {
     );
     if (zustandSettings) {
       const parsed = JSON.parse(zustandSettings);
-      if (Array.isArray(parsed?.state?.enabledDictionarySourceIds))
+      if (
+        Array.isArray(parsed?.state?.enabledDictionarySourceIds) &&
+        (parsed.state.enabledDictionarySourceSelectionExplicit === true ||
+          parsed.state.enabledDictionarySourceIds.length > 0)
+      )
         return normalizeSourceIds(parsed.state.enabledDictionarySourceIds);
     }
   } catch {
@@ -575,6 +586,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             ? {
                 ...data,
                 ...(lookupPolicy === "local-only" ? { lookupPolicy } : {}),
+                ...(lookupRequest?.preferredSourceId
+                  ? { preferredSourceId: lookupRequest.preferredSourceId }
+                  : {}),
               }
             : null,
         );
@@ -869,7 +883,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       const cleanWord = normalizeLookupInput(input.text);
       const dictionaryQuery = input.text.trim().replace(/\s+/g, " ");
       if (!dictionaryQuery) return;
-      const origin = input.lookupOrigin;
+      const origin = input.lookupOrigin as LookupOrigin | undefined;
       if (origin?.sourceTerm?.trim()) {
         emitLookupObservation({
           type: "related_term_selected",
@@ -984,6 +998,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         lookupWord: cleanWord,
         dictionaryQuery,
         dictionaryKeyWord: input.keyWord?.trim().replace(/\s+/g, " "),
+        preferredSourceId: origin?.dictionarySourceId,
         contentRevision: options.contentRevision,
         keyWord:
           normalizedKeyWord && normalizedKeyWord !== cleanWord

@@ -35,6 +35,41 @@ const sources = [
 ] as DictionarySourceSummary[];
 
 describe("useDictionarySourceSelection", () => {
+  it("preserves explicit empty selection and flushes disabling the final source", () => {
+    vi.useFakeTimers();
+    const updateSelection = vi.fn();
+    const { result, rerender, unmount } = renderHook(
+      ({ configured }: { configured: string[] | undefined }) =>
+        useDictionarySourceSelection({
+          sources,
+          configuredSourceIds: configured,
+          updateSelection,
+        }),
+      { initialProps: { configured: [] as string[] | undefined } },
+    );
+    expect(result.current.data.activeSourceIds).toEqual([]);
+    rerender({ configured: ["free"] });
+    expect(result.current.data.activeSourceIds).toEqual(["free"]);
+    act(() => result.current.actions.setSourceEnabled("free", false));
+    expect(result.current.data.activeSourceIds).toEqual([]);
+    unmount();
+    expect(updateSelection).toHaveBeenCalledExactlyOnceWith([]);
+  });
+  it("does not persist temporary unavailable source absence when editing a ready source", () => {
+    vi.useFakeTimers();
+    const updateSelection = vi.fn();
+    const { result } = renderHook(() =>
+      useDictionarySourceSelection({
+        sources: [sources[0], { ...sources[1], status: "missing" }],
+        configuredSourceIds: ["free", "local"],
+        updateSelection,
+      }),
+    );
+    act(() => result.current.actions.setSourceEnabled("free", false));
+    act(() => vi.advanceTimersByTime(800));
+    expect(updateSelection).toHaveBeenCalledExactlyOnceWith(["local"]);
+    expect(result.current.data.activeSourceIds).toEqual([]);
+  });
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -45,7 +80,7 @@ describe("useDictionarySourceSelection", () => {
     const { result } = renderHook(() =>
       useDictionarySourceSelection({
         sources,
-        configuredSourceIds: [],
+        configuredSourceIds: undefined,
         updateSelection,
       }),
     );
@@ -81,7 +116,7 @@ describe("useDictionarySourceSelection", () => {
           const selected = useRef(false);
           const model = useDictionarySourceSelection({
             sources: loaded ? sources : [],
-            configuredSourceIds: [],
+            configuredSourceIds: undefined,
             updateSelection,
           });
           useLayoutEffect(() => {

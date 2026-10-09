@@ -58,7 +58,7 @@ class LocalDictionariesModule : Module() {
           val ticket = if (op.startsWith("presentation-")) presentations.admissionTicket() else null
           val id = request.optString("requestId", token())
           val work = admit(id)
-          submit(promise, id, work) { if (ticket != null) presentations.request(request, work, ticket) else store.request(request, work) }
+          submit(promise, id, work, ticket != null) { if (ticket != null) presentations.request(request, work, ticket) else store.request(request, work) }
         }
       } catch (e: Exception) { resolveError(promise, e) }
     }
@@ -91,16 +91,18 @@ class LocalDictionariesModule : Module() {
   private fun admit(id: String): Work {
     return store.admitWork(id)
   }
-  private fun submit(promise: Promise, id: String? = null, work: Work = Work(), block: () -> JSONObject?) {
+  private fun submit(promise: Promise, id: String? = null, work: Work = Work(), presentation: Boolean = false, block: () -> JSONObject?) {
     try {
       executor.execute {
         val deadline = Runnable { work.cancel() }
         main.postDelayed(deadline, 300_000) // finite wall-clock watchdog; JNI/provider work cancels cooperatively
+        var delivered = false
         try {
           work.check(); val result = block(); work.check()
           promise.resolve(JSONObject().put("status", "ok").put("data", result ?: JSONObject.NULL).toString())
+          delivered = true
         } catch (e: Exception) { if (id != null) store.terminal(id, work.cancelled.get()); resolveError(promise, e) }
-        finally { main.removeCallbacks(deadline); if (id != null) store.jobs.remove(id, work) }
+        finally { if (presentation) presentations.finishDelivery(work, delivered); main.removeCallbacks(deadline); if (id != null) store.jobs.remove(id, work) }
       }
     } catch (_: java.util.concurrent.RejectedExecutionException) { if (id != null) store.jobs.remove(id, work); resolveError(promise, DictionaryFailure("limit-exceeded")) }
   }

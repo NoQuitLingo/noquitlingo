@@ -18,6 +18,11 @@ import {
 } from "lucide-react";
 import DictionaryResults from "../aui/DictionaryResults";
 import DangerousHtml from "../Dictionary/DangerousHtml";
+import { DeviceDictionaryBody } from "../Dictionary/DeviceDictionaryBody";
+import type {
+  DictionaryHtmlBody,
+  DictionarySourceRef,
+} from "@lumoralingo/shared/local-dictionaries";
 import {
   type ContextualLookupConversationViewModel,
   type LookupObservationDetail,
@@ -47,9 +52,16 @@ interface DictionarySourcePayload {
   entry?: unknown;
   sourceId?: string;
   displayName?: string;
+  source?: DictionarySourceRef;
+  revision?: string;
+  body?: DictionaryHtmlBody | { kind: "structured"; entries: unknown[] };
+  status?: "pending" | "found" | "not-found" | "unavailable" | "error";
 }
 
 interface InspectorData {
+  word?: string;
+  lookupPolicy?: "local-only" | "selected-online";
+  preferredSourceId?: string;
   found?: boolean;
   sources?: DictionarySourcePayload[];
   dictionaryState?: "ready" | "unconfigured" | "invalid" | "unavailable";
@@ -231,8 +243,14 @@ const WordInspector = ({
   conversation,
 }: WordInspectorProps) => {
   const { t, formatter } = useI18n();
+  const typedInspectorData = (inspectorData || null) as InspectorData | null;
+  const localOnly =
+    typedInspectorData?.lookupPolicy === "local-only" ||
+    (window.lumoraDesktop?.localDictionaries?.available === true &&
+      typedInspectorData?.lookupPolicy !== "selected-online");
+  const [dictionaryScrollOffsets] = useState(() => new Map<string, number>());
   const protectedImage = useProtectedGeneratedImageUrl(
-    selectedWord && !isGeneratingImage ? generatedImage : null,
+    !localOnly && selectedWord && !isGeneratingImage ? generatedImage : null,
   );
   const cardRef = useModalFocus<HTMLDivElement>({
     open: Boolean(selectedWord),
@@ -253,7 +271,6 @@ const WordInspector = ({
     sessionKey: contextualLookupSessionKey,
     latestUserMessageId: latestConversationUserMessageId,
   });
-  const typedInspectorData = (inspectorData || null) as InspectorData | null;
   const hasInspectorData = typedInspectorData !== null;
   const dictionaryUnavailable = Boolean(
     typedInspectorData?.dictionaryState &&
@@ -262,7 +279,12 @@ const WordInspector = ({
   );
   const dictionaryTabs = useMemo(() => {
     const explicitSources = (typedInspectorData?.sources || [])
-      .filter((source) => source?.found)
+      .filter(
+        (source) =>
+          source?.found ||
+          source?.source?.origin === "device" ||
+          ["pending", "unavailable", "error"].includes(source?.status || ""),
+      )
       .map((source, index) => ({
         key: `source:${source.sourceId || source.displayName || index}`,
         label:
@@ -273,8 +295,14 @@ const WordInspector = ({
           }),
         entries: (source.entries ||
           (source.entry ? [source.entry] : [])) as never[],
+        payload: source,
       }))
-      .filter((source) => source.entries.length > 0);
+      .filter(
+        (source) =>
+          source.entries.length > 0 ||
+          source.payload.source?.origin === "device" ||
+          Boolean(source.payload.status),
+      );
 
     if (explicitSources.length > 0) {
       return explicitSources;
@@ -284,8 +312,14 @@ const WordInspector = ({
   }, [formatter, t, typedInspectorData]);
   // Derive default tab from inspectorData (memoized to avoid recalculation)
   const defaultTab = useMemo(() => {
-    return dictionaryTabs[0]?.key || "source:dictionary";
-  }, [dictionaryTabs]);
+    return (
+      dictionaryTabs.find(
+        (tab) => tab.payload.sourceId === typedInspectorData?.preferredSourceId,
+      )?.key ||
+      dictionaryTabs[0]?.key ||
+      "source:dictionary"
+    );
+  }, [dictionaryTabs, typedInspectorData?.preferredSourceId]);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>(
     defaultTab as ActiveTab,
@@ -441,6 +475,12 @@ const WordInspector = ({
     if (dictionaryTabs.some((tab) => tab.key === activeTab)) return activeTab;
     return defaultTab;
   }, [activeTab, dictionaryTabs, defaultTab]);
+  const activeDictionarySource = dictionaryTabs.find(
+    (tab) => tab.key === effectiveTab,
+  )?.payload;
+  const htmlActive =
+    activeDictionarySource?.body?.kind === "html" &&
+    activeDictionarySource?.source?.origin === "device";
 
   const orderedDictionaryTabs = useMemo(() => {
     const activeIndex = dictionaryTabs.findIndex(
@@ -462,11 +502,12 @@ const WordInspector = ({
     setUsages([]);
     setIsHistoryLoading(false);
     setIsUsagesLoading(false);
-  }, [selectedWord, currentSentenceContext, lookupSourceKey]);
+  }, [selectedWord, currentSentenceContext, lookupSourceKey, localOnly]);
 
   useEffect(() => {
     const fetchKey = `${selectedWord || ""}::${currentSentenceContext || ""}::${lookupSourceKey}`;
     if (
+      localOnly ||
       !shouldStartWordInspectorBackgroundFetch({
         selectedWord,
         hasInspectorData,
@@ -518,10 +559,11 @@ const WordInspector = ({
     lookupSourceKey,
     isInspecting,
     hasInspectorData,
+    localOnly,
   ]);
 
   useEffect(() => {
-    if (effectiveTab !== "USAGES" || !selectedWord) {
+    if (localOnly || effectiveTab !== "USAGES" || !selectedWord) {
       return;
     }
 
@@ -574,6 +616,7 @@ const WordInspector = ({
     lookupSourceKey,
     lookupSourceMeta?.sourceType,
     lookupSourceMeta?.sourceId,
+    localOnly,
   ]);
 
   if (!selectedWord) return null;
@@ -601,6 +644,14 @@ const WordInspector = ({
           term: selectedWord,
         })}
         tabIndex={-1}
+        style={
+          htmlActive
+            ? {
+                height:
+                  "min(85dvh, calc(100dvh - var(--lumoralingo-titlebar-height, 0px)))",
+              }
+            : undefined
+        }
         className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 focus:outline-none md:w-[420px] md:rounded-2xl md:border md:bg-surface-canvas md:backdrop-blur-none md:slide-in-from-right-10 rtl:md:slide-in-from-left-10"
         onPointerDown={onUserActivity}
         onClick={onUserActivity}
@@ -614,21 +665,24 @@ const WordInspector = ({
         <div className="relative z-10 flex shrink-0 items-center justify-between border-b border-border-default bg-surface-raised/60 p-5">
           <div className="flex items-center gap-4">
             <span className="text-2xl font-serif font-bold tracking-tight text-text-primary drop-shadow-sm">
-              {selectedWord}
+              {typedInspectorData?.word || selectedWord}
             </span>
-            <button
-              onClick={() => {
-                onLookupInteraction?.({ type: "pronunciation_requested" });
-                onPlayAudio(selectedWord);
-              }}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg transition-all hover:border-transparent hover:bg-action-primary-bg hover:text-text-inverse active:scale-95"
-              aria-label={t("dictionary:actions.playPronunciationFor", {
-                term: selectedWord,
-              })}
-              title={t("dictionary:actions.playPronunciation")}
-            >
-              <Volume2 className="w-4 h-4 fill-current" />
-            </button>
+            {!localOnly &&
+              activeDictionarySource?.source?.origin !== "device" && (
+                <button
+                  onClick={() => {
+                    onLookupInteraction?.({ type: "pronunciation_requested" });
+                    onPlayAudio(selectedWord);
+                  }}
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg transition-all hover:border-transparent hover:bg-action-primary-bg hover:text-text-inverse active:scale-95"
+                  aria-label={t("dictionary:actions.playPronunciationFor", {
+                    term: selectedWord,
+                  })}
+                  title={t("dictionary:actions.playPronunciation")}
+                >
+                  <Volume2 className="w-4 h-4 fill-current" />
+                </button>
+              )}
           </div>
           <button
             aria-label={t("dictionary:actions.closeDictionary")}
@@ -642,107 +696,111 @@ const WordInspector = ({
         {/* Content - Using DictionaryResults */}
         <div
           ref={contentScrollRef}
-          className="relative z-10 flex-1 overflow-y-auto overscroll-y-contain custom-scrollbar p-1"
+          className={`relative z-10 min-h-0 flex-1 overscroll-y-contain custom-scrollbar p-1 ${htmlActive ? "flex flex-col overflow-hidden" : "overflow-y-auto"}`}
           style={{ contain: "layout paint", scrollbarGutter: "stable" }}
           onScroll={onUserActivity}
         >
           {/* Streaming Context Explanation Section */}
-          {(contextExplanation || isExplaining) && (
-            <div className="mx-4 mt-4 mb-2 rounded-xl border border-border-default bg-surface-raised/40 p-4">
-              <div className="text-sm leading-relaxed text-text-secondary font-sans">
-                {contextExplanation ? (
-                  <StreamingMarkdown
-                    components={markdownComponents}
-                    isStreaming={isExplaining}
-                    revealKey={
-                      contextualLookupSessionKey ||
-                      `${selectedWord}:${currentSentenceContext}:${currentStyle}`
-                    }
-                  >
-                    {contextExplanation}
-                  </StreamingMarkdown>
-                ) : (
-                  t("dictionary:status.analyzing")
-                )}
-              </div>
+          {!localOnly &&
+            !htmlActive &&
+            (contextExplanation || isExplaining) && (
+              <div className="mx-4 mt-4 mb-2 rounded-xl border border-border-default bg-surface-raised/40 p-4">
+                <div className="text-sm leading-relaxed text-text-secondary font-sans">
+                  {contextExplanation ? (
+                    <StreamingMarkdown
+                      components={markdownComponents}
+                      isStreaming={isExplaining}
+                      revealKey={
+                        contextualLookupSessionKey ||
+                        `${selectedWord}:${currentSentenceContext}:${currentStyle}`
+                      }
+                    >
+                      {contextExplanation}
+                    </StreamingMarkdown>
+                  ) : (
+                    t("dictionary:status.analyzing")
+                  )}
+                </div>
 
-              {/* Generated Image Section */}
-              {(isGeneratingImage || generatedImage || canGenerateImage) && (
-                <div className="mt-4 border-t border-action-primary-bg/20 pt-3">
-                  <div className="flex items-center gap-2 mb-2">
-                    <ImageIcon className="w-3 h-3 text-status-warning-fg" />
-                    <span className="text-xs text-status-warning-fg uppercase tracking-wider font-mono">
-                      {t("dictionary:media.visualizationTitle")}
-                    </span>
-                  </div>
-
-                  {isGeneratingImage || protectedImage.isLoading ? (
-                    <div className="flex flex-col items-center justify-center py-4 bg-surface-canvas/20 rounded">
-                      <Loader2 className="w-5 h-5 animate-spin text-status-warning-fg mb-2" />
-                      <span className="text-[10px] text-text-muted uppercase font-mono tracking-widest">
-                        {t("dictionary:status.generatingImage")}
+                {/* Generated Image Section */}
+                {(isGeneratingImage || generatedImage || canGenerateImage) && (
+                  <div className="mt-4 border-t border-action-primary-bg/20 pt-3">
+                    <div className="flex items-center gap-2 mb-2">
+                      <ImageIcon className="w-3 h-3 text-status-warning-fg" />
+                      <span className="text-xs text-status-warning-fg uppercase tracking-wider font-mono">
+                        {t("dictionary:media.visualizationTitle")}
                       </span>
                     </div>
-                  ) : protectedImage.url ? (
-                    <div className="relative group overflow-hidden rounded border border-border">
-                      <img
-                        src={protectedImage.url}
-                        onError={protectedImage.onError}
-                        alt={t("dictionary:media.visualizationAlt", {
-                          term: selectedWord,
-                        })}
-                        className="w-full h-auto object-cover max-h-[200px]"
-                      />
-                    </div>
-                  ) : (
-                    <button
-                      onClick={
-                        generatedImage ? protectedImage.retry : onGenerateImage
-                      }
-                      className="w-full py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 text-status-warning-fg hover:bg-status-warning-fg/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
-                    >
-                      <ImageIcon className="w-3 h-3" />
-                      {t("dictionary:actions.generateVisualization")}
-                    </button>
-                  )}
-                </div>
-              )}
 
-              {/* Explanation styles rerender this inline result; typed questions alone create chat turns. */}
-              {!isExplaining && contextExplanation && (
-                <div className="mt-4 flex gap-2 border-t border-border-default pt-3">
-                  {currentStyle !== "simple" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onExplainStyle("simple");
-                        scrollContentToTop();
-                      }}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-text-secondary/25 py-2 font-mono text-[10px] font-bold uppercase text-text-secondary transition-colors hover:bg-surface-raisedHover/35 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <BookOpen className="h-3 w-3" />
-                      <span>{t("learning:dictionary.actions.simpler")}</span>
-                    </button>
-                  )}
-                  {currentStyle !== "deep" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onExplainStyle("deep");
-                        scrollContentToTop();
-                      }}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-status-warning-fg/20 py-2 font-mono text-[10px] font-bold uppercase text-status-warning-fg transition-colors hover:bg-status-warning-fg/10 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <Languages className="h-3 w-3" />
-                      <span>{t("learning:dictionary.actions.goDeeper")}</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+                    {isGeneratingImage || protectedImage.isLoading ? (
+                      <div className="flex flex-col items-center justify-center py-4 bg-surface-canvas/20 rounded">
+                        <Loader2 className="w-5 h-5 animate-spin text-status-warning-fg mb-2" />
+                        <span className="text-[10px] text-text-muted uppercase font-mono tracking-widest">
+                          {t("dictionary:status.generatingImage")}
+                        </span>
+                      </div>
+                    ) : protectedImage.url ? (
+                      <div className="relative group overflow-hidden rounded border border-border">
+                        <img
+                          src={protectedImage.url}
+                          onError={protectedImage.onError}
+                          alt={t("dictionary:media.visualizationAlt", {
+                            term: selectedWord,
+                          })}
+                          className="w-full h-auto object-cover max-h-[200px]"
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        onClick={
+                          generatedImage
+                            ? protectedImage.retry
+                            : onGenerateImage
+                        }
+                        className="w-full py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 text-status-warning-fg hover:bg-status-warning-fg/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
+                      >
+                        <ImageIcon className="w-3 h-3" />
+                        {t("dictionary:actions.generateVisualization")}
+                      </button>
+                    )}
+                  </div>
+                )}
 
-          {conversation ? (
+                {/* Explanation styles rerender this inline result; typed questions alone create chat turns. */}
+                {!isExplaining && contextExplanation && (
+                  <div className="mt-4 flex gap-2 border-t border-border-default pt-3">
+                    {currentStyle !== "simple" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onExplainStyle("simple");
+                          scrollContentToTop();
+                        }}
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-text-secondary/25 py-2 font-mono text-[10px] font-bold uppercase text-text-secondary transition-colors hover:bg-surface-raisedHover/35 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <BookOpen className="h-3 w-3" />
+                        <span>{t("learning:dictionary.actions.simpler")}</span>
+                      </button>
+                    )}
+                    {currentStyle !== "deep" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onExplainStyle("deep");
+                          scrollContentToTop();
+                        }}
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-status-warning-fg/20 py-2 font-mono text-[10px] font-bold uppercase text-status-warning-fg transition-colors hover:bg-status-warning-fg/10 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Languages className="h-3 w-3" />
+                        <span>{t("learning:dictionary.actions.goDeeper")}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+          {!htmlActive && conversation ? (
             <div
               ref={conversationAnchorRef}
               data-testid="contextual-conversation-scroll-anchor"
@@ -770,10 +828,11 @@ const WordInspector = ({
                   {t("dictionary:status.retrieving")}
                 </span>
               </div>
-            ) : typedInspectorData?.found ||
+            ) : dictionaryTabs.length > 0 ||
+              typedInspectorData?.found ||
               history.length > 0 ||
               usages.length > 0 ? (
-              <div className="flex flex-col h-full">
+              <div className="flex min-h-0 flex-1 flex-col h-full">
                 {/* Dictionary Tabs */}
                 <div className="shrink-0 z-10 sticky top-0 bg-surface-canvas/95 px-4 pt-2 backdrop-blur-xl md:bg-surface-canvas md:backdrop-blur-none">
                   <div className="flex items-stretch gap-2">
@@ -801,6 +860,7 @@ const WordInspector = ({
                       className={`flex gap-2 ${hasDictionaryTabs ? "flex-none" : "flex-1"}`}
                     >
                       <button
+                        disabled={localOnly}
                         onClick={() => selectTab("USAGES")}
                         className={`${hasDictionaryTabs ? "min-w-[5.75rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
                           effectiveTab === "USAGES"
@@ -813,6 +873,7 @@ const WordInspector = ({
                         })}
                       </button>
                       <button
+                        disabled={localOnly}
                         onClick={() => selectTab("HISTORY")}
                         className={`${hasDictionaryTabs ? "min-w-[6rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
                           effectiveTab === "HISTORY"
@@ -831,7 +892,16 @@ const WordInspector = ({
                 </div>
 
                 {/* Results */}
-                <div className="flex-1 p-4 mt-2">
+                <div
+                  className={`min-h-0 flex-1 ${htmlActive ? "flex flex-col" : "p-4 mt-2"}`}
+                >
+                  {localOnly &&
+                    (effectiveTab === "USAGES" ||
+                      effectiveTab === "HISTORY") && (
+                      <p className="p-4 text-sm text-text-secondary">
+                        {t("dictionary:linked.localOnlyHint")}
+                      </p>
+                    )}
                   {dictionaryUnavailable &&
                   effectiveTab !== "USAGES" &&
                   effectiveTab !== "HISTORY" ? (
@@ -845,203 +915,214 @@ const WordInspector = ({
                       </p>
                     </div>
                   ) : null}
-                  {(effectiveTab === "USAGES" ||
-                    effectiveTab === "HISTORY") && (
-                    <div className="space-y-4 animate-in slide-in-from-right-4 px-2 duration-300 rtl:slide-in-from-left-4">
-                      <div className="flex items-center justify-between mb-4">
-                        <div className="flex items-center font-mono text-[10px] uppercase tracking-widest text-text-muted">
-                          <span>
+                  {!localOnly &&
+                    (effectiveTab === "USAGES" ||
+                      effectiveTab === "HISTORY") && (
+                      <div className="space-y-4 animate-in slide-in-from-right-4 px-2 duration-300 rtl:slide-in-from-left-4">
+                        <div className="flex items-center justify-between mb-4">
+                          <div className="flex items-center font-mono text-[10px] uppercase tracking-widest text-text-muted">
+                            <span>
+                              {effectiveTab === "USAGES"
+                                ? t("dictionary:context.otherUsages")
+                                : t("dictionary:context.lookupHistory")}
+                            </span>
+                          </div>
+                          <span className="text-[9px] text-text-muted font-mono">
                             {effectiveTab === "USAGES"
-                              ? t("dictionary:context.otherUsages")
-                              : t("dictionary:context.lookupHistory")}
+                              ? t("dictionary:context.usageCapacity", {
+                                  count: usages.length,
+                                  formattedCount: formatter.formatNumber(
+                                    usages.length,
+                                  ),
+                                  formattedMaximum: formatter.formatNumber(10),
+                                })
+                              : t("dictionary:context.encounters", {
+                                  count: history.length,
+                                  formattedCount: formatter.formatNumber(
+                                    history.length,
+                                  ),
+                                })}
                           </span>
                         </div>
-                        <span className="text-[9px] text-text-muted font-mono">
-                          {effectiveTab === "USAGES"
-                            ? t("dictionary:context.usageCapacity", {
-                                count: usages.length,
-                                formattedCount: formatter.formatNumber(
-                                  usages.length,
-                                ),
-                                formattedMaximum: formatter.formatNumber(10),
-                              })
-                            : t("dictionary:context.encounters", {
-                                count: history.length,
-                                formattedCount: formatter.formatNumber(
-                                  history.length,
-                                ),
-                              })}
-                        </span>
-                      </div>
 
-                      {effectiveTab === "USAGES" &&
-                        sourceBuckets.length > 0 && (
-                          <div className="mb-4 rounded-xl border border-border-default bg-surface-raised/30 p-3">
-                            <div className="mb-2 text-[9px] font-mono uppercase tracking-widest text-text-muted">
-                              {t("dictionary:context.sources", {
-                                count: sourceBuckets.length,
-                                formattedCount: formatter.formatNumber(
-                                  sourceBuckets.length,
-                                ),
-                              })}
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                              {sourceBuckets.map((bucket, idx) => (
-                                <span
-                                  key={`${bucket.label}-${idx}`}
-                                  className="inline-flex items-center gap-1 rounded-full border border-border-default bg-surface-card px-2 py-1 text-[10px] text-text-secondary"
-                                  title={bucket.label}
-                                >
-                                  <span className="max-w-[220px] truncate">
-                                    {bucket.label}
-                                  </span>
-                                  <span className="opacity-70">
-                                    {t("dictionary:context.sourceOccurrences", {
-                                      formattedCount: formatter.formatNumber(
-                                        bucket.count,
-                                      ),
-                                    })}
-                                  </span>
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                      {effectiveTab === "USAGES" && isUsagesLoading && (
-                        <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
-                          {t("dictionary:context.loadingUsages")}
-                        </div>
-                      )}
-
-                      {effectiveTab === "USAGES" &&
-                        !isUsagesLoading &&
-                        usages.length === 0 && (
-                          <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
-                            {t("dictionary:context.emptyUsages")}
-                          </div>
-                        )}
-
-                      {effectiveTab === "HISTORY" && isHistoryLoading && (
-                        <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
-                          {t("dictionary:context.loadingHistory")}
-                        </div>
-                      )}
-
-                      {effectiveTab === "HISTORY" &&
-                        !isHistoryLoading &&
-                        history.length === 0 && (
-                          <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
-                            {t("dictionary:context.emptyHistory")}
-                          </div>
-                        )}
-
-                      <div className="space-y-3">
-                        {(effectiveTab === "USAGES"
-                          ? groupedUsages.map((group, groupIdx) => ({
-                              source_type: group.sourceType,
-                              source_title: group.sourceLabel,
-                              chapter_title: null,
-                              source_label: group.sourceLabel,
-                              source_id: null,
-                              created_at: group.createdAt,
-                              context_sentence: "",
-                              __group: group,
-                              __idx: groupIdx,
-                            }))
-                          : history
-                        ).map((item, idx) => {
-                          const usageGroup =
-                            effectiveTab === "USAGES"
-                              ? (
-                                  item as HistoryItem & {
-                                    __group: {
-                                      sourceLabel: string;
-                                      sourceType: string;
-                                      createdAt: string;
-                                      items: HistoryItem[];
-                                    };
-                                    __idx: number;
-                                  }
-                                ).__group
-                              : null;
-                          const date = new Date(item.created_at);
-                          const isRecent = now - date.getTime() < 86400000; // 24h
-                          const SourceIcon = getHistorySourceIcon(
-                            item.source_type,
-                          );
-                          const { primaryTitle, secondaryTitle } =
-                            getHistorySourceTitles(
-                              item,
-                              t("dictionary:sources.unknown"),
-                              formatter.compare,
-                            );
-
-                          return (
-                            <div
-                              key={idx}
-                              className="group relative overflow-hidden rounded-xl border border-border-subtle bg-surface-raised/50 backdrop-blur-sm transition-all duration-300 hover:border-border-hover hover:bg-surface-raisedHover md:bg-surface-raised md:backdrop-blur-none"
-                            >
-                              <div className="p-4">
-                                {/* Header */}
-                                <div className="flex items-center justify-between mb-3">
-                                  <div className="flex items-center gap-2">
-                                    <div className="rounded bg-surface-raised p-1 text-text-muted transition-colors group-hover:bg-surface-cardHover group-hover:text-text-secondary">
-                                      <SourceIcon className="h-3 w-3" />
-                                    </div>
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted font-mono">
-                                      {item.source_type.replace(/_/g, " ")}
-                                    </span>
-                                  </div>
-
-                                  <div className="flex items-center gap-1.5 text-[10px] text-text-muted font-mono">
-                                    <Calendar className="w-2.5 h-2.5 opacity-50" />
-                                    <span>
-                                      {formatter.formatInstant(date, {
-                                        month: "short",
-                                        day: "numeric",
-                                      }) || t("dictionary:context.dateUnknown")}
-                                    </span>
-                                    {isRecent && (
-                                      <span className="ms-1 rounded bg-surface-card px-1.5 py-0.5 text-[9px] text-text-muted">
-                                        {t("dictionary:context.new")}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div className="mb-3 min-w-0">
-                                  <div
-                                    className="truncate text-xs font-medium text-text-secondary"
-                                    title={primaryTitle}
+                        {effectiveTab === "USAGES" &&
+                          sourceBuckets.length > 0 && (
+                            <div className="mb-4 rounded-xl border border-border-default bg-surface-raised/30 p-3">
+                              <div className="mb-2 text-[9px] font-mono uppercase tracking-widest text-text-muted">
+                                {t("dictionary:context.sources", {
+                                  count: sourceBuckets.length,
+                                  formattedCount: formatter.formatNumber(
+                                    sourceBuckets.length,
+                                  ),
+                                })}
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                {sourceBuckets.map((bucket, idx) => (
+                                  <span
+                                    key={`${bucket.label}-${idx}`}
+                                    className="inline-flex items-center gap-1 rounded-full border border-border-default bg-surface-card px-2 py-1 text-[10px] text-text-secondary"
+                                    title={bucket.label}
                                   >
-                                    {primaryTitle}
-                                    {usageGroup ? (
-                                      <span className="ms-2 text-[10px] text-text-muted">
-                                        {t("dictionary:context.contextCount", {
-                                          count: usageGroup.items.length,
+                                    <span className="max-w-[220px] truncate">
+                                      {bucket.label}
+                                    </span>
+                                    <span className="opacity-70">
+                                      {t(
+                                        "dictionary:context.sourceOccurrences",
+                                        {
                                           formattedCount:
                                             formatter.formatNumber(
-                                              usageGroup.items.length,
+                                              bucket.count,
                                             ),
-                                        })}
+                                        },
+                                      )}
+                                    </span>
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                        {effectiveTab === "USAGES" && isUsagesLoading && (
+                          <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
+                            {t("dictionary:context.loadingUsages")}
+                          </div>
+                        )}
+
+                        {effectiveTab === "USAGES" &&
+                          !isUsagesLoading &&
+                          usages.length === 0 && (
+                            <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
+                              {t("dictionary:context.emptyUsages")}
+                            </div>
+                          )}
+
+                        {effectiveTab === "HISTORY" && isHistoryLoading && (
+                          <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
+                            {t("dictionary:context.loadingHistory")}
+                          </div>
+                        )}
+
+                        {effectiveTab === "HISTORY" &&
+                          !isHistoryLoading &&
+                          history.length === 0 && (
+                            <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
+                              {t("dictionary:context.emptyHistory")}
+                            </div>
+                          )}
+
+                        <div className="space-y-3">
+                          {(effectiveTab === "USAGES"
+                            ? groupedUsages.map((group, groupIdx) => ({
+                                source_type: group.sourceType,
+                                source_title: group.sourceLabel,
+                                chapter_title: null,
+                                source_label: group.sourceLabel,
+                                source_id: null,
+                                created_at: group.createdAt,
+                                context_sentence: "",
+                                __group: group,
+                                __idx: groupIdx,
+                              }))
+                            : history
+                          ).map((item, idx) => {
+                            const usageGroup =
+                              effectiveTab === "USAGES"
+                                ? (
+                                    item as HistoryItem & {
+                                      __group: {
+                                        sourceLabel: string;
+                                        sourceType: string;
+                                        createdAt: string;
+                                        items: HistoryItem[];
+                                      };
+                                      __idx: number;
+                                    }
+                                  ).__group
+                                : null;
+                            const date = new Date(item.created_at);
+                            const isRecent = now - date.getTime() < 86400000; // 24h
+                            const SourceIcon = getHistorySourceIcon(
+                              item.source_type,
+                            );
+                            const { primaryTitle, secondaryTitle } =
+                              getHistorySourceTitles(
+                                item,
+                                t("dictionary:sources.unknown"),
+                                formatter.compare,
+                              );
+
+                            return (
+                              <div
+                                key={idx}
+                                className="group relative overflow-hidden rounded-xl border border-border-subtle bg-surface-raised/50 backdrop-blur-sm transition-all duration-300 hover:border-border-hover hover:bg-surface-raisedHover md:bg-surface-raised md:backdrop-blur-none"
+                              >
+                                <div className="p-4">
+                                  {/* Header */}
+                                  <div className="flex items-center justify-between mb-3">
+                                    <div className="flex items-center gap-2">
+                                      <div className="rounded bg-surface-raised p-1 text-text-muted transition-colors group-hover:bg-surface-cardHover group-hover:text-text-secondary">
+                                        <SourceIcon className="h-3 w-3" />
+                                      </div>
+                                      <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted font-mono">
+                                        {item.source_type.replace(/_/g, " ")}
                                       </span>
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5 text-[10px] text-text-muted font-mono">
+                                      <Calendar className="w-2.5 h-2.5 opacity-50" />
+                                      <span>
+                                        {formatter.formatInstant(date, {
+                                          month: "short",
+                                          day: "numeric",
+                                        }) ||
+                                          t("dictionary:context.dateUnknown")}
+                                      </span>
+                                      {isRecent && (
+                                        <span className="ms-1 rounded bg-surface-card px-1.5 py-0.5 text-[9px] text-text-muted">
+                                          {t("dictionary:context.new")}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="mb-3 min-w-0">
+                                    <div
+                                      className="truncate text-xs font-medium text-text-secondary"
+                                      title={primaryTitle}
+                                    >
+                                      {primaryTitle}
+                                      {usageGroup ? (
+                                        <span className="ms-2 text-[10px] text-text-muted">
+                                          {t(
+                                            "dictionary:context.contextCount",
+                                            {
+                                              count: usageGroup.items.length,
+                                              formattedCount:
+                                                formatter.formatNumber(
+                                                  usageGroup.items.length,
+                                                ),
+                                            },
+                                          )}
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    {secondaryTitle ? (
+                                      <div
+                                        className="mt-0.5 truncate text-[10px] text-text-muted"
+                                        title={secondaryTitle}
+                                      >
+                                        {secondaryTitle}
+                                      </div>
                                     ) : null}
                                   </div>
-                                  {secondaryTitle ? (
-                                    <div
-                                      className="mt-0.5 truncate text-[10px] text-text-muted"
-                                      title={secondaryTitle}
-                                    >
-                                      {secondaryTitle}
-                                    </div>
-                                  ) : null}
-                                </div>
 
-                                {/* Content */}
-                                <div className="relative space-y-2">
-                                  {(usageGroup ? usageGroup.items : [item]).map(
-                                    (usageItem, usageIdx) => (
+                                  {/* Content */}
+                                  <div className="relative space-y-2">
+                                    {(usageGroup
+                                      ? usageGroup.items
+                                      : [item]
+                                    ).map((usageItem, usageIdx) => (
                                       <div
                                         key={`${idx}-${usageIdx}`}
                                         className="border-s border-border-default ps-2 font-serif text-sm leading-relaxed text-text-secondary transition-colors group-hover:border-border-hover"
@@ -1057,26 +1138,77 @@ const WordInspector = ({
                                           )}
                                         />
                                       </div>
-                                    ),
-                                  )}
+                                    ))}
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          );
-                        })}
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
 
                   {dictionaryTabs.map((tab) =>
                     effectiveTab === tab.key ? (
-                      <MemoizedDictionaryResults
-                        key={tab.key}
-                        word={selectedWord}
-                        source={tab.label}
-                        entries={tab.entries}
-                        onLookupTerm={onLookupTerm}
-                      />
+                      tab.payload.body?.kind === "html" &&
+                      tab.payload.source?.origin === "device" &&
+                      tab.payload.revision ? (
+                        <DeviceDictionaryBody
+                          key={`${tab.key}:${tab.payload.revision}:${typedInspectorData?.word}`}
+                          installationId={tab.payload.source.installationId}
+                          revision={tab.payload.revision}
+                          body={tab.payload.body}
+                          query={typedInspectorData?.word || selectedWord}
+                          onLookupTerm={onLookupTerm}
+                          onClose={onClose}
+                          scrollOffsets={dictionaryScrollOffsets}
+                        />
+                      ) : tab.entries.length > 0 ? (
+                        <MemoizedDictionaryResults
+                          key={tab.key}
+                          word={selectedWord}
+                          source={tab.label}
+                          entries={tab.entries}
+                          onLookupTerm={onLookupTerm}
+                        />
+                      ) : (
+                        <div
+                          key={tab.key}
+                          role="status"
+                          className="p-4 text-sm text-text-secondary"
+                        >
+                          <p>
+                            {t(
+                              tab.payload.status === "pending"
+                                ? "dictionary:status.preparing"
+                                : tab.payload.status === "not-found"
+                                  ? "dictionary:notFound.title"
+                                  : "dictionary:linked.sourceUnavailable",
+                            )}
+                          </p>
+                          {tab.payload.status !== "pending" &&
+                            tab.payload.status !== "not-found" &&
+                            onRetryDictionary && (
+                              <button
+                                type="button"
+                                className="p-2 text-action-primary-bg"
+                                onClick={onRetryDictionary}
+                              >
+                                {t("common:actions.retry")}
+                              </button>
+                            )}
+                          {tab.payload.source?.origin === "device" &&
+                            tab.payload.status !== "pending" && (
+                              <a
+                                href="/settings/device-dictionaries"
+                                onClick={onClose}
+                                className="block p-2 text-action-primary-bg"
+                              >
+                                {t("common:actions.openSettings")}
+                              </a>
+                            )}
+                        </div>
+                      )
                     ) : null,
                   )}
                 </div>
@@ -1134,7 +1266,7 @@ const WordInspector = ({
           </>
         </div>
 
-        {conversation && contextualLookupSessionKey ? (
+        {!htmlActive && conversation && contextualLookupSessionKey ? (
           <ContextualLookupComposer
             conversation={conversation}
             sessionKey={contextualLookupSessionKey}

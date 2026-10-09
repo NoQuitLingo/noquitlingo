@@ -64,6 +64,24 @@ const dictionarySources: DictionarySourceSummary[] = [
 ];
 
 describe("DictionarySourceSettingsSection", () => {
+  it("allows the last source to be disabled and persists explicit emptiness on unmount", () => {
+    const save = jest.fn();
+    const { unmount } = render(
+      <DictionarySourceSettingsSection
+        dictionaryMessage=""
+        dictionarySources={dictionarySources}
+        enabledDictionarySourceIds={["free_ecdict"]}
+        onSetEnabledDictionarySourceIds={save}
+      />,
+    );
+    fireEvent.press(screen.getByLabelText("Free ECDICT dictionary source"));
+    expect(
+      screen.getByLabelText("Free ECDICT dictionary source").props
+        .accessibilityState.checked,
+    ).toBe(false);
+    unmount();
+    expect(save).toHaveBeenCalledWith([]);
+  });
   beforeEach(() => {
     jest.useFakeTimers();
     mockIconRenderCounts.bookOpen = 0;

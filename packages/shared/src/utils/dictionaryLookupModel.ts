@@ -18,6 +18,7 @@ export interface InspectorData {
   dictionaryState?: DictionaryRuntimeState;
   refreshFailed?: boolean;
   lookupPolicy?: "local-only" | "selected-online";
+  preferredSourceId?: string;
 }
 
 export interface InspectorSourceData {

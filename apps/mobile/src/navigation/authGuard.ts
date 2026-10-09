@@ -6,6 +6,7 @@ type AuthGuardInput = {
   hasUser: boolean;
   segments: readonly string[];
   mode?: RouteMode;
+  deviceDictionarySettingsAvailable?: boolean;
 };
 
 const ADD_ACCOUNT_MODE = "add-account";
@@ -18,9 +19,7 @@ function isAddAccountMode(mode: RouteMode): boolean {
 }
 
 function normalizeRouteMode(mode: RouteMode): string {
-  return Array.isArray(mode)
-    ? mode.join(SEGMENT_KEY_SEPARATOR)
-    : mode ?? "";
+  return Array.isArray(mode) ? mode.join(SEGMENT_KEY_SEPARATOR) : (mode ?? "");
 }
 
 export function getMobileAuthGuardRedirectRequestKey({
@@ -41,7 +40,15 @@ export function getMobileAuthGuardRedirect({
   hasUser,
   segments,
   mode,
+  deviceDictionarySettingsAvailable = false,
 }: AuthGuardInput): string | null {
+  if (
+    deviceDictionarySettingsAvailable &&
+    segments.length === 2 &&
+    segments[0] === "settings" &&
+    segments[1] === "device-dictionaries"
+  )
+    return null;
   const inAuthGroup = segments[0] === "auth";
   const isLoginRoute = segments[1] === "login";
   const isDedicatedAddAccountRoute = segments[1] === "add-account";

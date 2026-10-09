@@ -71,6 +71,7 @@ export interface GlobalSettings {
   localMergeRequired: boolean;
   transcriptionRemoteUrl: string;
   enabledDictionarySourceIds: string[];
+  enabledDictionarySourceSelectionExplicit?: boolean;
   contextualLookupMaxTurns: number;
   learningLanguage: string;
   explanationLocale: ExplanationLocale;
@@ -116,6 +117,7 @@ export const DEFAULT_SETTINGS = {
   localMergeRequired: false,
   transcriptionRemoteUrl: "",
   enabledDictionarySourceIds: [] as string[],
+  enabledDictionarySourceSelectionExplicit: false,
   contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
   learningLanguage: "en",
   explanationLocale: resolveInitialExplanationLocale(
@@ -244,6 +246,8 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
             )
               ? parsed.enabledDictionarySourceIds
               : [],
+            enabledDictionarySourceSelectionExplicit:
+              parsed.enabledDictionarySourceSelectionExplicit === true,
             contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
               parsed.contextualLookupMaxTurns,
             ),
@@ -344,13 +348,31 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       return;
     }
     const incoming = syncedPreferences.data.preferences;
-    if (Object.keys(incoming).length === 0) {
+    if (Object.keys(incoming).length === 0 && !activeAccount) {
       return;
     }
 
     setSettings((prev) => {
+      const explicit =
+        syncedPreferences.data.configuredKeys?.includes(
+          "enabledDictionarySourceIds",
+        ) === true ||
+        (Array.isArray(incoming.enabledDictionarySourceIds) &&
+          incoming.enabledDictionarySourceIds.length > 0);
       const next = { ...prev };
       let changed = false;
+      if (
+        activeAccount ||
+        Object.hasOwn(incoming, "enabledDictionarySourceIds")
+      ) {
+        next.enabledDictionarySourceSelectionExplicit = explicit;
+        if (!Object.hasOwn(incoming, "enabledDictionarySourceIds"))
+          next.enabledDictionarySourceIds = [];
+        changed =
+          next.enabledDictionarySourceSelectionExplicit !==
+            prev.enabledDictionarySourceSelectionExplicit ||
+          next.enabledDictionarySourceIds !== prev.enabledDictionarySourceIds;
+      }
       for (const [key, value] of Object.entries(incoming)) {
         if (!globalSettingKeySet.has(key)) {
           continue;
@@ -374,7 +396,12 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       }
       return changed ? next : prev;
     });
-  }, [syncedPreferences.data.hydrated, syncedPreferences.data.preferences]);
+  }, [
+    syncedPreferences.data.hydrated,
+    syncedPreferences.data.preferences,
+    syncedPreferences.data.configuredKeys,
+    activeAccount,
+  ]);
 
   useEffect(() => {
     if (
@@ -550,6 +577,9 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       setSettings((prev) => ({
         ...prev,
         [key]: normalizedValue,
+        ...(key === "enabledDictionarySourceIds"
+          ? { enabledDictionarySourceSelectionExplicit: true }
+          : {}),
       }));
       if (syncedPreferenceKeySet.has(String(key))) {
         void updatePreference(key as never, normalizedValue);

@@ -29,6 +29,60 @@ function fixture() {
   return { values, storage, journal };
 }
 describe("preference journal receipts", () => {
+  it("keeps legacy default-empty selection unset but restores explicit empty intent from existing timestamps", async () => {
+    const { journal, storage } = fixture();
+    const key = buildSyncedPreferencesStorageKey(account);
+    await storage.setItem(
+      key,
+      JSON.stringify(snapshot(1, { enabledDictionarySourceIds: [] })),
+    );
+    await journal.hydrate();
+    expect(journal.getSnapshot().configuredKeys).not.toContain(
+      "enabledDictionarySourceIds",
+    );
+    journal.retire();
+    await storage.setItem(
+      key,
+      JSON.stringify({
+        ...snapshot(2, { enabledDictionarySourceIds: [] }),
+        field_updated_at: {
+          enabledDictionarySourceIds: "2026-10-09T12:00:00Z",
+        },
+      }),
+    );
+    const restarted = new PreferenceJournal(storage, account);
+    restarted.activate();
+    await restarted.hydrate();
+    expect(restarted.getSnapshot().configuredKeys).toContain(
+      "enabledDictionarySourceIds",
+    );
+    expect(
+      restarted.getSnapshot().preferences.enabledDictionarySourceIds,
+    ).toEqual([]);
+  });
+  it("restores explicit empty offline pending values without rewriting frozen sending batches", async () => {
+    const { journal, storage } = fixture();
+    const key = buildSyncedPreferencesStorageKey({ ...account, pending: true });
+    const pending = {
+      version: 2,
+      changes: { enabledDictionarySourceIds: { id: "owned", value: [] } },
+      sending: {
+        operation_id: "frozen",
+        base_revision: 1,
+        changes: { enabledDictionarySourceIds: [] },
+        ids: { enabledDictionarySourceIds: "owned" },
+      },
+    };
+    await storage.setItem(key, JSON.stringify(pending));
+    await journal.hydrate();
+    expect(journal.getSnapshot().configuredKeys).toContain(
+      "enabledDictionarySourceIds",
+    );
+    expect(
+      journal.getSnapshot().preferences.enabledDictionarySourceIds,
+    ).toEqual([]);
+    expect(JSON.parse((await storage.getItem(key))!)).toEqual(pending);
+  });
   it("restores schema-default preferences without discarding pending edits", async () => {
     const { journal, storage } = fixture();
     await storage.setItem(

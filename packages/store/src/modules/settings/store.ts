@@ -75,6 +75,7 @@ export const useSettingsStore = create<SettingsState>()(
       backendOverrideEnabled: false,
       backendBaseUrl: "",
       enabledDictionarySourceIds: [],
+      enabledDictionarySourceSelectionExplicit: false,
       contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
       learningLanguage: "en",
       explanationLocale: null,
@@ -126,7 +127,10 @@ export const useSettingsStore = create<SettingsState>()(
         set({ backendOverrideEnabled }),
       setBackendBaseUrl: (backendBaseUrl) => set({ backendBaseUrl }),
       setEnabledDictionarySourceIds: (enabledDictionarySourceIds) =>
-        set({ enabledDictionarySourceIds }),
+        set({
+          enabledDictionarySourceIds,
+          enabledDictionarySourceSelectionExplicit: true,
+        }),
       setContextualLookupMaxTurns: (contextualLookupMaxTurns) =>
         set({
           contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
@@ -150,6 +154,9 @@ export const useSettingsStore = create<SettingsState>()(
           ...current,
           ...supportedPersisted,
           betaFeaturesEnabled: supportedPersisted.betaFeaturesEnabled === true,
+          enabledDictionarySourceSelectionExplicit:
+            supportedPersisted.enabledDictionarySourceSelectionExplicit ===
+            true,
           theme: normalizeThemePreference(supportedPersisted.theme),
           uiLocalePreference: normalizeUiLocalePreference(
             supportedPersisted.uiLocalePreference,

@@ -67,6 +67,10 @@ export function useDeviceDictionaryCatalog(port?: LocalDictionaryPort) {
     return () => {
       current.retired = true;
       unsubscribe();
+      if (current.job && current.job !== "mutation")
+        void port
+          .request({ operation: "cancel", requestId: current.job })
+          .catch(() => undefined);
       if (owner.current === current) owner.current = undefined;
     };
   }, [port]);

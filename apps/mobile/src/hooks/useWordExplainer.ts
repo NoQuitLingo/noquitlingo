@@ -273,6 +273,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const enabledDictionarySourceIds = useSettingsStore(
     (state) => state.enabledDictionarySourceIds,
   );
+  const enabledDictionarySourceSelectionExplicit = useSettingsStore(
+    (state) => state.enabledDictionarySourceSelectionExplicit,
+  );
   const contextualLookupMaxTurns = useSettingsStore(
     (state) => state.contextualLookupMaxTurns,
   );
@@ -321,7 +324,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     dictionarySourceIds:
       options.dictionarySourceIds !== undefined
         ? options.dictionarySourceIds
-        : enabledDictionarySourceIds.length
+        : enabledDictionarySourceSelectionExplicit ||
+            enabledDictionarySourceIds.length
           ? enabledDictionarySourceIds
           : undefined,
     contextualLookupMaxTurns:

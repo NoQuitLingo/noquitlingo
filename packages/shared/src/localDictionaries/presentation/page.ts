@@ -77,7 +77,14 @@ export function createDictionaryPage(options: {
   return `<!doctype html><html lang="en-US" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${attr(csp)}"><meta name="referrer" content="no-referrer">${options.preserveColors ? theme + source : source + theme}<script data-presentation="${options.session.presentationId}" data-capability="${options.session.capability}" data-assets="${attr(options.session.assetBase)}">${options.bridge}</script></head><body>${options.prepared.html}</body></html>`;
 }
 export type DictionaryViewerEvent = {
-  type: "ready" | "media-error" | "asset-error" | "close" | "scroll" | "action";
+  type:
+    | "ready"
+    | "media-error"
+    | "asset-error"
+    | "close"
+    | "retired"
+    | "scroll"
+    | "action";
   presentationId: string;
   capability: string;
   value?: number | string;
@@ -95,7 +102,9 @@ export function validateDictionaryViewerEvent(
     return;
   const keys = Object.keys(event).sort().join();
   if (
-    ["ready", "media-error", "asset-error", "close"].includes(event.type) &&
+    ["ready", "media-error", "asset-error", "close", "retired"].includes(
+      event.type,
+    ) &&
     keys === "capability,presentationId,type"
   )
     return event;
