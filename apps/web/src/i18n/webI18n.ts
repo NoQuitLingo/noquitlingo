@@ -138,7 +138,10 @@ export async function synchronizeWebUiLocale(
   );
   if (!webI18nRuntime) {
     webI18nRuntime = await createI18nRuntime({ locale: resolution.locale });
-  } else if (webI18nRuntime.locale !== resolution.locale) {
+  } else {
+    // Even the current locale must supersede an earlier catalog load. The
+    // runtime owns that request ordering; skipping this call can restore stale
+    // chrome after the latest preference has already been persisted.
     await webI18nRuntime.changeLocale(resolution.locale);
   }
   applyWebLocaleMetadata(webI18nRuntime, documentRef);
