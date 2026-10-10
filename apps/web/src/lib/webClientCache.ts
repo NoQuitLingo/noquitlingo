@@ -168,6 +168,7 @@ export function getWebClientCache(): ClientReadCache {
     localData,
     authFetch,
     getWebReadingProgressStorage(),
+    isDesktopRuntime(),
   );
   const unregisterReading = registerReadingPreparation(
     localData,

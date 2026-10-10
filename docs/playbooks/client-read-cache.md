@@ -206,7 +206,9 @@ image readiness and late-callback fences when virtualized cells are reused.
 Home's two sections use `useNavigationReadModel` and the existing platform
 QueryClient. Neither waits for the other or a second persistence-scope registry.
 Runtime progress/mutation invalidation refreshes these mounted owners; focus
-revalidates without explicitly retrying denials. Upload completion refreshes only
+revalidates without explicitly retrying denials. Continue preparation and its Home
+consumer must use the same `includeDeviceLocal` variant so background refreshes
+update the snapshot actually displayed. Upload completion refreshes only
 the summary section (one complete preview entity), not Continue. Do not patch
 independently aged collection fragments into screen-owned copies. Desktop's local
 audiobook catalog and full remote mirror projection enrich the displayed summary
