@@ -316,12 +316,13 @@ export function useDictionaryPresentation(options: {
       const session = a.session;
       const value = validateDictionaryViewerEvent(raw, session);
       if (!value) return;
-      if (value.type === "close") {
+      if (value.type === "close" || value.type === "retired") {
+        // Native background retirement invalidates the viewer, not its source.
+        // Dismiss it; catalog checks still report actual source changes.
+        setState({ pending: false, warnings: [] });
+        setExternalLink(undefined);
         retire(a);
         committed.current.onClose?.();
-      } else if (value.type === "retired") {
-        setState({ pending: false, warnings: [], code: "source-changed" });
-        retire(a);
       } else if (value.type === "scroll")
         committed.current.onScroll?.(value.value as number);
       else if (value.type === "ready") {

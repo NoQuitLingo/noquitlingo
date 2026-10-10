@@ -304,6 +304,35 @@ describe("owned local dictionary presentation", () => {
       expect.objectContaining({ operation: "presentation-close" }),
     );
   });
+  it("closes a retired viewer without claiming that its source changed", async () => {
+    const h = await mount();
+    await act(async () => {
+      h.model().actions.event({
+        type: "retired",
+        presentationId: session.presentationId,
+        capability: session.capability,
+      });
+      await flush();
+    });
+    expect(h.input.onClose).toHaveBeenCalledOnce();
+    expect(h.model().data.url).toBeUndefined();
+    expect(h.model().data.code).toBeUndefined();
+    expect(h.p.request).toHaveBeenCalledWith({
+      operation: "presentation-close",
+      presentationId: session.presentationId,
+      capability: session.capability,
+    });
+    await act(async () => {
+      h.model().actions.event({
+        type: "action",
+        presentationId: session.presentationId,
+        capability: session.capability,
+        value: "l0",
+      });
+      await flush();
+    });
+    expect(h.input.onEntry).not.toHaveBeenCalled();
+  });
   it("retires on source replacement and exposes a controlled recovery code", async () => {
     const h = await mount();
     const original = h.p.request.getMockImplementation()!;
