@@ -42,7 +42,9 @@
     "skipBack": "Mundur 15 detik",
     "skipForward": "Maju 15 detik",
     "playAudio": "Putar audio",
-    "pauseAudio": "Jeda audio"
+    "pauseAudio": "Jeda audio",
+    "backToPlaying": "Kembali ke kalimat yang diputar",
+    "seekAudio": "Ubah posisi audio"
   },
   "state": {
     "on": "Nyala",
@@ -92,6 +94,7 @@
   },
   "transcript": {
     "visibility": "Visibilitas transkrip",
+    "revealSentence": "Tampilkan kalimat",
     "show": "Tampilkan",
     "mask": "Samarkan",
     "showA11y": "Tampilkan transkrip",

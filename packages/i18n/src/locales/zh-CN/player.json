@@ -42,7 +42,9 @@
     "skipBack": "后退 15 秒",
     "skipForward": "前进 15 秒",
     "playAudio": "播放音频",
-    "pauseAudio": "暂停音频"
+    "pauseAudio": "暂停音频",
+    "backToPlaying": "回到正在播放的句子",
+    "seekAudio": "调整播放进度"
   },
   "state": {
     "on": "开启",
@@ -94,6 +96,7 @@
   },
   "transcript": {
     "visibility": "转写显示",
+    "revealSentence": "显示句子",
     "show": "显示",
     "mask": "遮挡",
     "showA11y": "显示转写",

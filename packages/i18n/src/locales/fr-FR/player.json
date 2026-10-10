@@ -42,7 +42,9 @@
     "skipBack": "Reculer de 15 secondes",
     "skipForward": "Avancer de 15 secondes",
     "playAudio": "Lire l’audio",
-    "pauseAudio": "Mettre l’audio en pause"
+    "pauseAudio": "Mettre l’audio en pause",
+    "backToPlaying": "Revenir à la phrase en cours",
+    "seekAudio": "Modifier la position de lecture"
   },
   "state": {
     "on": "Activé",
@@ -96,6 +98,7 @@
   },
   "transcript": {
     "visibility": "Visibilité de la transcription",
+    "revealSentence": "Afficher la phrase",
     "show": "Afficher",
     "mask": "Masquer",
     "showA11y": "Afficher la transcription",

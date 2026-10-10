@@ -42,7 +42,9 @@
     "skipBack": "15초 뒤로",
     "skipForward": "15초 앞으로",
     "playAudio": "오디오 재생",
-    "pauseAudio": "오디오 일시 정지"
+    "pauseAudio": "오디오 일시 정지",
+    "backToPlaying": "재생 중인 문장으로 돌아가기",
+    "seekAudio": "재생 위치 조절"
   },
   "state": {
     "on": "켬",
@@ -94,6 +96,7 @@
   },
   "transcript": {
     "visibility": "받아쓰기 표시",
+    "revealSentence": "문장 표시",
     "show": "표시",
     "mask": "가리기",
     "showA11y": "받아쓰기 표시",

@@ -7,6 +7,7 @@ import {
   EyeOff,
   Flag,
   Keyboard,
+  LocateFixed,
   Minus,
   MoreHorizontal,
   Plus,
@@ -513,6 +514,7 @@ export interface PodcastTranscriptActionDockProps {
   onMark: () => void;
   onToggleBookmark: () => void;
   onToggleClip?: () => void;
+  onReturnToPlaying?: () => void;
 }
 
 export function PodcastTranscriptActionDock({
@@ -522,6 +524,7 @@ export function PodcastTranscriptActionDock({
   onMark,
   onToggleBookmark,
   onToggleClip,
+  onReturnToPlaying,
 }: PodcastTranscriptActionDockProps) {
   const { formatter, t } = useI18n();
   const secondaryClass = `inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-medium transition-colors ${focusRingClass}`;
@@ -590,6 +593,17 @@ export function PodcastTranscriptActionDock({
           >
             <Scissors className="h-3.5 w-3.5" />
             {t("podcast:intensive.clip")}
+          </button>
+        ) : null}
+        {onReturnToPlaying ? (
+          <button
+            type="button"
+            onClick={onReturnToPlaying}
+            aria-label={t("player:actions.backToPlaying")}
+            title={t("player:actions.backToPlaying")}
+            className={`${secondaryClass} text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary`}
+          >
+            <LocateFixed aria-hidden="true" className="h-3.5 w-3.5" />
           </button>
         ) : null}
         <span className="mx-1 h-5 w-px bg-border" aria-hidden="true" />

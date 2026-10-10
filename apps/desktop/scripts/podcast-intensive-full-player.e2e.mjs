@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
@@ -15,8 +16,19 @@ import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
 
 const HOST = "127.0.0.1";
 const podcastEpisodeId = "9319";
-const podcastSessionId = "931900";
 const podcastTitle = "Desktop Full Player Analytics";
+const contentRevision = "a".repeat(64);
+const reviewItem = {
+  id: 8101,
+  source_id: "manual:desktop-review",
+  sentence_index: 0,
+  sentence_text: "Desktop Review active time is tracked.",
+  highlighted_items: ["tracked"],
+  difficulty_type: "word",
+  due_at: "2026-08-23T00:00:00.000Z",
+  enrolled_at: "2026-08-22T00:00:00.000Z",
+  is_first_review: false,
+};
 
 const podcastSegments = [
   {
@@ -40,6 +52,15 @@ const podcastSegments = [
     start_time: 9,
     end_time: 14,
   },
+  ...Array.from({ length: 40 }, (_, index) => ({
+    type: "audio_segment",
+    text: `Additional listening sentence ${index + 1} keeps the transcript scrollable.`,
+    sentences: [
+      `Additional listening sentence ${index + 1} keeps the transcript scrollable.`,
+    ],
+    start_time: 14 + index * 4,
+    end_time: 18 + index * 4,
+  })),
 ];
 
 const mimeTypes = new Map([
@@ -82,10 +103,11 @@ function readRequestJson(req) {
   });
 }
 
-function sendJson(res, json, status = 200) {
+function sendJson(res, json, status = 200, headers = {}) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
+    ...headers,
   });
   res.end(JSON.stringify(json));
 }
@@ -122,6 +144,147 @@ function resolveStaticFilePath(root, pathname) {
 
 async function handleApiRoute(req, res, url, state) {
   const method = req.method || "GET";
+
+  // Match the local-first bootstrap contracts used by the current Web player.
+  if (method === "GET") {
+    if (
+      [
+        "/api/podcast/playlists",
+        "/api/podcast/favorites",
+        "/api/podcast/recently-played",
+      ].includes(url.pathname)
+    ) {
+      sendJson(res, []);
+      return true;
+    }
+    if (url.pathname === "/api/podcast/favorites/ids") {
+      sendJson(res, { episode_ids: [] });
+      return true;
+    }
+    if (
+      ["/api/content/uploads/sessions", "/api/settings/wordbooks"].includes(
+        url.pathname,
+      )
+    ) {
+      sendJson(res, { items: [] });
+      return true;
+    }
+    if (url.pathname === "/api/content/notes/sync") {
+      sendJson(res, { items: [], next_id: null });
+      return true;
+    }
+    if (url.pathname === "/api/content/local-source-library") {
+      sendJson(res, { schema_version: "1.0", sources: [] });
+      return true;
+    }
+    if (url.pathname === "/api/content/audiobook/library") {
+      sendJson(res, {
+        items: [],
+        total: 0,
+        limit: Number(url.searchParams.get("limit")),
+        offset: 0,
+      });
+      return true;
+    }
+    if (
+      [
+        "/api/reading-review/queue",
+        "/api/content-review/podcast/queue",
+      ].includes(url.pathname)
+    ) {
+      sendJson(res, { items: [], due_count: 0, total_count: 0 });
+      return true;
+    }
+    if (
+      [
+        "/api/podcast-review/local/prepare/new",
+        "/api/podcast-review/local/prepare/due",
+      ].includes(url.pathname)
+    ) {
+      sendJson(res, {
+        protocol_version: 1,
+        queue_kind: url.pathname.endsWith("/new") ? "new" : "due",
+        prepared_at: new Date().toISOString(),
+        session_id: null,
+        inventory: {
+          new_count: 0,
+          due_count: 0,
+          pending_sync_count: 0,
+          upload_failed_count: 0,
+        },
+        items: [],
+      });
+      return true;
+    }
+    if (url.pathname === "/api/learning/local/prepare/sentence/8101") {
+      sendJson(res, {
+        protocol_version: 1,
+        domain: "sentence",
+        target: "8101",
+        basis: `sha256:${"b".repeat(64)}`,
+        content_revision: contentRevision,
+        data: { eligible: true, item: reviewItem },
+      });
+      return true;
+    }
+  }
+
+  if (
+    method === "POST" &&
+    url.pathname === "/api/podcast/current-list/context"
+  ) {
+    state.podcastContextCount += 1;
+    sendJson(res, { status: "ok" });
+    return true;
+  }
+  if (
+    method === "POST" &&
+    ["/api/podcast/session/local-activity", "/api/content/activity"].includes(
+      url.pathname,
+    )
+  ) {
+    const body = await readRequestJson(req);
+    assert.equal(typeof body.event_id, "string");
+    sendJson(res, { status: "ok", event_id: body.event_id });
+    return true;
+  }
+  if (method === "POST" && url.pathname === "/api/performance/snapshots") {
+    const body = await readRequestJson(req);
+    const end = new Date().toISOString().slice(0, 10);
+    const start = (days) =>
+      new Date(Date.parse(`${end}T12:00:00Z`) - (days - 1) * 86400000)
+        .toISOString()
+        .slice(0, 10);
+    sendJson(res, {
+      snapshot_id: "desktop-full-player-snapshot",
+      as_of: new Date().toISOString(),
+      timezone: body.timezone,
+      units: "seconds-review-milliseconds",
+      week_start: "monday",
+      content_date_semantics: "recorded-local-date",
+      event_date_semantics: "requested-timezone",
+      coverage_start: start(365),
+      coverage_end: end,
+      daily: [],
+      feed_rows: 0,
+      receipt_rows: 0,
+      windows: [30, 84, 365].map((days) => ({
+        days,
+        start_inclusive: start(days),
+        end_inclusive: end,
+        feed_start_inclusive: start(days),
+        boundary_through: start(days),
+        boundary_days: [],
+        sentence_review_ms: 0,
+        article_review_ms: 0,
+        totals: {
+          study_time: { total_minutes: 0, total_seconds: 0 },
+          reading_stats: { total_words: 0, articles_count: 0 },
+        },
+      })),
+    });
+    return true;
+  }
 
   if (method === "POST" && url.pathname === "/api/analytics/events/batch") {
     const batch = await readRequestJson(req);
@@ -216,19 +379,7 @@ async function handleApiRoute(req, res, url, state) {
 
   if (url.pathname === "/api/review/queue") {
     sendJson(res, {
-      items: [
-        {
-          id: 8101,
-          source_id: "manual:desktop-review",
-          sentence_index: 0,
-          sentence_text: "Desktop Review active time is tracked.",
-          highlighted_items: ["tracked"],
-          difficulty_type: "word",
-          due_at: "2026-08-23T00:00:00.000Z",
-          enrolled_at: "2026-08-22T00:00:00.000Z",
-          is_first_review: false,
-        },
-      ],
+      items: [reviewItem],
       count: 1,
     });
     return true;
@@ -259,7 +410,7 @@ async function handleApiRoute(req, res, url, state) {
           guid: "desktop-analytics-fixture",
           title: podcastTitle,
           audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
-          duration_seconds: 14,
+          duration_seconds: 180,
           transcript_status: "completed",
         },
         feed: { id: 17, title: "Desktop Analytics Feed" },
@@ -304,22 +455,41 @@ async function handleApiRoute(req, res, url, state) {
   }
 
   if (url.pathname === `/api/content/player/podcast/${podcastEpisodeId}`) {
-    sendJson(res, {
-      id: `podcast:${podcastEpisodeId}`,
-      source_type: "podcast",
-      title: podcastTitle,
-      audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
-      blocks: podcastSegments,
-      metadata: {
-        episode_id: Number(podcastEpisodeId),
-        transcript_revision: "legacy",
-        feed_id: 17,
-        feed_title: "Desktop Analytics Feed",
-        duration_seconds: 14,
-        position_seconds: 6,
-        is_finished: false,
+    sendJson(
+      res,
+      {
+        id: `podcast:${podcastEpisodeId}`,
+        source_type: "podcast",
+        title: podcastTitle,
+        audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
+        blocks: podcastSegments,
+        metadata: {
+          episode_id: Number(podcastEpisodeId),
+          transcript_revision: "legacy",
+          local_content_revision: contentRevision,
+          capabilities: {
+            has_audio: true,
+            has_text: true,
+            has_segments: true,
+            has_timeline: true,
+            supports_highlight: true,
+          },
+          feed_id: 17,
+          feed_title: "Desktop Analytics Feed",
+          duration_seconds: 180,
+          position_seconds: 6,
+          is_finished: false,
+        },
       },
-    });
+      200,
+      {
+        "Cache-Control": "private, max-age=0",
+        "X-Lumora-Local-Retention": "v1",
+        "X-Lumora-Content-Key": `player-core/${encodeURIComponent(`podcast:${podcastEpisodeId}`)}/v1`,
+        "X-Lumora-Content-Revision": contentRevision,
+        ETag: `"${contentRevision}"`,
+      },
+    );
     return true;
   }
 
@@ -358,40 +528,27 @@ async function handleApiRoute(req, res, url, state) {
     const body = await readRequestJson(req);
     const sentences = Array.isArray(body.sentences) ? body.sentences : [];
     sendJson(res, {
-      results: Object.fromEntries(sentences.map((sentence) => [sentence, []])),
+      results: Object.fromEntries(
+        sentences.map((sentence) => [
+          sentence,
+          sentence === podcastSegments[0].text
+            ? [
+                {
+                  text: "opening sentence",
+                  key_word: "sentence",
+                  start_word_idx: 6,
+                  end_word_idx: 7,
+                },
+              ]
+            : [],
+        ]),
+      ),
     });
     return true;
   }
 
-  if (
-    url.pathname === "/api/sentence-study/prefetch-collocations" ||
-    url.pathname === "/api/content/activity"
-  ) {
+  if (url.pathname === "/api/sentence-study/prefetch-collocations") {
     sendJson(res, {});
-    return true;
-  }
-
-  if (url.pathname === "/api/podcast/session/start-v2") {
-    state.sessionStartCount += 1;
-    sendJson(res, {
-      session_id: Number(podcastSessionId),
-      session_token: "desktop-podcast-intensive-token",
-      tracking_version: 2,
-      started_at: "2026-07-07T00:00:00.000Z",
-    });
-    return true;
-  }
-
-  if (
-    url.pathname === "/api/podcast/session/ingest-v2" ||
-    url.pathname === "/api/podcast/session/end-v2"
-  ) {
-    sendJson(res, {
-      accepted: true,
-      applied_delta_seconds: 0,
-      server_total_active_seconds: 0,
-      last_seq: 1,
-    });
     return true;
   }
 
@@ -469,7 +626,7 @@ async function handleApiRoute(req, res, url, state) {
 function startWebMockServer() {
   const state = {
     analyticsBatches: [],
-    sessionStartCount: 0,
+    podcastContextCount: 0,
     unhandledRoutes: [],
   };
 
@@ -641,6 +798,7 @@ async function run() {
         backendOverrideEnabled: false,
         cloudSyncEnabled: true,
         localMergeRequired: false,
+        unclearMarkAutoReplayCount: 1,
       };
       const saved = await shell.saveSettingsSnapshot(settings);
       window.localStorage.setItem("user_settings", JSON.stringify(settings));
@@ -738,8 +896,8 @@ async function run() {
       .getByRole("heading", { name: podcastTitle })
       .waitFor({ state: "visible", timeout: 30000 });
     await waitForCondition(
-      () => state.sessionStartCount > 0,
-      "podcast session should start in desktop full-player E2E",
+      () => state.podcastContextCount > 0,
+      "podcast playback context should be accepted in desktop full-player E2E",
     );
 
     await window.bringToFront();
@@ -865,7 +1023,155 @@ async function run() {
     await wordInspector.waitFor({ state: "hidden", timeout: 5000 });
     await waitForEpisodeAudioPaused(false);
     await window.getByRole("button", { name: "Mask transcript" }).click();
+
+    const firstRow = window.locator('[data-audio-segment-index="0"]');
+    await firstRow.click();
+    // Observe beyond the old 3.2-second reveal expiry, not a loading delay.
+    await window.waitForTimeout(3500);
+    assert.equal(
+      await firstRow.getAttribute("data-audio-segment-visible"),
+      "true",
+    );
+    await window.keyboard.press("ArrowDown");
+    await window
+      .locator(
+        '[data-audio-segment-index="1"][data-audio-segment-active="true"]',
+      )
+      .waitFor();
+    assert.equal(
+      await firstRow.getAttribute("data-audio-segment-visible"),
+      "true",
+    );
+    assert.equal(await firstRow.getAttribute("tabindex"), null);
+    assert.equal(
+      await firstRow.evaluate((row) => getComputedStyle(row).outlineColor),
+      "rgba(0, 0, 0, 0)",
+      "revealed rows must not retain the browser's orange keyboard-focus outline",
+    );
+
+    await firstRow.locator('[data-word="analytics"]').click();
+    await wordInspector.waitFor({ state: "visible" });
+    await window.keyboard.press("Escape");
+    await wordInspector.waitFor({ state: "hidden" });
+    await firstRow.locator('[data-collocation="true"]').click();
+    await wordInspector.waitFor({ state: "visible" });
+    await window.keyboard.press("Escape");
+    await wordInspector.waitFor({ state: "hidden" });
+
+    const scroller = window.locator('[data-virtuoso-scroller="true"]');
+    const scrollerBounds = await scroller.boundingBox();
+    assert(scrollerBounds, "transcript scroll bounds should be available");
+    await window.mouse.move(
+      scrollerBounds.x + scrollerBounds.width / 2,
+      scrollerBounds.y + scrollerBounds.height / 2,
+    );
+    await window.mouse.wheel(0, 700);
+    await window.waitForFunction(
+      () =>
+        document.querySelector('[data-virtuoso-scroller="true"]')?.scrollTop >
+        200,
+    );
+    const manualScrollTop = await scroller.evaluate((node) => node.scrollTop);
+    await window.evaluate((episodeId) => {
+      const audio = window.__podcastTestAudios.find((item) =>
+        item.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+      );
+      audio.currentTime = 9.5;
+    }, podcastEpisodeId);
+    const progressSlider = window.getByRole("slider", { name: "Seek audio" });
+    await window.waitForFunction(
+      () =>
+        Number(document.querySelector('input[type="range"]')?.value) === 9.5,
+    );
+    await window.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+    assert(
+      Math.abs(
+        (await scroller.evaluate((node) => node.scrollTop)) - manualScrollTop,
+      ) < 2,
+      "sentence advancement must not pull a manually scrolled transcript back",
+    );
+    await window
+      .getByRole("button", { name: "Back to playing sentence" })
+      .click();
+    await window.waitForFunction(() => {
+      const scroller = document.querySelector(
+        '[data-virtuoso-scroller="true"]',
+      );
+      const row = scroller?.querySelector('[data-audio-segment-active="true"]');
+      if (!row) return false;
+      const viewport = scroller.getBoundingClientRect();
+      const target = row.getBoundingClientRect();
+      // Early/late rows cannot always be centered at a scroll boundary.
+      return target.top >= viewport.top && target.bottom <= viewport.bottom;
+    });
+
+    const sliderBounds = await progressSlider.boundingBox();
+    assert(sliderBounds, "progress slider bounds should be available");
+    const sliderY = sliderBounds.y + sliderBounds.height / 2;
+    await window.mouse.move(
+      sliderBounds.x + 8 + (sliderBounds.width - 16) * (9.5 / 180),
+      sliderY,
+    );
+    await window.mouse.down();
+    await window.mouse.move(
+      sliderBounds.x + sliderBounds.width * 0.65,
+      sliderY,
+      { steps: 8 },
+    );
+    assert(
+      Number(await progressSlider.inputValue()) > 100,
+      "dragging should preview the new progress",
+    );
+    assert.equal(
+      await window.evaluate(
+        (episodeId) =>
+          window.__podcastTestAudios.find((audio) =>
+            audio.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+          ).currentTime,
+        podcastEpisodeId,
+      ),
+      9.5,
+      "dragging should defer the seek until release",
+    );
+    await window.mouse.up();
+    await window.waitForFunction(
+      (episodeId) =>
+        window.__podcastTestAudios.find((audio) =>
+          audio.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+        ).currentTime > 100,
+      podcastEpisodeId,
+    );
+    await progressSlider.click({
+      position: { x: sliderBounds.width * 0.25, y: sliderBounds.height / 2 },
+    });
+    await window.waitForFunction((episodeId) => {
+      const time = window.__podcastTestAudios.find((audio) =>
+        audio.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+      ).currentTime;
+      return time > 40 && time < 50;
+    }, podcastEpisodeId);
+    await progressSlider.evaluate((input) => input.blur());
     await window.keyboard.press("m");
+    await window
+      .locator('[data-audio-segment-replay-context="true"]')
+      .first()
+      .waitFor();
+    const replayTime = window
+      .locator(
+        '[data-audio-segment-replay-context="true"] [data-audio-segment-time]',
+      )
+      .first();
+    assert.equal(await replayTime.getAttribute("aria-hidden"), null);
+    assert.equal(
+      await replayTime.evaluate((node) => getComputedStyle(node).filter),
+      "none",
+      "M's final replay must reveal timestamps as well as text",
+    );
 
     await waitForCondition(
       () => {
@@ -900,7 +1206,31 @@ async function run() {
     assert.equal(seekEvent.source, "desktop");
     assert.equal(seekEvent.source_type, "podcast");
     assert.equal(seekEvent.content_id, podcastEpisodeId);
-    assert.equal(seekEvent.session_id, podcastSessionId);
+    const database = new DatabaseSync(
+      join(userDataDir, "client-data", "client-data.sqlite"),
+      { readOnly: true },
+    );
+    try {
+      const row = database
+        .prepare(
+          "SELECT payload FROM local_records WHERE collection = ? AND id = ?",
+        )
+        .get("activity-sessions", seekEvent.session_id);
+      assert(
+        row,
+        "analytics must reference a real locally persisted listening session",
+      );
+      const session = JSON.parse(row.payload);
+      assert.equal(session.episodeId, Number(podcastEpisodeId));
+      assert.equal(session.mode, "intensive");
+      assert(
+        controlEvents.every(
+          (event) => event.session_id === seekEvent.session_id,
+        ),
+      );
+    } finally {
+      database.close();
+    }
     assert.equal(Number.isFinite(seekEvent.position_seconds), true);
     assert.equal(seekEvent.attributes.input_method, "keyboard");
     assert.equal(seekEvent.attributes.key, "ArrowLeft");
