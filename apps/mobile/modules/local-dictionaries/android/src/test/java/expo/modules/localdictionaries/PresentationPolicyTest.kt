@@ -19,10 +19,19 @@ class PresentationPolicyTest {
     for (path in listOf("../private.css", "file:///private.css", "image.png", "x\u0000.css")) bad { validateRequest(JSONObject().put("operation", "presentation-stylesheet").put("presentationId", "presentation").put("capability", cap).put("path", path).put("requestId", "request").toString()) }
     bad { validateTheme(theme().put("background", "red;}</style>")) }
     bad { validateTheme(theme().put("url", "https://remote.test")) }
-    val prepared = JSONObject("""{"version":"linked-html-1","html":"<p>US</p>","css":"","assets":[],"links":[],"warnings":[]} """)
+    val prepared = JSONObject("""{"version":"linked-html-2","html":"<p>US</p>","css":"","assets":[],"links":[],"warnings":[]} """)
     validatePrepared(prepared)
+    bad { validatePrepared(JSONObject(prepared.toString()).put("version", "linked-html-1")) }
     bad { validatePrepared(JSONObject(prepared.toString()).put("path", "/private")) }
     bad { validatePrepared(JSONObject(prepared.toString()).put("assets", org.json.JSONArray("""[{"id":"a0","path":"../private.png"}]"""))) }
+  }
+  @Test fun appPaletteSelectsSourceColorFallbacksWithoutResettingIconFonts() {
+    val app = themeCss(theme(), false)
+    assertTrue(app.contains("--ld-source-foreground:var(--ld-fg)"))
+    assertTrue(app.contains("--ld-source-background:transparent"))
+    assertTrue(app.contains("a{--ld-source-foreground:var(--ld-link)"))
+    assertFalse(app.contains("*{"))
+    assertFalse(themeCss(theme(), true).contains("--ld-source-"))
   }
   @Test fun bridgeChecksIdentityCapabilityExactFieldsAndBounds() {
     val message = JSONObject().put("type", "action").put("presentationId", "presentation").put("capability", cap).put("value", "l0")

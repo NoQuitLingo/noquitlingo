@@ -85,6 +85,34 @@ function declaration(
     limited(context);
     return;
   }
+  // Retain the publisher palette as the fallback, including !important and
+  // inline declarations. Host-owned variables select the app palette without
+  // trying to win specificity battles or overriding icon fonts/content.
+  const property = node.property.toLowerCase();
+  let palette: string | undefined;
+  if (property === "color") palette = "--ld-source-foreground";
+  if (property === "background-color") palette = "--ld-source-background";
+  if (property === "background") {
+    let imageOrVariable = false;
+    walk(node.value, (n) => {
+      if (
+        n.type === "Url" ||
+        (n.type === "Function" &&
+          (n.name.toLowerCase() === "var" ||
+            n.name.toLowerCase().includes("gradient")))
+      )
+        imageOrVariable = true;
+    });
+    if (!imageOrVariable) palette = "--ld-source-background";
+  }
+  if (palette) {
+    const value = parse(`var(${palette},${generate(node.value)})`, {
+      context: "value",
+    });
+    if (value.type !== "Value")
+      throw new PresentationPolicyError("invalid-request");
+    node.value = value;
+  }
   return node;
 }
 async function cleanChildren(

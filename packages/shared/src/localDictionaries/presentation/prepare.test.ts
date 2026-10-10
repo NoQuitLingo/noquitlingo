@@ -75,9 +75,27 @@ describe("inert linked dictionary presentation", () => {
       `<style>@import "https://remote.test/evil.css"; .a {color:red;background:url(https://remote.test/x);width:expression(evil());behavior:url(x.htc);--hidden:url(https://remote.test/y)}#target{font-style:italic}</style><p id="target" style="background-image:url(\\68 ttps://remote.test/x); color:blue" class="a">US</p>`,
     );
     expect(p.css).not.toMatch(/remote|expression|behavior/);
-    expect(p.css).toContain("color:red");
+    expect(p.css).toContain("color:var(--ld-source-foreground,red)");
     expect(p.css).toContain("#" + fragmentId("target"));
-    expect(p.html).toContain('style="color:blue"');
+    expect(p.html).toContain('style="color:var(--ld-source-foreground,blue)"');
+    expect(p.warnings).toContain("styles-limited");
+  });
+  it("keeps source colors as host-selectable fallbacks, even inline important colors", async () => {
+    const p = await prepare(
+      '<style>#target{color:#000!important;background:#fff}.icon{font-family:Phonetic!important;background-image:url(icon.png)}</style><a href="entry://apple"><span id="target" style="color:green!important;background-color:white">apple</span></a><span class="icon">ə</span><style>:root{--ld-source-foreground:blue;--ld-source-background:red}</style>',
+    );
+    expect(p.version).toBe("linked-html-2");
+    expect(p.css).toContain("color:var(--ld-source-foreground,#000)!important");
+    expect(p.css).toContain("background:var(--ld-source-background,#fff)");
+    expect(p.html).toContain(
+      "color:var(--ld-source-foreground,green)!important",
+    );
+    expect(p.html).toContain(
+      "background-color:var(--ld-source-background,white)",
+    );
+    expect(p.css).toContain("font-family:Phonetic!important");
+    expect(p.css).toContain(`background-image:url(${assetBase}a0)`);
+    expect(p.css).not.toMatch(/--ld-source-(?:foreground|background):/);
     expect(p.warnings).toContain("styles-limited");
   });
   it("resolves CSS-relative font/images and stops import cycles", async () => {
@@ -198,7 +216,7 @@ describe("inert linked dictionary presentation", () => {
     const p = await prepare(
       '<style>p{content:"((((((((((((((((((((";color:red}p{font-size:100000000px}</style>',
     );
-    expect(p.css).toContain("color:red");
+    expect(p.css).toContain("color:var(--ld-source-foreground,red)");
     expect(p.css).not.toContain("100000000");
   });
   it("decodes URL filenames once and preserves literal percent/hash/question characters", async () => {
@@ -227,7 +245,9 @@ describe("inert linked dictionary presentation", () => {
       { stylesheet: sheet },
     );
     expect(sheet).toHaveBeenCalledTimes(1);
-    expect(p.css.match(/color:red/g)).toHaveLength(1);
+    expect(
+      p.css.match(/color:var\(--ld-source-foreground,red\)/g),
+    ).toHaveLength(1);
     expect(p.warnings).toContain("styles-limited");
   });
   it("rejects invalid srcset descriptors before allocating assets", async () => {
@@ -265,6 +285,13 @@ describe("inert linked dictionary presentation", () => {
     };
     expect(dictionaryThemeCss(theme)).toContain("--ld-bg:#ffffff");
     expect(dictionaryThemeCss(theme)).not.toContain("*{");
+    expect(dictionaryThemeCss(theme)).toContain(
+      "--ld-source-foreground:var(--ld-fg)",
+    );
+    expect(dictionaryThemeCss(theme)).toContain(
+      "a{--ld-source-foreground:var(--ld-link)",
+    );
+    expect(dictionaryThemeCss(theme, true)).not.toContain("--ld-source-");
     expect(dictionaryThemeCss(theme, true)).not.toContain(
       "color:var(--ld-fg)!important",
     );

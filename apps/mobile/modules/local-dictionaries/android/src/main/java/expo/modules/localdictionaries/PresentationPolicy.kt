@@ -3,7 +3,7 @@ package expo.modules.localdictionaries
 import org.json.JSONObject
 import org.json.JSONArray
 
-internal const val PRESENTATION_VERSION = "linked-html-1"
+internal const val PRESENTATION_VERSION = "linked-html-2"
 // CSP hashes inline script text after HTML newline preprocessing, not raw
 // checkout bytes. Use the same canonical text for both the hash and the page.
 internal fun htmlScriptText(value: String) = value.replace("\r\n", "\n").replace("\r", "\n")
@@ -59,8 +59,9 @@ internal fun validatePrepared(p: JSONObject) {
 }
 internal fun themeCss(t: JSONObject, preserve: Boolean): String {
   validateTheme(t)
-  val colors = if (preserve) "" else "body{background:var(--ld-bg)!important;color:var(--ld-fg)!important}a{color:var(--ld-link)}"
-  return ":root{color-scheme:${t.getString("colorScheme")};--ld-bg:${t.getString("background")};--ld-fg:${t.getString("foreground")};--ld-link:${t.getString("link")};--ld-border:${t.getString("border")}}html{height:100%;background:var(--ld-bg)!important}body{background:var(--ld-bg);color:var(--ld-fg);box-sizing:border-box;margin:0;padding:12px;height:100%;font-family:${t.getString("fontFamily")};font-size:${t.getDouble("fontSize")}px;line-height:${t.getDouble("lineHeight")};overflow:auto;overflow-wrap:anywhere}$colors img{max-width:100%;height:auto}table{max-width:100%;border-collapse:collapse}td,th{border-color:var(--ld-border)}pre{white-space:pre-wrap}a[data-ld-link]{cursor:pointer}"
+  val palette = if (preserve) "" else "--ld-source-foreground:var(--ld-fg);--ld-source-background:transparent;"
+  val colors = if (preserve) "" else "body{background:var(--ld-bg)!important;color:var(--ld-fg)!important}a{--ld-source-foreground:var(--ld-link);color:var(--ld-link)}"
+  return ":root{color-scheme:${t.getString("colorScheme")};--ld-bg:${t.getString("background")};--ld-fg:${t.getString("foreground")};--ld-link:${t.getString("link")};--ld-border:${t.getString("border")};$palette}html{height:100%;background:var(--ld-bg)!important}body{background:var(--ld-bg);color:var(--ld-fg);box-sizing:border-box;margin:0;padding:12px;height:100%;font-family:${t.getString("fontFamily")};font-size:${t.getDouble("fontSize")}px;line-height:${t.getDouble("lineHeight")};overflow:auto;overflow-wrap:anywhere}$colors img{max-width:100%;height:auto}table{max-width:100%;border-collapse:collapse}td,th{border-color:var(--ld-border)}pre{white-space:pre-wrap}a[data-ld-link]{cursor:pointer}"
 }
 internal fun viewerEvent(raw: String, id: String, capability: String): JSONObject? = try {
   if (raw.toByteArray().size > 1024) null else {

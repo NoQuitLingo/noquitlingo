@@ -1,6 +1,6 @@
 import { LOCAL_DICTIONARY_LIMITS } from "../types";
 
-export const PRESENTATION_POLICY_VERSION = "linked-html-1";
+export const PRESENTATION_POLICY_VERSION = "linked-html-2";
 export const PRESENTATION_LIMITS = Object.freeze({
   nodes: 20_000,
   depth: 64,
@@ -163,7 +163,10 @@ export function dictionaryThemeCss(
   preserveColors = false,
 ) {
   validateResolvedDictionaryTheme(theme);
-  return `:root{color-scheme:${theme.colorScheme};--ld-bg:${theme.background};--ld-fg:${theme.foreground};--ld-link:${theme.link};--ld-border:${theme.border}}html{height:100%;background:var(--ld-bg)!important}body{background:var(--ld-bg);color:var(--ld-fg);box-sizing:border-box;margin:0;padding:12px;height:100%;font-family:${theme.fontFamily};font-size:${theme.fontSize}px;line-height:${theme.lineHeight};overflow:auto;overflow-wrap:anywhere}${preserveColors ? "" : "body{background:var(--ld-bg)!important;color:var(--ld-fg)!important}a{color:var(--ld-link)}"}img{max-width:100%;height:auto}table{max-width:100%;border-collapse:collapse}td,th{border-color:var(--ld-border)}pre{white-space:pre-wrap}a[data-ld-link]{cursor:pointer}`;
+  const palette = preserveColors
+    ? ""
+    : "--ld-source-foreground:var(--ld-fg);--ld-source-background:transparent;";
+  return `:root{color-scheme:${theme.colorScheme};--ld-bg:${theme.background};--ld-fg:${theme.foreground};--ld-link:${theme.link};--ld-border:${theme.border};${palette}}html{height:100%;background:var(--ld-bg)!important}body{background:var(--ld-bg);color:var(--ld-fg);box-sizing:border-box;margin:0;padding:12px;height:100%;font-family:${theme.fontFamily};font-size:${theme.fontSize}px;line-height:${theme.lineHeight};overflow:auto;overflow-wrap:anywhere}${preserveColors ? "" : "body{background:var(--ld-bg)!important;color:var(--ld-fg)!important}a{--ld-source-foreground:var(--ld-link);color:var(--ld-link)}"}img{max-width:100%;height:auto}table{max-width:100%;border-collapse:collapse}td,th{border-color:var(--ld-border)}pre{white-space:pre-wrap}a[data-ld-link]{cursor:pointer}`;
 }
 /** Validate even prepared caller data at the host. Security is additionally
  * enforced by the host-owned CSP, sandbox, MIME checks and request interception. */
