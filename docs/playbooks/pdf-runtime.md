@@ -343,8 +343,9 @@ existing bundle and asset endpoints, not a second public API:
   source inspection. Warm directory bytes remain below live authorization.
 - Document GET uses one exact whole/range stream with known length and bounded
   chunks. HEAD/conditional responses use SQL receipt metadata without a provider
-  body. Managed responses are private/no-store; conditional and new Range requests
-  still perform live membership and revision admission.
+  body. Managed responses remain private and may explicitly authorize scoped local
+  retention. Conditional and new Range requests still perform live membership and
+  revision admission.
 - Explicit text windows and page/thumbnail raster jobs acquire a managed
   materialization lease, retain existing PDFium limits, and release it after work
   drains. Immutable local objects need no second snapshot/hash; S3 file-only work
@@ -419,8 +420,10 @@ HEAD remains an independently authenticated backend metadata read. A validated
 64 KiB-bounded descriptor (with a capability of at most 32 KiB) permits
 credential-free, no-referrer, no-redirect edge
 Fetch; backend access/refresh tokens never accompany the capability. Controls and
-bytes require exact revision, validators, lengths, ranges, MIME and private/no-store.
-Header/control transitions serialize within this document, but bodies remain
+bytes require exact revision, validators, lengths, ranges and MIME. Controls remain
+private/no-store; byte replies may instead carry validated local-retention headers
+bound to the PDF selection and revision. This permission does not create a client
+PDF document cache. Header/control transitions serialize within this document, but bodies remain
 parallel demand streams. One renewal and one allowlisted server fallback are
 shared across its ranges, not repeated per request. A fallback pins the remaining
 document to server delivery. Integrity/denial/cancellation and any failure after
@@ -452,6 +455,10 @@ directory/page refs and a validated load policy. Optional native text supplied
 with that same document is projected to fixed text/token/geometry fields; raw
 metadata, annotations, progress and provider/job state are excluded. An unknown
 page-tree policy never enables the patched fast path.
+
+For retained raster responses, the content key binds source, page path and document
+revision; the response revision identifies the raster bytes themselves. Do not equate
+that raster digest with the parent PDF's revision or treat a thumbnail as a full page.
 
 The manifest can appear before both its background validation and the independent
 live `/content/progress` read finish. The separate durable bookmark attests the
