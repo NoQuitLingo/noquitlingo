@@ -108,7 +108,7 @@ it("skips clock-only row work while lookup and seek read the latest committed pl
   expect(renderedText).toHaveBeenCalledTimes(3);
 });
 
-it("preserves the text renderer through Show, Mask, and a temporary peek", () => {
+it("preserves the text renderer and reveals timestamps with the masked sentence", () => {
   const onMount = jest.fn();
   const onUnmount = jest.fn();
   function Sentence() {
@@ -172,8 +172,8 @@ it("preserves the text renderer through Show, Mask, and a temporary peek", () =>
     expect(screen.getByText(segment.text)).toBeTruthy();
     expect(screen.queryByLabelText("Masked transcript sentence")).toBeNull();
     expect(row.props.accessibilityLabel).toBe("");
-    expect(screen.queryByText("12s")).toBeNull();
-    expect(screen.queryByText("18s")).toBeNull();
+    expect(screen.getByText("12s")).toBeTruthy();
+    expect(screen.getByText("18s")).toBeTruthy();
     expect(onMount).toHaveBeenCalledTimes(1);
     expect(onUnmount).not.toHaveBeenCalled();
   }

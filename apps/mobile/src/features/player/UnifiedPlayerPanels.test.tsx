@@ -191,7 +191,7 @@ describe("UnifiedPlayerSegmentRow", () => {
     expect(renderText).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps timestamps obscured when a Mask row is temporarily revealed", () => {
+  it("reveals timestamps and enables text interaction with a Mask row reveal", () => {
     const view = render(
       <UnifiedPlayerSegmentRow
         segment={segment}
@@ -204,7 +204,10 @@ describe("UnifiedPlayerSegmentRow", () => {
     );
 
     expect(view.getByText(segment.text)).toBeTruthy();
-    expect(view.queryByText("12s")).toBeNull();
-    expect(view.queryByText("18s")).toBeNull();
+    expect(view.getByText("12s")).toBeTruthy();
+    expect(view.getByText("18s")).toBeTruthy();
+    expect(
+      view.getByTestId("transcript-text-content").props.pointerEvents,
+    ).toBe("auto");
   });
 });

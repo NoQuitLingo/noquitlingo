@@ -30,6 +30,7 @@ const clampUnit = (value: number) => {
 
 type PlaybackSeekBarProps = {
   accessibilityLabel: string;
+  disabled?: boolean;
   durationMillis: number;
   livePositionMillis?: SharedValue<number>;
   onSeek: (millis: number) => void | Promise<void>;
@@ -46,6 +47,7 @@ type PlaybackSeekBarProps = {
  */
 export function PlaybackSeekBar({
   accessibilityLabel,
+  disabled = false,
   durationMillis,
   livePositionMillis,
   onSeek,
@@ -64,7 +66,7 @@ export function PlaybackSeekBar({
   const isSeekPending = useSharedValue(false);
   const hasCommittedSeekPreview = useSharedValue(false);
   const syncedPositionMillis = useSharedValue(positionMillis);
-  const canSeek = durationMillis > 1;
+  const canSeek = !disabled && durationMillis > 1;
   const usesLivePosition = livePositionMillis !== undefined;
   const [nativeViewGeneration, setNativeViewGeneration] = useState(0);
 
@@ -142,6 +144,7 @@ export function PlaybackSeekBar({
         .shouldCancelWhenOutside(false)
         .onStart((event) => {
           if (
+            !canSeek ||
             isSeekPending.value ||
             trackWidth.value <= 0 ||
             durationMillis <= 1

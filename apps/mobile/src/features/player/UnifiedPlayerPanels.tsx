@@ -1,6 +1,12 @@
 import { memo, type ReactNode, useEffect, useState } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { Platform, Text, TouchableOpacity, View } from "react-native";
+import {
+  Platform,
+  Pressable,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import {
   Bookmark,
   ChevronDown,
@@ -831,7 +837,12 @@ type UnifiedPlayerSegmentRowProps = {
     segment: SegmentItem,
     selected: boolean,
     index: number,
-    state: { playbackActive: boolean; collocationPreviewActive: boolean },
+    state: {
+      playbackActive: boolean;
+      collocationPreviewActive: boolean;
+      transcriptTextHidden: boolean;
+      transcriptRevealed: boolean;
+    },
   ) => ReactNode;
 };
 
@@ -858,7 +869,11 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
   const renderedTranscriptText = renderText ? (
     renderText(segment, selected, segment.segmentIndex, {
       playbackActive: Boolean(playbackActive),
-      collocationPreviewActive: Boolean(collocationPreviewActive),
+      collocationPreviewActive: Boolean(
+        collocationPreviewActive || transcriptRevealed,
+      ),
+      transcriptTextHidden: !transcriptVisible,
+      transcriptRevealed: transcriptMasked && transcriptRevealed,
     })
   ) : (
     <Text
@@ -874,7 +889,9 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
   );
 
   return (
-    <TouchableOpacity
+    <Pressable
+      accessible={!transcriptVisible}
+      accessibilityRole={!transcriptVisible ? "button" : undefined}
       accessibilityLabel={
         transcriptMasked && !transcriptVisible
           ? t("player:transcript.maskedSentence")
@@ -882,7 +899,7 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
       }
       accessibilityHint={
         transcriptMasked && !transcriptVisible
-          ? t("player:transcript.revealHint")
+          ? t("player:transcript.revealSentence")
           : undefined
       }
       className="mb-1.5 px-3 py-2.5 rounded-lg"
@@ -893,7 +910,6 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
           : themedTranscriptRowStyles.inactive,
       ]}
       onPress={() => onPress(segment)}
-      activeOpacity={0.82}
     >
       <View testID="transcript-timeline-slot" className="mb-0.5">
         <View
@@ -903,12 +919,12 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
           <View className="flex-row items-center gap-2">
             <View
               testID="transcript-start-time"
-              accessibilityElementsHidden={transcriptMasked}
+              accessibilityElementsHidden={!transcriptVisible}
               importantForAccessibility={
-                transcriptMasked ? "no-hide-descendants" : "auto"
+                !transcriptVisible ? "no-hide-descendants" : "auto"
               }
               style={
-                transcriptMasked
+                !transcriptVisible
                   ? supportsNativeTranscriptBlur
                     ? themedTranscriptRowStyles.maskedContentBlurred
                     : themedTranscriptRowStyles.maskedContentFallback
@@ -943,12 +959,12 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
             {selected ? (
               <View
                 testID="transcript-end-time"
-                accessibilityElementsHidden={transcriptMasked}
+                accessibilityElementsHidden={!transcriptVisible}
                 importantForAccessibility={
-                  transcriptMasked ? "no-hide-descendants" : "auto"
+                  !transcriptVisible ? "no-hide-descendants" : "auto"
                 }
                 style={
-                  transcriptMasked
+                  !transcriptVisible
                     ? supportsNativeTranscriptBlur
                       ? themedTranscriptRowStyles.maskedContentBlurred
                       : themedTranscriptRowStyles.maskedContentFallback
@@ -1030,7 +1046,7 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
       >
         <View
           testID="transcript-text-content"
-          pointerEvents={transcriptMasked ? "none" : "auto"}
+          pointerEvents={transcriptVisible ? "auto" : "none"}
           style={[
             themedTranscriptRowStyles.textWrap,
             !transcriptVisible && themedTranscriptRowStyles.maskedContent,
@@ -1055,7 +1071,7 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
           />
         ) : null}
       </View>
-    </TouchableOpacity>
+    </Pressable>
   );
 }, areUnifiedPlayerSegmentRowPropsEqual);
 

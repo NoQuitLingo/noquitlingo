@@ -355,7 +355,7 @@ describe("mobile unified player layout", () => {
     expect(source).not.toContain("prefetchAhead: 10");
   });
 
-  it("allows lookup presses only for the current playback transcript row", () => {
+  it("allows lookup in the playing row and visible revealed Mask rows", () => {
     expect(
       shouldEnableMobileUnifiedTranscriptLookup({
         transcriptTextHidden: false,
@@ -389,6 +389,23 @@ describe("mobile unified player layout", () => {
         spanVariant: "word",
       }),
     ).toBe(true);
+    for (const spanVariant of ["word", "collocation"]) {
+      expect(
+        shouldEnableMobileUnifiedTranscriptLookup({
+          transcriptTextHidden: false,
+          transcriptRevealed: true,
+          playbackActive: false,
+          spanVariant,
+        }),
+      ).toBe(true);
+    }
+    expect(
+      shouldEnableMobileUnifiedTranscriptLookup({
+        transcriptTextHidden: true,
+        transcriptRevealed: true,
+        playbackActive: false,
+      }),
+    ).toBe(false);
   });
 
   it("shows collocation previews for the active transcript row plus two nearby rows", () => {
