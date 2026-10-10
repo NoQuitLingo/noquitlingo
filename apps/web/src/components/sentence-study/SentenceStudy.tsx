@@ -2313,6 +2313,19 @@ const ScopedSentenceStudy = () => {
     [addToast, closeInspector, formatMessage, recordLookupInteraction, t],
   );
 
+  const retryLoad = () => {
+    if (studyTargetRef.current) {
+      void startStudying(studyTargetRef.current, {
+        background: true,
+        forcePreparation: true,
+      });
+      return;
+    }
+    setLoading(true);
+    initialLoadDoneRef.current = false;
+    setInitialReloadVersion((version) => version + 1);
+  };
+
   // === Render ===
   const renderView = () => {
     if (cachedPreview)
@@ -2331,6 +2344,17 @@ const ScopedSentenceStudy = () => {
       );
     switch (view) {
       case VIEW_STATES.BOOK_SHELF:
+        if (loadError) {
+          return (
+            <ReadingEntryState
+              error={loadError}
+              onRetry={retryLoad}
+              onBack={() => {
+                void handleBack();
+              }}
+            />
+          );
+        }
         return (
           <BookShelfView
             books={books}
@@ -2465,7 +2489,7 @@ const ScopedSentenceStudy = () => {
         </div>
       ) : null}
 
-      {loadError && !cachedPreview ? (
+      {loadError && !cachedPreview && view !== VIEW_STATES.BOOK_SHELF ? (
         <div
           role="alert"
           className="fixed left-1/2 top-[calc(var(--lumoralingo-titlebar-height,0px)+1rem)] z-[70] flex w-[min(92vw,34rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-status-error-fg/25 bg-surface-card px-4 py-3 text-sm shadow-card"
@@ -2475,17 +2499,7 @@ const ScopedSentenceStudy = () => {
           </span>
           <button
             type="button"
-            onClick={() => {
-              if (studyTargetRef.current) {
-                void startStudying(studyTargetRef.current, {
-                  background: true,
-                  forcePreparation: true,
-                });
-                return;
-              }
-              initialLoadDoneRef.current = false;
-              setInitialReloadVersion((version) => version + 1);
-            }}
+            onClick={retryLoad}
             className="shrink-0 font-semibold text-action-primary-bg hover:underline"
           >
             {t("learning:sentenceStudy.actions.tryAgain")}
