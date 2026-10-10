@@ -5,6 +5,7 @@ import {
   authService,
   highlightStateApi,
   lexicalMasteryApi,
+  userSettingsApi,
 } from "@lumoralingo/api";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
 import { LocalDataRuntime } from "../runtime";
@@ -76,6 +77,87 @@ describe("local vocabulary", () => {
     await expect(resource.synchronize(context)).rejects.toThrow("invalid-data");
     expect((await resource.read(context)).data?.items).toEqual([book]);
   });
+  it.each(["deactivate", "delete"])(
+    "can %s a saved book without acquiring its removed entries",
+    async (action) => {
+      const { runtime, storage } = await fixture();
+      const book = {
+        id: 1,
+        name: "Imported",
+        is_active: true,
+        word_count: 1,
+        phrase_count: 0,
+        entry_count: 1,
+        created_at: "2026-10-04T00:00:00Z",
+        updated_at: "2026-10-04T00:00:00Z",
+      };
+      const resource = wordbooksLocalResource();
+      const context = await runtime.context();
+      vi.mocked(apiGet).mockResolvedValueOnce({ items: [book] });
+      await resource.synchronize(context);
+      vi.spyOn(highlightStateApi, "fetchRemote").mockResolvedValue({
+        notModified: false,
+        etag: null,
+        snapshot: snapshot(),
+      });
+      await highlightsLocalResource().synchronize(context);
+
+      if (action === "delete") await userSettingsApi.deleteWordbook(book.id);
+      else await userSettingsApi.setWordbookActive(book.id, false);
+
+      expect((await resource.read(context)).data?.items).toEqual(
+        action === "delete" ? [] : [{ ...book, is_active: false }],
+      );
+      expect(
+        (await highlightsLocalResource().read(context)).data?.wordbook,
+      ).toEqual({
+        words: [],
+        phrases: [],
+      });
+      expect(
+        await storage.operations(runtime.getAdmission()!.scope, 10),
+      ).toMatchObject([
+        {
+          command: "wordbooks.edit",
+          payload: {
+            book_id: 1,
+            action: action === "delete" ? "delete" : "active",
+            is_active: false,
+          },
+        },
+      ]);
+      expect(apiGet).toHaveBeenCalledTimes(1);
+    },
+  );
+  it.each(["activate", "remaining-active"])(
+    "still requires entries for the next active set (%s)",
+    async (action) => {
+      const { runtime, storage } = await fixture();
+      const book = {
+        id: 1,
+        name: "Saved",
+        is_active: action === "remaining-active",
+        word_count: 1,
+        phrase_count: 0,
+        entry_count: 1,
+        created_at: "2026-10-04T00:00:00Z",
+        updated_at: "2026-10-04T00:00:00Z",
+      };
+      const books =
+        action === "remaining-active" ? [book, { ...book, id: 2 }] : [book];
+      const resource = wordbooksLocalResource();
+      const context = await runtime.context();
+      vi.mocked(apiGet).mockResolvedValueOnce({ items: books });
+      await resource.synchronize(context);
+      await expect(
+        userSettingsApi.setWordbookActive(book.id, action === "activate"),
+      ).rejects.toThrow("missing");
+      expect((await resource.read(context)).data?.items).toEqual(books);
+      expect(
+        await storage.operations(runtime.getAdmission()!.scope, 10),
+      ).toEqual([]);
+    },
+  );
   it("keeps an offline mastery override after restoration and excludes it from unfamiliar highlights", async () => {
     const { runtime } = await fixture();
     vi.spyOn(highlightStateApi, "fetchRemote").mockResolvedValue({

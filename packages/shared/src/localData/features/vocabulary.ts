@@ -546,13 +546,13 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
       const old = (await readRecord(context, "wordbooks", `book:${bookId}`))
         ?.value as unknown as Book | undefined;
       if (!old || old.deleted) throw new LocalDataError("missing");
-      // A local active-set edit must have enough material to recompute highlights.
+      // Only the resulting active set needs material to recompute highlights.
+      // Turning off or deleting a book must not require its removed entries.
       for (const book of (await wordbooksLocalResource().read(context)).data
         ?.items ?? []) {
-        if (
-          (book.is_active || (book.id === bookId && active)) &&
-          !(await savedBookEntries(context, book.id))
-        )
+        const remainsActive =
+          book.id === bookId ? action === "active" && active : book.is_active;
+        if (remainsActive && !(await savedBookEntries(context, book.id)))
           throw new LocalDataError("missing");
       }
       const value: Book = {
