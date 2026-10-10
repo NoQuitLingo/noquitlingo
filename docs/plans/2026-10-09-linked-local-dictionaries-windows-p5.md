@@ -394,3 +394,19 @@ qualification, account/provider/replacement/privacy/security and audio-transcrip
 matrices, the background-recovery UX, packaged other targets and legal clearance.
 Normal releases remain disabled; catalogs remain `qualified: false`; do not mark
 the plan checklist or P5 complete.
+
+### Latest local branch import
+
+The continuation commits were imported into primary branch ref
+`feat/linked-local-dictionaries-windows-p5` by local ref-only fetch, without
+checkout, rebase, merge, push, PR or deployment. Primary `dev` remained
+`ddd1063e6af9d37f64a92d63b5a467b850d8be2e`; branch/HEAD/index/status and all 5,402
+tracked working-tree file hashes matched before/after.
+
+This latest preflight enumerated zero standard untracked files, unlike the earlier
+115-file historical baseline. Those earlier loose P0 paths are currently absent;
+this continuation performed no primary file deletion or reconstruction. The P0
+implementation is retained in the feature commits and independent F clone. Do not
+interpret the historical preservation receipt as a new claim that those loose
+files still exist. Current snapshots and the explicit historical-path availability
+check are under `bundled-android/primary-import/`.
