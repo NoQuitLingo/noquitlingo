@@ -407,12 +407,20 @@ vi.mock("./WordInspector", () => ({
     onMarkAsKnown: (word: string) => void | Promise<void>;
     onUserActivity?: () => void;
     showVocabularyActions?: boolean;
+    selectedWord?: string | null;
+    isWordKnown?: boolean;
   }) => (
     <div>
+      <span data-testid="word-inspector-mastery">
+        {props.isWordKnown ? "known" : "learning"}
+      </span>
       <span data-testid="word-inspector-vocabulary-actions">
         {props.showVocabularyActions === false ? "hidden" : "shown"}
       </span>
-      <button type="button" onClick={() => void props.onMarkAsKnown("opaque")}>
+      <button
+        type="button"
+        onClick={() => void props.onMarkAsKnown(props.selectedWord || "opaque")}
+      >
         Mark selected known
       </button>
       <button type="button" onClick={props.onUserActivity}>
@@ -2017,6 +2025,54 @@ describe("ReadingMode behavior", () => {
       });
     });
   });
+
+  it.each(["opaque", "takes off"])(
+    "uses retained mastery for the inspector and reverse action (%s)",
+    async (term) => {
+      const user = userEvent.setup();
+      const field = term.includes(" ")
+        ? "masteredPhraseSet"
+        : "masteredWordSet";
+      highlightStateMocks[field] = new Set([term]);
+      sharedMocks.useWordExplainer.mockReturnValue({
+        ...sharedMocks.useWordExplainer.getMockImplementation()?.(),
+        selectedWord: term,
+      });
+      readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+      apiClientMocks.setLexicalMastery.mockImplementation(async (input) => {
+        highlightStateMocks[field] = new Set();
+        return { canonical_text: input.text, mastered: input.mastered };
+      });
+      render(
+        <ToastProvider>
+          <MemoryRouter
+            initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+          >
+            <ReadingMode />
+          </MemoryRouter>
+        </ToastProvider>,
+      );
+
+      await screen.findByText("Chapter One");
+      expect(screen.getByTestId("known-words")).toHaveTextContent(term);
+      expect(screen.getByTestId("word-inspector-mastery")).toHaveTextContent(
+        "known",
+      );
+      await user.click(
+        screen.getByRole("button", { name: /mark selected known/i }),
+      );
+      await waitFor(() => {
+        expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledWith({
+          text: term,
+          mastered: false,
+        });
+        expect(screen.getByTestId("word-inspector-mastery")).toHaveTextContent(
+          "learning",
+        );
+        expect(screen.getByTestId("known-words")).toBeEmptyDOMElement();
+      });
+    },
+  );
 
   it("reports a failed explicit mastery write", async () => {
     const user = userEvent.setup();

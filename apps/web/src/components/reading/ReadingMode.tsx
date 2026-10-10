@@ -526,6 +526,20 @@ const ScopedReadingMode = () => {
     client: requestWebWordWise,
   });
   const highlightState = useHighlightState();
+  // The reader and inspector must agree after retained mastery is reloaded.
+  const readerKnownWords = useMemo(
+    () =>
+      new Set([
+        ...(selectedArticle?.knownWords || []),
+        ...highlightState.masteredWordSet,
+        ...highlightState.masteredPhraseSet,
+      ]),
+    [
+      selectedArticle?.knownWords,
+      highlightState.masteredWordSet,
+      highlightState.masteredPhraseSet,
+    ],
+  );
 
   const customWordbookSet = highlightState.wordbookWordSet;
   const customWordbookPhraseSet = highlightState.wordbookPhraseSet;
@@ -2951,8 +2965,7 @@ const ScopedReadingMode = () => {
       const lowerWord = normalizeLookupText(word);
       if (!lowerWord || masteryInFlight.current.has(lowerWord)) return;
       masteryInFlight.current.add(lowerWord);
-      const isCurrentlyKnown =
-        !forceKnown && Boolean(selectedArticle?.knownWords?.has(lowerWord));
+      const isCurrentlyKnown = !forceKnown && readerKnownWords.has(lowerWord);
       closeInspector();
       try {
         await setLexicalMastery({ text: word, mastered: !isCurrentlyKnown });
@@ -3040,6 +3053,7 @@ const ScopedReadingMode = () => {
       closeInspector,
       formatMessage,
       isContentReviewMode,
+      readerKnownWords,
       recordLookupInteraction,
       selectedArticle,
       t,
@@ -3299,11 +3313,7 @@ const ScopedReadingMode = () => {
       studyWordSet,
       studyPhraseSet,
       wordbookPhraseSet: highlightState.wordbookPhraseSet,
-      knownWords: new Set([
-        ...(selectedArticle.knownWords || []),
-        ...highlightState.masteredWordSet,
-        ...highlightState.masteredPhraseSet,
-      ]),
+      knownWords: readerKnownWords,
     };
   }, [
     articles,
@@ -3314,6 +3324,7 @@ const ScopedReadingMode = () => {
     highlightState.studyWordSet,
     highlightState.wordbookPhraseSet,
     isContentReviewMode,
+    readerKnownWords,
     readerTocUnits,
     selectedArticle,
     t,
@@ -3702,7 +3713,7 @@ const ScopedReadingMode = () => {
         onGenerateImage={generateImage}
         isWordKnown={Boolean(
           selectedWord &&
-          selectedArticle?.knownWords?.has(selectedWord.toLowerCase()),
+          readerKnownWords.has(normalizeLookupText(selectedWord)),
         )}
         lookupSourceMeta={{
           sourceType: selectedArticle?.source_type || "epub",
