@@ -403,6 +403,78 @@ describe("unified player cached core and live owners", () => {
     expect(mocks.getAudiobookMediaAccess).toHaveBeenCalledTimes(1);
   });
 
+  it.each([false, true])(
+    "retries failed audiobook media with unchanged text (progress failure: %s)",
+    async (progressFailed) => {
+      const revision = "a".repeat(64);
+      const saved = {
+        ...book,
+        metadata: {
+          ...book.metadata,
+          source_revision: "same-recording",
+          subtitle_revision: revision,
+        },
+        blocks: [
+          {
+            type: "audio_segment",
+            text: "Retained text",
+            start_time: 0,
+            end_time: 3,
+          },
+        ],
+      };
+      mocks.request.mockImplementation(async (path: string) =>
+        Response.json(
+          path.includes("/transcription?")
+            ? { subtitle_revision: revision, job: null }
+            : saved,
+        ),
+      );
+      mocks.getAudiobookMediaAccess
+        .mockRejectedValueOnce(new Error("private playback URL unavailable"))
+        .mockRejectedValueOnce(new Error("still unavailable"))
+        .mockResolvedValue({ audio_url: "/recovered-audio", expires_in: 30 });
+      if (progressFailed)
+        mocks.getAudiobookProgress.mockRejectedValueOnce(new Error("offline"));
+
+      const { result } = renderHook(() =>
+        useUnifiedPlayerBundle({
+          sourceType: "audiobook",
+          contentId: "Book",
+          audiobookTrackIndex: 3,
+          audiobookOrigin: "remote",
+        }),
+      );
+      await waitFor(() => expect(result.current.restrictionError).toBeTruthy());
+      expect(result.current.bundle?.blocks[0].text).toBe("Retained text");
+      expect(result.current.audioUrl).toBe("");
+      expect(result.current.restrictionError).not.toContain("private playback");
+
+      act(() => {
+        result.current.retry();
+        result.current.retry();
+      });
+      await waitFor(() => {
+        expect(mocks.getAudiobookMediaAccess).toHaveBeenCalledTimes(2);
+        expect(result.current.restrictionError).toBeTruthy();
+      });
+      expect(result.current.bundle?.blocks[0].text).toBe("Retained text");
+      expect(result.current.audioUrl).toBe("");
+
+      await act(async () => result.current.retry());
+      await waitFor(() =>
+        expect(result.current.audioUrl).toContain("/recovered-audio"),
+      );
+      expect(result.current.restrictionError).toBeNull();
+      expect(result.current.bundle?.metadata?.current_position).toBe(91);
+      expect(mocks.getAudiobookMediaAccess).toHaveBeenCalledTimes(3);
+      const progressReads = mocks.getAudiobookProgress.mock.calls.length;
+      await act(async () => result.current.retry());
+      expect(mocks.getAudiobookMediaAccess).toHaveBeenCalledTimes(3);
+      expect(mocks.getAudiobookProgress).toHaveBeenCalledTimes(progressReads);
+    },
+  );
+
   it("keeps admitted bundle metadata stable across unrelated reader renders", async () => {
     const metadata = {
       ...book.metadata,

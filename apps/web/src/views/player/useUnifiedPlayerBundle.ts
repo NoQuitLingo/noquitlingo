@@ -161,10 +161,11 @@ export function useUnifiedPlayerBundle({
   );
   const currentProgressError =
     progressError?.identity === identity ? progressError.error : null;
-  const failure = liveAudio?.error ?? currentProgressError ?? core.error;
+  const audioError = liveAudio?.error ?? core.audioError;
+  const failure = audioError ?? currentProgressError ?? core.error;
   const failureMessage = !bundle
     ? "player:errors.openContentMessage"
-    : liveAudio?.error
+    : audioError
       ? "player:errors.audioUnavailableMessage"
       : currentProgressError
         ? "player:errors.progressLoadMessage"
@@ -198,7 +199,10 @@ export function useUnifiedPlayerBundle({
     error: bundle ? null : feedback,
     refreshError: bundle ? feedback : null,
     restrictionError:
-      bundle && ((liveAudio.error && !liveAudio.result) || currentProgressError)
+      bundle &&
+      ((liveAudio.error && !liveAudio.result) ||
+        core.audioError ||
+        currentProgressError)
         ? feedback
         : null,
     refreshFailed: core.refreshFailed,

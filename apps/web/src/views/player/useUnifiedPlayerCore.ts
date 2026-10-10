@@ -503,6 +503,7 @@ export function useUnifiedPlayerCore(options: {
     coreBundle.audio_url.includes("#")
       ? `#${coreBundle.audio_url.split("#").slice(1).join("#")}`
       : "";
+  const [mediaReload, setMediaReload] = useState(0);
   const [liveAudiobookMedia, setLiveAudiobookMedia] = useState<{
     identity: string;
     audioUrl?: string;
@@ -547,6 +548,7 @@ export function useUnifiedPlayerCore(options: {
     coreMediaRevision,
     coreAudioFragment,
     identity,
+    mediaReload,
     rssAudiobook,
     scope,
     sourceType,
@@ -745,12 +747,20 @@ export function useUnifiedPlayerCore(options: {
   const refresh = useCallback(() => {
     if (cache.getAdmission() !== admission) return;
     retryActiveAudioPreparation(cache);
+    // Retry a failed grant independently of unchanged retained text. Optional
+    // transcript/progress refreshes must not replace healthy playback.
+    if (currentLiveMedia?.error) {
+      setLiveAudiobookMedia({ identity });
+      setMediaReload((value) => value + 1);
+    }
     if (sourceType === "audiobook") void retrySubtitleStatus();
     if (sourceType === "podcast") void retryPodcastStatus();
     return refreshCore();
   }, [
     admission,
     cache,
+    currentLiveMedia?.error,
+    identity,
     refreshCore,
     retrySubtitleStatus,
     retryPodcastStatus,
@@ -760,6 +770,7 @@ export function useUnifiedPlayerCore(options: {
     identity,
     scope,
     bundle: bundle as ContentBundle | undefined,
+    audioError: currentLiveMedia?.error ?? null,
     error: !validLink
       ? INVALID_LINK
       : (currentRss?.error ??
