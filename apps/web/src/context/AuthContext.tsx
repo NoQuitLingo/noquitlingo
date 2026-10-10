@@ -149,8 +149,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const restoreRetained = useCallback(async () => {
     if (!desktopRuntime.isDesktop) return false;
     const version = userStateVersionRef.current;
+    const isCurrent = authService.captureRuntimeGuard();
     const retained = await authService.getRetainedCurrentUser();
-    if (version !== userStateVersionRef.current || !retained) return false;
+    if (!isCurrent() || !retained) return false;
+    // Scope bootstrap may clear or admit this same user while the menu awaits
+    // the retained binding. That publication is not an account retirement.
+    const published = sessionRef.current;
+    if (version !== userStateVersionRef.current && published) {
+      return (
+        published.scope === retained.scope &&
+        String(published.user.id) === retained.subject
+      );
+    }
     publishUser(retained.user, retained.verifiedAt, true);
     return true;
   }, [desktopRuntime.isDesktop, publishUser]);

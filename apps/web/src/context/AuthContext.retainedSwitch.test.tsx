@@ -1,0 +1,160 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authService } from "@lumoralingo/api";
+import { AuthProvider, useAuth } from "./AuthContext";
+
+const mocks = vi.hoisted(() => ({
+  account: "a",
+  listeners: new Set<() => void>(),
+  getCurrentUser: vi.fn(),
+  getCachedCurrentUser: vi.fn(),
+  runtime: {
+    isDesktop: true,
+    loading: false,
+    desktopRuntimeMode: "self-hosted",
+    localProfile: null,
+  },
+}));
+
+vi.mock("../api/auth", () => ({
+  getAuthBaseUrl: () => "https://api.example.com",
+  getAuthSessionScope: () =>
+    JSON.stringify(["https://api.example.com", mocks.account]),
+  subscribeAuthSessionScope: (listener: () => void) => {
+    mocks.listeners.add(listener);
+    return () => mocks.listeners.delete(listener);
+  },
+  subscribeAccessToken: () => () => {},
+  bindDesktopLocalAuthProfile: async () => {},
+  initializeAuthBaseUrlFromStorage: vi.fn(),
+  getAccessToken: async () => "unused",
+  getCurrentUser: mocks.getCurrentUser,
+  getCachedCurrentUser: mocks.getCachedCurrentUser,
+  login: vi.fn(),
+  logout: vi.fn(),
+}));
+vi.mock("../auth/accountProfiles", () => ({
+  readAccountRegistry: () => ({ activeAccountId: mocks.account }),
+}));
+vi.mock("./DesktopRuntimeContext", () => ({
+  useDesktopRuntime: () => mocks.runtime,
+}));
+vi.mock("../lib/webClientCache", async () => {
+  const { ClientReadCache, createMemoryCacheStorage } =
+    await import("@lumoralingo/shared/client-cache");
+  const cache = new ClientReadCache(createMemoryCacheStorage());
+  return { getWebClientCache: () => cache };
+});
+
+const scope = (id: string) => JSON.stringify(["https://api.example.com", id]);
+const user = (id: string, username = id) => ({
+  id,
+  email: `${id}@example.com`,
+  username,
+  avatar_url: null,
+  role: "user" as const,
+  is_active: true,
+  created_at: "2026-01-01T00:00:00Z",
+});
+const cached = (id: string) => ({
+  schema: 1 as const,
+  scope: scope(id),
+  verifiedAt: Date.now(),
+  user: user(id, `${id} cached`),
+});
+const retained = (id: string) => ({
+  ...cached(id),
+  subject: id,
+  user: user(id, `${id} retained`),
+});
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+function selectAccount(id: string) {
+  mocks.account = id;
+  authService.setSessionScope(scope(id));
+  mocks.listeners.forEach((listener) => listener());
+}
+
+beforeEach(() => {
+  mocks.account = "a";
+  mocks.listeners.clear();
+  mocks.getCachedCurrentUser.mockReset().mockResolvedValue(cached("a"));
+  mocks.getCurrentUser.mockReset().mockResolvedValue(user("a"));
+  authService.setSessionScope(scope("a"));
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  authService.setSessionScope(null);
+});
+
+async function startSwitch() {
+  const view = renderHook(() => useAuth(), {
+    wrapper: ({ children }) => <AuthProvider>{children}</AuthProvider>,
+  });
+  await waitFor(() => expect(view.result.current.loading).toBe(false));
+  expect(view.result.current.user?.id).toBe("a");
+  const local = deferred<ReturnType<typeof retained>>();
+  const cache = deferred<ReturnType<typeof cached>>();
+  vi.spyOn(authService, "getRetainedCurrentUser").mockReturnValue(
+    local.promise,
+  );
+  mocks.getCachedCurrentUser.mockImplementation(() =>
+    mocks.account === "b" ? cache.promise : Promise.resolve(cached("a")),
+  );
+  mocks.getCurrentUser.mockRejectedValue(new Error("offline"));
+  let result!: Promise<boolean>;
+  await act(async () => {
+    selectAccount("b");
+    // The menu starts restoration before the scope bootstrap clears/publishes user.
+    result = view.result.current.restoreRetainedLocalAccess();
+  });
+  return { local, cache, result, view };
+}
+
+describe("retained saved-account switch", () => {
+  it.each(["cleared", "cached"] as const)(
+    "accepts the selected owner after parallel bootstrap has %s its user",
+    async (stage) => {
+      const { local, cache, result, view } = await startSwitch();
+      if (stage === "cached") {
+        await act(async () => cache.resolve(cached("b")));
+        expect(view.result.current.user?.username).toBe("b cached");
+      } else {
+        expect(view.result.current.user).toBeNull();
+      }
+      let accepted: boolean | undefined;
+      await act(async () => {
+        local.resolve(retained("b"));
+        accepted = await result;
+        cache.resolve(cached("b"));
+      });
+      expect(accepted).toBe(true);
+      expect(view.result.current.user?.id).toBe("b");
+      if (stage === "cached") {
+        // A concurrent verified/cache publication is newer than the retained read.
+        expect(view.result.current.user?.username).toBe("b cached");
+      }
+    },
+  );
+
+  it("rejects the old owner's completion after B is retired", async () => {
+    const { local, cache, result, view } = await startSwitch();
+    await act(async () => selectAccount("a"));
+    let accepted: boolean | undefined;
+    await act(async () => {
+      local.resolve(retained("b"));
+      accepted = await result;
+      cache.resolve(cached("b"));
+    });
+    expect(accepted).toBe(false);
+    expect(view.result.current.user?.id).toBe("a");
+  });
+});
