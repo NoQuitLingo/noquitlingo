@@ -8,6 +8,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
 import {
@@ -36,7 +37,11 @@ import {
   type DesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
 import { getActiveWordbookEntries } from "../api/userSettings";
-import { initializeAuthBaseUrlFromSettings } from "../api/auth";
+import {
+  initializeAuthBaseUrlFromSettings,
+  subscribeAccessToken,
+  subscribeAuthSessionScope,
+} from "../api/auth";
 import { getActiveAccountProfile } from "../auth/accountProfiles";
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
 import { WEB_SETTINGS_STORAGE_KEY, WebThemeProvider } from "../theme";
@@ -197,8 +202,30 @@ const webSyncedPreferencesStorage = {
   removeItem: (key: string) => localStorage.removeItem(key),
 };
 
+const subscribeActiveAccount = (listener: () => void) => {
+  const unsubscribeScope = subscribeAuthSessionScope(listener);
+  // First sign-in can create the registry profile before a scope is bound.
+  const unsubscribeToken = subscribeAccessToken(listener);
+  return () => {
+    unsubscribeScope();
+    unsubscribeToken();
+  };
+};
+const getActiveAccountIdentity = () => {
+  const account = getActiveAccountProfile();
+  return account
+    ? JSON.stringify([account.id, account.backendBaseUrl, account.status])
+    : null;
+};
+
 export const GlobalProvider = ({ children }: { children: ReactNode }) => {
   const desktopRuntime = isDesktopRuntime();
+  // A registry change must bind preferences without an unrelated settings edit.
+  const activeAccountIdentity = useSyncExternalStore(
+    subscribeActiveAccount,
+    getActiveAccountIdentity,
+    () => null,
+  );
   const activeAccount = getActiveAccountProfile();
   const wordbookCacheKey = activeWordbookCacheKey(activeAccount);
   const wordbookSelectionGenerationRef = useRef(0);
@@ -211,6 +238,18 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       : null,
     storage: webSyncedPreferencesStorage,
   });
+  const { refreshPreferences } = syncedPreferences.actions;
+  useEffect(
+    () =>
+      subscribeAccessToken((token) => {
+        // Account selection precedes login: its initial read may have had no
+        // token. Retry for the same selected owner once credentials are ready.
+        if (token && activeAccountIdentity === getActiveAccountIdentity()) {
+          void refreshPreferences();
+        }
+      }),
+    [activeAccountIdentity, refreshPreferences],
+  );
   const desktopSnapshotSaveTimerRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);

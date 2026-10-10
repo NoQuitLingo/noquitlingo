@@ -10,6 +10,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route, Link } from "react-router-dom";
 import { FeatureRoute } from "../components/FeatureRoute";
+import { useSyncedPreferences } from "@lumoralingo/shared";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -41,6 +42,8 @@ const contextMocks = vi.hoisted(() => ({
     snapshot: { words: [] as string[], phrases: [] as string[], total: 0 },
   })),
   initializeAuthBaseUrlFromSettings: vi.fn(),
+  authScopeListeners: new Set<() => void>(),
+  accessTokenListeners: new Set<(token: string | null) => void>(),
   readActiveAccount: vi.fn(),
   isDesktopRuntime: vi.fn(() => false),
   loadDesktopSettingsSnapshot: vi.fn(),
@@ -71,6 +74,14 @@ vi.mock("../api/userSettings", () => ({
 }));
 
 vi.mock("../api/auth", () => ({
+  subscribeAccessToken: (listener: (token: string | null) => void) => {
+    contextMocks.accessTokenListeners.add(listener);
+    return () => contextMocks.accessTokenListeners.delete(listener);
+  },
+  subscribeAuthSessionScope: (listener: () => void) => {
+    contextMocks.authScopeListeners.add(listener);
+    return () => contextMocks.authScopeListeners.delete(listener);
+  },
   initializeAuthBaseUrlFromSettings:
     contextMocks.initializeAuthBaseUrlFromSettings,
 }));
@@ -95,6 +106,8 @@ describe("GlobalContext synced preferences", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
+    contextMocks.authScopeListeners.clear();
+    contextMocks.accessTokenListeners.clear();
     contextMocks.syncedActions = {
       updatePreference: vi.fn(),
       updatePreferences: vi.fn(),
@@ -122,6 +135,74 @@ describe("GlobalContext synced preferences", () => {
       etag: null,
       snapshot: { words: [], phrases: [], total: 0 },
     });
+  });
+
+  it("rebinds preferences on sign-in and account selection without a settings edit", async () => {
+    contextMocks.activeAccount = null;
+    const view = renderHook(() => useGlobalState(), { wrapper });
+    expect(useSyncedPreferences).toHaveBeenLastCalledWith(
+      expect.objectContaining({ account: null }),
+    );
+
+    for (const id of ["account-a", "account-b"]) {
+      await act(async () => {
+        contextMocks.activeAccount = {
+          id,
+          email: `${id}@example.com`,
+          backendBaseUrl: "https://api.example.com",
+        };
+        // First login publishes tokens before any auth-scope change; switching
+        // existing profiles uses the scope coordinator instead.
+        if (id === "account-a") {
+          contextMocks.accessTokenListeners.forEach((listener) =>
+            listener("token"),
+          );
+        } else {
+          contextMocks.authScopeListeners.forEach((listener) => listener());
+        }
+      });
+      expect(useSyncedPreferences).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          account: { backendOrigin: "https://api.example.com", userId: id },
+        }),
+      );
+    }
+    await act(async () => {
+      contextMocks.activeAccount = null;
+      contextMocks.authScopeListeners.forEach((listener) => listener());
+    });
+    expect(useSyncedPreferences).toHaveBeenLastCalledWith(
+      expect.objectContaining({ account: null }),
+    );
+    view.unmount();
+    expect(contextMocks.authScopeListeners.size).toBe(0);
+    expect(contextMocks.accessTokenListeners.size).toBe(0);
+  });
+
+  it("retries selected preferences when login finishes, but not for a retired account", async () => {
+    renderHook(() => useGlobalState(), { wrapper });
+    await act(async () => {
+      contextMocks.accessTokenListeners.forEach((listener) =>
+        listener("token"),
+      );
+    });
+    expect(contextMocks.syncedActions.refreshPreferences).toHaveBeenCalledTimes(
+      1,
+    );
+    await act(async () => {
+      // A token can arrive while the old provider effect is still mounted.
+      contextMocks.activeAccount = {
+        id: "account-new",
+        email: "new@example.com",
+        backendBaseUrl: "https://other.example.com",
+      };
+      contextMocks.accessTokenListeners.forEach((listener) =>
+        listener("new-token"),
+      );
+    });
+    expect(contextMocks.syncedActions.refreshPreferences).toHaveBeenCalledTimes(
+      1,
+    );
   });
 
   it("persists Beta locally, blocks direct routes before mounting, and exits when disabled", async () => {
