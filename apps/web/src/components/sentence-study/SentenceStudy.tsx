@@ -739,15 +739,43 @@ const ScopedSentenceStudy = () => {
     });
   }, []);
 
-  const fetchStatusAndSort = useCallback(
-    async (bookId: string) => {
-      const data = await sentenceStudyApi.getArticles(bookId);
-      const refreshed = ((data.units || []) as ArticleItem[]).filter(
-        isSentenceStudyCapableArticle,
-      );
-      return sortArticlesByActivity(refreshed);
+  const refreshArticleList = useCallback(
+    async (bookId: string, epoch = sessionEpochRef.current) => {
+      const isCurrent = () =>
+        !isUnmountedRef.current && sessionEpochRef.current === epoch;
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const data = await sentenceStudyApi.getArticles(bookId);
+        if (!isCurrent()) return;
+        const refreshed = ((data.units || []) as ArticleItem[]).filter(
+          isSentenceStudyCapableArticle,
+        );
+        setArticles(sortArticlesByActivity(refreshed));
+      } catch (error) {
+        if (!isCurrent()) return;
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            title: t("learning:sentenceStudy.errors.articlesUnavailableTitle"),
+            message: t(
+              "learning:sentenceStudy.errors.articlesUnavailableMessage",
+            ),
+            titleDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.articlesUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.articlesUnavailableMessage",
+            ),
+          },
+          { operation: "sentence_study.articles.load" },
+        );
+        setLoadError(feedback.messageDescriptor);
+      } finally {
+        if (isCurrent()) setLoading(false);
+      }
     },
-    [sortArticlesByActivity],
+    [sortArticlesByActivity, t],
   );
 
   // === Book Selection ===
@@ -2170,10 +2198,7 @@ const ScopedSentenceStudy = () => {
       // Refresh article status to update completed status
       if (selectedBook?.id || selectedBook?.filename) {
         const bookId = selectedBook.id || selectedBook.filename || "";
-        const sorted = await fetchStatusAndSort(bookId);
-        if (isUnmountedRef.current || sessionEpochRef.current !== exitEpoch)
-          return;
-        setArticles(sorted);
+        await refreshArticleList(bookId, exitEpoch);
       }
     } else if (view === VIEW_STATES.ARTICLE_LIST) {
       navigateBackOr(navigate);
@@ -2184,7 +2209,7 @@ const ScopedSentenceStudy = () => {
     view,
     navigate,
     selectedBook,
-    fetchStatusAndSort,
+    refreshArticleList,
     nextSessionEpoch,
     nextSimplifyEpoch,
     retireStudyOwner,
@@ -2363,11 +2388,26 @@ const ScopedSentenceStudy = () => {
           />
         );
       case VIEW_STATES.ARTICLE_LIST:
+        if (articles.length === 0 && (loading || loadError)) {
+          return (
+            <ReadingEntryState
+              error={loadError}
+              onRetry={() => {
+                if (studyTargetRef.current) return retryLoad();
+                const bookId = selectedBook?.id || selectedBook?.filename;
+                if (bookId) return refreshArticleList(bookId);
+              }}
+              onBack={() => {
+                void handleBack();
+              }}
+            />
+          );
+        }
         return (
           <ArticleListView
             selectedBook={selectedBook}
             articles={articles}
-            loading={loading}
+            loading={loading && articles.length === 0}
             onBack={handleBack}
             onSelectArticle={startStudying}
             books={books}
@@ -2489,7 +2529,10 @@ const ScopedSentenceStudy = () => {
         </div>
       ) : null}
 
-      {loadError && !cachedPreview && view !== VIEW_STATES.BOOK_SHELF ? (
+      {loadError &&
+      !cachedPreview &&
+      view !== VIEW_STATES.BOOK_SHELF &&
+      (view !== VIEW_STATES.ARTICLE_LIST || articles.length > 0) ? (
         <div
           role="alert"
           className="fixed left-1/2 top-[calc(var(--lumoralingo-titlebar-height,0px)+1rem)] z-[70] flex w-[min(92vw,34rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-status-error-fg/25 bg-surface-card px-4 py-3 text-sm shadow-card"

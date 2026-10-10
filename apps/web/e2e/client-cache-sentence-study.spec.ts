@@ -29,6 +29,8 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
   page,
 }) => {
   await page.clock.install();
+  const pageErrors: Error[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error));
   await installAuthenticatedSession(page);
   const id = "epub:cached-study@u3:0",
     revision = "a".repeat(64);
@@ -153,6 +155,13 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
       }
       if (url.pathname === "/api/content/units/epub" && method === "GET") {
         expect(url.searchParams.get("item_id")).toBe("cached-study");
+        if (phase === "exit-held") {
+          await route.fulfill({
+            status: 503,
+            json: { detail: "private directory diagnostic" },
+          });
+          return true;
+        }
         await route.fulfill({
           json: readingUnits("cached-study", [
             { source_id: id, title: core.title, sentence_count: 3 },
@@ -534,6 +543,12 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     await expect(
       page.getByRole("button", { name: "Clear", exact: true }),
     ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Try again", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("No articles available")).toHaveCount(0);
+    await expect(page.getByText("private directory diagnostic")).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
     // The durable conditional receipt is now the scoped canonical bookmark,
     // not a legacy content-progress-pending slot. Inspect its exact frozen bytes.
     const readPending = () =>
@@ -597,6 +612,13 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     expect(await readPending()).toEqual(pendingAtExit);
     releaseExitWrite();
     await Promise.all(exitDeliveries.map((delivery) => delivery.finished));
+    // The catalog is still held: retry the selected book directly, including
+    // a synthetic selection created by direct Study entry.
+    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: core.title, exact: true }),
+    ).toBeVisible();
+    expect(pageErrors).toEqual([]);
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByText("2 / 3")).toBeVisible();
     // Old-document learning work may still start while reload tears it down.
