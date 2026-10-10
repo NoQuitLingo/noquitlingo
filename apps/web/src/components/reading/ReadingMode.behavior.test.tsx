@@ -2863,6 +2863,40 @@ describe("ReadingMode behavior", () => {
         null,
       );
       expect(screen.queryByText(/loading library/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([false, true])(
+    "keeps catalog failure feedback only when it is required (open article: %s)",
+    async (openArticle) => {
+      readingApiMocks.getEpubCatalog.mockRejectedValue({ status: 503 });
+      readingApiMocks.getReadingBundle.mockResolvedValue(
+        readingBundle(0, "Available chapter"),
+      );
+      render(
+        <ToastProvider>
+          <MemoryRouter
+            initialEntries={[
+              openArticle
+                ? "/reading?source_id=epub%3Abook-one%3A0"
+                : "/reading",
+            ]}
+          >
+            <ReadingMode />
+          </MemoryRouter>
+        </ToastProvider>,
+      );
+      if (openArticle) {
+        expect(await screen.findByText("Available chapter")).toBeVisible();
+        await waitFor(() => {
+          expect(readingApiMocks.getEpubCatalog).toHaveBeenCalled();
+        });
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      } else {
+        expect(await screen.findByRole("alert")).toBeVisible();
+        expect(readingApiMocks.getEpubUnitsWithStatus).not.toHaveBeenCalled();
+      }
     },
   );
 

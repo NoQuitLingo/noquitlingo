@@ -1042,6 +1042,15 @@ const ScopedReadingMode = () => {
           return;
         }
       } catch (e) {
+        // A known directory or open article owns its own required-content errors.
+        // This catalog only enriches the book selector; do not interrupt retained use.
+        if (preferredBookId || selectedArticleRef.current) {
+          reportWebActionFailure(e, {
+            operation: "reading.catalog.load",
+            severity: "warning",
+          });
+          return;
+        }
         const feedback = resolveWebActionFailure(
           e,
           {
