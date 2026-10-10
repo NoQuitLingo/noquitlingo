@@ -79,6 +79,8 @@ class _PreviewSourceItem:
     summary: str | None
     item_type: str
     detail_json: dict[str, Any]
+    checksum: str | None
+    active_epub_artifact_key: str | None
 
 
 @dataclass(slots=True)
@@ -189,6 +191,12 @@ async def _preview_source_items_by_id(
             SourceItem.cover_url,
             SourceItem.summary,
             SourceItem.item_type,
+            SourceItem.checksum,
+            SourceItem.active_epub_artifact_key,
+            SourceItem.detail_json["storage_mode"].as_string().label("storage_mode"),
+            SourceItem.detail_json["document_revision"]
+            .as_string()
+            .label("document_revision"),
             SourceItem.detail_json["cover"].label("cover"),
             SourceItem.detail_json["local_book_id"].as_string().label("local_book_id"),
             SourceItem.detail_json["source_format"].as_string().label("source_format"),
@@ -218,6 +226,8 @@ async def _preview_source_items_by_id(
             key: value
             for key, value in {
                 "cover": row.cover,
+                "storage_mode": row.storage_mode,
+                "document_revision": row.document_revision,
                 "local_book_id": row.local_book_id,
                 "source_format": row.source_format,
                 "page_count": row.page_count,
@@ -248,6 +258,8 @@ async def _preview_source_items_by_id(
             summary=row.summary,
             item_type=row.item_type,
             detail_json=detail,
+            checksum=row.checksum,
+            active_epub_artifact_key=row.active_epub_artifact_key,
         )
     return items
 
@@ -1217,6 +1229,7 @@ async def _build_content_source_summary(
                 detail = item.detail_json if isinstance(item.detail_json, dict) else {}
                 problem = _visual_reading_item_problem(detail) or {}
                 page_count = detail.get("page_count")
+                cover = build_shelf_cover_resource(item, include_cover=True)
                 collections[collection_id].previews.append(
                     SourceCollectionPreviewItem(
                         id=f"comic:{item.item_id}",
@@ -1224,7 +1237,8 @@ async def _build_content_source_summary(
                         item_id=item.item_id,
                         title=_safe_title(item.title, "Untitled comic"),
                         subtitle=_safe_title(detail.get("format"), "comic").upper(),
-                        cover_url=item.cover_url,
+                        cover_url=cover.image_url if cover else None,
+                        thumbnail_url=cover.thumbnail_url if cover else None,
                         summary=problem.get("summary")
                         or item.summary
                         or "Image-based story with saved page progress.",

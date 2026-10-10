@@ -336,9 +336,15 @@ class ContentDelivery:
                     # The resource owner already bound the active indexed revision
                     # and membership. Check the cover domain without resolving the
                     # same publication a second time.
-                    kind = "pdf" if item.source_format == "pdf" else "epub"
+                    kind = (
+                        "comic"
+                        if item.item_type == "comic_book"
+                        else "pdf"
+                        if item.source_format == "pdf"
+                        else "epub"
+                    )
                     if (
-                        item.item_type != "book"
+                        item.item_type not in {"book", "comic_book"}
                         or resource.kind != kind
                         or resource.resource.role != "cover"
                     ):
@@ -357,49 +363,6 @@ class ContentDelivery:
                         )
                     ):
                         raise delivery_error("content.delivery.unavailable", 404)
-                    if resource.kind == "comic":
-                        # Re-admit the existing single indexed unit, not a guessed
-                        # chapter or a manifest/provider-derived identity.
-                        units = (
-                            await db.execute(
-                                select(
-                                    SourceItemUnit.source_id, SourceItemUnit.unit_index
-                                )
-                                .where(
-                                    SourceItemUnit.source_item_id == selection.item_id,
-                                    SourceItemUnit.source_type == "comic",
-                                    SourceItemUnit.status == "active",
-                                )
-                                .limit(2)
-                            )
-                        ).all()
-                        parsed = (
-                            parse_strict_source_id(units[0].source_id)
-                            if len(units) == 1
-                            else None
-                        )
-                        if (
-                            parsed is None
-                            or parsed.source_type != "comic"
-                            or parsed.item_id != item.item_id
-                            or parsed.unit_index != 0
-                            or units[0].unit_index != 0
-                            or units[0].source_id != f"comic:{parsed.item_id}:0"
-                        ):
-                            raise delivery_error("content.delivery.unavailable", 404)
-                        indexed = await resolve_content_resource(
-                            db,
-                            user_id=actor.user_id,
-                            item_id=selection.item_id,
-                            source_id=units[0].source_id,
-                            expected_revision=resource.revision,
-                        )
-                        if (indexed.item_id, indexed.publication_id, indexed.kind) != (
-                            resource.item_id,
-                            resource.publication_id,
-                            resource.kind,
-                        ) or indexed.resource.role != "resource_manifest":
-                            raise delivery_error("content.delivery.unavailable", 404)
                 else:
                     if resource.kind != "pdf":
                         raise delivery_error("content.delivery.unavailable", 404)
@@ -414,6 +377,47 @@ class ContentDelivery:
                         item_id=selection.item_id,
                         revision=indexed.document_revision,
                     )
+                if resource.kind == "comic":
+                    # Re-admit the existing single indexed unit, not a guessed
+                    # chapter or a manifest/provider-derived identity.
+                    units = (
+                        await db.execute(
+                            select(SourceItemUnit.source_id, SourceItemUnit.unit_index)
+                            .where(
+                                SourceItemUnit.source_item_id == selection.item_id,
+                                SourceItemUnit.source_type == "comic",
+                                SourceItemUnit.status == "active",
+                            )
+                            .limit(2)
+                        )
+                    ).all()
+                    parsed = (
+                        parse_strict_source_id(units[0].source_id)
+                        if len(units) == 1
+                        else None
+                    )
+                    if (
+                        parsed is None
+                        or parsed.source_type != "comic"
+                        or parsed.item_id != item.item_id
+                        or parsed.unit_index != 0
+                        or units[0].unit_index != 0
+                        or units[0].source_id != f"comic:{parsed.item_id}:0"
+                    ):
+                        raise delivery_error("content.delivery.unavailable", 404)
+                    indexed = await resolve_content_resource(
+                        db,
+                        user_id=actor.user_id,
+                        item_id=selection.item_id,
+                        source_id=units[0].source_id,
+                        expected_revision=resource.revision,
+                    )
+                    if (indexed.item_id, indexed.publication_id, indexed.kind) != (
+                        resource.item_id,
+                        resource.publication_id,
+                        resource.kind,
+                    ) or indexed.resource.role != "resource_manifest":
+                        raise delivery_error("content.delivery.unavailable", 404)
         except ContentPublicationError as exc:
             if exc.code == "content.revision_changed":
                 raise delivery_error(exc.code, 409) from None

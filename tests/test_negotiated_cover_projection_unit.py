@@ -1,4 +1,4 @@
-"""Only prepared managed book variants project numeric stable delivery routes."""
+"""Only prepared managed Book/Comic variants project stable delivery routes."""
 
 import pytest
 
@@ -84,6 +84,47 @@ def test_managed_missing_preparation_preserves_original_without_inventing_routes
     assert build_shelf_cover_resource(item, include_cover=True) is None
 
 
+def test_managed_comic_projects_indexed_revision_not_alias_or_derivative_version():
+    item = book(item_type="comic_book", checksum="sha256:" + "b" * 64)
+    item.detail_json["document_revision"] = "sha256:" + VERSION
+    item.detail_json["cover"]["version"] = "old-short-derivative-version"
+    cover = build_shelf_cover_resource(item, include_cover=True)
+    assert cover.thumbnail_url == (
+        f"/api/content/delivery/cover/42/cover-thumb?v=sha256%3A{VERSION}"
+    )
+    assert cover.image_url == (
+        f"/api/content/delivery/cover/42/cover-large?v=sha256%3A{VERSION}"
+    )
+    assert cover.version == "sha256:" + VERSION
+    assert build_list_cover_url(item) == cover.thumbnail_url
+
+
+@pytest.mark.parametrize("revision", [None, "", "short-version", "sha256:invalid"])
+def test_managed_comic_requires_indexed_revision_before_promoting_variants(revision):
+    item = book(item_type="comic_book")
+    item.detail_json["document_revision"] = revision
+    cover = build_shelf_cover_resource(item, include_cover=True)
+    assert cover.thumbnail_url is None and cover.image_url == ORIGINAL
+    assert cover.version is None
+
+
+def test_comic_without_preparation_or_managed_storage_keeps_alias_behavior():
+    item = book(item_type="comic_book")
+    item.detail_json.pop("storage_mode")
+    cover = build_shelf_cover_resource(item, include_cover=True)
+    assert cover.thumbnail_url == (
+        f"/api/content/asset?source_id=comic:999:0&path=cover-thumb&v={VERSION}"
+    )
+    assert cover.image_url == ORIGINAL
+    item.detail_json = {
+        "storage_mode": "managed",
+        "document_revision": "sha256:" + VERSION,
+    }
+    cover = build_shelf_cover_resource(item, include_cover=True)
+    assert cover.thumbnail_url is None and cover.image_url == ORIGINAL
+    assert cover.version is None
+
+
 def test_unmanaged_book_keeps_alias_urls_and_historical_large_fallback():
     item = book()
     item.detail_json.pop("storage_mode")
@@ -97,16 +138,12 @@ def test_unmanaged_book_keeps_alias_urls_and_historical_large_fallback():
     )
 
 
-@pytest.mark.parametrize("kind", ["comic_book", "podcast_episode", "rss_article"])
+@pytest.mark.parametrize("kind", ["podcast_episode", "rss_article"])
 def test_other_domains_keep_existing_cover_behavior_even_with_managed_metadata(kind):
     item = book(item_type=kind)
     item.detail_json["episode_id"] = 73
     cover = build_shelf_cover_resource(item, include_cover=True)
-    if kind == "comic_book":
-        assert cover.thumbnail_url == (
-            f"/api/content/asset?source_id=comic:999:0&path=cover-thumb&v={VERSION}"
-        )
-    elif kind == "podcast_episode":
+    if kind == "podcast_episode":
         assert cover.thumbnail_url == "/api/podcast/episode/73/artwork?variant=thumb"
     else:
         assert cover.thumbnail_url is None

@@ -317,7 +317,15 @@ page optimization cannot admit its pixel working set, the already-admitted
 original remains available. Prepared cover GET/HEAD/conditional routes resolve
 live SQL admission and exact object metadata, without reading the directory,
 original page or pixels. HEAD/304 opens no provider body; GET streams only the
-small derivative. If original-byte RAM admission is refused, HTTP page/original
+small derivative. Prepared managed Comic thumbnails and large covers use canonical
+retained delivery bound to the indexed document revision; missing revision or
+preparation keeps the legacy fallback. Delivery checks current membership,
+publication and the canonical active unit before bytes or conditional responses.
+Publication validators prevent stale renewal; same-document derivative changes
+become visible on ordinary revalidation. Existing denial and no-store policies
+remain unchanged.
+
+If original-byte RAM admission is refused, HTTP page/original
 cover delivery exits the failed model/byte lease and uses the bounded member
 response: one verified temporary file for compressed members, or diskless
 streaming for prepared whole objects. It never allocates native pixels on that

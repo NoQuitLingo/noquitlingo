@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 from urllib.parse import quote
 
@@ -32,25 +33,29 @@ def build_shelf_cover_resource(
     cover_meta = detail.get("cover") if isinstance(detail.get("cover"), dict) else {}
     version = _clean_optional_string(cover_meta.get("version"))
     image_url = _clean_cover_url(getattr(item, "cover_url", None))
-    if (
-        getattr(item, "item_type", None) == "book"
-        and detail.get("storage_mode") == "managed"
-    ):
-        # Bind both variants to the immutable publication, including generator
-        # changes. The derivative's old short hash is not an access revision.
+    item_type = getattr(item, "item_type", None)
+    if item_type in {"book", "comic_book"} and detail.get("storage_mode") == "managed":
+        # Use the indexed content revision, not the derivative's short version.
+        # Fresh admission and strong validators bind the actual publication/bytes.
         version = _clean_optional_string(
-            getattr(item, "checksum", None)
+            detail.get("document_revision")
+            if item_type == "comic_book"
+            else getattr(item, "checksum", None)
             if detail.get("source_format") == "pdf"
             else getattr(item, "active_epub_artifact_key", None)
         )
-        thumbnail_url = _build_managed_book_cover_url(
+        if item_type == "comic_book" and (
+            version is None or not re.fullmatch(r"sha256:[0-9a-f]{64}", version)
+        ):
+            return CoverResource(image_url=image_url) if image_url else None
+        thumbnail_url = _build_managed_cover_url(
             getattr(item, "id", None),
             cover_meta,
             "thumbnail_asset_key",
             COVER_THUMB_ASSET_PATH,
             version,
         )
-        large_url = _build_managed_book_cover_url(
+        large_url = _build_managed_cover_url(
             getattr(item, "id", None),
             cover_meta,
             "large_asset_key",
@@ -117,7 +122,7 @@ def build_shelf_cover_url(item: Any, *, include_cover: bool = True) -> str | Non
     return build_payload_cover_url(item)
 
 
-def _build_managed_book_cover_url(
+def _build_managed_cover_url(
     item_id: Any,
     cover_meta: dict[str, Any],
     asset_key: str,

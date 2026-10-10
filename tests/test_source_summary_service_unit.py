@@ -1279,6 +1279,63 @@ async def test_content_source_summary_exposes_local_book_thumbnail_url(db_sessio
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["comic", "epub", "pdf"])
+async def test_home_prepared_covers_keep_managed_identity_and_revision(
+    db_session, kind
+):
+    collection = "visual-reading" if kind == "comic" else "reading"
+    revision = ("" if kind == "epub" else "sha256:") + "a" * 64
+    source = ContentSource(
+        source_id=f"builtin:{collection}:local",
+        source_type=collection,
+        title="Managed library",
+        status="active",
+        detail_json={"provider": "builtin_local"},
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="999",  # Alias is not the numeric delivery identity.
+        title="Managed cover",
+        item_type="comic_book" if kind == "comic" else "book",
+        status="active",
+        checksum=revision,
+        active_epub_artifact_key=revision if kind == "epub" else None,
+        cover_url="/legacy-cover",
+        detail_json={
+            "storage_mode": "managed",
+            "source_format": kind,
+            "document_revision": revision,
+            "index_status": "indexed",
+            "page_count": 3,
+            "cover": {
+                "thumbnail_asset_key": "cover-thumb",
+                "large_asset_key": "cover-large",
+                "version": "short-derivative-version",
+            },
+        },
+    )
+    db_session.add(item)
+    await db_session.flush()
+    await _grant_items(db_session, "u1", item.item_id)
+    response = await source_summary_service._build_content_source_summary(
+        db_session, user_id="u1", preview_limit=3, collection=collection
+    )
+    preview = response.collections[collection].previews[0]
+    encoded_revision = revision.replace(":", "%3A")
+    assert preview.thumbnail_url == (
+        f"/api/content/delivery/cover/{item.id}/cover-thumb?v={encoded_revision}"
+    )
+    if kind == "comic":
+        assert preview.cover_url == (
+            f"/api/content/delivery/cover/{item.id}/cover-large?v={encoded_revision}"
+        )
+    else:
+        assert preview.cover_url == "/legacy-cover"
+
+
+@pytest.mark.asyncio
 async def test_local_source_library_returns_only_builtin_local_sources(db_session):
     local_source = ContentSource(
         source_id="builtin:reading:local",
