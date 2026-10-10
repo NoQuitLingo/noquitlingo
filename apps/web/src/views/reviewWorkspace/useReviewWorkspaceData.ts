@@ -89,14 +89,9 @@ export function useReviewWorkspaceData(
     ready: {
       sentence: Boolean(initialData || preview.sentence),
       reading: Boolean(initialData || preview.reading),
-      podcast: Boolean(
-        initialData ||
-        !podcastEnabled ||
-        (preview.podcast &&
-          (preview.podcast.dueCount > 0 ||
-            preview.podcast.newCount > 0 ||
-            preview.sync)),
-      ),
+      // An admitted empty preview is still usable while live sync is unknown.
+      // Keep `complete` separate so it cannot imply all server work is done.
+      podcast: Boolean(initialData || !podcastEnabled || preview.podcast),
     },
     resolveLaunch: initialData ? undefined : model.actions.resolveLaunch,
   };

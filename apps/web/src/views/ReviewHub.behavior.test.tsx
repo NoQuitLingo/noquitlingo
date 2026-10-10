@@ -1,4 +1,11 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +15,8 @@ import {
   createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { authService } from "@lumoralingo/api";
+import "fake-indexeddb/auto";
 import {
   createWebLocalFixture,
   businessJson,
@@ -65,6 +74,9 @@ beforeEach(async () => {
   mocks.cache = new ClientReadCache(createMemoryCacheStorage());
   mocks.cache.setScope(createCacheScope("https://review.test", "a"));
   mocks.queries = createClientReadQueryClient(mocks.cache);
+  vi.spyOn(authService, "getSessionScope").mockImplementation(() =>
+    mocks.cache.getScope(),
+  );
   local = await createWebLocalFixture(mocks.cache);
   failedModes = new Set();
   mocks.request.mockReset();
@@ -80,6 +92,7 @@ afterEach(() => {
   local.dispose();
   mocks.queries.dispose();
   mocks.cache.dispose();
+  vi.restoreAllMocks();
 });
 function mount(tab = "reading") {
   return render(
@@ -92,6 +105,81 @@ function mount(tab = "reading") {
   );
 }
 describe("Review refresh feedback", () => {
+  it.each(["transport", "denied"])(
+    "keeps empty Podcast preview admission distinct from live sync (%s)",
+    async (failure) => {
+      const empty = (path: string) => {
+        if (path.startsWith("/api/review/queue"))
+          return { count: 0, items: [] };
+        if (path.startsWith("/api/reading-review/queue"))
+          return { due_count: 0, total_count: 0, items: [] };
+        return payload(path);
+      };
+      mocks.request.mockImplementation(async (path: string) =>
+        businessJson(empty(path)),
+      );
+      const online = mount("podcast");
+      expect(
+        await screen.findByRole("heading", {
+          name: "No review items right now",
+        }),
+      ).toBeVisible();
+      online.unmount();
+      mocks.request.mockImplementation(async (path: string) => {
+        if (path === "/api/podcast-review/inventory") {
+          if (failure === "denied") return new Response(null, { status: 403 });
+          throw new Error("private upstream failure");
+        }
+        return businessJson(empty(path));
+      });
+      const restored = mount("podcast");
+      const modes = within(
+        screen.getByRole("navigation", { name: "Review modes" }),
+      );
+      if (failure === "denied") {
+        expect(
+          await screen.findByRole("heading", { name: "Reviews unavailable" }),
+        ).toBeVisible();
+        expect(
+          modes.getByRole("link", { name: /Podcast Review/ }),
+        ).toHaveTextContent("—");
+        expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+        expect(
+          screen.queryByRole("heading", { name: "Podcast queue is clear" }),
+        ).toBeNull();
+      } else {
+        expect(
+          await screen.findByRole("heading", {
+            name: "Podcast queue is clear",
+          }),
+        ).toBeVisible();
+        expect(
+          modes.getByRole("link", { name: /Podcast Review/ }),
+        ).toHaveTextContent("0 due · 0 new");
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+        expect(
+          screen.getByRole("link", { name: "Open podcasts" }),
+        ).toBeVisible();
+      }
+      expect(
+        screen.queryByRole("heading", { name: "No review items right now" }),
+      ).toBeNull();
+      expect(screen.queryByText("private upstream failure")).toBeNull();
+      if (failure === "transport") {
+        restored.unmount();
+        mocks.request.mockImplementation(async (path: string) =>
+          businessJson(empty(path)),
+        );
+        mount("podcast");
+        expect(
+          await screen.findByRole("heading", {
+            name: "No review items right now",
+          }),
+        ).toBeVisible();
+      }
+    },
+  );
+
   it("does not change a usable Article layout when Podcast refresh fails", async () => {
     failedModes.add("podcast-review");
     const view = mount();
