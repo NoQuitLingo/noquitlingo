@@ -93,8 +93,10 @@ export async function prepareDictionaryDocument(
     }
     let a = assetByPath.get(path);
     if (!a) {
-      if (assets.length >= PRESENTATION_LIMITS.assets)
-        throw new PresentationPolicyError("limit-exceeded");
+      if (assets.length >= PRESENTATION_LIMITS.assets) {
+        warnings.add("assets-unavailable");
+        return;
+      }
       a = { id: `a${assets.length}`, path };
       assetByPath.set(path, a);
       assets.push(a);
@@ -102,6 +104,7 @@ export async function prepareDictionaryDocument(
     return options.assetBase + a.id;
   };
   const sheets = new Map<string, Promise<string | undefined>>();
+  const emittedSheets = new Set<string>();
   const stylesheet = options.stylesheet
     ? (path: string) => {
         const cached = sheets.get(path);
@@ -122,9 +125,29 @@ export async function prepareDictionaryDocument(
     asset,
     stylesheet,
   };
+  const appendStylesheet = async (path: string) => {
+    // MDX entries often link the same adjacent stylesheet the host discovered.
+    // Fetching was already single-flight, but parsing/emitting twice doubled
+    // work and could falsely exhaust the CSS byte/node budget.
+    if (emittedSheets.has(path)) return;
+    emittedSheets.add(path);
+    css.active.add(path);
+    try {
+      const text = await stylesheet!(path);
+      if (text !== undefined)
+        cssParts.push(await sanitizeDictionaryCss(text, css, path));
+      else warnings.add("assets-unavailable");
+    } finally {
+      css.active.delete(path);
+    }
+  };
   const addLink = (link: Omit<DictionaryLink, "id">) => {
-    if (links.length >= PRESENTATION_LIMITS.links)
-      throw new PresentationPolicyError("limit-exceeded");
+    if (links.length >= PRESENTATION_LIMITS.links) {
+      // Optional audio/navigation must not erase an otherwise safe definition.
+      // Keep the full text, make excess actions inert, and report degradation.
+      warnings.add("assets-unavailable");
+      return;
+    }
     const next = { ...link, id: `l${links.length}` } as DictionaryLink;
     links.push(next);
     return next.id;
@@ -251,15 +274,7 @@ export async function prepareDictionaryDocument(
           path?.toLowerCase().endsWith(".css") &&
           stylesheet
         ) {
-          css.active.add(path);
-          try {
-            const text = await stylesheet(path);
-            if (text !== undefined)
-              cssParts.push(await sanitizeDictionaryCss(text, css, path));
-            else warnings.add("assets-unavailable");
-          } finally {
-            css.active.delete(path);
-          }
+          await appendStylesheet(path);
         } else warnings.add("active-content-removed");
         continue;
       }
@@ -386,15 +401,7 @@ export async function prepareDictionaryDocument(
       warnings.add("assets-unavailable");
       continue;
     }
-    css.active.add(path);
-    try {
-      const text = await stylesheet!(path);
-      if (text !== undefined)
-        cssParts.push(await sanitizeDictionaryCss(text, css, path));
-      else warnings.add("assets-unavailable");
-    } finally {
-      css.active.delete(path);
-    }
+    await appendStylesheet(path);
   }
   const prepared: PreparedDictionaryDocument = {
     version: PRESENTATION_POLICY_VERSION,

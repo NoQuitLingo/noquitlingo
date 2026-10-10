@@ -8,11 +8,16 @@ export default function DeviceDictionarySettingsPage() {
   if (window.lumoraDesktop?.localDictionaries?.available !== true)
     return <Navigate to="/login" replace />;
   return (
-    <main className="h-full overflow-y-auto bg-surface-canvas p-4 text-text-primary">
-      <Link to="/nav" className="mb-3 inline-block">
-        {t("common:actions.back")}
-      </Link>
-      <DeviceDictionarySettings />
+    <main className="h-full overflow-y-auto bg-surface-canvas px-4 py-6 text-text-primary">
+      <div className="mx-auto max-w-3xl">
+        <Link
+          to="/nav"
+          className="mb-4 inline-flex rounded-md px-2 py-1 text-sm text-text-secondary hover:bg-action-ghost-bgHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+        >
+          {t("common:actions.back")}
+        </Link>
+        <DeviceDictionarySettings />
+      </div>
     </main>
   );
 }

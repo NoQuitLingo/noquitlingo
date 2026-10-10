@@ -8,6 +8,8 @@
   var nativeBridge = window.LumoraDictionaryNative;
   var scrollTimer = null;
   var audio = null;
+  var retired = false;
+  var readyTimer = null;
   var emit = function (type, value) {
     var message = {
       type: type,
@@ -107,6 +109,8 @@
     }
   });
   window.addEventListener("pagehide", function () {
+    retired = true;
+    if (readyTimer !== null) clearTimeout(readyTimer);
     if (scrollTimer !== null) clearTimeout(scrollTimer);
     if (audio) {
       audio.pause();
@@ -115,6 +119,46 @@
     }
   });
   document.addEventListener("DOMContentLoaded", function () {
-    emit("ready");
+    var shown = false;
+    var show = function () {
+      if (shown || retired) return;
+      shown = true;
+      if (readyTimer !== null) clearTimeout(readyTimer);
+      document.documentElement.removeAttribute("data-ld-pending");
+      emit("ready");
+    };
+    var pending = [];
+    // Keep below-the-fold images lazy. Only the first viewport must settle
+    // before the first visible paint; never preload audio or all entry assets.
+    Array.prototype.forEach.call(document.images, function (img) {
+      var rect = img.getBoundingClientRect();
+      if (
+        rect.top > window.innerHeight ||
+        rect.bottom < 0 ||
+        pending.length >= 16
+      )
+        return;
+      img.loading = "eager";
+      var loaded = img.complete
+        ? Promise.resolve()
+        : new Promise(function (resolve) {
+            img.addEventListener("load", resolve, { once: true });
+            img.addEventListener("error", resolve, { once: true });
+          });
+      pending.push(
+        loaded.then(function () {
+          return typeof img.decode === "function"
+            ? img.decode().catch(function () {})
+            : undefined;
+        }),
+      );
+    });
+    if (document.fonts && document.fonts.ready)
+      pending.push(document.fonts.ready);
+    // Missing/slow assets must not hide a usable definition indefinitely.
+    readyTimer = setTimeout(show, 1200);
+    Promise.all(pending).then(function () {
+      requestAnimationFrame(show);
+    }, show);
   });
 })();

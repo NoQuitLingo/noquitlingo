@@ -1,7 +1,12 @@
 {
   "linked": {
     "title": "En este dispositivo",
-    "description": "Vincula una carpeta local MDX/MDD. Se leen los originales sin copiarlos.",
+    "description": "Vincula una carpeta MDX/MDD. Los diccionarios activados se preparan automáticamente; los originales no se modifican.",
+    "advanced": "Privacidad y detalles",
+    "optionsFor": "Opciones de {{name}}",
+    "off": "Desactivado",
+    "displayWarning": "Algunas imágenes, pronunciaciones o enlaces no están disponibles.",
+    "noDictionaries": "No se encontraron diccionarios MDX/MDD en esta carpeta.",
     "profileHint": "Las cuentas de este perfil comparten las carpetas. Los registros de aprendizaje siguen siendo de cada cuenta.",
     "experimental": "Experimental: aún sin validación de lanzamiento. Algunos formatos y diseños no son compatibles.",
     "link": "Vincular carpeta de diccionarios",

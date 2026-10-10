@@ -1,7 +1,12 @@
 {
   "linked": {
     "title": "이 기기의 사전",
-    "description": "로컬 MDX/MDD 폴더를 연결합니다. 원본을 복사하지 않고 직접 읽습니다.",
+    "description": "MDX/MDD 폴더를 연결하세요. 활성화한 사전은 자동으로 준비되며 원본 파일은 그대로 유지됩니다.",
+    "advanced": "개인정보 보호 및 세부 정보",
+    "optionsFor": "{{name}} 옵션",
+    "off": "꺼짐",
+    "displayWarning": "일부 이미지, 발음 또는 링크를 사용할 수 없습니다.",
+    "noDictionaries": "이 폴더에서 MDX/MDD 사전을 찾지 못했습니다.",
     "profileHint": "이 앱 프로필의 계정들이 연결 폴더를 공유합니다. 학습 기록은 각 계정에 속합니다.",
     "experimental": "실험 기능: 출시 검증이 완료되지 않았습니다. 일부 형식과 레이아웃은 지원되지 않습니다.",
     "link": "사전 폴더 연결",

@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.CancellationSignal
+import android.os.Handler
+import android.os.Looper
 import android.provider.DocumentsContract
 import android.system.Os
 import android.system.OsConstants
@@ -15,6 +17,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal class DictionaryFailure(val code: String) : Exception(code)
@@ -29,8 +32,9 @@ internal class Work(val cancelled: AtomicBoolean = AtomicBoolean(false), @Volati
 }
 
 /** Host-private catalog and locators. All heavy methods run off the UI thread.
- * JVM serializes access; a native call owns at most one positional-read reader.
- * Cancellation bypasses this lock and fences publication after JNI returns. */
+ * Foreground catalog access is serialized. One device-owned background index
+ * builder releases the catalog lock during JNI, so settings and ready sources
+ * remain usable. Cancellation bypasses locks and fences publication. */
 internal class DictionaryStore(private val context: Context) {
   private val area = File(context.noBackupFilesDir, "linked-dictionaries").apply { mkdirs() }
   private val catalogFile = AtomicFile(File(area, "catalog.json"))
@@ -43,6 +47,12 @@ internal class DictionaryStore(private val context: Context) {
   private var initialized = false
   private var restoreError = false
   private var durableCatalog = catalog.toString()
+  private data class Preparation(val source: JSONObject, val work: Work)
+  private val preparations = ConcurrentHashMap<String, Preparation>()
+  // At most one entry per bounded catalog source is queued. Preparation belongs
+  // to the device profile, not to the lifetime of the Settings screen/account.
+  private val preparationExecutor = Executors.newSingleThreadExecutor()
+  private val preparationDeadline = Handler(Looper.getMainLooper())
 
   private fun ownedIndex(id: String, path: String): File {
     if (!Regex("^[a-zA-Z0-9_-]{1,100}$").matches(id)) fail("invalid-request")
@@ -86,6 +96,7 @@ internal class DictionaryStore(private val context: Context) {
     val root = File(area, "indexes").canonicalFile
     val active = rows("sources").filter { it.has("index") }.map { ownedIndex(it.getString("installationId"), it.getString("index")).path }.toSet()
     root.listFiles()?.filter { it.isDirectory && it.canonicalFile.parentFile == root && Regex("^[a-zA-Z0-9_-]{1,100}$").matches(it.name) }?.forEach { directory ->
+      if (preparations.containsKey(directory.name)) return@forEach
       directory.listFiles()?.filter { it.canonicalFile.parentFile == directory.canonicalFile }?.forEach {
         if (it.name.startsWith("mdict-stage-") && it.isDirectory) it.deleteRecursively()
         else if (it.isFile && it.name.endsWith(".index") && it.canonicalPath !in active) it.delete()
@@ -114,6 +125,8 @@ internal class DictionaryStore(private val context: Context) {
     }
     // Only the app-owned, validated derived namespace is eligible for cleanup.
     cleanDerivedFiles()
+    rows("sources").forEach { if (it.optString("status") == "preparing") it.put("status", "ready") }
+    if (schedulePreparations()) persist()
   }
   private fun rows(key: String): List<JSONObject> = catalog.getJSONArray(key).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
   private fun folder(id: String) = rows("folders").find { it.getString("folderId") == id } ?: fail("invalid-request")
@@ -146,6 +159,73 @@ internal class DictionaryStore(private val context: Context) {
     }) }
     return JSONObject().put("supported", BuildConfig.LINKED_DICTIONARIES_ENABLED).put("qualified", false)
       .put("folders", folders).put("sources", sources).put("policy", catalog.getString("policy")).put("operation", operation)
+  }
+  /** Called with the catalog lock. No definition/media extraction, only the
+   * native source-bound key index. Errors stop until an explicit retry/refresh. */
+  private fun schedulePreparations(): Boolean {
+    if (!BuildConfig.LINKED_DICTIONARIES_ENABLED) return false
+    var scheduled = false
+    for (s in rows("sources").sortedBy { it.getInt("order") }) {
+      val id = s.getString("installationId")
+      if (!s.getBoolean("enabled") || s.has("index") || s.optString("status") !in setOf("ready", "preparing") || preparations.containsKey(id)) continue
+      val preparation = Preparation(s, Work())
+      if (preparations.putIfAbsent(id, preparation) != null) continue
+      s.put("status", "preparing").remove("code"); scheduled = true
+      preparationExecutor.execute { prepareIndex(id, preparation) }
+    }
+    if (scheduled) emit()
+    return scheduled
+  }
+  private fun prepareIndex(id: String, preparation: Preparation) {
+    val s = preparation.source; val work = preparation.work
+    var destination: File? = null
+    var publicationAttempted = false
+    val timedOut = AtomicBoolean(false)
+    val deadline = Runnable { timedOut.set(true); work.cancel() }
+    try {
+      val input = synchronized(this) {
+        work.check()
+        if (rows("sources").none { it === s } || !s.getBoolean("enabled")) fail("cancelled")
+        checkIdentity(s)
+        val indexRoot = File(area, "indexes/$id").apply { mkdirs() }
+        destination = File(indexRoot, token() + ".index")
+        Pair(JSONObject(s.getJSONObject("mdx").toString()), s.getString("revision"))
+      }
+      preparationDeadline.postDelayed(deadline, 300_000)
+      // Native I/O intentionally runs without the catalog/UI lock.
+      val report = native(input.first, JSONObject().put("operation", "build-index").put("destination", destination!!.absolutePath), work).first
+      synchronized(this) {
+        work.check()
+        if (rows("sources").none { it === s } || !s.getBoolean("enabled")) fail("cancelled")
+        checkIdentity(s); work.check()
+        if (s.getString("revision") != input.second) fail("source-changed")
+        val total = rows("sources").sumOf { it.getString("indexBytes").toLong() } - s.getString("indexBytes").toLong() + report.getLong("bytes")
+        if (total > 512L * 1024 * 1024) fail("limit-exceeded")
+        s.put("index", destination!!.absolutePath).put("indexBytes", report.getLong("bytes").toString()).put("status", "ready").remove("code")
+        publicationAttempted = true
+        persist()
+        destination = null // now owned by the durable catalog
+      }
+    } catch (e: Exception) {
+      synchronized(this) {
+        if (publicationAttempted) rows("sources").find { it.getString("installationId") == id && !it.has("index") }?.put("status", "error")?.put("code", "read-failed")
+        if (rows("sources").any { it === s }) {
+          if (work.cancelled.get() && !timedOut.get()) { if (s.optString("status") == "preparing") s.put("status", "ready") }
+          // A timed-out file needs an explicit retry, not an endless auto-build loop.
+          else s.put("status", if (!timedOut.get() && e is DictionaryFailure && e.code == "unsupported") "unsupported" else "error").put("code", if (timedOut.get()) "read-failed" else if (e is DictionaryFailure) e.code else "read-failed")
+          runCatching { persist() }
+        }
+      }
+    } finally {
+      preparationDeadline.removeCallbacks(deadline)
+      destination?.delete()
+      synchronized(this) {
+        preparations.remove(id, preparation)
+        // Refresh can replace a source while its previous generation retires.
+        if ((rows("sources").none { it === s } || work.cancelled.get()) && schedulePreparations()) runCatching { persist() }
+        runCatching { cleanDerivedFiles() }
+      }
+    }
   }
   private fun open(record: JSONObject, work: Work? = null): ParcelFileDescriptor {
     val uri = Uri.parse(record.getString("uri"))
@@ -325,9 +405,10 @@ internal class DictionaryStore(private val context: Context) {
     if (kept.size + replacements.size > 32) fail("limit-exceeded")
     val ordered = (kept + replacements).sortedBy { it.getInt("order") }
     ordered.forEachIndexed { index, s -> s.put("order", index) }
+    preparations.values.filter { it.source.getString("folderId") == f.getString("folderId") }.forEach { it.work.cancel() }
     retire(); catalog.put("sources", JSONArray(ordered)); f.put("status", "ready")
     if (!partial) f.put("lastScan", System.currentTimeMillis())
-    operation?.put("phase", "complete")?.put("partial", partial); persist(); cleanDerivedFiles()
+    operation?.put("phase", "complete")?.put("partial", partial); schedulePreparations(); persist(); cleanDerivedFiles()
   }
   @Synchronized fun request(r: JSONObject, work: Work): JSONObject? {
     restore(); if (restoreError) fail("read-failed"); work.check()
@@ -338,6 +419,7 @@ internal class DictionaryStore(private val context: Context) {
       "unlink" -> {
         val f = folder(r.getString("folderId")); val tree = f.getString("tree")
         val removed = rows("sources").filter { it.getString("folderId") == f.getString("folderId") }
+        removed.forEach { preparations[it.getString("installationId")]?.work?.cancel() }
         catalog.put("sources", JSONArray(rows("sources").filter { it !in removed })).put("folders", JSONArray(rows("folders").filter { it !== f }))
         retire(); persist()
         if (rows("folders").none { it.getString("tree") == tree }) {
@@ -355,8 +437,11 @@ internal class DictionaryStore(private val context: Context) {
       "enabled" -> {
         val s = source(r.getString("installationId")); s.put("enabled", r.getBoolean("enabled")); retire()
         if (s.getBoolean("enabled")) {
-          try { checkIdentity(s); native(s.getJSONObject("mdx"), JSONObject().put("operation", "check"), work); s.put("status", "ready").remove("code") }
+          try { checkIdentity(s); if (s.optString("status") != "unsupported") s.put("status", "ready"); schedulePreparations() }
           catch (e: Exception) { work.check(); s.put("status", "error").put("code", if (e is DictionaryFailure) e.code else "read-failed") }
+        } else {
+          preparations[s.getString("installationId")]?.work?.cancel()
+          if (s.optString("status") == "preparing") s.put("status", "ready")
         }
         persist()
       }
@@ -387,7 +472,7 @@ internal class DictionaryStore(private val context: Context) {
         return response
       }
       "rebuild" -> {
-        val s = source(r.getString("installationId")); checkIdentity(s); val revision = s.getString("revision")
+        val s = source(r.getString("installationId")); preparations[s.getString("installationId")]?.work?.cancel(); checkIdentity(s); val revision = s.getString("revision")
         val indexRoot = File(area, "indexes/${s.getString("installationId")}").apply { mkdirs() }
         val destination = File(indexRoot, token() + ".index")
         operation = JSONObject().put("requestId", r.getString("requestId")).put("phase", "preparing").put("partial", false); emit()
@@ -396,7 +481,7 @@ internal class DictionaryStore(private val context: Context) {
           checkIdentity(s); work.check(); if (revision != s.getString("revision")) fail("source-changed")
           val total = rows("sources").sumOf { it.getString("indexBytes").toLong() } - s.getString("indexBytes").toLong() + report.getLong("bytes")
           if (total > 512L * 1024 * 1024) fail("limit-exceeded")
-          s.put("index", destination.absolutePath).put("indexBytes", report.getLong("bytes").toString()); persist()
+          s.put("index", destination.absolutePath).put("indexBytes", report.getLong("bytes").toString()).put("status", "ready").remove("code"); persist()
           cleanDerivedFiles()
           operation?.put("phase", "complete"); emit()
         } catch (e: Exception) { destination.delete(); throw e }

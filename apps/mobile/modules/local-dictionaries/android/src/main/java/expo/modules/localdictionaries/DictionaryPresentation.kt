@@ -191,6 +191,7 @@ internal class DictionaryPresentation(private val context: Context, private val 
     if (bridge.contains("</script", true)) fail("unsupported")
     val themed = "<style id=\"ld-theme\">${css(themeCss(theme, preserve))}</style>"
     val source = "<style>${css(p.getString("css"))}</style>"
-    return "<!doctype html><html lang=\"en-US\" dir=\"ltr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"${attr(csp(a))}\"><meta name=\"referrer\" content=\"no-referrer\">${if (preserve) themed + source else source + themed}<script data-presentation=\"${a.id}\" data-capability=\"${a.capability}\" data-assets=\"${a.assetBase}\">$bridge</script></head><body>${p.getString("html")}</body></html>"
+    val loading = "<style>html[data-ld-pending] body{opacity:0!important;pointer-events:none!important}</style>"
+    return "<!doctype html><html lang=\"en-US\" dir=\"ltr\" data-ld-pending><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"${attr(csp(a))}\"><meta name=\"referrer\" content=\"no-referrer\">${if (preserve) themed + source else source + themed}$loading<script data-presentation=\"${a.id}\" data-capability=\"${a.capability}\" data-assets=\"${a.assetBase}\">$bridge</script></head><body>${p.getString("html")}</body></html>"
   }
 }

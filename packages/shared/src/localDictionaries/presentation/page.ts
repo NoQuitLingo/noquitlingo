@@ -69,12 +69,14 @@ export function createDictionaryPage(options: {
   const css = dictionaryThemeCss(options.theme, options.preserveColors);
   const style = (text: string) => text.replaceAll("<", "\\3c ");
   const theme = `<style id="ld-theme">${style(css)}</style>`;
+  const loading =
+    "<style>html[data-ld-pending] body{opacity:0!important;pointer-events:none!important}</style>";
   const source = `<style>${style(options.prepared.css)}</style>`;
   const csp = dictionaryPresentationCsp(
     options.session.assetBase,
     options.bridgeHash,
   );
-  return `<!doctype html><html lang="en-US" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${attr(csp)}"><meta name="referrer" content="no-referrer">${options.preserveColors ? theme + source : source + theme}<script data-presentation="${options.session.presentationId}" data-capability="${options.session.capability}" data-assets="${attr(options.session.assetBase)}">${options.bridge}</script></head><body>${options.prepared.html}</body></html>`;
+  return `<!doctype html><html lang="en-US" dir="ltr" data-ld-pending><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${attr(csp)}"><meta name="referrer" content="no-referrer">${options.preserveColors ? theme + source : source + theme}${loading}<script data-presentation="${options.session.presentationId}" data-capability="${options.session.capability}" data-assets="${attr(options.session.assetBase)}">${options.bridge}</script></head><body>${options.prepared.html}</body></html>`;
 }
 export type DictionaryViewerEvent = {
   type:

@@ -146,12 +146,12 @@ export function DeviceDictionaryBody({
           </Pressable>
         </View>
       )}
-      {model.data.warnings.length > 0 && (
+      {model.data.warnings.includes("assets-unavailable") && (
         <Text
           accessibilityLiveRegion="polite"
           style={[styles.feedback, { color: colors.text.secondary }]}
         >
-          {t("dictionary:linked.compatibility")}
+          {t("dictionary:linked.displayWarning")}
         </Text>
       )}
       {model.data.externalLink && (
@@ -186,14 +186,6 @@ export function DeviceDictionaryBody({
           </Pressable>
         </View>
       )}
-      {model.data.pending && (
-        <Text
-          accessibilityLiveRegion="polite"
-          style={[styles.feedback, { color: colors.text.secondary }]}
-        >
-          {t("dictionary:status.preparing")}
-        </Text>
-      )}
       {model.data.code && (
         <View style={styles.feedback}>
           <Text
@@ -219,38 +211,62 @@ export function DeviceDictionaryBody({
           </Pressable>
         </View>
       )}
-      {model.data.url && model.data.session && NativeView && (
-        <NativeView
-          key={model.data.session.presentationId}
-          style={styles.viewer}
-          presentation={JSON.stringify({
-            presentationId: model.data.session.presentationId,
-            capability: model.data.session.capability,
-          })}
-          scrollOffset={scrollOffsets.get(key) ?? 0}
-          onDictionaryEvent={(event) => {
-            const message = event.nativeEvent.message;
-            if (typeof message !== "string" || message.length > 8192) return;
-            try {
-              const value = JSON.parse(message);
-              if (
-                value.type === "unavailable" &&
-                Object.keys(value).sort().join() === "code,type"
-              )
-                model.actions.unavailable();
-              else model.actions.event(value);
-            } catch {
-              /* controlled native events only */
-            }
-          }}
-        />
-      )}
+      <View style={styles.viewer}>
+        {model.data.url && model.data.session && NativeView && (
+          <NativeView
+            key={model.data.session.presentationId}
+            style={styles.viewer}
+            presentation={JSON.stringify({
+              presentationId: model.data.session.presentationId,
+              capability: model.data.session.capability,
+            })}
+            scrollOffset={scrollOffsets.get(key) ?? 0}
+            onDictionaryEvent={(event) => {
+              const message = event.nativeEvent.message;
+              if (typeof message !== "string" || message.length > 8192) return;
+              try {
+                const value = JSON.parse(message);
+                if (
+                  value.type === "unavailable" &&
+                  Object.keys(value).sort().join() === "code,type"
+                )
+                  model.actions.unavailable();
+                else model.actions.event(value);
+              } catch {
+                /* controlled native events only */
+              }
+            }}
+          />
+        )}
+        {model.data.pending && (
+          <View
+            style={[styles.loading, { backgroundColor: colors.surface.canvas }]}
+          >
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ color: colors.text.muted }}
+            >
+              {t("dictionary:status.preparing")}
+            </Text>
+          </View>
+        )}
+      </View>
     </View>
   );
 }
 const styles = StyleSheet.create({
   body: { flex: 1, minHeight: 0 },
   viewer: { flex: 1, minHeight: 0 },
+  loading: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    start: 0,
+    end: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16,
+  },
   controls: {
     flexDirection: "row",
     flexWrap: "wrap",

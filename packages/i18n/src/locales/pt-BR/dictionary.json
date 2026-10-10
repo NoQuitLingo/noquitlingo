@@ -1,7 +1,12 @@
 {
   "linked": {
     "title": "Neste dispositivo",
-    "description": "Vincule uma pasta local MDX/MDD. Os originais são lidos sem copiar.",
+    "description": "Vincule uma pasta MDX/MDD. Os dicionários ativados são preparados automaticamente; os originais permanecem intactos.",
+    "advanced": "Privacidade e detalhes",
+    "optionsFor": "Opções de {{name}}",
+    "off": "Desativado",
+    "displayWarning": "Algumas imagens, pronúncias ou links não estão disponíveis.",
+    "noDictionaries": "Nenhum dicionário MDX/MDD foi encontrado nesta pasta.",
     "profileHint": "As contas deste perfil compartilham as pastas. Os registros de aprendizado pertencem a cada conta.",
     "experimental": "Experimental: ainda sem validação de lançamento. Alguns formatos e layouts não são compatíveis.",
     "link": "Vincular pasta de dicionários",

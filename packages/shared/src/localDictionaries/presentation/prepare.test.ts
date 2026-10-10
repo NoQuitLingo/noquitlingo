@@ -120,6 +120,38 @@ describe("inert linked dictionary presentation", () => {
     expect(sheet).toHaveBeenCalledTimes(2);
     expect(p.warnings).toContain("styles-limited");
   });
+  it("parses and emits a linked adjacent stylesheet only once within the byte budget", async () => {
+    const sheet = vi.fn(
+      async () => "/*" + " ".repeat(150_000) + "*/.entry{color:red}",
+    );
+    const p = await prepare(
+      '<link rel="stylesheet" href="main.css"><link rel="stylesheet" href="main.css"><p class="entry">US</p>',
+      {
+        stylesheets: ["main.css"],
+        stylesheet: sheet,
+      },
+    );
+    expect(sheet).toHaveBeenCalledTimes(1);
+    expect(p.css.match(/\.entry\{/g)).toHaveLength(1);
+    expect(p.warnings).not.toContain("assets-unavailable");
+  });
+  it("admits a bounded stylesheet with realistic selector density, not unbounded CSS", async () => {
+    const rules = Array.from(
+      { length: 2000 },
+      (_, i) => `.sense${i} span{color:red;margin:1px}`,
+    ).join("");
+    const p = await prepare("<p>US</p>", {
+      stylesheets: ["main.css"],
+      stylesheet: async () => rules,
+    });
+    expect(p.css).toContain(".sense1999 span");
+    await expect(
+      prepare("<p>US</p>", {
+        stylesheets: ["main.css"],
+        stylesheet: async () => rules.repeat(3),
+      }),
+    ).rejects.toMatchObject({ code: "limit-exceeded" });
+  });
   it("bounds import depth and total decoded stylesheet bytes", async () => {
     const sheet = vi.fn(
       async (path: string) =>
@@ -145,7 +177,7 @@ describe("inert linked dictionary presentation", () => {
     expect(p.html).toContain(`id="${fragmentId("ld-theme")}"`);
     expect(p.html).not.toContain("name=");
   });
-  it("bounds nodes, depth, attributes, assets and link maps rather than silently truncating", async () => {
+  it("rejects unsafe structural work but preserves definitions beyond optional asset/link ceilings with explicit feedback", async () => {
     await expect(
       prepare("<div>".repeat(65) + "US" + "</div>".repeat(65)),
     ).rejects.toMatchObject({ code: "limit-exceeded" });
@@ -159,19 +191,27 @@ describe("inert linked dictionary presentation", () => {
           ">x</p>",
       ),
     ).rejects.toMatchObject({ code: "limit-exceeded" });
-    await expect(
-      prepare(
-        Array.from({ length: 129 }, (_, i) => `<img src="${i}.png">`).join(""),
-      ),
-    ).rejects.toMatchObject({ code: "limit-exceeded" });
-    await expect(
-      prepare(
-        Array.from(
-          { length: 129 },
-          (_, i) => `<a href="entry://${i}">x</a>`,
-        ).join(""),
-      ),
-    ).rejects.toMatchObject({ code: "limit-exceeded" });
+    const media = await prepare(
+      Array.from(
+        { length: 129 },
+        (_, i) => `<img src="${i}.png" alt="illustration ${i}">`,
+      ).join("") + "<p>Full definition</p>",
+    );
+    expect(media.assets).toHaveLength(128);
+    expect(media.html).toContain("Full definition");
+    expect(media.html).toContain('alt="illustration 128"');
+    expect(media.warnings).toContain("assets-unavailable");
+    const links = await prepare(
+      Array.from(
+        { length: 129 },
+        (_, i) => `<a href="entry://${i}">term ${i}</a>`,
+      ).join(""),
+    );
+    expect(links.links).toHaveLength(128);
+    expect(links.html).toContain("<a>term 128</a>");
+    expect(links.warnings).toContain("assets-unavailable");
+    expect(() => validatePreparedDictionaryDocument(media)).not.toThrow();
+    expect(() => validatePreparedDictionaryDocument(links)).not.toThrow();
   });
   it("validates closed prepared-data schemas at the privileged boundary", async () => {
     const p = await prepare('<img src="x.png">');

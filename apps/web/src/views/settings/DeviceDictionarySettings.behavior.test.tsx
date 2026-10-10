@@ -69,6 +69,16 @@ describe("device-profile dictionary settings", () => {
     });
     expect(source).not.toBeChecked();
     expect(
+      screen.queryByText("Originals: 100 bytes · Index: 10 bytes"),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Rebuild index" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Reconnect folder" }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Options for Local Dictionary" }),
+    );
+    expect(
       screen.getByText("Originals: 100 bytes · Index: 10 bytes"),
     ).toBeVisible();
     fireEvent.click(source);
@@ -78,6 +88,9 @@ describe("device-profile dictionary settings", () => {
       installationId: "one",
       enabled: true,
     });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Options for Dictionary folder" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Remove from app" }));
     expect(
       screen.getByRole("alertdialog", { name: "Remove linked folder?" }),
@@ -116,6 +129,45 @@ describe("device-profile dictionary settings", () => {
         operation: "link",
         requestId: expect.any(String),
       }),
+    );
+  });
+  it("keeps setup concise and exposes preparation/recovery only when needed", async () => {
+    catalog.sources[0] = {
+      ...catalog.sources[0],
+      enabled: true,
+      status: "preparing",
+      indexBytes: "0",
+    };
+    const { unmount } = render(<DeviceDictionarySettings />);
+    await screen.findByRole("checkbox", { name: "Local Dictionary" });
+    expect(screen.getByRole("status")).toHaveTextContent("Preparing");
+    expect(screen.queryByRole("button", { name: "Rebuild index" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(
+      screen.getByText(
+        "Accounts in this app profile share linked folders. Learning records stay account-owned.",
+      ),
+    ).not.toBeVisible();
+    fireEvent.click(screen.getByText("Privacy and details"));
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          "Accounts in this app profile share linked folders. Learning records stay account-owned.",
+        ),
+      ).toBeVisible(),
+    );
+    unmount();
+    catalog.folders[0].status = "permission-required";
+    catalog.sources[0].status = "permission-required";
+    render(<DeviceDictionarySettings />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Reconnect folder" }),
+    );
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        expect.objectContaining({ operation: "reconnect", folderId: "folder" }),
+      ),
     );
   });
   it("does not offer folder import without native capability", () => {

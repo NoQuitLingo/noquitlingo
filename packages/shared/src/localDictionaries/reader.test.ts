@@ -192,6 +192,31 @@ describe("linked dictionary composition", () => {
     expect(f.state().data?.sources).toEqual([]);
     expect(f.remote.sources).not.toHaveBeenCalled();
   });
+  it("keeps automatic preparation pending and looks up once the source becomes ready", async () => {
+    const f = setup();
+    f.replace({
+      ...f.catalog(),
+      sources: [{ ...source(), status: "preparing" }],
+    });
+    f.start();
+    await flush();
+    expect(f.state().pending).toBe(true);
+    expect(f.state().data?.sources[0].status).toBe("pending");
+    expect(
+      f.request.mock.calls.filter(([r]) => r.operation === "lookup"),
+    ).toHaveLength(0);
+    f.replace({
+      ...f.catalog(),
+      sources: [{ ...source(), indexBytes: "100" }],
+    });
+    await flush();
+    expect(f.state().pending).toBe(false);
+    expect(f.state().data?.sources[0].found).toBe(true);
+    expect(
+      f.request.mock.calls.filter(([r]) => r.operation === "lookup"),
+    ).toHaveLength(1);
+    expect(f.remote.lookup).not.toHaveBeenCalled();
+  });
   it("retires a replaced generation and ignores its late native completion; theme changes do not reread", async () => {
     const f = setup();
     let resolve!: (value: LocalDictionaryResponse) => void;

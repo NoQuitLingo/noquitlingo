@@ -137,9 +137,9 @@ function ThemedDeviceDictionaryBody({
           </button>
         </div>
       )}
-      {model.data.warnings.length > 0 && (
+      {model.data.warnings.includes("assets-unavailable") && (
         <p role="status" className="shrink-0 p-2 text-xs text-text-secondary">
-          {t("dictionary:linked.compatibility")}
+          {t("dictionary:linked.displayWarning")}
         </p>
       )}
       {model.data.externalLink && (
@@ -168,11 +168,6 @@ function ThemedDeviceDictionaryBody({
           </button>
         </div>
       )}
-      {model.data.pending && (
-        <p role="status" className="p-4">
-          {t("dictionary:status.preparing")}
-        </p>
-      )}
       {model.data.code && (
         <div role="status" className="p-4">
           <p>
@@ -189,8 +184,8 @@ function ThemedDeviceDictionaryBody({
           </button>
         </div>
       )}
-      {model.data.url && model.data.session && (
-        <div className="min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1" aria-busy={model.data.pending}>
+        {model.data.url && model.data.session && (
           <DictionaryHtmlView
             key={model.data.session.presentationId}
             url={model.data.url}
@@ -199,8 +194,16 @@ function ThemedDeviceDictionaryBody({
             onEvent={model.actions.event}
             commandRef={commands}
           />
-        </div>
-      )}
+        )}
+        {model.data.pending && (
+          <div
+            role="status"
+            className="absolute inset-0 flex items-center justify-center bg-surface-canvas p-4 text-sm text-text-muted"
+          >
+            {t("dictionary:status.preparing")}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

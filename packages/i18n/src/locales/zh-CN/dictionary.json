@@ -1,7 +1,12 @@
 {
   "linked": {
     "title": "此设备上的词典",
-    "description": "关联本地 MDX/MDD 文件夹。直接读取原文件，不复制文件。",
+    "description": "关联 MDX/MDD 文件夹。启用的词典会自动准备就绪，原文件保持不变。",
+    "advanced": "隐私与详细信息",
+    "optionsFor": "{{name}}的选项",
+    "off": "未启用",
+    "displayWarning": "部分图片、发音或链接暂不可用。",
+    "noDictionaries": "此文件夹中未找到 MDX/MDD 词典。",
     "profileHint": "此应用配置中的账户共用关联文件夹。学习记录仍归各账户所有。",
     "experimental": "实验功能：尚未通过发布验证。部分格式和版式不受支持。",
     "link": "关联词典文件夹",

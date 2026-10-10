@@ -1,7 +1,12 @@
 {
   "linked": {
     "title": "Sur cet appareil",
-    "description": "Associez un dossier local MDX/MDD. Les originaux sont lus sur place, sans copie.",
+    "description": "Liez un dossier MDX/MDD. Les dictionnaires activés sont préparés automatiquement ; les fichiers originaux restent intacts.",
+    "advanced": "Confidentialité et détails",
+    "optionsFor": "Options de {{name}}",
+    "off": "Désactivé",
+    "displayWarning": "Certaines images, prononciations ou certains liens ne sont pas disponibles.",
+    "noDictionaries": "Aucun dictionnaire MDX/MDD trouvé dans ce dossier.",
     "profileHint": "Les comptes de ce profil partagent les dossiers. Les données d’apprentissage restent propres à chaque compte.",
     "experimental": "Expérimental : validation de publication incomplète. Certains formats et mises en page ne sont pas pris en charge.",
     "link": "Associer un dossier de dictionnaires",

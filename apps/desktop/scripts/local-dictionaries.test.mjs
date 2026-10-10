@@ -63,6 +63,35 @@ try {
     installationId: source.installationId,
     enabled: true,
   });
+  await new Promise((resolve, reject) => {
+    const ready = () => {
+      const prepared = catalog
+        .snapshot()
+        .sources.find((s) => s.installationId === source.installationId);
+      if (prepared?.status === "error" || prepared?.status === "unsupported") {
+        clearTimeout(timer);
+        unsubscribe();
+        reject(new Error(prepared.code));
+      } else if (
+        prepared?.status === "ready" &&
+        Number(prepared.indexBytes) > 0
+      ) {
+        clearTimeout(timer);
+        unsubscribe();
+        resolve();
+      }
+    };
+    const timer = setTimeout(() => {
+      unsubscribe();
+      reject(new Error("automatic preparation timed out"));
+    }, 5000);
+    const unsubscribe = catalog.subscribe(ready);
+    ready();
+  });
+  assert.ok(
+    Number(catalog.snapshot().sources[0].indexBytes) > 0,
+    "enabling prepares a source without a manual build request",
+  );
   const lookup = (query, offset = 0) =>
     request({
       operation: "lookup",

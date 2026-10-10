@@ -189,8 +189,17 @@ export class DesktopDictionaryCatalog {
     { source: string; revision: string; ordinal: string }
   >();
   private listeners = new Set<() => void>();
-  private helperTail: Promise<unknown> = Promise.resolve();
+  private helpers = new Set<Promise<unknown>>();
+  private activeHelpers = 0;
+  private helperWaiters: Array<() => void> = [];
   private queuedHelpers = 0;
+  private persistTail: Promise<unknown> = Promise.resolve();
+  private preparationTail: Promise<unknown> = Promise.resolve();
+  private preparations = new Map<
+    string,
+    { source: Source; controller: AbortController; work: Promise<unknown> }
+  >();
+  private closed = false;
   constructor(
     private area: string,
     private executable: string,
@@ -280,12 +289,29 @@ export class DesktopDictionaryCatalog {
       }
     }
     await this.cleanDerivedFiles();
+    // Old catalogs and interrupted preparation resume without another user step.
+    for (const source of this.stored.sources) {
+      if (source.index) {
+        const valid = await stat(source.index)
+          .then((m) => m.isFile() && m.size === Number(source.indexBytes))
+          .catch(() => false);
+        if (!valid) {
+          source.index = undefined;
+          source.indexBytes = "0";
+        }
+      }
+      if (source.status === "preparing") source.status = "ready";
+    }
+    if (this.schedulePreparations()) await this.persist();
   }
   private async cleanDerivedFiles() {
     const indexes = await opendir(join(this.area, "indexes"));
     for await (const directory of indexes) {
       if (!directory.isDirectory() || !/^[a-f0-9-]{36}$/.test(directory.name))
         continue;
+      // A background builder owns its staged and newly published files until
+      // its catalog commit. Never sweep a live preparation's namespace.
+      if (this.preparations.has(directory.name)) continue;
       const root = join(this.area, "indexes", directory.name);
       const files = await opendir(root);
       for await (const file of files) {
@@ -324,12 +350,20 @@ export class DesktopDictionaryCatalog {
       policy: this.stored.policy,
     };
   }
-  private async persist() {
+  private persist(): Promise<void> {
+    const serialized = JSON.stringify(this.stored);
+    const work = this.persistTail
+      .catch(() => undefined)
+      .then(() => this.writeCatalog(serialized));
+    this.persistTail = work;
+    return work;
+  }
+  private async writeCatalog(serialized: string) {
     const stage = join(this.area, "catalog-" + randomUUID() + ".tmp");
     try {
       const fd = await open(stage, "wx", 0o600);
       try {
-        await fd.writeFile(JSON.stringify(this.stored));
+        await fd.writeFile(serialized);
         await fd.sync();
       } finally {
         await fd.close();
@@ -422,17 +456,145 @@ export class DesktopDictionaryCatalog {
       this.queuedHelpers--;
       fail("limit-exceeded");
     }
-    const work = this.helperTail
-      .catch(() => undefined)
-      .then(() => {
+    // Two bounded foreground readers avoid head-of-line blocking between a
+    // selected definition/media and the next dictionary tab. Index construction
+    // has its own single background reader and never holds this queue.
+    const work = (async () => {
+      if (this.activeHelpers >= 2)
+        await new Promise<void>((resolve) => this.helperWaiters.push(resolve));
+      else this.activeHelpers++;
+      try {
         alive(signal);
-        return runDictionaryHelper(this.executable, command, signal);
-      });
-    this.helperTail = work;
+        return await runDictionaryHelper(this.executable, command, signal);
+      } finally {
+        const next = this.helperWaiters.shift();
+        if (next) next();
+        else this.activeHelpers--;
+      }
+    })();
+    this.helpers.add(work);
     try {
       return await work;
     } finally {
+      this.helpers.delete(work);
       this.queuedHelpers--;
+    }
+  }
+  private schedulePreparations() {
+    let scheduled = false;
+    for (const source of [...this.stored.sources].sort(
+      (a, b) => a.order - b.order,
+    )) {
+      if (
+        this.closed ||
+        !this.supported ||
+        !source.enabled ||
+        source.index ||
+        !["ready", "preparing"].includes(source.status) ||
+        this.preparations.has(source.installationId)
+      )
+        continue;
+      scheduled = true;
+      source.status = "preparing";
+      source.code = undefined;
+      const controller = new AbortController();
+      const owner = {
+        source,
+        controller,
+        work: Promise.resolve() as Promise<unknown>,
+      };
+      this.preparations.set(source.installationId, owner);
+      owner.work = this.preparationTail
+        .catch(() => undefined)
+        .then(async () => {
+          alive(controller.signal);
+          if (!source.enabled || !this.stored.sources.includes(source))
+            fail("cancelled");
+          await this.prepareIndex(source, controller.signal);
+        })
+        .catch(async (error) => {
+          if (!this.stored.sources.includes(source) || this.closed) return;
+          if (controller.signal.aborted) {
+            if (source.status === "preparing") source.status = "ready";
+          } else {
+            source.status =
+              error instanceof DictionaryHostError &&
+              error.code === "unsupported"
+                ? "unsupported"
+                : "error";
+            source.code = (
+              error instanceof DictionaryHostError ? error.code : "read-failed"
+            ) as Source["code"];
+          }
+          await this.persist();
+        })
+        .finally(() => {
+          if (this.preparations.get(source.installationId) === owner)
+            this.preparations.delete(source.installationId);
+          // A refresh may have replaced this object while its builder retired.
+          if (
+            !this.closed &&
+            (!this.stored.sources.includes(source) ||
+              controller.signal.aborted) &&
+            this.schedulePreparations()
+          )
+            void this.persist().catch(() => undefined);
+        });
+      // A storage failure remains observable to waiting reads, but a detached
+      // device-owned preparation must never produce an unhandled rejection.
+      void owner.work.catch(() => undefined);
+      this.preparationTail = owner.work;
+    }
+    if (scheduled) this.emit();
+    return scheduled;
+  }
+  private async prepareIndex(source: Source, signal: AbortSignal) {
+    await this.assertIdentity(source);
+    const revision = source.revision;
+    const area = join(this.area, "indexes", source.installationId);
+    await mkdir(area, { recursive: true, mode: 0o700 });
+    const destination = join(area, randomUUID() + ".index");
+    try {
+      const { data } = await runDictionaryHelper(
+        this.executable,
+        {
+          operation: "build-index",
+          root: this.folder(source.folderId).root,
+          mdx: source.mdx.relativePath,
+          destination,
+        },
+        signal,
+      );
+      alive(signal);
+      if (!source.enabled || !this.stored.sources.includes(source))
+        fail("cancelled");
+      await this.assertIdentity(source);
+      alive(signal);
+      if (revision !== source.revision) fail("source-changed");
+      const total =
+        this.stored.sources.reduce((n, s) => n + Number(s.indexBytes), 0) -
+        Number(source.indexBytes) +
+        data.bytes;
+      if (total > L.diskIndexBytes) fail("limit-exceeded");
+      const previous = source.index,
+        previousBytes = source.indexBytes;
+      source.index = destination;
+      source.indexBytes = String(data.bytes);
+      source.status = "ready";
+      source.code = undefined;
+      try {
+        await this.persist();
+      } catch (e) {
+        source.index = previous;
+        source.indexBytes = previousBytes;
+        source.status = "error";
+        source.code = "read-failed";
+        throw e;
+      }
+      if (previous) await rm(previous, { force: true }).catch(() => undefined);
+    } catch (e) {
+      await rm(destination, { force: true });
+      throw e;
     }
   }
   private async scan(folder: Folder, requestId: string, signal: AbortSignal) {
@@ -545,6 +707,9 @@ export class DesktopDictionaryCatalog {
       }
     if (kept.length + replacements.length > L.sources) fail("limit-exceeded");
     this.refs.clear();
+    for (const preparation of this.preparations.values())
+      if (preparation.source.folderId === folder.folderId)
+        preparation.controller.abort();
     this.stored.sources = [...kept, ...replacements];
     folder.status = "ready";
     if (!result.partial) folder.lastScan = Date.now();
@@ -554,6 +719,7 @@ export class DesktopDictionaryCatalog {
       phase: "complete",
       partial: result.partial,
     };
+    this.schedulePreparations();
     await this.persist();
     await this.cleanDerivedFiles();
   }
@@ -668,6 +834,10 @@ export class DesktopDictionaryCatalog {
       const removed = this.stored.sources.filter(
         (s) => s.folderId === request.folderId,
       );
+      const preparations = removed
+        .map((s) => this.preparations.get(s.installationId))
+        .filter((p) => p !== undefined);
+      for (const p of preparations) p.controller.abort();
       this.stored.folders = this.stored.folders.filter(
         (f) => f.folderId !== request.folderId,
       );
@@ -677,6 +847,7 @@ export class DesktopDictionaryCatalog {
       this.refs.clear();
       this.emit();
       await this.persist();
+      await Promise.allSettled(preparations.map((p) => p.work));
       for (const s of removed)
         await rm(join(this.area, "indexes", s.installationId), {
           recursive: true,
@@ -706,72 +877,32 @@ export class DesktopDictionaryCatalog {
       this.emit();
       if (source.enabled) {
         await this.assertIdentity(source);
-        try {
-          await this.helper(
-            {
-              operation: "check",
-              root: this.folder(source.folderId).root,
-              mdx: source.mdx.relativePath,
-            },
-            signal,
-          );
-          source.status = "ready";
-          source.code = undefined;
-        } catch (e) {
-          source.status = "unsupported";
-          source.code = (
-            e instanceof DictionaryHostError ? e.code : "read-failed"
-          ) as Source["code"];
-        }
+        // The builder performs native admission too; don't open the same file
+        // once for a check and again for the automatic index.
+        if (source.status !== "unsupported") source.status = "ready";
+        this.schedulePreparations();
+      } else {
+        this.preparations.get(source.installationId)?.controller.abort();
+        if (source.status === "preparing") source.status = "ready";
       }
     } else if (request.operation === "theme")
       this.source(request.installationId).themeMode = request.themeMode;
     else if (request.operation === "rebuild") {
       const source = this.source(request.installationId);
-      await this.assertIdentity(source);
-      const revision = source.revision;
-      const area = join(this.area, "indexes", source.installationId);
-      await mkdir(area, { recursive: true, mode: 0o700 });
-      const destination = join(area, randomUUID() + ".index");
+      const preparation = this.preparations.get(source.installationId);
+      if (preparation) {
+        preparation.controller.abort();
+        await preparation.work;
+      }
       this.operation = { requestId, phase: "preparing", partial: false };
       this.emit();
-      try {
-        const { data } = await this.helper(
-          {
-            operation: "build-index",
-            root: this.folder(source.folderId).root,
-            mdx: source.mdx.relativePath,
-            destination,
-          },
-          signal,
-        );
-        await this.assertIdentity(source);
-        alive(signal);
-        if (revision !== source.revision) fail("source-changed");
-        const total =
-          this.stored.sources.reduce((n, s) => n + Number(s.indexBytes), 0) -
-          Number(source.indexBytes) +
-          data.bytes;
-        if (total > L.diskIndexBytes) fail("limit-exceeded");
-        const previous = source.index;
-        const previousBytes = source.indexBytes;
-        source.index = destination;
-        source.indexBytes = String(data.bytes);
-        try {
-          await this.persist();
-        } catch (e) {
-          source.index = previous;
-          source.indexBytes = previousBytes;
-          throw e;
-        }
-        if (previous)
-          await rm(previous, { force: true }).catch(() => undefined);
-        this.operation.phase = "complete";
-        this.emit();
-      } catch (e) {
-        await rm(destination, { force: true });
-        throw e;
-      }
+      const work = this.preparationTail
+        .catch(() => undefined)
+        .then(() => this.prepareIndex(source, signal));
+      this.preparationTail = work;
+      await work;
+      this.operation.phase = "complete";
+      this.emit();
     } else fail("invalid-request");
     await this.persist();
   }
@@ -784,6 +915,12 @@ export class DesktopDictionaryCatalog {
   ): Promise<DeviceLookupResult | DeviceDocument> {
     const source = this.source(request.installationId);
     if (!source.enabled) fail("unsupported");
+    // A lookup opened during automatic preparation waits only for its own
+    // source, not for every linked dictionary. Observer cancellation remains
+    // independent of the device-owned builder.
+    const preparation = this.preparations.get(source.installationId);
+    if (preparation) await preparation.work;
+    alive(signal);
     await this.assertIdentity(source);
     const revision = source.revision;
     if (source.status !== "ready") fail(source.code ?? "unsupported");
@@ -978,9 +1115,13 @@ export class DesktopDictionaryCatalog {
     return bytes ?? fail("resource-missing");
   }
   async close() {
+    this.closed = true;
     for (const c of this.jobs.values()) c.abort();
+    for (const p of this.preparations.values()) p.controller.abort();
     this.refs.clear();
     await this.tail.catch(() => undefined);
-    await this.helperTail.catch(() => undefined);
+    await this.preparationTail.catch(() => undefined);
+    await Promise.allSettled([...this.helpers]);
+    await this.persistTail.catch(() => undefined);
   }
 }

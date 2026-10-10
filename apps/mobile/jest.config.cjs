@@ -1,7 +1,10 @@
+const { availableParallelism } = require("node:os");
 const expoPreset = require("jest-expo/jest-preset");
 
 module.exports = {
   preset: "jest-expo",
+  // Preserve the half-CPU budget while bounding cold-transform pressure.
+  maxWorkers: Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2))),
   // Local-data identity uses the same ESM hashing implementation as native.
   // Transform it, rather than mocking account/content identity in UI suites.
   transformIgnorePatterns: expoPreset.transformIgnorePatterns.map((pattern) =>

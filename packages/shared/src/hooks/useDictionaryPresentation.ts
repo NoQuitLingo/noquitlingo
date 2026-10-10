@@ -261,7 +261,7 @@ export function useDictionaryPresentation(options: {
         throw new LocalDictionaryReadError("invalid-request");
       if (!a.retired)
         setState({
-          pending: false,
+          pending: true,
           session,
           url: result.url,
           warnings: prepared.warnings,
@@ -326,6 +326,7 @@ export function useDictionaryPresentation(options: {
       } else if (value.type === "scroll")
         committed.current.onScroll?.(value.value as number);
       else if (value.type === "ready") {
+        setState((previous) => ({ ...previous, pending: false }));
         // The iframe may not have listened to an earlier theme command.
         void requestLocalDictionary<{ css: string; preserveColors: boolean }>(
           a.port,

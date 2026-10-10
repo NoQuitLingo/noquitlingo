@@ -25,7 +25,7 @@ jest.mock("../../../modules/local-dictionaries", () => ({
 jest.mock("../../components/ui/nativeDialog", () => ({
   confirmNativeDialog: jest.fn(),
 }));
-const catalog: DeviceCatalog = {
+const makeCatalog = (): DeviceCatalog => ({
   supported: true,
   qualified: false,
   policy: "local-only",
@@ -47,11 +47,13 @@ const catalog: DeviceCatalog = {
       themeMode: "app",
     },
   ],
-};
+});
+let catalog = makeCatalog();
 const request = jest.mocked(localDictionaryPort.request);
 const confirm = jest.mocked(confirmNativeDialog);
 beforeEach(() => {
   jest.clearAllMocks();
+  catalog = makeCatalog();
   request.mockImplementation(
     async (_r: LocalDictionaryRequest): Promise<LocalDictionaryResponse> => ({
       status: "ok",
@@ -60,10 +62,16 @@ beforeEach(() => {
   );
   confirm.mockResolvedValue(false);
 });
+const folderOptions = async () => {
+  await screen.findByText("Local Dictionary");
+  fireEvent.press(
+    screen.getByRole("button", { name: "Options for Dictionary folder" }),
+  );
+};
 describe("independent device dictionary settings", () => {
   it("does not unlink without the scoped native confirmation", async () => {
     render(<DeviceDictionarySettings />);
-    await screen.findByText("Local Dictionary");
+    await folderOptions();
     fireEvent.press(screen.getByText("Remove from app"));
     await waitFor(() =>
       expect(confirm).toHaveBeenCalledWith(
@@ -83,7 +91,7 @@ describe("independent device dictionary settings", () => {
   it("unlinks only its exact folder after confirmation", async () => {
     confirm.mockResolvedValue(true);
     render(<DeviceDictionarySettings />);
-    await screen.findByText("Local Dictionary");
+    await folderOptions();
     fireEvent.press(screen.getByText("Remove from app"));
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith({
@@ -101,7 +109,7 @@ describe("independent device dictionary settings", () => {
         }),
     );
     const { unmount } = render(<DeviceDictionarySettings />);
-    await screen.findByText("Local Dictionary");
+    await folderOptions();
     fireEvent.press(screen.getByText("Remove from app"));
     const signal = confirm.mock.calls[0][0].signal!;
     unmount();
@@ -111,6 +119,62 @@ describe("independent device dictionary settings", () => {
     });
     expect(request.mock.calls.some(([r]) => r.operation === "unlink")).toBe(
       false,
+    );
+  });
+  it("shows only selection/status by default, keeping diagnostics and privacy controls behind disclosure", async () => {
+    render(<DeviceDictionarySettings />);
+    await screen.findByRole("switch", { name: "Local Dictionary" });
+    expect(screen.queryByText("Rebuild index")).toBeNull();
+    expect(screen.queryByText("Reconnect folder")).toBeNull();
+    expect(screen.queryByText("Remove from app")).toBeNull();
+    expect(
+      screen.queryByText("Originals: 100 bytes · Index: 10 bytes"),
+    ).toBeNull();
+    expect(screen.queryByText("App theme")).toBeNull();
+    expect(
+      screen.queryByText(
+        "Accounts in this app profile share linked folders. Learning records stay account-owned.",
+      ),
+    ).toBeNull();
+    fireEvent.press(
+      screen.getByRole("button", { name: "Options for Local Dictionary" }),
+    );
+    expect(
+      screen.getByText("Originals: 100 bytes · Index: 10 bytes"),
+    ).toBeVisible();
+    fireEvent.press(
+      screen.getByRole("button", { name: "Privacy and details" }),
+    );
+    expect(
+      screen.getByText(
+        "Accounts in this app profile share linked folders. Learning records stay account-owned.",
+      ),
+    ).toBeVisible();
+    expect(request.mock.calls.every(([r]) => r.operation === "catalog")).toBe(
+      true,
+    );
+  });
+  it("shows automatic preparation without a build action, and reconnect only for a lost grant", async () => {
+    catalog.sources[0] = {
+      ...catalog.sources[0],
+      enabled: true,
+      status: "preparing",
+      indexBytes: "0",
+    };
+    const { unmount } = render(<DeviceDictionarySettings />);
+    await screen.findByText("Preparing");
+    expect(screen.queryByText("Rebuild index")).toBeNull();
+    unmount();
+    catalog.folders[0].status = "permission-required";
+    catalog.sources[0].status = "permission-required";
+    render(<DeviceDictionarySettings />);
+    fireEvent.press(
+      await screen.findByRole("button", { name: "Reconnect folder" }),
+    );
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        expect.objectContaining({ operation: "reconnect", folderId: "folder" }),
+      ),
     );
   });
 });

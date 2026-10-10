@@ -65,7 +65,9 @@ const initialSource = (source: DeviceSource): InspectorSourceData => ({
   revision: source.revision,
   found: false,
   entries: [],
-  status: source.status === "ready" ? "pending" : "unavailable",
+  status: ["ready", "preparing"].includes(source.status)
+    ? "pending"
+    : "unavailable",
   ...(source.code ? { code: source.code } : {}),
 });
 const foundSource = (
@@ -292,7 +294,9 @@ function observeLinkedDictionary(
   const accept = (next: DeviceCatalog) => {
     catalog = next;
     catalogPending = false;
-    const enabled = next.sources.filter((s) => s.enabled);
+    const enabled = next.sources
+      .filter((s) => s.enabled)
+      .sort((a, b) => a.order - b.order);
     const ids = new Set(enabled.map((s) => s.installationId));
     for (const [id, slot] of slots)
       if (!ids.has(id)) {

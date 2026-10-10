@@ -1,7 +1,12 @@
 {
   "linked": {
     "title": "Di perangkat ini",
-    "description": "Tautkan folder MDX/MDD lokal. File asli dibaca tanpa disalin.",
+    "description": "Tautkan folder MDX/MDD. Kamus yang diaktifkan disiapkan otomatis; berkas asli tetap utuh.",
+    "advanced": "Privasi dan detail",
+    "optionsFor": "Opsi untuk {{name}}",
+    "off": "Nonaktif",
+    "displayWarning": "Sebagian gambar, pelafalan, atau tautan tidak tersedia.",
+    "noDictionaries": "Tidak ditemukan kamus MDX/MDD dalam folder ini.",
     "profileHint": "Akun profil aplikasi ini berbagi folder. Catatan belajar tetap milik setiap akun.",
     "experimental": "Eksperimental: belum lolos validasi rilis. Beberapa format dan tata letak tidak didukung.",
     "link": "Tautkan folder kamus",

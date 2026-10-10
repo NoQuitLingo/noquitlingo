@@ -1,7 +1,12 @@
 {
   "linked": {
     "title": "Trên thiết bị này",
-    "description": "Liên kết thư mục MDX/MDD cục bộ. Đọc tệp gốc, không sao chép.",
+    "description": "Liên kết thư mục MDX/MDD. Từ điển được bật sẽ tự động được chuẩn bị; tệp gốc không thay đổi.",
+    "advanced": "Quyền riêng tư và chi tiết",
+    "optionsFor": "Tùy chọn cho {{name}}",
+    "off": "Tắt",
+    "displayWarning": "Một số hình ảnh, phát âm hoặc liên kết không khả dụng.",
+    "noDictionaries": "Không tìm thấy từ điển MDX/MDD trong thư mục này.",
     "profileHint": "Các tài khoản trong hồ sơ ứng dụng dùng chung thư mục. Hồ sơ học tập vẫn thuộc từng tài khoản.",
     "experimental": "Thử nghiệm: chưa hoàn tất kiểm định phát hành. Một số định dạng và bố cục chưa hỗ trợ.",
     "link": "Liên kết thư mục từ điển",

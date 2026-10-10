@@ -1,7 +1,12 @@
 {
   "linked": {
     "title": "On this device",
-    "description": "Link a local MDX/MDD folder. Originals are read in place, not copied.",
+    "description": "Link an MDX/MDD folder. Enabled dictionaries are prepared automatically; originals stay in place.",
+    "advanced": "Privacy and details",
+    "optionsFor": "Options for {{name}}",
+    "off": "Off",
+    "displayWarning": "Some images, pronunciation, or links are unavailable.",
+    "noDictionaries": "No MDX/MDD dictionaries found in this folder.",
     "profileHint": "Accounts in this app profile share linked folders. Learning records stay account-owned.",
     "experimental": "Experimental: not release-qualified. Some formats and layouts are unsupported.",
     "link": "Link dictionary folder",

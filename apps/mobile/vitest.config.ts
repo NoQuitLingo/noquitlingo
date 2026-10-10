@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { configDefaults, defineConfig } from "vitest/config";
@@ -72,6 +73,8 @@ export default defineConfig({
   },
   test: {
     pool: "threads",
+    // Bound native-component transform pressure without relaxing deadlines.
+    maxWorkers: Math.min(4, Math.max(1, availableParallelism() - 1)),
     include: configDefaults.include.flatMap((pattern) => [
       `src/${pattern}`,
       `scripts/${pattern}`,

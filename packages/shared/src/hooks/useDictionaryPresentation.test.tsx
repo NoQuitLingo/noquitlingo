@@ -167,6 +167,32 @@ describe("owned local dictionary presentation", () => {
     ).toHaveLength(1);
     expect(h.model().data.warnings).toContain("active-content-removed");
   });
+  it("keeps loading until the current viewer has settled, ignoring stale ready events", async () => {
+    const h = await mount();
+    expect(h.model().data.url).toBeDefined();
+    expect(h.model().data.pending).toBe(true);
+    await act(async () => {
+      h.model().actions.event({
+        type: "ready",
+        presentationId: session.presentationId,
+        capability: "wrong",
+      });
+      await flush();
+    });
+    expect(h.model().data.pending).toBe(true);
+    await act(async () => {
+      h.model().actions.event({
+        type: "ready",
+        presentationId: session.presentationId,
+        capability: session.capability,
+      });
+      await flush();
+    });
+    expect(h.model().data.pending).toBe(false);
+    expect(
+      h.p.request.mock.calls.filter(([r]) => r.operation === "document"),
+    ).toHaveLength(1);
+  });
   it("updates themes without rereading the body and validates session events", async () => {
     const h = await mount();
     await h.update({

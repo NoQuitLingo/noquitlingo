@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { DictionaryPresentationSession } from "@lumoralingo/shared/local-dictionaries/presentation";
 import type { DictionaryViewerCommand } from "@lumoralingo/shared/local-dictionaries/presentation-view-model";
@@ -26,7 +26,9 @@ export function DictionaryHtmlView({
   useLayoutEffect(() => {
     latest.current = { onEvent, scrollOffset };
   });
-  useEffect(() => {
+  // A local document can become ready before passive effects run. Bind the
+  // listener in the mounting commit so the first ready/action cannot be lost.
+  useLayoutEffect(() => {
     const activeFrame = frame.current;
     commandRef.current = (command) =>
       activeFrame?.contentWindow?.postMessage(command, "*");

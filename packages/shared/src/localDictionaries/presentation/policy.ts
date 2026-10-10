@@ -7,7 +7,9 @@ export const PRESENTATION_LIMITS = Object.freeze({
   attributes: 24,
   assets: 128,
   links: 128,
-  cssNodes: 12_000,
+  // Real Oxford 9's 116 KiB stylesheet contains ~22k AST nodes. Keep both
+  // the 256 KiB byte ceiling and a finite node/token/depth ceiling.
+  cssNodes: 32_000,
   cssImports: 16,
   cssDepth: 4,
   cssBytes: LOCAL_DICTIONARY_LIMITS.cssBytes,

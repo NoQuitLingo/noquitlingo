@@ -1,7 +1,12 @@
 {
   "linked": {
     "title": "Auf diesem Gerät",
-    "description": "Verknüpfe einen lokalen MDX/MDD-Ordner. Die Originale werden direkt gelesen, nicht kopiert.",
+    "description": "Verknüpfe einen MDX/MDD-Ordner. Aktivierte Wörterbücher werden automatisch vorbereitet; die Originaldateien bleiben unverändert.",
+    "advanced": "Datenschutz und Details",
+    "optionsFor": "Optionen für {{name}}",
+    "off": "Aus",
+    "displayWarning": "Einige Bilder, Aussprachen oder Links sind nicht verfügbar.",
+    "noDictionaries": "In diesem Ordner wurden keine MDX/MDD-Wörterbücher gefunden.",
     "profileHint": "Konten in diesem App-Profil teilen die Ordner. Lerndaten bleiben kontoeigen.",
     "experimental": "Experimentell: noch nicht für die Veröffentlichung geprüft. Einige Formate und Layouts werden nicht unterstützt.",
     "link": "Wörterbuchordner verknüpfen",

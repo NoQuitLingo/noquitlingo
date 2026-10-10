@@ -201,6 +201,15 @@ Web behavior tests use `*.behavior.test.{ts,tsx}` under `apps/web/src/**`,
 default Web Vitest suite Node-oriented; it intentionally excludes behavior and
 E2E files.
 
+Web and Mobile Vitest configurations bound thread pools to at most four workers,
+leaving one CPU slot when host capacity permits (minimum one worker). Unrestricted
+CPU-derived fan-out can starve cold imports, native-component transforms, and real
+SQLite fixtures. Keep assertions and deadlines intact; use `--maxWorkers` only for
+an explicit host capacity experiment. Mobile Jest also caps its pool at four
+workers and no more than half of available host capacity (minimum one). The Jest
+runner normalizes the legacy `--maxWorkers=50%` package default to that bounded
+budget; explicit numeric CLI limits remain available for capacity experiments.
+
 At least one representative test should perform a real user/DOM event. For
 scroll-reader navigation and deduplication, supply a controlled
 `IntersectionObserver`; jsdom zero rectangles are not page geometry. Await React
