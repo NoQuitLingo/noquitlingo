@@ -17,10 +17,12 @@ implementation is not equivalent to all phase exit criteria or release acceptanc
 - Replay target: `feat/linked-local-dictionaries-windows-p5`, based on local `dev`
   at `ddd1063e6af9d37f64a92d63b5a467b850d8be2e`. Final replay verification is
   recorded separately below. No push, PR, merge or deployment.
-- Physical Android: RMX3478, Android 16/API 36, serial `8fc6a211`; only the
+- First-stage Android: RMX3478, Android 16/API 36, serial `8fc6a211`; only the
   approved `com.lumoralingo.practice.linkeddev` development variant was updated.
+  That stage performed no reboot or radio/timeout change. The subsequent
+  [bundled Android stage](#bundled-android-acceptance-subsequent-stage) used a
+  fresh isolated variant and the explicitly approved reboot/offline journey.
   Existing apps/data/signing keys were not cleared, uninstalled or replaced.
-  No reboot or radio/timeout change was performed.
 
 ## Confirmed defects and corrections
 
@@ -96,11 +98,12 @@ fixture and current built Web assets. The package contained native helper/bridge
 notices, but backend resources were only README/launch scripts. This is **not** a
 complete bundled-Web/backend installer or cold-offline release acceptance.
 
-The phone used separately served debug JS from Metro. With the fixture API stopped,
-an already-loaded Reading scene could look up native words/media, but after a JS
-reset a cold Reading fixture load reported `Book unavailable`. No manually forced
-cache is used to turn that failed cold scene into a pass. Reboot and radio-disabled
-release acceptance remain unverified.
+The first-stage phone used separately served debug JS from Metro. With the fixture
+API stopped, an already-loaded Reading scene could look up native words/media, but
+its cold Reading fixture load reported `Book unavailable`. That failed receipt
+remains unchanged. The subsequent bundled stage below established a genuine
+naturally populated Reading cache and passed the approved reboot/offline journey;
+no manually forced cache or fake successful API was used.
 
 Privacy evidence is specifically automatic TTS suppression and the listed popup
 API/request-denial subset. The fixture observed other pre-existing app/background
@@ -156,10 +159,12 @@ queue removed. A newly generated app cache-retirement marker was preserved inste
 of wiping unrelated app data; exact whole-app byte restoration is not claimed.
 
 Release blockers still include packaged Mac/Linux/MAS and other-target qualification,
-Android reboot/radio-disabled cold unseen-word/resource journeys, complete provider/
-grant/replacement/cancellation/security/account/privacy matrices, audio-transcript
-popup journeys, controlled large-entry/resource P50/P95 and resource-peak attribution,
-Windows DACL/write-trace coverage, and shipping legal clearance. TLD was not transferred;
+complete cold-offline Desktop acceptance, provider/grant/replacement/cancellation/
+security/account/privacy matrices, audio-transcript popup journeys, controlled
+large-entry/resource P50/P95 and resource-peak/descriptor/disk attribution, Windows
+DACL/write-trace coverage, and shipping legal clearance. The subsequent bundled
+Android stage also records misleading background-retirement recovery feedback.
+TLD was not transferred;
 keep the 1,000,000-row admission limit unchanged. Do not mark the plan checklist complete
 or enable normal releases on the strength of these bounded Windows/phone receipts.
 
@@ -211,12 +216,14 @@ Final source-freeze gates:
   validation wrapper in `desktop/` ran no application gate and is retained as
   infrastructure-failure evidence, not an application-test failure.
 
-The native reader, Android production module, shared presentation and dependency
-lock are byte-identical Git trees to the earlier verified Windows fix. Their
-native/JVM/APK/physical-phone receipts above are retained for those unchanged
-subsystems; **no fresh final-replay phone, reboot, packaged-cold-offline or full
-P5 acceptance is claimed**. The newer `dev` frozen managed-EPUB sidecar test is
-also preserved; it is not covered by the controlled dictionary fixture.
+At the original replay freeze `98c572665`, the native reader, Android production
+module, shared presentation and dependency lock were byte-identical Git trees to
+the earlier verified Windows fix. Its receipts were retained for those unchanged
+subsystems, without a fresh replay phone/reboot/packaged-offline acceptance claim.
+The subsequent bundled stage below records new identity/presentation changes and
+fresh physical-phone evidence, still not full P5 qualification. The newer `dev`
+frozen managed-EPUB sidecar test is also preserved; the controlled dictionary
+fixture does not cover it.
 
 The default whole-import `git diff --check` reports CRLF endings in the original
 P0 Windows Gradle wrapper/upstream MIT license and final blank lines in two P0
@@ -234,3 +241,156 @@ feature ref and independent source branch were preserved. The untracked files ma
 future checkout/merge; reconcile them explicitly rather than removing them.
 Normal releases remain disabled, catalogs remain `qualified: false`, and the
 remaining P5 acceptance task stays open. No push, PR, merge or deployment.
+
+## Bundled Android acceptance (subsequent stage)
+
+**The Android cold-offline functional blocker is resolved for this tested device;
+full P5 and release qualification are not complete.** Earlier development-client,
+fixture, build and test failures remain preserved, not retroactively marked green.
+
+### Genuine packaged offline journey
+
+- Added a separately gated `com.lumoralingo.practice.linkedoffline` identity with
+  scheme `lumoralingo-linkedoffline`. It requires both
+  `LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE=1` and
+  `LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT=offline`; the selector alone
+  leaves the normal identity and dictionary capability disabled. Existing normal,
+  P0, audit and linkeddev apps/data were preserved.
+- Built and installed an arm64, non-debuggable, embedded-JS acceptance APK with the
+  existing debug certificate. This is not a signed shipping-release qualification.
+  No Metro/CDP or manually injected auth/cache was used in this journey.
+- Ran an owned loopback backend with fresh SQLite/home/content and an ordinary
+  registered account/JWT. Uploaded a tiny redistributable EPUB through the actual
+  managed-upload API; signed in on the phone through normal UI, opened the real
+  Library/Reading journey and allowed natural foreground cache population.
+- Linked the existing external MDX/MDD/CSS through the real SAF picker and enabled
+  the source. The actual catalog reported 1,473,950,498 original bytes and a
+  7,328,988-byte derived index. Originals were not replaced or transferred again.
+- Stopped both owned backend/relay processes and removed only the owned API USB
+  reverse. With Wi-Fi disabled, mobile data already disabled and no active default
+  network, performed one explicitly approved physical reboot. The verified boot ID
+  changed from `e177feca-435b-4d13-b97e-e13915c66afd` to
+  `e0a75487-30f1-42e4-99e1-4dc4bbb0c23d`; user 0 was unlocked.
+- The persisted SAF permission survived with read-only `mode=0x1`,
+  `persisted=0x1`. The bundled app reopened naturally cached Reading and found
+  previously unqueried `apple` and `apricot` entries. Decoded local apple imagery
+  appeared, and native media-service evidence correlated app client PID 4313 with
+  13,248 delivered AudioTrack frames and completion/reset. Neither an audibility
+  nor precise image/font loading-time claim is made.
+
+Receipts: `bundled-android/backend/after-sync/` and
+`bundled-android/device/{cold-offline-result,reboot-result,offline-audio-evidence}.json`.
+The first screenshot preceded asynchronous font/image readiness. Later decoded
+resources refuted the initial resource-failure inference; widely separated
+observations do not establish loading latency.
+
+### Contrast correction and fresh APK verification
+
+Actual App Theme retained low-contrast publisher descendant colors on a dark
+background. Source foreground and solid-background declarations now retain their
+original colors as protected custom-property fallbacks. App Theme supplies the
+host palette; Preserve Colors leaves those variables unset. Inline/ID
+`!important` declarations are covered without resetting icon fonts/content or
+background images. Both hosts reject old prepared-policy versions and use
+`linked-html-2`.
+
+The first incremental APK rebuilt Kotlin but reused old JS: its bundle SHA exactly
+matched the earlier artifact and contained only policy 1. It was rejected before
+installation. Forcing only `:app:createBundleReleaseJsAndAssets --rerun-tasks`, then
+assembling normally, produced verified policy-2 bytes. Keep this freshness check
+when shared workspace code lies outside Gradle's default mobile input root.
+
+- Current tested APK SHA-256:
+  `af3fad8cb6d4d4b5dae35e320d044d7525a70994b6dbea73bcdeec200e7e0cb4`.
+- Embedded JS SHA-256:
+  `684552ef5287f4a2d8f67e9d44f6865563dffe6cdf6c5bbc59c1c0c1a3e7de3a`;
+  policy 2 and host-palette markers present, policy 1 absent.
+- Native reader SHA-256 remains
+  `992a91324482cb602d89b75a30baee2fb0a71bbec0c1a6e0a591aa619805880d`.
+- Signer certificate SHA-256 remains
+  `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`.
+  The exact previous owned APK was verified before upgrading only linkedoffline
+  with `install -r`; no data clearing or replacement of another variant occurred.
+
+Fresh verification passed:
+
+- Shared local-dictionary tests: 47; Shared typecheck; app-config identity tests: 5.
+- Actual sandboxed Chromium computed colors: dark App Theme, Preserve Colors,
+  light App Theme and live return to dark; source inline-important colors, icon
+  font family and decoded scoped fixture image covered. No Node/preload access.
+- Android release Kotlin/JVM: 12 tests, no failures/errors/skips; both compilation
+  and tests executed. Final JS rebundling and assembly exited 0.
+- Actual offline phone App Theme/Preserve Colors restored the intended contrasting
+  versus publisher palette, retained decoded imagery and played local audio.
+  The updated app client PID 5041 again delivered 13,248 frames. Native light-theme
+  UI is not claimed from the Chromium light-theme test.
+- `pnpm test:ci`: 17/17 tasks freshly successful, zero cached, 393.534 s.
+  Its first run timed out in an unchanged StatsScreen test at the existing 5,000 ms
+  limit. The exact focused suite passed 31 tests and the unchanged full rerun
+  passed; the first red remains preserved and its cause is undetermined. No
+  assertion, timeout, quarantine or dependency change was used.
+- Desktop typecheck/build, catalog/presentation/compiled-bootstrap gates, Web
+  production build and the actual Electron Reading/native image/audio/internal
+  link/restart/unlink journey passed. This remains controlled-API fixture evidence,
+  not a complete cold-offline Windows installer/backend qualification.
+
+Receipts are under `bundled-android/theme-fix/`: `focused-rerun/`,
+`computed-chromium/`, `android-release/` (stale-JS red), `android-current-bundle/`,
+`device/`, `final-integration/` (CI red) and `final-integration-retry/`.
+All 5,592 integration-manifest entries matched before/after validation.
+
+Source commits are `384395140` (isolated bundled acceptance identity) and
+`7b0c4291c` (palette correction). Their seven authored files retain the exact
+validated working-tree bytes; commit receipts are in `bundled-android/commits/`.
+The branch still starts from unchanged local dev snapshot `ddd1063e6` and remains
+for a later reviewed local merge, not a push/PR or release enablement.
+
+### Bounded resources, lifecycle and cleanup
+
+After CPU-heavy gates finished, recorded 100 release main-process memory snapshots
+at nominal two-second intervals spanning 198.172 s and ten real popup open/close
+cycles. Sampled maxima were PSS 418,858 KiB, RSS 592,760 KiB and native-heap PSS
+96,810 KiB; observed WebViews were 0/1 and the final Reading snapshot had zero.
+These are **sampled main-process observations**, not continuous/renderer-inclusive
+peaks or proof of no leak. The live native-heap parser returned null on adb CRLF;
+derived values were recovered from preserved raw receipts with explicit newline
+normalization, without altering the raw samples.
+
+Release sandbox access to `/proc/PID/fd` was denied. No root, run-as or debugging
+bypass was attempted, and no descriptor count is claimed. Complete private write/
+disk attribution, precise cold/warm/render/resource P50/P95 and large outliers
+remain unverified. Actual `US/us`, `A/a`, `Resilience` and `sanctuary` popup bodies
+were also observed; one early cycle-9 snapshot exposed no WebView content and is
+not counted as decoded-resource readiness.
+
+Backgrounding retired the native WebView (count zero). On resume, modal chrome
+remained with misleading “source changed” recovery feedback despite no source
+replacement; ordinary Try again recreated the actual entry without refreshing
+its folder. This wording/recovery UX remains an open P5 follow-up, not a proven
+account-switch or full lifecycle/privacy pass. The earlier wrapper's assumption
+that all popup chrome must disappear is retained as rejected harness evidence.
+
+Actual Remove-from-app emptied the catalog and released linkedoffline's persisted
+SAF grant while preserving the separate P0 grant. All three case-sensitive original
+filenames and SHA-256s matched before/after; there were no added hidden source files.
+Private-index deletion was not independently traced in this non-debuggable app.
+
+Cleanup passed: the owned account was logged out normally, the owned variant was
+force-stopped, backend/relay/sampler were stopped, and the exact temporary Argent
+secret block was removed without affecting unrelated bytes. Wi-Fi returned to 1;
+mobile data/airplane/timeout remained `0/0/1800000`. Original P0 foreground was
+verified via Android 16's supported resumed-activity fields. Argent's unrelated
+screen-sharing reverse was preserved. All existing apps and the new variant remain
+installed; no app-data clear, uninstall, original-file deletion or extra corpus
+transfer occurred. Exact whole-app byte restoration is not claimed.
+
+Receipts: `bundled-android/resource-observations/derived-result.json`,
+`bundled-android/scoped-lifecycle/result.json` and
+`bundled-android/cleanup/result.json`. Infrastructure/navigation/path-normalization
+reds are preserved separately rather than silently overwritten.
+
+**Remaining:** the release blockers above, especially full descriptor/disk/performance
+qualification, account/provider/replacement/privacy/security and audio-transcript
+matrices, the background-recovery UX, packaged other targets and legal clearance.
+Normal releases remain disabled; catalogs remain `qualified: false`; do not mark
+the plan checklist or P5 complete.

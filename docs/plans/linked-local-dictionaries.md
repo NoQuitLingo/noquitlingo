@@ -446,7 +446,7 @@ Run the test matrix below against packaged apps. Measure initial linking, metada
 
 Record engine version, fixture hashes/provenance, platform/device, measurements and remaining compatibility limitations. Only enable the feature after the no-copy, offline, security and V2-regression gates pass.
 
-**Next acceptance task:** complete the release gates still open in the [Windows continuation](2026-10-09-linked-local-dictionaries-windows-p5.md). Production-module popup/index/media checks now exist, but do not qualify other providers, kernels or packaged targets. TLD remains unavailable and the 1,000,000-row admission limit stays unchanged. Obtain approval before any additional corpus transfer, reboot or release enablement.
+**Next acceptance task:** complete the release gates still open in the [Windows continuation](2026-10-09-linked-local-dictionaries-windows-p5.md). This Android device now has a genuine bundled-app reboot/offline unseen-word/image/audio pass and a verified App Theme contrast correction. Full provider/account/replacement/privacy/security and audio-transcript matrices, controlled resource/descriptor/disk benchmarks, background-retirement recovery UX, other packaged targets and legal clearance remain open. Normal releases stay disabled and catalogs remain `qualified: false`. TLD remains unavailable and the 1,000,000-row admission limit stays unchanged. Obtain approval before any additional corpus transfer, reboot or release enablement.
 
 ## 13. Acceptance test matrix
 
