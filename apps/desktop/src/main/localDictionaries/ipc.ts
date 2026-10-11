@@ -11,24 +11,24 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DesktopDictionaryCatalog } from "./catalog";
 import { DesktopDictionaryPresentation } from "./presentation";
+import { DesktopDictionaryRuntime } from "./runtime";
 import {
   validateLocalDictionaryRequest,
   type LocalDictionaryRequest,
 } from "@lumoralingo/shared/local-dictionaries";
 import { IPC_CHANNELS } from "../../shared/ipc";
 
-// Before app.ready; no service workers, bypassCSP or file privileges.
-protocol.registerSchemesAsPrivileged([
-  {
-    scheme: "lumora-dictionary",
-    privileges: {
-      standard: true,
-      secure: true,
-      supportFetchAPI: true,
-      corsEnabled: true,
-    },
+// Included in the single pre-ready registration call. Repeated calls can
+// replace Chromium privilege lists, silently losing secure/fetch support.
+export const DICTIONARY_PROTOCOL_SCHEME: Electron.CustomScheme = {
+  scheme: "lumora-dictionary",
+  privileges: {
+    standard: true,
+    secure: true,
+    supportFetchAPI: true,
+    corsEnabled: true,
   },
-]);
+};
 
 export function registerLocalDictionaryIpc(options: {
   getMainWindow: () => BrowserWindow | null;
@@ -83,6 +83,26 @@ export function registerLocalDictionaryIpc(options: {
     /* missing packaged bridge fails closed, not app startup */
   }
   const presentations = new DesktopDictionaryPresentation(catalog, bridge);
+  const runtime = new DesktopDictionaryRuntime(
+    catalog,
+    options.getMainWindow,
+    (event) => {
+      const window = options.getMainWindow();
+      if (window && !window.isDestroyed())
+        window.webContents.send(IPC_CHANNELS.dictionaryRuntimeEvent, event);
+    },
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.dictionaryRuntimeRequest,
+    (event, raw: unknown) => {
+      options.assertTrustedIpcSender(
+        event,
+        IPC_CHANNELS.dictionaryRuntimeRequest,
+      );
+      presentations.retire();
+      return runtime.request(raw);
+    },
+  );
   protocol.handle("lumora-dictionary", (request) =>
     presentations.respond(request),
   );
@@ -104,8 +124,10 @@ export function registerLocalDictionaryIpc(options: {
       } catch {
         return { status: "error", code: "invalid-request" };
       }
-      if (request.operation.startsWith("presentation-"))
+      if (request.operation.startsWith("presentation-")) {
+        runtime.retire();
         return presentations.request(request);
+      }
       if (request.operation === "cancel")
         presentations.cancel(request.requestId);
       if (
@@ -117,15 +139,19 @@ export function registerLocalDictionaryIpc(options: {
           "refresh",
           "reconnect",
           "rebuild",
+          "resources-assign",
         ].includes(request.operation)
-      )
+      ) {
         presentations.retire();
+        runtime.retire();
+      }
       return catalog.request(request);
     },
   );
   return {
     close: async () => {
       presentations.retire();
+      runtime.retire();
       await catalog.close();
     },
   };

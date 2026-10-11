@@ -1,7 +1,19 @@
 {
   "linked": {
     "title": "En este dispositivo",
-    "description": "Los archivos MDX/MDD quedan aquí. La preparación es automática.",
+    "description": "Los originales MDX/MDD permanecen en este dispositivo.",
+    "resources": {
+      "title": "Revisar recursos",
+      "hint": "Este diccionario solo puede leer los archivos y las carpetas asignados. Las carpetas incluyen archivos futuros. Los originales no se mueven.",
+      "folderScope": "Usar esta carpeta y sus archivos futuros",
+      "saved": "Se guardó el acceso a los recursos.",
+      "required": "Asigna recursos para imágenes, audio y scripts.",
+      "limit": "Selecciona hasta 256 archivos o carpetas, o asigna su carpeta.",
+      "previous": "Archivos anteriores",
+      "next": "Archivos siguientes",
+      "unassign": "Quitar asignación de {{name}}",
+      "browse": "Explorar {{name}}"
+    },
     "advanced": "Privacidad y detalles",
     "optionsFor": "Opciones de {{name}}",
     "off": "Desactivado",

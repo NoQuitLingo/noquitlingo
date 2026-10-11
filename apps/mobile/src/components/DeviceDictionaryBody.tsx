@@ -1,23 +1,15 @@
-import React, { useMemo } from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useMemo, useState } from "react";
+import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { LookupOrigin } from "@lumoralingo/shared";
 import type { DictionaryHtmlBody } from "@lumoralingo/shared/local-dictionaries";
+import { dictionaryRequestId } from "@lumoralingo/shared/local-dictionaries/reader";
 import { useDeviceDictionaryEntries } from "@lumoralingo/shared/local-dictionaries/entries-view-model";
-import { useDictionaryPresentation } from "@lumoralingo/shared/local-dictionaries/presentation-view-model";
-import { safeExternalLink } from "@lumoralingo/shared/local-dictionaries/presentation";
 import { localDictionaryPort } from "../../modules/local-dictionaries";
 import { getLocalDictionaryView } from "../../modules/local-dictionaries/src/LocalDictionaryView";
 import { useMobileTheme } from "../theme/mobileThemeContext";
-export function DeviceDictionaryBody({
-  installationId,
-  revision,
-  body,
-  query,
-  onLookupTerm,
-  onClose,
-  scrollOffsets,
-}: {
+
+type Props = {
   installationId: string;
   revision: string;
   body: DictionaryHtmlBody;
@@ -25,9 +17,12 @@ export function DeviceDictionaryBody({
   onLookupTerm?: (word: string, origin?: LookupOrigin) => void;
   onClose: () => void;
   scrollOffsets: Map<string, number>;
-}) {
+};
+export function DeviceDictionaryBody(props: Props) {
+  const { installationId, revision, body, query } = props;
   const { t, formatter } = useI18n();
-  const { colors, colorScheme } = useMobileTheme();
+  const { colors } = useMobileTheme();
+  const [retry, setRetry] = useState(0);
   const entries = useDeviceDictionaryEntries({
     port: localDictionaryPort,
     installationId,
@@ -35,42 +30,11 @@ export function DeviceDictionaryBody({
     body,
     query,
   });
-  const theme = useMemo(
-    () => ({
-      background: colors.surface.canvas,
-      foreground: colors.text.primary,
-      link: colors.action.primaryBg,
-      border: colors.border.default,
-      fontFamily: "Arial, sans-serif",
-      fontSize: 16,
-      lineHeight: 1.6,
-      colorScheme,
-    }),
-    [colors, colorScheme],
-  );
-  const key = `${installationId}:${revision}:${entries.data.document?.documentId}`;
-  const model = useDictionaryPresentation({
-    port: localDictionaryPort,
-    installationId,
-    revision,
-    documentId: entries.data.document?.documentId,
-    theme,
-    onClose,
-    onEntry: (word) =>
-      onLookupTerm?.(word, {
-        sourceTerm: query,
-        relation: "dictionary-entry",
-        dictionarySourceId: `device:${installationId}`,
-      }),
-    onScroll: (offset) => {
-      if (!scrollOffsets.has(key) && scrollOffsets.size >= 32)
-        scrollOffsets.delete(scrollOffsets.keys().next().value!);
-      scrollOffsets.set(key, offset);
-    },
-  });
-  const NativeView = getLocalDictionaryView();
   return (
-    <View style={styles.body} testID="device-dictionary-body">
+    <View
+      style={[styles.body, { backgroundColor: colors.surface.canvas }]}
+      testID="device-dictionary-body"
+    >
       {entries.data.body.total > 1 && (
         <View
           style={styles.controls}
@@ -146,39 +110,90 @@ export function DeviceDictionaryBody({
           </Pressable>
         </View>
       )}
-      {model.data.warnings.includes("assets-unavailable") && (
-        <Text
-          accessibilityLiveRegion="polite"
-          style={[styles.feedback, { color: colors.text.secondary }]}
-        >
-          {t("dictionary:linked.displayWarning")}
-        </Text>
+      {entries.data.document && (
+        <NativeEntry
+          key={`${installationId}:${revision}:${entries.data.document.documentId}:${retry}`}
+          {...props}
+          documentId={entries.data.document.documentId}
+          onRetry={() => setRetry((value) => value + 1)}
+        />
       )}
-      {model.data.externalLink && (
-        <View accessibilityViewIsModal style={styles.feedback}>
-          <Text style={{ color: colors.text.primary }}>
-            {t("dictionary:linked.externalConfirm", {
-              host: new URL(model.data.externalLink).hostname,
-            })}
-          </Text>
+    </View>
+  );
+}
+
+/** A page identity and native view lifetime, not a second presentation pipeline.
+ * HTML and approved resources go directly from the native reader to WebView. */
+function NativeEntry({
+  installationId,
+  revision,
+  documentId,
+  query,
+  onLookupTerm,
+  onClose,
+  scrollOffsets,
+  onRetry,
+}: Props & { documentId: string; onRetry: () => void }) {
+  const { t } = useI18n();
+  const { colors, colorScheme } = useMobileTheme();
+  const [pageId] = useState(dictionaryRequestId);
+  const [status, setStatus] = useState("loading");
+  const [warning, setWarning] = useState(false);
+  const [suggestion, setSuggestion] = useState<string>();
+  const key = `${installationId}:${revision}:${documentId}`;
+  const NativeView = getLocalDictionaryView();
+  const page = useMemo(
+    () =>
+      JSON.stringify({
+        pageId,
+        installationId,
+        revision,
+        documentId,
+        theme: {
+          background: colors.surface.canvas,
+          foreground: colors.text.primary,
+          link: colors.action.primaryBg,
+          border: colors.border.default,
+          fontFamily: "Arial, sans-serif",
+          fontSize: 16,
+          lineHeight: 1.6,
+          colorScheme,
+        },
+      }),
+    [pageId, installationId, revision, documentId, colors, colorScheme],
+  );
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") onClose();
+    });
+    return () => subscription.remove();
+  }, [onClose]);
+  const code = NativeView ? status : "unsupported";
+  return (
+    <View style={styles.viewer}>
+      {suggestion && (
+        <View style={styles.controls}>
           <Pressable
             accessibilityRole="button"
             style={styles.button}
             onPress={() => {
-              const url = model.data.externalLink;
-              model.actions.dismissExternalLink();
-              if (url && safeExternalLink(url) === url)
-                void Linking.openURL(url).catch(model.actions.unavailable);
+              const term = suggestion;
+              setSuggestion(undefined);
+              onLookupTerm?.(term, {
+                sourceTerm: query,
+                relation: "dictionary-entry",
+                dictionarySourceId: `device:${installationId}`,
+              });
             }}
           >
             <Text style={{ color: colors.action.primaryBg }}>
-              {t("dictionary:linked.openBrowser")}
+              {t("dictionary:actions.lookUp", { term: suggestion })}
             </Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
             style={styles.button}
-            onPress={model.actions.dismissExternalLink}
+            onPress={() => setSuggestion(undefined)}
           >
             <Text style={{ color: colors.text.primary }}>
               {t("common:actions.cancel")}
@@ -186,22 +201,30 @@ export function DeviceDictionaryBody({
           </Pressable>
         </View>
       )}
-      {model.data.code && (
+      {warning && (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[styles.feedback, { color: colors.text.secondary }]}
+        >
+          {t("dictionary:linked.displayWarning")}
+        </Text>
+      )}
+      {code !== "loading" && code !== "ready" && (
         <View style={styles.feedback}>
           <Text
             accessibilityLiveRegion="polite"
             style={{ color: colors.text.secondary }}
           >
             {t(
-              model.data.code === "limit-exceeded"
+              code === "limit-exceeded"
                 ? "dictionary:linked.limit"
-                : model.data.code === "source-changed"
+                : code === "source-changed"
                   ? "dictionary:linked.changed"
                   : "dictionary:cache.readFailed",
             )}
           </Text>
           <Pressable
-            onPress={model.actions.retry}
+            onPress={onRetry}
             accessibilityRole="button"
             style={styles.button}
           >
@@ -212,33 +235,49 @@ export function DeviceDictionaryBody({
         </View>
       )}
       <View style={styles.viewer}>
-        {model.data.url && model.data.session && NativeView && (
+        {NativeView && (
           <NativeView
-            key={model.data.session.presentationId}
             style={styles.viewer}
-            presentation={JSON.stringify({
-              presentationId: model.data.session.presentationId,
-              capability: model.data.session.capability,
-            })}
+            page={page}
             scrollOffset={scrollOffsets.get(key) ?? 0}
             onDictionaryEvent={(event) => {
               const message = event.nativeEvent.message;
               if (typeof message !== "string" || message.length > 8192) return;
               try {
                 const value = JSON.parse(message);
-                if (
-                  value.type === "unavailable" &&
-                  Object.keys(value).sort().join() === "code,type"
+                if (value.pageId !== pageId) return;
+                if (value.type === "ready") setStatus("ready");
+                else if (value.type === "retired") onClose();
+                else if (value.type === "asset-error") setWarning(true);
+                else if (value.type === "error")
+                  setStatus(
+                    typeof value.code === "string" ? value.code : "read-failed",
+                  );
+                else if (
+                  value.type === "entry" &&
+                  typeof value.term === "string" &&
+                  value.term.trim() &&
+                  value.term.length <= 1024
                 )
-                  model.actions.unavailable();
-                else model.actions.event(value);
+                  setSuggestion(value.term);
+                else if (
+                  value.type === "scroll" &&
+                  typeof value.offset === "number" &&
+                  Number.isFinite(value.offset) &&
+                  value.offset >= 0 &&
+                  value.offset <= 33554432
+                ) {
+                  if (!scrollOffsets.has(key) && scrollOffsets.size >= 32)
+                    scrollOffsets.delete(scrollOffsets.keys().next().value!);
+                  scrollOffsets.set(key, value.offset);
+                }
               } catch {
-                /* controlled native events only */
+                /* Only native view events are accepted; no publisher bridge. */
               }
             }}
           />
         )}
-        {model.data.pending && (
+        {code === "loading" && (
           <View
             style={[styles.loading, { backgroundColor: colors.surface.canvas }]}
           >

@@ -155,8 +155,9 @@
     });
     if (document.fonts && document.fonts.ready)
       pending.push(document.fonts.ready);
-    // Missing/slow assets must not hide a usable definition indefinitely.
-    readyTimer = setTimeout(show, 1200);
+    // Direct Android reads can take longer than 1.2s on the first viewport.
+    // Reveal as soon as it settles, with a finite escape hatch for stalled media.
+    readyTimer = setTimeout(show, 2000);
     Promise.all(pending).then(function () {
       requestAnimationFrame(show);
     }, show);

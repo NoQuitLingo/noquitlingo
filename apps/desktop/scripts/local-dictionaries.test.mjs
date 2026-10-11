@@ -58,6 +58,21 @@ try {
     "locators never cross the UI bridge",
   );
   const source = linked.sources[0];
+  assert.equal(
+    source.resourcesConfigured,
+    false,
+    "discovery does not grant neighboring resources",
+  );
+  await request({
+    operation: "resources-assign",
+    installationId: source.installationId,
+    grantRevision: "unconfigured",
+    assignments: [
+      { kind: "file", path: "example.mdd" },
+      { kind: "file", path: "example.css" },
+    ],
+    requestId: "assign-initial",
+  });
   await request({
     operation: "enabled",
     installationId: source.installationId,
@@ -153,6 +168,111 @@ try {
     new AbortController().signal,
   );
   assert.equal(image.subarray(0, 6).toString(), "GIF89a");
+  if (process.platform !== "win32") await chmod(originals, 0o755);
+  await mkdir(join(originals, "shared"));
+  await writeFile(join(originals, "A.js"), "window.dictionaryA = true;");
+  await writeFile(join(originals, "B.ini"), "PRIVATE_B");
+  const listing = await request({
+    operation: "resources-list",
+    installationId: source.installationId,
+    directory: "",
+    offset: 0,
+    requestId: "list-resources",
+  });
+  assert.ok(listing.entries.some((e) => e.path === "A.js"));
+  const indexBeforeGrant = catalog.snapshot().sources[0].indexBytes;
+  const oldGrantView = await lookup("US");
+  const assigned = await request({
+    operation: "resources-assign",
+    installationId: source.installationId,
+    grantRevision: listing.grantRevision,
+    assignments: [
+      ...listing.assignments,
+      { kind: "file", path: "A.js" },
+      { kind: "directory", path: "shared" },
+    ],
+    requestId: "assign-files",
+  });
+  assert.equal(
+    assigned.sources[0].indexBytes,
+    indexBeforeGrant,
+    "grant changes preserve the valid MDX index",
+  );
+  await assert.rejects(
+    () =>
+      catalog.resource(
+        source.installationId,
+        oldGrantView.revision,
+        "img/test.gif",
+        new AbortController().signal,
+      ),
+    /source-changed/,
+  );
+  const grantedView = await lookup("US");
+  assert.equal(
+    (
+      await catalog.resource(
+        source.installationId,
+        grantedView.revision,
+        "A.js",
+        new AbortController().signal,
+      )
+    ).toString(),
+    "window.dictionaryA = true;",
+  );
+  await assert.rejects(
+    () =>
+      catalog.resource(
+        source.installationId,
+        grantedView.revision,
+        "B.ini",
+        new AbortController().signal,
+      ),
+    /resource-missing/,
+  );
+  await writeFile(join(originals, "shared", "future.json"), '{"new":true}');
+  assert.equal(
+    (
+      await catalog.resource(
+        source.installationId,
+        grantedView.revision,
+        "shared/future.json",
+        new AbortController().signal,
+      )
+    ).toString(),
+    '{"new":true}',
+    "directory grants include future children",
+  );
+  const removed = await request({
+    operation: "resources-assign",
+    installationId: source.installationId,
+    grantRevision: assigned.sources[0].resourceGrantRevision,
+    assignments: listing.assignments,
+    requestId: "revoke-files",
+  });
+  assert.notEqual(
+    removed.sources[0].resourceGrantRevision,
+    assigned.sources[0].resourceGrantRevision,
+  );
+  const afterRemoval = await lookup("US");
+  await assert.rejects(
+    () =>
+      catalog.resource(
+        source.installationId,
+        afterRemoval.revision,
+        "A.js",
+        new AbortController().signal,
+      ),
+    /resource-missing/,
+  );
+  const staleGrant = await catalog.request({
+    operation: "resources-assign",
+    installationId: source.installationId,
+    grantRevision: listing.grantRevision,
+    assignments: [],
+    requestId: "stale-grant",
+  });
+  assert.deepEqual(staleGrant, { status: "error", code: "source-changed" });
   const stale = await lookup("US");
   await writeFile(
     join(originals, "example.css"),

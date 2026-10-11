@@ -13,6 +13,7 @@ export default defineConfig({
           i18n: "src/main/i18n.ts",
           desktopSettings: "src/main/desktopSettings.ts",
           localDictionaryCatalog: "src/main/localDictionaries/catalog.ts",
+          localDictionaryRuntime: "src/main/localDictionaries/runtime.ts",
           localDictionaryPresentation:
             "src/main/localDictionaries/presentation.ts",
           localDictionaryPolicy:

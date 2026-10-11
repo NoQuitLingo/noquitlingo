@@ -53,7 +53,11 @@ import {
   getDesktopWindowStyleOptions,
 } from "./windowFrame";
 import { registerFileSystemIpcHandlers } from "./fileSystemIpc";
-import { registerLocalDictionaryIpc } from "./localDictionaries/ipc";
+import {
+  registerLocalDictionaryIpc,
+  DICTIONARY_PROTOCOL_SCHEME,
+} from "./localDictionaries/ipc";
+import { dictionaryRuntimeEnabled } from "./localDictionaries/runtimeGate";
 let localDictionaryCatalog:
   ReturnType<typeof registerLocalDictionaryIpc> | undefined;
 import {
@@ -188,7 +192,7 @@ if (parseBool(process.env.LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION)) {
   app.disableHardwareAcceleration();
   app.commandLine.appendSwitch("disable-gpu");
 }
-registerLocalMediaProtocolScheme();
+registerLocalMediaProtocolScheme([DICTIONARY_PROTOCOL_SCHEME]);
 
 const desktopAutoUpdater = createDesktopAutoUpdater({
   isPackaged: app.isPackaged,
@@ -1456,7 +1460,12 @@ function createMainWindow() {
       additionalArguments:
         process.env.LUMORALINGO_LINKED_DICTIONARIES_EXPERIMENTAL === "1" &&
         !process.mas
-          ? ["--lumoralingo-linked-dictionaries=1"]
+          ? [
+              "--lumoralingo-linked-dictionaries=1",
+              ...(dictionaryRuntimeEnabled()
+                ? ["--lumoralingo-dictionary-runtime=1"]
+                : []),
+            ]
           : [],
       contextIsolation: true,
       nodeIntegration: false,

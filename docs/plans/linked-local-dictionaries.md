@@ -2,6 +2,14 @@
 
 **Status:** P0 and P1–P4 implementation are committed; bounded Windows/physical-Android continuation gates pass, but **P5 release acceptance is incomplete**. Normal releases remain disabled and catalogs remain `qualified: false`. See [P0 evidence](2026-10-08-linked-local-dictionaries-p0.md), [Mac continuation](2026-10-09-linked-local-dictionaries-continuation.md), and [Windows P5 evidence and remaining blockers](2026-10-09-linked-local-dictionaries-windows-p5.md).
 
+**Current presentation direction:** the [simplified viewer plan](linked-dictionary-compatibility-runtime.md)
+supersedes the static-only presentation and strict Android offline-runtime assumptions
+below. Android uses an ordinary WebView with publisher HTML/CSS/JS and app-theme
+defaults; Desktop keeps its gated host. Explicit resource permissions and read-only
+originals remain. Android does **not** promise absolute zero network traffic.
+The unreleased app replaces superseded Android presentation code directly, without
+a legacy renderer branch. Normal-release defaults remain disabled pending acceptance.
+
 **Target:** Desktop and Android.
 
 **Repository baseline:** `dev` at `d19c34bfc4b247968222a8abb227674576700a6c`, rechecked for this plan. Rebase and recheck the listed integration points before implementation. [R1]
@@ -321,6 +329,12 @@ Provide a local-only lookup policy that also suppresses automatic network side e
 An expired remote session must not block opening the local dictionary settings or the local reader. Audit route/modal gating so offline access works in the intended existing local/offline app state without redesigning authentication. Local imported sources are not anonymous remote entitlements.
 
 ## 9. Themed HTML and local resource hosting
+
+The following describes the existing static-only implementation baseline. The
+approved replacement policy and its mandatory confinement/compatibility gates are
+in [Linked dictionary compatibility runtime](linked-dictionary-compatibility-runtime.md).
+Do not extend this baseline with additional publisher-specific DOM conversions,
+and do not relax its script restrictions before the replacement host is qualified.
 
 ### Presentation pipeline
 

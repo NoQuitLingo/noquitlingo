@@ -1,6 +1,10 @@
 import type { LocalDictionaryRequest } from "./types";
 import { LOCAL_DICTIONARY_LIMITS } from "./types";
 import {
+  isDictionaryResourcePath,
+  validateDictionaryResourceAssignments,
+} from "./resources";
+import {
   canonicalDictionaryLogicalPath,
   validatePreparedDictionaryDocument,
   validateResolvedDictionaryTheme,
@@ -19,6 +23,13 @@ const fields: Record<LocalDictionaryRequest["operation"], string[]> = {
   theme: ["installationId", "themeMode"],
   policy: ["policy"],
   rebuild: ["installationId", "requestId"],
+  "resources-list": ["installationId", "directory", "offset", "requestId"],
+  "resources-assign": [
+    "installationId",
+    "grantRevision",
+    "assignments",
+    "requestId",
+  ],
   lookup: ["installationId", "query", "offset", "requestId"],
   document: ["installationId", "revision", "documentId", "requestId"],
   retire: [],
@@ -69,6 +80,7 @@ export function validateLocalDictionaryRequest(
     if (
       [
         "installationId",
+        "grantRevision",
         "folderId",
         "requestId",
         "revision",
@@ -88,6 +100,9 @@ export function validateLocalDictionaryRequest(
         canonicalDictionaryLogicalPath(v) !== v ||
         !v.toLowerCase().endsWith(".css"))
     )
+      throw new Error("invalid-request");
+    if (key === "assignments") validateDictionaryResourceAssignments(v);
+    if (key === "directory" && !isDictionaryResourcePath(v, true))
       throw new Error("invalid-request");
     if (key === "prepared") validatePreparedDictionaryDocument(v);
     if (key === "theme")

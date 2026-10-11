@@ -141,6 +141,8 @@ export interface DictionaryLookupOptions {
   keyWord?: string;
   /** Undefined is unset/default; [] is an intentional empty selection. */
   sourceIds?: string[];
+  /** Prioritize a requested local tab without changing configured tab order. */
+  preferredSourceId?: string;
   explanationLocale?: string;
   onChange: (state: DictionaryLookupState) => void;
   onScopeRetired: () => void;

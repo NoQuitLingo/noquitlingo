@@ -107,12 +107,13 @@ function setup(policy: DeviceCatalog["policy"] = "local-only") {
   };
   let state: DictionaryLookupState = { data: null, pending: true };
   const retired = vi.fn();
-  const start = (word = "US", ids?: string[]) => {
+  const start = (word = "US", ids?: string[], preferredSourceId?: string) => {
     const reader = createLinkedDictionaryReader(port, remote);
     const owner = observeDictionaryLookup({
       reader,
       word,
       sourceIds: ids,
+      preferredSourceId,
       onChange: (v) => {
         state = v;
       },
@@ -147,6 +148,63 @@ function setup(policy: DeviceCatalog["policy"] = "local-only") {
 }
 
 describe("linked dictionary composition", () => {
+  it("starts two local reads, prioritizes the requested tab, and publishes it before a held source", async () => {
+    const f = setup();
+    f.replace({
+      ...f.catalog(),
+      sources: ["slow", "third", "selected"].map((id, order) => ({
+        ...source(id),
+        order,
+      })),
+    });
+    const completions = new Map<
+      string,
+      (reply: LocalDictionaryResponse) => void
+    >();
+    f.nativeResult(
+      (r) =>
+        new Promise((resolve) => {
+          if (r.operation === "lookup")
+            completions.set(r.installationId, resolve);
+        }),
+    );
+    f.start("US", [], "device:selected");
+    await flush();
+    expect([...completions.keys()]).toEqual(["selected", "slow"]);
+    const reply = (id: string): LocalDictionaryResponse => ({
+      status: "ok",
+      data: {
+        source: { origin: "device", installationId: id },
+        revision: "r1",
+        status: "found",
+        body: {
+          kind: "html",
+          documents: [{ documentId: id, headword: "US" }],
+          total: 1,
+        },
+      },
+    });
+    completions.get("selected")!(reply("selected"));
+    await flush();
+    expect([...completions.keys()]).toEqual(["selected", "slow", "third"]);
+    expect(f.state().data?.sources.map((s) => s.sourceId)).toEqual([
+      "device:slow",
+      "device:third",
+      "device:selected",
+    ]);
+    expect(f.state().data?.sources[2]).toMatchObject({
+      status: "found",
+      found: true,
+    });
+    expect(f.state().data?.sources[0].status).toBe("pending");
+    expect(f.state().pending).toBe(true);
+    completions.get("slow")!(reply("slow"));
+    completions.get("third")!(reply("third"));
+    await flush();
+    expect(f.state().pending).toBe(false);
+    expect(f.remote.lookup).not.toHaveBeenCalled();
+  });
+
   it("publishes exact-case device HTML before a held remote and keeps it on remote failure/denial", async () => {
     const f = setup("selected-online");
     f.start("US", ["online"]);

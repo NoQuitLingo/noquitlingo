@@ -14,7 +14,6 @@ android {
     buildConfigField 'boolean', 'LINKED_DICTIONARIES_ENABLED', (findProperty('lumoraLinkedDictionaries') ?: 'false').toString()
   }
   sourceSets.main.jniLibs.srcDirs = ['src/main/jniLibs']
-  sourceSets.main.assets.srcDirs += [layout.buildDirectory.dir('generated/linkedDictionaryAssets').get().asFile]
 }
 def nativeBuild = tasks.register('buildMdictNative', Exec) {
   def architectures = (findProperty('reactNativeArchitectures') ?: 'armeabi-v7a,arm64-v8a,x86,x86_64').toString()
@@ -26,14 +25,9 @@ def nativeBuild = tasks.register('buildMdictNative', Exec) {
   inputs.file(file('../scripts/build_native.py'))
   outputs.dir(file('src/main/jniLibs'))
 }
-def bridgeAssets = tasks.register('copyDictionaryBridge', Copy) {
-  from file('../../../../../packages/shared/src/localDictionaries/presentation/bridge.js')
-  from file('../../../../../packages/shared/src/localDictionaries/presentation/THIRD_PARTY_NOTICES.md')
-  into layout.buildDirectory.dir('generated/linkedDictionaryAssets/linked-dictionaries')
-}
-tasks.named('preBuild').configure { dependsOn nativeBuild, bridgeAssets }
+tasks.named('preBuild').configure { dependsOn nativeBuild }
 dependencies {
-  implementation 'androidx.webkit:webkit:1.15.0'
+  implementation 'org.jsoup:jsoup:1.21.2'
   testImplementation 'junit:junit:4.13.2'
   testImplementation 'org.json:json:20240303'
 }

@@ -580,6 +580,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         ? lookupRequest?.dictionaryKeyWord
         : lookupRequest?.keyWord,
       sourceIds: configured,
+      preferredSourceId: lookupRequest?.preferredSourceId,
       onChange: ({ data, pending }) => {
         setInspectorData(
           data

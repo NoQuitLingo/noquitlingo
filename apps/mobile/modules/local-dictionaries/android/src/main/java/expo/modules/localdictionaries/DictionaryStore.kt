@@ -25,8 +25,8 @@ internal fun fail(code: String): Nothing = throw DictionaryFailure(code)
 internal fun token() = UUID.randomUUID().toString()
 internal fun dictionaryTitle(info: JSONObject, fallback: String) =
   ((info.opt("title") as? String)?.takeIf { it.isNotBlank() } ?: fallback).take(256)
-internal fun digest(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
-internal class Work(val cancelled: AtomicBoolean = AtomicBoolean(false), @Volatile var nativeId: Long = 0, val cancellationSignal: CancellationSignal = CancellationSignal()) {
+internal fun digest(value: String) = dictionaryHex(MessageDigest.getInstance("SHA-256").digest(value.toByteArray()))
+internal class Work(val cancelled: AtomicBoolean = AtomicBoolean(false), @Volatile var nativeId: Long = 0, val cancellationSignal: CancellationSignal = CancellationSignal(), val releaseReservation: () -> Unit = {}) {
   fun check() { if (cancelled.get()) fail("cancelled") }
   fun cancel() { cancelled.set(true); cancellationSignal.cancel(); if (nativeId != 0L) NativeReader.cancel(nativeId) }
 }
@@ -40,7 +40,9 @@ internal class DictionaryStore(private val context: Context) {
   private val catalogFile = AtomicFile(File(area, "catalog.json"))
   private var catalog = JSONObject().put("version", 1).put("folders", JSONArray()).put("sources", JSONArray()).put("policy", "local-only")
   private val references = linkedMapOf<String, JSONObject>()
+  private val resourceCache = DictionaryReadCache()
   val jobs = ConcurrentHashMap<String, Work>()
+  private val workBudget = DictionaryWorkBudget()
   var onChange: (() -> Unit)? = null
   var retirePresentations: (() -> Unit)? = null
   private var operation: JSONObject? = null
@@ -77,6 +79,10 @@ internal class DictionaryStore(private val context: Context) {
     for (s in sources) {
       if (!ids.matches(s.getString("installationId")) || !ids.matches(s.getString("revision")) || s.getInt("order") !in 0..31 || s.opt("enabled") !is Boolean || s.getString("title").length > 256 || s.getString("themeMode") !in setOf("app", "dictionary")) fail("invalid-request")
       val f = folders.find { it.getString("folderId") == s.getString("folderId") } ?: fail("invalid-request")
+      s.optJSONObject("resourceGrant")?.let { grant ->
+        if (!ids.matches(grant.getString("revision"))) fail("invalid-request")
+        grant.put("assignments", resourceAssignments(grant.getJSONArray("assignments")))
+      }
       if (s.getJSONArray("mdds").length() > 32 || s.getJSONArray("companions").length() > 10000 || s.getJSONArray("stylesheets").length() > 1 || s.getJSONArray("warnings").length() > 32) fail("limit-exceeded")
       for (r in records(s)) {
         val logical = r.getString("relativePath")
@@ -134,7 +140,7 @@ internal class DictionaryStore(private val context: Context) {
   private fun records(source: JSONObject): List<JSONObject> = listOf(source.getJSONObject("mdx")) + arrayRows(source.getJSONArray("mdds")) + arrayRows(source.getJSONArray("companions"))
   private fun arrayRows(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }
   private fun emit() { runCatching { onChange?.invoke() } }
-  private fun retire() { references.clear(); runCatching { retirePresentations?.invoke() } }
+  private fun retire() { references.clear(); resourceCache.clear(); runCatching { retirePresentations?.invoke() } }
   private fun persist() {
     var stream: java.io.FileOutputStream? = null
     try {
@@ -156,6 +162,7 @@ internal class DictionaryStore(private val context: Context) {
     val sources = JSONArray()
     rows("sources").sortedBy { it.getInt("order") }.forEach { s -> sources.put(JSONObject().apply {
       listOf("installationId", "folderId", "title", "enabled", "order", "revision", "status", "warnings", "code", "contentBytes", "indexBytes", "themeMode").forEach { key -> if (s.has(key)) put(key, s.get(key)) }
+      put("resourcesConfigured", s.has("resourceGrant")); put("resourceGrantRevision", s.optJSONObject("resourceGrant")?.getString("revision") ?: "unconfigured")
     }) }
     return JSONObject().put("supported", BuildConfig.LINKED_DICTIONARIES_ENABLED).put("qualified", false)
       .put("folders", folders).put("sources", sources).put("policy", catalog.getString("policy")).put("operation", operation)
@@ -250,11 +257,14 @@ internal class DictionaryStore(private val context: Context) {
       while (n < buffer.size) { val count = Os.pread(fd.fileDescriptor, buffer, n, buffer.size - n, before.st_size - (buffer.size - n)); if (count <= 0) fail("read-failed"); n += count }
       val after = Os.fstat(fd.fileDescriptor)
       if (before.st_size != after.st_size || before.st_mtime != after.st_mtime) fail("source-changed")
-      val bytes = MessageDigest.getInstance("SHA-256").digest(buffer).joinToString("") { "%02x".format(it) }
+      val bytes = dictionaryHex(MessageDigest.getInstance("SHA-256").digest(buffer))
       return digest("${record.getString("documentId")}:${before.st_dev}:${before.st_ino}:${before.st_size}:${before.st_mtime}:$bytes")
     }
   }
-  private fun checkIdentity(source: JSONObject) {
+  // Each read verifies the MDX and the exact resources it consumes before and
+  // after I/O. Full validation belongs to scan/enable/rebuild, not every lookup
+  // (which must not reopen thousands of unrelated companions).
+  private fun checkIdentity(source: JSONObject, accessedResources: Set<String>? = null) {
     try {
       if (folder(source.getString("folderId")).getString("status") != "ready") fail("permission-required")
       val mdx = source.getJSONObject("mdx")
@@ -263,6 +273,7 @@ internal class DictionaryStore(private val context: Context) {
       for (key in listOf("mdds", "companions")) {
         val next = JSONArray()
         for (record in arrayRows(source.getJSONArray(key))) {
+          if (accessedResources != null && record.getString("relativePath") !in accessedResources) { next.put(record); continue }
           try {
             val observed = identity(record)
             if (observed != record.getString("identity")) { record.put("identity", observed); changed = true }
@@ -323,6 +334,67 @@ internal class DictionaryStore(private val context: Context) {
     }
     scan(requireNotNull(f), requestId, work)
   }
+  private fun resourceChildren(f: JSONObject, parentId: String, directory: String, work: Work): List<JSONObject> {
+    val tree = Uri.parse(f.getString("tree")); val result = mutableListOf<JSONObject>()
+    val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+    context.contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_FLAGS, DocumentsContract.Document.COLUMN_SIZE), null, null, null, work.cancellationSignal)?.use { cursor ->
+      var count = 0
+      while (cursor.moveToNext()) {
+        work.check(); if (++count > 20000) fail("limit-exceeded")
+        val name = cursor.getString(1) ?: continue
+        val path = if (directory.isEmpty()) name else "$directory/$name"
+        if (name.contains('/') || !resourcePath(path) || cursor.getInt(3) and DocumentsContract.Document.FLAG_VIRTUAL_DOCUMENT != 0) continue
+        val id = cursor.getString(0)
+        result.add(JSONObject().put("fileId", digest("${tree.authority}:$id")).put("documentId", id).put("relativePath", path)
+          .put("uri", DocumentsContract.buildDocumentUriUsingTree(tree, id).toString()).put("size", cursor.getLong(4).toString())
+          .put("kind", if (cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) "directory" else "file"))
+      }
+    } ?: fail("permission-required")
+    return result
+  }
+  private fun resolveResource(f: JSONObject, path: String, work: Work): JSONObject {
+    if (!resourcePath(path, true)) fail("invalid-request")
+    val tree = Uri.parse(f.getString("tree"))
+    var current = JSONObject().put("documentId", DocumentsContract.getTreeDocumentId(tree)).put("relativePath", "").put("kind", "directory")
+    if (path.isEmpty()) return current
+    val parts = path.split('/'); if (parts.size > 9) fail("limit-exceeded")
+    for (part in parts) {
+      if (current.getString("kind") != "directory") fail("resource-missing")
+      val relative = current.getString("relativePath").let { if (it.isEmpty()) part else "$it/$part" }
+      val matches = resourceChildren(f, current.getString("documentId"), current.getString("relativePath"), work).filter { it.getString("relativePath") == relative }
+      if (matches.size > 1) fail("ambiguous-resource")
+      current = matches.singleOrNull() ?: fail("resource-missing")
+    }
+    return current
+  }
+  private fun resourceConfiguration(r: JSONObject, work: Work): JSONObject {
+    val s = source(r.getString("installationId")); val f = folder(s.getString("folderId")); val directory = r.getString("directory")
+    val parent = resolveResource(f, directory, work); if (parent.getString("kind") != "directory") fail("invalid-request")
+    val entries = resourceChildren(f, parent.getString("documentId"), directory, work).sortedWith(compareBy<JSONObject> { it.getString("kind") }.thenBy { it.getString("relativePath") })
+    val offset = r.getInt("offset"); val grant = s.optJSONObject("resourceGrant")
+    return JSONObject().put("installationId", s.getString("installationId")).put("directory", directory)
+      .put("grantRevision", grant?.getString("revision") ?: "unconfigured").put("assignments", grant?.getJSONArray("assignments") ?: JSONArray())
+      .put("entries", JSONArray(entries.drop(offset).take(128).map { JSONObject().put("kind", it.getString("kind")).put("path", it.getString("relativePath")) }))
+      .apply { if (offset + 128 < entries.size) put("nextOffset", offset + 128) }
+  }
+  private fun assignResources(r: JSONObject, work: Work) {
+    val s = source(r.getString("installationId")); val old = s.optJSONObject("resourceGrant")
+    if ((old?.getString("revision") ?: "unconfigured") != r.getString("grantRevision")) fail("source-changed")
+    val assignments = resourceAssignments(r.getJSONArray("assignments"))
+    if (old != null && assignments.toString() == old.getJSONArray("assignments").toString()) return
+    val f = folder(s.getString("folderId"))
+    for (a in arrayRows(assignments)) {
+      val record = resolveResource(f, a.getString("path"), work)
+      if (record.getString("kind") != a.getString("kind")) fail("invalid-request")
+    }
+    checkIdentity(s); work.check()
+    val grant = JSONObject().put("revision", token()).put("assignments", assignments)
+    s.put("resourceGrant", grant).put("revision", digest(s.getString("revision") + grant.getString("revision")))
+    retire(); persist()
+    // Setup changes are rare. Reuse bounded discovery instead of a second index.
+    // Its MDX identity check preserves valid reader indexes across grant changes.
+    scan(f, r.getString("requestId"), work)
+  }
   private fun scan(f: JSONObject, requestId: String, work: Work) {
     operation = JSONObject().put("requestId", requestId).put("folderId", f.getString("folderId")).put("phase", "scanning").put("partial", false); emit()
     val tree = Uri.parse(f.getString("tree"))
@@ -344,7 +416,7 @@ internal class DictionaryStore(private val context: Context) {
             if (cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) visit(id, path, depth + 1)
             else {
               seen.add(path)
-              if (!Regex("\\.(mdx|mdd|css|png|jpe?g|gif|webp|woff2?|ttf|otf|mp3|wav|ogg|m4a)$", RegexOption.IGNORE_CASE).containsMatchIn(name)) continue
+              if (!Regex("\\.(mdx|mdd|css|js|ini|json|txt|xml|svg|png|jpe?g|gif|webp|woff2?|ttf|otf|mp3|wav|ogg|m4a)$", RegexOption.IGNORE_CASE).containsMatchIn(name) && rows("sources").none { it.getString("folderId") == f.getString("folderId") && resourceAssigned(it.optJSONObject("resourceGrant"), path) }) continue
               if (cursor.getInt(3) and DocumentsContract.Document.FLAG_VIRTUAL_DOCUMENT != 0) { partial = true; healthy = false; continue }
               val record = JSONObject().put("fileId", digest("${tree.authority}:$id")).put("documentId", id).put("relativePath", path)
                 .put("uri", DocumentsContract.buildDocumentUriUsingTree(tree, id).toString()).put("size", cursor.getLong(4).toString())
@@ -369,29 +441,24 @@ internal class DictionaryStore(private val context: Context) {
       val old = rows("sources").find { it.getString("folderId") == f.getString("folderId") && (it.getJSONObject("mdx").getString("fileId") == mdx.getString("fileId") || it.getJSONObject("mdx").getString("relativePath") == path) }
       if (old == null && rows("sources").any { it.getJSONObject("mdx").getString("fileId") == mdx.getString("fileId") }) continue
       val warnings = JSONArray()
-      val archives = found.filter {
-        val p = it.getString("relativePath"); val candidate = stem(p)
-        parent(p) == root && p.endsWith(".mdd", true) && (candidate.equals(name, true) || candidate.startsWith("$name.", true) && candidate.substring(name.length + 1).all { c -> c.isDigit() } && candidate.length > name.length + 1)
-      }.sortedWith(compareBy { if (stem(it.getString("relativePath")).equals(name, true)) 0 else stem(it.getString("relativePath")).substring(name.length + 1).toIntOrNull() ?: Int.MAX_VALUE })
-      val parts = archives.map { if (stem(it.getString("relativePath")).equals(name, true)) 0 else stem(it.getString("relativePath")).substring(name.length + 1).toIntOrNull() ?: Int.MAX_VALUE }
-      val ambiguous = mdxs.count { parent(it.getString("relativePath")) == root && stem(it.getString("relativePath")).equals(name, true) } > 1 || parts.toSet().size != parts.size
-      if (ambiguous) warnings.put("ambiguous-pairing")
-      if (archives.size > 32) warnings.put("media-limit")
+      val grant = old?.optJSONObject("resourceGrant")
+      val archives = found.filter { val p = it.getString("relativePath"); p.endsWith(".mdd", true) && resourceAssigned(grant, p) }.sortedBy { it.getString("relativePath") }
+      if (archives.size > 32) fail("limit-exceeded")
       if (archives.isEmpty()) warnings.put("media-unavailable")
-      if (parts.withIndex().any { it.value != it.index }) warnings.put("incomplete-media")
-      val companions = found.filter { val p = it.getString("relativePath"); !p.endsWith(".mdx", true) && !p.endsWith(".mdd", true) && (root.isEmpty() || p.startsWith("$root/")) }
+      val companions = found.filter { val p = it.getString("relativePath"); !p.endsWith(".mdx", true) && !p.endsWith(".mdd", true) && resourceAssigned(grant, p) }
       val css = companions.filter { parent(it.getString("relativePath")) == root && it.getString("relativePath").endsWith(".css", true) }
       val exact = css.filter { stem(it.getString("relativePath")).equals(name, true) }
       val styles = if (exact.size == 1) exact else if (css.size == 1) css else emptyList()
       if (css.size > 1 && exact.size != 1) warnings.put("ambiguous-stylesheets")
-      val mdds = if (ambiguous || archives.size > 32) emptyList() else archives
-      val revision = digest((listOf(mdx) + mdds + companions).joinToString("|") { it.getString("relativePath") + ":" + it.getString("identity") })
+      val mdds = archives
+      val revision = digest((grant?.getString("revision") ?: "unconfigured") + (listOf(mdx) + mdds + companions).joinToString("|") { it.getString("relativePath") + ":" + it.getString("identity") })
       val s = JSONObject().put("installationId", old?.getString("installationId") ?: token()).put("folderId", f.getString("folderId"))
         .put("title", name.take(256)).put("enabled", old?.optBoolean("enabled", false) ?: false).put("order", old?.getInt("order") ?: rows("sources").size + replacements.size)
         .put("revision", revision).put("status", "ready").put("warnings", warnings).put("themeMode", old?.optString("themeMode", "app") ?: "app")
         .put("contentBytes", (listOf(mdx) + mdds).sumOf { it.getString("size").toLong() }.toString()).put("indexBytes", "0")
         .put("mdx", mdx).put("mdds", JSONArray(mdds)).put("companions", JSONArray(companions)).put("resourceRoot", root).put("stylesheets", JSONArray(styles.map { it.getString("relativePath").substringAfterLast('/') }))
-      if (old?.optString("revision") == revision && old.has("index")) s.put("index", old.getString("index")).put("indexBytes", old.getString("indexBytes"))
+      if (grant != null) s.put("resourceGrant", grant)
+      if (old?.getJSONObject("mdx")?.getString("identity") == mdx.getString("identity") && old.has("index")) s.put("index", old.getString("index")).put("indexBytes", old.getString("indexBytes"))
       try { val info = native(mdx, JSONObject().put("operation", "check"), work).first; s.put("title", dictionaryTitle(info, name)) }
       catch (e: Exception) { work.check(); s.put("status", if (e is DictionaryFailure && e.code == "unsupported") "unsupported" else "error").put("code", if (e is DictionaryFailure) e.code else "read-failed") }
       replacements.add(s)
@@ -410,11 +477,58 @@ internal class DictionaryStore(private val context: Context) {
     if (!partial) f.put("lastScan", System.currentTimeMillis())
     operation?.put("phase", "complete")?.put("partial", partial); schedulePreparations(); persist(); cleanDerivedFiles()
   }
-  @Synchronized fun request(r: JSONObject, work: Work): JSONObject? {
+  fun request(r: JSONObject, work: Work): JSONObject? =
+    if (r.getString("operation") in setOf("lookup", "document")) read(r, work) else requestSerialized(r, work)
+
+  /** Capture/reconcile metadata under the lock; independent JNI reads run in
+   * parallel. Never publish a disabled, replaced or changed source generation. */
+  fun read(r: JSONObject, work: Work): JSONObject {
+    val op = r.getString("operation")
+    if (op !in setOf("lookup", "document")) fail("invalid-request")
+    val captured = synchronized(this) {
+      restore(); if (restoreError) fail("read-failed"); work.check()
+        val s = source(r.getString("installationId")); if (!s.getBoolean("enabled")) fail("unsupported")
+        checkIdentity(s, emptySet()); val revision = s.getString("revision")
+        if (s.getString("status") != "ready") fail(s.optString("code", "unsupported"))
+        val command = JSONObject().put("operation", op).put("index", s.opt("index"))
+        if (op == "lookup") command.put("query", r.getString("query")).put("offset", r.getInt("offset"))
+        else {
+          val ref = references[r.getString("documentId")] ?: fail("source-changed")
+          if (ref.getString("installationId") != s.getString("installationId") || ref.getString("revision") != revision || r.getString("revision") != revision) fail("source-changed")
+          command.put("ordinal", ref.getString("ordinal"))
+        }
+
+      ReadSnapshot(s, revision, JSONObject(s.getJSONObject("mdx").toString()), command)
+    }
+    val result = native(captured.mdx, captured.command, work).first
+    return synchronized(this) {
+      work.check()
+      val s = source(r.getString("installationId")); val revision = captured.revision
+      if (s !== captured.source || !s.getBoolean("enabled") || s.getString("status") != "ready" || s.getString("revision") != revision) fail("source-changed")
+        checkIdentity(s, emptySet()); work.check(); if (revision != s.getString("revision")) fail("source-changed")
+        if (op == "document") return@synchronized JSONObject().put("installationId", s.getString("installationId")).put("revision", revision).put("documentId", r.getString("documentId")).put("headword", result.getString("headword")).put("text", result.getString("text")).put("stylesheets", JSONArray(s.getJSONArray("stylesheets").toString()))
+        val response = JSONObject().put("source", JSONObject().put("origin", "device").put("installationId", s.getString("installationId"))).put("revision", revision).put("status", result.getString("status"))
+        if (result.getString("status") == "found") {
+          val documents = JSONArray()
+          for (d in arrayRows(result.getJSONArray("documents"))) {
+            while (references.size >= 128) references.remove(references.keys.first())
+            val id = token(); references[id] = JSONObject().put("installationId", s.getString("installationId")).put("revision", revision).put("ordinal", d.getString("ordinal"))
+            documents.put(JSONObject().put("documentId", id).put("headword", d.getString("headword")))
+          }
+          response.put("body", JSONObject().put("kind", "html").put("documents", documents).put("total", result.getInt("total")).apply { if (!result.isNull("next_offset")) put("nextOffset", result.getInt("next_offset")) })
+        }
+        response
+    }
+  }
+  private data class ReadSnapshot(val source: JSONObject, val revision: String, val mdx: JSONObject, val command: JSONObject)
+
+  @Synchronized private fun requestSerialized(r: JSONObject, work: Work): JSONObject? {
     restore(); if (restoreError) fail("read-failed"); work.check()
     val op = r.getString("operation")
     when (op) {
       "catalog" -> return snapshot()
+      "resources-list" -> return resourceConfiguration(r, work)
+      "resources-assign" -> assignResources(r, work)
       "refresh" -> scan(folder(r.getString("folderId")), r.getString("requestId"), work)
       "unlink" -> {
         val f = folder(r.getString("folderId")); val tree = f.getString("tree")
@@ -445,32 +559,6 @@ internal class DictionaryStore(private val context: Context) {
         }
         persist()
       }
-      "lookup", "document" -> {
-        val s = source(r.getString("installationId")); if (!s.getBoolean("enabled")) fail("unsupported")
-        checkIdentity(s); val revision = s.getString("revision")
-        if (s.getString("status") != "ready") fail(s.optString("code", "unsupported"))
-        val command = JSONObject().put("operation", op).put("index", s.opt("index"))
-        if (op == "lookup") command.put("query", r.getString("query")).put("offset", r.getInt("offset"))
-        else {
-          val ref = references[r.getString("documentId")] ?: fail("source-changed")
-          if (ref.getString("installationId") != s.getString("installationId") || ref.getString("revision") != revision || r.getString("revision") != revision) fail("source-changed")
-          command.put("ordinal", ref.getString("ordinal"))
-        }
-        val result = native(s.getJSONObject("mdx"), command, work).first
-        checkIdentity(s); work.check(); if (revision != s.getString("revision")) fail("source-changed")
-        if (op == "document") return JSONObject().put("installationId", s.getString("installationId")).put("revision", revision).put("documentId", r.getString("documentId")).put("headword", result.getString("headword")).put("text", result.getString("text")).put("stylesheets", s.getJSONArray("stylesheets"))
-        val response = JSONObject().put("source", JSONObject().put("origin", "device").put("installationId", s.getString("installationId"))).put("revision", revision).put("status", result.getString("status"))
-        if (result.getString("status") == "found") {
-          val documents = JSONArray()
-          for (d in arrayRows(result.getJSONArray("documents"))) {
-            while (references.size >= 128) references.remove(references.keys.first())
-            val id = token(); references[id] = JSONObject().put("installationId", s.getString("installationId")).put("revision", revision).put("ordinal", d.getString("ordinal"))
-            documents.put(JSONObject().put("documentId", id).put("headword", d.getString("headword")))
-          }
-          response.put("body", JSONObject().put("kind", "html").put("documents", documents).put("total", result.getInt("total")).apply { if (!result.isNull("next_offset")) put("nextOffset", result.getInt("next_offset")) })
-        }
-        return response
-      }
       "rebuild" -> {
         val s = source(r.getString("installationId")); preparations[s.getString("installationId")]?.work?.cancel(); checkIdentity(s); val revision = s.getString("revision")
         val indexRoot = File(area, "indexes/${s.getString("installationId")}").apply { mkdirs() }
@@ -493,13 +581,31 @@ internal class DictionaryStore(private val context: Context) {
   }
   /** Native presentation-only resource access. No filesystem/URI read operation
    * crosses the Expo JS or WebView bridge. All logical paths are scoped. */
-  @Synchronized fun resource(installationId: String, revision: String, logical: String, work: Work): ByteArray {
+  @Synchronized fun resource(installationId: String, revision: String, logical: String, work: Work, relativeToFolder: Boolean = false): ByteArray {
     if (logical.isEmpty() || logical.length > 1024 || logical.contains('\u0000') || logical.contains(':') || logical.startsWith('/') || logical.contains('\\') || logical.split('/').any { it.isEmpty() || it == "." || it == ".." }) fail("invalid-request")
     val s = source(installationId); if (!s.getBoolean("enabled") || s.getString("revision") != revision) fail("source-changed")
-    checkIdentity(s); work.check()
-    val relative = s.getString("resourceRoot").let { if (it.isEmpty()) logical else "$it/$logical" }
-    val companion = arrayRows(s.getJSONArray("companions")).filter { it.getString("relativePath") == relative }
+    val root = s.getString("resourceRoot")
+    val relative = if (relativeToFolder || root.isEmpty()) logical else "$root/$logical"
+    val archivePath = if (root.isEmpty()) relative else relative.removePrefix("$root/")
+    val grant = s.optJSONObject("resourceGrant")
+    var companion = arrayRows(s.getJSONArray("companions")).filter { it.getString("relativePath") == relative && resourceAssigned(grant, relative) }
+    if (companion.isEmpty() && resourceAssigned(grant, relative)) {
+      try {
+        val record = resolveResource(folder(s.getString("folderId")), relative, work)
+        if (record.getString("kind") != "file") fail("resource-missing")
+        if (s.getJSONArray("companions").length() >= 10000) fail("limit-exceeded")
+        record.put("identity", identity(record)); s.getJSONArray("companions").put(record)
+        resourceCache.clear() // A previously missing future child may now exist.
+        companion = listOf(record)
+      } catch (error: DictionaryFailure) { if (error.code != "resource-missing") throw error }
+    }
     if (companion.size > 1) fail("ambiguous-resource")
+    val archives = arrayRows(s.getJSONArray("mdds")).filter { resourceAssigned(grant, it.getString("relativePath")) }
+    val accessed = (companion.ifEmpty { archives }).map { it.getString("relativePath") }.toSet()
+    checkIdentity(s, accessed); work.check(); if (s.getString("revision") != revision) fail("source-changed")
+    val cacheKey = "$installationId:$revision:$relative"
+    resourceCache.get(cacheKey)?.let { return it }
+    if (resourceCache.isMissing(cacheKey)) fail("resource-missing")
     var bytes: ByteArray? = null
     if (companion.size == 1) {
       open(companion.single(), work).use { fd ->
@@ -508,25 +614,25 @@ internal class DictionaryStore(private val context: Context) {
         bytes = ByteArray(fd.statSize.toInt()); var position = 0
         while (position < bytes!!.size) { work.check(); val n = Os.pread(fd.fileDescriptor, bytes!!, position, bytes!!.size - position, position.toLong()); if (n <= 0) fail("read-failed"); position += n }
       }
-    } else for (archive in arrayRows(s.getJSONArray("mdds"))) {
-      try { val next = native(archive, JSONObject().put("operation", "resource").put("path", logical), work).second
+    } else for (archive in archives) {
+      try { val next = native(archive, JSONObject().put("operation", "resource").put("path", archivePath), work).second
         if (bytes != null && next != null) fail("ambiguous-resource"); if (next != null) bytes = next
       } catch (e: DictionaryFailure) { if (e.code != "resource-missing") throw e }
     }
-    checkIdentity(s); work.check(); if (s.getString("revision") != revision) fail("source-changed")
+    checkIdentity(s, accessed); work.check(); if (s.getString("revision") != revision) fail("source-changed")
+    resourceCache.put(cacheKey, bytes)
     return bytes ?: fail("resource-missing")
-  }
-  @Synchronized fun authorizePresentation(installationId: String, revision: String, documentId: String, work: Work) {
-    restore(); work.check()
-    val s = source(installationId); val ref = references[documentId] ?: fail("source-changed")
-    if (!s.getBoolean("enabled") || s.getString("status") != "ready" || s.getString("revision") != revision || ref.getString("installationId") != installationId || ref.getString("revision") != revision) fail("source-changed")
-    checkIdentity(s); work.check(); if (s.getString("revision") != revision) fail("source-changed")
   }
   @Synchronized fun verifyPresentationSource(installationId: String, revision: String, work: Work) {
     restore(); work.check()
     val s = source(installationId)
     if (!s.getBoolean("enabled") || s.getString("status") != "ready" || s.getString("revision") != revision) fail("source-changed")
-    checkIdentity(s); work.check(); if (s.getString("revision") != revision) fail("source-changed")
+    checkIdentity(s, emptySet()); work.check(); if (s.getString("revision") != revision) fail("source-changed")
+  }
+  @Synchronized fun presentationDirectory(installationId: String, revision: String): String {
+    val s = source(installationId)
+    if (!s.getBoolean("enabled") || s.getString("revision") != revision) fail("source-changed")
+    return s.getString("resourceRoot")
   }
   @Synchronized fun presentationTheme(installationId: String, revision: String): Boolean {
     val s = source(installationId)
@@ -534,9 +640,13 @@ internal class DictionaryStore(private val context: Context) {
     return s.getString("themeMode") == "dictionary"
   }
   fun admitWork(id: String): Work = synchronized(jobs) {
-    if (jobs.size >= 8) fail("limit-exceeded")
-    Work().also { if (jobs.putIfAbsent(id, it) != null) fail("invalid-request") }
+    if (jobs.containsKey(id)) fail("invalid-request")
+    // Reserve bounded output plus an owned response copy before queuing work.
+    val release = workBudget.reserve(16L * 1024 * 1024)
+    try { Work(releaseReservation = release).also { jobs[id] = it } }
+    catch (error: Exception) { release(); throw error }
   }
+  fun finishWork(id: String, work: Work) { if (jobs.remove(id, work)) work.releaseReservation() }
   @Synchronized fun terminal(requestId: String, cancelled: Boolean) { operation?.takeIf { it.optString("requestId") == requestId }?.put("phase", if (cancelled) "cancelled" else "failed"); emit() }
   fun cancelAll() { jobs.values.forEach { it.cancel() }; retirePresentations?.invoke() }
 }

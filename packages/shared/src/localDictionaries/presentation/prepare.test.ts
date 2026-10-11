@@ -17,6 +17,50 @@ describe("inert linked dictionary presentation", () => {
     expect(p.html).toBe("<p>US</p>");
     expect(p.warnings).toContain("active-content-removed");
   });
+  it("resolves MDict relative file aliases inside the granted resource root, never as filesystem URLs", async () => {
+    const p = await prepare(
+      '<img src="file://COLImg/apple.jpg"><img src="file:///private.jpg"><img src="file://../private.jpg">',
+    );
+    expect(p.assets).toEqual([{ id: "a0", path: "COLImg/apple.jpg" }]);
+    expect(p.html).toContain(assetBase + "a0");
+    expect(p.html).not.toContain("file:");
+  });
+  it("retains logical image selector sizing after capability rewriting without trusting publisher metadata", async () => {
+    const p = await prepare(
+      '<style>img[src*="spkr_"]{max-height:1em}img[src*="spkr_g"]{max-height:.7em}</style><img src="img/spkr_r.png" data-ld-src="forged"><img src="img/spkr_g.png"><img src="file:///private.png" data-ld-src="img/spkr_r.png">',
+    );
+    expect(p.css).toContain('img[data-ld-src*="spkr_"]{max-height:1em}');
+    expect(p.css).toContain('img[data-ld-src*="spkr_g"]{max-height:.7em}');
+    expect(p.html).toContain(
+      `src="${assetBase}a0" data-ld-src="img/spkr_r.png"`,
+    );
+    expect(p.html).toContain(
+      `src="${assetBase}a1" data-ld-src="img/spkr_g.png"`,
+    );
+    expect(p.html).not.toMatch(/forged|file:/);
+    expect(p.html.match(/data-ld-src=/g)).toHaveLength(2);
+  });
+  it("classifies missing imported styles as style fallback, not broken media", async () => {
+    const p = await prepare(
+      '<style>@import "missing.css";</style><p>Text</p>',
+      {
+        stylesheet: async () => undefined,
+      },
+    );
+    expect(p.warnings).toContain("styles-limited");
+    expect(p.warnings).not.toContain("assets-unavailable");
+  });
+  it("does not emulate publisher controls with dictionary-specific DOM conversions", async () => {
+    const p = await prepare(
+      '<div class="collins_en_cn example"><div class="caption" onclick="publisherToggle()">Definition<span class="def_cn">Translation</span></div><ul><li><p>Example</p><p><span class="chinese-text">Translation</span></p></li></ul></div>',
+    );
+    expect(p.html).toContain('<div class="caption">');
+    expect(p.html).not.toMatch(
+      /details|summary|onclick|ld-example|ld-definition/,
+    );
+    expect(p.css).not.toContain("ld-disclosure");
+    // Runtime hosts, not static dictionary-specific conversions, own scripts.
+  });
   it("preserves structure and escapes text without executing markup", async () => {
     const p = await prepare(
       `<h2>US</h2><p>&lt;script&gt; &amp; phonetics <span class="phonetic">ə</span></p><table><tr><td colspan="2">definition</td></tr></table>`,
@@ -84,7 +128,7 @@ describe("inert linked dictionary presentation", () => {
     const p = await prepare(
       '<style>#target{color:#000!important;background:#fff}.icon{font-family:Phonetic!important;background-image:url(icon.png)}</style><a href="entry://apple"><span id="target" style="color:green!important;background-color:white">apple</span></a><span class="icon">ə</span><style>:root{--ld-source-foreground:blue;--ld-source-background:red}</style>',
     );
-    expect(p.version).toBe("linked-html-2");
+    expect(p.version).toBe("linked-html-3");
     expect(p.css).toContain("color:var(--ld-source-foreground,#000)!important");
     expect(p.css).toContain("background:var(--ld-source-background,#fff)");
     expect(p.html).toContain(

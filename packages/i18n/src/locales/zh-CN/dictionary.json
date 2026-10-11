@@ -1,7 +1,19 @@
 {
   "linked": {
     "title": "此设备上的词典",
-    "description": "MDX/MDD 文件留在本机，自动完成设置。",
+    "description": "MDX/MDD 原文件保留在此设备上。",
+    "resources": {
+      "title": "检查资源",
+      "hint": "此词典只能读取已分配的文件和文件夹。分配文件夹也包括未来添加的文件。原文件保持原位。",
+      "folderScope": "使用此文件夹及未来添加的文件",
+      "saved": "资源访问权限已保存。",
+      "required": "请为图片、音频和脚本分配资源。",
+      "limit": "请选择不超过 256 个文件或文件夹，或直接指定其所在文件夹。",
+      "previous": "上一页文件",
+      "next": "下一页文件",
+      "unassign": "取消分配 {{name}}",
+      "browse": "浏览 {{name}}"
+    },
     "advanced": "隐私与详细信息",
     "optionsFor": "{{name}}的选项",
     "off": "未启用",

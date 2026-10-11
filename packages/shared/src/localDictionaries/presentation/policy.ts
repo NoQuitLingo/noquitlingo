@@ -1,6 +1,8 @@
 import { LOCAL_DICTIONARY_LIMITS } from "../types";
+import { decodeDictionaryInlineAsset } from "./inline";
+import { dictionaryMediaInfo } from "./media";
 
-export const PRESENTATION_POLICY_VERSION = "linked-html-2";
+export const PRESENTATION_POLICY_VERSION = "linked-html-3";
 export const PRESENTATION_LIMITS = Object.freeze({
   nodes: 20_000,
   depth: 64,
@@ -32,7 +34,7 @@ export type ResolvedDictionaryTheme = {
   lineHeight: number;
   colorScheme: "light" | "dark";
 };
-export type DictionaryAsset = { id: string; path: string };
+export type DictionaryAsset = { id: string; path: string; data?: string };
 export type DictionaryLink = { id: string } & (
   | { kind: "entry"; word: string }
   | { kind: "audio"; assetId: string }
@@ -206,13 +208,19 @@ export function validatePreparedDictionaryDocument(
   for (const a of p.assets) {
     if (
       !a ||
-      Object.keys(a).sort().join() !== "id,path" ||
+      !["id,path", "data,id,path"].includes(Object.keys(a).sort().join()) ||
       !safeId(a.id) ||
       ids.has(a.id) ||
       typeof a.path !== "string" ||
       canonicalDictionaryLogicalPath(a.path) !== a.path
     )
       throw new PresentationPolicyError("invalid-request");
+    if ("data" in a) {
+      const bytes = decodeDictionaryInlineAsset(a.data);
+      const info = bytes && dictionaryMediaInfo(a.path, bytes);
+      if (!info || (info.kind !== "image" && info.kind !== "font"))
+        throw new PresentationPolicyError("invalid-request");
+    }
     ids.add(a.id);
   }
   const links = new Set<string>();

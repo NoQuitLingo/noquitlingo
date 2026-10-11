@@ -11,6 +11,7 @@ import { useWebTheme } from "../../theme/webThemeContext";
 import { resolveDictionaryWebTheme } from "../../theme/dictionaryWebTheme";
 import type { ResolvedDictionaryTheme } from "@lumoralingo/shared/local-dictionaries/presentation";
 import { DictionaryHtmlView } from "./DictionaryHtmlView";
+import { DictionaryRuntimeBody } from "./DictionaryRuntimeBody";
 interface DeviceDictionaryBodyProps {
   installationId: string;
   revision: string;
@@ -42,7 +43,17 @@ export function DeviceDictionaryBody(props: DeviceDictionaryBodyProps) {
     </div>
   );
 }
-function ThemedDeviceDictionaryBody({
+function ThemedDeviceDictionaryBody(
+  props: DeviceDictionaryBodyProps & { theme: ResolvedDictionaryTheme },
+) {
+  const port = window.lumoraDesktop?.localDictionaries;
+  return port?.runtime?.available ? (
+    <DictionaryRuntimeBody {...props} port={port} runtime={port.runtime} />
+  ) : (
+    <StaticDeviceDictionaryBody {...props} />
+  );
+}
+function StaticDeviceDictionaryBody({
   installationId,
   revision,
   body,

@@ -44,6 +44,7 @@ jest.mock("@expo/ui/community/bottom-sheet", () => {
 });
 jest.mock("lucide-react-native", () => ({
   Check: () => null,
+  ChevronRight: () => null,
   Cloud: () => null,
   FolderPlus: () => null,
   HardDrive: () => null,
@@ -198,6 +199,51 @@ const folderOptions = async () => {
   );
 };
 describe("independent device dictionary settings", () => {
+  it("requires explicit resource assignment instead of treating browsing as consent", async () => {
+    request.mockImplementation(async (r) => {
+      if (r.operation === "resources-list")
+        return {
+          status: "ok",
+          data: {
+            installationId: "local",
+            grantRevision: "grant1",
+            assignments: [],
+            directory: r.directory,
+            entries: [
+              { kind: "file", path: "A.mdd" },
+              { kind: "directory", path: "shared" },
+            ],
+          },
+        };
+      if (r.operation === "resources-assign")
+        catalog.sources[0].resourceGrantRevision = "grant2";
+      return { status: "ok", data: JSON.parse(JSON.stringify(catalog)) };
+    });
+    render(<DeviceDictionarySettings />);
+    fireEvent.press(
+      await screen.findByRole("button", {
+        name: "Options for Local Dictionary",
+      }),
+    );
+    fireEvent.press(screen.getByRole("button", { name: "Review resources" }));
+    const file = await screen.findByRole("checkbox", { name: "A.mdd" });
+    expect(file).not.toBeChecked();
+    expect(request).not.toHaveBeenCalledWith(
+      expect.objectContaining({ operation: "resources-assign" }),
+    );
+    fireEvent.press(file);
+    fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Resource access saved.");
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: "resources-assign",
+        installationId: "local",
+        grantRevision: "grant1",
+        assignments: [{ kind: "file", path: "A.mdd" }],
+      }),
+    );
+  });
+
   it("does not unlink without the scoped native confirmation", async () => {
     render(<DeviceDictionarySettings />);
     await folderOptions();
@@ -258,7 +304,7 @@ describe("independent device dictionary settings", () => {
     expect(toolbar.getByText("Add")).toBeVisible();
     expect(screen.queryByText("On this device")).toBeNull();
     expect(
-      screen.queryByText("MDX/MDD files stay here. Setup is automatic."),
+      screen.queryByText("MDX/MDD originals stay on this device."),
     ).toBeNull();
     expect(screen.queryByText("Privacy and details")).toBeNull();
     expect(screen.queryByText("Local only")).toBeNull();
@@ -291,7 +337,7 @@ describe("independent device dictionary settings", () => {
     catalog.sources = [];
     render(<DeviceDictionarySettings />);
     expect(
-      await screen.findByText("MDX/MDD files stay here. Setup is automatic."),
+      await screen.findByText("MDX/MDD originals stay on this device."),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Linked folders" })).toBeNull();
   });
@@ -344,7 +390,7 @@ describe("independent device dictionary settings", () => {
       }).props.accessibilityHint,
     ).toBe("Online dictionary");
     expect(
-      screen.queryByText("MDX/MDD files stay here. Setup is automatic."),
+      screen.queryByText("MDX/MDD originals stay on this device."),
     ).toBeNull();
     fireEvent.press(list.getByRole("checkbox", { name: "Local Dictionary" }));
     await waitFor(() =>

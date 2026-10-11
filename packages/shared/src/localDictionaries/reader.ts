@@ -137,12 +137,24 @@ export function createLinkedDictionaryReader(
     },
     lookup: async (word, ids, { signal }) => {
       const catalog = await readDeviceCatalog(port, signal);
-      const results: DeviceLookupResult[] = [];
-      for (const source of catalog.sources.filter(
+      const sources = catalog.sources.filter(
         (s) => s.enabled && ids.includes(deviceSourceId(s.installationId)),
-      )) {
-        results.push(await querySource(port, source, word, signal));
-      }
+      );
+      const results = new Array<DeviceLookupResult>(sources.length);
+      let cursor = 0;
+      await Promise.all(
+        Array.from({ length: Math.min(2, sources.length) }, async () => {
+          while (cursor < sources.length) {
+            const index = cursor++;
+            results[index] = await querySource(
+              port,
+              sources[index],
+              word,
+              signal,
+            );
+          }
+        }),
+      );
       return {
         data: {
           word,
@@ -325,6 +337,17 @@ function observeLinkedDictionary(
       slots.set(source.installationId, slot);
       if (source.status === "ready") queue.push(slot);
     }
+    // A requested entry's source gets a slot first. Keep display order intact
+    // and deliver it immediately; another slow dictionary must not hold it up.
+    queue.sort(
+      (a, b) =>
+        Number(
+          deviceSourceId(b.source.installationId) === options.preferredSourceId,
+        ) -
+        Number(
+          deviceSourceId(a.source.installationId) === options.preferredSourceId,
+        ),
+    );
     syncRemote();
     publish();
     drain();

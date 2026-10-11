@@ -34,6 +34,7 @@ import {
   isLocalDictionaryAvailable,
 } from "../../../modules/local-dictionaries";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
+import { DictionaryResourceAssignments } from "./DictionaryResourceAssignments";
 const stateKeys = {
   ready: "dictionary:linked.states.ready",
   preparing: "dictionary:linked.states.preparing",
@@ -292,6 +293,13 @@ export function DeviceDictionarySettings({
                     : stateKeys[source.status],
                 )}
               </Text>
+              {source.resourcesConfigured === false && (
+                <Text
+                  style={[styles.caption, { color: colors.text.secondary }]}
+                >
+                  {t("dictionary:linked.resources.required")}
+                </Text>
+              )}
               {(catalog?.folders.length ?? 0) > 1 && (
                 <Text style={[styles.caption, { color: colors.text.muted }]}>
                   {
@@ -700,6 +708,10 @@ export function DeviceDictionarySettings({
                       </View>
                     </Pressable>
                   ))}
+                  <DictionaryResourceAssignments
+                    port={localDictionaryPort}
+                    installationId={selectedSource.installationId}
+                  />
                   <Text style={[styles.caption, { color: colors.text.muted }]}>
                     {t("dictionary:linked.sizes", {
                       content: formatter.formatNumber(

@@ -39,36 +39,36 @@ const makeCatalog = (): DeviceCatalog => ({
   ],
 });
 let catalog = makeCatalog();
-const request = vi.fn(
-  async (r: LocalDictionaryRequest): Promise<LocalDictionaryResponse> => {
-    if (r.operation === "enabled")
-      catalog.sources = catalog.sources.map((s) =>
-        s.installationId === r.installationId
-          ? { ...s, enabled: r.enabled }
-          : s,
-      );
-    if (r.operation === "theme")
-      catalog.sources = catalog.sources.map((s) =>
-        s.installationId === r.installationId
-          ? { ...s, themeMode: r.themeMode }
-          : s,
-      );
-    if (r.operation === "order")
-      catalog.sources = catalog.sources.map((s) => ({
-        ...s,
-        order: r.installationIds.indexOf(s.installationId),
-      }));
-    if (r.operation === "policy") catalog.policy = r.policy;
-    if (r.operation === "unlink") {
-      catalog.sources = [];
-      catalog.folders = [];
-    }
-    return { status: "ok", data: structuredClone(catalog) };
-  },
-);
+const defaultRequest = async (
+  r: LocalDictionaryRequest,
+): Promise<LocalDictionaryResponse> => {
+  if (r.operation === "enabled")
+    catalog.sources = catalog.sources.map((s) =>
+      s.installationId === r.installationId ? { ...s, enabled: r.enabled } : s,
+    );
+  if (r.operation === "theme")
+    catalog.sources = catalog.sources.map((s) =>
+      s.installationId === r.installationId
+        ? { ...s, themeMode: r.themeMode }
+        : s,
+    );
+  if (r.operation === "order")
+    catalog.sources = catalog.sources.map((s) => ({
+      ...s,
+      order: r.installationIds.indexOf(s.installationId),
+    }));
+  if (r.operation === "policy") catalog.policy = r.policy;
+  if (r.operation === "unlink") {
+    catalog.sources = [];
+    catalog.folders = [];
+  }
+  return { status: "ok", data: structuredClone(catalog) };
+};
+const request = vi.fn(defaultRequest);
 beforeEach(() => {
   catalog = makeCatalog();
   vi.clearAllMocks();
+  request.mockImplementation(defaultRequest);
   window.lumoraDesktop = {
     localDictionaries: {
       available: true,
@@ -81,6 +81,51 @@ afterEach(() => {
   delete window.lumoraDesktop;
 });
 describe("device-profile dictionary settings", () => {
+  it("requires explicit resource assignment instead of treating browsing as consent", async () => {
+    request.mockImplementation(async (r) => {
+      if (r.operation === "resources-list")
+        return {
+          status: "ok",
+          data: {
+            installationId: "one",
+            grantRevision: "grant1",
+            assignments: [],
+            directory: r.directory,
+            entries: [
+              { kind: "file", path: "A.mdd" },
+              { kind: "directory", path: "shared" },
+            ],
+          },
+        };
+      if (r.operation === "resources-assign")
+        catalog.sources[0].resourceGrantRevision = "grant2";
+      return { status: "ok", data: structuredClone(catalog) };
+    });
+    render(<DeviceDictionarySettings />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Options for Local Dictionary",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Review resources" }));
+    const file = await screen.findByRole("checkbox", { name: "A.mdd" });
+    expect(file).not.toBeChecked();
+    expect(request).not.toHaveBeenCalledWith(
+      expect.objectContaining({ operation: "resources-assign" }),
+    );
+    fireEvent.click(file);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Resource access saved.");
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: "resources-assign",
+        installationId: "one",
+        grantRevision: "grant1",
+        assignments: [{ kind: "file", path: "A.mdd" }],
+      }),
+    );
+  });
+
   it("renders independently of remote auth/readiness and confirms unlink with the retained scope", async () => {
     render(
       <MemoryRouter>
@@ -133,7 +178,7 @@ describe("device-profile dictionary settings", () => {
       .getAllByRole("button", { name: "Remove from app" })
       .at(-1)!;
     fireEvent.click(remove);
-    await screen.findByText("MDX/MDD files stay here. Setup is automatic.");
+    await screen.findByText("MDX/MDD originals stay on this device.");
     expect(request).toHaveBeenCalledWith({
       operation: "unlink",
       folderId: "folder",
@@ -191,7 +236,7 @@ describe("device-profile dictionary settings", () => {
     ).toHaveTextContent("Add");
     expect(screen.queryByText("On this device")).toBeNull();
     expect(
-      screen.queryByText("MDX/MDD files stay here. Setup is automatic."),
+      screen.queryByText("MDX/MDD originals stay on this device."),
     ).toBeNull();
     expect(
       screen.queryByRole("switch", { name: "Allow online lookup" }),

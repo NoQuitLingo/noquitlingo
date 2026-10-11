@@ -213,12 +213,15 @@ function getTokenFromUrl(rawUrl: string): string | null {
   }
 }
 
-export function registerLocalMediaProtocolScheme(): void {
+export function registerLocalMediaProtocolScheme(
+  additionalSchemes: Electron.CustomScheme[] = [],
+): void {
   if (schemeRegistered) {
     return;
   }
   schemeRegistered = true;
   protocol.registerSchemesAsPrivileged([
+    ...additionalSchemes,
     {
       scheme: CACHED_COVER_PROTOCOL_SCHEME,
       privileges: {

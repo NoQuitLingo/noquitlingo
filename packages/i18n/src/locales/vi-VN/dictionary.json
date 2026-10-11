@@ -1,7 +1,19 @@
 {
   "linked": {
     "title": "Trên thiết bị này",
-    "description": "Tệp MDX/MDD giữ trên thiết bị. Thiết lập tự động.",
+    "description": "Các tệp MDX/MDD gốc vẫn ở trên thiết bị này.",
+    "resources": {
+      "title": "Xem lại tài nguyên",
+      "hint": "Từ điển này chỉ được đọc các tệp và thư mục đã được gán. Thư mục bao gồm cả các tệp được thêm sau này. Tệp gốc vẫn ở vị trí cũ.",
+      "folderScope": "Dùng thư mục này và các tệp được thêm sau này",
+      "saved": "Đã lưu quyền truy cập tài nguyên.",
+      "required": "Gán tài nguyên cho hình ảnh, âm thanh và tập lệnh.",
+      "limit": "Chọn tối đa 256 tệp hoặc thư mục, hoặc gán thư mục chứa chúng.",
+      "previous": "Tệp trước",
+      "next": "Tệp tiếp theo",
+      "unassign": "Bỏ gán {{name}}",
+      "browse": "Duyệt {{name}}"
+    },
     "advanced": "Quyền riêng tư và chi tiết",
     "optionsFor": "Tùy chọn cho {{name}}",
     "off": "Tắt",

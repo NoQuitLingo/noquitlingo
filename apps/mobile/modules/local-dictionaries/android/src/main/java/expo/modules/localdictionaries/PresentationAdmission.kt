@@ -1,15 +1,6 @@
 package expo.modules.localdictionaries
 
 import java.util.concurrent.atomic.AtomicReference
-import java.util.concurrent.ConcurrentHashMap
-
-/** A begin owns its unpublished lease until the successful session response is delivered. */
-internal class PresentationDelivery<K: Any, V: Any>(private val discard: (V) -> Unit) {
-  private val pending = ConcurrentHashMap<K, V>()
-  fun installed(owner: K, value: V) { pending[owner] = value }
-  fun finish(owner: K, delivered: Boolean) { val value = pending.remove(owner) ?: return; if (!delivered) discard(value) }
-}
-
 /** Capture before executor admission, not when queued work eventually starts. */
 internal class PresentationAdmission {
   private data class State(val generation: Long, val foreground: Boolean)

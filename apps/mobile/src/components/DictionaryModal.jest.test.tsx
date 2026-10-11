@@ -30,7 +30,6 @@ import {
   DictionaryTabBar,
   getLoopedDictionaryTabs,
   getSourceIcon,
-  getSourceTabScrollX,
 } from "./DictionaryModal";
 import {
   DictionaryConversationComposer,
@@ -669,10 +668,80 @@ describe("DictionaryTabBar layout", () => {
     ).toEqual(["First", "Second", "Third", "Fourth", "First"]);
   });
 
-  it("aligns the active dictionary tab to the left edge after switching", () => {
-    expect(getSourceTabScrollX(0)).toBe(0);
-    expect(getSourceTabScrollX(1)).toBe(120);
-    expect(getSourceTabScrollX(3)).toBe(360);
+  it("reveals variable-width selected sources after native layout, without resetting manual scrolling", () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
+    const dictionaryTabs = [
+      { key: "first", label: "First", entries: [{}] },
+      { key: "second", label: "A longer dictionary title", entries: [{}] },
+      { key: "third", label: "Third", entries: [{}] },
+      { key: "fourth", label: "Selected dictionary", entries: [{}] },
+    ];
+    const props = {
+      selectedWord: "apple",
+      dictionaryTabs,
+      effectiveTab: "fourth",
+      usagesCount: 0,
+      historyCount: 0,
+      onTabChange: jest.fn(),
+    };
+    const layout = (x: number, width: number) => ({
+      nativeEvent: { layout: { x, y: 0, width, height: 40 } },
+    });
+    try {
+      const view = render(<DictionaryTabBar {...props} />);
+      const sources = view.UNSAFE_getByType(ScrollView);
+      expect(scrollTo).not.toHaveBeenCalledWith(
+        expect.objectContaining({ x: expect.any(Number) }),
+      );
+      scrollTo.mockClear();
+      fireEvent(
+        screen.getByRole("tab", { name: "Selected dictionary" }),
+        "layout",
+        layout(444, 160),
+      );
+      fireEvent(sources, "layout", layout(0, 180));
+      expect(scrollTo).not.toHaveBeenCalled();
+      // Native content sizing can arrive after the selected tab's own layout.
+      fireEvent(sources, "contentSizeChange", 500, 40);
+      expect(scrollTo).toHaveBeenLastCalledWith({ x: 320, animated: true });
+      fireEvent(sources, "contentSizeChange", 800, 40);
+      expect(scrollTo).toHaveBeenLastCalledWith({ x: 444, animated: true });
+
+      scrollTo.mockClear();
+      // Progressive result updates and duplicate native size events must not
+      // pull the source strip back after the user scrolls it themselves.
+      view.rerender(
+        <DictionaryTabBar {...props} dictionaryTabs={[...dictionaryTabs]} />,
+      );
+      fireEvent(sources, "contentSizeChange", 800, 40);
+      expect(scrollTo).not.toHaveBeenCalled();
+
+      const first = screen.getByRole("tab", { name: "First" });
+      fireEvent(first, "layout", layout(0, 112));
+      view.rerender(<DictionaryTabBar {...props} effectiveTab="first" />);
+      expect(scrollTo).toHaveBeenLastCalledWith({ x: 0, animated: true });
+      scrollTo.mockClear();
+      const loop = view
+        .UNSAFE_getAllByType(TouchableOpacity)
+        .find(
+          (tab) =>
+            tab.props.importantForAccessibility === "no-hide-descendants",
+        )!;
+      fireEvent(loop, "layout", layout(640, 112));
+      fireEvent(sources, "contentSizeChange", 800, 40);
+      expect(scrollTo).not.toHaveBeenCalled();
+
+      view.rerender(<DictionaryTabBar {...props} effectiveTab="second" />);
+      expect(scrollTo).not.toHaveBeenCalled();
+      fireEvent(
+        screen.getByRole("tab", { name: "A longer dictionary title" }),
+        "layout",
+        layout(120, 160),
+      );
+      expect(scrollTo).toHaveBeenLastCalledWith({ x: 120, animated: true });
+    } finally {
+      scrollTo.mockRestore();
+    }
   });
 });
 

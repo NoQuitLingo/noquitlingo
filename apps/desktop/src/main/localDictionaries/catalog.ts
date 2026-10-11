@@ -24,6 +24,13 @@ import {
   type DiscoveredFile,
   type LocalDictionaryResponse,
   type LocalDictionaryRequest,
+  type DeviceResourceConfiguration,
+  type DictionaryResourceGrant,
+  isDictionaryResourceAssigned,
+  isDictionaryResourcePath,
+  validateDictionaryResourceAssignments,
+  DictionaryWorkBudget,
+  DictionaryWorkLimitError,
 } from "@lumoralingo/shared/local-dictionaries";
 import { DictionaryHostError, runDictionaryHelper } from "./helper";
 
@@ -37,6 +44,7 @@ type Source = DeviceSource & {
   companions: DiscoveredFile[];
   resourceRoot: string;
   stylesheets: string[];
+  resourceGrant?: DictionaryResourceGrant;
   index?: string;
 };
 type Stored = {
@@ -54,7 +62,7 @@ const alive = (signal: AbortSignal) => {
   if (signal.aborted) fail("cancelled");
 };
 const companionExtension =
-  /\.(css|png|jpe?g|gif|webp|woff2?|ttf|otf|mp3|wav|ogg|m4a)$/i;
+  /\.(css|js|ini|json|txt|xml|svg|png|jpe?g|gif|webp|woff2?|ttf|otf|mp3|wav|ogg|m4a)$/i;
 
 /** Checked at discovery AND open. Never follow dictionary-tree symlinks. */
 export async function scopedFile(
@@ -190,9 +198,13 @@ export class DesktopDictionaryCatalog {
   >();
   private listeners = new Set<() => void>();
   private helpers = new Set<Promise<unknown>>();
-  private activeHelpers = 0;
-  private helperWaiters: Array<() => void> = [];
-  private queuedHelpers = 0;
+  // Aggregate across all current and retired callers. Helper completion means
+  // child 'close', not the cancellation notification or an observer deadline.
+  private helperBudget = new DictionaryWorkBudget({
+    active: 2,
+    jobs: L.jobs,
+    bytes: 128 * 1024 * 1024,
+  });
   private persistTail: Promise<unknown> = Promise.resolve();
   private preparationTail: Promise<unknown> = Promise.resolve();
   private preparations = new Map<
@@ -249,6 +261,14 @@ export class DesktopDictionaryCatalog {
       )
         fail("invalid-request");
       for (const source of data.sources) {
+        if (source.resourceGrant) {
+          if (!/^[a-zA-Z0-9_-]{1,100}$/.test(source.resourceGrant.revision))
+            fail("invalid-request");
+          source.resourceGrant.assignments =
+            validateDictionaryResourceAssignments(
+              source.resourceGrant.assignments,
+            );
+        }
         if (
           !Array.isArray(source.mdds) ||
           !Array.isArray(source.companions) ||
@@ -342,8 +362,13 @@ export class DesktopDictionaryCatalog {
             resourceRoot: _root,
             stylesheets: _css,
             index: _index,
+            resourceGrant,
             ...source
-          }) => source,
+          }) => ({
+            ...source,
+            resourcesConfigured: !!resourceGrant,
+            resourceGrantRevision: resourceGrant?.revision ?? "unconfigured",
+          }),
         )
         .sort((a, b) => a.order - b.order),
       operation: this.operation,
@@ -452,33 +477,130 @@ export class DesktopDictionaryCatalog {
     }
   }
   private async helper(command: Record<string, unknown>, signal: AbortSignal) {
-    if (++this.queuedHelpers > L.jobs) {
-      this.queuedHelpers--;
-      fail("limit-exceeded");
-    }
-    // Two bounded foreground readers avoid head-of-line blocking between a
-    // selected definition/media and the next dictionary tab. Index construction
-    // has its own single background reader and never holds this queue.
-    const work = (async () => {
-      if (this.activeHelpers >= 2)
-        await new Promise<void>((resolve) => this.helperWaiters.push(resolve));
-      else this.activeHelpers++;
-      try {
-        alive(signal);
-        return await runDictionaryHelper(this.executable, command, signal);
-      } finally {
-        const next = this.helperWaiters.shift();
-        if (next) next();
-        else this.activeHelpers--;
-      }
-    })();
+    // Covers bounded stdout chunks, concatenation and JSON decoding owned by
+    // this host. Native parser working-memory limits remain separately enforced.
+    const work = this.helperBudget
+      .run(signal, 64 * 1024 * 1024, () =>
+        runDictionaryHelper(this.executable, command, signal),
+      )
+      .catch((error) => {
+        if (error instanceof DictionaryWorkLimitError)
+          throw new DictionaryHostError(error.code);
+        throw error;
+      });
     this.helpers.add(work);
     try {
       return await work;
     } finally {
       this.helpers.delete(work);
-      this.queuedHelpers--;
     }
+  }
+  private async resourceConfiguration(
+    request: Extract<LocalDictionaryRequest, { operation: "resources-list" }>,
+    signal: AbortSignal,
+  ): Promise<DeviceResourceConfiguration> {
+    const source = this.source(request.installationId);
+    const folder = this.folder(source.folderId);
+    const directory = request.directory
+      ? await scopedFile(folder.root, request.directory)
+      : folder.root;
+    const entries: DeviceResourceConfiguration["entries"] = [];
+    const listing = await opendir(directory);
+    let visited = 0;
+    for await (const entry of listing) {
+      alive(signal);
+      if (++visited > L.scanItems) fail("limit-exceeded");
+      const path =
+        (request.directory ? request.directory + "/" : "") + entry.name;
+      if (
+        entry.isSymbolicLink() ||
+        !isDictionaryResourcePath(path) ||
+        (!entry.isFile() && !entry.isDirectory())
+      )
+        continue;
+      // Listing is a setup suggestion, not an admission decision or file read.
+      entries.push({ kind: entry.isDirectory() ? "directory" : "file", path });
+    }
+    entries.sort(
+      (a, b) =>
+        (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0) ||
+        (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
+    );
+    return {
+      installationId: source.installationId,
+      grantRevision: source.resourceGrant?.revision ?? "unconfigured",
+      assignments: source.resourceGrant?.assignments ?? [],
+      directory: request.directory,
+      entries: entries.slice(request.offset, request.offset + 128),
+      ...(request.offset + 128 < entries.length
+        ? { nextOffset: request.offset + 128 }
+        : {}),
+    };
+  }
+  private async assignResources(
+    request: Extract<LocalDictionaryRequest, { operation: "resources-assign" }>,
+    signal: AbortSignal,
+  ) {
+    const source = this.source(request.installationId);
+    if (
+      (source.resourceGrant?.revision ?? "unconfigured") !==
+      request.grantRevision
+    )
+      fail("source-changed");
+    const assignments = validateDictionaryResourceAssignments(
+      request.assignments,
+    );
+    if (
+      source.resourceGrant &&
+      JSON.stringify(assignments) ===
+        JSON.stringify(source.resourceGrant.assignments)
+    )
+      return;
+    const root = this.folder(source.folderId).root;
+    for (const assignment of assignments) {
+      alive(signal);
+      const path = assignment.path
+        ? await scopedFile(root, assignment.path)
+        : root;
+      const metadata = await stat(path);
+      if (
+        assignment.kind === "directory"
+          ? !metadata.isDirectory()
+          : !metadata.isFile()
+      )
+        fail("invalid-request");
+    }
+    const discovered = await scanDictionaryRoot(root, signal);
+    const grant = { revision: randomUUID(), assignments };
+    const selected = discovered.files.filter((file) =>
+      isDictionaryResourceAssigned(grant, file.relativePath),
+    );
+    // Explicit files are not limited to discovery's extension suggestions.
+    for (const assignment of assignments.filter((a) => a.kind === "file")) {
+      if (!selected.some((f) => f.relativePath === assignment.path))
+        selected.push(await observeFile(root, assignment.path));
+    }
+    const archives = selected.filter((f) => /\.mdd$/i.test(f.relativePath));
+    if (archives.length > 32 || selected.length > L.files)
+      fail("limit-exceeded");
+    await this.assertIdentity(source);
+    alive(signal);
+    if (!this.stored.sources.includes(source)) fail("source-changed");
+    this.preparations.get(source.installationId)?.controller.abort();
+    source.resourceGrant = grant;
+    source.mdds = archives;
+    source.companions = selected.filter(
+      (f) => !/\.(mdx|mdd)$/i.test(f.relativePath),
+    );
+    const pair = pairDictionaryFiles([source.mdx, ...source.companions])[0];
+    source.stylesheets = pair?.stylesheets ?? [];
+    source.revision = hash(source.revision + grant.revision);
+    for (const [id, ref] of this.refs)
+      if (ref.source === source.installationId) this.refs.delete(id);
+    // Invalidate native presentations immediately, before awaiting persistence.
+    // Resource changes do not discard a valid MDX key index.
+    this.emit();
+    await this.persist();
   }
   private schedulePreparations() {
     let scheduled = false;
@@ -627,14 +749,19 @@ export class DesktopDictionaryCatalog {
       const companions = result.files.filter(
         (f) =>
           companionExtension.test(f.relativePath) &&
-          (pair.resourceRoot
-            ? f.relativePath.startsWith(pair.resourceRoot + "/")
-            : true),
+          isDictionaryResourceAssigned(existing?.resourceGrant, f.relativePath),
       );
+      const mdds = result.files.filter(
+        (f) =>
+          /\.mdd$/i.test(f.relativePath) &&
+          isDictionaryResourceAssigned(existing?.resourceGrant, f.relativePath),
+      );
+      if (mdds.length > 32) fail("limit-exceeded");
       const revision = hash(
         JSON.stringify([
           pair.mdx.identity,
-          pair.mdds.map((f) => f.identity),
+          existing?.resourceGrant?.revision ?? "unconfigured",
+          mdds.map((f) => f.identity),
           companions.map((f) => [f.relativePath, f.identity]),
         ]),
       );
@@ -652,14 +779,25 @@ export class DesktopDictionaryCatalog {
         contentBytes: [pair.mdx, ...pair.mdds]
           .reduce((n, f) => n + BigInt(f.size), 0n)
           .toString(),
-        indexBytes: revision === existing?.revision ? existing.indexBytes : "0",
+        indexBytes:
+          pair.mdx.identity === existing?.mdx.identity
+            ? existing.indexBytes
+            : "0",
         themeMode: existing?.themeMode ?? "app",
         mdx: pair.mdx,
-        mdds: pair.mdds,
+        mdds,
         companions,
         resourceRoot: pair.resourceRoot,
-        stylesheets: pair.stylesheets,
-        index: revision === existing?.revision ? existing.index : undefined,
+        stylesheets: pair.stylesheets.filter((path) =>
+          isDictionaryResourceAssigned(
+            existing?.resourceGrant,
+            (pair.resourceRoot ? pair.resourceRoot + "/" : "") + path,
+          ),
+        ),
+        index:
+          pair.mdx.identity === existing?.mdx.identity
+            ? existing.index
+            : undefined,
       };
       {
         try {
@@ -754,6 +892,11 @@ export class DesktopDictionaryCatalog {
       const controller = new AbortController();
       this.jobs.set(requestId, controller);
       try {
+        if (request.operation === "resources-list")
+          return {
+            status: "ok",
+            data: await this.resourceConfiguration(request, controller.signal),
+          };
         if (request.operation === "lookup" || request.operation === "document")
           return {
             status: "ok",
@@ -823,6 +966,10 @@ export class DesktopDictionaryCatalog {
       }
       await this.persist();
       await this.scan(folder, requestId, signal);
+      return;
+    }
+    if (request.operation === "resources-assign") {
+      await this.assignResources(request, signal);
       return;
     }
     if (request.operation === "refresh") {
@@ -1002,7 +1149,12 @@ export class DesktopDictionaryCatalog {
       documentId: request.documentId,
       headword: data.headword,
       text: data.text,
-      stylesheets: source.stylesheets,
+      stylesheets: source.stylesheets.filter((path) =>
+        isDictionaryResourceAssigned(
+          source.resourceGrant,
+          (source.resourceRoot ? source.resourceRoot + "/" : "") + path,
+        ),
+      ),
     };
   }
   /** A host-owned lease is admitted only from a current opaque record reference.
@@ -1048,22 +1200,57 @@ export class DesktopDictionaryCatalog {
     if (source.revision !== revision || !this.stored.sources.includes(source))
       fail("source-changed");
   }
+  /** Host-only logical location, not an OS locator or renderer capability. */
+  presentationDirectory(installationId: string): string {
+    return this.source(installationId).resourceRoot;
+  }
   /** Presentation host only. No resource-path operation is exposed to renderer IPC. */
   async resource(
     installationId: string,
     revision: string,
     logical: string,
     signal: AbortSignal,
+    relativeTo: "document" | "folder" = "document",
   ): Promise<Buffer> {
+    if (!isDictionaryResourcePath(logical)) fail("invalid-request");
     const source = this.source(installationId);
     if (!source.enabled || revision !== source.revision) fail("source-changed");
     await this.assertIdentity(source);
     alive(signal);
+    if (source.revision !== revision || !this.stored.sources.includes(source))
+      fail("source-changed");
     let bytes: Buffer | undefined;
+    const prefix = source.resourceRoot ? source.resourceRoot + "/" : "";
+    const relativePath = relativeTo === "folder" ? logical : prefix + logical;
+    // Archive names are relative to the MDX; explicit loose assignments can be
+    // elsewhere in the discovery folder (e.g. ../shared/fonts).
+    const archivePath =
+      relativeTo === "document"
+        ? logical
+        : relativePath.startsWith(prefix)
+          ? relativePath.slice(prefix.length)
+          : undefined;
+    // Explicit directories include future loose files. Never broaden discovery
+    // or consult a cached payload to decide whether this path is authorized.
+    if (
+      isDictionaryResourceAssigned(source.resourceGrant, relativePath) &&
+      !source.companions.some((f) => f.relativePath === relativePath)
+    ) {
+      try {
+        const observed = await observeFile(
+          this.folder(source.folderId).root,
+          relativePath,
+        );
+        if (source.companions.length >= L.files) fail("limit-exceeded");
+        source.companions.push(observed);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+    }
     const companion = source.companions.filter(
       (f) =>
-        f.relativePath ===
-        (source.resourceRoot ? source.resourceRoot + "/" : "") + logical,
+        f.relativePath === relativePath &&
+        isDictionaryResourceAssigned(source.resourceGrant, f.relativePath),
     );
     if (companion.length > 1) fail("ambiguous-resource");
     if (companion.length === 1) {
@@ -1086,14 +1273,18 @@ export class DesktopDictionaryCatalog {
         await fd.close();
       }
     } else {
-      for (const mdd of source.mdds) {
+      for (const mdd of source.mdds.filter(
+        (f) =>
+          archivePath !== undefined &&
+          isDictionaryResourceAssigned(source.resourceGrant, f.relativePath),
+      )) {
         try {
           const result = await this.helper(
             {
               operation: "resource",
               root: this.folder(source.folderId).root,
               mdd: mdd.relativePath,
-              path: logical,
+              path: archivePath,
             },
             signal,
           );

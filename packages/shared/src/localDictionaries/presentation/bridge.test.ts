@@ -86,20 +86,27 @@ describe("dictionary first visible paint", () => {
       { type: "ready", presentationId: "viewer", capability: "owned" },
       "*",
     );
-    vi.advanceTimersByTime(1500);
+    vi.advanceTimersByTime(2500);
     expect(h.postMessage).toHaveBeenCalledTimes(1);
   });
   it("reveals usable text after a bounded wait and never publishes a retired viewer", async () => {
     vi.useFakeTimers();
     const h = mount();
-    vi.advanceTimersByTime(1200);
+    vi.advanceTimersByTime(1999);
+    expect(h.removeAttribute).not.toHaveBeenCalled();
+    expect(h.postMessage).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
     expect(h.removeAttribute).toHaveBeenCalledTimes(1);
+    h.resolveFonts();
+    h.viewportEvents.get("load")!();
+    await flush();
+    expect(h.postMessage).toHaveBeenCalledTimes(1);
     const retired = mount();
     retired.events.get("pagehide")!();
     retired.resolveFonts();
     retired.viewportEvents.get("error")!();
     await flush();
-    vi.advanceTimersByTime(1200);
+    vi.advanceTimersByTime(2500);
     expect(retired.removeAttribute).not.toHaveBeenCalled();
     expect(retired.postMessage).not.toHaveBeenCalled();
   });

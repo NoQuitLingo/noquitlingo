@@ -1,7 +1,19 @@
 {
   "linked": {
     "title": "On this device",
-    "description": "MDX/MDD files stay here. Setup is automatic.",
+    "description": "MDX/MDD originals stay on this device.",
+    "resources": {
+      "title": "Review resources",
+      "hint": "Only assigned files and folders are readable by this dictionary. Folder assignments include future files. Originals stay in place.",
+      "folderScope": "Use this folder and its future files",
+      "saved": "Resource access saved.",
+      "required": "Assign resources for images, audio and scripts.",
+      "limit": "Choose up to 256 files or folders, or assign their parent folder.",
+      "previous": "Previous files",
+      "next": "Next files",
+      "unassign": "Unassign {{name}}",
+      "browse": "Browse {{name}}"
+    },
     "advanced": "Privacy and details",
     "optionsFor": "Options for {{name}}",
     "off": "Off",

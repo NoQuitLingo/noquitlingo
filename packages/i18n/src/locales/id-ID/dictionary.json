@@ -1,7 +1,19 @@
 {
   "linked": {
     "title": "Di perangkat ini",
-    "description": "Berkas MDX/MDD tetap di sini. Penyiapan berjalan otomatis.",
+    "description": "Berkas asli MDX/MDD tetap berada di perangkat ini.",
+    "resources": {
+      "title": "Tinjau sumber daya",
+      "hint": "Kamus ini hanya dapat membaca berkas dan folder yang ditetapkan. Folder mencakup berkas yang ditambahkan nanti. Berkas asli tetap di tempatnya.",
+      "folderScope": "Gunakan folder ini dan berkas mendatang",
+      "saved": "Akses sumber daya disimpan.",
+      "required": "Tetapkan sumber daya untuk gambar, audio, dan skrip.",
+      "limit": "Pilih hingga 256 file atau folder, atau tetapkan folder induknya.",
+      "previous": "File sebelumnya",
+      "next": "File berikutnya",
+      "unassign": "Batalkan penetapan {{name}}",
+      "browse": "Jelajahi {{name}}"
+    },
     "advanced": "Privasi dan detail",
     "optionsFor": "Opsi untuk {{name}}",
     "off": "Nonaktif",

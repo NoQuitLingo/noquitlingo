@@ -1,7 +1,19 @@
 {
   "linked": {
     "title": "Sur cet appareil",
-    "description": "Les fichiers MDX/MDD restent ici. La préparation est automatique.",
+    "description": "Les originaux MDX/MDD restent sur cet appareil.",
+    "resources": {
+      "title": "Vérifier les ressources",
+      "hint": "Ce dictionnaire ne peut lire que les fichiers et dossiers attribués. Les dossiers incluent les futurs fichiers. Les originaux restent à leur emplacement.",
+      "folderScope": "Utiliser ce dossier et ses futurs fichiers",
+      "saved": "Accès aux ressources enregistré.",
+      "required": "Attribuez les ressources pour les images, le son et les scripts.",
+      "limit": "Sélectionnez au maximum 256 fichiers ou dossiers, ou attribuez leur dossier parent.",
+      "previous": "Fichiers précédents",
+      "next": "Fichiers suivants",
+      "unassign": "Retirer l’attribution de {{name}}",
+      "browse": "Parcourir {{name}}"
+    },
     "advanced": "Confidentialité et détails",
     "optionsFor": "Options de {{name}}",
     "off": "Désactivé",

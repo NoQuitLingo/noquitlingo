@@ -3,7 +3,7 @@ import type { ComponentType } from "react";
 import type { ViewProps, NativeSyntheticEvent } from "react-native";
 import { isLocalDictionaryAvailable } from "../index";
 export type LocalDictionaryViewProps = ViewProps & {
-  presentation: string;
+  page: string;
   scrollOffset: number;
   onDictionaryEvent: (event: NativeSyntheticEvent<{ message: string }>) => void;
 };

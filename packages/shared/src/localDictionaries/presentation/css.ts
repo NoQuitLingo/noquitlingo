@@ -136,6 +136,13 @@ async function cleanChildren(
       walk(node.prelude, (n) => {
         if (n.type === "Raw") safe = false;
         if (n.type === "IdSelector") n.name = fragmentId(ident.decode(n.name));
+        // Image URLs become capabilities. Match publisher image sizing rules
+        // against the inert logical path, not the newly issued URL/token.
+        if (
+          n.type === "AttributeSelector" &&
+          ident.decode(n.name.name).toLowerCase() === "src"
+        )
+          n.name.name = "data-ld-src";
       });
       if (!safe) {
         limited(context);
@@ -184,7 +191,7 @@ async function cleanChildren(
         context.active.add(path);
         try {
           const css = await context.stylesheet(path);
-          if (css === undefined) context.warnings.add("assets-unavailable");
+          if (css === undefined) context.warnings.add("styles-limited");
           else {
             const cleaned = await sanitizeDictionaryCss(css, context, path);
             const imported = parse(cleaned, { context: "stylesheet" });

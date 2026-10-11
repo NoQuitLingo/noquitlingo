@@ -76,7 +76,6 @@ import { createThemedStyles } from "../theme/mobileTheme";
 type ActiveTab = string;
 
 const SECONDARY_LOOKUP_DELAY_MS = 450;
-const SOURCE_TAB_SCROLL_STEP = 120;
 const EMPTY_CONTEXT_ITEMS: VocabularyContextItem[] = [];
 const EMPTY_USAGE_GROUPS: VocabularyUsageGroup[] = [];
 const hiddenTabStyle = StyleSheet.create({
@@ -168,9 +167,6 @@ interface DictionaryDisplayTab {
   entries: any[];
   payload?: InspectorSourceData;
 }
-
-export const getSourceTabScrollX = (sourceIndex: number) =>
-  Math.max(0, sourceIndex) * SOURCE_TAB_SCROLL_STEP;
 
 export const getLoopedDictionaryTabs = (
   dictionaryTabs: DictionaryDisplayTab[],
@@ -713,6 +709,10 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
   const { t, formatter } = useI18n();
   const { nativeWindFallbacks } = useMobileTheme();
   const sourceTabsRef = useRef<ScrollView>(null);
+  const sourceTabPositions = useRef(new Map<string, number>());
+  const sourceTabViewport = useRef(0);
+  const sourceTabContentWidth = useRef(0);
+  const lastSourceAlignment = useRef<string | null>(null);
   const loopedDictionaryTabs = useMemo(
     () => getLoopedDictionaryTabs(dictionaryTabs),
     [dictionaryTabs],
@@ -721,17 +721,35 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
   const singleDictionaryTab =
     dictionaryTabs.length === 1 ? dictionaryTabs[0] : null;
 
-  useEffect(() => {
-    const activeSourceIndex = dictionaryTabs.findIndex(
-      (tab) => tab.key === effectiveTab,
+  const alignSelectedSource = useCallback(() => {
+    const position = sourceTabPositions.current.get(effectiveTab);
+    if (
+      position === undefined ||
+      !sourceTabsRef.current ||
+      sourceTabViewport.current <= 0 ||
+      sourceTabContentWidth.current <= 0
+    ) {
+      return;
+    }
+    // Titles have different widths. Wait for native geometry and retry when
+    // content grows, rather than scrolling to an estimated index before layout.
+    const x = Math.max(
+      0,
+      Math.min(
+        position,
+        sourceTabContentWidth.current - sourceTabViewport.current,
+      ),
     );
-    if (activeSourceIndex < 0) return;
+    const alignment = `${effectiveTab}:${x}`;
+    if (lastSourceAlignment.current === alignment) return;
+    lastSourceAlignment.current = alignment;
+    sourceTabsRef.current.scrollTo({ x, animated: true });
+  }, [effectiveTab]);
 
-    sourceTabsRef.current?.scrollTo({
-      x: getSourceTabScrollX(activeSourceIndex),
-      animated: true,
-    });
-  }, [dictionaryTabs, effectiveTab]);
+  useEffect(() => {
+    lastSourceAlignment.current = null;
+    alignSelectedSource();
+  }, [alignSelectedSource, selectedWord, hasMultipleDictionaryTabs]);
 
   if (!selectedWord) return null;
 
@@ -749,6 +767,17 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
         key.endsWith(":loop") ? "no-hide-descendants" : "auto"
       }
       onPress={() => onTabChange(tab.key)}
+      onLayout={
+        balanced || key.endsWith(":loop")
+          ? undefined
+          : (event) => {
+              sourceTabPositions.current.set(
+                tab.key,
+                event.nativeEvent.layout.x,
+              );
+              if (tab.key === effectiveTab) alignSelectedSource();
+            }
+      }
       className={`py-3 px-2 ${
         effectiveTab === tab.key
           ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
@@ -797,6 +826,14 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
             showsHorizontalScrollIndicator={false}
             style={dictionaryTabStyles.sourceTabs}
             contentContainerStyle={dictionaryTabStyles.sourceTabsContent}
+            onLayout={(event) => {
+              sourceTabViewport.current = event.nativeEvent.layout.width;
+              alignSelectedSource();
+            }}
+            onContentSizeChange={(width) => {
+              sourceTabContentWidth.current = width;
+              alignSelectedSource();
+            }}
           >
             {loopedDictionaryTabs.map((tab, index) =>
               renderSourceTab(
@@ -1217,6 +1254,9 @@ function DictionaryModalContent({
   const activeDictionarySource = dictionaryTabs.find(
     (tab) => tab.key === effectiveTab,
   )?.payload;
+  const fixedDictionaryTabs = dictionaryTabs.some(
+    (tab) => tab.payload?.body?.kind === "html",
+  );
   const htmlActive =
     visible &&
     activeDictionarySource?.body?.kind === "html" &&
@@ -1347,7 +1387,9 @@ function DictionaryModalContent({
       );
       pendingTabScroll.current = {
         tab,
-        y: tabScrollOffsets.current.get(tab) ?? scrollY.current,
+        y:
+          tabScrollOffsets.current.get(tab) ??
+          (htmlActive ? 0 : scrollY.current),
       };
       selectTab(tab);
       onLookupInteraction?.({
@@ -1360,7 +1402,7 @@ function DictionaryModalContent({
               : "dictionary",
       });
     },
-    [effectiveTab, onLookupInteraction, onUserActivity, selectTab],
+    [effectiveTab, htmlActive, onLookupInteraction, onUserActivity, selectTab],
   );
 
   const lookupSourceKey = useMemo(
@@ -1568,6 +1610,17 @@ function DictionaryModalContent({
           }
         />
 
+        {fixedDictionaryTabs && (
+          <DictionaryTabBar
+            selectedWord={selectedWord}
+            dictionaryTabs={dictionaryTabs}
+            effectiveTab={effectiveTab}
+            usagesCount={usages.length}
+            historyCount={history.length}
+            onTabChange={handleTabChange}
+            localOnly={localOnly}
+          />
+        )}
         {/* Content */}
         {!htmlActive && (
           <ScrollView
@@ -1623,15 +1676,17 @@ function DictionaryModalContent({
               <DictionaryReadFailure onRetry={onRetryDictionary} />
             ) : null}
 
-            <DictionaryTabBar
-              selectedWord={selectedWord}
-              dictionaryTabs={dictionaryTabs}
-              effectiveTab={effectiveTab}
-              usagesCount={usages.length}
-              historyCount={history.length}
-              onTabChange={handleTabChange}
-              localOnly={localOnly}
-            />
+            {!fixedDictionaryTabs && (
+              <DictionaryTabBar
+                selectedWord={selectedWord}
+                dictionaryTabs={dictionaryTabs}
+                effectiveTab={effectiveTab}
+                usagesCount={usages.length}
+                historyCount={history.length}
+                onTabChange={handleTabChange}
+                localOnly={localOnly}
+              />
+            )}
 
             {visible &&
               retainedTabs
@@ -1681,15 +1736,6 @@ function DictionaryModalContent({
           activeDictionarySource.body?.kind === "html" &&
           activeDictionarySource.revision && (
             <View style={{ flex: 1, minHeight: 0 }}>
-              <DictionaryTabBar
-                selectedWord={selectedWord}
-                dictionaryTabs={dictionaryTabs}
-                effectiveTab={effectiveTab}
-                usagesCount={usages.length}
-                historyCount={history.length}
-                onTabChange={handleTabChange}
-                localOnly={localOnly}
-              />
               <DeviceDictionaryBody
                 key={`${activeDictionarySource.sourceId}:${activeDictionarySource.revision}:${inspectorData?.word}`}
                 installationId={activeDictionarySource.source.installationId}

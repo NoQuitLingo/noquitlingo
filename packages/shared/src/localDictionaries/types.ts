@@ -1,3 +1,4 @@
+import type { DictionaryResourceAssignment } from "./resources";
 import type {
   DictionaryPresentationRequest,
   DictionaryPresentationData,
@@ -43,6 +44,8 @@ export type DeviceSource = {
   contentBytes: string;
   indexBytes: string;
   themeMode: DictionaryThemeMode;
+  resourcesConfigured?: boolean;
+  resourceGrantRevision?: string;
 };
 export type DeviceFolder = {
   folderId: string;
@@ -98,6 +101,14 @@ export type DeviceDocument = {
   text: string;
   stylesheets: string[];
 };
+export type DeviceResourceConfiguration = {
+  installationId: string;
+  grantRevision: string;
+  assignments: DictionaryResourceAssignment[];
+  directory: string;
+  entries: DictionaryResourceAssignment[];
+  nextOffset?: number;
+};
 export type LocalDictionaryRequest =
   | { operation: "catalog" }
   | { operation: "link"; requestId: string }
@@ -113,6 +124,20 @@ export type LocalDictionaryRequest =
     }
   | { operation: "policy"; policy: "local-only" | "selected-online" }
   | { operation: "rebuild"; installationId: string; requestId: string }
+  | {
+      operation: "resources-list";
+      installationId: string;
+      directory: string;
+      offset: number;
+      requestId: string;
+    }
+  | {
+      operation: "resources-assign";
+      installationId: string;
+      grantRevision: string;
+      assignments: DictionaryResourceAssignment[];
+      requestId: string;
+    }
   | {
       operation: "lookup";
       installationId: string;
@@ -136,6 +161,7 @@ export type LocalDictionaryResponse =
         | DeviceCatalog
         | DeviceLookupResult
         | DeviceDocument
+        | DeviceResourceConfiguration
         | DictionaryPresentationData
         | null;
     }
@@ -143,6 +169,8 @@ export type LocalDictionaryResponse =
 export interface LocalDictionaryPort {
   /** Static native-shell capability; host still validates every operation. */
   available?: boolean;
+  /** Independently gated native publisher host; absent on basic-only platforms. */
+  runtime?: import("./runtime").DictionaryRuntimePort;
   request(request: LocalDictionaryRequest): Promise<LocalDictionaryResponse>;
   subscribe(listener: () => void): () => void;
 }

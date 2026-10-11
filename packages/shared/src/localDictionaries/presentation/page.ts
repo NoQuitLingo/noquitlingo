@@ -83,6 +83,7 @@ export type DictionaryViewerEvent = {
     | "ready"
     | "media-error"
     | "asset-error"
+    | "style-error"
     | "close"
     | "retired"
     | "scroll"
@@ -104,9 +105,14 @@ export function validateDictionaryViewerEvent(
     return;
   const keys = Object.keys(event).sort().join();
   if (
-    ["ready", "media-error", "asset-error", "close", "retired"].includes(
-      event.type,
-    ) &&
+    [
+      "ready",
+      "media-error",
+      "asset-error",
+      "style-error",
+      "close",
+      "retired",
+    ].includes(event.type) &&
     keys === "capability,presentationId,type"
   )
     return event;

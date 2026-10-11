@@ -8,6 +8,7 @@ import {
   dictionaryPresentationCsp,
   dictionaryThemeCss,
   dictionaryMediaInfo,
+  decodeDictionaryInlineAsset,
   presentationAssetBase,
   PRESENTATION_MEDIA_LIMITS as M,
   type DictionaryPresentationSession,
@@ -320,9 +321,24 @@ export class DesktopDictionaryPresentation {
       const asset =
         a.prepared?.assets.find((asset) => asset.id === parts[5]) ??
         fail("resource-missing");
-      const bytes = await this.work(randomUUID(), (signal) =>
-        this.catalog.resource(a.installationId, a.revision, asset.path, signal),
-      );
+      const bytes = await this.work(randomUUID(), async (signal) => {
+        if (asset.data !== undefined) {
+          await this.catalog.verifyPresentationSource(
+            a.installationId,
+            a.revision,
+            signal,
+          );
+          return (
+            decodeDictionaryInlineAsset(asset.data) ?? fail("invalid-request")
+          );
+        }
+        return this.catalog.resource(
+          a.installationId,
+          a.revision,
+          asset.path,
+          signal,
+        );
+      });
       this.current(a);
       const media =
         dictionaryMediaInfo(asset.path, bytes) ?? fail("unsupported");

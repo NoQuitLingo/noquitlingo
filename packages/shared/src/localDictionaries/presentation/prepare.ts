@@ -6,6 +6,7 @@ import {
 } from "parse5";
 import { sanitizeDictionaryCss, type CssPreparationContext } from "./css";
 import { LOCAL_DICTIONARY_LIMITS } from "../types";
+import { dictionaryInlineAsset } from "./inline";
 import {
   PRESENTATION_POLICY_VERSION,
   PRESENTATION_LIMITS,
@@ -86,7 +87,26 @@ export async function prepareDictionaryDocument(
   const warnings = new Set<string>();
   const cssParts: string[] = [];
   const asset = (raw: string, base = "") => {
-    const path = resolveDictionaryLogicalPath(raw, base);
+    if (/^data:/i.test(raw)) {
+      const cached = assetByPath.get(raw);
+      if (cached) return options.assetBase + cached.id;
+      const inline =
+        assets.length < PRESENTATION_LIMITS.assets &&
+        dictionaryInlineAsset(raw, `a${assets.length}`);
+      if (!inline) {
+        warnings.add("assets-unavailable");
+        return;
+      }
+      assets.push(inline);
+      assetByPath.set(raw, inline);
+      return options.assetBase + inline.id;
+    }
+    // MDict uses file://COLImg/... as an archive-relative alias. Never pass
+    // it to a browser/filesystem loader; absolute file:/// URLs stay denied.
+    const path = resolveDictionaryLogicalPath(
+      /^file:\/\/[^/\\]/i.test(raw) ? raw.slice(7) : raw,
+      base,
+    );
     if (!path) {
       warnings.add("assets-unavailable");
       return;
@@ -136,7 +156,7 @@ export async function prepareDictionaryDocument(
       const text = await stylesheet!(path);
       if (text !== undefined)
         cssParts.push(await sanitizeDictionaryCss(text, css, path));
-      else warnings.add("assets-unavailable");
+      else warnings.add("styles-limited");
     } finally {
       css.active.delete(path);
     }
@@ -309,6 +329,9 @@ export async function prepareDictionaryDocument(
       }
       if (node.attrs.length > PRESENTATION_LIMITS.attributes)
         throw new PresentationPolicyError("limit-exceeded");
+
+      const open =
+        node.tagName === "details" && rawAttr(node, "open") !== undefined;
       const href = rawAttr(node, "href");
       const src = rawAttr(node, "src");
       const srcset = rawAttr(node, "srcset");
@@ -325,6 +348,7 @@ export async function prepareDictionaryDocument(
       node.attrs = node.attrs.filter(
         (a) => !a.namespace && attributes.has(a.name) && a.value.length <= 1024,
       );
+      if (open) node.attrs.push({ name: "open", value: "" });
       if (id && id.length <= 256)
         node.attrs.push({ name: "id", value: fragmentId(id) });
       if (style) {
@@ -339,7 +363,13 @@ export async function prepareDictionaryDocument(
       if (node.tagName === "a" && href) anchor(node, href);
       if (node.tagName === "img") {
         const url = src && asset(src, documentBase);
-        if (url) node.attrs.push({ name: "src", value: url });
+        if (url) {
+          const image = assets.find((a) => options.assetBase + a.id === url)!;
+          node.attrs.push(
+            { name: "src", value: url },
+            { name: "data-ld-src", value: image.path },
+          );
+        }
         if (srcset?.includes(":")) warnings.add("assets-unavailable");
         else if (srcset) {
           const values: string[] = [];

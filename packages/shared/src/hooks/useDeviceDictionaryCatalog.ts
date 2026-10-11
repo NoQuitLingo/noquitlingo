@@ -11,6 +11,8 @@ import {
   requestLocalDictionary,
 } from "../localDictionaries/reader";
 
+export { useDictionaryResourceAssignments } from "./useDictionaryResourceAssignments";
+
 /** UI-only consent seam; source IDs remain in account settings, not this catalog. */
 export type OnlineDictionarySelectionControls = {
   allowed: boolean;

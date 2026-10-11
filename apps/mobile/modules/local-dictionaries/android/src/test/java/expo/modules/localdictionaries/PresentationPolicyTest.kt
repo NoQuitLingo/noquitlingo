@@ -3,47 +3,79 @@ package expo.modules.localdictionaries
 import org.junit.Test
 import org.junit.Assert.*
 import org.json.JSONObject
+import org.jsoup.Jsoup
 import java.nio.ByteBuffer
 
 class PresentationPolicyTest {
-  private val cap = "x".repeat(43)
   private fun theme() = JSONObject().put("background", "#fff").put("foreground", "#111").put("link", "#222").put("border", "#333").put("fontFamily", "Arial, sans-serif").put("fontSize", 16).put("lineHeight", 1.5).put("colorScheme", "light")
   private fun bad(action: () -> Unit) { try { action(); fail("test-expected-rejection") } catch (e: DictionaryFailure) { assertNotEquals("test-expected-rejection", e.code) } }
-  @Test fun trustedScriptTextMatchesHtmlNewlinePreprocessing() {
-    val expected = "first\nsecond\nthird\n"
-    assertEquals(expected, htmlScriptText("first\r\nsecond\rthird\n"))
-    assertEquals(expected, htmlScriptText(expected))
-  }
-  @Test fun presentationSchemasAreClosedAndDoNotOfferFileOrBinaryReads() {
-    validateRequest(JSONObject().put("operation", "presentation-theme").put("presentationId", "presentation").put("capability", cap).put("theme", theme()).toString())
-    for (path in listOf("../private.css", "file:///private.css", "image.png", "x\u0000.css")) bad { validateRequest(JSONObject().put("operation", "presentation-stylesheet").put("presentationId", "presentation").put("capability", cap).put("path", path).put("requestId", "request").toString()) }
+  @Test fun nativePageAcceptsOnlyOpaqueReferencesAndBoundedTheme() {
+    val spec = JSONObject().put("pageId", "page").put("installationId", "source").put("revision", "revision").put("documentId", "document").put("theme", theme())
+    validatePage(spec.toString())
+    bad { validatePage(JSONObject(spec.toString()).put("html", "<script>app()</script>").toString()) }
+    bad { validatePage(JSONObject(spec.toString()).put("documentId", "../private").toString()) }
     bad { validateTheme(theme().put("background", "red;}</style>")) }
     bad { validateTheme(theme().put("url", "https://remote.test")) }
-    val prepared = JSONObject("""{"version":"linked-html-2","html":"<p>US</p>","css":"","assets":[],"links":[],"warnings":[]} """)
-    validatePrepared(prepared)
-    bad { validatePrepared(JSONObject(prepared.toString()).put("version", "linked-html-1")) }
-    bad { validatePrepared(JSONObject(prepared.toString()).put("path", "/private")) }
-    bad { validatePrepared(JSONObject(prepared.toString()).put("assets", org.json.JSONArray("""[{"id":"a0","path":"../private.png"}]"""))) }
+    // The replaced prepared-document/bridge protocol is not retained on Android.
+    bad { validateRequest("""{"operation":"presentation-begin","installationId":"source","revision":"revision","documentId":"doc","requestId":"request"}""") }
   }
-  @Test fun appPaletteSelectsSourceColorFallbacksWithoutResettingIconFonts() {
-    val app = themeCss(theme(), false)
-    assertTrue(app.contains("--ld-source-foreground:var(--ld-fg)"))
-    assertTrue(app.contains("--ld-source-background:transparent"))
-    assertTrue(app.contains("a{--ld-source-foreground:var(--ld-link)"))
-    assertFalse(app.contains("*{"))
-    assertFalse(themeCss(theme(), true).contains("--ld-source-"))
+  @Test fun preservesPublisherScriptsSelectorsFontsAndControls() {
+    val html = """<!doctype html><html><head><style>.icon{font-family:PublisherIcons}.hidden{display:none}</style><script src="runtime.ini"></script></head><body><i class="icon" data-icon="x"></i><button onclick="document.querySelector('.hidden').classList.remove('hidden')">Reveal</button><p class="hidden">Translation</p><canvas id="chart"></canvas><input type="range"><script>window.chart = [1, 2];</script></body></html>"""
+    val result = runtimeDocument(html, listOf("entry.css"), "https://page.dictionary.invalid/book/_entry.html", "/actions/", theme(), false)
+    val doc = Jsoup.parse(result.html)
+    assertEquals("PublisherIcons", Regex("font-family:([^}]+)").find(doc.select("style").first()!!.data())!!.groupValues[1])
+    assertEquals("document.querySelector('.hidden').classList.remove('hidden')", doc.select("button").attr("onclick"))
+    assertEquals("window.chart = [1, 2];", doc.select("script").last()!!.data())
+    assertEquals(1, doc.select("canvas#chart").size)
+    assertEquals(1, doc.select("input[type=range]").size)
+    assertEquals(setOf("/book/runtime.ini"), result.scripts)
+    assertEquals("application/javascript", runtimeMime("/book/runtime.ini", result.scripts))
+    assertEquals("text/plain", runtimeMime("/book/settings.ini", result.scripts))
+    assertFalse(result.html.contains("linkedDictionaryBridge"))
   }
-  @Test fun bridgeChecksIdentityCapabilityExactFieldsAndBounds() {
-    val message = JSONObject().put("type", "action").put("presentationId", "presentation").put("capability", cap).put("value", "l0")
-    assertNotNull(viewerEvent(message.toString(), "presentation", cap))
-    assertNull(viewerEvent(JSONObject(message.toString()).put("capability", "other").toString(), "presentation", cap))
-    assertNull(viewerEvent(JSONObject(message.toString()).put("extra", true).toString(), "presentation", cap))
-    assertNull(viewerEvent(JSONObject(message.toString()).put("value", "file:///private").toString(), "presentation", cap))
-    assertNull(viewerEvent(JSONObject(message.toString()).put("type", "scroll").put("value", -1).toString(), "presentation", cap))
+  @Test fun adaptsOnlyMdictAliasesAndKeepsOrdinaryLogicalPaths() {
+    val html = """<link rel="stylesheet" href="file://entry.css"><a href="entry://ice%20cream">Entry</a><a href="sound://voice/UK.mp3">Sound</a><img src="pictures/logo.png"><a href="#sense">Sense</a>"""
+    val result = runtimeDocument(html, listOf("entry.css"), "https://page.dictionary.invalid/book/_entry.html", "/actions/", theme(), false)
+    val doc = Jsoup.parse(result.html)
+    assertEquals(1, doc.select("link[href=entry.css]").size)
+    assertEquals("/actions/entry/ice%2520cream", doc.select("a").get(0).attr("href"))
+    assertEquals("/actions/sound/voice%2FUK.mp3", doc.select("a").get(1).attr("href"))
+    assertEquals("pictures/logo.png", doc.select("img").attr("src"))
+    assertEquals("#sense", doc.select("a").get(2).attr("href"))
+  }
+  @Test fun fragmentOnlyMdictEntriesRemainNativeDocumentJumps() {
+    val html = """<a href="entry://#_hkb3">Section</a><a href="ENTRY://#sense%20two">Encoded</a><a name="_hkb3">Third section</a><a href="entry://apple#sense">Other entry</a>"""
+    val doc = Jsoup.parse(runtimeDocument(html, emptyList(), "https://page.dictionary.invalid/_entry.html", "/actions/", theme(), false).html)
+    assertEquals("#_hkb3", doc.select("a").get(0).attr("href"))
+    assertEquals("#sense%20two", doc.select("a").get(1).attr("href"))
+    assertEquals("_hkb3", doc.select("a").get(2).attr("name"))
+    assertEquals("/actions/entry/apple%23sense", doc.select("a").get(3).attr("href"))
+  }
+  @Test fun entrySenseAnchorsAreNotLookupKeys() {
+    assertEquals("cooking apple", entryTerm("cooking%20apple#publisher_sense"))
+    assertEquals("C++", entryTerm("C++"))
+    assertEquals("C#", entryTerm("C%23"))
+    assertNull(entryTerm("%0a"))
+    assertNull(entryTerm("#sense"))
+  }
+  @Test fun themeUsesDefaultsRatherThanUniversalIconOrLayoutOverrides() {
+    val css = themeCss(theme(), false)
+    assertTrue(css.contains("background:#fff"))
+    assertTrue(css.contains("a{color:#222}"))
+    assertFalse(css.contains("*{"))
+    assertFalse(css.contains("display:"))
+    val dark = themeCss(theme().put("background", "#111").put("foreground", "#fff").put("colorScheme", "dark"), false)
+    assertTrue(dark.contains("body{background:#ffffff;color:#111111}"))
+    assertTrue(dark.contains("color-scheme:light"))
+    val preserved = Jsoup.parse(runtimeDocument("<style>body{color:red}</style>", emptyList(), "https://page.dictionary.invalid/_entry.html", "/actions/", theme(), true).html)
+    assertEquals("ld-app-theme", preserved.select("style").first()!!.id())
   }
   @Test fun logicalPathsAreDecodedNamesNotMachineUris() {
     assertTrue(canonicalPath("a#b.png")); assertTrue(canonicalPath("a%20b.png")); assertFalse(canonicalPath("../private")); assertFalse(canonicalPath("C:/private")); assertFalse(canonicalPath("/private"))
-    assertTrue(externalUrl("https://example.org/article")); assertFalse(externalUrl("intent://bad")); assertFalse(externalUrl("https://user:secret@example.org/"))
+  }
+  @Test fun optionalFontsUseStyleFeedbackWithoutSuppressingRealMediaFailures() {
+    for (path in listOf("fonts/Optima LT.ttf", "font.WOFF2", "ipa.otf")) assertEquals("style-error", dictionaryAssetFailureType(path))
+    for (path in listOf("img/apple.jpg", "voice.mp3", "font.ttf.png", null)) assertEquals("asset-error", dictionaryAssetFailureType(path))
   }
   @Test fun mediaParityBoundsRasterFontAndAudioHeaders() {
     val png = ByteArray(33); val b = ByteBuffer.wrap(png)

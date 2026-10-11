@@ -1,5 +1,7 @@
 package expo.modules.localdictionaries
 
+internal fun dictionaryAssetFailureType(path: String?) = if (path != null && Regex("\\.(ttf|otf|woff2?)$", RegexOption.IGNORE_CASE).containsMatchIn(path)) "style-error" else "asset-error"
+
 internal data class MediaInfo(val mime: String, val kind: String, val pixels: Long = 0, val fontBytes: Long = 0)
 /** Mirrors shared media admission; no HTML/SVG/unknown MIME fallback. Decoder
  * errors remain controlled failures. This is not a new MDict container parser. */

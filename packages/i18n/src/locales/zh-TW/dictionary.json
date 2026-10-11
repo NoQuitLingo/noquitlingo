@@ -1,7 +1,19 @@
 {
   "linked": {
     "title": "此裝置上的詞典",
-    "description": "MDX/MDD 檔案留在本機，自動完成設定。",
+    "description": "MDX/MDD 原始檔案保留在此裝置上。",
+    "resources": {
+      "title": "檢查資源",
+      "hint": "此詞典只能讀取已指派的檔案和資料夾。指派資料夾也包括日後新增的檔案。原始檔案維持原位。",
+      "folderScope": "使用此資料夾及日後新增的檔案",
+      "saved": "資源存取權限已儲存。",
+      "required": "請為圖片、音訊和指令碼指派資源。",
+      "limit": "請選擇不超過 256 個檔案或資料夾，或直接指定其所在資料夾。",
+      "previous": "上一頁檔案",
+      "next": "下一頁檔案",
+      "unassign": "取消指派 {{name}}",
+      "browse": "瀏覽 {{name}}"
+    },
     "advanced": "隱私與詳細資訊",
     "optionsFor": "{{name}}的選項",
     "off": "未啟用",

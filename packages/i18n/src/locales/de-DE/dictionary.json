@@ -1,7 +1,19 @@
 {
   "linked": {
     "title": "Auf diesem Gerät",
-    "description": "MDX/MDD-Dateien bleiben hier. Die Einrichtung erfolgt automatisch.",
+    "description": "MDX/MDD-Originale bleiben auf diesem Gerät.",
+    "resources": {
+      "title": "Ressourcen prüfen",
+      "hint": "Dieses Wörterbuch kann nur zugewiesene Dateien und Ordner lesen. Ordner schließen künftig hinzugefügte Dateien ein. Originale bleiben an ihrem Speicherort.",
+      "folderScope": "Diesen Ordner und künftige Dateien verwenden",
+      "saved": "Ressourcenzugriff gespeichert.",
+      "required": "Weise Ressourcen für Bilder, Audio und Skripte zu.",
+      "limit": "Wähle höchstens 256 Dateien oder Ordner aus oder weise ihren übergeordneten Ordner zu.",
+      "previous": "Vorherige Dateien",
+      "next": "Nächste Dateien",
+      "unassign": "Zuweisung für {{name}} entfernen",
+      "browse": "{{name}} durchsuchen"
+    },
     "advanced": "Datenschutz und Details",
     "optionsFor": "Optionen für {{name}}",
     "off": "Aus",

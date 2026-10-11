@@ -43,6 +43,24 @@ import { MAIN_IPC_CHANNELS as IPC_CHANNELS } from "../shared/mainIpcChannels";
 
 contextBridge.exposeInMainWorld("lumoraDesktop", {
   localDictionaries: {
+    runtime: {
+      available:
+        process.argv?.includes("--lumoralingo-dictionary-runtime=1") === true,
+      request: (request) =>
+        ipcRenderer.invoke(IPC_CHANNELS.dictionaryRuntimeRequest, request),
+      subscribe: (listener) => {
+        const handler = (
+          _event: Electron.IpcRendererEvent,
+          value: import("@lumoralingo/shared/local-dictionaries").DictionaryRuntimeEvent,
+        ) => listener(value);
+        ipcRenderer.on(IPC_CHANNELS.dictionaryRuntimeEvent, handler);
+        return () =>
+          ipcRenderer.removeListener(
+            IPC_CHANNELS.dictionaryRuntimeEvent,
+            handler,
+          );
+      },
+    },
     available:
       process.argv?.includes("--lumoralingo-linked-dictionaries=1") === true,
     request: (request) =>

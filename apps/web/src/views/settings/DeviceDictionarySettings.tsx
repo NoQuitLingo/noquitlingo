@@ -31,6 +31,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Button } from "../../components/ui";
 import { ConfirmDialog, Dialog } from "../../components/ui/Dialog";
+import { DictionaryResourceAssignments } from "./DictionaryResourceAssignments";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { authService } from "@lumoralingo/api";
 import {
@@ -139,6 +140,11 @@ function DictionarySourceRow({
                 : stateKeys[source.status],
             )}
           </span>
+          {source.resourcesConfigured === false && (
+            <span className="mt-1 block text-xs text-text-secondary">
+              {t("dictionary:linked.resources.required")}
+            </span>
+          )}
           {folderLabel && (
             <span className="mt-1 block text-xs text-text-muted">
               {folderLabel}
@@ -599,6 +605,12 @@ export function DeviceDictionarySettings({
                 </label>
               ))}
             </fieldset>
+            {port && (
+              <DictionaryResourceAssignments
+                port={port}
+                installationId={selectedSource.installationId}
+              />
+            )}
             <p className="text-xs text-text-muted">
               {t("dictionary:linked.sizes", {
                 content: formatter.formatNumber(

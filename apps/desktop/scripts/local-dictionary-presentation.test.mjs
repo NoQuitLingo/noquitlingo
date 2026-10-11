@@ -73,6 +73,18 @@ try {
   const source = linked.sources[0];
   await ok(
     catalog.request({
+      operation: "resources-assign",
+      installationId: source.installationId,
+      grantRevision: "unconfigured",
+      assignments: [
+        { kind: "file", path: "example.mdd" },
+        { kind: "file", path: "example.css" },
+      ],
+      requestId: "assign-resources",
+    }),
+  );
+  await ok(
+    catalog.request({
       operation: "enabled",
       installationId: source.installationId,
       enabled: true,
@@ -112,8 +124,14 @@ try {
     presentationId: session.presentationId,
     capability: session.capability,
   };
+  const inlinePng = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=",
+    "base64",
+  );
   const prepared = await prepareDictionaryDocument({
-    text: doc.text,
+    text:
+      doc.text +
+      `<img src="data:image/png;base64,${inlinePng.toString("base64")}">`,
     stylesheets: doc.stylesheets,
     assetBase: session.assetBase,
     stylesheet: async (path) =>
@@ -171,6 +189,15 @@ try {
     "GIF89a",
   );
   assert.equal(imageResponse.headers.get("x-content-type-options"), "nosniff");
+  const inline = prepared.assets.find((asset) => asset.data !== undefined);
+  assert.ok(inline);
+  const inlineResponse = await presenter.respond(
+    new Request(session.assetBase + inline.id),
+  );
+  assert.equal(inlineResponse.status, 200);
+  assert.equal(inlineResponse.headers.get("content-type"), "image/png");
+  assert.deepEqual(Buffer.from(await inlineResponse.arrayBuffer()), inlinePng);
+  assert.ok(!page.headers.get("content-security-policy").includes("data:"));
   const audio = prepared.links.find((l) => l.kind === "audio");
   const action = await ok(
     presenter.request({

@@ -2,6 +2,7 @@ import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useDictionaryPresentation } from "./useDictionaryPresentation";
+
 import { useDeviceDictionaryEntries } from "./useDeviceDictionaryEntries";
 import type {
   DeviceCatalog,
@@ -77,7 +78,7 @@ function port() {
               revision: "r1",
               documentId: r.documentId,
               headword: "US",
-              text: '<p>US</p><script>fetch("https://bad")</script><a href="entry://A">A</a>',
+              text: '<p>US</p><img src="word.png"><script>fetch("https://bad")</script><a href="entry://A">A</a>',
               stylesheets: [],
             },
           };
@@ -150,6 +151,66 @@ async function mount(p = port()) {
   };
 }
 describe("owned local dictionary presentation", () => {
+  it("rereads a returning document under a new authorized capability", async () => {
+    const p = port();
+    const original = p.request.getMockImplementation()!;
+    let number = 0;
+    p.request.mockImplementation(async (r) => {
+      if (r.operation === "presentation-begin") {
+        const presentationId = `viewer${++number}`;
+        return {
+          status: "ok",
+          data: {
+            ...session,
+            presentationId,
+            assetBase: presentationAssetBase(
+              "desktop",
+              presentationId,
+              session.capability,
+            ),
+          },
+        };
+      }
+      if (r.operation === "presentation-publish")
+        return {
+          status: "ok",
+          data: {
+            url:
+              presentationAssetBase(
+                "desktop",
+                r.presentationId,
+                r.capability,
+              ).slice(0, -6) + "document",
+          },
+        };
+      return original(r);
+    });
+    const h = await mount(p);
+    await h.update({ documentId: "d2" });
+    await h.update({ documentId: "d1" });
+    expect(
+      p.request.mock.calls.filter(([r]) => r.operation === "document"),
+    ).toHaveLength(3);
+    expect(number).toBe(3);
+    expect(h.model().data.session?.presentationId).toBe("viewer3");
+    const publications = p.request.mock.calls
+      .map(([r]) => r)
+      .filter((r) => r.operation === "presentation-publish");
+    expect(publications[2].prepared.html).toContain(
+      presentationAssetBase("desktop", "viewer3", session.capability) + "a0",
+    );
+    expect(publications[2].prepared.html).not.toContain("viewer1");
+    expect(h.model().data.pending).toBe(true);
+    // A failed host reauthorization never becomes a successful display.
+    p.request.mockImplementation(async (r) =>
+      r.operation === "presentation-begin"
+        ? { status: "error", code: "source-changed" }
+        : original(r),
+    );
+    await h.update({ documentId: "d2" });
+    expect(h.model().data.url).toBeUndefined();
+    expect(h.model().data.code).toBe("source-changed");
+  });
   it("prepares only the active document and publishes inert data to an opaque host URL", async () => {
     const h = await mount();
     expect(h.model().data.url).toBe(
@@ -192,6 +253,28 @@ describe("owned local dictionary presentation", () => {
     expect(
       h.p.request.mock.calls.filter(([r]) => r.operation === "document"),
     ).toHaveLength(1);
+  });
+  it("does not misreport optional font fallback as unavailable images, audio or links", async () => {
+    const h = await mount();
+    await act(async () => {
+      h.model().actions.event({
+        type: "style-error",
+        presentationId: session.presentationId,
+        capability: session.capability,
+      });
+      await flush();
+    });
+    expect(h.model().data.warnings).toContain("styles-limited");
+    expect(h.model().data.warnings).not.toContain("assets-unavailable");
+    await act(async () => {
+      h.model().actions.event({
+        type: "asset-error",
+        presentationId: session.presentationId,
+        capability: session.capability,
+      });
+      await flush();
+    });
+    expect(h.model().data.warnings).toContain("assets-unavailable");
   });
   it("updates themes without rereading the body and validates session events", async () => {
     const h = await mount();

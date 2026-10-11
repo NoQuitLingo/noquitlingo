@@ -346,10 +346,18 @@ export function useDictionaryPresentation(options: {
               });
           })
           .catch(() => undefined);
-      } else if (value.type === "asset-error" || value.type === "media-error") {
+      } else if (
+        value.type === "asset-error" ||
+        value.type === "media-error" ||
+        value.type === "style-error"
+      ) {
+        const warning =
+          value.type === "style-error"
+            ? "styles-limited"
+            : "assets-unavailable";
         setState((previous) => ({
           ...previous,
-          warnings: [...new Set([...previous.warnings, "assets-unavailable"])],
+          warnings: [...new Set([...previous.warnings, warning])],
         }));
       } else if (value.type === "action") {
         void requestLocalDictionary<{

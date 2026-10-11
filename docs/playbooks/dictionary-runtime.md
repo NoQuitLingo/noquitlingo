@@ -35,16 +35,31 @@ they do not change the server artifact-first contracts above. See the
 - Native hosts under `apps/desktop/src/main/localDictionaries/` and
   `apps/mobile/modules/local-dictionaries/` own read-only folder grants, private
   catalogs, bounded upstream indexes and original-file resource access.
-- `@lumoralingo/shared/local-dictionaries/*` owns client contracts, independent
-  lookup composition, inert HTML/CSS preparation and pure presentation owners.
+- `@lumoralingo/shared/local-dictionaries/*` owns client contracts and independent
+  progressive lookup composition. Android's native viewer reads original HTML
+  directly; it does not use the prepared/sanitized-document bridge.
 - Device settings use only the native capability, not server import capability,
   backend locality, tokens or synced preferences. Never upload device IDs,
   locators, definitions or resource bytes. Unlink retains all original files.
-- Only one active capability-scoped viewer may be mounted. Close, source/account
-  retirement and backgrounding release owned work/audio; theme changes do not
-  reread records. Local-only policy also fences popup history/usages/cloud TTS.
+- Only one source-scoped viewer may be mounted. Close/source/account/background
+  retirement cancels owned work and disposes the viewer/audio; reservations remain
+  owned until running reads finish. Theme changes do not reread records.
+  Local-only app policy also fences popup history/usages/cloud TTS.
+- Android lookups use two workers with JNI outside the catalog lock. Visible page
+  reads have a separate bounded queue. Verify the MDX and consumed resources before
+  and after I/O; full companion validation belongs to scan/enable/rebuild, not every
+  tap. Reconcile source identity/revision/enabled state before publishing a result.
 - Node/JVM/fast gates are not packaged Electron or physical WebView acceptance;
   do not enable normal-release support from those checks.
+- The current [viewer plan](../plans/linked-dictionary-compatibility-runtime.md)
+  replaces dictionary-specific static repairs with original publisher content in
+  a normal Android WebView and the existing Desktop host. Keep resource admission,
+  app isolation and bounded page disposal; publisher code has no app bridge.
+  Android explicitly does not promise all-channel network denial. App-managed
+  `local-only` lookup policy is not a socket firewall. Its content surface stays light
+  in dark app chrome to preserve contrast with publisher light panels; full publisher
+  dark conversion is not implemented. Normal-release gates remain
+  disabled until device qualification is reported.
 
 ## Ownership Boundaries
 

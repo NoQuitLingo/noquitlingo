@@ -1,7 +1,19 @@
 {
   "linked": {
     "title": "Neste dispositivo",
-    "description": "Os arquivos MDX/MDD ficam aqui. A preparação é automática.",
+    "description": "Os originais MDX/MDD permanecem neste dispositivo.",
+    "resources": {
+      "title": "Revisar recursos",
+      "hint": "Este dicionário só pode ler os arquivos e as pastas atribuídos. As pastas incluem arquivos futuros. Os originais não são movidos.",
+      "folderScope": "Usar esta pasta e seus arquivos futuros",
+      "saved": "Acesso aos recursos salvo.",
+      "required": "Atribua recursos para imagens, áudio e scripts.",
+      "limit": "Selecione até 256 arquivos ou pastas, ou atribua a pasta que os contém.",
+      "previous": "Arquivos anteriores",
+      "next": "Próximos arquivos",
+      "unassign": "Remover atribuição de {{name}}",
+      "browse": "Explorar {{name}}"
+    },
     "advanced": "Privacidade e detalhes",
     "optionsFor": "Opções de {{name}}",
     "off": "Desativado",

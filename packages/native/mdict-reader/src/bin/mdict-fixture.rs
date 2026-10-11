@@ -8,6 +8,10 @@ fn main() {
             .expect("existing test output directory"),
     );
     assert!(root.is_dir());
+    // Optional synthetic publisher page for native runtime integration tests.
+    let publisher = std::env::args()
+        .nth(2)
+        .map(|path| std::fs::read_to_string(path).unwrap());
     let mut d = MdxBuilder::new();
     for (key, body) in [
         ("A", "<p>Capital letter A</p>"),
@@ -26,7 +30,7 @@ fn main() {
         ("dup", "<p>Second record</p>"),
         ("redirect", "@@@LINK=US"),
     ] {
-        d.add_entry(key, body).unwrap();
+        d.add_entry(key, if key == "apple" { publisher.as_deref().unwrap_or(body) } else { body }).unwrap();
     }
     d.finish(
         File::options()

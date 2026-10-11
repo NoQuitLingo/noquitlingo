@@ -5,7 +5,7 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
+  within,
 } from "@testing-library/react-native";
 import { vocabularyApi } from "@lumoralingo/api";
 import { DictionaryModal } from "./DictionaryModal";
@@ -13,58 +13,12 @@ import type {
   LocalDictionaryRequest,
   LocalDictionaryResponse,
 } from "@lumoralingo/shared/local-dictionaries";
-import { presentationAssetBase } from "@lumoralingo/shared/local-dictionaries/presentation";
+
 const mockRequest = jest.fn(
-  async (r: LocalDictionaryRequest): Promise<LocalDictionaryResponse> => {
-    if (r.operation === "presentation-begin")
-      return {
-        status: "ok",
-        data: {
-          presentationId: r.installationId,
-          capability: "x".repeat(43),
-          assetBase: presentationAssetBase(
-            "android",
-            r.installationId,
-            "x".repeat(43),
-          ),
-        },
-      };
-    if (r.operation === "document")
-      return {
-        status: "ok",
-        data: {
-          installationId: r.installationId,
-          revision: r.revision,
-          documentId: r.documentId,
-          headword: "US",
-          text: '<p>US</p><a href="entry://A">A</a><script>fetch("https://bad")</script>',
-          stylesheets: [],
-        },
-      };
-    if (r.operation === "presentation-publish")
-      return {
-        status: "ok",
-        data: {
-          url:
-            presentationAssetBase(
-              "android",
-              r.presentationId,
-              r.capability,
-            ).slice(0, -6) + "document",
-        },
-      };
-    if (r.operation === "presentation-theme")
-      return {
-        status: "ok",
-        data: { css: "body{color:red}", preserveColors: false },
-      };
-    if (r.operation === "presentation-action")
-      return {
-        status: "ok",
-        data: { link: { id: r.linkId, kind: "entry", word: "A" } },
-      };
-    return { status: "ok", data: null };
-  },
+  async (_r: LocalDictionaryRequest): Promise<LocalDictionaryResponse> => ({
+    status: "ok",
+    data: null,
+  }),
 );
 jest.mock("../../modules/local-dictionaries", () => ({
   localDictionaryPort: {
@@ -74,9 +28,19 @@ jest.mock("../../modules/local-dictionaries", () => ({
   },
   isLocalDictionaryAvailable: () => true,
 }));
+const mockUnmount = jest.fn();
 const MockNativeView = (
-  props: React.ComponentProps<typeof View> & { presentation: string },
-) => <View {...props} testID="linked-native-view" />;
+  props: React.ComponentProps<typeof View> & { page: string },
+) => {
+  const id = JSON.parse(props.page).pageId;
+  React.useEffect(
+    () => () => {
+      mockUnmount(id);
+    },
+    [id],
+  );
+  return <View {...props} testID="linked-native-view" />;
+};
 jest.mock("../../modules/local-dictionaries/src/LocalDictionaryView", () => ({
   getLocalDictionaryView: () => MockNativeView,
 }));
@@ -155,94 +119,151 @@ const props = {
   currentSentenceContext: "US and us.",
 };
 beforeEach(() => jest.clearAllMocks());
-it("mounts only the active native dictionary view outside the modal ScrollView and retires it on hide", async () => {
+const nativePage = () =>
+  JSON.parse(screen.getByTestId("linked-native-view").props.page);
+const nativeEvent = (value: object) =>
+  fireEvent(screen.getByTestId("linked-native-view"), "dictionaryEvent", {
+    nativeEvent: { message: JSON.stringify(value) },
+  });
+
+it("mounts only the active native page outside the modal ScrollView and unmounts on switch/hide", async () => {
   const { rerender } = render(<DictionaryModal {...props} />);
   await screen.findByTestId("linked-native-view");
+  const first = nativePage();
+  expect(first.installationId).toBe("one");
+  expect(first.documentId).toBe("onedoc");
+  expect(first).not.toHaveProperty("html");
   expect(screen.queryByTestId("dictionary-modal-scroll")).toBeNull();
-  expect(screen.queryAllByTestId("linked-native-view")).toHaveLength(1);
   expect(screen.getByTestId("dictionary-modal-title")).toHaveTextContent("US");
   expect(screen.queryByLabelText("Play pronunciation for US")).toBeNull();
   fireEvent.press(screen.getByRole("tab", { name: "two" }));
-  await waitFor(() =>
-    expect(
-      JSON.parse(screen.getByTestId("linked-native-view").props.presentation)
-        .presentationId,
-    ).toBe("two"),
-  );
+  const second = nativePage();
+  expect(second.installationId).toBe("two");
+  expect(second.pageId).not.toBe(first.pageId);
+  expect(mockUnmount).toHaveBeenCalledWith(first.pageId);
   expect(
     screen.queryAllByTestId("linked-native-view", {
       includeHiddenElements: true,
     }),
   ).toHaveLength(1);
-  expect(mockRequest).toHaveBeenCalledWith(
-    expect.objectContaining({
-      operation: "presentation-close",
-      presentationId: "one",
-    }),
-  );
+  // A late callback from the old page cannot close or navigate the new one.
+  nativeEvent({ type: "retired", pageId: first.pageId });
+  nativeEvent({ type: "entry", pageId: first.pageId, term: "Wrong" });
+  expect(props.onClose).not.toHaveBeenCalled();
+  expect(props.onLookupTerm).not.toHaveBeenCalled();
   rerender(<DictionaryModal {...props} visible={false} />);
-  await waitFor(() =>
-    expect(mockRequest).toHaveBeenCalledWith(
-      expect.objectContaining({
-        operation: "presentation-close",
-        presentationId: "two",
-      }),
-    ),
-  );
+  expect(mockUnmount).toHaveBeenCalledWith(second.pageId);
   expect(
     screen.queryAllByTestId("linked-native-view", {
       includeHiddenElements: true,
     }),
   ).toHaveLength(0);
+  // No JS document read/sanitizer/publish/close round trips remain.
+  expect(mockRequest).not.toHaveBeenCalled();
 });
-it("keeps exact-case local entry navigation and reading provenance without popup history/usages or cloud audio", async () => {
-  render(<DictionaryModal {...props} />);
-  const native = await screen.findByTestId("linked-native-view");
-  fireEvent(native, "dictionaryEvent", {
-    nativeEvent: {
-      message: JSON.stringify({
-        type: "action",
-        presentationId: "one",
-        capability: "wrong",
-        value: "l0",
-      }),
-    },
-  });
-  expect(
-    mockRequest.mock.calls.filter(
-      ([r]) => r.operation === "presentation-action",
-    ),
-  ).toHaveLength(0);
-  await act(async () => {
-    fireEvent(native, "dictionaryEvent", {
-      nativeEvent: {
-        message: JSON.stringify({
-          type: "action",
-          presentationId: "one",
-          capability: "x".repeat(43),
-          value: "l0",
-        }),
+it("keeps mixed-source tabs pinned and creates a fresh page when returning to a local entry", async () => {
+  const inspectorData = {
+    ...props.inspectorData,
+    lookupPolicy: "selected-online",
+    sources: [
+      ...props.inspectorData.sources,
+      {
+        sourceId: "online",
+        displayName: "Online",
+        found: true,
+        entries: [
+          { headword: "US", senses: [{ definition: "Online definition" }] },
+        ],
       },
-    });
-  });
-  await waitFor(() =>
-    expect(props.onLookupTerm).toHaveBeenCalledWith("A", {
-      sourceTerm: "US",
-      relation: "dictionary-entry",
-      dictionarySourceId: "device:one",
-    }),
+    ],
+  };
+  const { rerender } = render(
+    <DictionaryModal
+      {...props}
+      inspectorData={inspectorData}
+      contextExplanation="Full context explanation"
+    />,
   );
+  await screen.findByTestId("linked-native-view");
+  const first = nativePage();
+  fireEvent.press(screen.getByRole("tab", { name: "Online" }));
+  expect(
+    within(screen.getByTestId("dictionary-modal-scroll")).queryByRole("tab", {
+      name: "Online",
+    }),
+  ).toBeNull();
+  expect(screen.getByText("Full context explanation")).toBeTruthy();
+  expect(mockUnmount).toHaveBeenCalledWith(first.pageId);
+  fireEvent.press(screen.getByRole("tab", { name: "one" }));
+  const second = nativePage();
+  expect(second.documentId).toBe(first.documentId);
+  expect(second.pageId).not.toBe(first.pageId);
+  rerender(
+    <DictionaryModal
+      {...props}
+      visible={false}
+      inspectorData={inspectorData}
+    />,
+  );
+  rerender(<DictionaryModal {...props} inspectorData={inspectorData} />);
+  expect(nativePage().pageId).not.toBe(second.pageId);
+  expect(mockRequest).not.toHaveBeenCalled();
+});
+it("requires trusted confirmation for exact-case entry navigation and preserves reading provenance", async () => {
+  render(<DictionaryModal {...props} />);
+  await screen.findByTestId("linked-native-view");
+  const { pageId } = nativePage();
+  nativeEvent({ type: "entry", pageId: "old-page", term: "Wrong" });
+  nativeEvent({ type: "entry", pageId, term: "A" });
+  expect(props.onLookupTerm).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByRole("button", { name: /look up.*A/i }));
+  expect(props.onLookupTerm).toHaveBeenCalledWith("A", {
+    sourceTerm: "US",
+    relation: "dictionary-entry",
+    dictionarySourceId: "device:one",
+  });
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 500));
   });
   expect(vocabularyApi.getContexts).not.toHaveBeenCalled();
   expect(vocabularyApi.getUsages).not.toHaveBeenCalled();
   expect(props.onPlayAudio).not.toHaveBeenCalled();
-  const publication = mockRequest.mock.calls
-    .map(([r]) => r)
-    .find((r) => r.operation === "presentation-publish");
-  expect(
-    publication?.operation === "presentation-publish" &&
-      publication.prepared.html,
-  ).not.toContain("script");
+  expect(mockRequest).not.toHaveBeenCalled();
+});
+it("keeps a ready entry usable when pronunciation reports an optional media failure", async () => {
+  render(<DictionaryModal {...props} />);
+  await screen.findByTestId("linked-native-view");
+  const page = nativePage();
+  nativeEvent({ type: "ready", pageId: page.pageId });
+  nativeEvent({
+    type: "asset-error",
+    pageId: page.pageId,
+    code: "unsupported",
+  });
+  expect(nativePage().pageId).toBe(page.pageId);
+  expect(mockUnmount).not.toHaveBeenCalled();
+  expect(screen.queryByText("Couldn't load definitions.")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  // Optional media feedback must not prevent another publisher entry action.
+  nativeEvent({ type: "entry", pageId: page.pageId, term: "apple" });
+  fireEvent.press(screen.getByRole("button", { name: "Look up apple" }));
+  expect(props.onLookupTerm).toHaveBeenCalledWith("apple", {
+    sourceTerm: "US",
+    relation: "dictionary-entry",
+    dictionarySourceId: "device:one",
+  });
+});
+it("retries with a new page identity and handles current-page retirement", async () => {
+  render(<DictionaryModal {...props} />);
+  await screen.findByTestId("linked-native-view");
+  const first = nativePage();
+  nativeEvent({ type: "error", pageId: first.pageId, code: "read-failed" });
+  fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  const second = nativePage();
+  expect(second.pageId).not.toBe(first.pageId);
+  expect(mockUnmount).toHaveBeenCalledWith(first.pageId);
+  nativeEvent({ type: "ready", pageId: first.pageId });
+  expect(props.onClose).not.toHaveBeenCalled();
+  nativeEvent({ type: "retired", pageId: second.pageId });
+  expect(props.onClose).toHaveBeenCalledTimes(1);
 });
