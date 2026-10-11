@@ -34,6 +34,8 @@ import {
   ExpoSettingsSwitch,
 } from "./ExpoSettingsControls";
 import { colorTokensByTheme } from "../../styles/tokens";
+import { getDocumentAsync } from "expo-document-picker";
+import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 
 const settingsMocks = vi.hoisted(() => ({
   expoFileUris: [] as string[],
@@ -2649,6 +2651,50 @@ describe("SettingsScreen saved accounts", () => {
     expect(shortcutControl?.values).toEqual(["Standard", "Vim"]);
     expect(shortcutControl?.style).toEqual(
       expect.objectContaining({ width: "100%" }),
+    );
+  });
+
+  it("imports a picked wordbook with its native URI transport and refreshes the list", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+    const imported = book(3, "Practice", 3, true);
+    vi.mocked(getDocumentAsync).mockResolvedValueOnce({
+      canceled: false,
+      assets: [
+        {
+          uri: "content://documents/42",
+          name: "Practice.csv",
+          mimeType: "text/csv",
+          lastModified: 0,
+        },
+      ],
+    });
+    const importWordbook = vi
+      .spyOn(userSettingsApi, "importWordbook")
+      .mockImplementationOnce(async () => {
+        settingsMocks.getWordbooks.mockResolvedValue({ items: [imported] });
+        return {
+          item: imported,
+          created: true,
+          total_count: 3,
+          imported_count: 3,
+          duplicate_count: 0,
+          skipped_count: 0,
+        };
+      });
+    renderWithProviders(<WordbooksSettingsScreen />);
+    await screen.findByText("No wordbooks yet. Import a file to create one.");
+    fireEvent.press(screen.getByText("Import File"));
+    expect(await screen.findByText("Practice")).toBeTruthy();
+    expect(importWordbook).toHaveBeenCalledWith(
+      { uri: "content://documents/42", name: "Practice.csv", type: "text/csv" },
+      undefined,
+      { fetchImplementation: nativeMultipartFetch },
     );
   });
 

@@ -17,6 +17,7 @@ import { File } from "expo-file-system";
 import { getInfoAsync } from "expo-file-system/legacy";
 import { ProtectedAvatarImage } from "../../components/ProtectedAvatarImage";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
+import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 import {
   authService,
   dictionaryApi,
@@ -1312,11 +1313,15 @@ function SettingsScreen({
       setWordbookBusy(true);
       setWordbookMessage(null);
 
-      const importResult = await userSettingsApi.importWordbook({
-        uri: asset.uri,
-        name: asset.name || t("settings:wordbooks.importedFileName"),
-        type: asset.mimeType || "text/plain",
-      });
+      const importResult = await userSettingsApi.importWordbook(
+        {
+          uri: asset.uri,
+          name: asset.name || t("settings:wordbooks.importedFileName"),
+          type: asset.mimeType || "text/plain",
+        },
+        undefined,
+        { fetchImplementation: nativeMultipartFetch },
+      );
       await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
       setWordbookMessage(
         describeMessage("settings:wordbooks.importSummary", {

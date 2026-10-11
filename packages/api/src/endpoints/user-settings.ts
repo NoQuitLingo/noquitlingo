@@ -1,4 +1,11 @@
-import { apiDelete, apiGet, apiPatch, authFetch, authService } from "../auth";
+import {
+  apiDelete,
+  apiGet,
+  apiPatch,
+  authFetch,
+  authService,
+  type FetchImplementation,
+} from "../auth";
 import type { components } from "../schema";
 
 export type WordbookSummary = components["schemas"]["WordbookSummary"];
@@ -46,7 +53,11 @@ export const userSettingsApi = {
     return apiGet("/api/settings/wordbooks") as Promise<WordbookListResponse>;
   },
 
-  async importWordbook(file: Blob | NativeUpload, filename?: string) {
+  async importWordbook(
+    file: Blob | NativeUpload,
+    filename?: string,
+    options: { fetchImplementation?: FetchImplementation } = {},
+  ) {
     const current = authService.captureRuntimeGuard(),
       owner = localWordbooks;
     const formData = new FormData();
@@ -55,11 +66,15 @@ export const userSettingsApi = {
     } else {
       formData.append("file", file as any);
     }
-    const response = await authFetch("/api/settings/wordbooks/import", {
-      method: "POST",
-      headers: { Accept: "application/json" },
-      body: formData,
-    });
+    const response = await authFetch(
+      "/api/settings/wordbooks/import",
+      {
+        method: "POST",
+        headers: { Accept: "application/json" },
+        body: formData,
+      },
+      options.fetchImplementation,
+    );
     if (!response.ok) {
       throw new Error(
         await responseError(response, "Failed to import Wordbook"),
