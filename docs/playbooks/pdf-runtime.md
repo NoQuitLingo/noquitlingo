@@ -64,6 +64,11 @@ auth owner for a verified retained binding. A saved profile alone cannot issue i
 Use `isPdfReaderSessionAdmitted` and `pdfReaderSessionDeadline`, never a fabricated
 future expiry or a numeric comparison with null. A batched A→B→A still replaces
 the WebView, including re-admission to the same scope.
+Android WebView also reports same-document history updates through `onLoadStart`.
+Ignore callbacks with `loading: false`: they do not replace the JavaScript document
+or reset bridge request IDs. An actual subsequent document load still retires and
+recreates the native session and its business ports. Treating every history callback
+as a reload can repeatedly replace the reader before its first canvas paints.
 Scope retirement immediately rejects old callbacks, sends a scoped `RETIRE`,
 and stops the old view. React StrictMode cleanup alone must not stop a view that
 the matching setup will reuse. Explicit reload creates a new session; revision

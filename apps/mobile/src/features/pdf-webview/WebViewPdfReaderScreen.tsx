@@ -951,7 +951,10 @@ function NativePdfReaderLifetime({
           }
           onMessage={handleMessage}
           onLoadStart={(event) => {
+            // Android also emits this callback for same-document history
+            // updates. Those do not replace JS or reset bridge request IDs.
             if (
+              event.nativeEvent.loading === false ||
               !isCurrent() ||
               !isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)
             )

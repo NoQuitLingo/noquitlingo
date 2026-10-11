@@ -586,6 +586,41 @@ describe("native PDF host lifetime", () => {
     },
   );
 
+  it("keeps the reader lifetime for non-loading Android history notifications", async () => {
+    renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+    await screen.findByTestId("native-pdf-webview");
+    const props = mocks.props;
+    const owner = bootstrap(props).session;
+
+    // Android also maps doUpdateVisitedHistory to onLoadStart, including
+    // same-document history.replaceState notifications with loading=false.
+    await act(async () => {
+      props.onLoadStart({
+        nativeEvent: { url: props.source.uri, loading: false },
+      });
+      props.onLoadStart({
+        nativeEvent: { url: props.source.uri, loading: true },
+      });
+    });
+    expect(bootstrap().session.id).toBe(owner.id);
+    expect(mocks.stopLoading).not.toHaveBeenCalled();
+
+    await act(async () => {
+      props.onLoadStart({
+        nativeEvent: { url: props.source.uri, loading: false },
+      });
+      message(props, {
+        type: "PDF_READY",
+        sourceId: owner.sourceId,
+        pageCount: 3,
+        documentRevision: `sha256:${"a".repeat(64)}`,
+      });
+    });
+    await waitFor(() => expect(screen.queryByText("Loading PDF…")).toBeNull());
+    expect(bootstrap().session.id).toBe(owner.id);
+    expect(mocks.stopLoading).not.toHaveBeenCalled();
+  });
+
   it("recreates all PDF business ports when a document reload resets renderer request IDs", async () => {
     vi.spyOn(mobilePageProgressStore, "read").mockResolvedValue(
       "retained-native-bookmark",
