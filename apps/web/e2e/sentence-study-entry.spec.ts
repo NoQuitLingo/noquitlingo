@@ -11,7 +11,7 @@ test("Study catalog failure remains unavailable until a successful retry", async
   page,
 }) => {
   await installAuthenticatedSession(page);
-  let phase: "failed" | "held" | "ready" | "empty" = "failed";
+  let phase: "failed" | "held" | "ready" | "empty" | "denied" = "failed";
   let catalogRequests = 0;
   let releaseRetry!: () => void;
   const retryBarrier = new Promise<void>((resolve) => {
@@ -25,7 +25,7 @@ test("Study catalog failure remains unavailable until a successful retry", async
         catalogRequests++;
         if (phase === "held") await retryBarrier;
         await route.fulfill({
-          status: phase === "failed" ? 503 : 200,
+          status: phase === "failed" ? 503 : phase === "denied" ? 403 : 200,
           json:
             phase === "failed"
               ? { detail: "private catalog diagnostic" }
@@ -99,6 +99,15 @@ test("Study catalog failure remains unavailable until a successful retry", async
 
   phase = "empty";
   await page.goto("/sentence-study");
+  await expect(page.getByText("No books found in the library.")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  phase = "denied";
+  await page.reload();
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  await expect(page.getByText("No books found in the library.")).toHaveCount(0);
+  phase = "empty";
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(page.getByText("No books found in the library.")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });

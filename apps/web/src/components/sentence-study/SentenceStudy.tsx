@@ -26,6 +26,7 @@ import {
 } from "@lumoralingo/api";
 import {
   CacheReadError,
+  epubStudyCatalogResource,
   type ReadingCore,
 } from "@lumoralingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
@@ -59,12 +60,18 @@ import {
   type ReadingProgressBinding,
   type ReadingBookmarkController,
   useSentenceStudyCompletion,
+  useLocalDataResource,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { parseJSONSSEStream } from "../../utils/sseParser";
-import { openSavedTextResult } from "@lumoralingo/shared/local-data";
+import {
+  getLocalDataRuntime,
+  LocalDataError,
+  openSavedTextResult,
+  snapshotLocalResource,
+} from "@lumoralingo/shared/local-data";
 import { useToast } from "../../components/ui/Toast";
 import { navigateBackOr } from "../../utils/navigation";
 import { resolveSentenceStudyBootstrapTarget } from "./bootstrap";
@@ -297,6 +304,21 @@ const ScopedSentenceStudy = () => {
     state: { settings },
   } = useGlobalState();
   const highlightState = useHighlightState();
+  const catalogResource = useMemo(
+    () => snapshotLocalResource("library", epubStudyCatalogResource(authFetch)),
+    [],
+  );
+  const localRuntime = getLocalDataRuntime(cache);
+  if (!localRuntime) throw new Error("Local data unavailable");
+  // Bootstrap owns acquisition; observe its committed refreshes without starting
+  // another request. Local-Only keeps its separate catalog adapter.
+  const catalog = useLocalDataResource({
+    runtime: localRuntime,
+    resource: catalogResource,
+    enabled: settings.desktopRuntimeMode !== "local-only",
+    synchronize: false,
+  });
+  const displayedBooks = catalog.data?.items ?? books;
 
   const activeWordbookSet = highlightState.wordbookWordSet;
   const globalDifficultWords = useMemo(() => {
@@ -892,7 +914,7 @@ const ScopedSentenceStudy = () => {
         }
 
         const [booksData, lastSession] = (await Promise.all([
-          sentenceStudyApi.getBooks(),
+          sentenceStudyApi.getBooks({ refresh: initialReloadVersion > 0 }),
           sentenceStudyApi.getLastSession(),
         ])) as [{ items?: BookItem[] }, LastSession | null];
         if (cancelled) return;
@@ -2367,6 +2389,42 @@ const ScopedSentenceStudy = () => {
           }}
         />
       );
+    const directoryView =
+      view === VIEW_STATES.BOOK_SHELF || view === VIEW_STATES.ARTICLE_LIST;
+    if (
+      directoryView &&
+      settings.desktopRuntimeMode !== "local-only" &&
+      catalog.failure instanceof LocalDataError &&
+      catalog.failure.code === "restricted"
+    ) {
+      return (
+        <ReadingEntryState
+          error={
+            loading
+              ? null
+              : describeMessage(
+                  "learning:sentenceStudy.errors.unavailableMessage",
+                )
+          }
+          onRetry={retryLoad}
+          onBack={() => {
+            void handleBack();
+          }}
+        />
+      );
+    }
+    if (
+      directoryView &&
+      !loading &&
+      !loadError &&
+      catalog.data?.items.length === 0 &&
+      !resolveSentenceStudyBootstrapTarget(window.location.search)
+        .preferredBookId
+    ) {
+      return (
+        <BookShelfView books={[]} loading={false} onSelectBook={selectBook} />
+      );
+    }
     switch (view) {
       case VIEW_STATES.BOOK_SHELF:
         if (loadError) {
@@ -2382,7 +2440,7 @@ const ScopedSentenceStudy = () => {
         }
         return (
           <BookShelfView
-            books={books}
+            books={displayedBooks}
             loading={loading}
             onSelectBook={selectBook}
           />
@@ -2410,7 +2468,7 @@ const ScopedSentenceStudy = () => {
             loading={loading && articles.length === 0}
             onBack={handleBack}
             onSelectArticle={startStudying}
-            books={books}
+            books={displayedBooks}
             onSelectBook={selectBook}
           />
         );

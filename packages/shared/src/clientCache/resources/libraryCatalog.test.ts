@@ -6,6 +6,7 @@ import {
   audiobookLibraryResource,
   comicLibraryResource,
   comicLibraryStateResource,
+  epubStudyCatalogResource,
 } from "./libraryCatalog";
 
 const book = {
@@ -56,6 +57,30 @@ const context = { signal: new AbortController().signal, validators: {} };
 const response = (value: unknown) => vi.fn(async () => Response.json(value));
 
 describe("dedicated library cache resources", () => {
+  it("projects only EPUB selector fields and rejects unidentifiable books", async () => {
+    const item = {
+      id: "book",
+      title: "Book",
+      size_bytes: 42,
+      filename: "book.epub",
+    };
+    const resource = epubStudyCatalogResource(
+      response({
+        items: [{ ...item, provider_path: "/private", progress: 5 }],
+      }),
+    );
+    const result = await resource.fetch(context);
+    expect(result).toMatchObject({ data: { items: [item] } });
+    expect(resource.validate({ items: [item] })).toBe(true);
+    expect(resource.validate({ items: [{ ...item, progress: 5 }] })).toBe(
+      false,
+    );
+    await expect(
+      epubStudyCatalogResource(
+        response({ items: [{ title: "Missing ID" }] }),
+      ).fetch(context),
+    ).rejects.toMatchObject({ code: "invalid-response" });
+  });
   it("preserves audiobook card semantics without persisting progress or media credentials", async () => {
     const resource = audiobookLibraryResource(
       response(

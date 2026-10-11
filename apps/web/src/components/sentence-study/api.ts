@@ -3,7 +3,17 @@
  * Unified API calls for the SentenceStudy module.
  */
 import { authFetch, apiGet, apiPost } from "../../api/auth";
-import { sentenceStudyApi as sharedSentenceStudyApi } from "@lumoralingo/api";
+import {
+  readingApi,
+  sentenceStudyApi as sharedSentenceStudyApi,
+} from "@lumoralingo/api";
+import { epubStudyCatalogResource } from "@lumoralingo/shared/client-cache";
+import {
+  getLocalDataRuntime,
+  readLocalResource,
+  snapshotLocalResource,
+} from "@lumoralingo/shared/local-data";
+import { getWebClientCache } from "../../lib/webClientCache";
 import { setLexicalMastery } from "../../api/client";
 import { dictionaryApi } from "../../api/dictionary";
 import { contentProgressAdapter } from "../../utils/contentProgressAdapter";
@@ -127,12 +137,18 @@ export const sentenceStudyApi = {
     });
   },
 
-  async getBooks() {
+  async getBooks(options?: { refresh?: boolean }) {
     const settings = await getDesktopLocalSentenceStudySettings();
     if (await shouldUseDesktopLocalSentenceStudy(settings)) {
       return getReadingCatalog(settings);
     }
-    return apiGet(`${BASE_URL}/api/content/catalog/epub`);
+    const runtime = getLocalDataRuntime(getWebClientCache());
+    if (!runtime) throw new Error("Local data unavailable");
+    return readLocalResource(
+      runtime,
+      snapshotLocalResource("library", epubStudyCatalogResource(authFetch)),
+      options,
+    );
   },
 
   async getArticles(itemId?: string) {
@@ -140,12 +156,9 @@ export const sentenceStudyApi = {
     if (await shouldUseDesktopLocalSentenceStudy(settings)) {
       return getReadingUnitsWithStatus(itemId || "", undefined, settings);
     }
-    const targetId = itemId || "";
-    const params = new URLSearchParams({
-      item_id: targetId,
-      include_status: "true",
+    return readingApi.getArticlesWithStatus(itemId, {
+      mode: "sentence_study",
     });
-    return apiGet(`${BASE_URL}/api/content/units/epub?${params.toString()}`);
   },
 
   async getArticle(sourceId: string) {

@@ -9,8 +9,10 @@ const {
   desktopBridgeMock,
   dictionaryApiMock,
   readingAdapterMock,
+  readingApiMock,
   sharedStudyMock,
 } = vi.hoisted(() => ({
+  readingApiMock: { getArticlesWithStatus: vi.fn() },
   sharedStudyMock: {
     recordLearning: vi.fn(),
     recordReviewEvidence: vi.fn(),
@@ -54,6 +56,7 @@ vi.mock("../../api/auth", () => ({
 vi.mock("@lumoralingo/api", async (original) => ({
   ...(await original<typeof import("@lumoralingo/api")>()),
   sentenceStudyApi: sharedStudyMock,
+  readingApi: readingApiMock,
 }));
 
 vi.mock("../../api/dictionary", () => ({
@@ -147,16 +150,16 @@ describe("sentenceStudyApi content progress", () => {
     );
   });
 
-  it("requests remote article units through a query item id", async () => {
-    apiGetMock.mockResolvedValue({ units: [] });
+  it("uses the retained unit owner without switching to lightweight Reading mode", async () => {
+    const units = { units: [{ source_id: "epub:book:2" }] };
+    readingApiMock.getArticlesWithStatus.mockResolvedValue(units);
 
-    await sentenceStudyApi.getArticles(
-      "01_economist/te_2026.02.28/TheEconomist.2026.02.28.epub",
-    );
+    await expect(sentenceStudyApi.getArticles("book")).resolves.toBe(units);
 
-    expect(apiGetMock).toHaveBeenCalledWith(
-      "/api/content/units/epub?item_id=01_economist%2Fte_2026.02.28%2FTheEconomist.2026.02.28.epub&include_status=true",
-    );
+    expect(readingApiMock.getArticlesWithStatus).toHaveBeenCalledWith("book", {
+      mode: "sentence_study",
+    });
+    expect(apiGetMock).not.toHaveBeenCalled();
   });
 
   it("uses desktop-local content and progress adapters in Local-Only mode", async () => {

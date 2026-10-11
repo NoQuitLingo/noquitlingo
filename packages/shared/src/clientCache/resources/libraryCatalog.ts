@@ -122,6 +122,29 @@ export function audiobookLibraryResource(
   );
 }
 
+/** Small EPUB selector catalog; never persist bundle/provider details. */
+export function epubStudyCatalogResource(request: NavigationRequest) {
+  return catalogResource(
+    request,
+    "",
+    "epub-study-catalog",
+    "/api/content/catalog/epub",
+    (value) => ({
+      items: rows(object(value).items).map((entry) => {
+        const row = object(entry);
+        const id = text(row.id ?? row.filename);
+        if (!id) invalid();
+        return {
+          id,
+          title: text(row.title),
+          size_bytes: integer(row.size_bytes ?? 0),
+          ...(row.filename == null ? {} : { filename: text(row.filename) }),
+        };
+      }),
+    }),
+  );
+}
+
 export interface CachedComicLibraryItem {
   id: string;
   source_id: string;
