@@ -673,14 +673,31 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
       async run(context) {
         const books =
           (await wordbooksLocalResource().read(context)).data?.items ?? [];
-        for (const book of books) {
+        const cursorId = "wordbooks:entries:cursor";
+        const previous = await context.checkpoint(cursorId);
+        const start =
+          books.findIndex((book) => book.id === previous?.cursor) + 1;
+        const candidates = [...books.slice(start), ...books.slice(0, start)];
+        for (const book of candidates) {
           const active = await context.checkpoint(`wordbook:active:${book.id}`);
           if (active && Date.now() - active.synchronizedAt < 5 * 60_000)
             continue;
+          // Advance before the request, including failed or interrupted turns.
+          // One missing/conflicted book must not starve peers after restart.
+          // This is a scheduling cursor, not entry readiness or a command ACK.
+          await context.commit({
+            origin: "remote",
+            checkpoint: {
+              id: cursorId,
+              recipe: 1,
+              cursor: book.id,
+              snapshot: null,
+              coverage: "partial",
+              synchronizedAt: Date.now(),
+            },
+          });
           try {
-            return (
-              (await prepareBook(context, book)) || books.at(-1)?.id !== book.id
-            );
+            return (await prepareBook(context, book)) || books.length > 1;
           } catch (error) {
             if (error instanceof ApiError && error.status === 409)
               await context.commit({
