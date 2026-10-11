@@ -946,6 +946,11 @@ vi.mock(
   }),
 );
 
+// Device dictionary interactions are covered by their dedicated Jest suite.
+vi.mock("./DeviceDictionarySettings", () => ({
+  DeviceDictionarySettings: () => null,
+}));
+
 vi.mock("../../../src/features/settings/DesignSystemSettingsRow", () => ({
   DesignSystemSettingsRow: () => null,
 }));

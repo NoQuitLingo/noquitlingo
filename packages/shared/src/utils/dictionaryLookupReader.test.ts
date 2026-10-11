@@ -128,6 +128,57 @@ async function setup(words = ["learn"]) {
   };
 }
 describe("visible dictionary lookup owner", () => {
+  it.each(["warm", "cold"])(
+    "applies the selected source order to a %s cached result without rewriting it",
+    async (lifecycle) => {
+      const storage = createMemoryCacheStorage();
+      const warm = new ClientReadCache(storage);
+      warm.setScope("https://server/account-a");
+      cleanup.push(() => warm.dispose());
+      const ids = ["free_alpha", "free_beta"];
+      await warm.read(
+        dictionarySourcesResource(async () =>
+          Response.json({ ...catalogue(), items: ids.map(source) }),
+        ),
+      );
+      const request = vi.fn(async () =>
+        Response.json({
+          word: "learn",
+          found: true,
+          results: ids.flatMap((id) => lookup("learn", id, id).results),
+        }),
+      );
+      const resource = dictionaryLookupResource(request, "learn", ids);
+      await warm.read(resource);
+      request.mockClear();
+      const cache = lifecycle === "cold" ? new ClientReadCache(storage) : warm;
+      if (lifecycle === "cold") {
+        warm.dispose();
+        cache.setScope("https://server/account-a");
+        cleanup.push(() => cache.dispose());
+      }
+      const changes = vi.fn();
+      const owner = observeDictionaryLookup({
+        reader: createCachedDictionaryReader(cache, request),
+        word: "learn",
+        sourceIds: [...ids].reverse(),
+        onChange: changes,
+        onScopeRetired: vi.fn(),
+      });
+      cleanup.push(() => owner.dispose());
+      await flush();
+      const visible = changes.mock.lastCall?.[0].data;
+      expect(
+        visible.sources.map((item: { sourceId: string }) => item.sourceId),
+      ).toEqual([...ids].reverse());
+      expect(visible.sources[0].entry.definitions[0].text).toBe("free_beta");
+      expect(
+        (await cache.read(resource)).data.results.map((item) => item.source_id),
+      ).toEqual(ids);
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
+
   it("starts restored term reads while source validation is held and accepts new text without waiting for it", async () => {
     const fixture = await setup();
     vi.setSystemTime(

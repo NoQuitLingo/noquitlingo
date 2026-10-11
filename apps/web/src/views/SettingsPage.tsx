@@ -47,10 +47,11 @@ import type {
   LocalDictionaryImportCapabilitiesResponse,
   LocalDictionaryImportJobResponse,
   LocalDictionaryImportPlanResponse,
-  DictionaryRuntimeState,
   DictionarySourceSummary,
 } from "@lumoralingo/api";
 import { dictionaryApi } from "../api/dictionary";
+import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
+import { getWebClientCache } from "../lib/webClientCache";
 import { DeviceDictionarySettings } from "./settings/DeviceDictionarySettings";
 import {
   SUPPORTED_EXPLANATION_LOCALES,
@@ -61,12 +62,13 @@ import {
   normalizeDictionaryRuntimeState,
   THEME_PREFERENCES,
   useLocalWordbooks,
+  useLocalSnapshotQuery,
   type CollocationDisplayLevel,
   type ExplanationLocale,
   type ThemePreference,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../context/GlobalContext";
-import { getAuthBaseUrl } from "../api/auth";
+import { authFetch, getAuthBaseUrl } from "../api/auth";
 import { resolveBackendOrigin } from "../utils/backendEndpoint";
 import {
   deleteWordbook,
@@ -122,6 +124,8 @@ import {
   reportWebActionFailure,
   resolveWebActionFailure,
 } from "../utils/actionFailureReporting";
+
+const EMPTY_DICTIONARY_SOURCES: DictionarySourceSummary[] = [];
 
 // --- Reusable Components for Scalability ---
 
@@ -750,11 +754,21 @@ const SettingsPage = () => {
   const [wordbookDeleteBusy, setWordbookDeleteBusy] = useState(false);
   const [wordbookDeleteTarget, setWordbookDeleteTarget] =
     useState<WordbookSummary | null>(null);
-  const [dictionarySources, setDictionarySources] = useState<
-    DictionarySourceSummary[]
-  >([]);
-  const [dictionaryRuntimeState, setDictionaryRuntimeState] =
-    useState<DictionaryRuntimeState>();
+  const dictionarySourceQuery = useLocalSnapshotQuery({
+    feature: "saved-results",
+    cache: getWebClientCache(),
+    resource: dictionarySourcesResource(authFetch),
+  });
+  const dictionarySources =
+    dictionarySourceQuery.data?.items ?? EMPTY_DICTIONARY_SOURCES;
+  const dictionaryRuntimeState = dictionarySourceQuery.data
+    ? normalizeDictionaryRuntimeState(
+        dictionarySourceQuery.data.runtime?.state,
+        dictionarySources,
+      )
+    : dictionarySourceQuery.isLoading
+      ? undefined
+      : "unavailable";
   const [dictionaryMessage, setDictionaryMessage] =
     useState<MessageDescriptor | null>(null);
   const [dictionaryImportCapabilities, setDictionaryImportCapabilities] =
@@ -1047,20 +1061,12 @@ const SettingsPage = () => {
 
   const refreshDictionarySources = async () => {
     setDictionaryMessage(null);
-    try {
-      const response = await dictionaryApi.listSources();
-      const items = Array.isArray(response?.items) ? response.items : [];
-      setDictionarySources(items);
-      setDictionaryRuntimeState(
-        normalizeDictionaryRuntimeState(response?.runtime?.state, items),
-      );
-    } catch (error) {
-      reportWebActionFailure(error, {
+    const result = await dictionarySourceQuery.refetch();
+    if (result.isError) {
+      reportWebActionFailure(result.error, {
         operation: "settings.dictionary_sources.load",
         severity: "warning",
       });
-      setDictionaryRuntimeState("unavailable");
-      setDictionaryMessage(null);
     }
   };
 
@@ -1693,11 +1699,6 @@ const SettingsPage = () => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    void refreshDictionarySources();
-    // Source discovery is user-triggered after initial settings load.
-  }, [dictionaryImportAvailable]);
 
   useEffect(() => {
     void refreshDictionaryImportCapabilities();

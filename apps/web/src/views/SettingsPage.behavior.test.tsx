@@ -14,9 +14,11 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
+  dictionarySourcesResource,
 } from "@lumoralingo/shared/client-cache";
 import {
   registerVocabulary,
+  snapshotLocalResource,
   type PreparationRecipe,
 } from "@lumoralingo/shared/local-data";
 import {
@@ -46,6 +48,7 @@ import {
 } from "@lumoralingo/shared";
 
 import SettingsPage from "./SettingsPage";
+import { authFetch } from "../api/auth";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
@@ -159,6 +162,12 @@ vi.mock("../context/GlobalContext", () => ({
 vi.mock("../api/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/auth")>()),
   getAuthBaseUrl: settingsMocks.getAuthBaseUrl,
+  authFetch: (...args: Parameters<typeof authService.authFetch>) =>
+    authService.authFetch(...args),
+}));
+
+vi.mock("../lib/webClientCache", () => ({
+  getWebClientCache: () => cache,
 }));
 
 vi.mock("../api/userSettings", () => ({
@@ -402,6 +411,21 @@ describe("SettingsPage Storybook opener", () => {
     vi.spyOn(authService, "authFetch").mockImplementation(
       async (path, options) => {
         const url = new URL(path, "http://127.0.0.1:8000");
+        if (url.pathname === "/api/dictionary/sources") {
+          const response = await settingsMocks.dictionaryListSources();
+          if (response instanceof Response) return response;
+          return businessJson({
+            ...response,
+            runtime: {
+              state: response.items.length ? "ready" : "unconfigured",
+              source_count: response.items.length,
+              queryable_source_count: response.items.filter(
+                (item: { status: string }) => item.status === "ready",
+              ).length,
+              ...response.runtime,
+            },
+          });
+        }
         if (url.pathname === "/api/settings/wordbooks") {
           const response = await settingsMocks.getWordbooks();
           const items = response.items.map((item: Record<string, unknown>) => ({
@@ -774,6 +798,66 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       screen.queryByText("Network request failed"),
     ).not.toBeInTheDocument();
+  });
+
+  it("restores dictionary controls after restart and failed refresh, but withdraws a denied catalog", async () => {
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: [
+        {
+          source_id: "free_dictionary",
+          display_name: "Free Dictionary",
+          kind: "free",
+          format: "sqlite",
+          capabilities: ["entry"],
+          status: "ready",
+          artifact_version: 1,
+          license: { redistributable: true },
+        },
+      ],
+    });
+    const first = renderSettingsPage();
+    expect(
+      await screen.findByRole("checkbox", {
+        name: "Free Dictionary dictionary source",
+      }),
+    ).toHaveAttribute("aria-checked", "true");
+    first.unmount();
+    const scope = cache.getScope()!;
+    cache.dispose();
+    cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope(scope);
+    settingsMocks.dictionaryListSources.mockRejectedValue(
+      new TypeError("offline"),
+    );
+    await business.reopen(cache, true);
+    renderSettingsPage();
+    expect(
+      await screen.findByRole("checkbox", {
+        name: "Free Dictionary dictionary source",
+      }),
+    ).toHaveAttribute("aria-checked", "true");
+    const resource = snapshotLocalResource(
+      "saved-results",
+      dictionarySourcesResource(authFetch),
+    );
+    await waitFor(() =>
+      expect(business.runtime.refreshState(resource.id)).toBe("failed"),
+    );
+    expect(screen.queryByText("No dictionary is available")).toBeNull();
+    settingsMocks.dictionaryListSources.mockResolvedValue(
+      new Response(null, { status: 403 }),
+    );
+    await act(async () => {
+      await business.runtime.synchronize(resource, true).catch(() => undefined);
+    });
+    expect(
+      await screen.findByText("No dictionary is available"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "Free Dictionary dictionary source",
+      }),
+    ).toBeNull();
   });
 
   it("keeps desktop runtime settings under System", async () => {
@@ -1199,7 +1283,9 @@ describe("SettingsPage Storybook opener", () => {
         {
           source_id: "oxford",
           display_name: "Oxford",
-          kind: "mdx",
+          kind: "local",
+          format: "mdict",
+          artifact_version: 1,
           status: "ready",
           capabilities: ["entry"],
           entry_count: 1200,
@@ -1250,7 +1336,9 @@ describe("SettingsPage Storybook opener", () => {
         {
           source_id: "collins",
           display_name: "Collins",
-          kind: "mdx",
+          kind: "local",
+          format: "mdict",
+          artifact_version: 1,
           status: "ready",
           capabilities: ["entry"],
           entry_count: 2000,
@@ -1258,7 +1346,9 @@ describe("SettingsPage Storybook opener", () => {
         {
           source_id: "ldoce",
           display_name: "LDOCE",
-          kind: "mdx",
+          kind: "local",
+          format: "mdict",
+          artifact_version: 1,
           status: "ready",
           capabilities: ["entry"],
           entry_count: 1000,
@@ -1468,7 +1558,9 @@ describe("SettingsPage Storybook opener", () => {
         {
           source_id: "collins",
           display_name: "Collins",
-          kind: "mdx",
+          kind: "local",
+          format: "mdict",
+          artifact_version: 1,
           status: "ready",
           capabilities: ["entry"],
           entry_count: 2000,
@@ -1476,7 +1568,9 @@ describe("SettingsPage Storybook opener", () => {
         {
           source_id: "ldoce",
           display_name: "LDOCE",
-          kind: "mdx",
+          kind: "local",
+          format: "mdict",
+          artifact_version: 1,
           status: "ready",
           capabilities: ["entry"],
           entry_count: 1000,

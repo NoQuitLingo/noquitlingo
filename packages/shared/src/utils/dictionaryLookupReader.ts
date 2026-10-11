@@ -266,6 +266,9 @@ export function observeDictionaryLookup(
         publishTerms();
         return;
       }
+      const sourceOrder = new Map(
+        config.sourceIds.map((id, index) => [id, index]),
+      );
       const keyWord =
         options.keyWord && options.keyWord !== word
           ? options.keyWord
@@ -307,13 +310,21 @@ export function observeDictionaryLookup(
         slots.set(term, slot);
         const accept = (snapshot: Snapshot<DictionaryMultiLookupResult>) => {
           if (!termValid()) return;
-          const sources = (snapshot.data.results ?? []).map((lookup: any) =>
-            toInspectorSourceData(
-              lookup,
-              config.sourceMetaById.get(lookup?.source_id),
-              options.explanationLocale,
-            ),
-          );
+          // Cache identity is an unordered source set. Apply the user's order
+          // to this display projection, never to the shared retained response.
+          const sources = (snapshot.data.results ?? [])
+            .map((lookup: any) =>
+              toInspectorSourceData(
+                lookup,
+                config.sourceMetaById.get(lookup?.source_id),
+                options.explanationLocale,
+              ),
+            )
+            .sort(
+              (left, right) =>
+                (sourceOrder.get(left.sourceId) ?? sourceOrder.size) -
+                (sourceOrder.get(right.sourceId) ?? sourceOrder.size),
+            );
           slot.snapshot = {
             ...snapshot,
             data: {
