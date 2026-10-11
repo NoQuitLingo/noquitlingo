@@ -1,7 +1,21 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useI18n } from "@lumoralingo/i18n/react";
-import UnifiedArticleListMobile from "../src/components/UnifiedArticleListMobile";
+import { contentProgressApi, readingApi } from "@lumoralingo/api";
+import UnifiedArticleListMobile, {
+  type UnifiedArticleListMobileDataSource,
+} from "../src/components/UnifiedArticleListMobile";
 import { mobileRoutes } from "../src/navigation/routes";
+import { getMobileReadingCatalog } from "../src/lib/mobileReadingCatalog";
+
+const studyArticleListDataSource: UnifiedArticleListMobileDataSource = {
+  getBooks: getMobileReadingCatalog,
+  getArticles: (itemId, options) =>
+    readingApi.getArticlesWithStatus(itemId, {
+      ...options,
+      mode: "sentence_study",
+    }),
+  putProgress: (payload) => contentProgressApi.putProgress(payload),
+};
 
 export default function SentenceStudyEntryScreen() {
   const router = useRouter();
@@ -14,6 +28,7 @@ export default function SentenceStudyEntryScreen() {
       emptyText={t("reading:library.emptyStudy")}
       metricType="sentences"
       initialBookId={book_id ?? null}
+      dataSource={studyArticleListDataSource}
       onBackPress={() => {
         if (router.canGoBack()) {
           router.back();

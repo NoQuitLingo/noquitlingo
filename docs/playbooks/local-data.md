@@ -166,8 +166,9 @@ shared resolver uses those targets before requesting an online resolution. Expli
 Library Entry removal hides local membership while retaining learning content.
 Absence from a filtered or offset response cannot retire membership.
 
-Reading unit directories retain exact document revisions. The same directory
-reader backs both platforms. Web/Desktop uses the existing Reading bookmark
+Reading unit directories retain exact document revisions. Mobile Reading and
+Sentence Study selectors share the account-scoped catalog and mode-aware directory
+owner; catalog Retry explicitly refreshes that owner. Web/Desktop uses the existing Reading bookmark
 controller and lifecycle, including local restoration and conditional replay;
 review authority remains a separate boundary. Home projects Reading Continue from
 that bookmark store and saved entry metadata. It does not create another cursor.
