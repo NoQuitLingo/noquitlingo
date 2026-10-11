@@ -63,10 +63,20 @@ describe("dedicated library cache resources", () => {
       title: "Book",
       size_bytes: 42,
       filename: "book.epub",
+      source_format: "epub",
+      index_status: "migration_blocked",
     };
     const resource = epubStudyCatalogResource(
       response({
-        items: [{ ...item, provider_path: "/private", progress: 5 }],
+        items: [
+          {
+            ...item,
+            provider_path: "/private",
+            index_error: "/private/converter-error",
+            epub_parse_report: { path: "/private/report" },
+            progress: 5,
+          },
+        ],
       }),
     );
     const result = await resource.fetch(context);

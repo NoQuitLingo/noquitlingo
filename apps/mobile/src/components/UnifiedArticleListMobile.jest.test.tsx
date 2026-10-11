@@ -455,6 +455,43 @@ describe("UnifiedArticleListMobile loading transitions", () => {
     consoleWarn.mockRestore();
   });
 
+  it("explicitly refreshes the retained catalog when retrying a failed admission", async () => {
+    const consoleWarn = jest
+      .spyOn(console, "warn")
+      .mockImplementation(() => {});
+    const getBooks = jest
+      .fn()
+      .mockRejectedValueOnce(new Error("Catalog unavailable"))
+      .mockResolvedValue({
+        items: [{ id: "book-a", title: "Book A", article_count: 1 }],
+      });
+    const getArticles = jest.fn().mockResolvedValue({
+      units: [
+        {
+          source_id: "epub:book-a:0",
+          title: "Chapter 1",
+          index: 0,
+          sentence_count: 1,
+          status: "not_started",
+        },
+      ],
+    });
+    try {
+      renderReadingList({
+        dataSource: { getBooks, getArticles, putProgress: jest.fn() },
+      });
+      expect(await screen.findByText("Books unavailable")).toBeTruthy();
+      expect(getBooks).toHaveBeenNthCalledWith(1);
+
+      fireEvent.press(screen.getByText("Try again"));
+
+      await screen.findByText("Chapter 1");
+      expect(getBooks).toHaveBeenNthCalledWith(2, { refresh: true });
+    } finally {
+      consoleWarn.mockRestore();
+    }
+  });
+
   it("does not request chapters for books already marked as failed in the catalog", async () => {
     mockSentenceStudyApi.getBooks.mockResolvedValue({
       items: [

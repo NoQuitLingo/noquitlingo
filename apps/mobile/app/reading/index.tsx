@@ -1,10 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useI18n } from "@lumoralingo/i18n/react";
-import {
-  contentProgressApi,
-  readingApi,
-  sentenceStudyApi,
-} from "@lumoralingo/api";
+import { contentProgressApi, readingApi } from "@lumoralingo/api";
 import UnifiedArticleListMobile, {
   type UnifiedArticleListMobileDataSource,
 } from "../../src/components/UnifiedArticleListMobile";
@@ -13,9 +9,10 @@ import {
   normalizeInitialReadingBookId,
 } from "../../src/features/reading/readingEntryRoute";
 import { mobileRoutes } from "../../src/navigation/routes";
+import { getMobileReadingCatalog } from "../../src/lib/mobileReadingCatalog";
 
 const readingArticleListDataSource: UnifiedArticleListMobileDataSource = {
-  getBooks: () => sentenceStudyApi.getBooks(),
+  getBooks: getMobileReadingCatalog,
   getArticles: (itemId, options) =>
     readingApi.getArticlesWithStatus(itemId, options),
   putProgress: (payload) => contentProgressApi.putProgress(payload),

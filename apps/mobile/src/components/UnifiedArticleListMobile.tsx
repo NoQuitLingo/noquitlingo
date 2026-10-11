@@ -489,9 +489,9 @@ interface UnifiedArticleListMobileProps {
 }
 
 export interface UnifiedArticleListMobileDataSource {
-  getBooks: (
-    ...args: Parameters<typeof sentenceStudyApi.getBooks>
-  ) => ReturnType<typeof sentenceStudyApi.getBooks>;
+  getBooks: (options?: {
+    refresh?: boolean;
+  }) => ReturnType<typeof sentenceStudyApi.getBooks>;
   getArticles: (
     itemId?: string,
     options?: { limit?: number; offset?: number },
@@ -567,7 +567,7 @@ export default function UnifiedArticleListMobile({
   const articleDataSource = useMemo<UnifiedArticleListMobileDataSource>(
     () =>
       dataSource ?? {
-        getBooks: (...args) => sentenceStudyApi.getBooks(...args),
+        getBooks: () => sentenceStudyApi.getBooks(),
         getArticles: (itemId) => sentenceStudyApi.getArticles(itemId),
         putProgress: (...args) => contentProgressApi.putProgress(...args),
       },
@@ -590,41 +590,46 @@ export default function UnifiedArticleListMobile({
     loadedArticleCountRef.current = articles.length;
   }, [articles.length]);
 
-  const loadBooks = useCallback(async () => {
-    setIsLoadingBooks(true);
-    setBookLoadFailed(false);
-    try {
-      const data = await articleDataSource.getBooks();
-      const items = (data.items || data.books || []) as BookItem[];
-      booksRef.current = items;
-      setBooks(items);
-      setArticleCountsByBookKey((prev) => {
-        const next = { ...prev };
-        items.forEach((item) => {
-          const count = getBookInlineArticleCount(item);
-          if (count !== null) {
-            setBookArticleCountAliases(next, item, count);
-          }
+  const loadBooks = useCallback(
+    async (refresh = false) => {
+      setIsLoadingBooks(true);
+      setBookLoadFailed(false);
+      try {
+        const data = await (refresh
+          ? articleDataSource.getBooks({ refresh: true })
+          : articleDataSource.getBooks());
+        const items = (data.items || data.books || []) as BookItem[];
+        booksRef.current = items;
+        setBooks(items);
+        setArticleCountsByBookKey((prev) => {
+          const next = { ...prev };
+          items.forEach((item) => {
+            const count = getBookInlineArticleCount(item);
+            if (count !== null) {
+              setBookArticleCountAliases(next, item, count);
+            }
+          });
+          return next;
         });
-        return next;
-      });
-      setSelectedBookId((prev) => {
-        return resolveMobileSelectedBookId(
-          items,
-          initialBookId,
-          prev,
-          metricType,
-        );
-      });
-    } catch (error) {
-      reportMobileActionFailure(error, {
-        operation: "reading.book_catalog.load",
-      });
-      setBookLoadFailed(true);
-    } finally {
-      setIsLoadingBooks(false);
-    }
-  }, [articleDataSource, initialBookId, metricType]);
+        setSelectedBookId((prev) => {
+          return resolveMobileSelectedBookId(
+            items,
+            initialBookId,
+            prev,
+            metricType,
+          );
+        });
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation: "reading.book_catalog.load",
+        });
+        setBookLoadFailed(true);
+      } finally {
+        setIsLoadingBooks(false);
+      }
+    },
+    [articleDataSource, initialBookId, metricType],
+  );
 
   useEffect(() => {
     void loadBooks();
@@ -1407,7 +1412,7 @@ export default function UnifiedArticleListMobile({
           <TouchableOpacity
             accessibilityRole="button"
             className="rounded-lg bg-action-primary-bg px-5 py-3"
-            onPress={() => void loadBooks()}
+            onPress={() => void loadBooks(true)}
           >
             <Text className="text-sm font-semibold text-text-inverse">
               {t("reading:actions.tryAgain")}

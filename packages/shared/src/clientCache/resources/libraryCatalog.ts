@@ -139,6 +139,14 @@ export function epubStudyCatalogResource(request: NavigationRequest) {
           title: text(row.title),
           size_bytes: integer(row.size_bytes ?? 0),
           ...(row.filename == null ? {} : { filename: text(row.filename) }),
+          // Native selectors need these small admission/display hints. Do not
+          // retain converter errors, parse reports or provider paths.
+          ...(row.source_format == null
+            ? {}
+            : { source_format: text(row.source_format) }),
+          ...(row.index_status == null
+            ? {}
+            : { index_status: text(row.index_status) }),
         };
       }),
     }),
