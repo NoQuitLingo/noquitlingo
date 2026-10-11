@@ -16,6 +16,7 @@ import {
 let mockCache: ClientReadCache;
 let mockBooks: AudiobookLibraryItem[] = [];
 let mockHasContent = true;
+let mockFailure: Error | null = null;
 let mockLoading = false;
 let mockDownloadsLoading = false;
 const retainedDownloads = [
@@ -51,7 +52,7 @@ jest.mock("@lumoralingo/shared", () => ({
       books: mockBooks,
       hasContent: mockHasContent,
       isLoading: mockLoading,
-      failure: null,
+      failure: mockFailure,
     },
     actions: { refresh: mockRefresh },
   }),
@@ -164,6 +165,7 @@ beforeEach(() => {
   mockCache.setScope("account-a");
   mockBooks = [localBook("managed"), localBook("operator"), rss];
   mockHasContent = true;
+  mockFailure = null;
   mockLoading = false;
   mockDownloadsLoading = false;
   mockDownloads = retainedDownloads;
@@ -190,6 +192,36 @@ it.each(["server", "downloads"])(
       screen.getByRole("button", { name: "Open audiobook managed Book" }),
     ).toBeVisible();
     expect(screen.queryByRole("progressbar", { name: /^Loading/ })).toBeNull();
+  },
+);
+
+it.each([true, false])(
+  "distinguishes an admitted empty shelf from unavailable data after account switching (retained: %s)",
+  async (retained) => {
+    mockDownloads = [];
+    const view = render(<AudiobookLibraryScreen embeddedInLibraryPager />);
+    expect(
+      screen.getByRole("button", { name: "Open audiobook managed Book" }),
+    ).toBeVisible();
+
+    mockBooks = [];
+    mockHasContent = retained;
+    mockFailure = new Error("Temporary refresh failure");
+    await act(async () => mockCache.setScope("account-b"));
+    view.rerender(<AudiobookLibraryScreen embeddedInLibraryPager />);
+
+    expect(
+      screen.queryByRole("button", { name: "Open audiobook managed Book" }),
+    ).toBeNull();
+    if (retained) {
+      expect(screen.getByText("No audiobooks yet")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Refresh" })).toBeVisible();
+      expect(screen.queryByText("Audiobooks unavailable")).toBeNull();
+    } else {
+      expect(screen.getByText("Audiobooks unavailable")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+      expect(screen.queryByText("No audiobooks yet")).toBeNull();
+    }
   },
 );
 

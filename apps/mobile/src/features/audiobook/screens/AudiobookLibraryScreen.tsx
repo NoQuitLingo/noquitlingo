@@ -404,7 +404,9 @@ export default function AudiobookTabScreen({
     );
   }
 
-  if (error && books.length === 0) {
+  // An admitted empty catalog is usable content too. A failed refresh must
+  // not replace it with an unavailable screen after account re-entry.
+  if (error && !data.hasContent && books.length === 0) {
     return (
       <>
         <AudiobookLibraryErrorState
