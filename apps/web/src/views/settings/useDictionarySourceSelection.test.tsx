@@ -141,6 +141,30 @@ describe("useDictionarySourceSelection", () => {
     },
   );
 
+  it("commits the newly consented source alone and cancels an older debounced selection", () => {
+    vi.useFakeTimers();
+    const updateSelection = vi.fn();
+    const { result, unmount } = renderHook(() =>
+      useDictionarySourceSelection({
+        sources,
+        configuredSourceIds: ["free", "local"],
+        updateSelection,
+      }),
+    );
+    act(() => result.current.actions.setSourceEnabled("learner", true));
+    act(() =>
+      result.current.actions.setSourceEnabled("local", true, {
+        replaceSelection: true,
+        saveImmediately: true,
+      }),
+    );
+    expect(result.current.data.activeSourceIds).toEqual(["local"]);
+    expect(updateSelection).toHaveBeenCalledExactlyOnceWith(["local"]);
+    act(() => vi.advanceTimersByTime(800));
+    unmount();
+    expect(updateSelection).toHaveBeenCalledTimes(1);
+  });
+
   it("remembers a custom source position across disable and re-enable", () => {
     vi.useFakeTimers();
     const { result } = renderHook(() =>

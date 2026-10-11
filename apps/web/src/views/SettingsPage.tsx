@@ -53,6 +53,7 @@ import { dictionaryApi } from "../api/dictionary";
 import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
 import { getWebClientCache } from "../lib/webClientCache";
 import { DeviceDictionarySettings } from "./settings/DeviceDictionarySettings";
+import type { OnlineDictionarySelectionControls } from "@lumoralingo/shared/local-dictionaries/view-model";
 import {
   SUPPORTED_EXPLANATION_LOCALES,
   getServerHostLabel,
@@ -583,7 +584,7 @@ const SortableDictionarySourceRow = ({
       <div
         ref={setNodeRef}
         style={style}
-        className={`flex items-start gap-3 bg-surface-canvas px-3 py-3 ${rowDisabledClass}`}
+        className={`flex items-start gap-2 bg-surface-card px-3 py-3 hover:bg-surface-raisedHover ${rowDisabledClass}`}
       >
         <button
           type="button"
@@ -601,6 +602,7 @@ const SortableDictionarySourceRow = ({
         <button
           type="button"
           role="checkbox"
+          aria-description={t("dictionary:sources.online")}
           aria-checked={enabled}
           aria-disabled={rowInteractionDisabled}
           aria-label={t("settings:web.dictionary.source.label", {
@@ -613,9 +615,14 @@ const SortableDictionarySourceRow = ({
           }`}
         >
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-2">
-              <BookOpen className="h-3.5 w-3.5 shrink-0 text-text-muted" />
-              <span className="truncate text-sm font-medium text-text-primary">
+            <span className="flex items-start gap-2">
+              <span className="flex h-5 shrink-0 items-center">
+                <Cloud
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 text-text-muted"
+                />
+              </span>
+              <span className="break-words text-sm font-medium text-text-primary">
                 {source.display_name}
               </span>
             </span>
@@ -640,6 +647,7 @@ const SortableDictionarySourceRow = ({
             {enabled ? <Check className="h-4 w-4" /> : null}
           </span>
         </button>
+        <span aria-hidden="true" className="h-10 w-10 shrink-0" />
       </div>
     );
   }
@@ -2005,7 +2013,10 @@ const SettingsPage = () => {
     setDraggingDictionarySourceId(null);
   };
 
-  const renderDictionarySourceList = (rowMode: DictionarySourceListMode) => (
+  const renderDictionarySourceList = (
+    rowMode: DictionarySourceListMode,
+    onlineLookup: OnlineDictionarySelectionControls,
+  ) => (
     <DndContext
       sensors={dictionarySortSensors}
       collisionDetection={closestCenter}
@@ -2033,9 +2044,12 @@ const SettingsPage = () => {
           }
         >
           {orderedDictionarySources.map((source) => {
-            const queryable = isQueryableDictionarySource(source);
+            const queryable =
+              isQueryableDictionarySource(source) && onlineLookup.ready;
             const enabled =
-              queryable && activeDictionarySourceIds.includes(source.source_id);
+              onlineLookup.allowed &&
+              queryable &&
+              activeDictionarySourceIds.includes(source.source_id);
             const lockedOn = false;
             return (
               <SortableDictionarySourceRow
@@ -2045,9 +2059,33 @@ const SettingsPage = () => {
                 lockedOn={lockedOn}
                 queryable={queryable}
                 rowMode={rowMode}
-                activeDictionarySourceCount={activeDictionarySourceIds.length}
+                activeDictionarySourceCount={
+                  onlineLookup.allowed ? activeDictionarySourceIds.length : 0
+                }
                 draggingSourceId={draggingDictionarySourceId}
-                onToggle={setDictionarySourceEnabled}
+                onToggle={(sourceId, nextEnabled) => {
+                  if (nextEnabled && !onlineLookup.allowed) {
+                    void onlineLookup
+                      .enable(() =>
+                        setDictionarySourceEnabled(sourceId, true, {
+                          replaceSelection: true,
+                          saveImmediately: true,
+                        }),
+                      )
+                      .catch((error) =>
+                        reportWebActionFailure(error, {
+                          operation: "settings.dictionary_sources.enable",
+                        }),
+                      );
+                    return;
+                  }
+                  setDictionarySourceEnabled(sourceId, nextEnabled);
+                  if (
+                    !nextEnabled &&
+                    activeDictionarySourceIds.every((id) => id === sourceId)
+                  )
+                    void onlineLookup.disable();
+                }}
               />
             );
           })}
@@ -2311,6 +2349,9 @@ const SettingsPage = () => {
                 navigationId="learning"
                 title={learningSectionTitle}
                 icon={learningSectionIcon}
+                showHeading={
+                  !showDictionaryRows || showLearningRows || showWordbookRows
+                }
               >
                 {showLearningRows ? (
                   <>
@@ -2527,133 +2568,102 @@ const SettingsPage = () => {
                     />
                   </div>
                 ) : null}
-                {showDictionaryRows ? <DeviceDictionarySettings /> : null}
-                {showDictionaryRows && !isDesktopSettingsLayout ? (
-                  <div className="space-y-3 rounded-xl border border-border bg-surface-raised/30 p-4">
-                    <div className="overflow-hidden rounded-lg border border-border bg-surface-canvas">
-                      {dictionaryUnavailable ? (
-                        <div className="px-3 py-4">
-                          <div className="font-medium text-text-primary">
-                            {t("settings:web.dictionary.unavailableTitle")}
-                          </div>
-                          <div className="mt-1 text-sm leading-5 text-text-muted">
-                            {t(
-                              "settings:web.dictionary.unavailableDescription",
-                            )}
-                          </div>
-                        </div>
-                      ) : (
-                        renderDictionarySourceList("mobile")
-                      )}
-                    </div>
-
-                    {dictionaryMessage && !dictionaryUnavailable ? (
-                      <div className="text-xs text-action-primary-bg">
-                        {formatMessage(dictionaryMessage)}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-                {showDictionaryRows && isDesktopSettingsLayout ? (
+                {showDictionaryRows ? (
                   <div data-settings-section="dictionaries">
-                    <SettingsRow
-                      title={t("settings:web.dictionary.activeTitle")}
-                      description={t(
-                        "settings:web.dictionary.activeDescription",
-                      )}
-                      contentMode="full"
-                    >
-                      <div className="w-full space-y-3">
-                        <div className="rounded-lg border border-border bg-surface-raised/30 overflow-hidden">
-                          {dictionaryUnavailable ? (
-                            <div className="px-3 py-4">
-                              <div className="font-medium text-text-primary">
-                                {t("settings:web.dictionary.unavailableTitle")}
+                    <DeviceDictionarySettings
+                      onlineSources={{
+                        hasSources:
+                          !dictionaryUnavailable &&
+                          dictionarySources.length > 0,
+                        content: (onlineLookup) => (
+                          <>
+                            {!dictionaryUnavailable &&
+                              renderDictionarySourceList(
+                                "mobile",
+                                onlineLookup,
+                              )}
+                            {dictionaryMessage && !dictionaryUnavailable ? (
+                              <div className="px-3 py-2 text-xs text-action-primary-bg">
+                                {formatMessage(dictionaryMessage)}
                               </div>
-                              <div className="mt-1 text-sm leading-5 text-text-muted">
-                                {t(
-                                  "settings:web.dictionary.unavailableDescription",
-                                )}
-                              </div>
-                            </div>
-                          ) : (
-                            renderDictionarySourceList("desktop")
-                          )}
-                        </div>
-
-                        {dictionaryMessage && !dictionaryUnavailable ? (
-                          <div className="text-xs text-action-primary-bg">
-                            {formatMessage(dictionaryMessage)}
-                          </div>
-                        ) : null}
-                      </div>
-                    </SettingsRow>
-
-                    {canConfigureDesktopDictionaryArtifacts ? (
-                      <SettingsRow
-                        title={t("settings:web.dictionary.filesTitle")}
-                        description={t(
-                          "settings:web.dictionary.filesDescription",
-                        )}
-                        contentMode="full"
-                      >
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                          <div className="min-h-10 flex-1 rounded-lg border border-border bg-surface-card px-3 py-2 font-mono text-sm text-text-primary">
-                            {desktopDictionaryArtifactDir ||
-                              t("settings:web.dictionary.defaultFilesFolder")}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void handleChooseDictionaryArtifactDir();
-                            }}
-                            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-card px-3 text-sm font-medium text-text-primary transition hover:bg-surface-raisedHover"
-                          >
-                            <FolderOpen className="h-4 w-4" />
-                            {t("settings:web.dictionary.choose")}
-                          </button>
-                        </div>
-                      </SettingsRow>
-                    ) : null}
-
-                    <DictionaryImportPanel
-                      title={dictionaryImportRowTitle}
-                      description={dictionaryImportRowDescription}
-                      capabilities={dictionaryImportCapabilities}
-                      capabilityLoading={dictionaryImportCapabilityLoading}
-                      canShowBuilder={canShowDictionaryImportBuilder}
-                      canUseServerImport={canUseServerDictionaryImport}
-                      canUseDesktopLocalImport={
-                        canUseDesktopLocalDictionaryImport
-                      }
-                      isDesktopApp={isDesktopApp}
-                      desktopBackendIsLocal={desktopBackendIsLocal}
-                      root={dictionaryImportRoot}
-                      rootPlaceholder={dictionaryImportRootPlaceholder}
-                      plan={dictionaryImportPlan}
-                      selectedSourceIds={selectedImportSourceIds}
-                      jobs={dictionaryImportJobs}
-                      busy={dictionaryImportBusy}
-                      message={
-                        dictionaryImportMessage
-                          ? formatMessage(dictionaryImportMessage)
-                          : ""
-                      }
-                      unavailableMessage={dictionaryImportUnavailableMessage}
-                      onRootChange={(value) => {
-                        setDictionaryImportRoot(value);
-                        setDictionaryImportPlan(null);
-                        setSelectedImportSourceIds([]);
+                            ) : null}
+                          </>
+                        ),
                       }}
-                      onChooseRoot={handleChooseDictionaryImportRoot}
-                      onScan={handlePlanDictionaryImport}
-                      onSelectionChange={setSelectedImportSourceIds}
-                      onToggleSource={toggleImportPlanSource}
-                      onStart={handleStartDictionaryImportJob}
-                      onRefresh={refreshDictionaryImportJobs}
-                      onCancel={handleCancelDictionaryImportJob}
-                      onRetry={handleRetryDictionaryImportJob}
                     />
+                    {isDesktopSettingsLayout && (
+                      <>
+                        {canConfigureDesktopDictionaryArtifacts ? (
+                          <SettingsRow
+                            title={t("settings:web.dictionary.filesTitle")}
+                            description={t(
+                              "settings:web.dictionary.filesDescription",
+                            )}
+                            contentMode="full"
+                          >
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                              <div className="min-h-10 flex-1 rounded-lg border border-border bg-surface-card px-3 py-2 font-mono text-sm text-text-primary">
+                                {desktopDictionaryArtifactDir ||
+                                  t(
+                                    "settings:web.dictionary.defaultFilesFolder",
+                                  )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void handleChooseDictionaryArtifactDir();
+                                }}
+                                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-card px-3 text-sm font-medium text-text-primary transition hover:bg-surface-raisedHover"
+                              >
+                                <FolderOpen className="h-4 w-4" />
+                                {t("settings:web.dictionary.choose")}
+                              </button>
+                            </div>
+                          </SettingsRow>
+                        ) : null}
+
+                        <DictionaryImportPanel
+                          title={dictionaryImportRowTitle}
+                          description={dictionaryImportRowDescription}
+                          capabilities={dictionaryImportCapabilities}
+                          capabilityLoading={dictionaryImportCapabilityLoading}
+                          canShowBuilder={canShowDictionaryImportBuilder}
+                          canUseServerImport={canUseServerDictionaryImport}
+                          canUseDesktopLocalImport={
+                            canUseDesktopLocalDictionaryImport
+                          }
+                          isDesktopApp={isDesktopApp}
+                          desktopBackendIsLocal={desktopBackendIsLocal}
+                          root={dictionaryImportRoot}
+                          rootPlaceholder={dictionaryImportRootPlaceholder}
+                          plan={dictionaryImportPlan}
+                          selectedSourceIds={selectedImportSourceIds}
+                          jobs={dictionaryImportJobs}
+                          busy={dictionaryImportBusy}
+                          message={
+                            dictionaryImportMessage
+                              ? formatMessage(dictionaryImportMessage)
+                              : ""
+                          }
+                          unavailableMessage={
+                            dictionaryImportUnavailableMessage
+                          }
+                          onRootChange={(value) => {
+                            setDictionaryImportRoot(value);
+                            setDictionaryImportPlan(null);
+                            setSelectedImportSourceIds([]);
+                          }}
+                          onChooseRoot={handleChooseDictionaryImportRoot}
+                          onScan={handlePlanDictionaryImport}
+                          onSelectionChange={setSelectedImportSourceIds}
+                          onToggleSource={toggleImportPlanSource}
+                          onStart={handleStartDictionaryImportJob}
+                          onRefresh={refreshDictionaryImportJobs}
+                          onCancel={handleCancelDictionaryImportJob}
+                          onRetry={handleRetryDictionaryImportJob}
+                        />
+                      </>
+                    )}
                   </div>
                 ) : null}
               </SettingsSection>

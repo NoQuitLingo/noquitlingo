@@ -42,6 +42,11 @@ async function prepareEntries() {
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UiLocalePreference } from "@lumoralingo/i18n";
+import type {
+  DeviceCatalog,
+  LocalDictionaryRequest,
+  LocalDictionaryResponse,
+} from "@lumoralingo/shared/local-dictionaries";
 import {
   setDictionarySourceSelectionEnabled,
   type ExplanationLocale,
@@ -568,7 +573,10 @@ describe("SettingsPage Storybook opener", () => {
     expect(learning.getByText("Lookup Follow-up Limit")).toBeInTheDocument();
     expect(learning.getByText("10 questions")).toBeInTheDocument();
     expect(learning.getByText("Shared Wordbooks")).toBeInTheDocument();
-    expect(learning.getByText("Active Dictionaries")).toBeInTheDocument();
+    expect(
+      learning.getByRole("heading", { name: "Dictionaries" }),
+    ).toBeInTheDocument();
+    expect(learning.queryByText("Active Dictionaries")).not.toBeInTheDocument();
     expect(learning.getByText("Replay After Mark")).toBeInTheDocument();
     expect(
       learning.getByText("Reveal Context On Final Replay"),
@@ -1867,7 +1875,14 @@ describe("SettingsPage Storybook opener", () => {
 
     const { container } = renderSettingsPage();
 
-    expect(await screen.findByText("free_ecdict")).toBeInTheDocument();
+    const source = await screen.findByRole("checkbox", {
+      name: /free ecdict dictionary source/i,
+    });
+    expect(source).toBeInTheDocument();
+    expect(source).toHaveAttribute("aria-description", "Online dictionary");
+    expect(
+      container.querySelector("[data-dictionary-source-list]"),
+    ).toContainElement(source);
     expect(screen.queryByText(/querying/i)).not.toBeInTheDocument();
     expect(
       screen.queryByText(/loaded \d+ dictionary sources?/i),
@@ -1922,6 +1937,135 @@ describe("SettingsPage Storybook opener", () => {
       ).toHaveAttribute("aria-pressed", "false");
     },
   );
+
+  it("uses effective cloud checkboxes with consent instead of a second online switch", async () => {
+    const native: DeviceCatalog = {
+      supported: true,
+      qualified: false,
+      policy: "local-only",
+      folders: [],
+      sources: [],
+    };
+    const request = vi.fn(
+      async (
+        operation: LocalDictionaryRequest,
+      ): Promise<LocalDictionaryResponse> => {
+        if (operation.operation === "policy") {
+          if (operation.policy === "selected-online")
+            expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+              "enabledDictionarySourceIds",
+              ["first"],
+            );
+          native.policy = operation.policy;
+        }
+        return { status: "ok", data: structuredClone(native) };
+      },
+    );
+    const originalBridge = window.lumoraDesktop;
+    window.lumoraDesktop = {
+      ...originalBridge,
+      localDictionaries: {
+        available: true,
+        request,
+        subscribe: () => () => undefined,
+      },
+    } as NonNullable<Window["lumoraDesktop"]>;
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: ["first", "second"].map((id) => ({
+        source_id: id,
+        display_name: `Cloud ${id}`,
+        kind: "free",
+        format: "ecdict",
+        capabilities: ["entry"],
+        status: "ready",
+        entry_count: 10,
+        artifact_version: 1,
+        license: { redistributable: true },
+      })),
+    });
+    try {
+      const user = userEvent.setup();
+      renderSettingsPage();
+      const first = await screen.findByRole("checkbox", {
+        name: "Cloud first dictionary source",
+      });
+      await waitFor(() => expect(first).not.toBeDisabled());
+      expect(first).toHaveAttribute("aria-checked", "false");
+      expect(
+        screen.getByRole("checkbox", {
+          name: "Cloud second dictionary source",
+        }),
+      ).toHaveAttribute("aria-checked", "false");
+      expect(
+        screen.queryByRole("switch", { name: "Allow online lookup" }),
+      ).toBeNull();
+      await user.click(first);
+      await user.click(
+        within(
+          await screen.findByRole("dialog", { name: "Allow online lookup" }),
+        ).getByRole("button", { name: "Cancel" }),
+      );
+      expect(
+        request.mock.calls.some(
+          ([operation]) => operation.operation === "policy",
+        ),
+      ).toBe(false);
+      expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
+        "enabledDictionarySourceIds",
+        expect.anything(),
+      );
+      await user.click(
+        screen.getByRole("checkbox", { name: "Cloud first dictionary source" }),
+      );
+      await user.click(
+        within(
+          await screen.findByRole("dialog", { name: "Allow online lookup" }),
+        ).getByRole("button", { name: "Confirm" }),
+      );
+      await waitFor(() =>
+        expect(request).toHaveBeenCalledWith({
+          operation: "policy",
+          policy: "selected-online",
+        }),
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByRole("checkbox", {
+            name: "Cloud first dictionary source",
+          }),
+        ).toHaveAttribute("aria-checked", "true"),
+      );
+      expect(
+        screen.getByRole("checkbox", {
+          name: "Cloud second dictionary source",
+        }),
+      ).toHaveAttribute("aria-checked", "false");
+      await user.click(
+        screen.getByRole("checkbox", { name: "Cloud first dictionary source" }),
+      );
+      await waitFor(() =>
+        expect(request).toHaveBeenCalledWith({
+          operation: "policy",
+          policy: "local-only",
+        }),
+      );
+      await waitFor(
+        () =>
+          expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+            "enabledDictionarySourceIds",
+            [],
+          ),
+        { timeout: 2000 },
+      );
+      expect(
+        request.mock.calls
+          .map(([operation]) => JSON.stringify(operation))
+          .join(),
+      ).not.toMatch(/"first"|"second"/);
+    } finally {
+      window.lumoraDesktop = originalBridge;
+    }
+  });
 
   it("delays dictionary checkbox saves as an explicit source list", async () => {
     settingsMocks.dictionaryListSources.mockResolvedValue({

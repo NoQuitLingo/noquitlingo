@@ -1,7 +1,7 @@
 {
   "linked": {
     "title": "此裝置上的詞典",
-    "description": "連結 MDX/MDD 資料夾。啟用的詞典會自動準備就緒，原始檔案保持不變。",
+    "description": "MDX/MDD 檔案留在本機，自動完成設定。",
     "advanced": "隱私與詳細資訊",
     "optionsFor": "{{name}}的選項",
     "off": "未啟用",
@@ -9,6 +9,7 @@
     "noDictionaries": "此資料夾中未找到 MDX/MDD 詞典。",
     "profileHint": "此應用程式設定檔中的帳戶共用連結資料夾。學習紀錄仍屬於各帳戶。",
     "experimental": "實驗功能：尚未通過發布驗證。部分格式和版面不受支援。",
+    "folders": "已連結資料夾",
     "link": "連結詞典資料夾",
     "reconnect": "重新連結資料夾",
     "rebuild": "重建索引",
@@ -19,7 +20,10 @@
     "localOnly": "僅本機",
     "selectedOnline": "所選線上詞典",
     "localOnlyHint": "僅本機查詞不會自動存取線上詞典、AI、雲端發音、歷史或用例。",
-    "onlineHint": "僅查詢明確選取的線上詞典。不會上傳本機釋義或檔案。",
+    "allowOnline": "允許連網查詞",
+    "onlineHint": "使用選取的線上詞典和查詞功能，查詢詞語可能會傳送至線上。",
+    "appearance": "釋義外觀",
+    "appearanceHint": "只改變釋義配色，不改變此頁面。",
     "appTheme": "應用程式主題",
     "preserveColors": "保留詞典色彩",
     "priorityUp": "提高優先順序",
@@ -129,6 +133,7 @@
     "visualizationAlt": "“{{term}}”的 AI 視覺輔助圖"
   },
   "sources": {
+    "online": "線上詞典",
     "unknown": "未知來源",
     "numbered": "來源 {{formattedNumber}}"
   },

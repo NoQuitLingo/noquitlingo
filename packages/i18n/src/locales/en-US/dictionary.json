@@ -1,7 +1,7 @@
 {
   "linked": {
     "title": "On this device",
-    "description": "Link an MDX/MDD folder. Enabled dictionaries are prepared automatically; originals stay in place.",
+    "description": "MDX/MDD files stay here. Setup is automatic.",
     "advanced": "Privacy and details",
     "optionsFor": "Options for {{name}}",
     "off": "Off",
@@ -9,6 +9,7 @@
     "noDictionaries": "No MDX/MDD dictionaries found in this folder.",
     "profileHint": "Accounts in this app profile share linked folders. Learning records stay account-owned.",
     "experimental": "Experimental: not release-qualified. Some formats and layouts are unsupported.",
+    "folders": "Linked folders",
     "link": "Link dictionary folder",
     "reconnect": "Reconnect folder",
     "rebuild": "Rebuild index",
@@ -19,7 +20,10 @@
     "localOnly": "Local only",
     "selectedOnline": "Selected online sources",
     "localOnlyHint": "Local-only lookup does not automatically use online dictionaries, AI, cloud pronunciation, history, or usages.",
-    "onlineHint": "Only explicitly selected online sources are queried. Local definitions and files are never uploaded.",
+    "allowOnline": "Allow online lookup",
+    "onlineHint": "Uses selected online sources and lookup features; words may be sent online.",
+    "appearance": "Definition appearance",
+    "appearanceHint": "Applies to definitions, not this screen.",
     "appTheme": "App theme",
     "preserveColors": "Preserve dictionary colors",
     "priorityUp": "Move earlier",
@@ -135,6 +139,7 @@
     "visualizationAlt": "AI visualization for {{term}}"
   },
   "sources": {
+    "online": "Online dictionary",
     "unknown": "Unknown Source",
     "numbered": "Source {{formattedNumber}}"
   },

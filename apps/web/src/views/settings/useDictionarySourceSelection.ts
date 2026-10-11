@@ -166,13 +166,19 @@ export function useDictionarySourceSelection({
     }, saveDelayMs);
   };
 
-  const setSourceEnabled = (sourceId: string, nextEnabled: boolean) => {
+  const setSourceEnabled = (
+    sourceId: string,
+    nextEnabled: boolean,
+    options?: { replaceSelection?: boolean; saveImmediately?: boolean },
+  ) => {
     if (!readySourceIds.includes(sourceId)) {
       return;
     }
-    const current = localIntentRef.current
-      ? (sourceIdsRef.current ?? persistedSourceIds)
-      : persistedSourceIds;
+    const current = options?.replaceSelection
+      ? []
+      : localIntentRef.current
+        ? (sourceIdsRef.current ?? persistedSourceIds)
+        : persistedSourceIds;
     const readyNext = setDictionarySourceSelectionEnabled(
       current,
       readySourceIds,
@@ -193,7 +199,15 @@ export function useDictionarySourceSelection({
       rememberSourceOrder(next);
     }
     setDraftSourceIds(next);
-    scheduleSave(next);
+    if (options?.saveImmediately) {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+      pendingSourceIdsRef.current = null;
+      setSavePending(false);
+      updateSelectionRef.current(next);
+    } else {
+      scheduleSave(next);
+    }
   };
 
   const moveSourceTo = (sourceId: string, targetSourceId: string) => {

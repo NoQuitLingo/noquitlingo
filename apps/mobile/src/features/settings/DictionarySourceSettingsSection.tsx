@@ -5,7 +5,8 @@ import {
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { BookOpen, Check, GripVertical } from "lucide-react-native";
+import type { OnlineDictionarySelectionControls } from "@lumoralingo/shared/local-dictionaries/view-model";
+import { Cloud, Check, GripVertical } from "lucide-react-native";
 import {
   memo,
   type ReactNode,
@@ -71,9 +72,19 @@ const styles = createThemedStyles(({ colors }) => ({
   dragHandleDisabled: {
     opacity: 0.35,
   },
+  optionsSpace: { width: 44 },
+  sourceTitle: {
+    flex: 1,
+    minWidth: 0,
+    lineHeight: 20,
+    includeFontPadding: false,
+  },
+  originIcon: { height: 20, alignItems: "center", justifyContent: "center" },
 }));
 
 type DictionarySourceSettingsSectionProps = {
+  embedded?: boolean;
+  onlineLookup?: OnlineDictionarySelectionControls;
   dictionaryMessage: string;
   dictionaryRuntimeState?: DictionaryRuntimeState;
   dictionarySources: DictionarySourceSummary[];
@@ -85,6 +96,7 @@ type DictionarySourceSettingsSectionProps = {
 };
 
 type DictionarySourceRowProps = {
+  embedded: boolean;
   activeSourceIndex: number;
   activeSourceCount: number;
   enabled: boolean;
@@ -97,6 +109,7 @@ type DictionarySourceRowProps = {
 };
 
 const DictionarySourceRow = memo(function DictionarySourceRow({
+  embedded,
   activeSourceIndex,
   activeSourceCount,
   enabled,
@@ -170,7 +183,7 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
         rowVisuallyDisabled ? themedStyles.rowDisabled : null,
       ]}
     >
-      <View className="flex-row items-start gap-3">
+      <View className={`flex-row items-center ${embedded ? "gap-2" : "gap-3"}`}>
         {renderDragHandle && canReorder
           ? renderDragHandle(dragHandle)
           : dragHandle}
@@ -179,6 +192,7 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
             name: source.display_name,
           })}
           accessibilityRole="checkbox"
+          accessibilityHint={t("dictionary:sources.online")}
           accessibilityState={{
             checked: enabled,
             disabled: rowInteractionDisabled,
@@ -190,12 +204,18 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
         >
           <View className="flex-row items-start justify-between gap-3">
             <View className="flex-1">
-              <View className="flex-row items-center">
-                <BookOpen
-                  size={14}
-                  color={enabled ? colors.text.primary : colors.text.muted}
-                />
-                <Text className="ml-2 text-text-primary font-medium">
+              <View className="flex-row items-start">
+                <View style={themedStyles.originIcon}>
+                  <Cloud
+                    accessible={false}
+                    size={14}
+                    color={colors.text.muted}
+                  />
+                </View>
+                <Text
+                  className="ml-2 text-sm text-text-primary font-medium"
+                  style={themedStyles.sourceTitle}
+                >
                   {source.display_name}
                 </Text>
               </View>
@@ -224,12 +244,15 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
             </View>
           </View>
         </TouchableOpacity>
+        {embedded && <View style={themedStyles.optionsSpace} />}
       </View>
     </View>
   );
 });
 
 export function DictionarySourceSettingsSection({
+  embedded = false,
+  onlineLookup,
   dictionaryMessage,
   dictionaryRuntimeState,
   dictionarySources,
@@ -261,6 +284,7 @@ export function DictionarySourceSettingsSection({
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSaveSourceIdsRef = useRef<string[] | null>(null);
   const failedSaveSourceIdsRef = useRef<string[] | null>(null);
+  const failedOnlineEnableRef = useRef<string | null>(null);
   const saveRunIdRef = useRef(0);
 
   const readyDictionarySourceIds = useMemo(
@@ -295,10 +319,13 @@ export function DictionarySourceSettingsSection({
   const enabledDictionarySourceIdsKey = enabledDictionarySourceIds.join("|");
   const draftDictionarySourceIdsKey = draftDictionarySourceIds?.join("|");
   const persistedDictionarySourceIds = enabledDictionarySourceIds;
-  const activeDictionarySourceIds = resolveDictionarySourceSelection(
-    draftDictionarySourceIds ?? enabledDictionarySourceIds,
-    readyDictionarySourceIds,
-  );
+  const activeDictionarySourceIds =
+    onlineLookup?.allowed === false
+      ? []
+      : resolveDictionarySourceSelection(
+          draftDictionarySourceIds ?? enabledDictionarySourceIds,
+          readyDictionarySourceIds,
+        );
   useLayoutEffect(() => {
     activeDictionarySourceIdsRef.current = activeDictionarySourceIds;
   }, [activeDictionarySourceIds]);
@@ -468,13 +495,6 @@ export function DictionarySourceSettingsSection({
     }, DICTIONARY_SOURCE_SAVE_DELAY_MS);
   }, []);
 
-  const retryDictionarySourceSave = useCallback(() => {
-    const failedSourceIds = failedSaveSourceIdsRef.current;
-    if (failedSourceIds) {
-      scheduleSaveDictionarySources(failedSourceIds);
-    }
-  }, [scheduleSaveDictionarySources]);
-
   const getCurrentDictionarySourceIds = useCallback(
     () =>
       localIntentRef.current
@@ -484,7 +504,39 @@ export function DictionarySourceSettingsSection({
   );
 
   const handleToggleDictionarySource = useCallback(
-    (sourceId: string) => {
+    async (sourceId: string) => {
+      if (!readyDictionarySourceIdsRef.current.includes(sourceId)) return;
+      if (onlineLookup?.allowed === false) {
+        if (!onlineLookup.ready) return;
+        setSaveError(null);
+        failedOnlineEnableRef.current = null;
+        try {
+          await onlineLookup.enable(async () => {
+            // Previously selected but blocked sources must not become enabled
+            // as a side effect of consenting to this one checkbox.
+            const nextSourceIds = [sourceId];
+            if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+            saveTimerRef.current = null;
+            pendingSaveSourceIdsRef.current = null;
+            failedSaveSourceIdsRef.current = null;
+            setSavePending(false);
+            await onSetEnabledDictionarySourceIdsRef.current(nextSourceIds);
+            dictionarySourceIdsRef.current = nextSourceIds;
+            localIntentRef.current = true;
+            rememberDictionarySourceOrder(nextSourceIds);
+            setDraftDictionarySourceIds(nextSourceIds);
+          });
+        } catch (error) {
+          reportMobileActionFailure(error, {
+            operation: "settings.dictionary_sources.enable",
+          });
+          failedOnlineEnableRef.current = sourceId;
+          setSaveError(
+            describeMessage("settings:dictionaries.source.saveError"),
+          );
+        }
+        return;
+      }
       const currentSourceIds = getCurrentDictionarySourceIds();
       const readyNext = toggleDictionarySourceSelection(
         currentSourceIds,
@@ -510,14 +562,26 @@ export function DictionarySourceSettingsSection({
       }
       setDraftDictionarySourceIds(nextSourceIds);
       scheduleSaveDictionarySources(nextSourceIds);
+      if (readyNext.length === 0) void onlineLookup?.disable();
     },
     [
       getCurrentDictionarySourceIds,
       getPreferredDictionarySourceOrder,
+      onlineLookup,
       rememberDictionarySourceOrder,
       scheduleSaveDictionarySources,
     ],
   );
+
+  const retryDictionarySourceSave = useCallback(() => {
+    const failedOnlineSource = failedOnlineEnableRef.current;
+    if (failedOnlineSource) {
+      void handleToggleDictionarySource(failedOnlineSource);
+      return;
+    }
+    const failedSourceIds = failedSaveSourceIdsRef.current;
+    if (failedSourceIds) scheduleSaveDictionarySources(failedSourceIds);
+  }, [handleToggleDictionarySource, scheduleSaveDictionarySources]);
 
   const handleMoveDictionarySource = useCallback(
     (sourceId: string, offset: number) => {
@@ -638,10 +702,13 @@ export function DictionarySourceSettingsSection({
       );
       const enabled = activeSourceIndex >= 0;
       const queryable =
-        item.status === "ready" && item.capabilities.includes("entry");
+        item.status === "ready" &&
+        item.capabilities.includes("entry") &&
+        onlineLookup?.ready !== false;
 
       return (
         <DictionarySourceRow
+          embedded={embedded}
           activeSourceCount={activeDictionarySourceIds.length}
           activeSourceIndex={activeSourceIndex}
           enabled={enabled}
@@ -658,27 +725,35 @@ export function DictionarySourceSettingsSection({
     },
     [
       activeDictionarySourceIds,
+      embedded,
       handleMoveDictionarySource,
       handleToggleDictionarySource,
+      onlineLookup?.ready,
       orderedDictionarySources.length,
     ],
   );
 
   return (
-    <View className="p-4 gap-3">
+    <View className={embedded ? "gap-3" : "p-4 gap-3"}>
       <View
-        className="rounded-xl border border-border-subtle bg-surface-canvas"
-        style={nativeWindFallbacks.borderSubtle}
+        className={
+          embedded
+            ? undefined
+            : "rounded-xl border border-border-subtle bg-surface-canvas"
+        }
+        style={embedded ? undefined : nativeWindFallbacks.borderSubtle}
       >
         {dictionaryUnavailable ? (
-          <View className="px-3 py-4">
-            <Text className="font-medium text-text-primary">
-              {t("settings:dictionaries.unavailableTitle")}
-            </Text>
-            <Text className="mt-1 text-sm leading-5 text-text-muted">
-              {t("settings:dictionaries.unavailableDescription")}
-            </Text>
-          </View>
+          embedded ? null : (
+            <View className="px-3 py-4">
+              <Text className="font-medium text-text-primary">
+                {t("settings:dictionaries.unavailableTitle")}
+              </Text>
+              <Text className="mt-1 text-sm leading-5 text-text-muted">
+                {t("settings:dictionaries.unavailableDescription")}
+              </Text>
+            </View>
+          )
         ) : (
           <>
             <Sortable.Grid

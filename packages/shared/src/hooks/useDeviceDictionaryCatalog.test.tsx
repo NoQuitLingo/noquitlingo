@@ -100,4 +100,168 @@ describe("device dictionary settings view model", () => {
       code: "permission-required",
     });
   });
+  it("queues rapid choices with immediate feedback, no preparation row, and failure rollback", async () => {
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let persisted: DeviceCatalog = {
+      ...catalog,
+      sources: [
+        {
+          installationId: "one",
+          folderId: "folder",
+          title: "Dictionary",
+          revision: "r1",
+          enabled: false,
+          order: 0,
+          status: "ready",
+          warnings: [],
+          contentBytes: "100",
+          indexBytes: "10",
+          themeMode: "app",
+        },
+      ],
+    };
+    const request = vi.fn(
+      async (r: LocalDictionaryRequest): Promise<LocalDictionaryResponse> => {
+        if (r.operation === "enabled") {
+          await gate;
+          persisted = {
+            ...persisted,
+            sources: persisted.sources.map((s) => ({
+              ...s,
+              enabled: r.enabled,
+            })),
+          };
+        }
+        if (r.operation === "theme")
+          return { status: "error", code: "read-failed" };
+        return { status: "ok", data: structuredClone(persisted) };
+      },
+    );
+    const model = await mount({ request, subscribe: () => () => undefined });
+    let first!: Promise<boolean>,
+      second!: Promise<boolean>,
+      theme!: Promise<boolean>;
+    await act(async () => {
+      first = model().actions.perform({
+        operation: "enabled",
+        installationId: "one",
+        enabled: true,
+      });
+      await flush();
+    });
+    expect(model().data).toMatchObject({ busy: false, saving: true });
+    expect(model().data.catalog?.sources[0].enabled).toBe(true);
+    await act(async () => {
+      second = model().actions.perform({
+        operation: "enabled",
+        installationId: "one",
+        enabled: false,
+      });
+      theme = model().actions.perform({
+        operation: "theme",
+        installationId: "one",
+        themeMode: "dictionary",
+      });
+      await flush();
+    });
+    expect(model().data.catalog?.sources[0]).toMatchObject({
+      enabled: false,
+      themeMode: "dictionary",
+    });
+    await act(async () => {
+      finish();
+      expect(await first).toBe(true);
+      expect(await second).toBe(true);
+      expect(await theme).toBe(false);
+    });
+    expect(
+      request.mock.calls
+        .filter(([r]) => r.operation !== "catalog")
+        .map(([r]) => r.operation),
+    ).toEqual(["enabled", "enabled", "theme"]);
+    expect(model().data).toMatchObject({
+      busy: false,
+      saving: false,
+      code: "read-failed",
+    });
+    expect(model().data.catalog?.sources[0]).toMatchObject({
+      enabled: false,
+      themeMode: "app",
+    });
+  });
+  it("does not authorize online lookups from an optimistic setting", async () => {
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let persisted = catalog;
+    const model = await mount({
+      subscribe: () => () => undefined,
+      request: async (r) => {
+        if (r.operation === "policy") {
+          await gate;
+          persisted = { ...catalog, policy: r.policy };
+        }
+        return { status: "ok", data: persisted };
+      },
+    });
+    let result!: Promise<boolean>;
+    await act(async () => {
+      result = model().actions.perform({
+        operation: "policy",
+        policy: "selected-online",
+      });
+      await flush();
+    });
+    expect(model().data.catalog?.policy).toBe("selected-online");
+    expect(model().data.lookupPolicy).toBe("local-only");
+    await act(async () => {
+      finish();
+      await result;
+    });
+    expect(model().data.lookupPolicy).toBe("selected-online");
+  });
+  it("does not let a stale subscription read replace a confirmed setting", async () => {
+    let notify!: () => void;
+    let stale!: (r: LocalDictionaryResponse) => void;
+    let deferRead = false;
+    let persisted = catalog;
+    const model = await mount({
+      subscribe: (listener) => {
+        notify = listener;
+        return () => undefined;
+      },
+      request: async (r) => {
+        if (r.operation === "policy")
+          persisted = { ...catalog, policy: r.policy };
+        if (r.operation === "catalog" && deferRead) {
+          deferRead = false;
+          return new Promise((resolve) => {
+            stale = resolve;
+          });
+        }
+        return { status: "ok", data: persisted };
+      },
+    });
+    await act(async () => {
+      deferRead = true;
+      notify();
+      await flush();
+    });
+    await act(async () => {
+      await model().actions.perform({
+        operation: "policy",
+        policy: "selected-online",
+      });
+    });
+    await act(async () => {
+      stale({ status: "ok", data: catalog });
+      await flush();
+    });
+    expect(model().data.catalog?.policy).toBe("selected-online");
+    expect(model().data.lookupPolicy).toBe("selected-online");
+  });
 });

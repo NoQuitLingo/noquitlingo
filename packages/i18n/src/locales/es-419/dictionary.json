@@ -1,7 +1,7 @@
 {
   "linked": {
     "title": "En este dispositivo",
-    "description": "Vincula una carpeta MDX/MDD. Los diccionarios activados se preparan automáticamente; los originales no se modifican.",
+    "description": "Los archivos MDX/MDD quedan aquí. La preparación es automática.",
     "advanced": "Privacidad y detalles",
     "optionsFor": "Opciones de {{name}}",
     "off": "Desactivado",
@@ -9,6 +9,7 @@
     "noDictionaries": "No se encontraron diccionarios MDX/MDD en esta carpeta.",
     "profileHint": "Las cuentas de este perfil comparten las carpetas. Los registros de aprendizaje siguen siendo de cada cuenta.",
     "experimental": "Experimental: aún sin validación de lanzamiento. Algunos formatos y diseños no son compatibles.",
+    "folders": "Carpetas vinculadas",
     "link": "Vincular carpeta de diccionarios",
     "reconnect": "Volver a vincular carpeta",
     "rebuild": "Reconstruir índice",
@@ -19,7 +20,10 @@
     "localOnly": "Solo local",
     "selectedOnline": "Fuentes en línea seleccionadas",
     "localOnlyHint": "La consulta local no usa automáticamente diccionarios en línea, IA, pronunciación en la nube, historial ni ejemplos de uso.",
-    "onlineHint": "Solo se consultan fuentes en línea seleccionadas explícitamente. Nunca se suben definiciones ni archivos locales.",
+    "allowOnline": "Permitir consultas en línea",
+    "onlineHint": "Usa fuentes y funciones en línea seleccionadas; las palabras consultadas pueden enviarse en línea.",
+    "appearance": "Apariencia de las definiciones",
+    "appearanceHint": "Se aplica a las definiciones, no a esta pantalla.",
     "appTheme": "Tema de la app",
     "preserveColors": "Conservar colores del diccionario",
     "priorityUp": "Subir prioridad",
@@ -141,6 +145,7 @@
     "visualizationAlt": "Visualización con IA de {{term}}"
   },
   "sources": {
+    "online": "Diccionario en línea",
     "unknown": "Fuente desconocida",
     "numbered": "Fuente {{formattedNumber}}"
   },

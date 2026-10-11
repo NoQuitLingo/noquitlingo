@@ -1,10 +1,34 @@
-import React, { useEffect, useRef, useState } from "react";
-import { StyleSheet, Switch, Text, View } from "react-native";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Check,
+  FolderPlus,
+  GripVertical,
+  HardDrive,
+  MoreHorizontal,
+  X,
+} from "lucide-react-native";
+import Sortable, {
+  type SortableGridDragEndCallback,
+  type SortableGridRenderItem,
+} from "react-native-sortables";
 import { StyledPressable } from "../../components/ui/StyledPressable";
+import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
+import { authService } from "@lumoralingo/api";
+import {
+  useDeviceDictionaryCatalog,
+  type OnlineDictionarySelectionControls,
+} from "@lumoralingo/shared/local-dictionaries/view-model";
 import { dictionaryRequestId } from "@lumoralingo/shared/local-dictionaries/reader";
+import type { DeviceSource } from "@lumoralingo/shared/local-dictionaries";
 import {
   localDictionaryPort,
   isLocalDictionaryAvailable,
@@ -18,67 +42,125 @@ const stateKeys = {
   unsupported: "dictionary:linked.states.unsupported",
   error: "dictionary:linked.states.error",
 } as const;
-export function DeviceDictionarySettings() {
+type Selection =
+  { kind: "folder" | "source"; id: string } | { kind: "folders" };
+
+/** Keep event-only consent actions behind a React child boundary. */
+function OnlineDictionaryContent({
+  renderSources,
+  controls,
+}: {
+  renderSources: (
+    controls: OnlineDictionarySelectionControls,
+  ) => React.ReactNode;
+  controls: OnlineDictionarySelectionControls;
+}) {
+  return renderSources(controls);
+}
+
+/** One management surface; online choices retain their own account-owned model. */
+export function DeviceDictionarySettings({
+  onDragActiveChange,
+  onlineSources,
+}: {
+  onDragActiveChange?: (active: boolean) => void;
+  onlineSources?: {
+    hasSources: boolean;
+    content: (controls: OnlineDictionarySelectionControls) => React.ReactNode;
+  };
+}) {
   const { t, formatter } = useI18n();
   const { colors } = useMobileTheme();
-  const [advanced, setAdvanced] = useState(false);
-  const [expanded, setExpanded] = useState<string>();
+  const [selection, setSelection] = useState<Selection>();
+  const [onlinePending, setOnlinePending] = useState(false);
+  const onlinePendingRef = useRef(false);
   const dialogLifetime = useRef<AbortController | undefined>(undefined);
+  const droppedOrder = useRef<string[] | undefined>(undefined);
+  const releaseFrame = useRef<number | undefined>(undefined);
   useEffect(() => {
     const controller = new AbortController();
     dialogLifetime.current = controller;
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (releaseFrame.current !== undefined)
+        cancelAnimationFrame(releaseFrame.current);
+    };
   }, []);
   const model = useDeviceDictionaryCatalog(
     isLocalDictionaryAvailable() ? localDictionaryPort : undefined,
   );
-  if (!isLocalDictionaryAvailable() || model.data.catalog?.supported === false)
-    return null;
   const { catalog, busy, code } = model.data;
-  const sources = [...(catalog?.sources ?? [])].sort(
-    (a, b) => a.order - b.order,
+  const { perform } = model.actions;
+  const sources = useMemo(
+    () => [...(catalog?.sources ?? [])].sort((a, b) => a.order - b.order),
+    [catalog?.sources],
   );
+  const selectedSource =
+    selection?.kind === "source"
+      ? sources.find((source) => source.installationId === selection.id)
+      : undefined;
+  const selectedFolder =
+    selection?.kind === "folder"
+      ? catalog?.folders.find((folder) => folder.folderId === selection.id)
+      : undefined;
+  const optionsTitle =
+    selectedSource?.title ??
+    selectedFolder?.label ??
+    (selection?.kind === "folders"
+      ? t("dictionary:linked.folders")
+      : undefined);
   const refresh = (folderId: string) =>
-    void model.actions.perform({
+    void perform({
       operation: "refresh",
       folderId,
       requestId: dictionaryRequestId(),
     });
-  const reconnect = (folderId: string) =>
-    void model.actions.perform({
-      operation: "reconnect",
-      folderId,
-      requestId: dictionaryRequestId(),
+  const move = useCallback(
+    (id: string, delta: number) => {
+      const ids = sources.map((source) => source.installationId);
+      const from = ids.indexOf(id),
+        to = from + delta;
+      if (from < 0 || to < 0 || to >= ids.length) return;
+      [ids[from], ids[to]] = [ids[to], ids[from]];
+      void perform({ operation: "order", installationIds: ids });
+    },
+    [sources, perform],
+  );
+  const handleDragEnd = useCallback<SortableGridDragEndCallback<DeviceSource>>(
+    ({ data, fromIndex, toIndex }) => {
+      if (fromIndex !== toIndex)
+        droppedOrder.current = data.map((source) => source.installationId);
+    },
+    [],
+  );
+  const finishDrag = useCallback(() => {
+    onDragActiveChange?.(false);
+    // Publish the reordered data only after Sortable has released its native
+    // transforms, matching the online dictionary list's drop-settling contract.
+    releaseFrame.current = requestAnimationFrame(() => {
+      releaseFrame.current = requestAnimationFrame(() => {
+        releaseFrame.current = undefined;
+        const ids = droppedOrder.current;
+        droppedOrder.current = undefined;
+        if (ids) void perform({ operation: "order", installationIds: ids });
+      });
     });
-  const move = (id: string, delta: number) => {
-    const ids = sources.map((source) => source.installationId);
-    const from = ids.indexOf(id),
-      to = from + delta;
-    if (from < 0 || to < 0 || to >= ids.length) return;
-    [ids[from], ids[to]] = [ids[to], ids[from]];
-    void model.actions.perform({ operation: "order", installationIds: ids });
-  };
-  const button = (
-    label: string,
-    onPress: () => void,
-    disabled = busy,
-    primary = false,
-  ) => (
+  }, [onDragActiveChange, perform]);
+  const button = (label: string, onPress: () => void, primary = false) => (
     <StyledPressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
+      accessibilityState={{ disabled: busy }}
+      disabled={busy}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
         {
-          opacity: disabled ? 0.5 : 1,
           backgroundColor: primary
-            ? pressed && !disabled
+            ? pressed && !busy
               ? colors.action.primaryBgPressed
               : colors.action.primaryBg
-            : pressed && !disabled
+            : pressed && !busy
               ? colors.action.ghostBgHover
               : colors.action.ghostBg,
         },
@@ -94,14 +176,13 @@ export function DeviceDictionarySettings() {
       </Text>
     </StyledPressable>
   );
-  const options = (id: string, name: string) => (
+  const options = (kind: "folder" | "source", id: string, name: string) => (
     <StyledPressable
       accessibilityRole="button"
       accessibilityLabel={t("dictionary:linked.optionsFor", { name })}
-      accessibilityState={{ expanded: expanded === id }}
-      onPress={() => setExpanded(expanded === id ? undefined : id)}
+      onPress={() => setSelection({ kind, id })}
       style={({ pressed }) => [
-        styles.options,
+        styles.iconButton,
         {
           backgroundColor: pressed
             ? colors.action.ghostBgHover
@@ -109,426 +190,584 @@ export function DeviceDictionarySettings() {
         },
       ]}
     >
-      <Text style={[styles.optionsLabel, { color: colors.text.secondary }]}>
-        ⋯
-      </Text>
+      <MoreHorizontal size={18} color={colors.text.secondary} />
     </StyledPressable>
   );
-  return (
-    <View
-      testID="device-dictionary-settings"
-      style={[
-        styles.panel,
-        {
-          backgroundColor: colors.surface.card,
-          borderColor: colors.border.default,
-        },
-      ]}
-    >
-      <View style={styles.row}>
-        <Text
-          accessibilityRole="header"
-          style={[styles.title, { color: colors.text.primary }]}
-        >
-          {t("dictionary:linked.title")}
-        </Text>
-        <Text style={[styles.caption, { color: colors.text.muted }]}>
-          {t(
-            catalog?.policy === "selected-online"
-              ? "dictionary:linked.selectedOnline"
-              : "dictionary:linked.localOnly",
-          )}
-        </Text>
-      </View>
-      <Text style={[styles.description, { color: colors.text.secondary }]}>
-        {t("dictionary:linked.description")}
-      </Text>
-      {button(
-        t("dictionary:linked.link"),
-        () =>
-          void model.actions.perform({
-            operation: "link",
-            requestId: dictionaryRequestId(),
-          }),
-        busy,
-        true,
-      )}
-      {busy && (
+  const renderSource: SortableGridRenderItem<DeviceSource> = ({
+    item: source,
+    index,
+  }) => {
+    const canReorder = !busy && sources.length > 1;
+    const handle = (
+      <Pressable
+        accessibilityRole="adjustable"
+        accessibilityLabel={t("settings:dictionaries.source.reorder", {
+          name: source.title,
+        })}
+        accessibilityState={{ disabled: !canReorder }}
+        accessibilityActions={[
+          {
+            name: "decrement",
+            label: t("settings:dictionaries.source.moveUp"),
+          },
+          {
+            name: "increment",
+            label: t("settings:dictionaries.source.moveDown"),
+          },
+        ]}
+        onAccessibilityAction={({ nativeEvent }) => {
+          if (canReorder && nativeEvent.actionName === "decrement")
+            move(source.installationId, -1);
+          if (canReorder && nativeEvent.actionName === "increment")
+            move(source.installationId, 1);
+        }}
+        disabled={!canReorder}
+        delayLongPress={120}
+        style={styles.dragHandle}
+      >
+        <GripVertical
+          size={18}
+          color={canReorder ? colors.text.secondary : colors.text.muted}
+        />
+      </Pressable>
+    );
+    const disabled =
+      busy || (!source.enabled && source.status === "unsupported");
+    return (
+      <View
+        style={[
+          styles.source,
+          { backgroundColor: colors.surface.canvas },
+          index > 0 && {
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: colors.border.subtle,
+          },
+        ]}
+      >
         <View style={styles.row}>
-          <Text
-            accessibilityLiveRegion="polite"
-            style={{ color: colors.text.muted }}
+          {canReorder ? <Sortable.Handle>{handle}</Sortable.Handle> : handle}
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityLabel={source.title}
+            accessibilityHint={t("dictionary:linked.title")}
+            accessibilityState={{ checked: source.enabled, disabled }}
+            disabled={disabled}
+            onPress={() =>
+              void perform({
+                operation: "enabled",
+                installationId: source.installationId,
+                enabled: !source.enabled,
+              })
+            }
+            style={[styles.sourceToggle, styles.row]}
           >
-            {t("dictionary:linked.states.preparing")}
-          </Text>
-          {button(t("common:actions.cancel"), model.actions.cancel, false)}
-        </View>
-      )}
-      {code && code !== "cancelled" && (
-        <Text
-          accessibilityLiveRegion="polite"
-          style={{ color: colors.status.error }}
-        >
-          {t(
-            code === "unsupported"
-              ? "dictionary:linked.unsupportedProvider"
-              : "dictionary:linked.error",
-          )}
-        </Text>
-      )}
-      {catalog?.operation?.partial && (
-        <Text style={[styles.caption, { color: colors.text.secondary }]}>
-          {t("dictionary:linked.partial")}
-        </Text>
-      )}
-      {!catalog?.folders.length && (
-        <Text
-          style={[
-            styles.empty,
-            {
-              color: colors.text.muted,
-              backgroundColor: colors.surface.subtle,
-            },
-          ]}
-        >
-          {t("dictionary:linked.empty")}
-        </Text>
-      )}
-      {catalog?.folders.map((folder) => (
-        <View key={folder.folderId} style={styles.folder}>
-          <View style={styles.row}>
             <View style={styles.sourceTitle}>
-              <Text
-                style={[styles.folderTitle, { color: colors.text.secondary }]}
-              >
-                {folder.label}
-              </Text>
-              {folder.status !== "ready" && (
+              <View style={[styles.row, styles.sourceHeading]}>
+                <View style={styles.originIcon}>
+                  <HardDrive
+                    accessible={false}
+                    size={14}
+                    color={colors.text.muted}
+                  />
+                </View>
                 <Text
-                  accessibilityLiveRegion="polite"
-                  style={[styles.caption, { color: colors.status.warning }]}
+                  style={[
+                    styles.sourceName,
+                    styles.sourceTitle,
+                    { color: colors.text.primary },
+                  ]}
                 >
-                  {t(stateKeys[folder.status])}
+                  {source.title}
+                </Text>
+              </View>
+              <Text
+                accessibilityLiveRegion={
+                  source.status === "preparing" ? "polite" : undefined
+                }
+                style={[styles.caption, { color: colors.text.muted }]}
+              >
+                {t(
+                  !source.enabled && source.status === "ready"
+                    ? "dictionary:linked.off"
+                    : stateKeys[source.status],
+                )}
+              </Text>
+              {(catalog?.folders.length ?? 0) > 1 && (
+                <Text style={[styles.caption, { color: colors.text.muted }]}>
+                  {
+                    catalog?.folders.find(
+                      (folder) => folder.folderId === source.folderId,
+                    )?.label
+                  }
                 </Text>
               )}
             </View>
-            {options(folder.folderId, folder.label)}
-          </View>
-          {folder.status !== "ready" &&
-            button(t("dictionary:linked.reconnect"), () =>
-              reconnect(folder.folderId),
-            )}
-          {expanded === folder.folderId && (
             <View
               style={[
-                styles.details,
-                { backgroundColor: colors.surface.subtle },
+                styles.checkbox,
+                {
+                  borderColor: source.enabled
+                    ? colors.text.primary
+                    : colors.border.subtle,
+                  backgroundColor: source.enabled
+                    ? colors.text.primary
+                    : colors.surface.canvas,
+                },
               ]}
             >
-              {button(t("common:actions.refresh"), () =>
-                refresh(folder.folderId),
+              {source.enabled && (
+                <Check size={14} color={colors.text.inverse} />
               )}
-              {button(t("dictionary:linked.remove"), () => {
-                const signal = dialogLifetime.current?.signal;
-                void confirmNativeDialog({
-                  title: t("dictionary:linked.removeTitle"),
-                  message: t("dictionary:linked.removeConfirm", {
-                    folder: folder.label,
-                  }),
-                  cancelLabel: t("common:actions.cancel"),
-                  confirmLabel: t("dictionary:linked.remove"),
-                  role: "destructive",
-                  signal,
-                }).then((confirmed) => {
-                  if (confirmed && !signal?.aborted)
-                    void model.actions.perform({
-                      operation: "unlink",
-                      folderId: folder.folderId,
-                    });
-                });
-              })}
             </View>
-          )}
-          <View
-            style={[styles.sourceList, { borderColor: colors.border.default }]}
-          >
-            {!sources.some((source) => source.folderId === folder.folderId) && (
-              <Text
-                style={[
-                  styles.source,
-                  styles.description,
-                  { color: colors.text.muted },
-                ]}
-              >
-                {t("dictionary:linked.noDictionaries")}
-              </Text>
-            )}
-            {sources
-              .filter((source) => source.folderId === folder.folderId)
-              .map((source, index) => (
-                <View
-                  key={source.installationId}
-                  style={[
-                    styles.source,
-                    index > 0 && {
-                      borderTopWidth: 1,
-                      borderTopColor: colors.border.default,
-                    },
-                  ]}
-                >
-                  <View style={styles.row}>
-                    <View style={styles.sourceTitle}>
-                      <Text
-                        style={[
-                          styles.sourceName,
-                          { color: colors.text.primary },
-                        ]}
-                      >
-                        {source.title}
-                      </Text>
-                      <Text
-                        accessibilityLiveRegion={
-                          source.status === "preparing" ? "polite" : undefined
-                        }
-                        style={[styles.caption, { color: colors.text.muted }]}
-                      >
-                        {t(
-                          !source.enabled && source.status === "ready"
-                            ? "dictionary:linked.off"
-                            : stateKeys[source.status],
-                        )}
-                      </Text>
-                    </View>
-                    <Switch
-                      accessibilityLabel={source.title}
-                      trackColor={{
-                        false: colors.border.default,
-                        true: colors.text.primary,
-                      }}
-                      thumbColor={
-                        source.enabled
-                          ? colors.text.inverse
-                          : colors.surface.raised
-                      }
-                      ios_backgroundColor={colors.border.default}
-                      value={source.enabled}
-                      disabled={
-                        busy ||
-                        (!source.enabled && source.status === "unsupported")
-                      }
-                      onValueChange={(enabled) =>
-                        void model.actions.perform({
-                          operation: "enabled",
-                          installationId: source.installationId,
-                          enabled,
-                        })
-                      }
-                    />
-                    {options(source.installationId, source.title)}
-                  </View>
-                  {source.enabled &&
-                    source.status === "error" &&
-                    button(
-                      t("common:actions.retry"),
-                      () =>
-                        void model.actions.perform({
-                          operation: "rebuild",
-                          installationId: source.installationId,
-                          requestId: dictionaryRequestId(),
-                        }),
-                    )}
-                  {source.status === "missing" &&
-                    folder.status === "ready" &&
-                    button(t("common:actions.refresh"), () =>
-                      refresh(folder.folderId),
-                    )}
-                  {expanded === source.installationId && (
-                    <View
-                      style={[
-                        styles.details,
-                        { backgroundColor: colors.surface.subtle },
-                      ]}
-                    >
-                      <Text
-                        style={[styles.caption, { color: colors.text.muted }]}
-                      >
-                        {t("dictionary:linked.sizes", {
-                          content: formatter.formatNumber(
-                            Number(source.contentBytes),
-                          ),
-                          index: formatter.formatNumber(
-                            Number(source.indexBytes),
-                          ),
-                        })}
-                      </Text>
-                      {source.warnings.length > 0 && (
-                        <Text
-                          style={[
-                            styles.caption,
-                            { color: colors.text.secondary },
-                          ]}
-                        >
-                          {t("dictionary:linked.compatibility")}
-                        </Text>
-                      )}
-                      <View style={styles.row}>
-                        {["app", "dictionary"].map((mode) => (
-                          <StyledPressable
-                            key={mode}
-                            accessibilityRole="radio"
-                            accessibilityState={{
-                              checked: source.themeMode === mode,
-                              disabled: busy,
-                            }}
-                            disabled={busy}
-                            onPress={() =>
-                              void model.actions.perform({
-                                operation: "theme",
-                                installationId: source.installationId,
-                                themeMode:
-                                  mode === "dictionary" ? "dictionary" : "app",
-                              })
-                            }
-                            style={({ pressed }) => [
-                              styles.button,
-                              {
-                                opacity: busy ? 0.5 : 1,
-                                backgroundColor:
-                                  pressed && !busy
-                                    ? colors.action.secondaryBgHover
-                                    : source.themeMode === mode
-                                      ? colors.action.secondaryBg
-                                      : colors.action.ghostBg,
-                              },
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.buttonLabel,
-                                { color: colors.text.primary },
-                              ]}
-                            >
-                              {t(
-                                mode === "app"
-                                  ? "dictionary:linked.appTheme"
-                                  : "dictionary:linked.preserveColors",
-                              )}
-                            </Text>
-                          </StyledPressable>
-                        ))}
-                      </View>
-                      {sources.length > 1 && (
-                        <View style={styles.row}>
-                          {button(
-                            t("dictionary:linked.priorityUp"),
-                            () => move(source.installationId, -1),
-                            busy ||
-                              sources[0]?.installationId ===
-                                source.installationId,
-                          )}
-                          {button(
-                            t("dictionary:linked.priorityDown"),
-                            () => move(source.installationId, 1),
-                            busy ||
-                              sources.at(-1)?.installationId ===
-                                source.installationId,
-                          )}
-                        </View>
-                      )}
-                    </View>
-                  )}
-                </View>
-              ))}
-          </View>
+          </Pressable>
+          {options("source", source.installationId, source.title)}
         </View>
-      ))}
-      <View style={[styles.advanced, { borderColor: colors.border.default }]}>
-        <StyledPressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: advanced }}
-          onPress={() => setAdvanced(!advanced)}
-          style={styles.advancedButton}
-        >
-          <Text style={[styles.buttonLabel, { color: colors.text.secondary }]}>
-            {t("dictionary:linked.advanced")}
+        {source.enabled &&
+          source.status === "error" &&
+          button(
+            t("common:actions.retry"),
+            () =>
+              void perform({
+                operation: "rebuild",
+                installationId: source.installationId,
+                requestId: dictionaryRequestId(),
+              }),
+          )}
+        {source.status === "missing" &&
+          catalog?.folders.find((folder) => folder.folderId === source.folderId)
+            ?.status === "ready" &&
+          button(t("common:actions.refresh"), () => refresh(source.folderId))}
+      </View>
+    );
+  };
+  const deviceAvailable =
+    isLocalDictionaryAvailable() && catalog?.supported !== false;
+  const onlineAllowed = model.data.lookupPolicy === "selected-online";
+  const enableOnline = useCallback<OnlineDictionarySelectionControls["enable"]>(
+    async (saveSelection) => {
+      if (onlinePendingRef.current || (deviceAvailable && (!catalog || busy)))
+        return false;
+      const signal = dialogLifetime.current?.signal;
+      const currentAccount = authService.captureRuntimeGuard();
+      onlinePendingRef.current = true;
+      setOnlinePending(true);
+      try {
+        if (
+          deviceAvailable &&
+          !onlineAllowed &&
+          !(await confirmNativeDialog({
+            title: t("dictionary:linked.allowOnline"),
+            message: t("dictionary:linked.onlineHint"),
+            cancelLabel: t("common:actions.cancel"),
+            confirmLabel: t("common:actions.confirm"),
+            signal,
+          }))
+        )
+          return false;
+        if (signal?.aborted || !currentAccount()) return false;
+        // Save only the checked source before allowing automatic online work.
+        await saveSelection();
+        if (signal?.aborted || !currentAccount()) return false;
+        return !deviceAvailable || onlineAllowed
+          ? true
+          : await perform({ operation: "policy", policy: "selected-online" });
+      } finally {
+        onlinePendingRef.current = false;
+        if (!signal?.aborted) setOnlinePending(false);
+      }
+    },
+    [busy, catalog, deviceAvailable, onlineAllowed, perform, t],
+  );
+  const disableOnline = useCallback(
+    () =>
+      deviceAvailable
+        ? perform({ operation: "policy", policy: "local-only" })
+        : Promise.resolve(true),
+    [deviceAvailable, perform],
+  );
+  const onlineControls: OnlineDictionarySelectionControls = {
+    allowed: onlineAllowed,
+    ready: !deviceAvailable || Boolean(catalog && !busy && !onlinePending),
+    enable: enableOnline,
+    disable: disableOnline,
+  };
+  const hasSources = sources.length > 0 || Boolean(onlineSources?.hasSources);
+  if (!deviceAvailable && !onlineSources) return null;
+  return (
+    <>
+      <View testID="device-dictionary-settings" style={styles.panel}>
+        <View testID="dictionary-settings-toolbar" style={styles.row}>
+          <Text
+            accessibilityRole="header"
+            style={[
+              styles.title,
+              styles.sourceTitle,
+              { color: colors.text.primary },
+            ]}
+          >
+            {t("settings:dictionaries.title")}
           </Text>
-          <Text style={{ color: colors.text.muted }}>
-            {advanced ? "−" : "+"}
-          </Text>
-        </StyledPressable>
-        {advanced && (
-          <View style={styles.details}>
-            <Text style={[styles.folderTitle, { color: colors.text.primary }]}>
-              {t("dictionary:linked.policy")}
+          {deviceAvailable && (
+            <StyledPressable
+              accessibilityRole="button"
+              accessibilityLabel={t("dictionary:linked.link")}
+              accessibilityState={{ disabled: busy }}
+              disabled={busy}
+              onPress={() =>
+                void perform({
+                  operation: "link",
+                  requestId: dictionaryRequestId(),
+                })
+              }
+              style={({ pressed }) => [
+                styles.button,
+                styles.row,
+                {
+                  backgroundColor: pressed
+                    ? colors.action.primaryBgPressed
+                    : colors.action.primaryBg,
+                },
+              ]}
+            >
+              <FolderPlus size={18} color={colors.action.primaryFg} />
+              <Text
+                style={[styles.buttonLabel, { color: colors.action.primaryFg }]}
+              >
+                {t("common:actions.add")}
+              </Text>
+            </StyledPressable>
+          )}
+          {Boolean(catalog?.folders.length) && (
+            <StyledPressable
+              accessibilityRole="button"
+              accessibilityLabel={t("dictionary:linked.folders")}
+              onPress={() => setSelection({ kind: "folders" })}
+              style={styles.iconButton}
+            >
+              <MoreHorizontal size={18} color={colors.text.secondary} />
+            </StyledPressable>
+          )}
+        </View>
+        {busy && (
+          <View testID="dictionary-operation-progress" style={styles.row}>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ color: colors.text.muted }}
+            >
+              {t("dictionary:linked.states.preparing")}
             </Text>
-            <View style={styles.row}>
-              {["local-only", "selected-online"].map((policy) => (
-                <StyledPressable
-                  key={policy}
-                  accessibilityRole="radio"
-                  accessibilityState={{
-                    checked: catalog?.policy === policy,
-                    disabled: busy || !catalog,
-                  }}
-                  disabled={busy || !catalog}
-                  onPress={() =>
-                    void model.actions.perform({
-                      operation: "policy",
-                      policy:
-                        policy === "selected-online"
-                          ? "selected-online"
-                          : "local-only",
-                    })
-                  }
-                  style={({ pressed }) => [
-                    styles.button,
-                    {
-                      backgroundColor:
-                        pressed && !busy
-                          ? colors.action.secondaryBgHover
-                          : catalog?.policy === policy
-                            ? colors.action.secondaryBg
-                            : colors.action.ghostBg,
-                    },
-                  ]}
+            <StyledPressable
+              accessibilityRole="button"
+              onPress={model.actions.cancel}
+              style={styles.button}
+            >
+              <Text style={{ color: colors.text.primary }}>
+                {t("common:actions.cancel")}
+              </Text>
+            </StyledPressable>
+          </View>
+        )}
+        {code && code !== "cancelled" && (
+          <Text
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            style={{ color: colors.status.error }}
+          >
+            {t(
+              code === "unsupported"
+                ? "dictionary:linked.unsupportedProvider"
+                : "dictionary:linked.error",
+            )}
+          </Text>
+        )}
+        {catalog?.operation?.partial && (
+          <Text style={[styles.caption, { color: colors.text.secondary }]}>
+            {t("dictionary:linked.partial")}
+          </Text>
+        )}
+        {!hasSources && (
+          <Text style={[styles.caption, { color: colors.text.muted }]}>
+            {t(
+              deviceAvailable
+                ? "dictionary:linked.description"
+                : "dictionary:unavailable.description",
+            )}
+          </Text>
+        )}
+        {catalog?.folders
+          .filter((folder) => folder.status !== "ready")
+          .map((folder) => (
+            <View key={folder.folderId} style={styles.row}>
+              <View style={styles.sourceTitle}>
+                <Text
+                  style={[styles.folderTitle, { color: colors.text.secondary }]}
                 >
+                  {folder.label}
+                </Text>
+                {folder.status !== "ready" && (
                   <Text
-                    style={[styles.buttonLabel, { color: colors.text.primary }]}
+                    style={[styles.caption, { color: colors.status.warning }]}
                   >
-                    {t(
-                      policy === "selected-online"
-                        ? "dictionary:linked.selectedOnline"
-                        : "dictionary:linked.localOnly",
-                    )}
+                    {t(stateKeys[folder.status])}
                   </Text>
-                </StyledPressable>
-              ))}
+                )}
+              </View>
+              {folder.status !== "ready" &&
+                button(
+                  t("dictionary:linked.reconnect"),
+                  () =>
+                    void perform({
+                      operation: "reconnect",
+                      folderId: folder.folderId,
+                      requestId: dictionaryRequestId(),
+                    }),
+                )}
+              {options("folder", folder.folderId, folder.label)}
             </View>
-            <Text style={[styles.caption, { color: colors.text.secondary }]}>
-              {t(
-                catalog?.policy === "selected-online"
-                  ? "dictionary:linked.onlineHint"
-                  : "dictionary:linked.localOnlyHint",
-              )}
-            </Text>
-            <Text style={[styles.caption, { color: colors.text.muted }]}>
-              {t("dictionary:linked.profileHint")}
-            </Text>
-            <Text style={[styles.caption, { color: colors.text.muted }]}>
-              {t("dictionary:linked.experimental")}
-            </Text>
+          ))}
+        {catalog?.folders.length && !sources.length ? (
+          <Text style={[styles.caption, { color: colors.text.muted }]}>
+            {t("dictionary:linked.noDictionaries")}
+          </Text>
+        ) : null}
+        {(sources.length > 0 || onlineSources) && (
+          <View
+            testID="dictionary-source-list"
+            style={[
+              styles.sourceList,
+              {
+                borderColor: colors.border.subtle,
+                borderWidth: hasSources ? 1 : 0,
+              },
+            ]}
+          >
+            {sources.length > 0 && (
+              <Sortable.Grid
+                data={sources}
+                columns={1}
+                customHandle
+                keyExtractor={(source) => source.installationId}
+                renderItem={renderSource}
+                onDragStart={() => {
+                  droppedOrder.current = undefined;
+                  onDragActiveChange?.(true);
+                }}
+                onDragEnd={handleDragEnd}
+                onActiveItemDropped={finishDrag}
+                dimensionsAnimationType="none"
+                activeItemOpacity={1}
+                activeItemScale={1}
+                activeItemShadowOpacity={0}
+                inactiveItemOpacity={1}
+                inactiveItemScale={1}
+                autoScrollEnabled={false}
+                dragActivationDelay={120}
+                overDrag="vertical"
+                rowGap={0}
+                strategy="insert"
+              />
+            )}
+            {onlineSources && (
+              <View
+                style={
+                  sources.length > 0 && onlineSources.hasSources
+                    ? {
+                        borderTopWidth: StyleSheet.hairlineWidth,
+                        borderTopColor: colors.border.subtle,
+                      }
+                    : undefined
+                }
+              >
+                <OnlineDictionaryContent
+                  renderSources={onlineSources.content}
+                  controls={onlineControls}
+                />
+              </View>
+            )}
           </View>
         )}
       </View>
-    </View>
+      {optionsTitle && (
+        <NativeBottomSheet
+          visible
+          onDismiss={() => setSelection(undefined)}
+          testID="dictionary-options-sheet"
+          maxDynamicHeightRatio={0.75}
+        >
+          <View accessibilityViewIsModal>
+            <View style={[styles.sheetHeader, styles.row]}>
+              <Text
+                accessibilityRole="header"
+                style={[
+                  styles.title,
+                  styles.sourceTitle,
+                  { color: colors.text.primary },
+                ]}
+              >
+                {optionsTitle}
+              </Text>
+              <StyledPressable
+                accessibilityRole="button"
+                accessibilityLabel={t("common:actions.close")}
+                onPress={() => setSelection(undefined)}
+                style={styles.iconButton}
+              >
+                <X size={20} color={colors.text.secondary} />
+              </StyledPressable>
+            </View>
+            <ScrollView contentContainerStyle={styles.sheetContent}>
+              {selection?.kind === "folders" &&
+                catalog?.folders.map((folder) => (
+                  <View key={folder.folderId} style={styles.row}>
+                    <Text
+                      style={[
+                        styles.sourceTitle,
+                        styles.sourceName,
+                        { color: colors.text.primary },
+                      ]}
+                    >
+                      {folder.label}
+                    </Text>
+                    {options("folder", folder.folderId, folder.label)}
+                  </View>
+                ))}
+              {selectedSource && (
+                <>
+                  <Text
+                    style={[styles.sourceName, { color: colors.text.primary }]}
+                  >
+                    {t("dictionary:linked.appearance")}
+                  </Text>
+                  <Text style={[styles.caption, { color: colors.text.muted }]}>
+                    {t("dictionary:linked.appearanceHint")}
+                  </Text>
+                  {(["app", "dictionary"] as const).map((mode) => (
+                    <Pressable
+                      key={mode}
+                      accessibilityRole="radio"
+                      accessibilityLabel={t(
+                        mode === "app"
+                          ? "dictionary:linked.appTheme"
+                          : "dictionary:linked.preserveColors",
+                      )}
+                      accessibilityState={{
+                        checked: selectedSource.themeMode === mode,
+                        disabled: busy,
+                      }}
+                      disabled={busy}
+                      onPress={() => {
+                        if (selectedSource.themeMode !== mode)
+                          void perform({
+                            operation: "theme",
+                            installationId: selectedSource.installationId,
+                            themeMode: mode,
+                          });
+                      }}
+                      style={[
+                        styles.themeOption,
+                        styles.row,
+                        {
+                          backgroundColor:
+                            selectedSource.themeMode === mode
+                              ? colors.surface.subtle
+                              : colors.surface.card,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.sourceTitle,
+                          styles.buttonLabel,
+                          { color: colors.text.primary },
+                        ]}
+                      >
+                        {t(
+                          mode === "app"
+                            ? "dictionary:linked.appTheme"
+                            : "dictionary:linked.preserveColors",
+                        )}
+                      </Text>
+                      <View
+                        style={[
+                          styles.checkbox,
+                          styles.radio,
+                          { borderColor: colors.border.default },
+                        ]}
+                      >
+                        {selectedSource.themeMode === mode && (
+                          <Check size={14} color={colors.text.primary} />
+                        )}
+                      </View>
+                    </Pressable>
+                  ))}
+                  <Text style={[styles.caption, { color: colors.text.muted }]}>
+                    {t("dictionary:linked.sizes", {
+                      content: formatter.formatNumber(
+                        Number(selectedSource.contentBytes),
+                      ),
+                      index: formatter.formatNumber(
+                        Number(selectedSource.indexBytes),
+                      ),
+                    })}
+                  </Text>
+                  {selectedSource.warnings.length > 0 && (
+                    <Text
+                      style={[styles.caption, { color: colors.text.secondary }]}
+                    >
+                      {t("dictionary:linked.compatibility")}
+                    </Text>
+                  )}
+                </>
+              )}
+              {selectedFolder && (
+                <>
+                  {button(t("common:actions.refresh"), () => {
+                    setSelection(undefined);
+                    refresh(selectedFolder.folderId);
+                  })}
+                  {button(t("dictionary:linked.remove"), () => {
+                    const signal = dialogLifetime.current?.signal;
+                    void confirmNativeDialog({
+                      title: t("dictionary:linked.removeTitle"),
+                      message: t("dictionary:linked.removeConfirm", {
+                        folder: selectedFolder.label,
+                      }),
+                      cancelLabel: t("common:actions.cancel"),
+                      confirmLabel: t("dictionary:linked.remove"),
+                      role: "destructive",
+                      signal,
+                    }).then((confirmed) => {
+                      if (confirmed && !signal?.aborted) {
+                        setSelection(undefined);
+                        void perform({
+                          operation: "unlink",
+                          folderId: selectedFolder.folderId,
+                        });
+                      }
+                    });
+                  })}
+                </>
+              )}
+              {code && code !== "cancelled" && (
+                <Text
+                  accessibilityRole="alert"
+                  style={{ color: colors.status.error }}
+                >
+                  {t("dictionary:linked.error")}
+                </Text>
+              )}
+            </ScrollView>
+          </View>
+        </NativeBottomSheet>
+      )}
+    </>
   );
 }
 const styles = StyleSheet.create({
-  panel: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 12 },
-  title: { fontSize: 16, fontWeight: "600", flex: 1 },
-  description: { fontSize: 14, lineHeight: 21 },
+  panel: { padding: 16, gap: 12 },
+  title: { fontSize: 16, fontWeight: "600" },
   caption: { fontSize: 12, lineHeight: 18, marginTop: 2 },
-  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  row: { flexDirection: "row", alignItems: "center", gap: 8 },
   button: {
     minHeight: 44,
     paddingHorizontal: 12,
@@ -538,27 +777,42 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   buttonLabel: { fontSize: 14, fontWeight: "500" },
-  empty: { padding: 14, borderRadius: 10, fontSize: 14 },
-  folder: { gap: 8 },
+  sourceHeading: { alignItems: "flex-start" },
+  originIcon: { height: 20, alignItems: "center", justifyContent: "center" },
   folderTitle: { fontSize: 13, fontWeight: "500" },
   sourceList: { borderWidth: 1, borderRadius: 12, overflow: "hidden" },
   source: { padding: 12, gap: 8 },
+  sourceToggle: { flex: 1, minHeight: 44 },
   sourceTitle: { flex: 1, minWidth: 0 },
-  sourceName: { fontSize: 14, fontWeight: "500" },
-  options: {
-    minHeight: 44,
+  sourceName: {
+    fontSize: 14,
+    fontWeight: "500",
+    lineHeight: 20,
+    includeFontPadding: false,
+  },
+  iconButton: {
+    height: 44,
     width: 44,
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
   },
-  optionsLabel: { fontSize: 24, lineHeight: 28 },
-  details: { padding: 10, borderRadius: 8, gap: 8 },
-  advanced: { borderTopWidth: 1, paddingTop: 4 },
-  advancedButton: {
-    minHeight: 44,
-    flexDirection: "row",
+  dragHandle: {
+    height: 44,
+    width: 34,
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "center",
   },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderWidth: 1,
+    borderRadius: 6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  radio: { borderRadius: 12 },
+  sheetHeader: { paddingHorizontal: 20, paddingTop: 8 },
+  sheetContent: { padding: 20, gap: 12 },
+  themeOption: { minHeight: 48, padding: 12, borderRadius: 10 },
 });

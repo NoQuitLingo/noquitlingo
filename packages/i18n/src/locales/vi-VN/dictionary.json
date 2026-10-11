@@ -1,7 +1,7 @@
 {
   "linked": {
     "title": "Trên thiết bị này",
-    "description": "Liên kết thư mục MDX/MDD. Từ điển được bật sẽ tự động được chuẩn bị; tệp gốc không thay đổi.",
+    "description": "Tệp MDX/MDD giữ trên thiết bị. Thiết lập tự động.",
     "advanced": "Quyền riêng tư và chi tiết",
     "optionsFor": "Tùy chọn cho {{name}}",
     "off": "Tắt",
@@ -9,6 +9,7 @@
     "noDictionaries": "Không tìm thấy từ điển MDX/MDD trong thư mục này.",
     "profileHint": "Các tài khoản trong hồ sơ ứng dụng dùng chung thư mục. Hồ sơ học tập vẫn thuộc từng tài khoản.",
     "experimental": "Thử nghiệm: chưa hoàn tất kiểm định phát hành. Một số định dạng và bố cục chưa hỗ trợ.",
+    "folders": "Thư mục đã liên kết",
     "link": "Liên kết thư mục từ điển",
     "reconnect": "Liên kết lại thư mục",
     "rebuild": "Tạo lại chỉ mục",
@@ -19,7 +20,10 @@
     "localOnly": "Chỉ cục bộ",
     "selectedOnline": "Nguồn trực tuyến đã chọn",
     "localOnlyHint": "Tra từ cục bộ không tự động dùng từ điển trực tuyến, AI, phát âm đám mây, lịch sử hay ví dụ sử dụng.",
-    "onlineHint": "Chỉ dùng nguồn trực tuyến được chọn rõ ràng. Không tải lên định nghĩa hoặc tệp cục bộ.",
+    "allowOnline": "Cho phép tra cứu trực tuyến",
+    "onlineHint": "Sử dụng nguồn và tính năng trực tuyến đã chọn; từ tra cứu có thể được gửi lên mạng.",
+    "appearance": "Giao diện định nghĩa",
+    "appearanceHint": "Áp dụng cho màu sắc định nghĩa, không phải màn hình này.",
     "appTheme": "Giao diện ứng dụng",
     "preserveColors": "Giữ màu từ điển",
     "priorityUp": "Tăng ưu tiên",
@@ -129,6 +133,7 @@
     "visualizationAlt": "Hình minh họa AI cho {{term}}"
   },
   "sources": {
+    "online": "Từ điển trực tuyến",
     "unknown": "Nguồn Không xác định",
     "numbered": "Nguồn {{formattedNumber}}"
   },

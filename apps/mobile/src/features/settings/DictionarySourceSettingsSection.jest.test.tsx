@@ -5,14 +5,14 @@ import type { DictionarySourceSummary } from "@lumoralingo/api";
 import { DictionarySourceSettingsSection } from "./DictionarySourceSettingsSection";
 
 const mockIconRenderCounts = {
-  bookOpen: 0,
+  cloud: 0,
   check: 0,
   gripVertical: 0,
 };
 
 jest.mock("lucide-react-native", () => ({
-  BookOpen: () => {
-    mockIconRenderCounts.bookOpen += 1;
+  Cloud: () => {
+    mockIconRenderCounts.cloud += 1;
     return null;
   },
   Check: () => {
@@ -84,7 +84,7 @@ describe("DictionarySourceSettingsSection", () => {
   });
   beforeEach(() => {
     jest.useFakeTimers();
-    mockIconRenderCounts.bookOpen = 0;
+    mockIconRenderCounts.cloud = 0;
     mockIconRenderCounts.check = 0;
     mockIconRenderCounts.gripVertical = 0;
   });

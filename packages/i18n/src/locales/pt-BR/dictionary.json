@@ -1,7 +1,7 @@
 {
   "linked": {
     "title": "Neste dispositivo",
-    "description": "Vincule uma pasta MDX/MDD. Os dicionários ativados são preparados automaticamente; os originais permanecem intactos.",
+    "description": "Os arquivos MDX/MDD ficam aqui. A preparação é automática.",
     "advanced": "Privacidade e detalhes",
     "optionsFor": "Opções de {{name}}",
     "off": "Desativado",
@@ -9,6 +9,7 @@
     "noDictionaries": "Nenhum dicionário MDX/MDD foi encontrado nesta pasta.",
     "profileHint": "As contas deste perfil compartilham as pastas. Os registros de aprendizado pertencem a cada conta.",
     "experimental": "Experimental: ainda sem validação de lançamento. Alguns formatos e layouts não são compatíveis.",
+    "folders": "Pastas vinculadas",
     "link": "Vincular pasta de dicionários",
     "reconnect": "Reconectar pasta",
     "rebuild": "Reconstruir índice",
@@ -19,7 +20,10 @@
     "localOnly": "Somente local",
     "selectedOnline": "Fontes on-line selecionadas",
     "localOnlyHint": "A consulta local não usa automaticamente dicionários on-line, IA, pronúncia na nuvem, histórico ou exemplos de uso.",
-    "onlineHint": "Apenas fontes on-line selecionadas explicitamente são consultadas. Definições e arquivos locais nunca são enviados.",
+    "allowOnline": "Permitir consultas on-line",
+    "onlineHint": "Usa fontes e recursos on-line selecionados; palavras consultadas podem ser enviadas on-line.",
+    "appearance": "Aparência das definições",
+    "appearanceHint": "Aplica-se às definições, não a esta tela.",
     "appTheme": "Tema do app",
     "preserveColors": "Preservar cores do dicionário",
     "priorityUp": "Aumentar prioridade",
@@ -141,6 +145,7 @@
     "visualizationAlt": "Visualização por IA de {{term}}"
   },
   "sources": {
+    "online": "Dicionário online",
     "unknown": "Fonte desconhecida",
     "numbered": "Fonte {{formattedNumber}}"
   },

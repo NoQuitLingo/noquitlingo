@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ScrollView, Text, Pressable } from "react-native";
 import { useRouter } from "expo-router";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -10,9 +11,11 @@ export default function DeviceDictionariesScreen() {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
   const router = useRouter();
+  const [dragging, setDragging] = useState(false);
   if (!isLocalDictionaryAvailable()) return null;
   return (
     <ScrollView
+      scrollEnabled={!dragging}
       style={{ flex: 1, backgroundColor: colors.surface.canvas }}
       contentContainerStyle={{ padding: 16, paddingTop: 48, paddingBottom: 48 }}
     >
@@ -27,7 +30,7 @@ export default function DeviceDictionariesScreen() {
           {t("common:actions.back")}
         </Text>
       </Pressable>
-      <DeviceDictionarySettings />
+      <DeviceDictionarySettings onDragActiveChange={setDragging} />
     </ScrollView>
   );
 }

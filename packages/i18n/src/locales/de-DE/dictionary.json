@@ -1,7 +1,7 @@
 {
   "linked": {
     "title": "Auf diesem Gerät",
-    "description": "Verknüpfe einen MDX/MDD-Ordner. Aktivierte Wörterbücher werden automatisch vorbereitet; die Originaldateien bleiben unverändert.",
+    "description": "MDX/MDD-Dateien bleiben hier. Die Einrichtung erfolgt automatisch.",
     "advanced": "Datenschutz und Details",
     "optionsFor": "Optionen für {{name}}",
     "off": "Aus",
@@ -9,6 +9,7 @@
     "noDictionaries": "In diesem Ordner wurden keine MDX/MDD-Wörterbücher gefunden.",
     "profileHint": "Konten in diesem App-Profil teilen die Ordner. Lerndaten bleiben kontoeigen.",
     "experimental": "Experimentell: noch nicht für die Veröffentlichung geprüft. Einige Formate und Layouts werden nicht unterstützt.",
+    "folders": "Verknüpfte Ordner",
     "link": "Wörterbuchordner verknüpfen",
     "reconnect": "Ordner neu verbinden",
     "rebuild": "Index neu erstellen",
@@ -19,7 +20,10 @@
     "localOnly": "Nur lokal",
     "selectedOnline": "Ausgewählte Onlinequellen",
     "localOnlyHint": "Die lokale Suche nutzt nicht automatisch Onlinewörterbücher, KI, Cloud-Aussprache, Verlauf oder Verwendungsbeispiele.",
-    "onlineHint": "Nur ausdrücklich ausgewählte Onlinequellen werden abgefragt. Lokale Definitionen und Dateien werden nie hochgeladen.",
+    "allowOnline": "Online-Nachschlagen erlauben",
+    "onlineHint": "Nutzt ausgewählte Onlinequellen und Suchfunktionen; Suchwörter können online übertragen werden.",
+    "appearance": "Darstellung der Definitionen",
+    "appearanceHint": "Gilt für Definitionen, nicht für diesen Bildschirm.",
     "appTheme": "App-Design",
     "preserveColors": "Wörterbuchfarben beibehalten",
     "priorityUp": "Priorität erhöhen",
@@ -135,6 +139,7 @@
     "visualizationAlt": "KI-Visualisierung für {{term}}"
   },
   "sources": {
+    "online": "Online-Wörterbuch",
     "unknown": "Unbekannte Quelle",
     "numbered": "Quelle {{formattedNumber}}"
   },

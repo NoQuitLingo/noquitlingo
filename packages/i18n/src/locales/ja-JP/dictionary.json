@@ -1,7 +1,7 @@
 {
   "linked": {
     "title": "このデバイスの辞書",
-    "description": "MDX/MDD フォルダーをリンクします。有効にした辞書は自動的に準備され、元のファイルは変更されません。",
+    "description": "MDX/MDD は端末に保存したまま、自動で準備します。",
     "advanced": "プライバシーと詳細",
     "optionsFor": "{{name}}のオプション",
     "off": "オフ",
@@ -9,6 +9,7 @@
     "noDictionaries": "このフォルダーに MDX/MDD 辞書が見つかりません。",
     "profileHint": "このアプリのプロファイル内のアカウントは連携フォルダーを共有します。学習記録は各アカウントに属します。",
     "experimental": "実験機能：リリース検証は未完了です。一部の形式やレイアウトは未対応です。",
+    "folders": "リンク済みフォルダー",
     "link": "辞書フォルダーを連携",
     "reconnect": "フォルダーを再連携",
     "rebuild": "索引を再構築",
@@ -19,7 +20,10 @@
     "localOnly": "ローカルのみ",
     "selectedOnline": "選択したオンライン辞書",
     "localOnlyHint": "ローカルのみの検索では、オンライン辞書、AI、クラウド発音、履歴、用例を自動利用しません。",
-    "onlineHint": "明示的に選択したオンライン辞書のみ検索します。ローカルの定義やファイルはアップロードしません。",
+    "allowOnline": "オンライン検索を許可",
+    "onlineHint": "選択したオンライン辞書や検索機能を使います。検索語がオンラインに送信される場合があります。",
+    "appearance": "定義の表示",
+    "appearanceHint": "この画面ではなく、定義の配色に適用されます。",
     "appTheme": "アプリのテーマ",
     "preserveColors": "辞書の配色を保持",
     "priorityUp": "優先順位を上げる",
@@ -129,6 +133,7 @@
     "visualizationAlt": "{{term}} の AI 視覚イメージ"
   },
   "sources": {
+    "online": "オンライン辞書",
     "unknown": "不明なソース",
     "numbered": "ソース {{formattedNumber}}"
   },

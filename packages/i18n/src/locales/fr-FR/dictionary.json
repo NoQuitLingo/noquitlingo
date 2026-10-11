@@ -1,7 +1,7 @@
 {
   "linked": {
     "title": "Sur cet appareil",
-    "description": "Liez un dossier MDX/MDD. Les dictionnaires activés sont préparés automatiquement ; les fichiers originaux restent intacts.",
+    "description": "Les fichiers MDX/MDD restent ici. La préparation est automatique.",
     "advanced": "Confidentialité et détails",
     "optionsFor": "Options de {{name}}",
     "off": "Désactivé",
@@ -9,6 +9,7 @@
     "noDictionaries": "Aucun dictionnaire MDX/MDD trouvé dans ce dossier.",
     "profileHint": "Les comptes de ce profil partagent les dossiers. Les données d’apprentissage restent propres à chaque compte.",
     "experimental": "Expérimental : validation de publication incomplète. Certains formats et mises en page ne sont pas pris en charge.",
+    "folders": "Dossiers liés",
     "link": "Associer un dossier de dictionnaires",
     "reconnect": "Reconnecter le dossier",
     "rebuild": "Reconstruire l’index",
@@ -19,7 +20,10 @@
     "localOnly": "Local uniquement",
     "selectedOnline": "Sources en ligne choisies",
     "localOnlyHint": "La recherche locale n’utilise pas automatiquement les dictionnaires en ligne, l’IA, la prononciation en ligne, l’historique ou les exemples d’usage.",
-    "onlineHint": "Seules les sources en ligne explicitement choisies sont interrogées. Aucun fichier ni définition locale n’est envoyé.",
+    "allowOnline": "Autoriser la recherche en ligne",
+    "onlineHint": "Utilise les sources et fonctions en ligne choisies ; les mots recherchés peuvent être envoyés en ligne.",
+    "appearance": "Apparence des définitions",
+    "appearanceHint": "S’applique aux définitions, pas à cet écran.",
     "appTheme": "Thème de l’application",
     "preserveColors": "Conserver les couleurs du dictionnaire",
     "priorityUp": "Monter la priorité",
@@ -141,6 +145,7 @@
     "visualizationAlt": "Visualisation par IA de {{term}}"
   },
   "sources": {
+    "online": "Dictionnaire en ligne",
     "unknown": "Source inconnue",
     "numbered": "Source {{formattedNumber}}"
   },

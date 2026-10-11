@@ -1,7 +1,7 @@
 {
   "linked": {
     "title": "Di perangkat ini",
-    "description": "Tautkan folder MDX/MDD. Kamus yang diaktifkan disiapkan otomatis; berkas asli tetap utuh.",
+    "description": "Berkas MDX/MDD tetap di sini. Penyiapan berjalan otomatis.",
     "advanced": "Privasi dan detail",
     "optionsFor": "Opsi untuk {{name}}",
     "off": "Nonaktif",
@@ -9,6 +9,7 @@
     "noDictionaries": "Tidak ditemukan kamus MDX/MDD dalam folder ini.",
     "profileHint": "Akun profil aplikasi ini berbagi folder. Catatan belajar tetap milik setiap akun.",
     "experimental": "Eksperimental: belum lolos validasi rilis. Beberapa format dan tata letak tidak didukung.",
+    "folders": "Folder tertaut",
     "link": "Tautkan folder kamus",
     "reconnect": "Tautkan ulang folder",
     "rebuild": "Bangun ulang indeks",
@@ -19,7 +20,10 @@
     "localOnly": "Hanya lokal",
     "selectedOnline": "Sumber daring terpilih",
     "localOnlyHint": "Pencarian lokal tidak otomatis memakai kamus daring, AI, pelafalan awan, riwayat, atau contoh penggunaan.",
-    "onlineHint": "Hanya sumber daring yang dipilih secara eksplisit digunakan. Definisi dan file lokal tidak pernah diunggah.",
+    "allowOnline": "Izinkan pencarian daring",
+    "onlineHint": "Menggunakan sumber dan fitur daring yang dipilih; kata yang dicari dapat dikirim secara daring.",
+    "appearance": "Tampilan definisi",
+    "appearanceHint": "Berlaku untuk warna definisi, bukan layar ini.",
     "appTheme": "Tema aplikasi",
     "preserveColors": "Pertahankan warna kamus",
     "priorityUp": "Naikkan prioritas",
@@ -129,6 +133,7 @@
     "visualizationAlt": "Visualisasi AI untuk {{term}}"
   },
   "sources": {
+    "online": "Kamus online",
     "unknown": "Sumber Tidak Diketahui",
     "numbered": "Sumber {{formattedNumber}}"
   },

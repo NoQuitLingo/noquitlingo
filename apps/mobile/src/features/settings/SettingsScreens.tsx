@@ -1395,8 +1395,11 @@ function SettingsScreen({
     }
   };
 
-  const renderHeader = (title: string, showBack = screen !== "index") => (
-    <View className="mb-8">
+  const renderHeader = (
+    title: string | null,
+    showBack = screen !== "index",
+  ) => (
+    <View className={title ? "mb-8" : "mb-2"}>
       {showBack ? (
         <TouchableOpacity
           accessibilityLabel={t("common:actions.back")}
@@ -1407,9 +1410,11 @@ function SettingsScreen({
           <BackChevronIcon color={colors.text.primary} size={24} />
         </TouchableOpacity>
       ) : null}
-      <Text className="text-text-primary text-3xl font-serif font-bold">
-        {title}
-      </Text>
+      {title && (
+        <Text className="text-text-primary text-3xl font-serif font-bold">
+          {title}
+        </Text>
+      )}
     </View>
   );
 
@@ -1873,18 +1878,27 @@ function SettingsScreen({
 
   const renderDictionaries = () => (
     <>
-      {renderHeader(t("settings:dictionaries.title"))}
+      {renderHeader(null)}
       <UntitledSection>
-        <DeviceDictionarySettings />
-      </UntitledSection>
-      <UntitledSection>
-        <DictionarySourceSettingsSection
-          dictionaryMessage={dictionaryMessage}
-          dictionaryRuntimeState={dictionaryRuntimeState}
-          dictionarySources={dictionarySources}
-          enabledDictionarySourceIds={selectedDictionarySourceIds}
+        <DeviceDictionarySettings
           onDragActiveChange={handleDictionaryDragActiveChange}
-          onSetEnabledDictionarySourceIds={setEnabledDictionarySourceIds}
+          onlineSources={{
+            hasSources:
+              dictionarySources.length > 0 &&
+              (!dictionaryRuntimeState || dictionaryRuntimeState === "ready"),
+            content: (onlineLookup) => (
+              <DictionarySourceSettingsSection
+                embedded
+                onlineLookup={onlineLookup}
+                dictionaryMessage={dictionaryMessage}
+                dictionaryRuntimeState={dictionaryRuntimeState}
+                dictionarySources={dictionarySources}
+                enabledDictionarySourceIds={selectedDictionarySourceIds}
+                onDragActiveChange={handleDictionaryDragActiveChange}
+                onSetEnabledDictionarySourceIds={setEnabledDictionarySourceIds}
+              />
+            ),
+          }}
         />
       </UntitledSection>
     </>

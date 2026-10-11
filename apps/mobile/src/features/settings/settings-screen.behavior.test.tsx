@@ -946,10 +946,42 @@ vi.mock(
   }),
 );
 
-// Device dictionary interactions are covered by their dedicated Jest suite.
-vi.mock("./DeviceDictionarySettings", () => ({
-  DeviceDictionarySettings: () => null,
-}));
+// Native interactions have dedicated Jest coverage; keep the unified surface's
+// title and account-owned source slot in these Settings composition checks.
+vi.mock("./DeviceDictionarySettings", async () => {
+  const { Text } = await import("react-native");
+  const { useI18n } = await import("@lumoralingo/i18n/react");
+  return {
+    DeviceDictionarySettings: ({
+      onlineSources,
+    }: {
+      onlineSources?: {
+        content: (controls: {
+          allowed: boolean;
+          ready: boolean;
+          enable: (save: () => Promise<void> | void) => Promise<boolean>;
+          disable: () => Promise<boolean>;
+        }) => React.ReactNode;
+      };
+    }) => {
+      const { t } = useI18n();
+      return (
+        <>
+          <Text>{t("settings:dictionaries.title")}</Text>
+          {onlineSources?.content({
+            allowed: true,
+            ready: true,
+            enable: async (save) => {
+              await save();
+              return true;
+            },
+            disable: async () => true,
+          })}
+        </>
+      );
+    },
+  };
+});
 
 vi.mock("../../../src/features/settings/DesignSystemSettingsRow", () => ({
   DesignSystemSettingsRow: () => null,
