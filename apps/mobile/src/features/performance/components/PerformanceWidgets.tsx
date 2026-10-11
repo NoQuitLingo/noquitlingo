@@ -519,7 +519,7 @@ export const DailyTrendChart = memo(function DailyTrendChart({
           setContainerWidth(event.nativeEvent.layout.width);
         }}
       >
-        <Text className="absolute left-0 top-0 text-[10px] font-mono text-text-muted">
+        <Text className="mb-1 text-[10px] font-mono text-text-muted">
           {formatStudyDuration(formatter, maxTotal)}
         </Text>
         <Text className="absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">

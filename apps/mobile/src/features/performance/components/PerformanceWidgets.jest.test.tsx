@@ -199,6 +199,31 @@ describe("PerformanceWidgets", () => {
     expect(screen.getByText("TOTAL 15m")).toBeTruthy();
   });
 
+  it("reserves normal layout space for the maximum label above a full-height bar", () => {
+    render(
+      <DailyTrendChart
+        dailyData={[
+          {
+            date: "2026-10-05",
+            total: 2013,
+            reading: 1230,
+            sentence_study: 735,
+            voice: 0,
+            podcast_normal: 48,
+          },
+        ]}
+      />,
+    );
+
+    // A narrow absolute y-axis gutter let the full-height weekly bar paint
+    // over the end of this label. Native geometry is verified separately.
+    const maximum = screen.getByText(/^33m[ ,]+33s$/);
+    expect(maximum.props.className.split(/\s+/)).not.toContain("absolute");
+    expect(
+      screen.getByLabelText("View study details for Oct 5, 2026"),
+    ).toBeTruthy();
+  });
+
   it("formats 3000 minutes (50 hours) with hours and minutes in daily trend", () => {
     render(
       <DailyTrendChart
