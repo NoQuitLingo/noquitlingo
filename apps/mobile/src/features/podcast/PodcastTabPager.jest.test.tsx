@@ -5,6 +5,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  Text,
   TextInput,
 } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
@@ -179,38 +180,46 @@ it.each([false, true])(
       const scrollX = (
         mapping[0] as { nativeEvent: { contentOffset: { x: Animated.Value } } }
       ).nativeEvent.contentOffset.x;
-      const colorFor = (tab: string) =>
-        StyleSheet.flatten(
-          screen
-            .UNSAFE_getAllByType(Animated.Text)
-            .find((node) => node.props.testID === `podcast-tab-${tab}-label`)!
-            .props.style,
-        ).color;
-      const opacityFor = (tab: string) =>
-        StyleSheet.flatten(
-          screen
-            .UNSAFE_getAllByType(Animated.View)
-            .find(
-              (node) => node.props.testID === `podcast-tab-${tab}-highlight`,
-            )!.props.style,
+      const highlightFor = (tab: string, part = "") =>
+        screen
+          .UNSAFE_getAllByType(Animated.View)
+          .find(
+            (node) =>
+              node.props.testID === `podcast-tab-${tab}-${part}highlight`,
+          )!;
+      const opacityFor = (tab: string) => {
+        const icon = StyleSheet.flatten(highlightFor(tab).props.style).opacity;
+        const label = StyleSheet.flatten(
+          highlightFor(tab, "label-").props.style,
         ).opacity;
-      const libraryColor = colorFor("library");
-      const searchColor = colorFor("search");
-      const activeColor = libraryColor.__getValue();
-      const inactiveColor = searchColor.__getValue();
-      expect(activeColor).not.toBe(inactiveColor);
-      expect(opacityFor("library").__getValue()).toBe(1);
-      expect(opacityFor("search").__getValue()).toBe(0);
-      // Sample the native animation graph halfway, then on the destination page.
-      // The controlled React prop deliberately remains "library" throughout.
+        expect(label).toBe(icon); // One native node paints both overlays.
+        return label.__getValue();
+      };
+      // Static text colors avoid the iOS native Text color-update boundary.
+      // This graph contract needs real native screenshot coverage as well.
+      const label = screen.getByTestId("podcast-tab-library-label");
+      const muted = StyleSheet.flatten(label.props.style).color;
+      const highlight = highlightFor("library", "label-");
+      const primary = StyleSheet.flatten(
+        highlight.findByType(Text).props.style,
+      ).color;
+      expect(typeof muted).toBe("string");
+      expect(typeof primary).toBe("string");
+      expect(primary).not.toBe(muted);
+      expect(highlight.props.accessibilityElementsHidden).toBe(true);
+      expect(highlight.props.importantForAccessibility).toBe(
+        "no-hide-descendants",
+      );
+      expect(highlight.props.pointerEvents).toBe("none");
+      expect(opacityFor("library")).toBe(1);
+      expect(opacityFor("search")).toBe(0);
+      // React deliberately remains "library" while native passes through halfway.
       act(() => scrollX.setValue((rtl ? 3.5 : 0.5) * 360));
-      expect(opacityFor("search").__getValue()).toBe(0.5);
-      expect(libraryColor.__getValue()).toBe(searchColor.__getValue());
+      expect(opacityFor("search")).toBe(0.5);
+      expect(opacityFor("library")).toBe(0.5);
       act(() => scrollX.setValue((rtl ? 3 : 1) * 360));
-      expect(searchColor.__getValue()).toBe(activeColor);
-      expect(libraryColor.__getValue()).toBe(inactiveColor);
-      expect(opacityFor("search").__getValue()).toBe(1);
-      expect(opacityFor("library").__getValue()).toBe(0);
+      expect(opacityFor("search")).toBe(1);
+      expect(opacityFor("library")).toBe(0);
       expect(onTabChange).not.toHaveBeenCalled();
       expect(screen.getByTestId("podcast-tab-pager")).toHaveProp(
         "pagingEnabled",

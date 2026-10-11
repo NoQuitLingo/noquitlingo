@@ -16,6 +16,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Text,
   useWindowDimensions,
   View,
   type NativeScrollEvent,
@@ -55,8 +56,9 @@ const PageBody = memo(function PageBody({
 });
 
 // Paint follows native scroll position, not the later settled React selection.
-// The muted icon stays below its primary-color overlay so SVG props need no
-// JS-thread updates; text color and overlay opacity are native Animated nodes.
+// Keep text/SVG colors static and animate their primary-color overlays together.
+// Native-driven Text color can remain at its mount value on iOS; view opacity
+// follows the native scroll without per-frame JS updates or delayed React state.
 const TabLabel = memo(function TabLabel({
   tab: { key, label, Icon },
   index,
@@ -84,14 +86,6 @@ const TabLabel = memo(function TabLabel({
       }),
     [index, pageWidth, scrollX],
   );
-  const color = useMemo(
-    () =>
-      weight.interpolate({
-        inputRange: [0, 1],
-        outputRange: [colors.text.muted, colors.text.primary],
-      }),
-    [weight, colors.text.muted, colors.text.primary],
-  );
   return (
     <>
       <View
@@ -107,12 +101,25 @@ const TabLabel = memo(function TabLabel({
           <Icon size={14} color={colors.text.primary} />
         </Animated.View>
       </View>
-      <Animated.Text
-        testID={`${testIDPrefix}-tab-${key}-label`}
-        style={[styles.label, { color }]}
-      >
-        {label}
-      </Animated.Text>
+      <View>
+        <Text
+          testID={`${testIDPrefix}-tab-${key}-label`}
+          style={[styles.label, { color: colors.text.muted }]}
+        >
+          {label}
+        </Text>
+        <Animated.View
+          testID={`${testIDPrefix}-tab-${key}-label-highlight`}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[StyleSheet.absoluteFill, { opacity: weight }]}
+        >
+          <Text style={[styles.label, { color: colors.text.primary }]}>
+            {label}
+          </Text>
+        </Animated.View>
+      </View>
     </>
   );
 });
