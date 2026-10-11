@@ -50,6 +50,7 @@ export class LocalDataRuntime {
   private unsubscribe?: () => void;
   private cacheSubscription?: () => void;
   private replay?: Promise<void>;
+  private replayRetries = new Map<string, { due: number; failures: number }>();
   private featureRegistry?: {
     registry: ReturnType<typeof createFeatureRegistry>;
     platform: LocalPlatform;
@@ -123,6 +124,7 @@ export class LocalDataRuntime {
               };
               this.flights.clear();
               this.refreshes.clear();
+              this.replayRetries.clear();
             }
             this.emit(change);
           });
@@ -161,6 +163,7 @@ export class LocalDataRuntime {
     this.flights.clear();
     this.refreshes.clear();
     this.recipeDue.clear();
+    this.replayRetries.clear();
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
   }
@@ -526,10 +529,23 @@ export class LocalDataRuntime {
       const storage = await this.storage();
       const context = this.scopedContext(admission, storage);
       const blockedEntities = new Set<string>();
-      for (const operation of await storage.operations(context.scope, 100)) {
+      const operations = await storage.operations(context.scope, 100);
+      if (context.signal.aborted) return;
+      // Keep retry bookkeeping bounded to this pending batch. Peer receipts and
+      // quarantines may have retired operations since our last turn.
+      const pending = new Set(operations.map((operation) => operation.id));
+      for (const id of this.replayRetries.keys()) {
+        if (!pending.has(id)) this.replayRetries.delete(id);
+      }
+      for (const operation of operations) {
         if (context.signal.aborted) return;
         const key = `${operation.collection}\0${operation.entityId}`;
         if (blockedEntities.has(key)) continue;
+        const retry = this.replayRetries.get(operation.id);
+        if (retry && retry.due > this.now()) {
+          blockedEntities.add(key);
+          continue;
+        }
         const command = this.commands.get(operation.command);
         if (!command) {
           blockedEntities.add(key);
@@ -564,7 +580,21 @@ export class LocalDataRuntime {
             );
             blockedEntities.add(key);
           }
+          this.replayRetries.delete(operation.id);
         } catch {
+          if (context.signal.aborted) return;
+          // Every preparation turn and local write can flush. Back off the
+          // unchanged intent here, not only on the background preparation timer.
+          const failures = (retry?.failures ?? 0) + 1;
+          this.replayRetries.set(operation.id, {
+            failures,
+            due:
+              this.now() +
+              Math.min(
+                300_000,
+                1000 * 2 ** Math.min(failures, 9) * (0.8 + Math.random() * 0.4),
+              ),
+          });
           blockedEntities.add(key);
         }
       }

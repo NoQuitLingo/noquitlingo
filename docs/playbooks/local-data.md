@@ -73,6 +73,11 @@ leaves the original operation pending and blocks only its entity for that batch;
 late results cannot acknowledge it or start projection commits. Receipt commits
 remain outside this deadline. Already-started storage transactions still complete
 atomically under their serialized owner; a request timeout is not rollback.
+Transient replay failures also have a per-operation, admission-scoped exponential
+cooldown, capped at five minutes. Preparation wakeups, local edits and metadata
+refreshes do not bypass it. Pending identities and same-entity order stay intact;
+unrelated entities can still replay. A new account admission retires cooldown
+state, not the durable pending operations.
 
 Local pagination uses deterministic order plus entity ID. Both SQLite and
 IndexedDB compare the same UTF-16 ordering. Remote batches upsert known entities;

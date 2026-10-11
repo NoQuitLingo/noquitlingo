@@ -84,7 +84,10 @@ function receipt(body: unknown): LearningReceipt {
 
 for (const adapter of ["sqlite", "indexeddb"] as const)
   describe(`learning evidence on ${adapter}`, () => {
-    async function fixture(domain: "sentence" | "reading" = "sentence") {
+    async function fixture(
+      domain: "sentence" | "reading" = "sentence",
+      now: () => number = Date.now,
+    ) {
       vi.stubGlobal("BroadcastChannel", undefined);
       vi.stubGlobal("IDBKeyRange", IDBKeyRange);
       const sql =
@@ -93,7 +96,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       const storage =
         sql?.storage ??
         (await createIndexedDbLocalDataStorage(new IDBFactory()));
-      const runtime = new LocalDataRuntime(async () => storage);
+      const runtime = new LocalDataRuntime(async () => storage, now);
       runtime.setAvailable(false);
       runtime.setScope(scopeA);
       await runtime.context();
@@ -194,7 +197,8 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       },
     );
     it("keeps a lost response retry and chains subsequent corrections to the original answer", async () => {
-      const { runtime, storage, access } = await fixture();
+      let now = 0;
+      const { runtime, storage, access } = await fixture("sentence", () => now);
       const answer = await access.save(
         "sentence",
         "1",
@@ -225,6 +229,9 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         async (_path, body) => receipt(body) as never,
       );
       runtime.setAvailable(true);
+      await runtime.flush();
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      now = 3000; // Beyond the first cooldown's maximum jitter, not a real sleep.
       await runtime.flush();
       runtime.setAvailable(false);
       expect(vi.mocked(apiPost).mock.calls[0][1]).toEqual(

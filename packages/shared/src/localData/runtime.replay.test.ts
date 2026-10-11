@@ -70,7 +70,10 @@ function deadlineClock() {
   return { advance: (ms: number) => vi.advanceTimersByTimeAsync(ms) };
 }
 
-async function fixture(adapter: "sqlite" | "indexeddb") {
+async function fixture(
+  adapter: "sqlite" | "indexeddb",
+  now: () => number = Date.now,
+) {
   vi.stubGlobal("BroadcastChannel", undefined);
   vi.stubGlobal("IDBKeyRange", IDBKeyRange);
   const directory =
@@ -106,7 +109,7 @@ async function fixture(adapter: "sqlite" | "indexeddb") {
       else database!.close();
     };
     cleanup.push(close);
-    runtime = new LocalDataRuntime(async () => storage);
+    runtime = new LocalDataRuntime(async () => storage, now);
     // Explicit flush drives replay; don't introduce preparation's 250ms timer.
     vi.spyOn(runtime, "wake").mockImplementation(() => undefined);
     runtime.setAvailable(false);
@@ -164,6 +167,86 @@ const acknowledged = { status: "acknowledged" as const };
 
 for (const adapter of ["sqlite", "indexeddb"] as const) {
   describe(`bounded command replay on ${adapter}`, () => {
+    it("backs off failed intent across repeated flushes without blocking unrelated entities or losing order", async () => {
+      let now = 0;
+      vi.spyOn(Math, "random").mockReturnValue(0.5);
+      const f = await fixture(adapter, () => now);
+      const context = await f.runtime.context();
+      await append(context, ids[0]);
+      await append(context, ids[1]);
+      await append(context, ids[2], "unrelated");
+      const original = await f.storage.operations(scopeA, 100);
+      const attempted: LocalOperation[] = [];
+      let unavailable = true;
+      f.runtime.registerCommand({
+        id: "test.replay",
+        execute: async (operation) => {
+          attempted.push(operation);
+          if (unavailable && operation.id === ids[0])
+            throw new TypeError("Failed to fetch");
+          return acknowledged;
+        },
+      });
+      await f.flush();
+      expect(attempted).toEqual([original[0], original[2]]);
+      // Preparation, local edits and successful unrelated mutations all call
+      // flush/refresh. None grants permission to retry the same failed intent.
+      for (now = 250; now < 2000; now += 250) {
+        f.runtime.requestRefresh();
+        f.runtime.changed(["notes"]);
+        await f.flush();
+      }
+      expect(attempted).toEqual([original[0], original[2]]);
+      await f.flush(); // First retry at 2s, next delay grows to 4s.
+      expect(attempted).toEqual([original[0], original[2], original[0]]);
+      unavailable = false;
+      now = 5999;
+      await f.flush();
+      expect(await f.storage.operations(scopeA, 100)).toEqual(
+        original.slice(0, 2),
+      );
+      now = 6000;
+      await f.flush();
+      expect(attempted).toEqual([
+        original[0],
+        original[2],
+        original[0],
+        original[0],
+        original[1],
+      ]);
+      expect(await f.storage.operations(scopeA, 100)).toEqual([]);
+    });
+
+    it("does not carry a failed command's cooldown across account admission", async () => {
+      const f = await fixture(adapter, () => 0);
+      await append(await f.runtime.context(), ids[0]);
+      const original = await f.storage.operations(scopeA, 100);
+      let unavailable = true;
+      const scopes: string[] = [];
+      f.runtime.registerCommand({
+        id: "test.replay",
+        execute: async (_operation, context) => {
+          scopes.push(context.scope);
+          if (unavailable) throw new Error("Unavailable");
+          return acknowledged;
+        },
+      });
+      await f.flush();
+      await f.flush();
+      expect(scopes).toEqual([scopeA]);
+      f.runtime.setScope(scopeB);
+      await append(await f.runtime.context(), ids[0]);
+      unavailable = false;
+      await f.flush();
+      expect(scopes).toEqual([scopeA, scopeB]);
+      expect(await f.storage.operations(scopeA, 100)).toEqual(original);
+      f.runtime.setScope(scopeA);
+      await f.runtime.context();
+      await f.flush();
+      expect(scopes).toEqual([scopeA, scopeB, scopeA]);
+      expect(await f.storage.operations(scopeA, 100)).toEqual([]);
+    });
+
     it("releases an abort-ignoring command, blocks only its entity, and retries unchanged after actual close/reopen", async () => {
       const f = await fixture(adapter);
       const context = await f.runtime.context();

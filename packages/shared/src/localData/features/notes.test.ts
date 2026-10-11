@@ -20,7 +20,7 @@ const scope = createCacheScope("https://notes.test", "a"),
 
 for (const adapter of ["sqlite", "indexeddb"] as const)
   describe(`notes replay on ${adapter}`, () => {
-    async function fixture() {
+    async function fixture(now: () => number = Date.now) {
       vi.stubGlobal("BroadcastChannel", undefined);
       vi.stubGlobal("IDBKeyRange", IDBKeyRange);
       const sql =
@@ -29,7 +29,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       const storage =
         sql?.storage ??
         (await createIndexedDbLocalDataStorage(new IDBFactory()));
-      const runtime = new LocalDataRuntime(async () => storage);
+      const runtime = new LocalDataRuntime(async () => storage, now);
       vi.spyOn(runtime, "wake").mockImplementation(() => undefined);
       runtime.setAvailable(false);
       cleanup.push(() => runtime.dispose());
@@ -186,7 +186,8 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
     it.each([409, 422, 403, 404, 410])(
       "retries a stale failure write without overwriting newer text for %s",
       async (status) => {
-        const { runtime, storage } = await fixture();
+        let now = 0;
+        const { runtime, storage } = await fixture(() => now);
         await editLocalNote(
           {
             action: "create",
@@ -278,6 +279,9 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
           expect(quarantine).not.toHaveBeenCalled();
           expect(replay).toHaveBeenCalledTimes(1);
           runtime.setAvailable(true);
+          await runtime.flush();
+          expect(replay).toHaveBeenCalledTimes(1);
+          now = 3000; // Retry the stale local projection after bounded cooldown.
           await runtime.flush();
           runtime.setAvailable(false);
           const failed = await notesLocalResource("epub", "epub:book:0").read(

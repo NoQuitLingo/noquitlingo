@@ -32,10 +32,10 @@ afterEach(() => {
   vi.mocked(apiGet).mockReset();
   vi.mocked(apiPost).mockReset();
 });
-async function owner() {
+async function owner(now: () => number = Date.now) {
   const { storage, close } = await createLocalSqliteFixture();
   cleanup.push(close);
-  const runtime = new LocalDataRuntime(async () => storage);
+  const runtime = new LocalDataRuntime(async () => storage, now);
   runtime.setAvailable(false);
   cleanup.push(() => runtime.dispose());
   runtime.setScope(createCacheScope("https://backend.test", "a"));
@@ -306,7 +306,8 @@ describe("Podcast list business ownership", () => {
   });
 
   it("an older favorite ACK preserves a newer removal and retries the exact failed ID", async () => {
-    const { runtime, storage } = await owner();
+    let now = 0;
+    const { runtime, storage } = await owner(() => now);
     await podcastApi.addFavoriteEpisode(7);
     const admission = runtime.getAdmission()!;
     const first = (await storage.operations(admission.scope, 20))[0];
@@ -347,6 +348,11 @@ describe("Podcast list business ownership", () => {
       deleted: false,
       playlist: null,
     });
+    await runtime.flush();
+    expect((await storage.operations(admission.scope, 20))[0].id).toBe(
+      removal.id,
+    );
+    now = 3000; // Recovery observes the same pending command after cooldown.
     await runtime.flush();
     expect(await storage.operations(admission.scope, 20)).toEqual([]);
     expect(

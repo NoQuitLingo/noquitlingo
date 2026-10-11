@@ -87,7 +87,7 @@ function receipt(body: unknown): PodcastClipReceipt {
 }
 for (const adapter of ["sqlite", "indexeddb"] as const)
   describe(`Podcast Clips on ${adapter}`, () => {
-    async function fixture() {
+    async function fixture(now: () => number = Date.now) {
       vi.stubGlobal("BroadcastChannel", undefined);
       vi.stubGlobal("IDBKeyRange", IDBKeyRange);
       const sql =
@@ -135,7 +135,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       );
       const recipes = new Map<string, PreparationRecipe>();
       async function runtime() {
-        const value = new LocalDataRuntime(async () => storage);
+        const value = new LocalDataRuntime(async () => storage, now);
         const register = value.registerRecipe.bind(value);
         vi.spyOn(value, "registerRecipe").mockImplementation((recipe) => {
           recipes.set(recipe.id, recipe);
@@ -293,7 +293,8 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       await expect(access.resume("new")).rejects.toThrow("conflict");
     });
     it("retries a lost reply with the same identity and fences account changes", async () => {
-      const { first, storage, access } = await fixture();
+      let now = 0;
+      const { first, storage, access } = await fixture(() => now);
       const session = await access.start("new", 20);
       await access.answer(session.id, clip.id, {
         outcome: "still_unclear",
@@ -310,6 +311,9 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         async (_path, body) => receipt(body) as never,
       );
       first.setAvailable(true);
+      await first.flush();
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      now = 3000; // Advance the injected clock, preserving exact retry identity.
       await first.flush();
       first.setAvailable(false);
       expect(vi.mocked(apiPost).mock.calls[0][1]).toEqual(
