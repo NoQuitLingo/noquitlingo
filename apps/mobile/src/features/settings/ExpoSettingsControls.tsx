@@ -12,6 +12,7 @@ import {
 } from "@expo/ui/jetpack-compose";
 import {
   menuAnchor,
+  semantics as composeSemantics,
   testID as composeTestID,
   width as composeWidth,
 } from "@expo/ui/jetpack-compose/modifiers";
@@ -91,6 +92,7 @@ type ExpoSettingsSegmentedControlProps<T extends string> = {
 };
 
 type ExpoSettingsCheckboxProps = {
+  accessibilityLabel?: string;
   value: boolean;
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
@@ -205,6 +207,14 @@ const checkboxHostStyle: ViewStyle = {
   justifyContent: "center",
   maxWidth: "100%",
   width: 44,
+};
+
+// On iOS the universal checkbox is a native switch, not a 44-point square.
+// Let Host report its intrinsic width so adjacent actions do not overlap it.
+const iosCheckboxHostStyle: ViewStyle = {
+  flexShrink: 0,
+  minHeight: 44,
+  minWidth: 44,
 };
 
 const getActionButtonStyle = (
@@ -662,6 +672,7 @@ export function ExpoSettingsSegmentedControl<T extends string>({
 }
 
 export function ExpoSettingsCheckbox({
+  accessibilityLabel,
   value,
   onValueChange,
   disabled,
@@ -678,7 +689,12 @@ export function ExpoSettingsCheckbox({
           <ComposeCheckbox
             colors={settingsCheckboxColors}
             enabled={!disabled}
-            modifiers={testID ? [composeTestID(testID)] : undefined}
+            modifiers={[
+              ...(accessibilityLabel
+                ? [composeSemantics({ contentDescription: accessibilityLabel })]
+                : []),
+              ...(testID ? [composeTestID(testID)] : []),
+            ]}
             onCheckedChange={onValueChange}
             value={value}
           />
@@ -688,17 +704,22 @@ export function ExpoSettingsCheckbox({
   }
 
   return (
-    <View style={themedStyles.settingsCheckboxShell}>
-      <Host matchContents style={checkboxHostStyle}>
-        <ExpoCheckbox
-          disabled={disabled}
-          modifiers={settingsTintModifiers}
-          onValueChange={onValueChange}
-          testID={testID}
-          value={value}
-        />
-      </Host>
-    </View>
+    <Host matchContents style={iosCheckboxHostStyle}>
+      <ExpoCheckbox
+        disabled={disabled}
+        modifiers={[
+          ...settingsTintModifiers,
+          labelsHidden(),
+          frame({ minWidth: 44, minHeight: 44 }),
+          ...(accessibilityLabel
+            ? [swiftUIAccessibilityLabel(accessibilityLabel)]
+            : []),
+        ]}
+        onValueChange={onValueChange}
+        testID={testID}
+        value={value}
+      />
+    </Host>
   );
 }
 

@@ -580,6 +580,9 @@ const WordbookRow = memo(function WordbookRow({
         </View>
         <View className="flex-row items-center gap-2">
           <ExpoSettingsCheckbox
+            accessibilityLabel={t("settings:wordbooks.label", {
+              name: book.name,
+            })}
             disabled={disabled}
             onValueChange={() => onToggle(book.id)}
             value={book.is_active}

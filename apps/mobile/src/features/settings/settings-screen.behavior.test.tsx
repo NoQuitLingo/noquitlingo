@@ -9,6 +9,7 @@ import {
   waitFor,
 } from "@testing-library/react-native/pure";
 import { Linking, Platform, StyleSheet } from "react-native";
+import type { StyleProp, ViewStyle } from "react-native";
 import type { UiLocalePreference } from "@lumoralingo/i18n";
 import type { ExplanationLocale } from "@lumoralingo/shared";
 import {
@@ -322,10 +323,14 @@ vi.mock("@expo/ui", async () => {
       onValueChange,
       value,
     });
+    const accessibilityLabel = (
+      modifiers as { type: string; label?: string }[] | undefined
+    )?.find((modifier) => modifier.type === "accessibilityLabel")?.label;
     return (
       <Text
         accessibilityRole="checkbox"
-        onPress={() => onValueChange?.(!value)}
+        accessibilityLabel={accessibilityLabel}
+        onPress={() => !disabled && onValueChange?.(!value)}
       >
         {label ?? (value ? "Checked" : "Unchecked")}
       </Text>
@@ -487,6 +492,7 @@ vi.mock("@expo/ui/jetpack-compose", async () => {
 
 vi.mock("@expo/ui/jetpack-compose/modifiers", () => ({
   menuAnchor: () => ({ type: "menuAnchor" }),
+  semantics: (value: unknown) => ({ type: "semantics", value }),
   testID: (value: string) => ({ type: "testID", value }),
   width: (value: number) => ({ type: "width", value }),
 }));
@@ -2544,6 +2550,66 @@ describe("SettingsScreen saved accounts", () => {
     }
   });
 
+  it("keeps the iOS wordbook switch intrinsically sized and independently named", () => {
+    const onValueChange = vi.fn();
+    render(
+      <ExpoSettingsCheckbox
+        accessibilityLabel="Travel wordbook"
+        onValueChange={onValueChange}
+        value={true}
+      />,
+    );
+
+    const hostStyle = StyleSheet.flatten(
+      expoUiMockState.hostStyles.at(-1) as StyleProp<ViewStyle>,
+    );
+    expect(hostStyle).toEqual(
+      expect.objectContaining({ minWidth: 44, minHeight: 44, flexShrink: 0 }),
+    );
+    expect(hostStyle.width).toBeUndefined();
+    expect(expoUiMockState.checkboxProps.at(-1)?.modifiers).toEqual(
+      expect.arrayContaining([
+        { type: "labelsHidden" },
+        { type: "frame", value: { minWidth: 44, minHeight: 44 } },
+        { type: "accessibilityLabel", label: "Travel wordbook" },
+      ]),
+    );
+    fireEvent.press(screen.getByRole("checkbox", { name: "Travel wordbook" }));
+    expect(onValueChange).toHaveBeenCalledWith(false);
+  });
+
+  it("names the Android wordbook checkbox without changing its square host", () => {
+    const originalPlatform = Platform.OS;
+    Object.defineProperty(Platform, "OS", {
+      configurable: true,
+      value: "android",
+    });
+    try {
+      render(
+        <ExpoSettingsCheckbox
+          accessibilityLabel="Travel wordbook"
+          onValueChange={vi.fn()}
+          testID="wordbook-toggle"
+          value={true}
+        />,
+      );
+      expect(expoUiMockState.composeCheckboxProps.at(-1)?.modifiers).toEqual([
+        { type: "semantics", value: { contentDescription: "Travel wordbook" } },
+        { type: "testID", value: "wordbook-toggle" },
+      ]);
+      expect(
+        StyleSheet.flatten(
+          expoUiMockState.hostStyles.at(-1) as StyleProp<ViewStyle>,
+        ),
+      ).toEqual(expect.objectContaining({ width: 44, height: 44 }));
+    } finally {
+      Object.defineProperty(Platform, "OS", {
+        configurable: true,
+        value: originalPlatform,
+      });
+    }
+  });
+
   it("uses neutral active colors for settings native controls", () => {
     render(
       <>
@@ -2723,6 +2789,10 @@ describe("SettingsScreen saved accounts", () => {
     local.runtime.setAvailable(false);
     await settleAsyncStateUpdates();
 
+    expect(expoUiMockState.checkboxProps.at(-1)?.modifiers).toContainEqual({
+      type: "accessibilityLabel",
+      label: "Travel wordbook",
+    });
     const onValueChange = expoUiMockState.checkboxProps.at(-1)?.onValueChange;
     act(() => {
       onValueChange?.(true);
