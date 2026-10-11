@@ -121,6 +121,8 @@ import { buildReadingRenderArticle } from "../../src/features/reading/renderArti
 import {
   addSuppressedReadingHighlight,
   buildVisibleReadingHighlightSet,
+  removeMasteredReadingText,
+  removeSuppressedReadingHighlight,
 } from "../../src/features/reading/readingHighlights";
 import {
   buildMarkerModeLookupInput,
@@ -3271,11 +3273,32 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
 
   const handleAddToReview = useCallback(
     async (word: string) => {
+      const lowerWord = word.toLowerCase().trim().replace(/\s+/g, " ");
+      if (!lowerWord || masteryInFlight.current.has(lowerWord)) return;
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      const owner = masteryOwner.current;
+      const isCurrent = () =>
+        runtimeCurrent() && masteryOwner.current === owner;
+      masteryInFlight.current.add(lowerWord);
+      setMasteryFailure(null);
       setModalVisible(false);
       closeWordInspector();
       try {
         await explainer.addToReview(word);
+        if (!isCurrent()) return;
+        // The durable false override cannot beat these earlier screen-local
+        // Mark Known overrides until they are released as well.
+        locallyMasteredRef.current.delete(lowerWord);
+        startTransition(() => {
+          setMasteredLookupTexts((prev) =>
+            removeMasteredReadingText(prev, lowerWord),
+          );
+          setSuppressedLookupTexts((prev) =>
+            removeSuppressedReadingHighlight(prev, lowerWord),
+          );
+        });
       } catch (e) {
+        if (!isCurrent()) return;
         const feedback = getMobileActionFailureFeedback(
           e,
           {
@@ -3292,9 +3315,11 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           title: feedback.titleDescriptor,
           message: feedback.messageDescriptor,
         });
+      } finally {
+        masteryInFlight.current.delete(lowerWord);
       }
     },
-    [closeWordInspector, explainer.addToReview],
+    [articleSourceId, closeWordInspector, explainer.addToReview],
   );
 
   const handleCloseModal = () => {
