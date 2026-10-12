@@ -128,7 +128,7 @@ import {
   flushMicrotasksUntil,
   configureAudioApiDefaults,
   resetAudioServiceForTest,
-} from "./audioServiceTestHelpers";
+} from "../test/audioServiceTestHelpers";
 
 describe("AudioService Media3 reconciliation", () => {
   let player: Record<string, any>;

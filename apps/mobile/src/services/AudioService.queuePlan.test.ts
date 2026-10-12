@@ -130,7 +130,7 @@ import {
   flushMicrotasksUntil,
   configureAudioApiDefaults,
   resetAudioServiceForTest,
-} from "./audioServiceTestHelpers";
+} from "../test/audioServiceTestHelpers";
 
 describe("AudioService queue planning", () => {
   let player: Record<string, any>;

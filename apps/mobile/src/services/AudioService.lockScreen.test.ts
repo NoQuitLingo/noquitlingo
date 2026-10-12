@@ -126,7 +126,7 @@ import {
   createMockPlayer,
   configureAudioApiDefaults,
   resetAudioServiceForTest,
-} from "./audioServiceTestHelpers";
+} from "../test/audioServiceTestHelpers";
 
 describe("AudioService lock screen", () => {
   let player: Record<string, any>;

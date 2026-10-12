@@ -128,7 +128,7 @@ import {
   flushMicrotasksUntil,
   configureAudioApiDefaults,
   resetAudioServiceForTest,
-} from "./audioServiceTestHelpers";
+} from "../test/audioServiceTestHelpers";
 
 describe("AudioService session progress", () => {
   let player: Record<string, any>;
