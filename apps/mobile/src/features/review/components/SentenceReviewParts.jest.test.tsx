@@ -480,6 +480,34 @@ describe("SentenceReviewParts", () => {
     });
   });
 
+  it("preserves highlighted phrase lookup and inert punctuation in grouped text hosts", () => {
+    const onWordClick = jest.fn();
+    const text = "Read the (saved result!).";
+    render(
+      <NativeHighlightedSentence
+        text={text}
+        highlights={["saved result"]}
+        clickable
+        onWordClick={onWordClick}
+      />,
+    );
+    fireEvent.press(screen.getByText("("));
+    fireEvent.press(screen.getByText("!"));
+    fireEvent.press(screen.getByText(")"));
+    fireEvent.press(screen.getByText("."));
+    expect(onWordClick).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText("saved"));
+    fireEvent.press(screen.getByText("result"));
+    expect(onWordClick.mock.calls).toEqual([
+      ["saved result", text],
+      ["saved result", text],
+    ]);
+    expect(screen.getByText("result")).toHaveStyle({
+      borderBottomColor:
+        defaultMobileTheme.colors.learning.phraseHighlightBorder,
+    });
+  });
+
   it("offers context retry without hiding the sentence and guards duplicate taps while loading", () => {
     const onToggleContext = jest.fn();
     const props = {

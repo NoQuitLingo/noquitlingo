@@ -326,6 +326,59 @@ export const RetryNextBatchDark = {
 export const SavingAnswer = { render: () => <ReviewSessionFixture saving /> };
 export const LongSentence = { render: () => <ReviewSessionFixture long /> };
 
+function PunctuationCardFixture({
+  highlighted = false,
+}: {
+  highlighted?: boolean;
+}) {
+  return (
+    <View style={{ flex: 1 }}>
+      <SentenceReviewHeader currentIndex={0} queueLength={1} onBack={noop} />
+      <SentenceReviewCard
+        currentItem={{
+          sentence_text: highlighted
+            ? "After the connection returned, the reader checked the (saved result!)."
+            : "After the connection returned, the reader checked the saved result.",
+          highlighted_items: highlighted ? ["saved result"] : [],
+          is_first_review: false,
+        }}
+        showContext={false}
+        showHelpPanel={false}
+        helpContent=""
+        helpStage={1}
+        isLoadingHelp={false}
+        onWordClick={noop}
+        onPlayAudio={noop}
+        onToggleContext={noop}
+        onRefresh={noop}
+      />
+      <SentenceReviewActions
+        showHelpPanel={false}
+        selectedAction={null}
+        isSubmitting={false}
+        onForgot={noop}
+        onRemembered={noop}
+        onEasy={noop}
+        onNext={noop}
+        onHelpResponse={noop}
+        onSkipHelp={noop}
+      />
+    </View>
+  );
+}
+export const PunctuationPlain = {
+  parameters: { theme: "light", layout: "fullscreen" },
+  render: () => <PunctuationCardFixture />,
+};
+export const PunctuationHighlighted = {
+  parameters: { theme: "light", layout: "fullscreen" },
+  render: () => <PunctuationCardFixture highlighted />,
+};
+export const PunctuationHighlightedDark = {
+  ...PunctuationHighlighted,
+  parameters: { theme: "dark", layout: "fullscreen" },
+};
+
 export const EmptyQueue = {
   render: () => (
     <View className="h-[560px] bg-surface-canvas">

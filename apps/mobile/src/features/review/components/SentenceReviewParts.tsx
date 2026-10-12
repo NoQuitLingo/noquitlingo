@@ -29,6 +29,8 @@ import {
 export { SentenceReviewHelpPanel } from "./SentenceReviewAssistance";
 import { SentenceReviewHeader } from "./SentenceReviewHeader";
 import { buildNativeSentenceTokenSpans } from "../../reading/native/renderSentenceTokens";
+import { buildNativePunctuationFlexLayoutUnits } from "../../reading/native/punctuationFlexLayout";
+import type { NativeSentenceTokenSpan } from "../../reading/native/types";
 import {
   getNativeSentenceTokenJoinStyle,
   getNativeSentenceTokenStyle,
@@ -95,6 +97,13 @@ const styles = createThemedStyles(({ colors }) => ({
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "baseline",
+  },
+  tokenUnit: {
+    direction: "ltr",
+    flexDirection: "row",
+    alignItems: "baseline",
+    flexShrink: 0,
+    maxWidth: "100%",
   },
   contextFeedback: { gap: 8, marginBottom: 16 },
   contextText: {
@@ -251,36 +260,46 @@ export function NativeHighlightedSentence({
     preserveWordBoundaries: true,
   });
 
+  const renderSpan = (span: NativeSentenceTokenSpan) => {
+    const isInteractiveHighlight =
+      span.variant === "study-word" ||
+      span.variant === "study-phrase" ||
+      span.variant === "vocab" ||
+      span.variant === "collocation";
+    const canQuery = Boolean(
+      clickable && isInteractiveHighlight && span.lookupText && onWordClick,
+    );
+    return (
+      <Text
+        key={span.key}
+        style={[
+          s.sentenceText,
+          style,
+          getNativeSentenceTokenStyle(span.variant, themeId),
+          getNativeSentenceTokenJoinStyle(span),
+        ]}
+        onPress={
+          canQuery
+            ? () => onWordClick?.(span.lookupText || span.text, text)
+            : undefined
+        }
+      >
+        {span.text}
+      </Text>
+    );
+  };
+
   return (
     <View style={s.tokenRow}>
-      {spans.map((span) => {
-        const isInteractiveHighlight =
-          span.variant === "study-word" ||
-          span.variant === "study-phrase" ||
-          span.variant === "vocab" ||
-          span.variant === "collocation";
-        const canQuery = Boolean(
-          clickable && isInteractiveHighlight && span.lookupText && onWordClick,
-        );
-        return (
-          <Text
-            key={span.key}
-            style={[
-              s.sentenceText,
-              style,
-              getNativeSentenceTokenStyle(span.variant, themeId),
-              getNativeSentenceTokenJoinStyle(span),
-            ]}
-            onPress={
-              canQuery
-                ? () => onWordClick?.(span.lookupText || span.text, text)
-                : undefined
-            }
-          >
-            {span.text}
-          </Text>
-        );
-      })}
+      {buildNativePunctuationFlexLayoutUnits(spans).map((unit) =>
+        unit.spans.length === 1 ? (
+          renderSpan(unit.spans[0])
+        ) : (
+          <View key={unit.key} style={s.tokenUnit}>
+            {unit.spans.map(renderSpan)}
+          </View>
+        ),
+      )}
     </View>
   );
 }
