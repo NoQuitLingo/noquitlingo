@@ -8,8 +8,8 @@ export type LocalDictionaryViewProps = ViewProps & {
   onDictionaryEvent: (event: NativeSyntheticEvent<{ message: string }>) => void;
 };
 let view: ComponentType<LocalDictionaryViewProps> | undefined;
-/** Loading the optional native view must not throw on iOS/Expo Go/browser or
- * normal release shells, where linked originals remain unavailable. */
+/** Loading the optional view must not throw in Expo Go/browser, explicitly
+ * opted-out builds, or older native shells without the dictionary module. */
 export function getLocalDictionaryView() {
   if (!isLocalDictionaryAvailable()) return undefined;
   return (view ??=

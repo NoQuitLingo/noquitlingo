@@ -1,10 +1,10 @@
 # Linked dictionaries — native proof and experimental hosts
 
-The shared Rust reader includes a P0 CLI/standalone Android SAF/JNI proof and
-P1–P4 Electron/Expo host integration. Experimental catalog, progressive lookup,
+The shared Rust reader includes a P0 CLI/standalone Android SAF/JNI proof,
+Electron/Expo host integration, and an Apple C ABI/static-library adapter. Experimental catalog, progressive lookup,
 inert presentation and existing-popup/settings code is implemented, but
-**Android/non-MAS Desktop availability is now default-on; no target is
-release-qualified**. Explicit opt-outs and engine/platform admission still apply. The
+**Android, iOS 18.4+, and non-MAS Desktop availability is default-on in
+supporting native builds; no target is release-qualified**. Explicit opt-outs and engine/platform admission still apply. The
 contracts and harness commands below describe P0; they are not evidence that
 production-module or packaged-host acceptance passed.
 
@@ -59,11 +59,24 @@ and large-source lookups require a persistent index. Actual corpus qualification
 is separate from these admission ceilings; ten million keys is not a claim that
 every such source fits all byte, metadata and time budgets.
 
+## Apple host
+
+The Expo iOS adapter uses the same descriptor command executor as Android JNI.
+`include/MdictReader.h` exposes bounded job begin/cancel/finish, command/Speex
+execution, and explicitly owned response buffers. The native caller retains its
+read-only descriptor and security-scoped access until execution returns; Rust
+closes only its duplicate. Every C response is released exactly once.
+
+Build/install/test instructions and provider boundaries are in the
+[Expo module README](../../../apps/mobile/modules/local-dictionaries/README.md).
+The source-hashed build produces ARM64 device and ARM64 simulator static-library
+slices; no publisher content or platform-generated binaries are checked in.
+
 ## Speex pronunciation
 
 Scoped `.spx` resources are decoded **on demand** to 16-bit PCM/WAVE by unmodified
 libspeex 1.2.1 and the CRC-checking `ogg` crate. Android invokes the existing JNI
-library; Desktop invokes its disposable native helper. No original is rewritten
+library; iOS invokes the shared C ABI; Desktop invokes its disposable native helper. No original is rewritten
 and no whole-archive conversion, server, FFmpeg or system codec is required.
 NB/WB/UWB (8/16/32 kHz), mono and intensity stereo are admitted. A clip is bounded
 to 8 MiB encoded input, 64 KiB per packet and 30 seconds of decoded output; state

@@ -12,7 +12,9 @@ not the current implementation plan.
 
 ## Availability decision
 
-Android and non-MAS Desktop local dictionaries are enabled by default. This explicit
+Android, iOS 18.4+ native builds, and non-MAS Desktop local dictionaries are enabled
+by default. iOS uses a separate scoped WKWebView/Files adapter; see its
+[build and ownership contract](../../apps/mobile/modules/local-dictionaries/README.md). This explicit
 product decision supersedes the historical disabled-default statements below, not
 qualification evidence: catalogs remain `qualified: false` and open acceptance gates
 remain open. Existing explicit opt-outs and Desktop engine pins still apply. The

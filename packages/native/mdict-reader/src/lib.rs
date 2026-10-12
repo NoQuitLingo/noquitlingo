@@ -21,6 +21,10 @@ pub use persistent_index::{IndexReport, MAX_INDEX_BYTES, MAX_INDEX_SCRATCH_BYTES
 mod android;
 #[cfg(target_os = "android")]
 mod android_host;
+#[cfg(target_vendor = "apple")]
+mod c_api;
+#[cfg(any(target_os = "android", target_vendor = "apple"))]
+mod native_host;
 
 pub const MIB: usize = 1024 * 1024;
 pub const MAX_QUERY_BYTES: usize = 1024;

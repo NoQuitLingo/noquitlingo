@@ -22,6 +22,14 @@ module.exports = () => {
           scheme: `lumoralingo-${acceptanceSuffix}`,
         }
       : {}),
+    ios: {
+      ...base.ios,
+      ...(acceptance
+        ? {
+            bundleIdentifier: `${base.ios.bundleIdentifier}.${acceptanceSuffix}`,
+          }
+        : {}),
+    },
     android: {
       ...base.android,
       ...(acceptance

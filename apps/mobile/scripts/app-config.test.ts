@@ -1,4 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
@@ -9,6 +11,29 @@ const withLinkedDictionaries = require("../plugins/with-linked-dictionaries.js")
 afterEach(() => vi.unstubAllEnvs());
 
 describe("linked dictionary default capability", () => {
+  it("registers the root-level Apple pod with Expo, not only React Native", () => {
+    const output = execFileSync(
+      process.execPath,
+      [
+        require.resolve("expo-modules-autolinking/bin/expo-modules-autolinking"),
+        "resolve",
+        "--platform",
+        "apple",
+        "--json",
+      ],
+      { cwd: fileURLToPath(new URL("../", import.meta.url)), encoding: "utf8" },
+    );
+    const resolved = JSON.parse(output).modules.find(
+      (module: { packageName: string }) =>
+        module.packageName === "local-dictionaries",
+    );
+    expect(resolved).toMatchObject({
+      pods: [{ podName: "LocalDictionaries" }],
+      swiftModuleNames: ["LocalDictionaries"],
+      modules: [{ class: "LocalDictionariesModule" }],
+    });
+  });
+
   it.each([
     [undefined, true],
     ["1", true],
@@ -20,6 +45,7 @@ describe("linked dictionary default capability", () => {
       vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ENABLED", flag);
       const config = appConfig();
       expect(config.android.package).toBe(base.android.package);
+      expect(config.ios.bundleIdentifier).toBe(base.ios.bundleIdentifier);
       expect(config.extra.linkedDictionariesEnabled).toBe(enabled);
       const modified = withLinkedDictionaries(config);
       const result = await modified.mods.android.gradleProperties({
@@ -33,6 +59,19 @@ describe("linked dictionary default capability", () => {
           modName: "gradleProperties",
           introspect: false,
         },
+      });
+      const apple = await modified.mods.ios.infoPlist({
+        ...modified,
+        modResults: { Kept: true },
+        modRequest: {
+          platform: "ios",
+          modName: "infoPlist",
+          introspect: false,
+        },
+      });
+      expect(apple.modResults).toEqual({
+        Kept: true,
+        LumoraLinkedDictionariesEnabled: enabled,
       });
       expect(result.modResults).toEqual([
         { type: "property", key: "unrelated", value: "kept" },
@@ -76,6 +115,9 @@ describe("isolated linked dictionary acceptance identity", () => {
     vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", undefined);
     const config = appConfig();
     expect(config.android.package).toBe("com.lumoralingo.practice.linkeddev");
+    expect(config.ios.bundleIdentifier).toBe(
+      "com.lumoralingo.practice.linkeddev",
+    );
     expect(config.scheme).toBe("lumoralingo-linkeddev");
     expect(config.extra.linkedDictionaryAcceptance).toBe(true);
   });
@@ -90,6 +132,9 @@ describe("isolated linked dictionary acceptance identity", () => {
       "com.lumoralingo.practice.linkedoffline",
     );
     expect(config.extra.linkedDictionaryAcceptance).toBe(true);
+    expect(config.ios.bundleIdentifier).toBe(
+      "com.lumoralingo.practice.linkedoffline",
+    );
     expect(config.android.permissions).toEqual(base.android.permissions);
     expect(config.plugins).toEqual([
       ...base.plugins,

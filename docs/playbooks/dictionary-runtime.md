@@ -27,7 +27,8 @@ WordNet/OpenGloss conversion, and isolated progressive rebuilds, use
 
 ## Linked device originals (client-only path)
 
-Linked local dictionaries are enabled by default on Android and non-MAS Desktop;
+Linked local dictionaries are enabled by default on Android, iOS 18.4+ with the
+native adapter, and non-MAS Desktop;
 they do not change the server artifact-first contracts above. Availability is a
 product default, not release qualification: catalogs remain `qualified: false`. See the
 [active plan](../plans/linked-local-dictionaries.md) and
@@ -68,8 +69,15 @@ product default, not release qualification: catalogs remain `qualified: false`. 
   Android explicitly does not promise all-channel network denial. App-managed
   `local-only` lookup policy is not a socket firewall. Its content surface stays light
   in dark app chrome to preserve contrast with publisher light panels; full publisher
-  dark conversion is not implemented. iOS requires its own native adapter;
-  enabling Android/Desktop defaults does not make an absent iOS module supported.
+  dark conversion is not implemented.
+- iOS integration requires iOS 18.4+ (the public API to deny publisher file-upload
+  panels) and uses its own native adapter: open-in-place Files folders,
+  security-scoped bookmarks, coordinated read-only descriptors into the shared Rust
+  reader, and a nonpersistent WKWebView with page-scoped custom-scheme resources.
+  Never expose a selected directory through `loadFileURL` or add a publisher-to-app
+  message handler. Retirement cancels delivery immediately but retains read/access
+  leases until physical completion. Device/provider qualification remains separate
+  from simulator/build evidence; a bookmark is not proof of offline residency.
 
 ## Ownership Boundaries
 

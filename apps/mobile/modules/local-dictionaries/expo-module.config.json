@@ -1,5 +1,9 @@
 {
-  "platforms": ["android"],
+  "platforms": ["android", "apple"],
+  "apple": {
+    "modules": ["LocalDictionariesModule"],
+    "podspecPath": "LocalDictionaries.podspec"
+  },
   "android": {
     "modules": ["expo.modules.localdictionaries.LocalDictionariesModule"]
   }

@@ -1,6 +1,6 @@
 # LumoraLingo: linked local dictionaries — final implementation plan
 
-**Status:** P0 and P1–P4 implementation are committed; bounded Windows/physical-Android continuation gates pass, but **P5 release acceptance is incomplete**. Android and non-MAS Desktop are now enabled by default by explicit product decision; catalogs remain `qualified: false`. See [P0 evidence](2026-10-08-linked-local-dictionaries-p0.md), [Mac continuation](2026-10-09-linked-local-dictionaries-continuation.md), and [Windows P5 evidence and remaining blockers](2026-10-09-linked-local-dictionaries-windows-p5.md).
+**Status:** P0 and P1–P4 implementation are committed; bounded Windows/physical-Android continuation gates pass, but **P5 release acceptance is incomplete**. Android, iOS 18.4+ native builds, and non-MAS Desktop are now enabled by default by explicit product decision; catalogs remain `qualified: false`. See [P0 evidence](2026-10-08-linked-local-dictionaries-p0.md), [Mac continuation](2026-10-09-linked-local-dictionaries-continuation.md), and [Windows P5 evidence and remaining blockers](2026-10-09-linked-local-dictionaries-windows-p5.md).
 
 **Current presentation direction:** the [simplified viewer plan](linked-dictionary-compatibility-runtime.md)
 supersedes the static-only presentation and strict Android offline-runtime assumptions
@@ -12,7 +12,10 @@ a legacy renderer branch. Default availability is separate from the still-incomp
 release acceptance. Historical disabled-default statements below are superseded by
 this decision; explicit opt-outs and platform/engine admission remain.
 
-**Target:** Desktop and Android.
+**Current target:** Desktop, Android, and iOS 18.4+. The new
+[iOS adapter](../../apps/mobile/modules/local-dictionaries/README.md) supersedes
+this plan's historical exclusion of iOS below. Simulator/build evidence is not
+physical-iPhone/File-Provider qualification.
 
 **Repository baseline:** `dev` at `d19c34bfc4b247968222a8abb227674576700a6c`, rechecked for this plan. Rebase and recheck the listed integration points before implementation. [R1]
 

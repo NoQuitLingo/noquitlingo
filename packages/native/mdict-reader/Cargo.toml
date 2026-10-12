@@ -7,7 +7,7 @@ publish = false
 
 [lib]
 name = "lumoralingo_mdict_reader"
-crate-type = ["rlib", "cdylib"]
+crate-type = ["rlib", "cdylib", "staticlib"]
 
 [[bin]]
 name = "mdict-proof"
