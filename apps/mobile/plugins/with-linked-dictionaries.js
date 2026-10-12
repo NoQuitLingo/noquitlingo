@@ -1,7 +1,7 @@
 const { withGradleProperties } = require("@expo/config-plugins");
 module.exports = (config) =>
   withGradleProperties(config, (config) => {
-    const enabled = config.extra?.linkedDictionaryAcceptance === true;
+    const enabled = config.extra?.linkedDictionariesEnabled !== false;
     config.modResults = config.modResults.filter(
       (item) =>
         !(item.type === "property" && item.key === "lumoraLinkedDictionaries"),

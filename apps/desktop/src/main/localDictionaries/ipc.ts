@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { DesktopDictionaryCatalog } from "./catalog";
 import { DesktopDictionaryPresentation } from "./presentation";
 import { DesktopDictionaryRuntime } from "./runtime";
+import { localDictionariesEnabled } from "./runtimeGate";
 import {
   validateLocalDictionaryRequest,
   type LocalDictionaryRequest,
@@ -35,9 +36,7 @@ export function registerLocalDictionaryIpc(options: {
   assertTrustedIpcSender: (event: IpcMainInvokeEvent, channel: string) => void;
 }) {
   // MAS security-scoped bookmark lifecycle is not qualified. Fail closed there.
-  const supported =
-    process.env.LUMORALINGO_LINKED_DICTIONARIES_EXPERIMENTAL === "1" &&
-    !process.mas;
+  const supported = localDictionariesEnabled();
   const executable = app.isPackaged
     ? join(
         process.resourcesPath,

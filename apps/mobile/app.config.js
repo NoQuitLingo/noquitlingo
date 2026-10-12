@@ -1,12 +1,12 @@
 const base = require("./app.json").expo;
 
 // Explicit, isolated acceptance variant. Production identity/signing is never
-// changed to overwrite another app, and release builds remain disabled.
+// changed to overwrite another app. Capability availability is independent.
 module.exports = () => {
   const acceptance =
     process.env.LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE === "1";
   // Bundled/offline checks get fresh app storage without replacing linkeddev.
-  // The selector alone never enables the native dictionary capability.
+  // This selector changes identity, not the native dictionary capability.
   const offlineAcceptance =
     acceptance &&
     process.env.LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT ===
@@ -28,7 +28,13 @@ module.exports = () => {
         ? { package: `com.lumoralingo.practice.${acceptanceSuffix}` }
         : {}),
     },
-    extra: { ...base.extra, linkedDictionaryAcceptance: acceptance },
+    extra: {
+      ...base.extra,
+      linkedDictionaryAcceptance: acceptance,
+      linkedDictionariesEnabled:
+        process.env.LUMORALINGO_LINKED_DICTIONARIES_ENABLED === undefined ||
+        process.env.LUMORALINGO_LINKED_DICTIONARIES_ENABLED === "1",
+    },
     plugins: [...base.plugins, "./plugins/with-linked-dictionaries"],
   };
 };

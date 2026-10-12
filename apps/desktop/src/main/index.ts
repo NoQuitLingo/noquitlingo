@@ -57,7 +57,10 @@ import {
   registerLocalDictionaryIpc,
   DICTIONARY_PROTOCOL_SCHEME,
 } from "./localDictionaries/ipc";
-import { dictionaryRuntimeEnabled } from "./localDictionaries/runtimeGate";
+import {
+  dictionaryRuntimeEnabled,
+  localDictionariesEnabled,
+} from "./localDictionaries/runtimeGate";
 let localDictionaryCatalog:
   ReturnType<typeof registerLocalDictionaryIpc> | undefined;
 import {
@@ -1457,16 +1460,14 @@ function createMainWindow() {
     ...styleOptions,
     webPreferences: {
       preload: resolvePreloadPath(),
-      additionalArguments:
-        process.env.LUMORALINGO_LINKED_DICTIONARIES_EXPERIMENTAL === "1" &&
-        !process.mas
-          ? [
-              "--lumoralingo-linked-dictionaries=1",
-              ...(dictionaryRuntimeEnabled()
-                ? ["--lumoralingo-dictionary-runtime=1"]
-                : []),
-            ]
-          : [],
+      additionalArguments: localDictionariesEnabled()
+        ? [
+            "--lumoralingo-linked-dictionaries=1",
+            ...(dictionaryRuntimeEnabled()
+              ? ["--lumoralingo-dictionary-runtime=1"]
+              : []),
+          ]
+        : [],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,

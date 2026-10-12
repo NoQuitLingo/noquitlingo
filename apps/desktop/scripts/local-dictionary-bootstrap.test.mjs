@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
+import { transform } from "esbuild";
 
 const preload = await readFile(
   new URL("../out/preload/index.js", import.meta.url),
@@ -54,9 +55,58 @@ assert(
   "session-backed dictionary protocol registration must follow app readiness",
 );
 assert(
-  main.includes(
-    'process.env.LUMORALINGO_LINKED_DICTIONARIES_EXPERIMENTAL === "1" &&',
-  ) && main.includes("!process.mas"),
-  "main owns experimental/MAS capability admission",
+  main.includes("additionalArguments: localDictionariesEnabled()"),
+  "main supplies trusted preload capability from native admission",
 );
+const gateSource = await readFile(
+  new URL("../src/main/localDictionaries/runtimeGate.ts", import.meta.url),
+  "utf8",
+);
+const { code: gateCode } = await transform(gateSource, {
+  loader: "ts",
+  format: "cjs",
+});
+const supportedVersions = { electron: "44.7.0", chrome: "152.0.7977.130" };
+for (const [overrides, available, runtime] of [
+  [{}, true, true],
+  [
+    {
+      env: {
+        LUMORALINGO_LINKED_DICTIONARIES_EXPERIMENTAL: "1",
+        LUMORALINGO_DICTIONARY_RUNTIME_EXPERIMENTAL: "1",
+      },
+    },
+    true,
+    true,
+  ],
+  [
+    { env: { LUMORALINGO_LINKED_DICTIONARIES_EXPERIMENTAL: "0" } },
+    false,
+    false,
+  ],
+  [{ env: { LUMORALINGO_DICTIONARY_RUNTIME_EXPERIMENTAL: "0" } }, true, false],
+  [{ mas: true }, false, false],
+  [{ versions: { ...supportedVersions, electron: "44.7.1" } }, true, false],
+  [
+    { versions: { ...supportedVersions, chrome: "152.0.7977.131" } },
+    true,
+    false,
+  ],
+]) {
+  const module = { exports: {} };
+  runInNewContext(gateCode, {
+    module,
+    process: { env: {}, versions: supportedVersions, ...overrides },
+  });
+  assert.equal(
+    module.exports.localDictionariesEnabled(),
+    available,
+    JSON.stringify(overrides),
+  );
+  assert.equal(
+    module.exports.dictionaryRuntimeEnabled(),
+    runtime,
+    JSON.stringify(overrides),
+  );
+}
 console.log("Linked dictionary sandbox/bootstrap contracts passed.");

@@ -3,7 +3,8 @@
 The shared Rust reader includes a P0 CLI/standalone Android SAF/JNI proof and
 P1–P4 Electron/Expo host integration. Experimental catalog, progressive lookup,
 inert presentation and existing-popup/settings code is implemented, but
-**normal releases remain disabled and no target is release-qualified**. The
+**Android/non-MAS Desktop availability is now default-on; no target is
+release-qualified**. Explicit opt-outs and engine/platform admission still apply. The
 contracts and harness commands below describe P0; they are not evidence that
 production-module or packaged-host acceptance passed.
 

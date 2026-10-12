@@ -4,12 +4,59 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const require = createRequire(import.meta.url);
 const base = require("../app.json").expo;
 const appConfig = require("../app.config.js");
+const withLinkedDictionaries = require("../plugins/with-linked-dictionaries.js");
 
 afterEach(() => vi.unstubAllEnvs());
 
+describe("linked dictionary default capability", () => {
+  it.each([
+    [undefined, true],
+    ["1", true],
+    ["0", false],
+  ])(
+    "maps availability override %s to %s without changing identity",
+    async (flag, enabled) => {
+      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", undefined);
+      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ENABLED", flag);
+      const config = appConfig();
+      expect(config.android.package).toBe(base.android.package);
+      expect(config.extra.linkedDictionariesEnabled).toBe(enabled);
+      const modified = withLinkedDictionaries(config);
+      const result = await modified.mods.android.gradleProperties({
+        ...modified,
+        modResults: [
+          { type: "property", key: "lumoraLinkedDictionaries", value: "false" },
+          { type: "property", key: "unrelated", value: "kept" },
+        ],
+        modRequest: {
+          platform: "android",
+          modName: "gradleProperties",
+          introspect: false,
+        },
+      });
+      expect(result.modResults).toEqual([
+        { type: "property", key: "unrelated", value: "kept" },
+        {
+          type: "property",
+          key: "lumoraLinkedDictionaries",
+          value: String(enabled),
+        },
+      ]);
+    },
+  );
+
+  it("does not override an explicit opt-out for acceptance builds", () => {
+    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
+    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ENABLED", "0");
+    const config = appConfig();
+    expect(config.extra.linkedDictionaryAcceptance).toBe(true);
+    expect(config.extra.linkedDictionariesEnabled).toBe(false);
+  });
+});
+
 describe("isolated linked dictionary acceptance identity", () => {
   it.each([undefined, "0", "true"])(
-    "keeps the normal identity and capability disabled for %s",
+    "keeps the normal identity without an acceptance flag for %s",
     (flag) => {
       vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", flag);
       vi.stubEnv(

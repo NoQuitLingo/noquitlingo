@@ -25,10 +25,11 @@ WordNet/OpenGloss conversion, and isolated progressive rebuilds, use
 - Shared dictionary contracts, schemas, and parsers live under `packages/python/lumoralingo_dictionary/`.
 - The shared package is installed as `lumoralingo-dictionary` and imported in code as `lumoralingo_dictionary`.
 
-## Linked device originals (experimental client-only path)
+## Linked device originals (client-only path)
 
-Linked local dictionaries are a separate, release-disabled Desktop/Android path;
-they do not change the server artifact-first contracts above. See the
+Linked local dictionaries are enabled by default on Android and non-MAS Desktop;
+they do not change the server artifact-first contracts above. Availability is a
+product default, not release qualification: catalogs remain `qualified: false`. See the
 [active plan](../plans/linked-local-dictionaries.md) and
 [continuation evidence](../plans/2026-10-09-linked-local-dictionaries-continuation.md).
 
@@ -49,8 +50,17 @@ they do not change the server artifact-first contracts above. See the
   reads have a separate bounded queue. Verify the MDX and consumed resources before
   and after I/O; full companion validation belongs to scan/enable/rebuild, not every
   tap. Reconcile source identity/revision/enabled state before publishing a result.
-- Node/JVM/fast gates are not packaged Electron or physical WebView acceptance;
-  do not enable normal-release support from those checks.
+- Node/JVM/fast gates are not packaged Electron or physical WebView acceptance.
+  Default availability does not close the outstanding qualification gates.
+- Android prebuild defaults `extra.linkedDictionariesEnabled` to true; set
+  `LUMORALINGO_LINKED_DICTIONARIES_ENABLED=0` to opt out, or explicitly pass
+  `-PlumoraLinkedDictionaries=false` to Gradle. Acceptance identity selectors
+  remain independent of capability availability.
+- Desktop defaults both existing `LUMORALINGO_LINKED_DICTIONARIES_EXPERIMENTAL`
+  and `LUMORALINGO_DICTIONARY_RUNTIME_EXPERIMENTAL` gates on when unset. Set
+  either to `0` to disable its capability. MAS remains unsupported; presentation
+  still requires the exact pinned Electron/Chromium engine. Main-process admission
+  supplies trusted preload arguments; preload itself remains fail-closed.
 - The current [viewer plan](../plans/linked-dictionary-compatibility-runtime.md)
   replaces dictionary-specific static repairs with original publisher content in
   a normal Android WebView and the existing Desktop host. Keep resource admission,
@@ -58,8 +68,8 @@ they do not change the server artifact-first contracts above. See the
   Android explicitly does not promise all-channel network denial. App-managed
   `local-only` lookup policy is not a socket firewall. Its content surface stays light
   in dark app chrome to preserve contrast with publisher light panels; full publisher
-  dark conversion is not implemented. Normal-release gates remain
-  disabled until device qualification is reported.
+  dark conversion is not implemented. iOS requires its own native adapter;
+  enabling Android/Desktop defaults does not make an absent iOS module supported.
 
 ## Ownership Boundaries
 

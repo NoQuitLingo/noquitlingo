@@ -10,6 +10,14 @@ This supersedes the denied-process/remote-surface direction described in the his
 [experiments](linked-dictionary-runtime-follow-up.md). Those results remain evidence,
 not the current implementation plan.
 
+## Availability decision
+
+Android and non-MAS Desktop local dictionaries are enabled by default. This explicit
+product decision supersedes the historical disabled-default statements below, not
+qualification evidence: catalogs remain `qualified: false` and open acceptance gates
+remain open. Existing explicit opt-outs and Desktop engine pins still apply. The
+acceptance app identities remain isolated and are not capability flags.
+
 ## Simple structure
 
 ```text
