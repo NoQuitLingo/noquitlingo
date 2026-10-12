@@ -22,11 +22,7 @@ import { StyledPressable } from "../../components/ui/StyledPressable";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { authService } from "@lumoralingo/api";
-import {
-  useDeviceDictionaryCatalog,
-  type OnlineDictionarySelectionControls,
-} from "@lumoralingo/shared/local-dictionaries/view-model";
+import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
 import { dictionaryRequestId } from "@lumoralingo/shared/local-dictionaries/reader";
 import type { DeviceSource } from "@lumoralingo/shared/local-dictionaries";
 import {
@@ -46,17 +42,12 @@ const stateKeys = {
 type Selection =
   { kind: "folder" | "source"; id: string } | { kind: "folders" };
 
-/** Keep event-only consent actions behind a React child boundary. */
 function OnlineDictionaryContent({
   renderSources,
-  controls,
 }: {
-  renderSources: (
-    controls: OnlineDictionarySelectionControls,
-  ) => React.ReactNode;
-  controls: OnlineDictionarySelectionControls;
+  renderSources: () => React.ReactNode;
 }) {
-  return renderSources(controls);
+  return renderSources();
 }
 
 /** One management surface; online choices retain their own account-owned model. */
@@ -67,14 +58,12 @@ export function DeviceDictionarySettings({
   onDragActiveChange?: (active: boolean) => void;
   onlineSources?: {
     hasSources: boolean;
-    content: (controls: OnlineDictionarySelectionControls) => React.ReactNode;
+    content: () => React.ReactNode;
   };
 }) {
   const { t, formatter } = useI18n();
   const { colors } = useMobileTheme();
   const [selection, setSelection] = useState<Selection>();
-  const [onlinePending, setOnlinePending] = useState(false);
-  const onlinePendingRef = useRef(false);
   const dialogLifetime = useRef<AbortController | undefined>(undefined);
   const droppedOrder = useRef<string[] | undefined>(undefined);
   const releaseFrame = useRef<number | undefined>(undefined);
@@ -350,55 +339,6 @@ export function DeviceDictionarySettings({
   };
   const deviceAvailable =
     isLocalDictionaryAvailable() && catalog?.supported !== false;
-  const onlineAllowed = model.data.lookupPolicy === "selected-online";
-  const enableOnline = useCallback<OnlineDictionarySelectionControls["enable"]>(
-    async (saveSelection) => {
-      if (onlinePendingRef.current || (deviceAvailable && (!catalog || busy)))
-        return false;
-      const signal = dialogLifetime.current?.signal;
-      const currentAccount = authService.captureRuntimeGuard();
-      onlinePendingRef.current = true;
-      setOnlinePending(true);
-      try {
-        if (
-          deviceAvailable &&
-          !onlineAllowed &&
-          !(await confirmNativeDialog({
-            title: t("dictionary:linked.allowOnline"),
-            message: t("dictionary:linked.onlineHint"),
-            cancelLabel: t("common:actions.cancel"),
-            confirmLabel: t("common:actions.confirm"),
-            signal,
-          }))
-        )
-          return false;
-        if (signal?.aborted || !currentAccount()) return false;
-        // Save only the checked source before allowing automatic online work.
-        await saveSelection();
-        if (signal?.aborted || !currentAccount()) return false;
-        return !deviceAvailable || onlineAllowed
-          ? true
-          : await perform({ operation: "policy", policy: "selected-online" });
-      } finally {
-        onlinePendingRef.current = false;
-        if (!signal?.aborted) setOnlinePending(false);
-      }
-    },
-    [busy, catalog, deviceAvailable, onlineAllowed, perform, t],
-  );
-  const disableOnline = useCallback(
-    () =>
-      deviceAvailable
-        ? perform({ operation: "policy", policy: "local-only" })
-        : Promise.resolve(true),
-    [deviceAvailable, perform],
-  );
-  const onlineControls: OnlineDictionarySelectionControls = {
-    allowed: onlineAllowed,
-    ready: !deviceAvailable || Boolean(catalog && !busy && !onlinePending),
-    enable: enableOnline,
-    disable: disableOnline,
-  };
   const hasSources = sources.length > 0 || Boolean(onlineSources?.hasSources);
   if (!deviceAvailable && !onlineSources) return null;
   return (
@@ -588,7 +528,6 @@ export function DeviceDictionarySettings({
               >
                 <OnlineDictionaryContent
                   renderSources={onlineSources.content}
-                  controls={onlineControls}
                 />
               </View>
             )}

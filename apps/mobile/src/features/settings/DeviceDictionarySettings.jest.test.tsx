@@ -174,10 +174,9 @@ function UnifiedSettings({
     <DeviceDictionarySettings
       onlineSources={{
         hasSources: true,
-        content: (onlineLookup) => (
+        content: () => (
           <DictionarySourceSettingsSection
             embedded
-            onlineLookup={onlineLookup}
             dictionaryMessage=""
             dictionarySources={onlineFixtures}
             enabledDictionarySourceIds={selected}
@@ -348,10 +347,9 @@ describe("independent device dictionary settings", () => {
       <DeviceDictionarySettings
         onlineSources={{
           hasSources: true,
-          content: (onlineLookup) => (
+          content: () => (
             <DictionarySourceSettingsSection
               embedded
-              onlineLookup={onlineLookup}
               dictionaryMessage=""
               dictionarySources={[
                 {
@@ -483,95 +481,31 @@ describe("independent device dictionary settings", () => {
     });
     expect(screen.queryByTestId("dictionary-operation-progress")).toBeNull();
   });
-  it("keeps blocked online sources unchecked and changes nothing when consent is declined", async () => {
+  it("uses saved online selections alongside local sources without consent or a policy write", async () => {
     const saveOnline = jest.fn();
-    render(<UnifiedSettings saveOnline={saveOnline} />);
+    const view = render(<UnifiedSettings saveOnline={saveOnline} />);
     await screen.findByText("Local Dictionary");
-    expect(screen.queryByRole("switch")).toBeNull();
-    const online = screen.getByRole("checkbox", {
+    const one = screen.getByRole("checkbox", {
       name: "Online one dictionary source",
     });
-    expect(online.props.accessibilityState.checked).toBe(false);
-    fireEvent.press(online);
-    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
-    expect(confirm).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: "Allow online lookup",
-        message:
-          "Uses selected online sources and lookup features; words may be sent online.",
-      }),
-    );
-    expect(saveOnline).not.toHaveBeenCalled();
-    expect(request.mock.calls.some(([r]) => r.operation === "policy")).toBe(
-      false,
-    );
-  });
-  it("saves only the checked cloud source before authorizing lookup and returns to local-only when the last is unchecked", async () => {
-    confirm.mockResolvedValue(true);
-    const saveOnline = jest.fn(() => {
-      expect(request.mock.calls.some(([r]) => r.operation === "policy")).toBe(
-        false,
-      );
+    const two = screen.getByRole("checkbox", {
+      name: "Online two dictionary source",
     });
-    const view = render(<UnifiedSettings saveOnline={saveOnline} />);
-    await screen.findByText("Local Dictionary");
-    fireEvent.press(
-      screen.getByRole("checkbox", { name: "Online one dictionary source" }),
-    );
-    await waitFor(() =>
-      expect(request).toHaveBeenCalledWith({
-        operation: "policy",
-        policy: "selected-online",
-      }),
-    );
-    expect(saveOnline).toHaveBeenCalledWith(["server-one"]);
+    expect(one).toBeChecked();
+    expect(two).toBeChecked();
+    fireEvent.press(one);
     expect(
-      screen.getByRole("checkbox", { name: "Online one dictionary source" })
-        .props.accessibilityState.checked,
-    ).toBe(true);
-    expect(
-      screen.getByRole("checkbox", { name: "Online two dictionary source" })
-        .props.accessibilityState.checked,
-    ).toBe(false);
-    expect(screen.queryByTestId("dictionary-operation-progress")).toBeNull();
-    saveOnline.mockImplementation(() => undefined);
-    fireEvent.press(
       screen.getByRole("checkbox", { name: "Online one dictionary source" }),
-    );
-    await waitFor(() =>
-      expect(request).toHaveBeenCalledWith({
-        operation: "policy",
-        policy: "local-only",
-      }),
-    );
-    view.unmount();
-    expect(saveOnline).toHaveBeenLastCalledWith([]);
-    expect(confirm).toHaveBeenCalledTimes(1);
+    ).not.toBeChecked();
     expect(
-      request.mock.calls.map(([r]) => JSON.stringify(r)).join(),
-    ).not.toContain("server-one");
-  });
-  it("does not authorize a consent dialog after the settings screen leaves", async () => {
-    let finish!: (accepted: boolean) => void;
-    confirm.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    const saveOnline = jest.fn();
-    const view = render(<UnifiedSettings saveOnline={saveOnline} />);
-    await screen.findByText("Local Dictionary");
-    fireEvent.press(
-      screen.getByRole("checkbox", { name: "Online one dictionary source" }),
-    );
-    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
-    view.unmount();
-    await act(async () => finish(true));
-    expect(saveOnline).not.toHaveBeenCalled();
+      screen.getByRole("checkbox", { name: "Online two dictionary source" }),
+    ).toBeChecked();
+    expect(confirm).not.toHaveBeenCalled();
     expect(request.mock.calls.some(([r]) => r.operation === "policy")).toBe(
       false,
     );
+    view.unmount();
+    expect(saveOnline).toHaveBeenCalledWith(["server-two"]);
   });
   it("uses online-style drag handles across folders and saves after the drop settles", async () => {
     catalog.folders.push({

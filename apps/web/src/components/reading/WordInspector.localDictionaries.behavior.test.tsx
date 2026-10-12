@@ -260,7 +260,7 @@ describe("linked dictionary in existing Web inspector", () => {
     expect(base.onPlayAudio).not.toHaveBeenCalled();
     unmount();
   });
-  it("does not offer cloud pronunciation for an active device tab even when online lookup is selected", async () => {
+  it("keeps app pronunciation available for an active device dictionary tab", async () => {
     render(
       <WordInspector
         {...base}
@@ -273,8 +273,8 @@ describe("linked dictionary in existing Web inspector", () => {
       />,
     );
     await screen.findByTitle("Dictionary content");
-    expect(screen.queryByLabelText("Play pronunciation for us")).toBeNull();
-    expect(base.onPlayAudio).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("Play pronunciation for us"));
+    expect(base.onPlayAudio).toHaveBeenCalledWith("us");
   });
   it("keeps the local pending tab ahead of a ready remote tab and offers source recovery", () => {
     render(

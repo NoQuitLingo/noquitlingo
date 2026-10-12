@@ -43,11 +43,10 @@ describe("device dictionary settings view model", () => {
     const model = await mount();
     expect(model().data).toMatchObject({
       supported: false,
-      lookupPolicy: "selected-online",
     });
     expect(await model().actions.perform({ operation: "retire" })).toBe(false);
   });
-  it("defaults unresolved native policy to local-only and restores it without remote auth", async () => {
+  it("restores the native catalog without deriving an account lookup policy", async () => {
     let resolve!: (r: LocalDictionaryResponse) => void;
     const port: LocalDictionaryPort = {
       subscribe: () => () => undefined,
@@ -59,7 +58,7 @@ describe("device dictionary settings view model", () => {
       ),
     };
     const model = await mount(port);
-    expect(model().data.lookupPolicy).toBe("local-only");
+    expect(model().data.catalog).toBeUndefined();
     await act(async () => {
       resolve({ status: "ok", data: catalog });
       await flush();
@@ -192,7 +191,7 @@ describe("device dictionary settings view model", () => {
       themeMode: "app",
     });
   });
-  it("does not authorize online lookups from an optimistic setting", async () => {
+  it("projects legacy native settings without exposing a lookup policy", async () => {
     let finish!: () => void;
     const gate = new Promise<void>((resolve) => {
       finish = resolve;
@@ -217,12 +216,12 @@ describe("device dictionary settings view model", () => {
       await flush();
     });
     expect(model().data.catalog?.policy).toBe("selected-online");
-    expect(model().data.lookupPolicy).toBe("local-only");
+    expect(model().data).not.toHaveProperty("lookupPolicy");
     await act(async () => {
       finish();
       await result;
     });
-    expect(model().data.lookupPolicy).toBe("selected-online");
+    expect(model().data.catalog?.policy).toBe("selected-online");
   });
   it("does not let a stale subscription read replace a confirmed setting", async () => {
     let notify!: () => void;
@@ -262,6 +261,5 @@ describe("device dictionary settings view model", () => {
       await flush();
     });
     expect(model().data.catalog?.policy).toBe("selected-online");
-    expect(model().data.lookupPolicy).toBe("selected-online");
   });
 });

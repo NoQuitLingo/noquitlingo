@@ -5,7 +5,6 @@ import {
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import type { OnlineDictionarySelectionControls } from "@lumoralingo/shared/local-dictionaries/view-model";
 import { Cloud, Check, GripVertical } from "lucide-react-native";
 import {
   memo,
@@ -84,7 +83,6 @@ const styles = createThemedStyles(({ colors }) => ({
 
 type DictionarySourceSettingsSectionProps = {
   embedded?: boolean;
-  onlineLookup?: OnlineDictionarySelectionControls;
   dictionaryMessage: string;
   dictionaryRuntimeState?: DictionaryRuntimeState;
   dictionarySources: DictionarySourceSummary[];
@@ -252,7 +250,6 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
 
 export function DictionarySourceSettingsSection({
   embedded = false,
-  onlineLookup,
   dictionaryMessage,
   dictionaryRuntimeState,
   dictionarySources,
@@ -284,7 +281,6 @@ export function DictionarySourceSettingsSection({
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSaveSourceIdsRef = useRef<string[] | null>(null);
   const failedSaveSourceIdsRef = useRef<string[] | null>(null);
-  const failedOnlineEnableRef = useRef<string | null>(null);
   const saveRunIdRef = useRef(0);
 
   const readyDictionarySourceIds = useMemo(
@@ -319,13 +315,10 @@ export function DictionarySourceSettingsSection({
   const enabledDictionarySourceIdsKey = enabledDictionarySourceIds.join("|");
   const draftDictionarySourceIdsKey = draftDictionarySourceIds?.join("|");
   const persistedDictionarySourceIds = enabledDictionarySourceIds;
-  const activeDictionarySourceIds =
-    onlineLookup?.allowed === false
-      ? []
-      : resolveDictionarySourceSelection(
-          draftDictionarySourceIds ?? enabledDictionarySourceIds,
-          readyDictionarySourceIds,
-        );
+  const activeDictionarySourceIds = resolveDictionarySourceSelection(
+    draftDictionarySourceIds ?? enabledDictionarySourceIds,
+    readyDictionarySourceIds,
+  );
   useLayoutEffect(() => {
     activeDictionarySourceIdsRef.current = activeDictionarySourceIds;
   }, [activeDictionarySourceIds]);
@@ -504,39 +497,8 @@ export function DictionarySourceSettingsSection({
   );
 
   const handleToggleDictionarySource = useCallback(
-    async (sourceId: string) => {
+    (sourceId: string) => {
       if (!readyDictionarySourceIdsRef.current.includes(sourceId)) return;
-      if (onlineLookup?.allowed === false) {
-        if (!onlineLookup.ready) return;
-        setSaveError(null);
-        failedOnlineEnableRef.current = null;
-        try {
-          await onlineLookup.enable(async () => {
-            // Previously selected but blocked sources must not become enabled
-            // as a side effect of consenting to this one checkbox.
-            const nextSourceIds = [sourceId];
-            if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-            saveTimerRef.current = null;
-            pendingSaveSourceIdsRef.current = null;
-            failedSaveSourceIdsRef.current = null;
-            setSavePending(false);
-            await onSetEnabledDictionarySourceIdsRef.current(nextSourceIds);
-            dictionarySourceIdsRef.current = nextSourceIds;
-            localIntentRef.current = true;
-            rememberDictionarySourceOrder(nextSourceIds);
-            setDraftDictionarySourceIds(nextSourceIds);
-          });
-        } catch (error) {
-          reportMobileActionFailure(error, {
-            operation: "settings.dictionary_sources.enable",
-          });
-          failedOnlineEnableRef.current = sourceId;
-          setSaveError(
-            describeMessage("settings:dictionaries.source.saveError"),
-          );
-        }
-        return;
-      }
       const currentSourceIds = getCurrentDictionarySourceIds();
       const readyNext = toggleDictionarySourceSelection(
         currentSourceIds,
@@ -562,26 +524,19 @@ export function DictionarySourceSettingsSection({
       }
       setDraftDictionarySourceIds(nextSourceIds);
       scheduleSaveDictionarySources(nextSourceIds);
-      if (readyNext.length === 0) void onlineLookup?.disable();
     },
     [
       getCurrentDictionarySourceIds,
       getPreferredDictionarySourceOrder,
-      onlineLookup,
       rememberDictionarySourceOrder,
       scheduleSaveDictionarySources,
     ],
   );
 
   const retryDictionarySourceSave = useCallback(() => {
-    const failedOnlineSource = failedOnlineEnableRef.current;
-    if (failedOnlineSource) {
-      void handleToggleDictionarySource(failedOnlineSource);
-      return;
-    }
     const failedSourceIds = failedSaveSourceIdsRef.current;
     if (failedSourceIds) scheduleSaveDictionarySources(failedSourceIds);
-  }, [handleToggleDictionarySource, scheduleSaveDictionarySources]);
+  }, [scheduleSaveDictionarySources]);
 
   const handleMoveDictionarySource = useCallback(
     (sourceId: string, offset: number) => {
@@ -702,9 +657,7 @@ export function DictionarySourceSettingsSection({
       );
       const enabled = activeSourceIndex >= 0;
       const queryable =
-        item.status === "ready" &&
-        item.capabilities.includes("entry") &&
-        onlineLookup?.ready !== false;
+        item.status === "ready" && item.capabilities.includes("entry");
 
       return (
         <DictionarySourceRow
@@ -728,7 +681,6 @@ export function DictionarySourceSettingsSection({
       embedded,
       handleMoveDictionarySource,
       handleToggleDictionarySource,
-      onlineLookup?.ready,
       orderedDictionarySources.length,
     ],
   );

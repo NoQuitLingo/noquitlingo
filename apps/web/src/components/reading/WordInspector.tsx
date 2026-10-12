@@ -244,10 +244,7 @@ const WordInspector = ({
 }: WordInspectorProps) => {
   const { t, formatter } = useI18n();
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
-  const localOnly =
-    typedInspectorData?.lookupPolicy === "local-only" ||
-    (window.lumoraDesktop?.localDictionaries?.available === true &&
-      typedInspectorData?.lookupPolicy !== "selected-online");
+  const localOnly = typedInspectorData?.lookupPolicy === "local-only";
   const [dictionaryScrollOffsets] = useState(() => new Map<string, number>());
   const protectedImage = useProtectedGeneratedImageUrl(
     !localOnly && selectedWord && !isGeneratingImage ? generatedImage : null,
@@ -667,22 +664,21 @@ const WordInspector = ({
             <span className="text-2xl font-serif font-bold tracking-tight text-text-primary drop-shadow-sm">
               {typedInspectorData?.word || selectedWord}
             </span>
-            {!localOnly &&
-              activeDictionarySource?.source?.origin !== "device" && (
-                <button
-                  onClick={() => {
-                    onLookupInteraction?.({ type: "pronunciation_requested" });
-                    onPlayAudio(selectedWord);
-                  }}
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg transition-all hover:border-transparent hover:bg-action-primary-bg hover:text-text-inverse active:scale-95"
-                  aria-label={t("dictionary:actions.playPronunciationFor", {
-                    term: selectedWord,
-                  })}
-                  title={t("dictionary:actions.playPronunciation")}
-                >
-                  <Volume2 className="w-4 h-4 fill-current" />
-                </button>
-              )}
+            {!localOnly && (
+              <button
+                onClick={() => {
+                  onLookupInteraction?.({ type: "pronunciation_requested" });
+                  onPlayAudio(selectedWord);
+                }}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg transition-all hover:border-transparent hover:bg-action-primary-bg hover:text-text-inverse active:scale-95"
+                aria-label={t("dictionary:actions.playPronunciationFor", {
+                  term: selectedWord,
+                })}
+                title={t("dictionary:actions.playPronunciation")}
+              >
+                <Volume2 className="w-4 h-4 fill-current" />
+              </button>
+            )}
           </div>
           <button
             aria-label={t("dictionary:actions.closeDictionary")}

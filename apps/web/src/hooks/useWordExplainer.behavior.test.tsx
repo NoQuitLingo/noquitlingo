@@ -153,11 +153,11 @@ describe("web useWordExplainer", () => {
   it.each([
     ["local-only", false, undefined, false],
     ["selected-online", false, undefined, true],
-    ["selected-online", true, undefined, false],
-    ["selected-online", true, { sources: [{ enabled: true }] }, false],
+    ["selected-online", true, undefined, true],
+    ["selected-online", true, { sources: [{ enabled: true }] }, true],
     ["selected-online", true, { sources: [{ enabled: false }] }, true],
   ] as const)(
-    "fences automatic lookup audio for policy %s and device state %s/%s",
+    "keeps explicit caller policy %s independent of device state %s/%s",
     (policy, supported, catalog, allowed) => {
       deviceMocks.supported = supported;
       deviceMocks.catalog = catalog

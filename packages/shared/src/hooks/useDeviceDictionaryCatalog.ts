@@ -13,14 +13,6 @@ import {
 
 export { useDictionaryResourceAssignments } from "./useDictionaryResourceAssignments";
 
-/** UI-only consent seam; source IDs remain in account settings, not this catalog. */
-export type OnlineDictionarySelectionControls = {
-  allowed: boolean;
-  ready: boolean;
-  enable: (saveSelection: () => Promise<void> | void) => Promise<boolean>;
-  disable: () => Promise<boolean>;
-};
-
 type PendingChange = { request: LocalDictionaryRequest };
 type CatalogOwner = {
   port: LocalDictionaryPort;
@@ -194,11 +186,6 @@ export function useDeviceDictionaryCatalog(port?: LocalDictionaryPort) {
       saving: changes.length > 0,
       code,
       supported: Boolean(port) && catalog?.supported !== false,
-      // Optimistic settings must never authorize automatic network requests.
-      lookupPolicy:
-        port && catalog?.supported !== false
-          ? (catalog?.policy ?? "local-only")
-          : ("selected-online" as const),
     },
     actions: { perform, cancel },
   };

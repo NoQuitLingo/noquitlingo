@@ -190,7 +190,7 @@ export interface UseWordExplainerOptions {
   /** Revision of the reading material that supplied this lookup. */
   contentRevision?: string;
   dictionarySourceIds?: string[];
-  /** Profile-local privacy policy; unresolved native catalogs default to local-only. */
+  /** Explicit caller restriction only; native dictionary availability never sets it. */
   lookupPolicy?: "local-only" | "selected-online";
   getDictionarySourceIds?: () => string[] | null | undefined;
   dictionaryLookupClient?: DictionaryLookupClient;
@@ -579,7 +579,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       keyWord: dictionaryReadPort.preservesCase
         ? lookupRequest?.dictionaryKeyWord
         : lookupRequest?.keyWord,
-      sourceIds: configured,
+      sourceIds: lookupPolicy === "local-only" ? [] : configured,
       preferredSourceId: lookupRequest?.preferredSourceId,
       onChange: ({ data, pending }) => {
         setInspectorData(

@@ -108,8 +108,8 @@ const querySource = (
   );
 
 /** One profile-local catalog, separate remote observer/lease. No device ID or
- * definition can reach the existing remote reader. Online reads require both
- * the host's policy and an explicit, nonempty remote selection. */
+ * definition can reach the existing remote reader. Online sources follow account
+ * selection independently of the native catalog, including legacy policy values. */
 export function createLinkedDictionaryReader(
   port: LocalDictionaryPort,
   remote: DictionaryReader,
@@ -217,7 +217,6 @@ function observeLinkedDictionary(
         word: options.word,
         sources,
         found: sources.some((s) => s.found),
-        lookupPolicy: catalog?.policy ?? "local-only",
         ...(remoteData?.refreshFailed ? { refreshFailed: true } : {}),
         ...(!sources.length && !catalogPending
           ? { dictionaryState: "unavailable" as const }
@@ -230,11 +229,9 @@ function observeLinkedDictionary(
     });
   };
   const syncRemote = () => {
-    const ids =
-      options.sourceIds?.filter((id) => !id.startsWith("device:")) ?? [];
+    const ids = options.sourceIds?.filter((id) => !id.startsWith("device:"));
     const allowed =
-      catalog?.policy === "selected-online" &&
-      ids.length > 0 &&
+      (ids === undefined || ids.length > 0) &&
       (!remote.getScope || Boolean(remote.getScope()));
     const identity = JSON.stringify([allowed, ids]);
     if (remoteIdentity === identity) return;
@@ -399,6 +396,7 @@ function observeLinkedDictionary(
     remote.subscribe?.((event) => {
       if (event === "scope") retire();
     }) ?? (() => undefined);
+  syncRemote();
   publish();
   reload();
   return {

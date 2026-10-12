@@ -48,7 +48,6 @@ import {
 import DictionaryResults from "./DictionaryResults";
 import { router } from "expo-router";
 import { DeviceDictionaryBody } from "./DeviceDictionaryBody";
-import { isLocalDictionaryAvailable } from "../../modules/local-dictionaries";
 import type { InspectorSourceData } from "@lumoralingo/shared";
 import { DictionaryGeneratedImage } from "./DictionaryGeneratedImage";
 import {
@@ -1194,10 +1193,7 @@ function DictionaryModalContent({
   const { t, formatter, locale } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const insets = useSafeAreaInsets();
-  const localOnly =
-    inspectorData?.lookupPolicy === "local-only" ||
-    (isLocalDictionaryAvailable() &&
-      inspectorData?.lookupPolicy !== "selected-online");
+  const localOnly = inspectorData?.lookupPolicy === "local-only";
   const [dictionaryScrollOffsets] = useState(() => new Map<string, number>());
   const dictionaryTabs = useMemo<DictionaryDisplayTab[]>(() => {
     return (inspectorData?.sources || [])
@@ -1599,9 +1595,7 @@ function DictionaryModalContent({
       >
         <DictionaryModalHeader
           selectedWord={inspectorData?.word || selectedWord}
-          allowCloudAudio={
-            !localOnly && activeDictionarySource?.source?.origin !== "device"
-          }
+          allowCloudAudio={!localOnly}
           isPlaying={isPlaying}
           onClose={onClose}
           onPlayAudio={onPlayAudio}

@@ -292,109 +292,31 @@ describe("device-profile dictionary settings", () => {
       dialog,
     );
   });
-  it("requests consent from a cloud checkbox, commits the selection first, and retains no separate switch", async () => {
-    const saveOnline = vi.fn(() => {
-      expect(request.mock.calls.some(([r]) => r.operation === "policy")).toBe(
-        false,
-      );
-    });
+  it("keeps online choices independent of legacy native policy without a consent dialog", async () => {
+    const saveOnline = vi.fn();
     render(
       <DeviceDictionarySettings
         onlineSources={{
           hasSources: true,
-          content: (controls) => (
+          content: () => (
             <input
               type="checkbox"
               aria-label="Online Dictionary"
-              checked={controls.allowed}
-              disabled={!controls.ready}
-              onChange={() => {
-                if (controls.allowed) void controls.disable();
-                else void controls.enable(() => saveOnline());
-              }}
+              defaultChecked
+              onChange={(event) => saveOnline(event.target.checked)}
             />
           ),
         }}
       />,
     );
     await screen.findByRole("checkbox", { name: "Local Dictionary" });
-    expect(screen.queryByRole("switch")).toBeNull();
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "Online Dictionary" }),
-    );
-    const dialog = await screen.findByRole("dialog", {
-      name: "Allow online lookup",
-    });
-    expect(saveOnline).not.toHaveBeenCalled();
-    expect(request.mock.calls.some(([r]) => r.operation === "policy")).toBe(
-      false,
-    );
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    await waitFor(() =>
-      expect(
-        screen.getByRole("checkbox", { name: "Online Dictionary" }),
-      ).not.toBeDisabled(),
-    );
-    expect(saveOnline).not.toHaveBeenCalled();
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "Online Dictionary" }),
-    );
-    fireEvent.click(
-      within(
-        await screen.findByRole("dialog", { name: "Allow online lookup" }),
-      ).getByRole("button", { name: "Confirm" }),
-    );
-    await waitFor(() =>
-      expect(
-        screen.getByRole("checkbox", { name: "Online Dictionary" }),
-      ).toBeChecked(),
-    );
-    expect(saveOnline).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledWith({
-      operation: "policy",
-      policy: "selected-online",
-    });
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "Online Dictionary" }),
-    );
-    await waitFor(() =>
-      expect(request).toHaveBeenCalledWith({
-        operation: "policy",
-        policy: "local-only",
-      }),
-    );
+    const online = screen.getByRole("checkbox", { name: "Online Dictionary" });
+    expect(online).toBeChecked();
+    fireEvent.click(online);
+    expect(saveOnline).toHaveBeenCalledWith(false);
     expect(
-      document.querySelector("[data-dictionary-operation-progress]"),
+      screen.queryByRole("dialog", { name: "Allow online lookup" }),
     ).toBeNull();
-  });
-  it("cancels pending online consent when its settings owner leaves", async () => {
-    const saveOnline = vi.fn();
-    const view = render(
-      <DeviceDictionarySettings
-        onlineSources={{
-          hasSources: true,
-          content: (controls) => (
-            <button
-              onClick={() => {
-                void controls.enable(saveOnline);
-              }}
-            >
-              Enable Online Dictionary
-            </button>
-          ),
-        }}
-      />,
-    );
-    await screen.findByRole("checkbox", { name: "Local Dictionary" });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Enable Online Dictionary" }),
-    );
-    await screen.findByRole("dialog", { name: "Allow online lookup" });
-    view.unmount();
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(saveOnline).not.toHaveBeenCalled();
     expect(request.mock.calls.some(([r]) => r.operation === "policy")).toBe(
       false,
     );

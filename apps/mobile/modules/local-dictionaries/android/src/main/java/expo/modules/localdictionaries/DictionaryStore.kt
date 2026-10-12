@@ -42,7 +42,8 @@ internal class Work(val cancelled: AtomicBoolean = AtomicBoolean(false), @Volati
 internal class DictionaryStore(private val context: Context) {
   private val area = File(context.noBackupFilesDir, "linked-dictionaries").apply { mkdirs() }
   private val catalogFile = AtomicFile(File(area, "catalog.json"))
-  private var catalog = JSONObject().put("version", 1).put("folders", JSONArray()).put("sources", JSONArray()).put("policy", "local-only")
+  // Legacy wire field; app lookup no longer uses catalog policy to gate online sources.
+  private var catalog = JSONObject().put("version", 1).put("folders", JSONArray()).put("sources", JSONArray()).put("policy", "selected-online")
   private val references = linkedMapOf<String, JSONObject>()
   private val resourceCache = DictionaryReadCache()
   val jobs = ConcurrentHashMap<String, Work>()

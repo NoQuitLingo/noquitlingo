@@ -43,10 +43,17 @@ product default, not release qualification: catalogs remain `qualified: false`. 
 - Device settings use only the native capability, not server import capability,
   backend locality, tokens or synced preferences. Never upload device IDs,
   locators, definitions or resource bytes. Unlink retains all original files.
+- Local dictionaries are additive: enabled device sources and selected online
+  sources are queried independently, with no dictionary-mode switch or online
+  consent dialog. Ignore legacy native catalog `policy` values; they must not
+  override account selections, pronunciation, or popup features. Unset online
+  selection uses normal defaults; explicit `[]` disables online dictionaries.
+  A pending/failed device catalog must not block selected online sources.
 - Only one source-scoped viewer may be mounted. Close/source/account/background
   retirement cancels owned work and disposes the viewer/audio; reservations remain
   owned until running reads finish. Theme changes do not reread records.
-  Local-only app policy also fences popup history/usages/cloud TTS.
+  Publisher content remains isolated from app APIs and account credentials;
+  adding a device source does not disable the app's history, AI or pronunciation.
 - Android lookups use two workers with JNI outside the catalog lock. Visible page
   reads have a separate bounded queue. Verify the MDX and consumed resources before
   and after I/O; full companion validation belongs to scan/enable/rebuild, not every

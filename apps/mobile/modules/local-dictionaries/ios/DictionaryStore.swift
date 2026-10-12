@@ -39,7 +39,8 @@ private struct DictionaryCatalog: Codable {
   var version = 1
   var folders: [DictionaryFolder] = []
   var sources: [DictionarySource] = []
-  var policy = "local-only"
+  // Legacy wire field; app lookup ignores it and follows source selections.
+  var policy = "selected-online"
 }
 private struct DictionaryReference {
   let sourceID: String

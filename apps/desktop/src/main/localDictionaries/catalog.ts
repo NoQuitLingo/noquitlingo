@@ -185,7 +185,8 @@ export class DesktopDictionaryCatalog {
     version: 1,
     folders: [],
     sources: [],
-    policy: "local-only",
+    // Legacy wire field; app lookup ignores it and follows source selections.
+    policy: "selected-online",
   };
   private operation?: DeviceCatalog["operation"];
   private ready: Promise<void>;

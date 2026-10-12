@@ -107,7 +107,11 @@ function setup(policy: DeviceCatalog["policy"] = "local-only") {
   };
   let state: DictionaryLookupState = { data: null, pending: true };
   const retired = vi.fn();
-  const start = (word = "US", ids?: string[], preferredSourceId?: string) => {
+  const start = (
+    word = "US",
+    ids: string[] = [],
+    preferredSourceId?: string,
+  ) => {
     const reader = createLinkedDictionaryReader(port, remote);
     const owner = observeDictionaryLookup({
       reader,
@@ -205,8 +209,8 @@ describe("linked dictionary composition", () => {
     expect(f.remote.lookup).not.toHaveBeenCalled();
   });
 
-  it("publishes exact-case device HTML before a held remote and keeps it on remote failure/denial", async () => {
-    const f = setup("selected-online");
+  it("combines legacy local-only catalogs with selected online sources and retains local results on remote failure", async () => {
+    const f = setup();
     f.start("US", ["online"]);
     await flush();
     expect(f.state().data?.sources[0]).toMatchObject({

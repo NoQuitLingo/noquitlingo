@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from "react";
 import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
-import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
 import {
   buildLookupObservationAnalyticsEvent,
   createCachedDictionaryReader,
@@ -45,7 +44,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     window.lumoraDesktop?.localDictionaries?.available
       ? window.lumoraDesktop.localDictionaries
       : undefined;
-  const device = useDeviceDictionaryCatalog(devicePort);
   const dictionaryReader = useMemo(() => {
     const remote = createCachedDictionaryReader(getWebClientCache(), authFetch);
     return devicePort
@@ -85,7 +83,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     explanationLocale: options.explanationLocale ?? settings.explanationLocale,
     onLookupLogged: callerLookupObserver,
     onLookupObservation,
-    lookupPolicy: options.lookupPolicy ?? device.data.lookupPolicy,
+    lookupPolicy: options.lookupPolicy,
     dictionarySourceIds:
       options.dictionarySourceIds !== undefined
         ? options.dictionarySourceIds
@@ -190,14 +188,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   );
   useActivitySource("web:lookup-inspector", lookupSourceInput);
 
-  // A tap precedes source selection. Never start cloud audio while a device
-  // catalog is unresolved or an enabled device source could own the popup;
-  // mixed-source users can explicitly pronounce an online tab instead.
-  const automaticLookupAudioAllowed =
-    explainer.lookupPolicy === "selected-online" &&
-    (!device.data.supported ||
-      (device.data.catalog !== undefined &&
-        !device.data.catalog.sources.some((source) => source.enabled)));
+  // Source availability must not override the user’s pronunciation preference.
+  const automaticLookupAudioAllowed = explainer.lookupPolicy !== "local-only";
   return { ...explainer, addToReview, automaticLookupAudioAllowed };
 }
 

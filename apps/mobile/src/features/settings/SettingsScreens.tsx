@@ -1884,10 +1884,9 @@ function SettingsScreen({
             hasSources:
               dictionarySources.length > 0 &&
               (!dictionaryRuntimeState || dictionaryRuntimeState === "ready"),
-            content: (onlineLookup) => (
+            content: () => (
               <DictionarySourceSettingsSection
                 embedded
-                onlineLookup={onlineLookup}
                 dictionaryMessage=""
                 dictionaryRuntimeState={dictionaryRuntimeState}
                 dictionarySources={dictionarySources}

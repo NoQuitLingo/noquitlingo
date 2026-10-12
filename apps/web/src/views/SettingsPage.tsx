@@ -53,7 +53,6 @@ import { dictionaryApi } from "../api/dictionary";
 import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
 import { getWebClientCache } from "../lib/webClientCache";
 import { DeviceDictionarySettings } from "./settings/DeviceDictionarySettings";
-import type { OnlineDictionarySelectionControls } from "@lumoralingo/shared/local-dictionaries/view-model";
 import {
   SUPPORTED_EXPLANATION_LOCALES,
   getServerHostLabel,
@@ -2013,10 +2012,7 @@ const SettingsPage = () => {
     setDraggingDictionarySourceId(null);
   };
 
-  const renderDictionarySourceList = (
-    rowMode: DictionarySourceListMode,
-    onlineLookup: OnlineDictionarySelectionControls,
-  ) => (
+  const renderDictionarySourceList = (rowMode: DictionarySourceListMode) => (
     <DndContext
       sensors={dictionarySortSensors}
       collisionDetection={closestCenter}
@@ -2044,12 +2040,9 @@ const SettingsPage = () => {
           }
         >
           {orderedDictionarySources.map((source) => {
-            const queryable =
-              isQueryableDictionarySource(source) && onlineLookup.ready;
+            const queryable = isQueryableDictionarySource(source);
             const enabled =
-              onlineLookup.allowed &&
-              queryable &&
-              activeDictionarySourceIds.includes(source.source_id);
+              queryable && activeDictionarySourceIds.includes(source.source_id);
             const lockedOn = false;
             return (
               <SortableDictionarySourceRow
@@ -2059,33 +2052,9 @@ const SettingsPage = () => {
                 lockedOn={lockedOn}
                 queryable={queryable}
                 rowMode={rowMode}
-                activeDictionarySourceCount={
-                  onlineLookup.allowed ? activeDictionarySourceIds.length : 0
-                }
+                activeDictionarySourceCount={activeDictionarySourceIds.length}
                 draggingSourceId={draggingDictionarySourceId}
-                onToggle={(sourceId, nextEnabled) => {
-                  if (nextEnabled && !onlineLookup.allowed) {
-                    void onlineLookup
-                      .enable(() =>
-                        setDictionarySourceEnabled(sourceId, true, {
-                          replaceSelection: true,
-                          saveImmediately: true,
-                        }),
-                      )
-                      .catch((error) =>
-                        reportWebActionFailure(error, {
-                          operation: "settings.dictionary_sources.enable",
-                        }),
-                      );
-                    return;
-                  }
-                  setDictionarySourceEnabled(sourceId, nextEnabled);
-                  if (
-                    !nextEnabled &&
-                    activeDictionarySourceIds.every((id) => id === sourceId)
-                  )
-                    void onlineLookup.disable();
-                }}
+                onToggle={setDictionarySourceEnabled}
               />
             );
           })}
@@ -2575,13 +2544,10 @@ const SettingsPage = () => {
                         hasSources:
                           !dictionaryUnavailable &&
                           dictionarySources.length > 0,
-                        content: (onlineLookup) => (
+                        content: () => (
                           <>
                             {!dictionaryUnavailable &&
-                              renderDictionarySourceList(
-                                "mobile",
-                                onlineLookup,
-                              )}
+                              renderDictionarySourceList("mobile")}
                             {dictionaryMessage && !dictionaryUnavailable ? (
                               <div className="px-3 py-2 text-xs text-action-primary-bg">
                                 {formatMessage(dictionaryMessage)}

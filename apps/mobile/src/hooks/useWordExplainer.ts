@@ -1,6 +1,5 @@
 import { authFetch, lexicalMasteryApi } from "@lumoralingo/api";
 import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
-import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
 import {
   localDictionaryPort,
   isLocalDictionaryAvailable,
@@ -247,7 +246,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const devicePort = isLocalDictionaryAvailable()
     ? localDictionaryPort
     : undefined;
-  const device = useDeviceDictionaryCatalog(devicePort);
   const dictionaryReader = useMemo(() => {
     const remote = createCachedDictionaryReader(
       getMobileClientCache(),
@@ -320,7 +318,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     onContextualLookupTelemetry,
     onLookupObservation,
     deferDictionaryLookup: options.deferDictionaryLookup ?? false,
-    lookupPolicy: options.lookupPolicy ?? device.data.lookupPolicy,
+    lookupPolicy: options.lookupPolicy,
     dictionarySourceIds:
       options.dictionarySourceIds !== undefined
         ? options.dictionarySourceIds
@@ -416,14 +414,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   );
   useFocusedActivitySource("mobile:lookup-inspector", lookupSourceInput);
 
-  // A tap precedes source selection. Never start cloud audio while a device
-  // catalog is unresolved or an enabled device source could own the popup;
-  // mixed-source users can explicitly pronounce an online tab instead.
-  const automaticLookupAudioAllowed =
-    explainer.lookupPolicy === "selected-online" &&
-    (!device.data.supported ||
-      (device.data.catalog !== undefined &&
-        !device.data.catalog.sources.some((source) => source.enabled)));
+  // Source availability must not override the user’s pronunciation preference.
+  const automaticLookupAudioAllowed = explainer.lookupPolicy !== "local-only";
   return {
     ...explainer,
     addToReview,

@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   FolderPlus,
   HardDrive,
@@ -33,11 +26,7 @@ import { Button } from "../../components/ui";
 import { ConfirmDialog, Dialog } from "../../components/ui/Dialog";
 import { DictionaryResourceAssignments } from "./DictionaryResourceAssignments";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { authService } from "@lumoralingo/api";
-import {
-  useDeviceDictionaryCatalog,
-  type OnlineDictionarySelectionControls,
-} from "@lumoralingo/shared/local-dictionaries/view-model";
+import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
 import { dictionaryRequestId } from "@lumoralingo/shared/local-dictionaries/reader";
 import type {
   DeviceFolder,
@@ -54,15 +43,12 @@ const stateKeys = {
 type Selection =
   { kind: "folder" | "source"; id: string } | { kind: "folders" };
 
-/** Keep event-only consent actions behind a React child boundary. */
 function OnlineDictionaryContent({
   renderSources,
-  controls,
 }: {
-  renderSources: (controls: OnlineDictionarySelectionControls) => ReactNode;
-  controls: OnlineDictionarySelectionControls;
+  renderSources: () => ReactNode;
 }) {
-  return renderSources(controls);
+  return renderSources();
 }
 
 function DictionarySourceRow({
@@ -194,7 +180,7 @@ export function DeviceDictionarySettings({
 }: {
   onlineSources?: {
     hasSources: boolean;
-    content: (controls: OnlineDictionarySelectionControls) => ReactNode;
+    content: () => ReactNode;
   };
 } = {}) {
   const { t, formatter } = useI18n();
@@ -202,22 +188,6 @@ export function DeviceDictionarySettings({
   const model = useDeviceDictionaryCatalog(port?.available ? port : undefined);
   const [remove, setRemove] = useState<DeviceFolder>();
   const [selection, setSelection] = useState<Selection>();
-  const [onlineConsent, setOnlineConsent] = useState(false);
-  const [onlinePending, setOnlinePending] = useState(false);
-  const onlinePendingRef = useRef(false);
-  const onlineConfirmation = useRef<((confirmed: boolean) => void) | undefined>(
-    undefined,
-  );
-  const lifetime = useRef<AbortController | undefined>(undefined);
-  useEffect(() => {
-    const controller = new AbortController();
-    lifetime.current = controller;
-    return () => {
-      controller.abort();
-      onlineConfirmation.current?.(false);
-      onlineConfirmation.current = undefined;
-    };
-  }, []);
   const { catalog, busy, code } = model.data;
   const { perform } = model.actions;
   const sources = useMemo(
@@ -264,56 +234,6 @@ export function DeviceDictionarySettings({
   );
   const deviceAvailable =
     Boolean(port?.available) && catalog?.supported !== false;
-  const finishOnlineConsent = (confirmed: boolean) => {
-    const finish = onlineConfirmation.current;
-    onlineConfirmation.current = undefined;
-    setOnlineConsent(false);
-    finish?.(confirmed);
-  };
-  const onlineAllowed = model.data.lookupPolicy === "selected-online";
-  const enableOnline = useCallback<OnlineDictionarySelectionControls["enable"]>(
-    async (saveSelection) => {
-      if (onlinePendingRef.current || (deviceAvailable && (!catalog || busy)))
-        return false;
-      const signal = lifetime.current?.signal;
-      const currentAccount = authService.captureRuntimeGuard();
-      onlinePendingRef.current = true;
-      setOnlinePending(true);
-      try {
-        if (deviceAvailable && !onlineAllowed) {
-          const accepted = await new Promise<boolean>((resolve) => {
-            onlineConfirmation.current = resolve;
-            setOnlineConsent(true);
-          });
-          if (!accepted) return false;
-        }
-        if (signal?.aborted || !currentAccount()) return false;
-        // Commit the explicit selection before granting network permission.
-        await saveSelection();
-        if (signal?.aborted || !currentAccount()) return false;
-        return !deviceAvailable || onlineAllowed
-          ? true
-          : await perform({ operation: "policy", policy: "selected-online" });
-      } finally {
-        onlinePendingRef.current = false;
-        if (!signal?.aborted) setOnlinePending(false);
-      }
-    },
-    [busy, catalog, deviceAvailable, onlineAllowed, perform],
-  );
-  const disableOnline = useCallback(
-    () =>
-      deviceAvailable
-        ? perform({ operation: "policy", policy: "local-only" })
-        : Promise.resolve(true),
-    [deviceAvailable, perform],
-  );
-  const onlineControls: OnlineDictionarySelectionControls = {
-    allowed: onlineAllowed,
-    ready: !deviceAvailable || Boolean(catalog && !busy && !onlinePending),
-    enable: enableOnline,
-    disable: disableOnline,
-  };
   const hasSources = sources.length > 0 || Boolean(onlineSources?.hasSources);
   if (!deviceAvailable && !onlineSources) return null;
   return (
@@ -539,10 +459,7 @@ export function DeviceDictionarySettings({
                   : undefined
               }
             >
-              <OnlineDictionaryContent
-                renderSources={onlineSources.content}
-                controls={onlineControls}
-              />
+              <OnlineDictionaryContent renderSources={onlineSources.content} />
             </div>
           )}
         </div>
@@ -676,13 +593,6 @@ export function DeviceDictionarySettings({
           </p>
         )}
       </Dialog>
-      <ConfirmDialog
-        isOpen={onlineConsent}
-        onClose={() => finishOnlineConsent(false)}
-        onConfirm={() => finishOnlineConsent(true)}
-        title={t("dictionary:linked.allowOnline")}
-        message={t("dictionary:linked.onlineHint")}
-      />
       <ConfirmDialog
         isOpen={Boolean(remove)}
         onClose={() => setRemove(undefined)}
