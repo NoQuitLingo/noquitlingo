@@ -30,11 +30,16 @@ export function usePodcastSubscriptionsReadModel({
     enabled,
     queryClient,
   });
-  const error =
-    local.failure ??
-    (enabled && local.refreshStatus === "failed"
-      ? new CacheReadError("unavailable")
-      : null);
+  // Retained data can coexist with a failed refresh. Preserve that failure's
+  // identity so effect-based feedback is not replayed by unrelated renders.
+  const error = useMemo(
+    () =>
+      local.failure ??
+      (enabled && local.refreshStatus === "failed"
+        ? new CacheReadError("unavailable")
+        : null),
+    [local.failure, enabled, local.refreshStatus],
+  );
   return {
     data: {
       value: local.data,

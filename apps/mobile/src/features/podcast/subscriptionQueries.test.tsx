@@ -214,6 +214,65 @@ describe("mobile podcast domain cache consumers", () => {
     expect(mocks.request).toHaveBeenCalledTimes(3);
   });
 
+  it("reports a retained subscription refresh failure once across unrelated redraws", async () => {
+    await prepareSubscriptions();
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    mocks.request.mockImplementation(async () =>
+      Response.json({}, { status: 503 }),
+    );
+    const reported: NonNullable<typeof subscriptions.failure>[] = [];
+    let redraw!: () => void;
+    function View() {
+      const [, setRevision] = React.useState(0);
+      redraw = () => setRevision((value) => value + 1);
+      subscriptions = useMobilePodcastSubscriptions({ scopeKey: "ui-scope" });
+      const failure = subscriptions.failure;
+      React.useEffect(() => {
+        if (failure) reported.push(failure);
+      }, [failure]);
+      return null;
+    }
+    await act(async () => {
+      renderer = create(
+        <QueryClientProvider client={client}>
+          <View />
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+    const failure = subscriptions.failure;
+    expect(failure).toBeTruthy();
+    expect(subscriptions.feeds[0].title).toBe("saved");
+    expect(mocks.request).toHaveBeenCalledTimes(2);
+    for (let index = 0; index < 3; index += 1) {
+      await act(async () => redraw());
+      await flush();
+    }
+    expect(mocks.request).toHaveBeenCalledTimes(2);
+    expect(subscriptions.failure).toBe(failure);
+    expect(reported).toEqual([failure]);
+
+    mocks.request.mockImplementation(async () => Response.json(feed("fresh")));
+    await act(async () => {
+      await subscriptions.refetch();
+    });
+    await flush();
+    expect(subscriptions.failure).toBeNull();
+    expect(subscriptions.feeds[0].title).toBe("fresh");
+
+    mocks.request.mockImplementation(async () =>
+      Response.json({}, { status: 503 }),
+    );
+    await act(async () => {
+      await subscriptions.refetch();
+    });
+    await flush();
+    expect(reported).toHaveLength(2);
+    expect(reported[1]).not.toBe(failure);
+    expect(subscriptions.feeds[0].title).toBe("fresh");
+    expect(mocks.request).toHaveBeenCalledTimes(4);
+  });
+
   it("does not expose the previous account after scope withdrawal", async () => {
     await prepareSubscriptions();
     await mountSubscriptions();
