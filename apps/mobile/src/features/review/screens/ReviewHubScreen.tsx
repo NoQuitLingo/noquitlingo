@@ -749,6 +749,20 @@ export default function ReviewHubScreen() {
               </Animated.View>
             </View>
           </GestureDetector>
+        ) : !error && !preview.complete ? (
+          // All-zero saved queues deliberately select no mode. An unavailable
+          // live inventory must show feedback, not a blank hub or false clear.
+          preview.error ? (
+            <ReviewHubFeedbackNotice
+              message={describeMessage(
+                "learning:reviewHub.podcast.partialWarning",
+              )}
+              tone="warning"
+              onRetry={() => void manualRefresh.refresh()}
+            />
+          ) : (
+            <ReviewHubLoadingState />
+          )
         ) : null}
       </ScrollView>
     </MobileTabScreen>

@@ -427,6 +427,56 @@ describe("ReviewHubScreen", () => {
     expect(screen.queryByText("Podcast queue is clear")).toBeNull();
   });
 
+  it("shows a retry instead of a blank hub when an empty inventory refresh fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    reviewHubMocks.getSentenceQueue.mockResolvedValue({ count: 0, items: [] });
+    reviewHubMocks.getReadingQueue.mockResolvedValue({
+      due_count: 0,
+      total_count: 1,
+      items: [],
+    });
+    const emptyInventory = {
+      due_count: 0,
+      new_count: 0,
+      pending_sync_count: 0,
+      upload_failed_count: 0,
+      first_due_clip: null,
+      first_new_clip: null,
+    };
+    reviewHubMocks.getPodcastInventory.mockResolvedValue(emptyInventory);
+    try {
+      await renderReviewHubAndFlushEffects();
+      await screen.findByText("Status: Clear");
+      reviewHubMocks.getPodcastInventory.mockRejectedValue(
+        new Error("Podcast inventory unavailable"),
+      );
+      await act(async () => {
+        reviewHubMocks.focusCallbacks.forEach((callback) => callback());
+      });
+      await waitFor(() => {
+        expect(screen.queryByText("Status: Clear")).toBeNull();
+        expect(
+          screen.getByText(
+            "Some review queues couldn't be refreshed. Existing items are still shown.",
+          ),
+        ).toBeTruthy();
+        expect(screen.getByText("Try again")).toBeTruthy();
+      });
+      expect(screen.getAllByText("0 due")).toHaveLength(2);
+      expect(screen.queryByTestId("review-hub-loading")).toBeNull();
+      expect(reviewHubMocks.setLastReviewMode).not.toHaveBeenCalled();
+      expect(reviewHubMocks.push).not.toHaveBeenCalled();
+
+      reviewHubMocks.getPodcastInventory.mockResolvedValue(emptyInventory);
+      fireEvent.press(screen.getByText("Try again"));
+      await screen.findByText("Status: Clear");
+      expect(screen.queryByText("Try again")).toBeNull();
+      expect(reviewHubMocks.setLastReviewMode).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("keeps pending Clip sync visible without a review action", async () => {
     reviewHubMocks.getSentenceQueue.mockResolvedValue({ count: 0, items: [] });
     reviewHubMocks.getReadingQueue.mockResolvedValue({
