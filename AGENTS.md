@@ -26,6 +26,7 @@ and full Playbook Index in this file; do not delete or relocate them when trimmi
 - Before commit or handoff, audit for reusable learnings. If none, write nothing; otherwise add them to indexed domain files and ask before promoting them into tracked docs. See `docs/playbooks/post-change-verification.md#session-self-evolution-audit`.
 - If working under `app/`, also read `app/AGENTS.md` for backend package structure.
 - Historical plans are not default context; consult an active specification only when relevant to the task.
+- Use [GLOSSARY.md](GLOSSARY.md) for the project's domain vocabulary.
 - API schema changes start in Pydantic models under `app/models/`; run `pnpm turbo gen:types` before clients rely on new shapes.
 - All backend LLM generation goes through the shared `llm_service` singleton in `app/services/core/llm.py`.
 

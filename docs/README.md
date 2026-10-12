@@ -5,6 +5,7 @@
 ## Reading Order
 
 - New contributor: start with [Developer onboarding](guides/developer-onboarding.md).
+- Domain terminology: use the [Domain glossary](../GLOSSARY.md) for the project's shared vocabulary.
 - Changing a subsystem: use the [Playbook Index in AGENTS.md](../AGENTS.md#playbook-index) to load only its matching current guidance. Consult an active plan when it is the task's specification, not as default background.
 - Operating a remote transcription worker: use the [Transcription service guide](guides/transcription-service.md), then its linked deployment playbook.
 - Implementing managed S3 storage and optional CF delivery: read the [target design](plans/2026-09-27-s3-product-storage-design.md), then the [implementation/migration plan](plans/2026-09-27-s3-product-storage-implementation.md). Only the [standalone S3 foundation](playbooks/s3-storage-foundation.md) is implemented today.

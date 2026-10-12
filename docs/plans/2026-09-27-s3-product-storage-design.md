@@ -6,7 +6,7 @@
 
 The repository now includes the [synchronous S3 and managed-file lifecycle foundation](../playbooks/s3-storage-foundation.md), private Library Entry persistence, and typed immutable content-publication maps. The singular preparatory owner column has been converted and retired. Product uploads, readers, and indexers still use their existing storage/admission paths until their integration phases land. The foundation and experiments are not full product acceptance; production release/cutover and plan purchases remain separate decisions.
 
-The product is pre-release. Prefer one clean replacement over permanent compatibility paths, but preserve existing content, identities, and learning records through a one-time migration. Production rollout and local-original reclamation require separate authorization. No dedicated legacy ownership playbook is needed. Domain terms live in [CONTEXT.md](../../CONTEXT.md).
+The product is pre-release. Prefer one clean replacement over permanent compatibility paths, but preserve existing content, identities, and learning records through a one-time migration. Production rollout and local-original reclamation require separate authorization. No dedicated legacy ownership playbook is needed. Domain terms live in [GLOSSARY.md](../../GLOSSARY.md).
 
 **V1 combines two independent choices:** durable local/S3 storage for all managed file domains, and optional Cloudflare delivery for book chapters, managed images/comic pages, and PDF bytes. Managed audio remains server-delivered even when stored in S3. Cloudflare does not change the selected packed-book format, become a storage authority, or replace FastAPI/PostgreSQL permissions. The server delivery path remains complete and independently authorized.
 

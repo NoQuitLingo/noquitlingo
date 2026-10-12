@@ -153,8 +153,7 @@ Recent content is plural and bounded. A single confirmed Action and a multi-Fact
 
 ```ts
 export type RecentActivityItemV1 =
-  | RecentActivityActionV1
-  | RecentActivityPatternV1;
+  RecentActivityActionV1 | RecentActivityPatternV1;
 
 export interface RecentActivityActionV1 extends RecentActivityItemBaseV1 {
   kind: "action";
@@ -875,4 +874,4 @@ This decision supersedes the Consumer model and migration strategy in:
 - the target-architecture section of `docs/local/desktop-context-hub-v1/design.md`;
 - the future-integration strategy in `docs/local/desktop-context-hub-v1/behavior-capture-audit.md`.
 
-Those documents now serve only as pre-migration history and audit baselines. The current runtime V1 is defined by this document, root `CONTEXT.md`, and the code contract.
+Those documents now serve only as pre-migration history and audit baselines. The current runtime V1 is defined by this document, root `GLOSSARY.md`, and the code contract.
