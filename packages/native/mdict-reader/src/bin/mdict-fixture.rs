@@ -30,7 +30,15 @@ fn main() {
         ("dup", "<p>Second record</p>"),
         ("redirect", "@@@LINK=US"),
     ] {
-        d.add_entry(key, if key == "apple" { publisher.as_deref().unwrap_or(body) } else { body }).unwrap();
+        d.add_entry(
+            key,
+            if key == "apple" {
+                publisher.as_deref().unwrap_or(body)
+            } else {
+                body
+            },
+        )
+        .unwrap();
     }
     d.finish(
         File::options()
@@ -61,6 +69,12 @@ fn main() {
         wav.extend(value.to_le_bytes());
     }
     resources.add_resource("\\audio\\test.wav", &wav).unwrap();
+    resources
+        .add_resource(
+            "\\audio\\test.spx",
+            include_bytes!("../../tests/fixtures/tone-32k-stereo.spx"),
+        )
+        .unwrap();
     resources
         .finish(
             File::options()

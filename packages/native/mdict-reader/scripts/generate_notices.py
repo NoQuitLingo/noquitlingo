@@ -125,6 +125,11 @@ def main() -> None:
                 + apache.read_text(encoding="utf-8")
                 + "\n"
             )
+    out.append(
+        "## libspeex 1.2.1 (vendored C codec)\n\nDeclared license: BSD-3-Clause.\n\n"
+        + (ROOT / "vendor/speex/COPYING").read_text(encoding="utf-8")
+        + "\n"
+    )
     destination = ROOT / "THIRD_PARTY_NOTICES.md"
     destination.write_text("\n".join(out), encoding="utf-8")
     assets = ROOT / "android-p0/app/src/main/assets"

@@ -20,6 +20,10 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
+// Mirrors the shared catalog quotas and native persistent-index ceiling (disk, not RAM).
+private const val MAX_SOURCE_INDEX_BYTES = 512L * 1024 * 1024
+private const val MAX_TOTAL_INDEX_BYTES = 2L * 1024 * 1024 * 1024
+
 internal class DictionaryFailure(val code: String) : Exception(code)
 internal fun fail(code: String): Nothing = throw DictionaryFailure(code)
 internal fun token() = UUID.randomUUID().toString()
@@ -90,8 +94,8 @@ internal class DictionaryStore(private val context: Context) {
         if (r.getString("size").toLongOrNull()?.let { it >= 0L } != true || r.getString("identity").length != 64 || r.getString("uri") != DocumentsContract.buildDocumentUriUsingTree(Uri.parse(f.getString("tree")), r.getString("documentId")).toString()) fail("invalid-request")
       }
       val indexBytes = s.getString("indexBytes").toLongOrNull() ?: fail("invalid-request")
-      if (indexBytes !in 0..(64L * 1024 * 1024)) fail("limit-exceeded")
-      total += indexBytes; if (total > 512L * 1024 * 1024) fail("limit-exceeded")
+      if (indexBytes !in 0..MAX_SOURCE_INDEX_BYTES) fail("limit-exceeded")
+      total += indexBytes; if (total > MAX_TOTAL_INDEX_BYTES) fail("limit-exceeded")
       if (s.has("index")) {
         val file = ownedIndex(s.getString("installationId"), s.getString("index"))
         if (!file.isFile || file.length() != indexBytes) { s.remove("index"); s.put("indexBytes", "0") }
@@ -207,7 +211,7 @@ internal class DictionaryStore(private val context: Context) {
         checkIdentity(s); work.check()
         if (s.getString("revision") != input.second) fail("source-changed")
         val total = rows("sources").sumOf { it.getString("indexBytes").toLong() } - s.getString("indexBytes").toLong() + report.getLong("bytes")
-        if (total > 512L * 1024 * 1024) fail("limit-exceeded")
+        if (total > MAX_TOTAL_INDEX_BYTES) fail("limit-exceeded")
         s.put("index", destination!!.absolutePath).put("indexBytes", report.getLong("bytes").toString()).put("status", "ready").remove("code")
         publicationAttempted = true
         persist()
@@ -568,7 +572,7 @@ internal class DictionaryStore(private val context: Context) {
           val report = native(s.getJSONObject("mdx"), JSONObject().put("operation", "build-index").put("destination", destination.absolutePath), work).first
           checkIdentity(s); work.check(); if (revision != s.getString("revision")) fail("source-changed")
           val total = rows("sources").sumOf { it.getString("indexBytes").toLong() } - s.getString("indexBytes").toLong() + report.getLong("bytes")
-          if (total > 512L * 1024 * 1024) fail("limit-exceeded")
+          if (total > MAX_TOTAL_INDEX_BYTES) fail("limit-exceeded")
           s.put("index", destination.absolutePath).put("indexBytes", report.getLong("bytes").toString()).put("status", "ready").remove("code"); persist()
           cleanDerivedFiles()
           operation?.put("phase", "complete"); emit()

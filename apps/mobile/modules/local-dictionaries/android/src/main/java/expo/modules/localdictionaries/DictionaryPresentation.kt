@@ -118,10 +118,11 @@ internal class DictionaryPresentation(private val store: DictionaryStore) {
     current(page)
     val logical = path.removePrefix("/")
     if (!canonicalPath(logical)) fail("resource-missing")
-    val bytes = store.resource(page.installationId, page.revision, logical, work, relativeToFolder = true)
+    val original = store.resource(page.installationId, page.revision, logical, work, relativeToFolder = true)
+    val bytes = if (logical.endsWith(".spx", ignoreCase = true)) decodeSpeex(original, work) else original
     current(page)
     val info = mediaInfo(logical, bytes)
-    if (info == null && Regex("\\.(png|jpe?g|gif|webp|woff2?|ttf|otf|wav|mp3|ogg|m4a)$", RegexOption.IGNORE_CASE).containsMatchIn(logical)) fail("unsupported")
+    if (info == null && Regex("\\.(png|jpe?g|gif|webp|woff2?|ttf|otf|wav|mp3|ogg|m4a|spx)$", RegexOption.IGNORE_CASE).containsMatchIn(logical)) fail("unsupported")
     synchronized(page) {
       if (logical !in page.assets) {
         if (page.assets.size >= 128 || page.bytes + bytes.size > 64L * 1024 * 1024 || page.pixels + (info?.pixels ?: 0) > 32L * 1024 * 1024 || page.fonts + (info?.fontBytes ?: 0) > 8L * 1024 * 1024) fail("limit-exceeded")
@@ -129,6 +130,19 @@ internal class DictionaryPresentation(private val store: DictionaryStore) {
       }
     }
     return bytes
+  }
+  private fun decodeSpeex(bytes: ByteArray, work: Work): ByteArray {
+    work.check()
+    val id = NativeReader.begin(); if (id == 0L) fail("limit-exceeded")
+    work.nativeId = id
+    try {
+      work.check()
+      val result = NativeReader.decodeSpeex(id, bytes)
+      work.check()
+      val status = JSONObject(result[0] as String)
+      if (status.getString("status") != "ok") fail(status.getString("code"))
+      return result[1] as? ByteArray ?: fail("read-failed")
+    } finally { work.nativeId = 0; NativeReader.finish(id) }
   }
   // Missing/unsupported pronunciation is optional media, not a failed document.
   fun sound(page: DictionaryPage, path: String) = submit(page, "asset-error") { work ->

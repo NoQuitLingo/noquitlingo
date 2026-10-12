@@ -13,6 +13,10 @@ use std::{
 #[derive(Deserialize)]
 #[serde(tag = "operation", rename_all = "kebab-case", deny_unknown_fields)]
 enum Request {
+    /// Host-scoped bytes follow the command line on stdin; no paths or source access.
+    DecodeSpeex {
+        bytes: usize,
+    },
     Check {
         root: PathBuf,
         mdx: String,
@@ -49,13 +53,6 @@ fn dictionary(
     let file = open_scoped(root, mdx)?;
     let len = file.metadata()?.len();
     let mut reader = Dictionary::from_file(file, len, Arc::default())?;
-    // No implicit large-source admission, even with a caller-supplied index.
-    if reader.metadata().keys.parse::<u64>().unwrap_or(u64::MAX) > 1_000_000 {
-        return Err(ReaderError {
-            code: "limit-exceeded",
-            detail: "unqualified oversized source".into(),
-        });
-    }
     if let Some(index) = index {
         reader.use_index(index)?;
     }
@@ -72,6 +69,21 @@ fn run() -> Result<()> {
     }
     let request: Request = serde_json::from_slice(&input).map_err(|_| invalid())?;
     let (data, binary) = match request {
+        Request::DecodeSpeex { bytes } => {
+            if bytes > lumoralingo_mdict_reader::MAX_RESOURCE_BYTES {
+                return Err(invalid());
+            }
+            let mut input = Vec::new();
+            io::stdin()
+                .lock()
+                .take(bytes as u64 + 1)
+                .read_to_end(&mut input)?;
+            if input.len() != bytes {
+                return Err(invalid());
+            }
+            let wav = lumoralingo_mdict_reader::decode_speex(&input, &SourceControl::default())?;
+            (serde_json::json!({"bytes":wav.len()}), Some(wav))
+        }
         Request::Check { root, mdx } => {
             let reader = dictionary(&root, &mdx, None)?;
             (serde_json::to_value(reader.metadata()).unwrap(), None)

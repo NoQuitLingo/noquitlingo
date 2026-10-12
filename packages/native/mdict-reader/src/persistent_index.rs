@@ -8,9 +8,9 @@ use serde::Serialize;
 
 use crate::{Dictionary, MIB, Result, error};
 
-pub const MAX_INDEX_BYTES: u64 = 64 * MIB as u64;
-pub const MAX_INDEX_SCRATCH_BYTES: u64 = 512 * MIB as u64;
-pub const MAX_INDEX_ROWS: u64 = 1_000_000;
+// Disk ceilings, not allocations. External sorting still uses 8 MiB of working memory.
+pub const MAX_INDEX_BYTES: u64 = 512 * MIB as u64;
+pub const MAX_INDEX_SCRATCH_BYTES: u64 = 4 * 1024 * MIB as u64;
 
 #[derive(Debug, Serialize)]
 pub struct IndexReport {
@@ -52,12 +52,6 @@ impl Dictionary {
     /// pointer only after this call and its own complete-pair identity check.
     pub fn build_index(&self, destination: &Path) -> Result<IndexReport> {
         self.control.checkpoint()?;
-        if self.mdx.len() > MAX_INDEX_ROWS {
-            return Err(error(
-                "limit-exceeded",
-                "oversized indexes require separate real-corpus qualification",
-            ));
-        }
         let before = self.mdx.key_index_source_identity()?;
         // Preflight keys only, without building a second index. The pinned
         // normalizer only removes characters or lowercases them. Sum the larger

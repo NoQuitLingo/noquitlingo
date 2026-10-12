@@ -280,3 +280,47 @@ to foreground. Cleanup first stopped on an overly strict empty-directory asserti
 verified-empty owned index directories were then removed and restoration resumed.
 Original files, baseline grants, unrelated ADB mappings and app data were preserved.
 The earlier preview APK does not contain these continuation fixes.
+
+## Approved large-source, image and Speex expansion
+
+The following supersedes the earlier retained TLD/image/Speex limitations, but
+**does not enable normal releases or complete the <500 ms popup target**.
+
+- MDX admission is now **10,000,000 keys**. Persistent-index limits are **512 MiB
+  per source**, **4 GiB estimated temporary storage**, and **2 GiB active catalog
+  indexes** on both clients. External-sort RAM remains **8 MiB** and the fallback
+  in-memory locator remains one million rows / 32 MiB. Larger sources require a
+  persistent index; admission is not a guarantee that every source fits every
+  other byte/metadata/time bound.
+- Real TLD's **4,362,467 keys** built a **137,027,356-byte index**, with untouched
+  original SHA-256. Windows native build took **6.837 s**; the physical Android
+  ARM64/JNI build took **7.243 s**. Reopened lookups/documents passed on both.
+  Desktop's actual catalog also prepared, closed, restored and queried the
+  > 64-MiB index successfully. Android's probe used a test-owned read-only file
+  > descriptor, not a new SAF/catalog UI qualification.
+- Image edges now allow **4096 pixels** while retaining **4 × 1024² pixels per
+  frame** and the existing aggregate/frame budgets. This relaxes aspect ratio,
+  not maximum per-frame pixel memory. The original **2168×1760** Oxford JPEG
+  passes shared admission and Android bitmap decoding (**15,262,720 bytes**).
+  A complete publisher-WebView image interaction was not replayed in this pass.
+- Scoped `.spx` resources now decode on demand through pinned libspeex 1.2.1 +
+  Ogg framing to PCM/WAVE in the existing native helper/JNI. Original files are
+  unchanged, no archive-wide extraction or server is involved. Decoder jobs
+  retain cancellation, CRC validation, packet/input/output limits and stereo
+  reconstruction. See the [native reader contracts](../../packages/native/mdict-reader/README.md#speex-pronunciation).
+- Actual Collins samples are **32-kHz stereo Ogg/Speex**. Direct Android
+  MediaPlayer rejected the original clip; all three samples subsequently passed
+  the new ARM64 JNI decode and MediaPlayer prepared/start/completion callbacks
+  on the physical phone, including a cancelled-job rejection. Desktop's scoped
+  catalog conversion passes with a redistributable synthetic Speex fixture.
+- Focused checks: **21 Rust tests**, Clippy with warnings denied, **21 Android
+  JVM tests**, shared media tests, shared/mobile typechecks, five linked-modal
+  Jest tests, and the Desktop local-dictionary build/catalog/presentation/bootstrap
+  suite pass. An ARM64-only diagnostic APK builds, includes codec notices, and
+  all 33 native libraries retain 16-KiB ELF LOAD alignment. It was **not installed**
+  and is not a new preview/release qualification.
+
+Evidence is local under `tmp/dictionary-compat-expansion/`. Phone probe copies
+were removed after exact inventory/hash verification. No installed app, app data,
+SAF grant or port mapping was changed. The original LDOCE font omissions remain
+unchanged and continue to use readable fallback text.

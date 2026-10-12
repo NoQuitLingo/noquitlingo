@@ -22,10 +22,17 @@ def nativeBuild = tasks.register('buildMdictNative', Exec) {
   inputs.dir(file('../../../../../packages/native/mdict-reader/vendor'))
   inputs.file(file('../../../../../packages/native/mdict-reader/Cargo.lock'))
   inputs.file(file('../../../../../packages/native/mdict-reader/Cargo.toml'))
+  inputs.file(file('../../../../../packages/native/mdict-reader/build.rs'))
+  inputs.dir(file('../../../../../packages/native/mdict-reader/native'))
   inputs.file(file('../scripts/build_native.py'))
   outputs.dir(file('src/main/jniLibs'))
 }
-tasks.named('preBuild').configure { dependsOn nativeBuild }
+def nativeNotices = tasks.register('copyMdictNotices', Copy) {
+  from file('../../../../../packages/native/mdict-reader/THIRD_PARTY_NOTICES.md')
+  into layout.buildDirectory.dir('generated/mdictNotices')
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/mdictNotices'))
+tasks.named('preBuild').configure { dependsOn nativeBuild, nativeNotices }
 dependencies {
   implementation 'org.jsoup:jsoup:1.21.2'
   testImplementation 'junit:junit:4.13.2'

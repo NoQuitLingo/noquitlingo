@@ -10,6 +10,8 @@ pub use mdictlib::{SourceControl, SourceReadStats};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+mod audio;
+pub use audio::decode_speex;
 mod metrics;
 mod persistent_index;
 pub mod proof;
@@ -22,6 +24,9 @@ mod android_host;
 
 pub const MIB: usize = 1024 * 1024;
 pub const MAX_QUERY_BYTES: usize = 1024;
+/// Source admission is independent of the bounded in-memory fallback locator.
+pub const MAX_DICTIONARY_KEYS: u64 = 10_000_000;
+const MAX_LOCATOR_KEYS: u64 = 1_000_000;
 pub const MAX_PAGE: usize = 8;
 pub const MAX_DOCUMENT_BYTES: usize = 2 * MIB;
 pub const MAX_RESOURCE_BYTES: usize = 8 * MIB;
@@ -93,7 +98,7 @@ pub fn reader_options(resource: bool) -> OpenOptions {
         } else {
             MAX_DOCUMENT_BYTES
         })
-        .with_locator_entries(1_000_000)
+        .with_locator_entries(MAX_LOCATOR_KEYS)
         .with_locator_bytes(32 * MIB)
         .with_working_memory_bytes(if resource { 48 * MIB } else { 64 * MIB });
     OpenOptions::new()
@@ -188,6 +193,7 @@ impl Dictionary {
     pub fn from_file(file: File, len: u64, control: Arc<SourceControl>) -> Result<Self> {
         let mdx = MdxFile::from_owned_file(file, len, &reader_options(false), control.clone())?;
         admit_header(mdx.header())?;
+        admit_key_count(mdx.len())?;
         let styles = parse_styles(mdx.header().attribute("StyleSheet"))?;
         Ok(Self {
             mdx,
@@ -253,7 +259,15 @@ impl Dictionary {
             Some(index) => self
                 .mdx
                 .locate_page_with_key_index(index, query, offset, limit)?,
-            None => self.mdx.locate_page(query, offset, limit)?,
+            None => {
+                if self.mdx.len() > MAX_LOCATOR_KEYS {
+                    return Err(error(
+                        "limit-exceeded",
+                        "large source requires a persistent index",
+                    ));
+                }
+                self.mdx.locate_page(query, offset, limit)?
+            }
         })
     }
 
@@ -440,6 +454,13 @@ pub fn sha256(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
+fn admit_key_count(keys: u64) -> Result<()> {
+    if keys > MAX_DICTIONARY_KEYS {
+        return Err(error("limit-exceeded", "source exceeds key budget"));
+    }
+    Ok(())
+}
+
 fn parse_styles(value: Option<&str>) -> Result<HashMap<String, (String, String)>> {
     let Some(value) = value.filter(|v| !v.is_empty()) else {
         return Ok(HashMap::new());
@@ -526,6 +547,21 @@ fn bounded_push(out: &mut String, part: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn large_source_admission_does_not_expand_the_memory_locator() {
+        for keys in [1_000_001, 4_362_467, MAX_DICTIONARY_KEYS] {
+            assert!(admit_key_count(keys).is_ok());
+        }
+        assert_eq!(
+            admit_key_count(MAX_DICTIONARY_KEYS + 1).unwrap_err().code,
+            "limit-exceeded"
+        );
+        assert_eq!(
+            admit_key_count(u64::MAX).unwrap_err().code,
+            "limit-exceeded"
+        );
+        assert_eq!(MAX_LOCATOR_KEYS, 1_000_000);
+    }
     #[test]
     fn resource_paths_are_logical_not_machine_paths() {
         assert_eq!(

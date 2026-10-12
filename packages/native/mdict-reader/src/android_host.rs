@@ -3,7 +3,7 @@
 use crate::{Dictionary, Resources, Result, SourceControl, error};
 use jni::{
     JNIEnv,
-    objects::{JClass, JObject, JString},
+    objects::{JByteArray, JClass, JObject, JString},
     sys::{jint, jlong, jobjectArray},
 };
 use serde::Deserialize;
@@ -113,9 +113,6 @@ fn execute(
         return Ok((serde_json::json!({"bytes":bytes.len()}), Some(bytes)));
     }
     let mut d = Dictionary::from_file(file, len, c.clone())?;
-    if d.metadata().keys.parse::<u64>().unwrap_or(u64::MAX) > 1_000_000 {
-        return Err(error("limit-exceeded", "unqualified oversized source"));
-    }
     let result = match command {
         Command::Check => serde_json::to_value(d.metadata()).unwrap(),
         Command::Lookup {
@@ -161,6 +158,44 @@ pub extern "system" fn Java_expo_modules_localdictionaries_NativeReader_run(
         execute(&mut env, id, fd, command)
     }))
     .unwrap_or_else(|_| Err(error("worker-failed", "native panic")));
+    response(&mut env, result)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_expo_modules_localdictionaries_NativeReader_decodeSpeex(
+    mut env: JNIEnv,
+    _: JClass,
+    id: jlong,
+    input: JByteArray,
+) -> jobjectArray {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let control = jobs()
+            .lock()
+            .map_err(|_| error("worker-failed", "lock"))?
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| error("cancelled", "retired job"))?;
+        control.checkpoint()?;
+        let size = env
+            .get_array_length(&input)
+            .map_err(|_| error("invalid-request", "audio"))?;
+        if size < 0 || size as usize > crate::MAX_RESOURCE_BYTES {
+            return Err(error("limit-exceeded", "audio input"));
+        }
+        let bytes = env
+            .convert_byte_array(&input)
+            .map_err(|_| error("read-failed", "audio"))?;
+        let wav = crate::decode_speex(&bytes, &control)?;
+        Ok((serde_json::json!({"bytes":wav.len()}), Some(wav)))
+    }))
+    .unwrap_or_else(|_| Err(error("worker-failed", "native panic")));
+    response(&mut env, result)
+}
+
+fn response(
+    env: &mut JNIEnv,
+    result: Result<(serde_json::Value, Option<Vec<u8>>)>,
+) -> jobjectArray {
     let (json, bytes) = match result {
         Ok((data, bytes)) => (
             serde_json::json!({"status":"ok","data":data}).to_string(),

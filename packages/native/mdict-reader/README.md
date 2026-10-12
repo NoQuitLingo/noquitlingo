@@ -27,7 +27,7 @@ This client-only path does not change Python's artifact-first dictionary runtime
 - Wire checksums are verified for data actually read. Opening metadata is not full-file validation.
 - The harness has no Internet/storage permission or WebView. It displays text, a bounded decoded image, and on-demand local native audio. A single bounded temporary audio file is permitted. It never executes dictionary HTML/scripts.
 - There is one worker/job and at most one MDX and one MDD reader. Cancellation also fences UI publication after native completion.
-- No durable sidecar/index is created in P0. The upstream cold locator scans keys, not definitions. TLD's 4,362,467 rows exceed the current 1,000,000-row ceiling and produce `limit-exceeded`; persistent-index integration is a P1 prerequisite for this source.
+- The historical P0 proof creates no durable index and retains a 1,000,000-row / 32 MiB in-memory locator. Current hosts admit up to 10,000,000 MDX keys and use the source-bound persistent index for larger dictionaries; unindexed lookup above the locator ceiling still fails explicitly rather than allocating a larger locator.
 - P0 folder pairing is intentionally one direct-child MDX/MDD pair and a selected companion CSS. It is not the production recursive catalog/multipart mapping.
 - CLI paths are trusted operator inputs, **not a renderer bridge contract**. Production must expose opaque source/presentation IDs and generation-bound capabilities.
 - P0 does not establish existing-source replacement, catalog reconciliation, inert HTML/CSS hosts, source composition/privacy or actual-popup acceptance. The P1–P4 implementation and separate, incomplete acceptance evidence are linked above.
@@ -46,6 +46,34 @@ Host admission: MDict v2, MDX UTF-8/UTF-16LE; MDD UTF-16LE keys and opaque resou
 | Header / key-index / record-index metadata | 1 / 8 / 8 MiB           | Same   |
 
 Other limits: 100,000 entries per key block, 8 MiB retained block metadata, 8 results/page, 1,024 UTF-8 query/path bytes, 256 KiB companion, 16 queries/proof, 128 direct child entries (including directories), and 4 million image pixels (dimensions at most 4,096). These are finite rejection ceilings, not preallocation targets. Parser accounting excludes returned caller buffers, allocator capacity and platform runtime; actual process peak RSS is reported separately. No total-process-memory claim follows from these counters.
+
+## Current host index budgets
+
+Source admission is at most **10,000,000 MDX keys**. The native index file is
+bounded to **512 MiB per source**, with a **4 GiB conservative scratch estimate**.
+Desktop and Android catalog restore/build paths allow **2 GiB of active indexes
+combined**. These are disk ceilings, not allocations: external sorting retains
+its **8 MiB build-memory budget**, parser working-memory bounds are unchanged,
+and large-source lookups require a persistent index. Actual corpus qualification
+is separate from these admission ceilings; ten million keys is not a claim that
+every such source fits all byte, metadata and time budgets.
+
+## Speex pronunciation
+
+Scoped `.spx` resources are decoded **on demand** to 16-bit PCM/WAVE by unmodified
+libspeex 1.2.1 and the CRC-checking `ogg` crate. Android invokes the existing JNI
+library; Desktop invokes its disposable native helper. No original is rewritten
+and no whole-archive conversion, server, FFmpeg or system codec is required.
+NB/WB/UWB (8/16/32 kHz), mono and intensity stereo are admitted. A clip is bounded
+to 8 MiB encoded input, 64 KiB per packet and 30 seconds of decoded output; state
+is local to a cancellable job. Invalid/truncated/multiplexed/chained audio fails
+explicitly. Optional audio failures leave readable definitions usable on Android.
+
+The native helper's trusted-host-only `decode-speex` command takes a byte count in
+its JSON line followed by exactly that many raw stdin bytes. Scoped resource
+resolution happens before this call. The response retains the existing bounded
+JSON-plus-binary protocol. No new renderer filesystem capability is introduced.
+See [vendored codec provenance](vendor/speex/README.lumora.md).
 
 ## Focused verification
 

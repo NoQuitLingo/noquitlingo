@@ -7,7 +7,9 @@ export type DictionaryMediaInfo = {
 export const PRESENTATION_MEDIA_LIMITS = Object.freeze({
   bytes: 64 * 1024 * 1024,
   pixels: 32 * 1024 * 1024,
-  imageSide: 2048,
+  imageSide: 4096,
+  // Preserve the old 2048 x 2048 per-frame allocation ceiling, not its aspect ratio.
+  imagePixels: 4 * 1024 * 1024,
   fontBytes: 4 * 1024 * 1024,
   fontDecodedBytes: 8 * 1024 * 1024,
 });
@@ -31,6 +33,7 @@ export function dictionaryMediaInfo(
     height > 0 &&
     width <= PRESENTATION_MEDIA_LIMITS.imageSide &&
     height <= PRESENTATION_MEDIA_LIMITS.imageSide &&
+    width * height <= PRESENTATION_MEDIA_LIMITS.imagePixels &&
     width * height * frames <= PRESENTATION_MEDIA_LIMITS.pixels
       ? { mime, kind: "image", pixels: width * height * frames }
       : undefined;
@@ -193,7 +196,11 @@ export function dictionaryMediaInfo(
       fontBytes: bytes.length,
     };
   }
-  if (/\.wav$/i.test(path) && text(0, 4) === "RIFF" && text(8, 4) === "WAVE")
+  if (
+    /\.(?:wav|spx)$/i.test(path) &&
+    text(0, 4) === "RIFF" &&
+    text(8, 4) === "WAVE"
+  )
     return { mime: "audio/wav", kind: "audio" };
   if (
     /\.mp3$/i.test(path) &&

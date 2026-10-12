@@ -188,5 +188,6 @@ export const LOCAL_DICTIONARY_LIMITS = Object.freeze({
   jobs: 8,
   presentations: 1,
   documentRefs: 128,
-  diskIndexBytes: 512 * 1024 * 1024,
+  sourceIndexBytes: 512 * 1024 * 1024,
+  diskIndexBytes: 2 * 1024 * 1024 * 1024,
 });

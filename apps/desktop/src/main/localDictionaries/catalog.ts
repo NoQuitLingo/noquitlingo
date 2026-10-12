@@ -275,7 +275,7 @@ export class DesktopDictionaryCatalog {
           source.mdds.length > 32 ||
           source.companions.length > L.files ||
           !/^\d+$/.test(source.indexBytes) ||
-          Number(source.indexBytes) > 64 * 1024 * 1024
+          Number(source.indexBytes) > L.sourceIndexBytes
         )
           fail("invalid-request");
         if (
@@ -476,12 +476,16 @@ export class DesktopDictionaryCatalog {
       throw new DictionaryHostError(code);
     }
   }
-  private async helper(command: Record<string, unknown>, signal: AbortSignal) {
+  private async helper(
+    command: Record<string, unknown>,
+    signal: AbortSignal,
+    input?: Uint8Array,
+  ) {
     // Covers bounded stdout chunks, concatenation and JSON decoding owned by
     // this host. Native parser working-memory limits remain separately enforced.
     const work = this.helperBudget
       .run(signal, 64 * 1024 * 1024, () =>
-        runDictionaryHelper(this.executable, command, signal),
+        runDictionaryHelper(this.executable, command, signal, input),
       )
       .catch((error) => {
         if (error instanceof DictionaryWorkLimitError)
@@ -1298,6 +1302,16 @@ export class DesktopDictionaryCatalog {
             throw e;
         }
       }
+    }
+    if (bytes && /\.spx$/i.test(relativePath)) {
+      bytes =
+        (
+          await this.helper(
+            { operation: "decode-speex", bytes: bytes.length },
+            signal,
+            bytes,
+          )
+        ).bytes ?? fail("read-failed");
     }
     await this.assertIdentity(source);
     alive(signal);

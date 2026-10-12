@@ -2,6 +2,10 @@ package expo.modules.localdictionaries
 
 internal fun dictionaryAssetFailureType(path: String?) = if (path != null && Regex("\\.(ttf|otf|woff2?)$", RegexOption.IGNORE_CASE).containsMatchIn(path)) "style-error" else "asset-error"
 
+private const val MAX_IMAGE_SIDE = 4096L
+// Same per-frame pixel area as the previous 2048 x 2048 bound.
+private const val MAX_IMAGE_PIXELS = 4L * 1024 * 1024
+
 internal data class MediaInfo(val mime: String, val kind: String, val pixels: Long = 0, val fontBytes: Long = 0)
 /** Mirrors shared media admission; no HTML/SVG/unknown MIME fallback. Decoder
  * errors remain controlled failures. This is not a new MDict container parser. */
@@ -13,7 +17,7 @@ internal fun mediaInfo(path: String, b: ByteArray): MediaInfo? {
   fun le16(i: Int) = u(i) or (u(i + 1) shl 8)
   fun be32(i: Int) = (u(i).toLong() shl 24) or (u(i + 1).toLong() shl 16) or (u(i + 2).toLong() shl 8) or u(i + 3).toLong()
   fun le32(i: Int) = u(i).toLong() or (u(i + 1).toLong() shl 8) or (u(i + 2).toLong() shl 16) or (u(i + 3).toLong() shl 24)
-  fun image(mime: String, width: Long, height: Long, frames: Int = 1) = if (width in 1..2048 && height in 1..2048 && width * height * frames <= 32L * 1024 * 1024) MediaInfo(mime, "image", width * height * frames) else null
+  fun image(mime: String, width: Long, height: Long, frames: Int = 1) = if (width in 1..MAX_IMAGE_SIDE && height in 1..MAX_IMAGE_SIDE && width * height <= MAX_IMAGE_PIXELS && width * height * frames <= 32L * 1024 * 1024) MediaInfo(mime, "image", width * height * frames) else null
   val name = path.lowercase(java.util.Locale.ROOT)
   if (name.endsWith(".png") && b.size >= 33 && u(0) == 137 && text(1, 3) == "PNG" && u(4) == 13 && u(5) == 10 && u(6) == 26 && u(7) == 10 && be32(8) == 13L && text(12, 4) == "IHDR") {
     var p = 8
@@ -65,7 +69,7 @@ internal fun mediaInfo(path: String, b: ByteArray): MediaInfo? {
     for (i in 0 until count) if (be32(12 + i * 16 + 8) + be32(12 + i * 16 + 12) > b.size) return null
     return MediaInfo(if (text(0, 4) == "OTTO") "font/otf" else "font/ttf", "font", fontBytes = b.size.toLong())
   }
-  if (name.endsWith(".wav") && text(0, 4) == "RIFF" && text(8, 4) == "WAVE") return MediaInfo("audio/wav", "audio")
+  if ((name.endsWith(".wav") || name.endsWith(".spx")) && text(0, 4) == "RIFF" && text(8, 4) == "WAVE") return MediaInfo("audio/wav", "audio")
   if (name.endsWith(".mp3") && (text(0, 3) == "ID3" || u(0) == 255 && u(1) and 224 == 224)) return MediaInfo("audio/mpeg", "audio")
   if (name.endsWith(".ogg") && b.size >= 27 && text(0, 4) == "OggS" && u(4) == 0) return MediaInfo("audio/ogg", "audio")
   if (name.endsWith(".m4a") && text(4, 4) == "ftyp" && be32(0) in 12..b.size.toLong()) return MediaInfo("audio/mp4", "audio")

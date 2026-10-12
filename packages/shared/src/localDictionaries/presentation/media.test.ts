@@ -32,6 +32,38 @@ describe("native-host media admission parity fixtures", () => {
       ),
     ).toBeUndefined();
   });
+  it("allows wider illustrations without increasing per-frame pixel memory", () => {
+    for (const [width, height] of [
+      [2168, 1760],
+      [4096, 1024],
+      [2048, 2048],
+    ]) {
+      expect(
+        dictionaryMediaInfo("image.png", png(width, height)),
+      ).toMatchObject({
+        kind: "image",
+        pixels: width * height,
+      });
+    }
+    for (const [width, height] of [
+      [4097, 1],
+      [1, 4097],
+      [4096, 1025],
+      [0, 1],
+    ]) {
+      expect(
+        dictionaryMediaInfo("image.png", png(width, height)),
+      ).toBeUndefined();
+    }
+    const jpeg = new Uint8Array([
+      255, 216, 255, 192, 0, 8, 8, 6, 224, 8, 120, 1, 255, 217,
+    ]);
+    expect(dictionaryMediaInfo("fullsize/fruit_comp.jpg", jpeg)).toEqual({
+      mime: "image/jpeg",
+      kind: "image",
+      pixels: 2168 * 1760,
+    });
+  });
   it("bounds font directory tables and decompressed SFNT size", () => {
     const b = new Uint8Array(48);
     const d = new DataView(b.buffer);
@@ -58,6 +90,11 @@ describe("native-host media admission parity fixtures", () => {
     b.set(new TextEncoder().encode("RIFF"));
     b.set(new TextEncoder().encode("WAVE"), 8);
     expect(dictionaryMediaInfo("voice.wav", b)).toEqual({
+      mime: "audio/wav",
+      kind: "audio",
+    });
+    // Native hosts convert scoped Speex bytes before media admission/serving.
+    expect(dictionaryMediaInfo("voice.spx", b)).toEqual({
       mime: "audio/wav",
       kind: "audio",
     });

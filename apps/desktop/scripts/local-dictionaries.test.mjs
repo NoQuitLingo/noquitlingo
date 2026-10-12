@@ -168,6 +168,16 @@ try {
     new AbortController().signal,
   );
   assert.equal(image.subarray(0, 6).toString(), "GIF89a");
+  const speex = await catalog.resource(
+    source.installationId,
+    page.revision,
+    "audio/test.spx",
+    new AbortController().signal,
+  );
+  assert.equal(speex.subarray(0, 4).toString(), "RIFF");
+  assert.equal(speex.subarray(8, 12).toString(), "WAVE");
+  assert.equal(speex.readUInt32LE(24), 32000);
+  assert.equal(speex.readUInt16LE(22), 2);
   if (process.platform !== "win32") await chmod(originals, 0o755);
   await mkdir(join(originals, "shared"));
   await writeFile(join(originals, "A.js"), "window.dictionaryA = true;");

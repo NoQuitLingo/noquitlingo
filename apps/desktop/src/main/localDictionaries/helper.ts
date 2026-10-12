@@ -10,7 +10,15 @@ export function runDictionaryHelper(
   executable: string,
   command: Record<string, unknown>,
   signal: AbortSignal,
+  input?: Uint8Array,
 ): Promise<{ data: any; bytes?: Buffer }> {
+  if (
+    input &&
+    (input.length > 8 * 1024 * 1024 ||
+      command.operation !== "decode-speex" ||
+      command.bytes !== input.length)
+  )
+    return Promise.reject(new DictionaryHostError("invalid-request"));
   if (signal.aborted)
     return Promise.reject(new DictionaryHostError("cancelled"));
   return new Promise((resolve, reject) => {
@@ -79,6 +87,7 @@ export function runDictionaryHelper(
         );
       }
     });
-    child.stdin.end(JSON.stringify(command) + "\n");
+    child.stdin.write(JSON.stringify(command) + "\n");
+    child.stdin.end(input);
   });
 }

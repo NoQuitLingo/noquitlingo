@@ -77,6 +77,22 @@ class PresentationPolicyTest {
     for (path in listOf("fonts/Optima LT.ttf", "font.WOFF2", "ipa.otf")) assertEquals("style-error", dictionaryAssetFailureType(path))
     for (path in listOf("img/apple.jpg", "voice.mp3", "font.ttf.png", null)) assertEquals("asset-error", dictionaryAssetFailureType(path))
   }
+  @Test fun widerIllustrationsKeepTheExistingPixelBudget() {
+    fun png(width: Int, height: Int): ByteArray {
+      val bytes = ByteArray(33); val b = ByteBuffer.wrap(bytes)
+      byteArrayOf(137.toByte(), 80, 78, 71, 13, 10, 26, 10).copyInto(bytes)
+      b.putInt(8, 13); "IHDR".toByteArray().copyInto(bytes, 12); b.putInt(16, width); b.putInt(20, height)
+      return bytes
+    }
+    for ((width, height) in listOf(2168 to 1760, 4096 to 1024, 2048 to 2048)) {
+      assertEquals((width * height).toLong(), mediaInfo("image.png", png(width, height))?.pixels)
+    }
+    for ((width, height) in listOf(4097 to 1, 1 to 4097, 4096 to 1025, 0 to 1)) {
+      assertNull(mediaInfo("image.png", png(width, height)))
+    }
+    val jpeg = intArrayOf(255, 216, 255, 192, 0, 8, 8, 6, 224, 8, 120, 1, 255, 217).map { it.toByte() }.toByteArray()
+    assertEquals(MediaInfo("image/jpeg", "image", 2168L * 1760), mediaInfo("fullsize/fruit_comp.jpg", jpeg))
+  }
   @Test fun mediaParityBoundsRasterFontAndAudioHeaders() {
     val png = ByteArray(33); val b = ByteBuffer.wrap(png)
     png[0] = 137.toByte(); "PNG".toByteArray().copyInto(png, 1); byteArrayOf(13, 10, 26, 10).copyInto(png, 4); b.putInt(8, 13); "IHDR".toByteArray().copyInto(png, 12); b.putInt(16, 1); b.putInt(20, 1)
@@ -85,5 +101,7 @@ class PresentationPolicyTest {
     assertEquals(1024L, mediaInfo("ipa.woff2", woff)?.fontBytes); w.putInt(16, 500 * 1024 * 1024); assertNull(mediaInfo("ipa.woff2", woff))
     val wav = ByteArray(44); "RIFF".toByteArray().copyInto(wav); "WAVE".toByteArray().copyInto(wav, 8)
     assertEquals(MediaInfo("audio/wav", "audio"), mediaInfo("voice.wav", wav)); assertNull(mediaInfo("voice.mp3", wav))
+    assertEquals(MediaInfo("audio/wav", "audio"), mediaInfo("voice.spx", wav))
+    assertEquals("audio/wav", runtimeMime("/voice.spx", emptySet()))
   }
 }

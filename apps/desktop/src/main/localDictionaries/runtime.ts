@@ -92,7 +92,7 @@ function resourceMime(path: string, destination: string) {
         wav: "audio/wav",
         ogg: "audio/ogg",
         m4a: "audio/mp4",
-        spx: "audio/ogg",
+        spx: "audio/wav",
       } as Record<string, string>
     )[ext] ?? "application/octet-stream"
   );
