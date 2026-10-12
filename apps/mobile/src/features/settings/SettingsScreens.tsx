@@ -19,11 +19,10 @@ import { ProtectedAvatarImage } from "../../components/ProtectedAvatarImage";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 import {
+  authFetch,
   authService,
-  dictionaryApi,
   MAX_AVATAR_FILE_BYTES,
   userSettingsApi,
-  type DictionaryRuntimeState,
   type DictionarySourceSummary,
   type WordbookSummary,
 } from "@lumoralingo/api";
@@ -76,12 +75,14 @@ import {
   getServerHostLabel,
   normalizeDictionaryRuntimeState,
   useCacheAdmission,
+  useLocalSnapshotQuery,
   useLocalWordbooks,
   type AccountProfile,
   type CollocationDisplayLevel,
   type ExplanationLocale,
   type ThemePreference,
 } from "@lumoralingo/shared";
+import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
 import {
   activateMobileAccountById,
   readMobileAccountRegistry,
@@ -315,8 +316,7 @@ function useAvatarUploadAttempt() {
   return { begin, finish, busy: pending?.isCurrent() ?? false };
 }
 
-let cachedDictionarySources: DictionarySourceSummary[] = [];
-let cachedDictionaryRuntimeState: DictionaryRuntimeState | undefined;
+const EMPTY_DICTIONARY_SOURCES: DictionarySourceSummary[] = [];
 
 const ttsSpeedValues = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 const podcastSpeedPresets = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
@@ -780,13 +780,29 @@ function SettingsScreen({
   const [playbackCacheBusy, setPlaybackCacheBusy] = useState(false);
   const [playbackCacheMessage, setPlaybackCacheMessage] =
     useState<MessageDescriptor | null>(null);
-  const [dictionarySources, setDictionarySources] = useState<
-    DictionarySourceSummary[]
-  >(cachedDictionarySources);
-  const [dictionaryRuntimeState, setDictionaryRuntimeState] = useState<
-    DictionaryRuntimeState | undefined
-  >(cachedDictionaryRuntimeState);
-  const [dictionaryMessage, setDictionaryMessage] = useState("");
+  const dictionarySourceQuery = useLocalSnapshotQuery({
+    feature: "saved-results",
+    cache: getMobileClientCache(),
+    resource: dictionarySourcesResource(authFetch),
+  });
+  const dictionarySources =
+    dictionarySourceQuery.data?.items ?? EMPTY_DICTIONARY_SOURCES;
+  const dictionaryRuntimeState = dictionarySourceQuery.data
+    ? normalizeDictionaryRuntimeState(
+        dictionarySourceQuery.data.runtime?.state,
+        dictionarySources,
+      )
+    : dictionarySourceQuery.isLoading
+      ? undefined
+      : "unavailable";
+  useEffect(() => {
+    if (dictionarySourceQuery.error) {
+      reportMobileActionFailure(dictionarySourceQuery.error, {
+        operation: "settings.dictionary_sources.load",
+        severity: "warning",
+      });
+    }
+  }, [dictionarySourceQuery.error]);
   const settingsScrollViewRef = useRef<ScrollView>(null);
   const pendingScrollUnlockFrameRef = useRef<number | null>(null);
 
@@ -954,30 +970,6 @@ function SettingsScreen({
     if (result.error) throw result.error;
   }, [refreshWordbookRecords]);
 
-  const refreshDictionarySources = async () => {
-    setDictionaryMessage("");
-    try {
-      const response = await dictionaryApi.listSources();
-      const items = Array.isArray(response?.items) ? response.items : [];
-      const runtimeState = normalizeDictionaryRuntimeState(
-        response?.runtime?.state,
-        items,
-      );
-      cachedDictionarySources = items;
-      cachedDictionaryRuntimeState = runtimeState;
-      setDictionarySources(items);
-      setDictionaryRuntimeState(runtimeState);
-    } catch (error) {
-      reportMobileActionFailure(error, {
-        operation: "settings.dictionary_sources.load",
-        severity: "warning",
-      });
-      cachedDictionaryRuntimeState = "unavailable";
-      setDictionaryRuntimeState("unavailable");
-      setDictionaryMessage("");
-    }
-  };
-
   const syncActiveWordbookWords = async () => {
     await refreshActiveWordbookSnapshot();
   };
@@ -1071,8 +1063,6 @@ function SettingsScreen({
         setWordbookMessage(describeMessage("settings:wordbooks.loadError"));
       }
     });
-
-    void refreshDictionarySources();
 
     const playbackCacheTask = InteractionManager.runAfterInteractions(() => {
       if (!cancelled) {
@@ -1898,7 +1888,7 @@ function SettingsScreen({
               <DictionarySourceSettingsSection
                 embedded
                 onlineLookup={onlineLookup}
-                dictionaryMessage={dictionaryMessage}
+                dictionaryMessage=""
                 dictionaryRuntimeState={dictionaryRuntimeState}
                 dictionarySources={dictionarySources}
                 enabledDictionarySourceIds={selectedDictionarySourceIds}

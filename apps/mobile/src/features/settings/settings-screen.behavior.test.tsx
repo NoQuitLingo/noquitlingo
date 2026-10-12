@@ -16,11 +16,19 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
+  dictionarySourcesResource,
 } from "@lumoralingo/shared/client-cache";
-import { userSettingsApi, type WordbookSummary } from "@lumoralingo/api";
+import {
+  authFetch,
+  userSettingsApi,
+  type DictionaryRuntimeState,
+  type DictionarySourceSummary,
+  type WordbookSummary,
+} from "@lumoralingo/api";
 import {
   registerVocabulary,
   wordbooksLocalResource,
+  snapshotLocalResource,
   type PreparationRecipe,
 } from "@lumoralingo/shared/local-data";
 import {
@@ -79,6 +87,8 @@ const settingsMocks = vi.hoisted(() => ({
   setCollocationDisplayLevel: vi.fn(),
   setPodcastKeymapMode: vi.fn(),
   dictionarySectionProps: null as null | {
+    dictionarySources: DictionarySourceSummary[];
+    dictionaryRuntimeState?: DictionaryRuntimeState;
     enabledDictionarySourceIds: string[];
     onSetEnabledDictionarySourceIds: (
       sourceIds: string[],
@@ -785,6 +795,29 @@ vi.mock("@lumoralingo/api", async (original) => {
       throw new Error(`Unexpected settings acquisition: ${path}`);
     }),
     apiPost: settingsMocks.apiPost,
+    authFetch: vi.fn(async (path: string) => {
+      if (path !== "/api/dictionary/sources") {
+        throw new Error(`Unexpected settings snapshot: ${path}`);
+      }
+      const response = await settingsMocks.listSources();
+      if (response instanceof Response) return response;
+      return new Response(
+        JSON.stringify({
+          ...response,
+          runtime: {
+            state: response.items.length ? "ready" : "unconfigured",
+            source_count: response.items.length,
+            queryable_source_count: response.items.filter(
+              (item: DictionarySourceSummary) =>
+                item.status === "ready" && item.capabilities.includes("entry"),
+            ).length,
+            issues: [],
+            ...response.runtime,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }),
     authService: Object.assign(Object.create(actual.authService), {
       uploadAvatar: settingsMocks.uploadAvatar,
       getAccessToken: settingsMocks.getAccessToken,
@@ -943,6 +976,8 @@ vi.mock(
   "../../../src/features/settings/DictionarySourceSettingsSection",
   () => ({
     DictionarySourceSettingsSection: (props: {
+      dictionarySources: DictionarySourceSummary[];
+      dictionaryRuntimeState?: DictionaryRuntimeState;
       enabledDictionarySourceIds: string[];
       onSetEnabledDictionarySourceIds: (
         sourceIds: string[],
@@ -1753,6 +1788,93 @@ describe("SettingsScreen saved accounts", () => {
     await waitFor(() => {
       expect(screen.getByText("2 enabled")).toBeTruthy();
     });
+  });
+
+  it("retains the dictionary catalog after failed refresh and SQL reopen, but withdraws a denial", async () => {
+    const source: DictionarySourceSummary = {
+      source_id: "free_dictionary",
+      display_name: "Free Dictionary",
+      kind: "free",
+      format: "sqlite",
+      capabilities: ["entry"],
+      status: "ready",
+      artifact_version: 1,
+    };
+    settingsMocks.listSources.mockResolvedValue({ items: [source] });
+    storeMockState.settings.enabledDictionarySourceIds = [source.source_id];
+    const resource = snapshotLocalResource(
+      "saved-results",
+      dictionarySourcesResource(authFetch),
+    );
+    renderWithProviders(<DictionariesSettingsScreen />);
+    await waitFor(() =>
+      expect(settingsMocks.dictionarySectionProps).toMatchObject({
+        dictionarySources: [source],
+        dictionaryRuntimeState: "ready",
+      }),
+    );
+    settingsMocks.listSources.mockRejectedValue(new TypeError("offline"));
+    await act(async () => {
+      await local.runtime.synchronize(resource, true).catch(() => undefined);
+    });
+    expect(settingsMocks.dictionarySectionProps).toMatchObject({
+      dictionarySources: [source],
+      dictionaryRuntimeState: "ready",
+    });
+
+    await reopenWordbooks();
+    local.runtime.setAvailable(true);
+    renderWithProviders(<DictionariesSettingsScreen />);
+    await waitFor(() => {
+      expect(local.runtime.refreshState(resource.id)).toBe("failed");
+      expect(settingsMocks.dictionarySectionProps).toMatchObject({
+        dictionarySources: [source],
+        dictionaryRuntimeState: "ready",
+      });
+    });
+    settingsMocks.listSources.mockResolvedValue(
+      new Response(null, { status: 403 }),
+    );
+    await act(async () => {
+      await local.runtime.synchronize(resource, true).catch(() => undefined);
+    });
+    await waitFor(() =>
+      expect(settingsMocks.dictionarySectionProps).toMatchObject({
+        dictionarySources: [],
+        dictionaryRuntimeState: "unavailable",
+      }),
+    );
+  });
+
+  it("does not publish an old account's dictionary catalog into a new account", async () => {
+    const pending = deferred<{ items: DictionarySourceSummary[] }>();
+    settingsMocks.listSources
+      .mockReturnValueOnce(pending.promise)
+      .mockRejectedValue(new TypeError("offline"));
+    renderWithProviders(<DictionariesSettingsScreen />);
+    await waitFor(() => expect(settingsMocks.listSources).toHaveBeenCalled());
+    await act(async () => {
+      switchAvatarAccount("account-b");
+      pending.resolve({
+        items: [
+          {
+            source_id: "local_account_a",
+            display_name: "Account A dictionary",
+            kind: "local",
+            format: "sqlite",
+            capabilities: ["entry"],
+            status: "ready",
+            artifact_version: 1,
+          },
+        ],
+      });
+    });
+    await waitFor(() =>
+      expect(settingsMocks.dictionarySectionProps).toMatchObject({
+        dictionarySources: [],
+        dictionaryRuntimeState: "unavailable",
+      }),
+    );
   });
 
   it("saves dictionary source choices through account settings", async () => {
