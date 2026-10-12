@@ -11,7 +11,7 @@ from app.db.audiobook_transcripts_v1 import (
     upgrade_audiobook_transcripts_v1,
 )
 from app.db.sqlite_schema_transaction import sqlite_schema_transaction
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 PUBLICATIONS = "audiobook_prepared_transcripts"

@@ -20,7 +20,7 @@ from app.services.content.upload.bulk_import import (
     BulkImportError,
     BulkManifest,
 )
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_reading_upload import reading_upload  # noqa: F401
 from tests.integration.test_managed_pdf_routes import product_app
 from tests.test_epub_import_builder import image_book

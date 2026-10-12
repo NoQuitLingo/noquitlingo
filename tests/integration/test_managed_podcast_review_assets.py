@@ -10,12 +10,13 @@ from dataclasses import dataclass, field, replace
 from datetime import timedelta
 import hashlib
 from io import BytesIO
-import os
 from threading import Event
 from uuid import uuid4
 import wave
 
 import pytest
+
+from tests.helpers.postgres import postgres_test_url
 import pytest_asyncio
 from sqlalchemy import delete, event, func, select, text
 from sqlalchemy.engine import make_url
@@ -53,7 +54,12 @@ from app.services.learning.podcast_review_asset_preparation import (
 from tests.helpers.managed_storage import fake_s3
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
-MATRIX = ["sqlite-local", "sqlite-s3", "postgresql-local", "postgresql-s3"]
+MATRIX = [
+    "sqlite-local",
+    "sqlite-s3",
+    pytest.param("postgresql-local", marks=pytest.mark.postgres),
+    pytest.param("postgresql-s3", marks=pytest.mark.postgres),
+]
 LOCAL_OWNER = "local-only:profile-123"
 
 
@@ -92,9 +98,7 @@ async def runtime(request, tmp_path, monkeypatch):
     admin = None
     schema = None
     if backend == "postgresql":
-        raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "").strip()
-        if not raw:
-            pytest.skip("LUMORA_TEST_POSTGRES_URL is not configured")
+        raw = postgres_test_url()
         url = make_url(raw)
         assert url.get_backend_name() == "postgresql"
         assert url.host in {"localhost", "127.0.0.1", "::1"}
@@ -810,6 +814,7 @@ async def test_recovery_keyset_exact_requests_only_and_never_revives_http_upload
     clean(runtime)
 
 
+@pytest.mark.postgres
 @pytest.mark.parametrize(
     "runtime", ["postgresql-local", "postgresql-s3"], indirect=True
 )

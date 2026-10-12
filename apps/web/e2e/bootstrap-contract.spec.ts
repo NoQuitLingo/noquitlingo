@@ -7,22 +7,31 @@ import {
   installStrictApiMock,
 } from "./helpers/apiMock";
 
-test("authenticated app bootstrap API contract stays covered", async ({
-  page,
-}) => {
-  await installAuthenticatedSession(page);
-  await installStrictApiMock(page, "bootstrap contract", async (route, url) => {
-    if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
-    if (await fulfillNavBootstrapRoute(route, url)) return true;
-    return false;
-  });
+test(
+  "authenticated app bootstrap API contract stays covered",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await installAuthenticatedSession(page);
+    await installStrictApiMock(
+      page,
+      "bootstrap contract",
+      async (route, url) => {
+        if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+        if (await fulfillNavBootstrapRoute(route, url)) return true;
+        return false;
+      },
+    );
 
-  await page.goto("/nav");
+    await page.goto("/nav");
 
-  await expect(
-    page.getByRole("heading", { name: "Home", exact: true }),
-  ).toBeVisible();
-});
+    await expect(
+      page.getByRole("heading", { name: "Home", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Add a book" }),
+    ).toBeVisible();
+  },
+);
 
 test("a leased session admits cached startup before /me and closes it on confirmed denial", async ({
   page,

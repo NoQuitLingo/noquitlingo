@@ -48,12 +48,27 @@ const releaseWorkflow = readFileSync(
   join(desktopRoot, "..", "..", ".github", "workflows", "desktop-release.yml"),
   "utf8",
 );
-assert.equal(packageJson.devDependencies.electron, "43.1.0");
-assert.equal(packageJson.devDependencies["electron-builder"], "26.15.6");
+assert.match(
+  packageJson.devDependencies.electron,
+  /^\d+\.\d+\.\d+$/,
+  "Electron must remain exactly pinned",
+);
+assert.equal(
+  require("electron/package.json").version,
+  packageJson.devDependencies.electron,
+);
+assert.equal(
+  require("electron-builder/package.json").version,
+  packageJson.devDependencies["electron-builder"],
+);
 assert.equal(packageJson.license, "AGPL-3.0-only");
 assert.equal(packageJson.desktopName, "lumoralingo");
 assert.equal(packageJson.homepage, "https://github.com/AHGGG/lumoralingo");
-assert.match(builderConfig, /^electronVersion: 43\.1\.0$/m);
+assert.equal(
+  builderConfig.match(/^electronVersion: (\S+)$/m)?.[1],
+  packageJson.devDependencies.electron,
+  "Packaging and runtime must use the same Electron version",
+);
 assert.match(builderConfig, /^linux:\n(?: {2}.*\n)* {2}target:\n {4}- deb$/m);
 assert.match(builderConfig, /^ {2}executableName: lumoralingo$/m);
 assert.match(builderConfig, /^ {2}syncDesktopName: true$/m);
@@ -97,13 +112,19 @@ assert.equal(
   "LumoraLingo Team <maintainer@example.com>",
 );
 assert.throws(() => normalizeMaintainer(""), /is required/);
-assert.throws(() => normalizeMaintainer("missing-email"), /must use the format/);
+assert.throws(
+  () => normalizeMaintainer("missing-email"),
+  /must use the format/,
+);
 assert.throws(
   () => normalizeMaintainer("Team <maintainer@example.com>\nInjected"),
   /single line/,
 );
 assert.equal(normalizeElectronDownloadCache(""), null);
-assert.equal(normalizeElectronDownloadCache(" /tmp/electron-cache "), "/tmp/electron-cache");
+assert.equal(
+  normalizeElectronDownloadCache(" /tmp/electron-cache "),
+  "/tmp/electron-cache",
+);
 assert.throws(
   () => normalizeElectronDownloadCache("relative/cache"),
   /absolute path/,
@@ -169,7 +190,10 @@ if (process.platform === "linux") {
   assert.equal(printResult.status, 0, printResult.stderr);
   assert.match(printResult.stdout, /electron-builder --linux deb/);
   assert.match(printResult.stdout, /--config\.linux\.maintainer=/);
-  assert.match(printResult.stdout, /--config\.electronDownload\.cache=\/tmp\/electron-cache/);
+  assert.match(
+    printResult.stdout,
+    /--config\.electronDownload\.cache=\/tmp\/electron-cache/,
+  );
 }
 
 console.log("Desktop Linux package configuration tests passed.");

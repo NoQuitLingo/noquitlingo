@@ -19,8 +19,8 @@ from app.services.content_providers.epub.sentence_window import (
 )
 from app.services.core.managed_storage import StorageError
 from app.services.learning.sentence_study_service import sentence_study_service
-from tests.integration.test_content_publications import publications  # noqa: F401
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 

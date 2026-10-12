@@ -42,10 +42,10 @@ from app.services.content.upload.audiobook_validation import (
     AudiobookPackageFile,
     validate_audiobook_package,
 )
-from tests.integration.test_content_publications import (
+from tests.helpers.content_publications import (
     publications as base_publications,  # noqa: F401
 )
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.test_audiobook_import import retained_empty_candidate, validate_input
 from tests.test_audiobook_import_media import generated_audio
 

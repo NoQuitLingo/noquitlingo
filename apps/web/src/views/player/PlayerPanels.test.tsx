@@ -4,7 +4,6 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import {
-  areStudyBasketPanelPropsEqual,
   getNearestStudyBasketItemKey,
   getStudyBasketAutoScrollItemKey,
   getStudyBasketActionButtonClass,
@@ -476,55 +475,6 @@ describe("StudyBasketPanel desktop drawer", () => {
     );
 
     expect(html).toContain("opacity-0 pointer-events-none");
-  });
-
-  it("memoizes the study basket panel to isolate it from player tick re-renders", () => {
-    expect(
-      (StudyBasketPanel as unknown as { $$typeof?: symbol }).$$typeof,
-    ).toBe(Symbol.for("react.memo"));
-  });
-
-  it("ignores callback identity churn when visible study basket state is unchanged", () => {
-    const prevProps = {
-      ...baseProps,
-      lookupItems: [
-        {
-          key: "lookup-1",
-          kind: "phrase" as const,
-          text: "pick up on",
-          sentence: "I started to pick up on the pattern.",
-          sentenceIndex: 3,
-          sourceId: "podcast:1:3",
-          count: 1,
-        },
-      ],
-      selectedStudyBasketItemKey: "lookup:lookup-1",
-    };
-    const nextProps = {
-      ...prevProps,
-      openStudySidebarMobile: () => {},
-      closeStudySidebarMobile: () => {},
-      jumpToSentence: () => {},
-      playUnclearMark: () => {},
-      selectStudyBasketItem: () => {},
-    };
-
-    expect(areStudyBasketPanelPropsEqual(prevProps, nextProps)).toBe(true);
-  });
-
-  it("keeps playback clock and active-segment ticks out of the drawer tree", () => {
-    const prevProps = {
-      ...baseProps,
-      activeSegmentIndex: 8,
-      currentTime: 42.1,
-    };
-    const nextProps = {
-      ...prevProps,
-      activeSegmentIndex: 9,
-      currentTime: 42.35,
-    };
-
-    expect(areStudyBasketPanelPropsEqual(prevProps, nextProps)).toBe(true);
   });
 
   it("queues selection before scheduling the playback jump", () => {

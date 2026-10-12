@@ -11,6 +11,7 @@
     "test": "node ../../scripts/run-vitest.mjs run",
     "test:ui": "node ../../scripts/run-vitest.mjs run --config vitest.ui.config.ts",
     "test:e2e": "node ../../scripts/run-playwright.mjs test",
+    "test:e2e:smoke": "node ../../scripts/run-playwright.mjs test --grep @smoke",
     "test:e2e:bootstrap": "node ../../scripts/run-playwright.mjs test e2e/bootstrap-contract.spec.ts",
     "test:e2e:headed": "node ../../scripts/run-playwright.mjs test --headed",
     "test:watch": "vitest",

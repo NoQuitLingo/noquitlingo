@@ -39,7 +39,7 @@ from app.services.core.storage_materialization import DiskBudget
 from app.services.core.storage_workspace import StorageWorkspaces
 from scripts import migrate_user_avatars as command
 from tests.helpers.managed_storage import fake_s3
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 

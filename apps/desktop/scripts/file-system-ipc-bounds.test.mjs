@@ -4,36 +4,30 @@ import { dirname, resolve, win32 } from "node:path";
 import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import {
+  loadDesktopTs,
+  loadIpcChannels,
+} from "./test-helpers/typescript-runtime.mjs";
+
+const IPC_CHANNELS = loadIpcChannels();
+const fileDialogUtils = loadDesktopTs("main/fileDialogUtils.ts", {
+  "node:fs": { existsSync: () => false },
+  "node:path": win32,
+});
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sourcePath = resolve(here, "../src/main/fileSystemIpc.ts");
 const source = readFileSync(sourcePath, "utf8");
-
-assert(
-  !source.includes("const bytes = readFileSync(selectedPath);"),
-  "pickFileFromDialog must not synchronously read the selected file",
-);
-
-assert(
-  source.includes("isReadableFileWithinSize(selectedPath)"),
-  "pickFileFromDialog must check the selected file size before reading",
-);
-
-assert(
-  source.includes("MAX_LIST_DIRECTORY_ENTRIES"),
-  "listDirectory must have an explicit entry bound",
-);
-
-assert(
-  !source.includes("names.map(async (name)"),
-  "listDirectory must not stat every directory entry with an unbounded Promise.all",
-);
 
 // Exercise the real registered handler without launching Electron or touching
 // user files. Unknown/denied and confirmed missing are different outcomes.
 const handlers = new Map();
 let allowed = true;
 let statCalls = 0;
+let readCalls = 0;
+let fileSize = 4096;
+let isFile = true;
+let fileExists = true;
 let statError;
 let unlinkCalls = 0;
 let trusted = true;
@@ -57,9 +51,19 @@ runInNewContext(
       if (name === "electron")
         return {
           ipcMain: { handle: (key, handler) => handlers.set(key, handler) },
+          dialog: {
+            showOpenDialog: async () => ({
+              canceled: false,
+              filePaths: ["D:/outside/selected.mp3"],
+            }),
+          },
         };
       if (name === "node:fs/promises")
         return {
+          readFile: async (_path, encoding) => {
+            readCalls++;
+            return encoding === "utf8" ? "audio" : Buffer.from("audio");
+          },
           unlink: async () => {
             unlinkCalls += 1;
           },
@@ -80,13 +84,18 @@ runInNewContext(
             if (code) throw Object.assign(new Error("fixture"), { code });
             if (statError)
               throw Object.assign(new Error("fixture"), { code: statError });
-            return { isDirectory: () => false, size: 4096, mtimeMs: 10 };
+            return {
+              isDirectory: () => false,
+              isFile: () => isFile,
+              size: fileSize,
+              mtimeMs: 10,
+            };
           },
         };
       if (name === "node:path") return win32;
-      if (name === "node:fs") return { existsSync: () => false };
-      if (name === "../shared/ipc")
-        return { IPC_CHANNELS: new Proxy({}, { get: (_, key) => key }) };
+      if (name === "node:fs") return { existsSync: () => fileExists };
+      if (name === "../shared/ipc") return { IPC_CHANNELS };
+      if (name === "./fileDialogUtils") return fileDialogUtils;
       return {};
     },
   },
@@ -99,7 +108,7 @@ exports.registerFileSystemIpcHandlers({
   isDesktopPathAllowed: (path) => allowed && path !== deniedPath,
   logDesktop: () => {},
 });
-const statPath = handlers.get("statPath");
+const statPath = handlers.get(IPC_CHANNELS.statPath);
 allowed = false;
 assert.equal(await statPath({}, "D:/unapproved/audio.mp3"), null);
 assert.equal(statCalls, 0, "Denied paths must never reach filesystem I/O");
@@ -119,7 +128,7 @@ for (const code of ["ENOENT", "ENOTDIR"]) {
 statError = undefined;
 assert.equal((await statPath({}, "D:/approved/audio.mp3")).exists, true);
 
-const deletePath = handlers.get("deletePath");
+const deletePath = handlers.get(IPC_CHANNELS.deletePath);
 allowed = false;
 assert.equal(await deletePath({}, "D:/denied/audio.mp3"), false);
 allowed = true;
@@ -132,7 +141,7 @@ statError = undefined;
 assert.equal(await deletePath({}, "D:/approved/audio.mp3"), true);
 assert.equal(unlinkCalls, 1);
 
-const listPage = handlers.get("listDirectoryPage");
+const listPage = handlers.get(IPC_CHANNELS.listDirectoryPage);
 const directory = "D:/approved/clips";
 const names = Array.from(
   { length: 2005 },
@@ -159,7 +168,7 @@ assert.deepEqual(
   names.slice(2000),
 );
 assert.equal(
-  Array.isArray(await handlers.get("listDirectory")({}, directory)),
+  Array.isArray(await handlers.get(IPC_CHANNELS.listDirectory)({}, directory)),
   true,
 );
 
@@ -255,6 +264,49 @@ await assert.rejects(listPage({}, directory), /untrusted sender/);
 assert.equal(readdirCalls, readsBeforeUntrusted);
 trusted = true;
 
+// Reads accept the documented limit, but fail closed without byte I/O above
+// it, for non-files, failed stats, denied paths and untrusted senders. Native
+// file selection grants path access, not an exemption from the size limit.
+const readText = handlers.get(IPC_CHANNELS.readTextFile);
+const readBinary = handlers.get(IPC_CHANNELS.readBinaryFile);
+const pick = handlers.get(IPC_CHANNELS.pickFileFromDialog);
+fileSize = 100 * 1024 * 1024;
+assert.equal(await readText({}, "D:/approved/file.txt"), "audio");
+assert.equal(
+  (await readBinary({}, "D:/approved/audio.mp3")).dataBase64,
+  Buffer.from("audio").toString("base64"),
+);
+assert.equal((await pick({}, {})).fileName, "selected.mp3");
+const readsAtLimit = readCalls;
+fileSize++;
+assert.equal(await readText({}, "D:/approved/file.txt"), null);
+assert.equal(await readBinary({}, "D:/approved/audio.mp3"), null);
+assert.equal(await pick({}, {}), null);
+fileSize = 4096;
+isFile = false;
+assert.equal(await readText({}, "D:/approved/file.txt"), null);
+isFile = true;
+statError = "EACCES";
+assert.equal(await readBinary({}, "D:/approved/audio.mp3"), null);
+statError = undefined;
+allowed = false;
+assert.equal(await readText({}, "D:/denied/file.txt"), null);
+allowed = true;
+trusted = false;
+await assert.rejects(
+  readBinary({}, "D:/approved/audio.mp3"),
+  /untrusted sender/,
+);
+trusted = true;
+assert.equal(readCalls, readsAtLimit);
+allowed = false;
+assert.equal(
+  (await pick({}, {})).fileName,
+  "selected.mp3",
+  "An explicit dialog selection grants scoped access",
+);
+allowed = true;
+
 // Exercise preload's new capability as well: malformed IPC must fail closed.
 let desktopApi;
 let ipcResult;
@@ -289,7 +341,7 @@ runInNewContext(
           },
         };
       if (name === "../shared/mainIpcChannels")
-        return { MAIN_IPC_CHANNELS: new Proxy({}, { get: (_, key) => key }) };
+        return { MAIN_IPC_CHANNELS: IPC_CHANNELS };
       return {};
     },
   },

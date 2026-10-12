@@ -210,7 +210,7 @@ export default function EpisodeSwipeCard({
       <div
         className={`relative z-10 transition-transform duration-200 ${
           isExpanded
-            ? "ltr:-translate-x-[var(--episode-swipe-rail-width)] rtl:translate-x-[var(--episode-swipe-rail-width)] sm:translate-x-0"
+            ? "ltr:-translate-x-[var(--episode-swipe-rail-width)] rtl:translate-x-[var(--episode-swipe-rail-width)] sm:ltr:translate-x-0 sm:rtl:translate-x-0"
             : "translate-x-0"
         }`}
         style={swipeContentStyle}

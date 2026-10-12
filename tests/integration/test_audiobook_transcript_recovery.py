@@ -18,7 +18,7 @@ from app.models.content.audiobook_transcript_orm import (
     AudiobookTranscriptStagingPart as Part,
 )
 from app.services.content.audiobook import transcript_recovery as recovery
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 

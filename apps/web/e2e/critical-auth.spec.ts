@@ -71,14 +71,19 @@ async function mockLoginFailureApis(page: Page) {
         return true;
       }
 
-      if (url.pathname === "/api/logs") {
-        await route.fulfill({ status: 204 });
-        return true;
-      }
-
-      if (url.pathname === "/api/settings/wordbooks/active-entries") {
-        await fulfillJson(route, { words: [] });
-        return true;
+      // The anonymous shell reads preferences/highlights too. Reuse their
+      // canonical replies, but do not admit authenticated routes or writes.
+      const method = route.request().method();
+      if (
+        !url.search &&
+        ((method === "GET" &&
+          [
+            "/api/settings/preferences",
+            "/api/settings/wordbooks/active-entries",
+          ].includes(url.pathname)) ||
+          (method === "POST" && url.pathname === "/api/logs"))
+      ) {
+        return fulfillCommonAuthenticatedRoute(route, url);
       }
 
       return false;
@@ -135,32 +140,34 @@ async function mockRegisterFlowApis(page: Page) {
   return { loginRequests, registerRequests };
 }
 
-test("protected route redirects to login and login enters the nav shell", async ({
-  page,
-}) => {
-  const { loginRequests } = await mockLoginFlowApis(page);
+test(
+  "protected route redirects to login and login enters the nav shell",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    const { loginRequests } = await mockLoginFlowApis(page);
 
-  await page.goto("/reading");
+    await page.goto("/reading");
 
-  await expect(
-    page.getByRole("heading", { name: "Welcome back" }),
-  ).toBeVisible();
-  await expect(page).toHaveURL(/\/login/);
+    await expect(
+      page.getByRole("heading", { name: "Welcome back" }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/login/);
 
-  await page.getByLabel("Email Address").fill("reader@example.com");
-  await page.getByLabel("Password", { exact: true }).fill("secret123");
-  await page.getByRole("button", { name: /sign in/i }).click();
+    await page.getByLabel("Email Address").fill("reader@example.com");
+    await page.getByLabel("Password", { exact: true }).fill("secret123");
+    await page.getByRole("button", { name: /sign in/i }).click();
 
-  await expect(page).toHaveURL(/\/nav/);
-  await expect(
-    page.getByRole("heading", { name: "Home", exact: true }),
-  ).toBeVisible();
-  expect(loginRequests).toHaveLength(1);
-  expect(loginRequests[0]).toMatchObject({
-    email: "reader@example.com",
-    password: "secret123",
-  });
-});
+    await expect(page).toHaveURL(/\/nav/);
+    await expect(
+      page.getByRole("heading", { name: "Home", exact: true }),
+    ).toBeVisible();
+    expect(loginRequests).toHaveLength(1);
+    expect(loginRequests[0]).toMatchObject({
+      email: "reader@example.com",
+      password: "secret123",
+    });
+  },
+);
 
 test("login failure keeps the user on the login page with server feedback", async ({
   page,
@@ -184,6 +191,87 @@ test("login failure keeps the user on the login page with server feedback", asyn
       password: "wrong-password",
     },
   ]);
+});
+
+test("development log bridge sends bounded diagnostics over the real browser transport", async ({
+  page,
+}) => {
+  await mockLoginFailureApis(page);
+  const payloads: Array<Record<string, unknown>> = [];
+  await page.route("**/api/logs", async (route) => {
+    expect(route.request().method()).toBe("POST");
+    payloads.push(route.request().postDataJSON());
+    await fulfillJson(route, { status: "ok" });
+  });
+  await page.goto("/login");
+  await expect(
+    page.getByRole("heading", { name: "Welcome back" }),
+  ).toBeVisible();
+  const sent = page.waitForRequest(
+    (request) =>
+      new URL(request.url()).pathname === "/api/logs" &&
+      request.postDataJSON()?.message === "client.action_failure",
+  );
+  await page.evaluate(() => {
+    console.error(
+      "private content https://secret.example.test/token",
+      new Error("private crash"),
+    );
+    console.warn("[client.action_failure]", {
+      event: "client.action_failure",
+      operation: "browser.lookup",
+      severity: "warning",
+      category: "network",
+      status: 503,
+      code: "unavailable",
+      errorName: "TypeError",
+      message: "private content",
+      stack: "private stack",
+      url: "https://secret.example.test/token",
+    });
+  });
+  const request = await sent;
+  expect(request.headers()["content-type"]).toContain("application/json");
+  expect(request.postDataJSON()).toMatchObject({
+    level: "warn",
+    message: "client.action_failure",
+    category: "general",
+    data: {
+      operation: "browser.lookup",
+      severity: "warning",
+      failureCategory: "network",
+      status: "503",
+      code: "unavailable",
+      errorName: "TypeError",
+    },
+  });
+  const unhandled = page.waitForRequest(
+    (request) =>
+      new URL(request.url()).pathname === "/api/logs" &&
+      request.postDataJSON()?.message === "client.unhandled_error",
+  );
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new ErrorEvent("error", {
+        error: new TypeError("private crash"),
+        message: "private crash",
+        filename: "https://secret.example.test/token",
+      }),
+    );
+  });
+  expect((await unhandled).postDataJSON()).toMatchObject({
+    level: "error",
+    category: "lifecycle",
+    message: "client.unhandled_error",
+    data: { errorName: "TypeError" },
+  });
+  await expect.poll(() => payloads.length).toBe(3);
+  expect(payloads.map((payload) => payload.message)).toEqual([
+    "client.log_bridge_initialized",
+    "client.action_failure",
+    "client.unhandled_error",
+  ]);
+  expect(JSON.stringify(payloads)).not.toMatch(/private|secret\.example|stack/);
 });
 
 test("registration creates an account and enters the authenticated nav shell", async ({

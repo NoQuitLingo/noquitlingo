@@ -1,21 +1,18 @@
 """Real SQL admission/membership transactions on SQLite and opt-in PostgreSQL."""
 
+# ruff: noqa: F811 - pytest injects imported fixtures by parameter name
+
 import asyncio
 from datetime import timedelta
-import os
 from uuid import uuid4
 
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 import pytest
-import pytest_asyncio
 from sqlalchemy import func, select, text
-from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import aliased
 
 from app.core.datetime_utils import utc_now
-from app.db.pragmas import install_sqlite_pragmas
 from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
 from app.models.content.library_entry_orm import LibraryEntry
 from app.services.content.core.library_entries import (
@@ -33,107 +30,9 @@ from tests.helpers.library_entries import (
 )
 from tests.test_library_entry_migration import load_migration
 
+from tests.helpers.library_runtime import library_database, seed_runtime  # noqa: F401
+
 pytestmark = pytest.mark.integration
-
-
-@pytest_asyncio.fixture(params=["sqlite", "postgresql"], loop_scope="function")
-async def library_database(request, tmp_path):
-    admin = None
-    schema = None
-    if request.param == "postgresql":
-        raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "").strip()
-        if not raw:
-            pytest.skip("LUMORA_TEST_POSTGRES_URL is not configured")
-        url = make_url(raw)
-        assert url.get_backend_name() == "postgresql"
-        assert url.host in {"127.0.0.1", "localhost", "::1"}
-        assert any(
-            part in (url.database or "").lower() for part in ("test", "rehearsal")
-        )
-        schema = "library_entry_test_" + uuid4().hex
-        admin = create_async_engine(url)
-        async with admin.begin() as conn:
-            await conn.execute(text(f'CREATE SCHEMA "{schema}"'))
-        engine = create_async_engine(
-            url,
-            pool_size=3,
-            max_overflow=0,
-            connect_args={
-                "server_settings": {"search_path": schema, "statement_timeout": "10000"}
-            },
-        )
-    else:
-        url = f"sqlite+aiosqlite:///{tmp_path / 'library.db'}"
-        engine = create_async_engine(url, pool_size=3, max_overflow=0)
-        install_sqlite_pragmas(engine, database_url=url)
-    try:
-        yield (
-            engine,
-            async_sessionmaker(engine, expire_on_commit=False, autoflush=False),
-        )
-    finally:
-        await engine.dispose()
-        if admin is not None:
-            async with admin.begin() as conn:
-                await conn.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
-            await admin.dispose()
-
-
-async def seed_runtime(engine, sessions):
-    async with engine.begin() as conn:
-        for table in (
-            ContentSource.__table__,
-            SourceItem.__table__,
-            SourceItemUnit.__table__,
-            LibraryEntry.__table__,
-        ):
-            await conn.run_sync(table.create)
-        await conn.execute(
-            text(
-                "CREATE TABLE retained_learning (user_id TEXT, source_id TEXT, position INTEGER)"
-            )
-        )
-        await conn.execute(
-            text(
-                "INSERT INTO retained_learning VALUES ('alice', 'epub:stable@u8:0', 12), ('bob', 'epub:stable@u8:0', 45)"
-            )
-        )
-    async with sessions() as db:
-        source = ContentSource(
-            source_id="builtin:reading:local",
-            source_type="reading",
-            title="Private library",
-            status="active",
-        )
-        db.add(source)
-        await db.flush()
-        items = [
-            SourceItem(
-                source_db_id=source.id,
-                item_id=f"stable-{i}",
-                title=f"Book {i}",
-                item_type="book",
-                status="active",
-                detail_json={"source_format": "epub"},
-            )
-            for i in range(3)
-        ]
-        # Historical metadata cannot substitute for explicit membership.
-        items[2].detail_json = {"source_format": "epub", "owner_user_id": "alice"}
-        db.add_all(items)
-        await db.flush()
-        db.add(
-            SourceItemUnit(
-                source_item_id=items[0].id,
-                source_id="epub:stable@u8:0",
-                source_type="epub",
-                unit_index=0,
-                title="Chapter",
-                progress_unit="sentence",
-            )
-        )
-        await db.commit()
-        return [item.id for item in items]
 
 
 @pytest.mark.asyncio

@@ -7,7 +7,7 @@ import pytest
 import sqlalchemy as sa
 
 from app.db.sqlite_schema_transaction import sqlite_schema_transaction
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.test_user_avatar_migration import (
     assert_avatar_schema,
     exercise_constraints,

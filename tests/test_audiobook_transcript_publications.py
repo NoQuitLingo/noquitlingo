@@ -7,10 +7,11 @@ These tests deliberately preserve historical SRT bytes and immutable identities.
 import asyncio
 from datetime import timedelta
 import hashlib
-import os
 from uuid import uuid4
 
 import pytest
+
+from tests.helpers.postgres import postgres_test_url
 import pytest_asyncio
 from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
@@ -39,16 +40,17 @@ from app.services.content.core.resource_paths import ContentResourcePaths
     loop_scope="function",
     params=[
         "sqlite",
-        pytest.param("postgres", marks=[pytest.mark.integration, pytest.mark.external]),
+        pytest.param(
+            "postgres",
+            marks=[pytest.mark.integration, pytest.mark.external, pytest.mark.postgres],
+        ),
     ],
 )
 async def publication_runtime(tmp_path, monkeypatch, request):
     admin = None
     schema = "audiobook_transcripts_" + uuid4().hex
     if request.param == "postgres":
-        raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "").strip()
-        if not raw:
-            pytest.skip("LUMORA_TEST_POSTGRES_URL is not configured")
+        raw = postgres_test_url()
         url = make_url(raw)
         assert url.get_backend_name() == "postgresql"
         assert url.host in {"localhost", "127.0.0.1", "::1"}

@@ -28,7 +28,7 @@ from app.services.content.audiobook.transcript_document import (
     prepare_transcript_document,
 )
 from app.services.content.core.library_entries import include_verified_item
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_audiobook_upload import audio  # noqa: F401
 from tests.integration.test_managed_audiobook_routes import (
     AUTH,

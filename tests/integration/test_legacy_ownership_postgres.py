@@ -1,12 +1,13 @@
 """Opt-in real PostgreSQL schema/adoption rehearsal on an owned temporary schema."""
 
 import asyncio
-import os
 from uuid import uuid4
 
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 import pytest
+
+from tests.helpers.postgres import postgres_test_url
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -19,14 +20,16 @@ from app.services.content.core.legacy_ownership import (
 from tests.helpers.legacy_ownership import seed_inventory, snapshot
 from tests.test_source_item_ownership_migration import load_migration
 
-pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="session")]
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.postgres,
+    pytest.mark.asyncio(loop_scope="session"),
+]
 
 
 @pytest.fixture
 async def postgres_inventory():
-    raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "").strip()
-    if not raw:
-        pytest.skip("LUMORA_TEST_POSTGRES_URL is not configured")
+    raw = postgres_test_url()
     url = make_url(raw)
     assert url.get_backend_name() == "postgresql"
     assert url.host in {"127.0.0.1", "localhost", "::1"}

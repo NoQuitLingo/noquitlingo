@@ -22,11 +22,11 @@ from app.services.content.index.managed_rebuild_preparation import (
 )
 from app.services.core.managed_storage import fingerprint
 from tests.integration.test_book_migration import prepared as epub_book  # noqa: F401
-from tests.integration.test_content_publications import (
+from tests.helpers.content_publications import (
     publications,  # noqa: F401
     publications as base_publications,  # noqa: F401
 )
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_pdf_book_migration import pdf_book  # noqa: F401
 from tests.integration.test_epub_relocation import preserved_rows
 from tests.integration.test_managed_pdf_routes import product_app

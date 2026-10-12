@@ -1,4 +1,6 @@
 import React from "react";
+import { FlatList, ScrollView, StyleSheet } from "react-native";
+import { ScrollView as GestureScrollView } from "react-native-gesture-handler";
 import {
   QueryClient,
   QueryClientProvider,
@@ -10,6 +12,7 @@ import {
   fireEvent,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native";
 import { podcastApi, apiGet, apiPost } from "@lumoralingo/api";
 import { renderWithProviders as render } from "../../test/renderWithProviders";
@@ -64,7 +67,14 @@ const mockRefetchRecent = jest.fn();
 const mockRevalidateRecent = jest.fn();
 const mockOpenIntensive = jest.fn();
 const mockLibraryRender = jest.fn();
-const mockDownloads = { downloads: {}, activeDownloads: {} };
+const mockDownloads = {
+  downloads: {} as Record<string, any>,
+  activeDownloads: {} as Record<string, any>,
+  updateDownloadEpisode: jest.fn(),
+};
+const mockArtworkRender = jest.fn();
+const mockFocusEffects = new Set<() => unknown>();
+let releaseRecentRefresh: (() => void) | undefined;
 const mockPlayback = {
   currentEpisode: null,
   isPlaying: false,
@@ -84,7 +94,9 @@ jest.mock(
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
   useRouter: () => mockRouter,
-  useFocusEffect: () => undefined,
+  useFocusEffect: (effect: () => unknown) => {
+    mockFocusEffects.add(effect);
+  },
 }));
 jest.mock("@lumoralingo/api", () => ({
   ...jest.requireActual("@lumoralingo/api"),
@@ -93,6 +105,7 @@ jest.mock("@lumoralingo/api", () => ({
   authService: { captureRuntimeGuard: () => () => true },
   ApiError: class ApiError extends Error {},
   podcastApi: {
+    preview: jest.fn(),
     getTrending: jest.fn(),
     getCategories: jest.fn(),
     getFavorites: jest.fn(),
@@ -135,7 +148,12 @@ jest.mock("./subscriptionQueries", () => ({
   }),
 }));
 jest.mock("../../services/DownloadService", () => ({
-  downloadService: { downloadEpisode: jest.fn() },
+  downloadService: {
+    downloadEpisode: jest.fn(),
+    retryDownload: jest.fn(async () => undefined),
+    cancelDownload: jest.fn(async () => undefined),
+    deleteDownload: jest.fn(async () => undefined),
+  },
 }));
 jest.mock("../../lib/mmkvStorage", () => ({
   mobileStorageAsync: { getItem: async () => "true" },
@@ -158,9 +176,8 @@ jest.mock("./usePodcastIntensiveListeningAction", () => ({
 jest.mock("./PodcastCards", () => {
   const { Text } = require("react-native");
   return {
-    PodcastDiscoveryCard: ({ item }: { item: { title: string } }) => (
-      <Text>{item.title}</Text>
-    ),
+    PodcastDiscoveryCard:
+      jest.requireActual("./PodcastCards").PodcastDiscoveryCard,
     LibraryFeedCard: ({ item }: { item: { title: string } }) => {
       mockLibraryRender(item.title);
       return <Text>{item.title}</Text>;
@@ -170,6 +187,7 @@ jest.mock("./PodcastCards", () => {
 jest.mock("./PodcastHomeSurfaces", () => {
   const { Text, Button } = require("react-native");
   return {
+    ...jest.requireActual("./PodcastHomeSurfaces"),
     PodcastHomeFavoriteEpisodeRow: ({
       title,
       onToggleDownload,
@@ -184,9 +202,11 @@ jest.mock("./PodcastHomeSurfaces", () => {
     ),
   };
 });
-jest.mock("./PodcastArtworkImage", () => ({ PodcastArtworkImage: () => null }));
-jest.mock("./PodcastDownloadTaskRow", () => ({
-  PodcastDownloadTaskRow: () => null,
+jest.mock("./PodcastArtworkImage", () => ({
+  PodcastArtworkImage: (props: unknown) => {
+    mockArtworkRender(props);
+    return null;
+  },
 }));
 jest.mock("./PodcastPlaylistList", () => {
   const { Text, View } = require("react-native");
@@ -241,12 +261,25 @@ function renderHome() {
     </QueryClientProvider>,
   );
 }
+function rerenderHome(view: ReturnType<typeof renderHome>) {
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <PodcastHomeScreen />
+    </QueryClientProvider>,
+  );
+}
 function selectTab(tab: string) {
   fireEvent.press(screen.getByTestId(`podcast-tab-${tab}`));
 }
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  mockFocusEffects.clear();
+  mockDownloads.downloads = {};
+  mockDownloads.activeDownloads = {};
+  releaseRecentRefresh = undefined;
+  mockRefetchRecent.mockReset().mockResolvedValue(undefined);
+  mockRefetchSubscriptions.mockReset().mockResolvedValue(undefined);
   jest.mocked(refreshMobileQueryConnectivity).mockReset();
   mockParams.tab = "search";
   mockScope = "account-a";
@@ -656,6 +689,51 @@ it.each(["subscriptions", "recent"])(
   },
 );
 
+it("bounds mounted subscription rows and makes later feeds reachable with the real native list", async () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  mockSubscriptionFeeds = Array.from({ length: 200 }, (_, id) => ({
+    id,
+    title: `Bounded feed ${id}`,
+  }));
+  renderHome();
+  const list = screen
+    .UNSAFE_getAllByType(FlatList)
+    .find(
+      (node) =>
+        node.props.data === mockSubscriptionFeeds ||
+        node.props.data?.length === 200,
+    );
+  expect(list).toBeDefined();
+  expect(screen.getByText("Bounded feed 0")).toBeTruthy();
+  expect(screen.queryByText("Bounded feed 100")).toBeNull();
+  expect(screen.queryAllByText(/^Bounded feed /).length).toBeLessThan(40);
+  const scroll = within(list!).UNSAFE_getByType(ScrollView);
+  expect(scroll).toBeDefined();
+  fireEvent(scroll!, "layout", {
+    nativeEvent: { layout: { height: 800, width: 390, x: 0, y: 0 } },
+  });
+  for (let id = 0; id < 12; id += 2) {
+    fireEvent(screen.getByText(`Bounded feed ${id}`), "layout", {
+      nativeEvent: {
+        layout: { height: 200, width: 390, x: 0, y: (id / 2) * 200 },
+      },
+    });
+  }
+  fireEvent(scroll!, "contentSizeChange", 390, 20000);
+  fireEvent.scroll(scroll!, {
+    nativeEvent: {
+      contentOffset: { x: 0, y: 10000 },
+      contentSize: { width: 390, height: 20000 },
+      layoutMeasurement: { width: 390, height: 800 },
+    },
+  });
+  await waitFor(() =>
+    expect(screen.getByText("Bounded feed 100")).toBeTruthy(),
+  );
+  expect(screen.queryAllByText(/^Bounded feed /).length).toBeLessThan(80);
+});
+
 it("does not rebuild the retained library for tab selections, but still admits updated data", async () => {
   mockParams.tab = "library";
   mockSubscriptionsLoaded = true;
@@ -816,4 +894,261 @@ it("waits for account admission rather than claiming another empty library", asy
   );
   await waitFor(() => expect(podcastApi.getFavorites).toHaveBeenCalled());
   expect(await screen.findByText("Saved favorite")).toBeTruthy();
+});
+
+it("keeps scoped task actions and completed episodes in the same native downloads list", async () => {
+  mockParams.tab = "downloads";
+  const episode = {
+    id: 42,
+    title: "Failed practice episode",
+    image_url: "https://media.test/cover.webp",
+    artwork: { thumbnail_url: "https://media.test/thumb.webp" },
+  };
+  mockDownloads.activeDownloads = {
+    "account-a:42": {
+      episodeId: 42,
+      episode,
+      progress: 0.28,
+      status: "error",
+      scopeId: "account-a",
+      error: "file:///private/token-secret",
+    },
+    "other:43": {
+      episodeId: 43,
+      episode: { id: 43, title: "Private other account episode" },
+      progress: 0.1,
+      status: "error",
+      scopeId: "other",
+    },
+  };
+  const view = renderHome();
+  const list = screen.getByTestId("podcast-downloads-list");
+  expect(within(list).getByText("Failed practice episode")).toBeTruthy();
+  expect(mockArtworkRender).toHaveBeenCalledWith(
+    expect.objectContaining({
+      uris: ["https://media.test/thumb.webp", "https://media.test/cover.webp"],
+    }),
+  );
+  expect(screen.queryByText("Private other account episode")).toBeNull();
+  expect(screen.queryByText(/token-secret|28%/)).toBeNull();
+  expect(
+    screen.getByText("Failed episodes aren't saved on this device."),
+  ).toBeTruthy();
+  fireEvent.press(
+    screen.getByLabelText("Retry download for Failed practice episode"),
+  );
+  fireEvent.press(
+    screen.getByLabelText("Cancel download for Failed practice episode"),
+  );
+  expect(downloadService.retryDownload).toHaveBeenCalledWith(42);
+  expect(downloadService.cancelDownload).toHaveBeenCalledWith(42);
+  expect(downloadService.deleteDownload).not.toHaveBeenCalled();
+  mockDownloads.activeDownloads = {
+    "account-a:42": {
+      ...mockDownloads.activeDownloads["account-a:42"],
+      status: "downloading",
+      progress: 0.12,
+    },
+  };
+  rerenderHome(view);
+  expect(screen.getByRole("progressbar").props.accessibilityValue.now).toBe(12);
+  expect(
+    screen.queryByText("Failed episodes aren't saved on this device."),
+  ).toBeNull();
+});
+
+it("keeps a long active queue and retained episodes together, then remounts for the library grid", () => {
+  mockParams.tab = "downloads";
+  mockDownloads.activeDownloads = Object.fromEntries(
+    Array.from({ length: 12 }, (_, id) => [
+      `account-a:${id}`,
+      {
+        episodeId: id,
+        episode: { id, title: `Active episode ${id}` },
+        progress: 0,
+        status: "pending",
+        scopeId: "account-a",
+      },
+    ]),
+  );
+  mockDownloads.downloads = {
+    "account-a:99": {
+      episode: {
+        id: 99,
+        title: "Retained downloaded episode",
+        duration_seconds: 600,
+      },
+      localPath: "file:///retained.mp3",
+      downloadedAt: 1,
+      size: 1024,
+      scopeId: "account-a",
+    },
+  };
+  mockSubscriptionsLoaded = true;
+  mockSubscriptionFeeds = [{ id: 7, title: "Library after downloads" }];
+  renderHome();
+  const list = screen.getByTestId("podcast-downloads-list");
+  expect(within(list).getByText("Active episode 11")).toBeTruthy();
+  expect(within(list).getByText("Retained downloaded episode")).toBeTruthy();
+  expect(screen.getAllByText("Saving")).toHaveLength(12);
+  // Real React Native FlatList enforces its own column invariant: no copied throw.
+  expect(() => selectTab("library")).not.toThrow();
+  expect(screen.getByText("Library after downloads")).toBeTruthy();
+});
+
+it("keeps Continue Listening gesture ownership and episode routing", () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  mockRecentlyPlayed = [
+    {
+      episode: {
+        id: 42,
+        title: "Continue episode",
+        duration_seconds: 600,
+        position_seconds: 30,
+      },
+      feed: { id: 7, title: "Test Feed" },
+    },
+  ];
+  renderHome();
+  const rail = screen
+    .UNSAFE_getAllByType(GestureScrollView)
+    .find((node) => node.props.testID === "podcast-continue-listening-rail");
+  expect(rail?.props).toMatchObject({
+    horizontal: true,
+    nestedScrollEnabled: true,
+    disallowInterruption: true,
+    shouldActivateOnStart: false,
+  });
+  fireEvent.press(screen.getByText("Continue episode"));
+  expect(mockRouter.push).toHaveBeenCalledWith({
+    pathname: "/podcast/player",
+    params: { episodeId: "42", sourceType: "library", sourceName: "Library" },
+  });
+  expect(mockRouter.setParams).not.toHaveBeenCalled();
+});
+
+it("revalidates on focus and retains Continue Listening until a held manual refresh publishes", async () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  mockRecentlyPlayed = [
+    {
+      episode: {
+        id: 42,
+        title: "Previously loaded episode",
+        duration_seconds: 600,
+        position_seconds: 30,
+      },
+      feed: { id: 7, title: "Existing Feed" },
+    },
+  ];
+  const held = new Promise<void>((resolve) => {
+    releaseRecentRefresh = resolve;
+  });
+  mockRefetchRecent.mockReturnValueOnce(held);
+  const view = renderHome();
+  await act(async () => {
+    for (const effect of mockFocusEffects) effect();
+  });
+  expect(mockRevalidateRecent).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByLabelText("Refresh podcast library"));
+  expect(mockRefetchSubscriptions).toHaveBeenCalledTimes(1);
+  expect(mockRefetchRecent).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("Previously loaded episode")).toBeTruthy();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  await act(async () => {
+    mockRecentlyPlayed = [
+      {
+        episode: {
+          id: 43,
+          title: "Manually refreshed episode",
+          duration_seconds: 600,
+          position_seconds: 45,
+        },
+        feed: { id: 8, title: "Refresh Feed" },
+      },
+    ];
+    releaseRecentRefresh?.();
+    rerenderHome(view);
+  });
+  expect(screen.queryByText("Previously loaded episode")).toBeNull();
+  expect(screen.getByText("Manually refreshed episode")).toBeTruthy();
+});
+
+it("keeps library toolbar touch targets at least 44 points", () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  renderHome();
+  for (const label of [
+    "Refresh podcast library",
+    "Import podcast subscriptions",
+    "Export podcast subscriptions",
+  ]) {
+    const button = screen.getByLabelText(label);
+    const style = StyleSheet.flatten(button.props.style);
+    const hitSlop = button.props.hitSlop;
+    const horizontal =
+      typeof hitSlop === "number"
+        ? hitSlop * 2
+        : (hitSlop?.left ?? 0) + (hitSlop?.right ?? 0);
+    const vertical =
+      typeof hitSlop === "number"
+        ? hitSlop * 2
+        : (hitSlop?.top ?? 0) + (hitSlop?.bottom ?? 0);
+    expect(style.width + horizontal).toBeGreaterThanOrEqual(44);
+    expect(style.height + vertical).toBeGreaterThanOrEqual(44);
+  }
+});
+
+it("switches accessible favorite grouping without changing route params", async () => {
+  mockParams.tab = "favorites";
+  renderHome();
+  await screen.findByText("Saved favorite");
+  expect(
+    screen.getByLabelText("By favorite time").props.accessibilityState.selected,
+  ).toBe(true);
+  fireEvent.press(screen.getByLabelText("Group by channel"));
+  expect(
+    screen.getByLabelText("Group by channel").props.accessibilityState.selected,
+  ).toBe(true);
+  expect(mockRouter.setParams).not.toHaveBeenCalled();
+});
+
+it("classifies and trims a pasted RSS URL using the real classifier before opening feed details", async () => {
+  jest.mocked(podcastApi.preview).mockResolvedValue({
+    feed: { id: 42, title: "Direct RSS Feed" },
+    episodes: [],
+    is_subscribed: false,
+    total_episodes: 0,
+  } as never);
+  renderHome();
+  fireEvent.changeText(
+    screen.getByTestId("podcast-search-field"),
+    "  https://feeds.example.test/show.xml  ",
+  );
+  fireEvent.press(
+    screen.getByLabelText("Search podcasts or enter a podcast feed link"),
+  );
+  await waitFor(() =>
+    expect(podcastApi.preview).toHaveBeenCalledWith(
+      "https://feeds.example.test/show.xml",
+    ),
+  );
+  expect(podcastApi.search).not.toHaveBeenCalled();
+  const route = new URL(mockRouter.push.mock.calls[0][0], "https://app.test");
+  expect(route.pathname).toBe("/podcast/42");
+  expect(route.searchParams.get("title")).toBe("Direct RSS Feed");
+});
+
+it("loads discovery categories and updates the selected category", async () => {
+  jest
+    .mocked(podcastApi.getCategories)
+    .mockResolvedValue([
+      { id: "education", slug: "education", name: "Education" },
+    ] as never);
+  renderHome();
+  await screen.findByText("Education");
+  expect(screen.getByLabelText("Subscribe to Trending show")).toBeTruthy();
+  fireEvent.press(screen.getByText("Education"));
+  expect(await screen.findByText("Trending in Education")).toBeTruthy();
 });

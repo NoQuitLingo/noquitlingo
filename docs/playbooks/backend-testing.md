@@ -110,7 +110,8 @@ uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -o "addo
 
 ```ini
 markers =
-    integration: fast in-process backend integration tests with no external services
+    integration: in-process backend integration tests (storage-specific opt-in tiers may also apply)
+    postgres: opt-in PostgreSQL concurrency/migration tests requiring LUMORA_TEST_POSTGRES_URL
     external: tests that call real external services or require external credentials
     manual: manual/live-server verification tests excluded from the default gate
 ```
@@ -133,6 +134,20 @@ The root `scripts/test.ps1` command runs `pnpm test:ci` first, then uses `pytest
 uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile
 ```
 
+## Reusable Fixture Ownership
+
+Reusable managed SQL/storage setup lives in `tests/helpers/library_runtime.py`
+and `tests/helpers/content_publications.py`, not in executable test modules.
+Import only the fixtures/helpers needed by each owner; preserve independent
+schema names, production SQLite pragmas, ManagedFiles lifetime and cleanup.
+
+The legacy `tests/e2e/conftest.py` shared frontend/backend process stack is
+retired. Modern E2E modules own their ports, content roots, databases and process
+cleanup directly; they no longer need a dummy `base_url` to evade legacy startup.
+Sanitized browser log transport is covered by Web's `critical-auth.spec.ts`.
+Manual provider/dictionary diagnostics live under `scripts/diagnostics/`; their
+exit status requires meaningful checks, and they are not default pytest gates.
+
 ## SQLite Vs Postgres Limitation
 
 The shared rollback fixture installs `app/db/pragmas.py` so journal-version,
@@ -154,7 +169,18 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
 `pytest.ini` still declares a Postgres URL for environment defaults, but the default pytest fixture path is SQLite. Treat the fast integration layer as API/DI/persistence smoke coverage, not as proof of PostgreSQL-specific behavior.
 
-Do not use this layer as the only coverage for JSONB, TIMESTAMPTZ semantics, indexes, dialect-specific upserts, or PostgreSQL-only SQL. The lifecycle Postgres module accepts only `LUMORA_TEST_POSTGRES_URL`, safety-checks the host/database name, creates an isolated temporary schema, and removes that schema after the run. It must never target production.
+Do not use this layer as the only coverage for JSONB, TIMESTAMPTZ semantics, indexes, dialect-specific upserts, or PostgreSQL-only SQL. PostgreSQL owners select only `LUMORA_TEST_POSTGRES_URL` through
+`tests/helpers/postgres.py`, and carry the `postgres` marker (mixed fixtures mark
+only their PostgreSQL parameter). An absent URL is an explicit skip; invalid or
+unsafe configured targets remain failures. The required selection mode fails
+rather than silently skipping. Owners retain their host/database safety checks,
+independent temporary schemas, pool sizes and cleanup; no default application
+DB URL is a fallback, and SQLite is not a replacement for this tier.
+
+```powershell
+$env:LUMORA_TEST_POSTGRES_URL = "postgresql+asyncpg://.../lumora_test_rehearsal"
+uv run pytest tests -m postgres -v
+```
 
 Audiobook progress and chapter-learning mutations use PostgreSQL-specific
 serialization in production. Their opt-in tests use the same loopback/rehearsal
@@ -174,4 +200,6 @@ Be careful with services that open independent sessions. Inject `get_async_sessi
 
 - Content progress write/read/idempotency belongs in a future Postgres integration layer or after the service has a dialect-safe test path.
 - Unfamiliar/proficiency aggregation should wait until tests can safely provide a real current user and avoid or explicitly manage independent `AsyncSessionLocal()` writes.
-- Backend CI enforcement can be added later if the fast backend gate should become PR-enforced rather than local/script-enforced.
+- The `backend-fast` job in `.github/workflows/frontend-mobile-tests.yml` runs the
+  same default selection on Python 3.13 with locked dependencies and FFmpeg. It
+  provisions no PostgreSQL, provider credentials or browser/device environment.

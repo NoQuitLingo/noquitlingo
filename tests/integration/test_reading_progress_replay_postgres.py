@@ -1,11 +1,12 @@
 """Real PostgreSQL contracts; explicit loopback rehearsal database required."""
 
 import asyncio
-import os
 import uuid
 from contextlib import asynccontextmanager
 
 import pytest
+
+from tests.helpers.postgres import postgres_test_url
 from sqlalchemy import select, text, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -30,15 +31,13 @@ from app.services.content.core.content_progress_resolution_service import (
 from app.services.content.core.content_publication_guard import lock_content_publication
 from app.services.core.observability import ApplicationError
 
-pytestmark = [pytest.mark.integration, pytest.mark.external]
+pytestmark = [pytest.mark.integration, pytest.mark.external, pytest.mark.postgres]
 SOURCE_ID = "epub:book@u8:0"
 
 
 @asynccontextmanager
 async def rehearsal():
-    raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "")
-    if not raw:
-        pytest.fail("Explicit LUMORA_TEST_POSTGRES_URL is required for this rehearsal")
+    raw = postgres_test_url(required=True)
     url = make_url(raw)
     assert url.get_backend_name() == "postgresql"
     assert url.host in {"127.0.0.1", "localhost", "::1"}

@@ -8,7 +8,7 @@ import pytest
 from app.services.content.core.content_delivery import ContentDelivery
 from app.services.content.core.content_delivery_security import DeliverySecurityError
 from app.services.content.core.content_publications import withdraw_content_entry
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_content_delivery import (  # noqa: F401
     delivery,
     publish_book,

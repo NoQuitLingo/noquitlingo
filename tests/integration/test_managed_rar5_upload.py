@@ -16,7 +16,7 @@ from app.services.content_providers.comic.archive_tool import (
     resolve_archive_tool,
 )
 from tests.helpers.comic_fixtures import write_stored_rar5_fixture
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_audiobook_upload import audio  # noqa: F401
 from tests.integration.test_managed_comic_upload import (
     comic,  # noqa: F401

@@ -75,21 +75,39 @@ export default defineConfig({
     pool: "threads",
     // Bound native-component transform pressure without relaxing deadlines.
     maxWorkers: Math.min(4, Math.max(1, availableParallelism() - 1)),
-    include: configDefaults.include.flatMap((pattern) => [
-      `src/${pattern}`,
-      `scripts/${pattern}`,
-    ]),
-    exclude: [
-      ...configDefaults.exclude,
-      "**/*.jest.test.ts",
-      "**/*.jest.test.tsx",
-    ],
-    setupFiles: ["./src/test/setupRntl.ts"],
-    server: {
-      deps: {
-        // Transform Lucide's ESM imports so SVG resolves through the native host alias.
-        inline: ["@testing-library/react-native", "lucide-react-native"],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "logic",
+          environment: "node",
+          include: [
+            ...configDefaults.include.map((pattern) => `scripts/${pattern}`),
+            "src/navigation/tabBarStyle.test.ts",
+          ],
+          setupFiles: [],
+        },
       },
-    },
+      {
+        extends: true,
+        test: {
+          name: "native-adapters",
+          include: configDefaults.include.map((pattern) => `src/${pattern}`),
+          exclude: [
+            ...configDefaults.exclude,
+            "**/*.jest.test.ts",
+            "**/*.jest.test.tsx",
+            "src/navigation/tabBarStyle.test.ts",
+          ],
+          setupFiles: ["./src/test/setupRntl.ts"],
+          server: {
+            deps: {
+              // Only native adapter tests need RNTL's CommonJS interception.
+              inline: ["@testing-library/react-native", "lucide-react-native"],
+            },
+          },
+        },
+      },
+    ],
   },
 });

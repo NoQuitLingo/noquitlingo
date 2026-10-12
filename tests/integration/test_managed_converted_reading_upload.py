@@ -25,7 +25,7 @@ from app.services.content.core.content_publications import (
 )
 from app.services.core.process_isolation import run_in_fresh_process
 from app.services.core.process_workspace import ProcessWorkspace
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_pdf_routes import product_app
 from tests.integration.test_managed_reading_upload import reading_upload  # noqa: F401
 from tests.test_epub_import_builder import image_book

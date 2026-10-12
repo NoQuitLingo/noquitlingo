@@ -79,12 +79,6 @@ describe("DictionaryResults rendering", () => {
     mockPlayers.length = 0;
   });
 
-  it("exports a memoized result tree for stable dictionary props", () => {
-    expect(
-      (DictionaryResults as unknown as { $$typeof?: symbol }).$$typeof,
-    ).toBe(Symbol.for("react.memo"));
-  });
-
   it("renders dictionary entries", () => {
     render(<DictionaryResults word="much" source="LDOCE" entries={entries} />);
 

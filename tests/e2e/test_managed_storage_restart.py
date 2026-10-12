@@ -6,14 +6,6 @@ from pathlib import Path
 import subprocess
 import sys
 
-import pytest
-
-
-@pytest.fixture(scope="session")
-def base_url():
-    """This process test owns its runtime, not the legacy Web E2E servers."""
-    return "http://127.0.0.1"
-
 
 ROOT = Path(__file__).resolve().parents[2]
 

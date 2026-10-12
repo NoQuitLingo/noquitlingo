@@ -21,14 +21,14 @@ from app.services.core.managed_storage import StorageError
 from app.services.core.storage_read_cache import StorageReadCache
 from app.services.learning import sentence_study_service as sentence_study_ops
 from app.services.learning.word_list_service import word_list_service
-from tests.integration.test_content_publications import publications  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
 from tests.integration.test_epub_prepared_read import prepared_book, assert_released  # noqa: F401
 from tests.integration.test_epub_state_streaming import (
     ordinary_personal_payload,
     state_book,  # noqa: F401
 )
 from tests.integration.test_epub_wordbook_read import wordbook  # noqa: F401
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_epub_aliases import managed_book  # noqa: F401
 from tests.integration.test_managed_pdf_routes import product_app
 

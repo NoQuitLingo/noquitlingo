@@ -57,7 +57,7 @@ from tests.integration.test_content_delivery import (
     resolved,
     user_headers,
 )
-from tests.integration.test_library_entries import library_database as shared_database  # noqa: F401
+from tests.helpers.library_runtime import library_database as shared_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 LIMIT = 2 * 1024**2

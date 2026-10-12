@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   notifyContentProgressChanged,
   subscribeContentProgressChanged,
-} from "@lumoralingo/shared";
+} from "./contentProgressEvents";
 
 describe("contentProgressEvents", () => {
   it("notifies subscribers and stops after unsubscribe", () => {

@@ -2,7 +2,6 @@
 
 from tests.e2e.test_managed_audiobook_browser import (
     _run_managed_content_browser,
-    base_url,  # noqa: F401 -- don't start the unrelated legacy E2E server
 )
 
 

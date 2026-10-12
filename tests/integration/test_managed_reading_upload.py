@@ -48,7 +48,7 @@ from app.services.core.storage_materialization import (
 )
 from app.services.core.storage_workspace import StorageWorkspaces
 from tests.helpers.managed_storage import fake_s3
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.test_epub_import_builder import image_book
 
 pytestmark = pytest.mark.integration

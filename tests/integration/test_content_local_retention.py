@@ -7,7 +7,7 @@ from tests.integration.test_content_delivery import (
     publish_book,
     user_headers,
 )
-from tests.integration.test_library_entries import library_database as library_database
+from tests.helpers.library_runtime import library_database as library_database
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 

@@ -182,7 +182,7 @@ describe("pre-commit gate planner", () => {
       ],
     );
     assert.deepEqual(
-      ids(planPreCommitCommands(["apps/web/e2e/smoke.spec.ts"])),
+      ids(planPreCommitCommands(["apps/web/e2e/critical-auth.spec.ts"])),
       ["format:staged", "web:lint-staged", "web:test-e2e-related"],
     );
     assert.deepEqual(

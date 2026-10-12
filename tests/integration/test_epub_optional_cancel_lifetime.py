@@ -20,7 +20,7 @@ from app.services.content.reading.epub_state_inputs import (
 from app.services.core.managed_storage import StorageError
 from app.services.core.storage_read_cache import StorageReadCache
 from app.services.learning.sentence_study_service import sentence_study_service
-from tests.integration.test_content_publications import publications  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
 from tests.integration.test_epub_collocation_read import cache_rows
 from tests.integration.test_epub_optional_failure_lifetime import (
     observe_snapshots,
@@ -29,7 +29,7 @@ from tests.integration.test_epub_optional_failure_lifetime import (
 from tests.integration.test_epub_prepared_read import prepared_book, assert_released  # noqa: F401
 from tests.integration.test_epub_state_streaming import state_book  # noqa: F401
 from tests.integration.test_epub_wordbook_read import wordbook  # noqa: F401
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_epub_aliases import managed_book  # noqa: F401
 
 pytestmark = pytest.mark.integration

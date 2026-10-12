@@ -10,8 +10,8 @@ from app.models.content.content_publication_orm import ContentPublication
 from app.models.content.library_entry_orm import LibraryEntry
 from app.services.content.index.managed_build_candidates import stale_managed_builds
 from app.services.content.index.managed_build_policy import current_managed_build_policy
-from tests.integration.test_content_publications import publications, publish_pdf  # noqa: F401
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.content_publications import publications, publish_pdf  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 

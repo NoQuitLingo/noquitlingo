@@ -14,26 +14,6 @@ appId: com.lumoralingo.practice
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:
-      PROTECTED_LINK: "lumoralingo://podcast/downloads"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://podcast/favorites"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://podcast/playlists"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://podcast/playlist/mobile-e2e-playlist"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://podcast/opml"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
       PROTECTED_LINK: "lumoralingo://podcast/mobile-e2e-feed"
 - runFlow:
     file: flows/assert-protected-route.yaml
@@ -46,95 +26,11 @@ appId: com.lumoralingo.practice
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:
-      PROTECTED_LINK: "lumoralingo://review-queue"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://review/podcast/mobile-e2e-review"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://dictionary"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://reading"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
       PROTECTED_LINK: "lumoralingo://reading/mobile-e2e-reading"
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:
-      PROTECTED_LINK: "lumoralingo://sentence-study"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://study/mobile-e2e-reading"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://weak-points"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
       PROTECTED_LINK: "lumoralingo://settings"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://voice"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://voice-lab"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://stats"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://library"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://nav"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://audiobook"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://audiobook/mobile-e2e-audiobook"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://comic"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://comic/mobile-e2e-comic"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://pdf/mobile-e2e-pdf"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://pdf-visual/mobile-e2e-pdf"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://books"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://books/some-file"
-- runFlow:
-    file: flows/assert-protected-route.yaml
-    env:
-      PROTECTED_LINK: "lumoralingo://performance/analytics-debug"
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:

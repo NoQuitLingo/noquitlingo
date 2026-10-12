@@ -31,6 +31,22 @@ let cache: ClientReadCache;
 let removeVocabulary: () => void;
 let entryRecipe: PreparationRecipe | undefined;
 const summaries = new Map<number, Record<string, unknown>>();
+function localDictionarySource(
+  source_id: string,
+  display_name: string,
+  entry_count: number,
+) {
+  return {
+    source_id,
+    display_name,
+    kind: "local",
+    format: "mdict",
+    artifact_version: 1,
+    status: "ready",
+    capabilities: ["entry"],
+    entry_count,
+  };
+}
 function render(ui: ReactElement) {
   return renderDOM(ui, { wrapper: business.wrapper });
 }
@@ -43,7 +59,6 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UiLocalePreference } from "@lumoralingo/i18n";
 import type {
-  DeviceCatalog,
   LocalDictionaryRequest,
   LocalDictionaryResponse,
 } from "@lumoralingo/shared/local-dictionaries";
@@ -522,16 +537,6 @@ describe("SettingsPage Storybook opener", () => {
 
     expect(await screen.findByText("Account manager")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Back/i })).toBeInTheDocument();
-  });
-
-  it("renders bare icons in settings section headings", async () => {
-    renderSettingsPage();
-
-    const heading = await screen.findByRole("heading", { name: "App & UI" });
-    const icon = heading.querySelector("svg");
-
-    expect(icon).not.toBeNull();
-    expect(icon?.parentElement).toBe(heading);
   });
 
   it("groups settings by the shared settings information architecture", async () => {
@@ -1215,17 +1220,10 @@ describe("SettingsPage Storybook opener", () => {
       "C:\\Old\\Artifacts",
     );
     expect(artifactPath).toBeInTheDocument();
-    expect(artifactPath.className).toContain("bg-surface-card");
-    expect(artifactPath.className).not.toContain("bg-surface-raised");
 
     const chooseButton = within(row as HTMLElement).getByRole("button", {
       name: /choose/i,
     });
-    expect(chooseButton.className).toContain("bg-surface-card");
-    expect(chooseButton.className).toContain("hover:bg-surface-raisedHover");
-    expect(chooseButton.className.split(" ")).not.toContain(
-      "bg-surface-raised",
-    );
 
     await user.click(chooseButton);
 
@@ -1287,18 +1285,7 @@ describe("SettingsPage Storybook opener", () => {
     const user = userEvent.setup();
     setSettingsViewport(true);
     settingsMocks.dictionaryListSources.mockResolvedValue({
-      items: [
-        {
-          source_id: "oxford",
-          display_name: "Oxford",
-          kind: "local",
-          format: "mdict",
-          artifact_version: 1,
-          status: "ready",
-          capabilities: ["entry"],
-          entry_count: 1200,
-        },
-      ],
+      items: [localDictionarySource("oxford", "Oxford", 1200)],
     });
 
     renderSettingsPage();
@@ -1341,26 +1328,8 @@ describe("SettingsPage Storybook opener", () => {
     });
     settingsMocks.dictionaryListSources.mockResolvedValue({
       items: [
-        {
-          source_id: "collins",
-          display_name: "Collins",
-          kind: "local",
-          format: "mdict",
-          artifact_version: 1,
-          status: "ready",
-          capabilities: ["entry"],
-          entry_count: 2000,
-        },
-        {
-          source_id: "ldoce",
-          display_name: "LDOCE",
-          kind: "local",
-          format: "mdict",
-          artifact_version: 1,
-          status: "ready",
-          capabilities: ["entry"],
-          entry_count: 1000,
-        },
+        localDictionarySource("collins", "Collins", 2000),
+        localDictionarySource("ldoce", "LDOCE", 1000),
       ],
     });
 
@@ -1534,26 +1503,14 @@ describe("SettingsPage Storybook opener", () => {
       name: /Extra wordbook/i,
     });
 
-    expect(importLabel).not.toHaveClass("cursor-not-allowed");
+    expect(importLabel).toBeVisible();
     expect(refreshButton).not.toBeDisabled();
-    expect(refreshButton.querySelector("svg")).not.toHaveClass("animate-spin");
+    expect(refreshButton).toBeEnabled();
     expect(deleteButton).not.toBeDisabled();
     expect(otherCheckbox).not.toBeDisabled();
     expect(screen.queryByText("Working...")).not.toBeInTheDocument();
 
     await act(async () => resolveActiveWordbooks?.());
-  });
-
-  it("lays out shared wordbook actions in one compact row", async () => {
-    renderSettingsPage();
-
-    const refreshButton = await screen.findByRole("button", {
-      name: /Refresh wordbooks/i,
-    });
-    const actionRow = refreshButton.parentElement;
-
-    expect(actionRow).toHaveClass("flex");
-    expect(actionRow).toHaveTextContent("Import File");
   });
 
   it("uses drag handles and whole-row hover for desktop active dictionaries", async () => {
@@ -1563,26 +1520,8 @@ describe("SettingsPage Storybook opener", () => {
     ];
     settingsMocks.dictionaryListSources.mockResolvedValue({
       items: [
-        {
-          source_id: "collins",
-          display_name: "Collins",
-          kind: "local",
-          format: "mdict",
-          artifact_version: 1,
-          status: "ready",
-          capabilities: ["entry"],
-          entry_count: 2000,
-        },
-        {
-          source_id: "ldoce",
-          display_name: "LDOCE",
-          kind: "local",
-          format: "mdict",
-          artifact_version: 1,
-          status: "ready",
-          capabilities: ["entry"],
-          entry_count: 1000,
-        },
+        localDictionarySource("collins", "Collins", 2000),
+        localDictionarySource("ldoce", "LDOCE", 1000),
       ],
     });
 
@@ -1596,11 +1535,8 @@ describe("SettingsPage Storybook opener", () => {
     });
 
     expect(reorderButton).toBeInTheDocument();
-    expect(reorderButton.parentElement).toHaveClass("bg-surface-card");
-    expect(reorderButton.parentElement).toHaveClass(
-      "hover:bg-surface-raisedHover",
-    );
-    expect(sourceCheckbox).not.toHaveClass("hover:bg-surface-raisedHover");
+    expect(reorderButton).toBeEnabled();
+    expect(sourceCheckbox).toBeEnabled();
     expect(
       screen.queryByRole("button", { name: /Move Collins up/i }),
     ).not.toBeInTheDocument();
@@ -1938,134 +1874,78 @@ describe("SettingsPage Storybook opener", () => {
     },
   );
 
-  it("uses effective cloud checkboxes with consent instead of a second online switch", async () => {
-    const native: DeviceCatalog = {
-      supported: true,
-      qualified: false,
-      policy: "local-only",
-      folders: [],
-      sources: [],
-    };
-    const request = vi.fn(
-      async (
-        operation: LocalDictionaryRequest,
-      ): Promise<LocalDictionaryResponse> => {
-        if (operation.operation === "policy") {
-          if (operation.policy === "selected-online")
-            expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
-              "enabledDictionarySourceIds",
-              ["first"],
-            );
-          native.policy = operation.policy;
-        }
-        return { status: "ok", data: structuredClone(native) };
-      },
-    );
-    const originalBridge = window.lumoraDesktop;
-    window.lumoraDesktop = {
-      ...originalBridge,
-      localDictionaries: {
-        available: true,
-        request,
-        subscribe: () => () => undefined,
-      },
-    } as NonNullable<Window["lumoraDesktop"]>;
-    settingsMocks.dictionaryListSources.mockResolvedValue({
-      items: ["first", "second"].map((id) => ({
-        source_id: id,
-        display_name: `Cloud ${id}`,
-        kind: "free",
-        format: "ecdict",
-        capabilities: ["entry"],
-        status: "ready",
-        entry_count: 10,
-        artifact_version: 1,
-        license: { redistributable: true },
-      })),
-    });
-    try {
-      const user = userEvent.setup();
-      renderSettingsPage();
-      const first = await screen.findByRole("checkbox", {
-        name: "Cloud first dictionary source",
+  it.each(["local-only", "selected-online"] as const)(
+    "ignores legacy device policy %s when selecting online dictionaries",
+    async (policy) => {
+      settingsMocks.globalSettings.enabledDictionarySourceIds = ["first"];
+      const request = vi.fn(
+        async (
+          _operation: LocalDictionaryRequest,
+        ): Promise<LocalDictionaryResponse> => ({
+          status: "ok",
+          data: {
+            supported: true,
+            qualified: false,
+            policy,
+            folders: [],
+            sources: [],
+          },
+        }),
+      );
+      const originalBridge = window.lumoraDesktop;
+      window.lumoraDesktop = {
+        ...originalBridge,
+        localDictionaries: {
+          available: true,
+          request,
+          subscribe: () => () => undefined,
+        },
+      } as NonNullable<Window["lumoraDesktop"]>;
+      settingsMocks.dictionaryListSources.mockResolvedValue({
+        items: ["first", "second"].map((id) => ({
+          source_id: id,
+          display_name: `Cloud ${id}`,
+          kind: "free",
+          format: "ecdict",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: true },
+        })),
       });
-      await waitFor(() => expect(first).not.toBeDisabled());
-      expect(first).toHaveAttribute("aria-checked", "false");
-      expect(
-        screen.getByRole("checkbox", {
+      try {
+        renderSettingsPage();
+        const first = await screen.findByRole("checkbox", {
+          name: "Cloud first dictionary source",
+        });
+        expect(first).toHaveAttribute("aria-checked", "true");
+        const second = screen.getByRole("checkbox", {
           name: "Cloud second dictionary source",
-        }),
-      ).toHaveAttribute("aria-checked", "false");
-      expect(
-        screen.queryByRole("switch", { name: "Allow online lookup" }),
-      ).toBeNull();
-      await user.click(first);
-      await user.click(
-        within(
-          await screen.findByRole("dialog", { name: "Allow online lookup" }),
-        ).getByRole("button", { name: "Cancel" }),
-      );
-      expect(
-        request.mock.calls.some(
-          ([operation]) => operation.operation === "policy",
-        ),
-      ).toBe(false);
-      expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
-        "enabledDictionarySourceIds",
-        expect.anything(),
-      );
-      await user.click(
-        screen.getByRole("checkbox", { name: "Cloud first dictionary source" }),
-      );
-      await user.click(
-        within(
-          await screen.findByRole("dialog", { name: "Allow online lookup" }),
-        ).getByRole("button", { name: "Confirm" }),
-      );
-      await waitFor(() =>
-        expect(request).toHaveBeenCalledWith({
-          operation: "policy",
-          policy: "selected-online",
-        }),
-      );
-      await waitFor(() =>
-        expect(
-          screen.getByRole("checkbox", {
-            name: "Cloud first dictionary source",
-          }),
-        ).toHaveAttribute("aria-checked", "true"),
-      );
-      expect(
-        screen.getByRole("checkbox", {
-          name: "Cloud second dictionary source",
-        }),
-      ).toHaveAttribute("aria-checked", "false");
-      await user.click(
-        screen.getByRole("checkbox", { name: "Cloud first dictionary source" }),
-      );
-      await waitFor(() =>
-        expect(request).toHaveBeenCalledWith({
-          operation: "policy",
-          policy: "local-only",
-        }),
-      );
-      await waitFor(
-        () =>
+        });
+        expect(second).toHaveAttribute("aria-checked", "false");
+        await waitFor(() => expect(second).toBeEnabled());
+        await userEvent.setup().click(second);
+        await waitFor(() =>
           expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
             "enabledDictionarySourceIds",
-            [],
+            ["first", "second"],
           ),
-        { timeout: 2000 },
-      );
-      expect(
-        request.mock.calls
-          .map(([operation]) => JSON.stringify(operation))
-          .join(),
-      ).not.toMatch(/"first"|"second"/);
-    } finally {
-      window.lumoraDesktop = originalBridge;
-    }
-  });
+        );
+        expect(
+          screen.queryByRole("dialog", { name: "Allow online lookup" }),
+        ).toBeNull();
+        expect(
+          request.mock.calls.some(
+            ([operation]) =>
+              (operation as LocalDictionaryRequest)?.operation === "policy",
+          ),
+        ).toBe(false);
+      } finally {
+        window.lumoraDesktop = originalBridge;
+      }
+    },
+  );
 
   it("delays dictionary checkbox saves as an explicit source list", async () => {
     settingsMocks.dictionaryListSources.mockResolvedValue({

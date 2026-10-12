@@ -31,12 +31,12 @@ from tests.helpers.epub_fixtures import (
     write_epub_fixture,
 )
 from tests.integration import test_epub_managed_import as import_fixtures
-from tests.integration.test_content_publications import publications  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
 from tests.integration.test_epub_prepared_read import (
     assert_released,
     prepared_book,  # noqa: F401
 )
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_epub_aliases import managed_book  # noqa: F401
 
 pytestmark = pytest.mark.integration

@@ -49,7 +49,7 @@ from app.services.transcription import (
     TranscriptionSegment,
 )
 from app.services.transcription.job_limiter import BoundedJobLimiter
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_audiobook_upload import audio  # noqa: F401
 from tests.integration.test_managed_audiobook_bundle import client_app, route
 from tests.integration.test_managed_audiobook_routes import AUTH, assert_private

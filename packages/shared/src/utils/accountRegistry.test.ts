@@ -13,7 +13,7 @@ import {
   rollbackLoginAccountAttempt,
   setActiveAccount,
   setAccountToken,
-} from "@lumoralingo/shared";
+} from "./accountRegistry";
 
 function createMemoryStorage(): TokenStorage {
   const map = new Map<string, string>();

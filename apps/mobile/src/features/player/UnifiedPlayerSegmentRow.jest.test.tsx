@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { UnifiedPlayerSegmentRow } from "./UnifiedPlayerPanels";
 import { useEventCallback } from "../../hooks/useEventCallback";
@@ -108,6 +108,23 @@ it("skips clock-only row work while lookup and seek read the latest committed pl
   expect(renderedText).toHaveBeenCalledTimes(3);
 });
 
+it("excludes default masked text from accessibility", () => {
+  render(
+    <UnifiedPlayerSegmentRow
+      segment={segment}
+      selected
+      wordbookHighlights={wordbookHighlights}
+      transcriptVisibility="mask"
+      onPress={jest.fn()}
+    />,
+  );
+  expect(
+    screen.getByTestId("masked-transcript-text", {
+      includeHiddenElements: true,
+    }).props.accessible,
+  ).toBe(false);
+});
+
 it("preserves the text renderer through Show, Mask, and a temporary peek", () => {
   const onMount = jest.fn();
   const onUnmount = jest.fn();
@@ -154,12 +171,43 @@ it("preserves the text renderer through Show, Mask, and a temporary peek", () =>
   expect(screen.queryByText("12s")).toBeNull();
   expect(screen.queryByText("18s")).toBeNull();
   const row = screen.getByLabelText("Masked transcript sentence");
+  const timeline = screen.getByTestId("transcript-timeline-slot");
+  const paint = screen.getByTestId("transcript-text-content", {
+    includeHiddenElements: true,
+  });
+  expect(paint.props.pointerEvents).toBe("none");
+  expect(StyleSheet.flatten(paint.props.style).filter[0].blur).toBeGreaterThan(
+    0,
+  );
+  expect(
+    screen.getByText(segment.text, { includeHiddenElements: true }),
+  ).toBeTruthy();
+  expect(
+    screen.getByTestId("transcript-text-frame", {
+      includeHiddenElements: true,
+    }).props.accessibilityElementsHidden,
+  ).toBe(true);
+  expect(
+    screen.getByTestId("masked-transcript-veil", {
+      includeHiddenElements: true,
+    }).props.pointerEvents,
+  ).toBe("none");
+  for (const testID of ["transcript-start-time", "transcript-end-time"]) {
+    const timestamp = screen.getByTestId(testID, {
+      includeHiddenElements: true,
+    });
+    expect(timestamp.props.accessibilityElementsHidden).toBe(true);
+    expect(
+      StyleSheet.flatten(timestamp.props.style).filter[0].blur,
+    ).toBeGreaterThan(0);
+  }
 
   for (let cycle = 0; cycle < 2; cycle++) {
     fireEvent.press(screen.getByRole("button", { name: "Show" }));
     expect(screen.getByText(segment.text)).toBeTruthy();
     expect(screen.getByText("12s")).toBeTruthy();
     expect(screen.getByText("18s")).toBeTruthy();
+    expect(screen.getByTestId("transcript-timeline-slot")).toBe(timeline);
     expect(screen.queryByLabelText("Masked transcript sentence")).toBeNull();
     expect(row.props.accessibilityLabel).toBe("");
 

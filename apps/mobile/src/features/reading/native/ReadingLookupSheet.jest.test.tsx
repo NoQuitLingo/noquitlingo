@@ -51,8 +51,16 @@ describe("ReadingLookupSheet under Jest", () => {
       />,
     );
 
+    expect(screen.getByText("Lookups")).toBeTruthy();
     expect(screen.getByText("clarity")).toBeTruthy();
     expect(screen.getByText("Focus on clarity.")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Return to clarity in the reading"),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText("Remove clarity from lookup history"),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Close lookups")).toBeTruthy();
 
     fireEvent.press(screen.getByTestId("lookup-jump-id:1"));
     fireEvent.press(screen.getByTestId("lookup-delete-id:1"));

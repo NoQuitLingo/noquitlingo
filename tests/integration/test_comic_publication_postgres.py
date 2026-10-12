@@ -3,13 +3,14 @@
 import asyncio
 from contextlib import asynccontextmanager
 import importlib.util
-import os
 from pathlib import Path
 import uuid
 
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 import pytest
+
+from tests.helpers.postgres import postgres_test_url
 from sqlalchemy import select, text, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -30,16 +31,14 @@ from app.services.content.comic.comic_content_indexer import (
 from app.services.content_providers.comic.revision import ComicDocumentRevisionChanged
 from app.services.content.core.library_entries import remove_library_entry
 
-pytestmark = [pytest.mark.integration, pytest.mark.external]
+pytestmark = [pytest.mark.integration, pytest.mark.external, pytest.mark.postgres]
 REVISION = "sha256:" + "a" * 64
 NEXT_REVISION = "sha256:" + "b" * 64
 
 
 @asynccontextmanager
 async def rehearsal():
-    raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "")
-    if not raw:
-        pytest.fail("Explicit LUMORA_TEST_POSTGRES_URL is required for this rehearsal")
+    raw = postgres_test_url(required=True)
     url = make_url(raw)
     assert url.get_backend_name() == "postgresql"
     assert url.host in {"127.0.0.1", "localhost", "::1"}

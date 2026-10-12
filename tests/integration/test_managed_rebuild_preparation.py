@@ -37,10 +37,10 @@ from tests.integration import test_pdf_managed_import as pdf_import
 from tests.integration.test_audiobook_managed_import import (
     publications as audio_publications,  # noqa: F401
 )
-from tests.integration.test_content_publications import (
+from tests.helpers.content_publications import (
     publications as base_publications,  # noqa: F401
 )
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.test_epub_import_builder import image_book
 
 pytestmark = pytest.mark.integration

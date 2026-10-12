@@ -41,13 +41,13 @@ from app.services.content.subscription import source_subscription_service
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.core.observability import ApplicationError
 from app.services.core.source_id import build_epub_source_id
-from tests.integration.test_content_publications import publications  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
 from tests.integration.test_epub_managed_import import (
     activate,
     prepare_input,
     publication_scope,
 )
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 

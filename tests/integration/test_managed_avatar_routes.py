@@ -14,7 +14,7 @@ from app.core.db import get_async_session_factory, get_db
 from app.models.auth.user_orm import User
 from app.services.core.auth import create_access_token
 from app.services.core.avatar_preparation import MAX_AVATAR_BYTES
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_user_avatars import avatar_runtime, assert_clean  # noqa: F401
 from tests.test_avatar_preparation import image_bytes
 

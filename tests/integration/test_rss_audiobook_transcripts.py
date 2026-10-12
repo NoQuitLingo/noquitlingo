@@ -53,7 +53,7 @@ from app.services.transcription import (
     TranscriptionSegment,
 )
 from app.services.transcription.job_limiter import BoundedJobLimiter
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_audiobook_upload import audio  # noqa: F401
 from tests.integration.test_managed_audiobook_routes import product_app, assert_private
 from tests.test_audiobook_feed_module import MutableFeedFetcher, _feed, _item

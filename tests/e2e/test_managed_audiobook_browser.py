@@ -23,12 +23,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.fixture(scope="session")
-def base_url():
-    """Do not start the legacy shared E2E backend/frontend fixtures."""
-    return "http://127.0.0.1"
-
-
 def _port() -> int:
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))

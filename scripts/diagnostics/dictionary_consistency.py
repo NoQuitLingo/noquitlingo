@@ -6,7 +6,7 @@ This script validates that the SQLite-based dictionary returns the same
 results as an offline parse of its source MDX file.
 
 Usage:
-    uv run --extra dictionary-build python scripts/test_dictionary_consistency.py
+    uv run --extra dictionary-build python scripts/diagnostics/dictionary_consistency.py
 """
 
 import sqlite3
@@ -62,7 +62,7 @@ def load_source_mdx(mdx_path: Path) -> dict:
 def load_sqlite_db(db_path: Path) -> sqlite3.Connection:
     """Open SQLite database connection."""
     print(f"  Opening SQLite: {db_path.name}...")
-    conn = sqlite3.connect(str(db_path))
+    conn = sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)
     return conn
 
 
@@ -102,7 +102,7 @@ def test_dictionary(mdx_path: Path) -> tuple[int, int, list]:
 
     if not db_path.exists():
         print(f"  ✗ SQLite database not found: {db_path}")
-        return 0, 0, []
+        raise RuntimeError("A source MDX has no comparison database")
 
     # Load both versions
     source_cache = load_source_mdx(mdx_path)
@@ -118,6 +118,9 @@ def test_dictionary(mdx_path: Path) -> tuple[int, int, list]:
         source_result = lookup_source(word, source_cache)
         sqlite_result = lookup_sqlite(word, sqlite_conn)
 
+        if source_result is None and sqlite_result is None:
+            print(f"    [-] {word} (absent from both; not a comparison)")
+            continue
         if compare_results(source_result, sqlite_result):
             passed += 1
             status = (
@@ -148,15 +151,13 @@ def main():
     print("=" * 60)
 
     if not DICT_BASE_DIR.exists():
-        print(f"Error: Dictionary directory not found: {DICT_BASE_DIR}")
-        return
+        raise SystemExit("Dictionary inputs are unavailable; no comparisons ran")
 
     # Find all MDX files
     mdx_files = list(DICT_BASE_DIR.rglob("*.mdx"))
 
     if not mdx_files:
-        print(f"No MDX files found in {DICT_BASE_DIR}")
-        return
+        raise SystemExit("No source MDX files; no comparisons ran")
 
     print(f"\nFound {len(mdx_files)} dictionary file(s)\n")
 
@@ -189,6 +190,8 @@ def main():
                 f"sqlite={f['sqlite_found']} ({f['sqlite_len']}B)"
             )
 
+    if total_passed + total_failed == 0:
+        raise SystemExit("No non-empty dictionary entries were compared")
     if total_failed == 0:
         print(
             "\n[PASSED] All tests passed! SQLite and legacy implementations are consistent."

@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -68,20 +67,6 @@ describe("shouldAutoPlayUnifiedPlayer", () => {
         resume: null,
       }),
     ).toBe(false);
-  });
-});
-
-describe("Podcast Clip Plan presentation", () => {
-  it("opens only from the Study Basket trigger", () => {
-    const source = readFileSync(
-      new URL("./UnifiedPlayerView.tsx", import.meta.url),
-      "utf8",
-    );
-
-    expect(source).toContain("setClipPlanOpenEpisodeId(");
-    expect(source).toContain("nextOpen ? podcastReviewEpisodeId : null");
-    expect(source).not.toContain("isPodcastCompletionState");
-    expect(source).not.toContain("clipPlanPresentedEpisodeIdRef");
   });
 });
 

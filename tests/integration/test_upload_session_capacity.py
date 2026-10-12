@@ -15,7 +15,7 @@ from app.models.content.content_upload_orm import ContentUploadSession
 from app.models.content.content_upload_schemas import ContentUploadSessionCreate
 from app.services.content.upload.module import ContentUploadModuleError
 from tests.integration.test_managed_audiobook_upload import audio  # noqa: F401
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 

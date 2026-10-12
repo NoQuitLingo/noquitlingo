@@ -44,8 +44,8 @@ from app.services.content_providers.epub.artifact_codec import (
 from app.services.content_providers.epub_provider import EpubLoadResult, EpubProvider
 from app.services.core.managed_storage import fingerprint
 from app.services.core.source_id import build_epub_source_id
-from tests.integration.test_content_publications import publications  # noqa: F401
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_pdf_routes import product_app
 from tests.test_epub_artifact_access import _build
 from tests.test_epub_import_builder import image_book

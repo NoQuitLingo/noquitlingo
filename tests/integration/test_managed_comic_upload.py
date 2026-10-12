@@ -21,7 +21,7 @@ from app.models.content.content_upload_orm import ContentUploadAsset
 from app.models.content.library_entry_orm import LibraryEntry
 from app.services.content.core.library_commands import remove_imported_library_entry
 from app.services.core.managed_storage import ManagedStorage, StorageError
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_audiobook_upload import audio  # noqa: F401
 from tests.integration.test_managed_pdf_routes import product_app
 from tests.test_comic_import import comic_input, image_bytes

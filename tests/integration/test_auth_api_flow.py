@@ -9,7 +9,7 @@ from PIL import Image
 
 from app.api.routers.core import auth as auth_router
 from httpx import ASGITransport, AsyncClient
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_user_avatars import avatar_runtime  # noqa: F401
 from tests.integration.test_managed_avatar_routes import avatar_app
 

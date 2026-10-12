@@ -1,11 +1,12 @@
 """Real PostgreSQL publication guard for oversized EPUB provider metadata."""
 
 import asyncio
-import os
 import threading
 import uuid
 
 import pytest
+
+from tests.helpers.postgres import postgres_test_url
 from fastapi import HTTPException
 from sqlalchemy import select, text, update
 from sqlalchemy.engine import make_url
@@ -14,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.models.orm import ContentSource, LibraryEntry, SourceItem, SourceItemUnit
 from app.services.content.core import content_progress_service as service
 
-pytestmark = [pytest.mark.integration, pytest.mark.external]
+pytestmark = [pytest.mark.integration, pytest.mark.external, pytest.mark.postgres]
 
 
 @pytest.mark.asyncio
@@ -23,9 +24,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.external]
 async def test_postgres_oversized_epub_preparation_and_publication_guard(
     monkeypatch, replace_during_parse, lookup_kind
 ):
-    raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "")
-    if not raw:
-        pytest.fail("Explicit LUMORA_TEST_POSTGRES_URL is required for this rehearsal")
+    raw = postgres_test_url(required=True)
     url = make_url(raw)
     assert url.get_backend_name() == "postgresql"
     assert url.host in {"127.0.0.1", "localhost", "::1"}

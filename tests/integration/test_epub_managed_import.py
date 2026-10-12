@@ -39,8 +39,8 @@ from app.services.content.reading.reading_content_indexer import (
     activate_managed_epub_index,
 )
 from app.services.core.managed_storage import StorageError, fingerprint
-from tests.integration.test_content_publications import publications  # noqa: F401
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.test_epub_import_builder import image_book
 
 pytestmark = pytest.mark.integration

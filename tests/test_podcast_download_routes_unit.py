@@ -76,21 +76,6 @@ def _patch_internal_media_identity(
     monkeypatch.setattr(router, "resolve_podcast_media_identity", fake_resolver)
 
 
-def test_download_routes_accept_query_token_auth():
-    download_user_dep = getattr(router, "get_podcast_download_user_id", None)
-    assert download_user_dep is not None
-    download_routes = [
-        route
-        for route in router.router.routes
-        if getattr(route, "path", "") == "/episode/{episode_id}/download"
-    ]
-
-    assert len(download_routes) == 2
-    for route in download_routes:
-        dependencies = [dependency.call for dependency in route.dependant.dependencies]
-        assert download_user_dep in dependencies
-
-
 def test_download_routes_use_media_token_aware_auth():
     download_user_dep = getattr(router, "get_podcast_download_user_id", None)
     assert download_user_dep is not None
@@ -906,6 +891,7 @@ async def test_download_episode_head_paths(monkeypatch):
     assert resp.headers["Cache-Control"] == "private, no-store"
     assert _FakeClient.requests[0]["headers"]["Accept-Encoding"] == "identity"
     assert _FakeClient.requests[0]["headers"]["Range"] == "bytes=0-0"
+    assert "Mozilla/5.0" in _FakeClient.requests[0]["headers"]["User-Agent"]
 
     _FakeClient.send_results = [
         _FakeStreamResponse(
@@ -973,6 +959,7 @@ async def test_download_episode_streaming_and_content_type_fallback(monkeypatch)
     assert out == [b"x", b"y"]
     assert _FakeClient.requests[-1]["headers"]["Accept-Encoding"] == "identity"
     assert _FakeClient.requests[-1]["headers"]["Range"] == "bytes=0-99"
+    assert "Mozilla/5.0" in _FakeClient.requests[-1]["headers"]["User-Agent"]
 
     _FakeClient.stream_response = _FakeStreamResponse(
         status_code=200, headers={}, chunks=[b"m4a"]

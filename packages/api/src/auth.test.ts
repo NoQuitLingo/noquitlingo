@@ -13,6 +13,40 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe("AuthService refresh token fallback", () => {
+  it("sends and rotates the stored refresh token", async () => {
+    const values = new Map([["refresh_token", "stored-refresh-token"]]);
+    const service = new AuthService({
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => {
+        values.set(key, value);
+      },
+      removeItem: (key) => {
+        values.delete(key);
+      },
+    });
+    service.setBaseUrl("https://api.example.com");
+    const fetch = vi.fn().mockResolvedValue(
+      Response.json({
+        access_token: "new-access-token",
+        refresh_token: "new-refresh-token",
+        expires_in: 3600,
+      }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    await service.refreshAccessToken();
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api.example.com/api/auth/refresh",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "include",
+        body: JSON.stringify({ refresh_token: "stored-refresh-token" }),
+      }),
+    );
+    expect(values.get("refresh_token")).toBe("new-refresh-token");
+  });
+});
+
 describe("AuthService API errors", () => {
   it("does not promote legacy detail payloads into product-facing errors", async () => {
     const service = new AuthService(memoryStorage);

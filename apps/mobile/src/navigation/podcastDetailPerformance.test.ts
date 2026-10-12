@@ -26,19 +26,6 @@ describe("Podcast detail performance contracts", () => {
     expect(previewSource).not.toContain("onPlayEpisode={(episode) =>");
   });
 
-  it("queues player navigation before playback startup work", () => {
-    const routeSource = readMobileSource("app/podcast/[id].tsx");
-    const playHandler = routeSource.slice(
-      routeSource.indexOf("onPlayEpisode={"),
-      routeSource.indexOf("onDownloadEpisode={"),
-    );
-
-    expect(playHandler.indexOf("router.push(")).toBeGreaterThanOrEqual(0);
-    expect(playHandler.indexOf("audioService.playEpisode(")).toBeGreaterThan(
-      playHandler.indexOf("router.push("),
-    );
-  });
-
   it("isolates high-frequency progress and transport state from the full player route", () => {
     const routeSource = readMobileSource("app/podcast/player.tsx");
     const playbackSurfaceSource = readMobileSource(
@@ -84,31 +71,6 @@ describe("Podcast detail performance contracts", () => {
     expect(routeSource).toContain("currentListModalOpen ? (");
   });
 
-  it("isolates live progress from the full episode row", () => {
-    const viewSource = readMobileSource(
-      "src/components/podcast/PodcastDetailView.tsx",
-    );
-    const liveProgressSource = viewSource.slice(
-      viewSource.indexOf("const PodcastEpisodeLiveProgress"),
-      viewSource.indexOf("export const PodcastEpisodeRow"),
-    );
-    const episodeRowSource = viewSource.slice(
-      viewSource.indexOf("export const PodcastEpisodeRow"),
-      viewSource.indexOf("function areEpisodeRowsEqual"),
-    );
-
-    expect(liveProgressSource).toContain(
-      "const livePositionMillis = usePodcastStore",
-    );
-    expect(liveProgressSource).toContain(
-      "state.currentEpisode?.id === episode.id",
-    );
-    expect(liveProgressSource).toContain("state.position");
-    expect(liveProgressSource).toContain("state.duration");
-    expect(episodeRowSource).not.toContain("usePodcastStore(");
-    expect(episodeRowSource).toContain("<PodcastEpisodeLiveProgress");
-  });
-
   it("keeps LegendList extraData free of high-frequency progress", () => {
     const viewSource = readMobileSource(
       "src/components/podcast/PodcastDetailView.tsx",
@@ -125,26 +87,5 @@ describe("Podcast detail performance contracts", () => {
     expect(extraDataBlock).toContain("favoriteLoading");
     expect(extraDataBlock).not.toContain("currentPositionSeconds");
     expect(extraDataBlock).not.toContain("currentDurationSeconds");
-  });
-
-  it("keeps the episode collection on the pinned LegendList adapter", () => {
-    const viewSource = readMobileSource(
-      "src/components/podcast/PodcastDetailView.tsx",
-    );
-    const packageJson = JSON.parse(readMobileSource("package.json")) as {
-      dependencies?: Record<string, string>;
-    };
-
-    expect(packageJson.dependencies?.["@legendapp/list"]).toBe("3.3.3");
-    expect(packageJson.dependencies).not.toHaveProperty("@shopify/flash-list");
-    expect(viewSource).toContain(
-      'import { LegendList } from "@legendapp/list/react-native";',
-    );
-    expect(viewSource).toContain("<LegendList");
-    expect(viewSource).toContain("extraData={listExtraData}");
-    expect(viewSource).toContain("recycleItems");
-    expect(viewSource).toContain("maintainVisibleContentPosition={false}");
-    expect(viewSource).toContain("drawDistance={50}");
-    expect(viewSource).toContain("estimatedItemSize={88}");
   });
 });

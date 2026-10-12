@@ -65,11 +65,13 @@ describe("NavCards under Jest", () => {
       />,
     );
 
-    expect(screen.getByLabelText("Generated cover for Audio One, Audio")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Generated cover for Audio One, Audio"),
+    ).toBeTruthy();
     expect(screen.queryByText("AO")).toBeNull();
   });
 
-  it("uses darker text for normal cover corner badges", () => {
+  it("shows content type, chapter and progress on cover cards", () => {
     render(
       <CoverCard
         title="Reading One"
@@ -83,23 +85,8 @@ describe("NavCards under Jest", () => {
       />,
     );
 
-    expect(screen.getByText("READING").props.className).toBe(
-      screen.getByText("CH 1").props.className,
-    );
-    expect(screen.getByText("READING").props.className).toContain(
-      "text-text-primary",
-    );
-    expect(screen.getByText("READING").props.className).toContain(
-      "font-semibold",
-    );
-    expect(screen.getByText("READING").props.className).not.toContain(
-      "font-bold",
-    );
-    expect(screen.getByText("42%").props.className).toContain(
-      "text-text-primary",
-    );
-    expect(screen.getByText("42%").props.className).toContain(
-      "font-semibold",
-    );
+    expect(screen.getByText("READING")).toBeVisible();
+    expect(screen.getByText("CH 1")).toBeVisible();
+    expect(screen.getByText("42%")).toBeVisible();
   });
 });

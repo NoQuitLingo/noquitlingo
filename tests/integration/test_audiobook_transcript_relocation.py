@@ -38,7 +38,7 @@ from app.services.content.audiobook.transcript_relocation import (
     publish_retained_default,
     read_retained_transcript,
 )
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 IDENTITY = TranscriptIdentity("retained-book", "stable-track", "a" * 64)

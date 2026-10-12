@@ -77,9 +77,7 @@ describe("getNativeSentenceTokenStyle", () => {
       ),
       borderBottomColor: colorTokensByTheme.light.learning.wordHighlightBorder,
       borderBottomWidth: 1.5,
-      borderRadius: 4,
       borderStyle: "solid",
-      paddingHorizontal: 2,
     });
     expect(getNativeSentenceTokenStyle("study-word")).not.toHaveProperty(
       "textDecorationLine",
@@ -160,7 +158,6 @@ describe("getNativeSentenceTokenStyle", () => {
         0.7,
       ),
       borderBottomWidth: 1.5,
-      borderRadius: 2,
       borderStyle: "dotted",
     });
     expect(getNativeSentenceTokenStyle("vocab")).not.toHaveProperty(
@@ -171,7 +168,6 @@ describe("getNativeSentenceTokenStyle", () => {
       borderBottomColor: colorTokensByTheme.light.learning.collocationUnderline,
       borderBottomWidth: 1.5,
       borderStyle: "solid",
-      paddingHorizontal: 2,
     });
     expect(getNativeSentenceTokenStyle("collocation")).not.toHaveProperty(
       "textDecorationLine",
@@ -209,7 +205,6 @@ describe("getNativeSentenceTokenStyle", () => {
 
   it("keeps queried phrase highlights visible with an orange native border", () => {
     expect(getNativeSentenceTokenStyle("study-phrase")).toMatchObject({
-      paddingHorizontal: 2,
       backgroundColor: rgbaToken(
         colorTokensByTheme.light.learning.phraseHighlightBgRgb,
         0.1,
@@ -217,7 +212,6 @@ describe("getNativeSentenceTokenStyle", () => {
       borderBottomColor:
         colorTokensByTheme.light.learning.phraseHighlightBorder,
       borderBottomWidth: 1.5,
-      borderRadius: 4,
       borderStyle: "solid",
     });
     expect(getNativeSentenceTokenStyle("study-phrase")).not.toHaveProperty(

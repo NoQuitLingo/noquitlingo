@@ -35,6 +35,35 @@ appId: com.lumoralingo.practice
       id: "source-shelf-pager"
     timeout: 30000
 
+- openLink: "lumoralingo://library"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-library-category-nav"
+    timeout: 30000
+- assertVisible:
+    id: "mobile-library-category-books"
+- assertVisible:
+    id: "mobile-library-category-audiobooks"
+- assertVisible:
+    id: "mobile-library-category-podcasts"
+- assertVisible:
+    id: "mobile-library-category-comics"
+
+- openLink: "lumoralingo://reading"
+- extendedWaitUntil:
+    visible: "Reading|Select Book|No reading chapters available"
+    timeout: 30000
+
+- openLink: "lumoralingo://audiobook"
+- extendedWaitUntil:
+    visible: "Audiobooks|No audiobooks found|Failed to load audiobooks|Loading"
+    timeout: 30000
+
+- openLink: "lumoralingo://comic"
+- extendedWaitUntil:
+    visible: "Visual Reading|Comics|No comics yet|Loading local comics|Visual Reading unavailable"
+    timeout: 30000
+
 - tapOn:
     id: "mobile-tab-podcast"
 - extendedWaitUntil:

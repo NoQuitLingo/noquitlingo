@@ -13,15 +13,42 @@ describe("ReadingTocPanel behavior", () => {
     render(
       <ReadingTocPanel
         toc={[
-          { id: "chapter-1", title: "Chapter One", source_id: "epub:book:0" },
-          { id: "chapter-2", title: "Chapter Two", source_id: "epub:book:1" },
+          {
+            id: "part-1",
+            title: "Part One",
+            children: [
+              {
+                id: "chapter-1",
+                title: "Chapter One",
+                source_id: "epub:book:0",
+              },
+              {
+                id: "chapter-2",
+                title: "Chapter Two",
+                source_id: "epub:book:1",
+              },
+            ],
+          },
+          { id: "appendix", title: "Appendix" },
         ]}
         currentSourceId="epub:book:1"
+        tocProgressBySourceId={{
+          "epub:book:0": { status: "completed", progressPercent: 100 },
+          "epub:book:1": { status: "in_progress", progressPercent: 45 },
+        }}
         onClose={() => undefined}
         onSelectSourceId={() => undefined}
       />,
     );
 
+    expect(screen.getByText("Part One")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /chapter one/i }),
+    ).toHaveTextContent("Done");
+    expect(screen.getByRole("button", { name: /appendix/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /appendix/i })).toHaveTextContent(
+      "Unavailable",
+    );
     expect(
       screen.getByRole("button", { name: /chapter two/i }),
     ).toHaveAttribute("aria-current", "page");

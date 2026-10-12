@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta, timezone
-import hashlib
 from unittest.mock import AsyncMock
 
 import pytest
@@ -145,13 +144,9 @@ async def test_content_source_summary_swr_refresh_uses_new_db_session(monkeypatc
 
     assert response.collections["reading"].count == 99
     assert build_calls == [("refresh-db", "u1", 2, "reading")]
-    assert swr.refresh_calls == [
-        (
-            "content:source-summary:private-library-v1:membership:fixture:u:u1:ver:11:idx:unavailable:preview:2:collection:reading",
-            30,
-            900,
-        )
-    ]
+    assert len(swr.refresh_calls) == 1
+    _, fresh_seconds, stale_seconds = swr.refresh_calls[0]
+    assert (fresh_seconds, stale_seconds) == (30, 900)
 
 
 @pytest.mark.asyncio
@@ -200,17 +195,19 @@ async def test_content_source_summary_uses_swr_cache(monkeypatch):
     assert first.collections["reading"].count == 1
     assert second.collections["reading"].count == 1
     assert build_calls == [(request_db, "u1", 3, None)]
-    assert swr.get_calls == [
-        "content:source-summary:private-library-v1:membership:fixture:u:u1:ver:7:idx:unavailable:podcast-membership:unavailable:preview:3:collection:all",
-        "content:source-summary:private-library-v1:membership:fixture:u:u1:ver:7:idx:unavailable:podcast-membership:unavailable:preview:3:collection:all",
-    ]
-    assert swr.set_calls == [
-        (
-            "content:source-summary:private-library-v1:membership:fixture:u:u1:ver:7:idx:unavailable:podcast-membership:unavailable:preview:3:collection:all",
-            30,
-            900,
-        )
-    ]
+    assert len(swr.get_calls) == 2
+    assert swr.get_calls[0] == swr.get_calls[1], (
+        "A repeat read must share the same partition"
+    )
+    assert swr.set_calls == [(swr.get_calls[0], 30, 900)]
+    for changed in [
+        dict(user_id="other", preview_limit=3, collection=None),
+        dict(user_id="u1", preview_limit=4, collection=None),
+        dict(user_id="u1", preview_limit=3, collection="reading"),
+    ]:
+        await source_summary_service.get_content_source_summary(object(), **changed)
+        assert swr.get_calls[-1] != swr.get_calls[0]
+    assert len(build_calls) == 4, "Each changed account/preview/collection must miss"
 
 
 @pytest.mark.asyncio
@@ -260,11 +257,10 @@ async def test_content_source_summary_cache_key_includes_visual_reading_generati
 
     assert first.collections["visual-reading"].count == 1
     assert second.collections["visual-reading"].count == 2
-    token = hashlib.sha256(b"").hexdigest()
-    assert swr.get_calls == [
-        f"content:source-summary:private-library-v1:membership:{token}:u:u1:ver:3:idx:visual-reading:1:preview:3:collection:visual-reading",
-        f"content:source-summary:private-library-v1:membership:{token}:u:u1:ver:3:idx:visual-reading:2:preview:3:collection:visual-reading",
-    ]
+    assert len(swr.get_calls) == 2
+    assert swr.get_calls[0] != swr.get_calls[1], (
+        "A new index generation must invalidate the old partition"
+    )
 
 
 @pytest.mark.asyncio

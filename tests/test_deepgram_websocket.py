@@ -181,25 +181,3 @@ def test_semantic_similarity():
 # These are skipped by default because they require a running server
 # and more complex async handling. Run manually with:
 # uv run python tests/verification/verify_deepgram_websocket.py
-
-
-@pytest.mark.skip(
-    reason="Full WebSocket tests require running server and async handling"
-)
-async def test_deepgram_live_stt_full_flow():
-    """
-    Full Live STT test - skipped in automated runs.
-    For manual testing, use the verification script.
-    """
-    pass
-
-
-@pytest.mark.skip(
-    reason="Full WebSocket tests require running server and async handling"
-)
-async def test_deepgram_voice_agent_full_flow():
-    """
-    Full Voice Agent test - skipped in automated runs.
-    For manual testing, use the verification script.
-    """
-    pass

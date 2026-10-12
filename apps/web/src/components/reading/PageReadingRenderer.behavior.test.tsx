@@ -105,6 +105,56 @@ describe("image-page one-shot restoration", () => {
 });
 
 describe("PageReadingRenderer recovery", () => {
+  it("renders image metadata and accessible continuation, including an empty chapter", async () => {
+    const { rerender } = render(
+      <PageReadingRenderer
+        articleId="epub:book:0"
+        title="Empty Chapter"
+        blocks={[]}
+        onImageClick={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/No image pages available/)).toBeVisible();
+    rerender(
+      <PageReadingRenderer
+        articleId="epub:book:0"
+        title="Illustrated Chapter"
+        documentRevision={"a".repeat(64)}
+        blocks={[
+          {
+            type: "image",
+            block_id: "b4",
+            anchor_id: "epub:book:0#b4",
+            page_index: 4,
+            image_path: "images/page 4.png",
+            alt: "Page four",
+            caption: "Caption four",
+          },
+        ]}
+        previousSection={{ title: "Previous Chapter", sourceId: "epub:book:2" }}
+        nextSection={{ title: "Next Chapter", sourceId: "epub:book:1" }}
+        onNavigateToSection={vi.fn()}
+        onImageClick={vi.fn()}
+      />,
+    );
+    const image = screen.getByRole("img", { name: "Page four" });
+    expect(image.closest("figure")).toHaveAttribute("data-page-index", "4");
+    expect(image.closest("figure")).toHaveAttribute("data-block-id", "b4");
+    expect(image.closest("figure")).toHaveAttribute(
+      "data-anchor-id",
+      "epub:book:0#b4",
+    );
+    const url = new URL(image.getAttribute("src")!, "https://app.test");
+    expect(url.searchParams.get("source_id")).toBe("epub:book:0");
+    expect(url.searchParams.get("path")).toBe("images/page 4.png");
+    expect(url.searchParams.get("document_revision")).toBe("a".repeat(64));
+    expect(screen.getByText("Caption four")).toBeVisible();
+    expect(screen.getByText("Previous Chapter")).toBeVisible();
+    expect(
+      screen.getByRole("region", { name: "Scroll to next section" }),
+    ).toHaveTextContent("Next Chapter");
+  });
+
   it.each(["wheel", "touch"])(
     "opens the cached next section on %s intent when already at the scroll limit",
     (intent) => {

@@ -9,26 +9,8 @@ describe("PodcastDetailView list performance", () => {
     "utf8",
   );
 
-  it("uses memoized episode rows and a stable renderItem", () => {
-    expect(source).toContain("memo(");
-    expect(source).toContain("const renderEpisodeItem = useCallback");
-    expect(source).not.toContain("renderItem={({ item }) =>");
-  });
-
   it("lets the shared cover owner resolve artwork without a parallel native request", () => {
     expect(source).toContain("<PodcastArtworkImage");
     expect(source).not.toContain("eagerCredentialFreeFallback");
-  });
-
-  it("matches Favorites action icons while retaining the compact play glyph", () => {
-    expect(source).not.toContain("PodcastRowIcon");
-    expect(source).toContain('isFinished ? "✓" : "▶"');
-    expect(source).toContain(
-      "<ListPlus size={16} color={colors.text.muted} />",
-    );
-    expect(source).toContain(
-      "<Download size={16} color={colors.text.muted} />",
-    );
-    expect(source).not.toContain("episodeActionGlyph");
   });
 });

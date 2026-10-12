@@ -35,7 +35,7 @@ from app.services.core.managed_byte_response import ManagedByteRead
 from app.services.core.managed_storage import StorageError, fingerprint
 from app.services.core.process_isolation import run_in_fresh_process
 from tests.helpers.generated_images import IMAGE_TABLES, make_owner, raster
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 

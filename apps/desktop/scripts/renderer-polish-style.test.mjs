@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import vm from "node:vm";
+import { EventEmitter } from "node:events";
+import {
+  loadDesktopTs,
+  loadIpcChannels,
+} from "./test-helpers/typescript-runtime.mjs";
 
 const desktopRoot = resolve(import.meta.dirname, "..");
 
@@ -10,31 +15,6 @@ function readSource(relativePath) {
 }
 
 const rendererPolishSource = readSource("src/main/rendererPolish.ts");
-const windowFrameSource = readSource("src/main/windowFrame.ts");
-const contextInspectorWindowSource = readSource(
-  "src/main/contextInspectorWindow.ts",
-);
-const contextInspectorPointerSource = readSource(
-  "src/main/contextInspectorPointer.ts",
-);
-assert.doesNotMatch(
-  contextInspectorPointerSource,
-  /\.setShape\(/,
-  "Inspector cursor input policy must not clip sprite rendering",
-);
-const activityIpcHandlersSource = readSource("src/main/activityIpcHandlers.ts");
-const contextInspectorMarkup = readSource(
-  "src/renderer/context-inspector/index.html",
-);
-const contextInspectorStyles = readSource(
-  "src/renderer/context-inspector/styles.css",
-);
-const contextInspectorRendererSource = readSource(
-  "src/renderer/context-inspector/index.ts",
-);
-const scrollbarCss = rendererPolishSource.match(
-  /:root \{\s*scrollbar-color:[\s\S]*?::-webkit-scrollbar-thumb:hover \{[\s\S]*?\n  \}/,
-)?.[0];
 const polishScript = rendererPolishSource.match(
   /const DESKTOP_POLISH_SCRIPT = `([\s\S]*?)`;/,
 )?.[1];
@@ -107,181 +87,130 @@ function runDesktopPolish({ platform, hasMergedNav }) {
   };
 }
 
-assert.doesNotMatch(
-  rendererPolishSource,
-  /#0a0f0d|#121212|#0a0a0a/,
-  "desktop injected renderer CSS should not use near-black fallbacks that flash on auth routes",
+for (const [platform, titleBarStyle] of [
+  ["linux", "hidden"],
+  ["win32", "hidden"],
+  ["darwin", "hiddenInset"],
+]) {
+  const frame = loadDesktopTs(
+    "main/windowFrame.ts",
+    {
+      electron: {},
+      "node:os": { release: () => "10.0.22000" },
+      "./designTokens": { desktopColorTokens: {} },
+    },
+    { process: { platform } },
+  );
+  assert.equal(
+    frame.getDesktopWindowStyleOptions().titleBarStyle,
+    titleBarStyle,
+  );
+}
+
+// Native drag/click/OS cursor geometry belongs to context-inspector.e2e.mjs.
+// This fast owner executes the dual readiness and reload lifetime contract.
+const workArea = { x: 0, y: 0, width: 1200, height: 800 };
+class ProbeWindow extends EventEmitter {
+  constructor(options) {
+    super();
+    this.options = options;
+    this.visible = false;
+    this.shows = 0;
+    this.boundsWrites = 0;
+    this.webContents = Object.assign(new EventEmitter(), {
+      setWindowOpenHandler() {},
+      isLoading: () => false,
+      send() {},
+    });
+  }
+  getBounds() {
+    return workArea;
+  }
+  setBounds() {
+    this.boundsWrites++;
+  }
+  setAlwaysOnTop() {}
+  isDestroyed() {
+    return false;
+  }
+  isVisible() {
+    return this.visible;
+  }
+  showInactive() {
+    this.visible = true;
+    this.shows++;
+  }
+  hide() {
+    this.visible = false;
+  }
+  loadFile() {
+    return Promise.resolve();
+  }
+  destroy() {
+    this.emit("closed");
+  }
+}
+const inspectorModule = loadDesktopTs(
+  "main/contextInspectorWindow.ts",
+  {
+    electron: {
+      BrowserWindow: ProbeWindow,
+      screen: Object.assign(new EventEmitter(), {
+        getPrimaryDisplay: () => ({ workArea }),
+      }),
+    },
+    "../shared/ipc": { IPC_CHANNELS: loadIpcChannels() },
+    "./designTokens": {
+      desktopColorTokens: { transparentWindowBackground: "#00000000" },
+    },
+    "./contextInspectorPointer": {
+      createContextInspectorPointer: () => ({
+        setVisible() {},
+        reset() {},
+        dispose() {},
+      }),
+    },
+    "./paths": {
+      resolveContextInspectorHtmlPath: () => "/inspector.html",
+      resolveContextInspectorPreloadPath: () => "/preload.js",
+    },
+  },
+  { process: { platform: "win32" } },
 );
-assert.doesNotMatch(
-  rendererPolishSource,
-  /\bblack\b/i,
-  "desktop injected renderer CSS should not mix scrollbar tracks toward black",
-);
-assert.doesNotMatch(
-  scrollbarCss ?? "",
-  /color-(action|accent|border)-/,
-  "desktop injected scrollbar CSS should stay neutral instead of inheriting brand or accent hues",
-);
-assert.match(
-  scrollbarCss ?? "",
-  /rgb\(var\(--color-text-primary-rgb, \$\{desktopColorTokens\.textPrimaryRgb\}\) \/ 0\.16\)/,
-  "desktop injected scrollbar CSS should use a subtle generated neutral thumb",
-);
-assert.match(
-  rendererPolishSource,
-  /desktopColorTokens\.surfaceDesktopCanvas/,
-  "desktop injected renderer CSS should use the generated desktop surface fallback before web tokens load",
-);
-assert.match(
-  rendererPolishSource,
-  /lumoralingo-icon-bubble\.svg/,
-  "desktop fallback titlebar should use the same product icon as the auth titlebar during refresh",
-);
-assert.doesNotMatch(
-  rendererPolishSource,
-  /drag\.textContent\s*=\s*['"]LumoraLingo['"]/,
-  "desktop fallback titlebar should not flash a text-only header before React mounts",
-);
-assert.match(
-  rendererPolishSource,
-  /M5 12h14/,
-  "desktop fallback minimize icon should match the lucide Minus icon used by React titlebars",
-);
-assert.match(
-  rendererPolishSource,
-  /M15 3h6v6/,
-  "desktop fallback maximize icon should match the lucide Maximize2 icon used by React titlebars",
-);
-assert.match(
-  rendererPolishSource,
-  /M18 6 6 18/,
-  "desktop fallback close icon should match the lucide X icon used by React titlebars",
-);
-assert.match(
-  rendererPolishSource,
-  /width:\s*16px;[\s\S]*height:\s*16px;[\s\S]*stroke-width:\s*2;/,
-  "desktop fallback window control icons should keep the same weight and size as React lucide icons",
-);
-assert.match(
-  rendererPolishSource,
-  /lumoralingo-desktop-shell-btn--max svg \{[\s\S]*width:\s*14px;[\s\S]*height:\s*14px;/,
-  "desktop fallback maximize icon should match the smaller React Maximize2 size",
-);
-assert.doesNotMatch(
-  windowFrameSource,
-  /backgroundColor:\s*"#[0-9a-f]{3,8}"/i,
-  "desktop window background should use generated tokens instead of hardcoded colors",
-);
-assert.match(
-  windowFrameSource,
-  /backgroundColor:\s*desktopColorTokens\.surfaceDesktopCanvas/,
-  "desktop window background should use the same generated desktop surface token as the renderer fallback",
-);
-assert.match(
-  windowFrameSource,
-  /process\.platform === ["']linux["'][\s\S]*?titleBarStyle:\s*["']hidden["']/,
-  "Linux must hide the native title bar when the renderer provides window controls",
-);
-assert.match(
-  contextInspectorWindowSource,
-  /movable:\s*false/,
-  "the click-through Inspector overlay must never move natively",
-);
-assert.doesNotMatch(
-  contextInspectorWindowSource,
-  /movable:\s*true/,
-  "Inspector dragging must not reintroduce native window movement",
-);
-assert.doesNotMatch(
-  contextInspectorMarkup,
-  /drag-handle/,
-  "Context Inspector must not add a separate drag grip",
-);
-assert.match(
-  contextInspectorMarkup,
-  /id="lumen"[\s\S]*?data-window-drag/,
-  "the Lumen control itself must be a direct drag surface",
-);
-assert.match(
-  contextInspectorStyles,
-  /\[data-window-drag\]\s*\{[\s\S]*?cursor:\s*grab/,
-  "direct Inspector drag surfaces must communicate their behavior",
-);
-assert.doesNotMatch(
-  contextInspectorStyles,
-  /-webkit-app-region:\s*drag/,
-  "direct Inspector dragging must not use native regions that swallow Lumen clicks",
-);
-assert.match(
-  contextInspectorWindowSource,
-  /initialBounds = getTargetDisplay\(getMainWindow\(\)\)\.workArea[\s\S]*?new BrowserWindow\(\{[\s\S]*?\.\.\.initialBounds/,
-  "Inspector must be created directly as one stable work-area overlay",
-);
-assert.match(
-  contextInspectorWindowSource,
-  /if \(!boundsEqual\(win\.getBounds\(\), nextBounds\)\) \{[\s\S]*?win\.setBounds\(nextBounds\)/,
-  "the native overlay may change bounds only when its target display changes",
-);
-assert.doesNotMatch(
-  contextInspectorWindowSource,
-  /startWindowDrag|endWindowDrag|setLayoutMode/,
-  "ordinary layout and dragging must not mutate native window bounds",
-);
-assert.doesNotMatch(
-  contextInspectorRendererSource,
-  /dragWindow|setWindowLayoutMode|is-window-drag-overlay|is-window-drag-preparing/,
-  "renderer interaction must remain entirely inside the stable overlay",
-);
-assert.match(
-  contextInspectorStyles,
-  /\.stage\s*\{[\s\S]*?right:\s*16px;[\s\S]*?bottom:\s*16px;[\s\S]*?width:\s*92px;[\s\S]*?height:\s*92px;/,
-  "collapsed Inspector stage must be anchored inside the stable overlay",
-);
-assert.match(
-  contextInspectorStyles,
-  /data-layout="expanded"[\s\S]*?height:\s*min\(1240px, calc\(100vh - 32px\)\)/,
-  "expanded layout must resize only the renderer stage",
-);
-assert.match(
-  contextInspectorRendererSource,
-  /Math\.hypot\(deltaX, deltaY\) < WINDOW_DRAG_THRESHOLD_PX[\s\S]*?stage\.style\.right[\s\S]*?stage\.style\.bottom/,
-  "direct dragging must cross the click threshold and move only the local stage",
-);
-assert.match(
-  contextInspectorRendererSource,
-  /pollWindowDrag[\s\S]*?api\.getCursorScreenPoint\(\)[\s\S]*?updateWindowDrag\(drag, cursor\)/,
-  "dragging must use the authoritative OS cursor instead of renderer pointer coordinates",
-);
-assert.doesNotMatch(
-  contextInspectorRendererSource,
-  /pointerrawupdate|event\.(?:screen|client)[XY]/,
-  "synthetic renderer coordinates must not drive Inspector position",
-);
-assert.match(
-  activityIpcHandlersSource,
-  /contextInspectorGetCursorPoint[\s\S]*?assertCurrentInspectorSender[\s\S]*?screen\.getCursorScreenPoint\(\)/,
-  "OS cursor reads must remain restricted to the current Inspector main frame",
-);
-assert.match(
-  contextInspectorStyles,
-  /\.stage\.is-window-dragging \.lumen\s*\{[\s\S]*?pointer-events:\s*none/,
-  "the moving visual must not become a new pointer hit target during drag",
-);
-assert.match(
-  contextInspectorWindowSource,
-  /rendererReady[\s\S]*?nativeReadyToShow[\s\S]*?showIfReady/,
-  "the Inspector must gate its first native show on both renderer and native readiness",
-);
-assert.doesNotMatch(
-  contextInspectorWindowSource,
-  /ready-to-show[\s\S]*?win\.showInactive\(\)/,
-  "ready-to-show must not expose the renderer before its initial layout settles",
-);
-assert.match(
-  contextInspectorRendererSource,
-  /getState\(\)[\s\S]*?render\(state\)[\s\S]*?syncWindowLayoutMode\(\)[\s\S]*?markRendererReady\(\)/,
-  "the renderer must settle its first state and local layout before signaling ready",
-);
+for (const rendererFirst of [false, true]) {
+  const controller = inspectorModule.createContextInspectorWindowController({
+    getMainWindow: () => null,
+    getState: () => ({}),
+    subscribeState: () => () => {},
+    getUiLocale: () => "en",
+    logDesktop() {},
+  });
+  const window = controller.show();
+  assert.equal(window.options.movable, false);
+  assert.equal(window.isVisible(), false);
+  if (rendererFirst) controller.markRendererReady();
+  else window.emit("ready-to-show");
+  assert.equal(window.shows, 0, "One readiness signal is insufficient");
+  if (rendererFirst) window.emit("ready-to-show");
+  else controller.markRendererReady();
+  assert.equal(window.shows, 1);
+  window.webContents.emit("did-start-loading");
+  assert.equal(window.isVisible(), false);
+  window.webContents.emit("did-finish-load");
+  assert.equal(window.shows, 1, "Reload must wait for the new renderer");
+  controller.markRendererReady();
+  assert.equal(window.shows, 2);
+  controller.reposition();
+  assert.equal(
+    window.boundsWrites,
+    0,
+    "Unchanged display must not resize the overlay",
+  );
+  controller.hide();
+  controller.markRendererReady();
+  assert.equal(window.shows, 2, "Explicit hide must survive late readiness");
+  controller.dispose();
+}
 
 const standaloneMacRoute = runDesktopPolish({
   platform: "darwin",

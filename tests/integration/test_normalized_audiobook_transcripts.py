@@ -28,7 +28,7 @@ from app.services.content.audiobook.normalized_transcripts import (
 from app.services.content.audiobook.transcript_document import (
     prepare_transcript_document,
 )
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 

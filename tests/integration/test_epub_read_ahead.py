@@ -44,8 +44,8 @@ from app.services.content.core.managed_resource_read import read_resource_bytes
 from app.services.content.reading.epub_read_ahead import resolve_forward_batch_end
 from app.services.content.reading.managed_epub_read import resolve_managed_epub_read
 from app.services.core.source_id import build_epub_source_id
-from tests.integration.test_content_publications import publications  # noqa: F401
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_epub_aliases import sql_only  # noqa: F401
 
 pytestmark = pytest.mark.integration

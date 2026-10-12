@@ -1,12 +1,13 @@
 """Opt-in PostgreSQL Clip replay/locking contracts; never use a shared database."""
 
 import asyncio
-import os
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+
+from tests.helpers.postgres import postgres_test_url
 from fastapi import HTTPException
 from sqlalchemy import func, select, text, update
 from sqlalchemy.engine import make_url
@@ -31,16 +32,14 @@ from app.services.learning import podcast_clip_local_service as local
 from app.services.learning import podcast_review_service as owner
 from tests.helpers.podcast_clip_local import answer_request, clips, start_request
 
-pytestmark = [pytest.mark.integration, pytest.mark.external]
+pytestmark = [pytest.mark.integration, pytest.mark.external, pytest.mark.postgres]
 USER_ID = "101"
 OTHER_USER_ID = "102"
 
 
 @asynccontextmanager
 async def rehearsal():
-    raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "").strip()
-    if not raw:
-        pytest.skip("LUMORA_TEST_POSTGRES_URL is not configured")
+    raw = postgres_test_url()
     url = make_url(raw)
     assert url.get_backend_name() == "postgresql"
     assert url.host in {"127.0.0.1", "localhost", "::1"}

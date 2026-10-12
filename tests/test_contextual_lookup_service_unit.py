@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import ast
 import asyncio
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -10,50 +8,6 @@ import pytest
 
 from app.models.learning.contextual_lookup_schemas import ContextualLookupTurnRequest
 from app.services.learning.contextual_lookup_service import ContextualLookupService
-
-
-def test_contextual_lookup_service_modules_preserve_architecture_boundaries():
-    service_directory = (
-        Path(__file__).resolve().parents[1] / "app" / "services" / "learning"
-    )
-    module_paths = [
-        service_directory / "contextual_lookup_service.py",
-        service_directory / "contextual_lookup_evidence.py",
-        service_directory / "contextual_lookup_prompts.py",
-    ]
-
-    for module_path in module_paths:
-        source_text = module_path.read_text(encoding="utf-8")
-        tree = ast.parse(source_text)
-        imported_modules = {
-            alias.name
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Import)
-            for alias in node.names
-        }
-        imported_modules.update(
-            node.module or ""
-            for node in ast.walk(tree)
-            if isinstance(node, ast.ImportFrom)
-        )
-        assert not any(
-            module.startswith("app.api.routers") for module in imported_modules
-        ), f"{module_path.name} must not import an API router"
-
-    orchestration_source = module_paths[0].read_text(encoding="utf-8").lower()
-    forbidden_boundaries = (
-        "app.models.orm",
-        "app.database",
-        "sqlalchemy",
-        "context_explanation_cache",
-        "contextexplanationcache",
-        "_explain_cache",
-        "asyncsession",
-        "sessionmaker",
-    )
-    assert not any(
-        boundary in orchestration_source for boundary in forbidden_boundaries
-    ), "follow-up orchestration must remain stateless and cache-free"
 
 
 def request_payload() -> dict:

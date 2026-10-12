@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ImgHTMLAttributes } from "react";
 import { CoverCard } from "./coverCard";
 
 const fixture = vi.hoisted(() => ({
@@ -13,6 +14,12 @@ vi.mock("../../hooks/useWebCachedImage", () => ({
     data: { status: fixture.status, uri: fixture.uri },
     actions: { failed: fixture.failed },
   }),
+}));
+
+vi.mock("../../components/podcast/PodcastArtworkImage", () => ({
+  default: (props: ImgHTMLAttributes<HTMLImageElement>) => (
+    <img {...props} data-podcast-artwork-queue="true" />
+  ),
 }));
 
 const book = {
@@ -29,6 +36,42 @@ beforeEach(() => {
   fixture.status = "loading";
   fixture.uri = null;
   fixture.failed.mockReset().mockReturnValue(false);
+});
+
+describe("cover loading and state", () => {
+  it.each(["normal", "high"] as const)(
+    "uses the correct %s image priority",
+    (priority) => {
+      const { container } = render(
+        <CoverCard
+          item={book}
+          imagePriority={priority === "high" ? "high" : undefined}
+        />,
+      );
+      const image = container.querySelector("img")!;
+      expect(image).toHaveAttribute(
+        "loading",
+        priority === "high" ? "eager" : "lazy",
+      );
+      expect(image).toHaveAttribute("decoding", "async");
+      if (priority === "high")
+        expect(image).toHaveAttribute("fetchpriority", "high");
+    },
+  );
+  it("selects the podcast artwork loader", () => {
+    const { container } = render(
+      <CoverCard item={{ ...book, sourceType: "podcast" }} />,
+    );
+    expect(
+      container.querySelector("[data-podcast-artwork-queue]"),
+    ).not.toBeNull();
+  });
+  it("identifies a problem cover", () => {
+    render(
+      <CoverCard item={{ ...book, isProblem: true, coverImage: undefined }} />,
+    );
+    expect(screen.getByText("FAILED")).toBeVisible();
+  });
 });
 
 describe("audiobook cover fallback", () => {

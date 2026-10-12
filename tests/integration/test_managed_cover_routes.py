@@ -17,7 +17,7 @@ from app.services.content.core.content_publications import (
 )
 from app.services.content.core.cover_resource_service import build_shelf_cover_resource
 from app.services.content_providers.pdf.provider import PdfProvider
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_reading_upload import (
     reading_upload,  # noqa: F401
     book_input,

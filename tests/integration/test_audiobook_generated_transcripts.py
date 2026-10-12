@@ -27,7 +27,7 @@ from app.services.content.audiobook.normalized_transcripts import (
     persist_transcript_document,
     selected_transcript,
 )
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_normalized_audiobook_transcripts import (
     IDENTITY,
     prepared,

@@ -23,8 +23,8 @@ from app.services.content_providers.epub_provider import EpubProvider
 from app.services.core.managed_storage import StorageError
 from app.services.core.storage_materialization import DiskBudget
 from app.services.core.storage_workspace import StorageWorkspaces
-from tests.integration.test_content_publications import publications  # noqa: F401
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_epub_aliases import managed_book  # noqa: F401
 
 pytestmark = pytest.mark.integration

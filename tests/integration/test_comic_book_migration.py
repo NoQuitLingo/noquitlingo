@@ -29,8 +29,8 @@ from app.services.content.core.library_entries import include_verified_item
 from app.services.core.managed_storage import StorageError, fingerprint
 from app.services.core.storage_materialization import DiskBudget
 from app.services.core.storage_workspace import StorageWorkspaces
-from tests.integration.test_content_publications import publications  # noqa: F401
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_epub_relocation import preserved_rows
 from tests.integration.test_managed_pdf_routes import product_app
 from tests.test_comic_import import comic_input

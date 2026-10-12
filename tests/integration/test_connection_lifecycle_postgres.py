@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.helpers.postgres import postgres_test_url
+
 import asyncio
 from hashlib import sha256
 import os
@@ -34,13 +36,11 @@ from app.services.learning.sentence_study_service import SentenceStudyService
 from tests.helpers.generated_images import IMAGE_TABLES, make_owner, raster
 
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.postgres]
 
 
 def _rehearsal_url() -> URL:
-    raw = os.getenv("LUMORA_TEST_POSTGRES_URL", "").strip()
-    if not raw:
-        pytest.skip("LUMORA_TEST_POSTGRES_URL is not configured")
+    raw = postgres_test_url()
 
     url = make_url(raw)
     if url.get_backend_name() != "postgresql":

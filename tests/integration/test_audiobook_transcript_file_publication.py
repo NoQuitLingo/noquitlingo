@@ -27,7 +27,7 @@ from app.services.content.audiobook.transcript_preparation import (
 from app.services.content.audiobook.transcript_read import spool_transcript_document
 from app.services.core.managed_storage import StorageError
 from tests.integration.test_audiobook_transcript_read import transcript_reader  # noqa: F401
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 

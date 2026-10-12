@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authService } from "@lumoralingo/api";
-import { useContentUploadSelection } from "@lumoralingo/shared";
+import { useContentUploadSelection } from "./useContentUploadSelection";
 
 type Source = { name: string; grant: object };
 const source = (name: string): Source => ({ name, grant: {} });

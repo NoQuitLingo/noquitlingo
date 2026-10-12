@@ -33,6 +33,51 @@ const baseProps = {
 };
 
 describe("StudyBasketPanel", () => {
+  it("skips unchanged lookup work on clock ticks but renders replacement content", () => {
+    const readText = vi.fn(() => "saved lookup");
+    const lookupItems = [
+      {
+        key: "lookup-1",
+        kind: "word" as const,
+        get text() {
+          return readText();
+        },
+        sentence: "A saved lookup context.",
+        sentenceIndex: 1,
+        sourceId: "podcast:1:1",
+        count: 1,
+      },
+    ];
+    const view = render(
+      <StudyBasketPanel
+        {...baseProps}
+        lookupItems={lookupItems}
+        currentTime={12}
+        activeSegmentIndex={1}
+      />,
+    );
+    expect(readText).toHaveBeenCalled();
+    readText.mockClear();
+    view.rerender(
+      <StudyBasketPanel
+        {...baseProps}
+        lookupItems={lookupItems}
+        currentTime={13}
+        activeSegmentIndex={2}
+      />,
+    );
+    expect(readText).not.toHaveBeenCalled();
+    view.rerender(
+      <StudyBasketPanel
+        {...baseProps}
+        lookupItems={[{ ...lookupItems[0], text: "replacement lookup" }]}
+        currentTime={13}
+      />,
+    );
+    expect(screen.getByText("replacement lookup")).toBeVisible();
+    expect(screen.queryByText("saved lookup")).toBeNull();
+  });
+
   it("collapses and expands each study basket section from its heading", async () => {
     const user = userEvent.setup();
     render(

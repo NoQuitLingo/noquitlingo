@@ -59,6 +59,14 @@ async function mockPodcastApis(page: Page) {
   await installStrictApiMock(page, "critical podcast", async (route, url) => {
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
     if (await fulfillEmptyTranscriptionJobsBatch(route)) return true;
+    if (
+      route.request().method() === "GET" &&
+      url.pathname === "/api/content/continue" &&
+      url.search === "?limit=20"
+    ) {
+      await fulfillJson(route, { items: [] });
+      return true;
+    }
 
     switch (url.pathname) {
       case "/api/podcast/feeds":
@@ -723,6 +731,45 @@ test("podcast feed opens an episode and starts normal playback", async ({
   await expect(
     page.getByRole("button", { name: "Open current podcast list" }),
   ).toBeVisible();
+});
+
+test("expanded episode actions move mobile content but leave desktop content stationary", async ({
+  page,
+}) => {
+  await mockPodcastApis(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/podcast");
+  await page.getByText("Critical Feed").click();
+  const title = page.getByText("Critical Podcast Episode");
+  await expect(title).toBeVisible();
+  const x = () =>
+    title.evaluate((element) => element.getBoundingClientRect().x);
+  await page.addStyleTag({
+    content: "*, *::before, *::after { transition-duration: 0s !important; }",
+  });
+  const initialX = await x();
+  await title.dispatchEvent("pointerdown", {
+    pointerType: "touch",
+    clientX: 300,
+  });
+  await title.dispatchEvent("pointerup", {
+    pointerType: "touch",
+    clientX: 100,
+  });
+  await expect.poll(async () => (await x()) - initialX).toBeLessThan(-30);
+  await page.setViewportSize({ width: 1100, height: 800 });
+  const expandedX = await x();
+  await title.dispatchEvent("pointerdown", {
+    pointerType: "touch",
+    clientX: 300,
+  });
+  await title.dispatchEvent("pointerup", {
+    pointerType: "touch",
+    clientX: 300,
+  });
+  await expect
+    .poll(async () => Math.abs((await x()) - expandedX))
+    .toBeLessThan(1);
 });
 
 test("Library Continue Listening resolves current playback and progress", async ({

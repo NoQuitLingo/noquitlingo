@@ -109,6 +109,34 @@ export default defineConfig([
     },
   },
   {
+    files: ["src/**/*.{js,jsx,ts,tsx}"],
+    ignores: ["src/test/**", "src/**/*.test.*", "src/**/*.spec.*"],
+    rules: {
+      "no-console": "error",
+      "no-restricted-globals": ["error", "alert", "confirm", "prompt"],
+      "no-restricted-properties": [
+        "error",
+        ...["window", "globalThis", "self"].flatMap((object) =>
+          ["alert", "confirm", "prompt"].map((property) => ({
+            object,
+            property,
+            message:
+              "Use a shared accessible dialog rather than a native browser dialog.",
+          })),
+        ),
+      ],
+    },
+  },
+  {
+    // These sinks sanitize and bound diagnostics; callers must use their APIs.
+    files: [
+      "src/components/content/registry.ts",
+      "src/utils/actionFailureReporting.ts",
+      "src/utils/logBridge.ts",
+    ],
+    rules: { "no-console": "off" },
+  },
+  {
     files: ["vite.config.js", "postcss.config.js", "tailwind.config.js"],
     languageOptions: {
       globals: globals.node,

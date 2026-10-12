@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.db import local_schema
 from app.db.pragmas import install_sqlite_pragmas
 from tests.helpers.library_entries import assert_migrated_entries, seed_legacy_library
-from tests.test_content_publication_migration import load_publication_migration
+from tests.helpers.content_publications import load_publication_migration
 from tests.test_library_entry_migration import load_migration as load_entry_migration
 from tests.test_managed_storage_migration import (
     load_migration as load_storage_migration,

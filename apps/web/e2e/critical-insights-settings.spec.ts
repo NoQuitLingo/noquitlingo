@@ -289,6 +289,12 @@ async function mockSettingsApis(page: Page) {
               license: { redistributable: true },
             },
           ],
+          runtime: {
+            state: "ready",
+            source_count: 2,
+            queryable_source_count: 2,
+            issues: [],
+          },
         });
         return true;
       case "/api/dictionary/local-imports/capabilities":
@@ -493,6 +499,47 @@ for (const theme of ["light", "dark"] as const) {
     await expect(navButton).toBeFocused();
   });
 }
+
+test("settings toggle responds to keyboard input and moves toward the inline end in LTR and RTL", async ({
+  page,
+}) => {
+  await mockSettingsApis(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/settings");
+  // Disable transitions before resetting either state, not mid-transition.
+  await page.addStyleTag({
+    content: "*, *::before, *::after { transition-duration: 0s !important; }",
+  });
+  const toggle = page
+    .getByRole("heading", { name: "Auto-Pronunciation" })
+    .locator("..")
+    .getByRole("button");
+  await expect(toggle).toBeVisible();
+  for (const direction of ["ltr", "rtl"] as const) {
+    await page.evaluate((value) => {
+      document.documentElement.dir = value;
+    }, direction);
+    if ((await toggle.getAttribute("aria-pressed")) === "true")
+      await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    // Measure within the track so page layout shifts are not thumb movement.
+    const thumbX = () =>
+      toggle.evaluate((element) => {
+        const thumb = element.querySelector("span")!;
+        return (
+          thumb.getBoundingClientRect().x - element.getBoundingClientRect().x
+        );
+      });
+    const off = await thumbX();
+    await toggle.focus();
+    await page.keyboard.press("Space");
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    if (direction === "ltr")
+      await expect.poll(async () => (await thumbX()) - off).toBeGreaterThan(10);
+    else
+      await expect.poll(async () => (await thumbX()) - off).toBeLessThan(-10);
+  }
+});
 
 test("settings bounds language choices and persists other preferences", async ({
   page,

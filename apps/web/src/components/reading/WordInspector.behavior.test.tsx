@@ -76,7 +76,106 @@ const getRenderedParagraph = (text: string) =>
       element?.tagName.toLowerCase() === "p" && element.textContent === text,
   );
 
+describe("WordInspector activity and focus", () => {
+  it("reports activity for interactions inside the inspector", async () => {
+    const user = userEvent.setup();
+    const onUserActivity = vi.fn();
+    const { container } = render(
+      <WordInspector
+        {...baseProps}
+        selectedWord="speculation"
+        currentSentenceContext="Speculation mounted."
+        inspectorData={{
+          found: true,
+          sources: [
+            {
+              sourceId: "free_ecdict",
+              displayName: "Free ECDICT",
+              found: true,
+              entries: [{ headword: "speculation" }],
+            },
+            {
+              sourceId: "local_collins",
+              displayName: "Collins",
+              found: true,
+              entries: [{ headword: "speculation" }],
+            },
+          ],
+        }}
+        onUserActivity={onUserActivity}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /collins/i }));
+    fireEvent.scroll(container.querySelector(".custom-scrollbar")!);
+    fireEvent.keyDown(
+      screen.getByRole("dialog", { name: /lookup speculation/i }),
+      {
+        key: "ArrowDown",
+      },
+    );
+
+    expect(onUserActivity).toHaveBeenCalledTimes(4);
+  });
+
+  it("focuses the dialog shell without highlighting TTS and traps Tab navigation", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <>
+        <button>Background control</button>
+        <WordInspector
+          {...baseProps}
+          selectedWord="speculation"
+          currentSentenceContext="Speculation mounted."
+          inspectorData={{
+            found: true,
+            sources: [
+              {
+                sourceId: "free_ecdict",
+                displayName: "Free ECDICT",
+                found: true,
+                entries: [{ headword: "speculation" }],
+              },
+            ],
+          }}
+        />
+      </>,
+    );
+
+    const dialog = screen.getByRole("dialog", {
+      name: /lookup speculation/i,
+    });
+    const playButton = container.querySelector(
+      "button[title='Play pronunciation']",
+    ) as HTMLButtonElement;
+    const addToReviewButton = screen.getByRole("button", {
+      name: /add to review/i,
+    });
+
+    await waitFor(() => expect(document.activeElement).toBe(dialog));
+    expect(document.activeElement).not.toBe(playButton);
+
+    await user.tab();
+    expect(document.activeElement).toBe(playButton);
+
+    addToReviewButton.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(playButton);
+
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(addToReviewButton);
+    expect(document.activeElement).not.toBe(
+      screen.getByRole("button", { name: /background control/i }),
+    );
+  });
+});
+
 describe("WordInspector behavior", () => {
+  it("offers unmarking for a known word", () => {
+    render(<WordInspector {...baseProps} isWordKnown />);
+    expect(screen.getByRole("button", { name: "Unmark Known" })).toBeEnabled();
+  });
+
   it("loads history when dictionary data arrives without a loading-flag change", async () => {
     const { rerender } = render(
       <WordInspector {...baseProps} inspectorData={null} />,

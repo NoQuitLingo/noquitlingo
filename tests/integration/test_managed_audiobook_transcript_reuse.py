@@ -12,7 +12,7 @@ from app.models.content.audiobook_transcript_orm import (
 from app.services.content.audiobook.managed_audiobook_bundle import (
     resolve_audiobook_bundle,
 )
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_audiobook_upload import audio  # noqa: F401
 from tests.integration.test_managed_audiobook_transcription import (
     ReusableEngine,

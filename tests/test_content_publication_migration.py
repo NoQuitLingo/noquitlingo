@@ -1,6 +1,4 @@
-from importlib.util import module_from_spec, spec_from_file_location
 from io import StringIO
-from pathlib import Path
 
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
@@ -11,22 +9,13 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.db import local_schema
 from app.db.pragmas import install_sqlite_pragmas
 
+from tests.helpers.content_publications import load_publication_migration
+
 TABLES = (
     "content_publications",
     "content_publication_resources",
     "content_publication_units",
 )
-
-
-def load_publication_migration():
-    path = (
-        Path(__file__).parents[1]
-        / "alembic/versions/b5e8f1a3c647_add_content_publication_maps.py"
-    )
-    spec = spec_from_file_location("content_publication_migration", path)
-    module = module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 @pytest.mark.parametrize("dialect", ["postgresql", "sqlite"])

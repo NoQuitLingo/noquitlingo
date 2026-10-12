@@ -22,7 +22,7 @@ from app.services.content.index.content_index_query_service import (
 )
 from app.services.content_providers.epub.artifact_codec import artifact_from_envelope
 from app.services.content_providers.epub_provider import EpubLoadResult, EpubProvider
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_reading_upload import reading_upload, uploaded  # noqa: F401
 from tests.integration.test_managed_pdf_routes import product_app
 from tests.test_epub_import_builder import image_book

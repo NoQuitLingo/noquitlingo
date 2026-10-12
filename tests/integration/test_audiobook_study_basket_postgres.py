@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from tests.helpers.postgres import postgres_test_url
+
 import asyncio
 from contextlib import asynccontextmanager
-import os
 from uuid import uuid4
 
 import pytest
@@ -16,14 +17,12 @@ from app.api.routers.learning import study_basket as router
 from app.models.learning.study_basket_schemas import StudyBasketPayload
 from app.models.orm import StudyBasketState
 
-pytestmark = [pytest.mark.integration, pytest.mark.external]
+pytestmark = [pytest.mark.integration, pytest.mark.external, pytest.mark.postgres]
 
 
 @asynccontextmanager
 async def postgres_basket_rehearsal():
-    raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "").strip()
-    if not raw:
-        pytest.skip("LUMORA_TEST_POSTGRES_URL is not configured")
+    raw = postgres_test_url()
     url = make_url(raw)
     assert url.get_backend_name() == "postgresql"
     assert url.host in {"127.0.0.1", "localhost", "::1"}

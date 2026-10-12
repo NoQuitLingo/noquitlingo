@@ -20,7 +20,7 @@ from app.services.content.reading.epub_alias_projection import (
 )
 from app.services.content.reading.epub_unit_migration import EPUB_UNIT_ALIAS_DETAIL_KEY
 from app.services.core.storage_read_cache import StorageReadCache
-from tests.integration.test_content_publications import publications  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
 from tests.integration.test_epub_alias_projection import (
     alias_sql,  # noqa: F401
     aliases,
@@ -29,7 +29,7 @@ from tests.integration.test_epub_alias_projection import (
 )  # noqa: F401
 from tests.integration.test_epub_prepared_read import prepared_book, assert_released  # noqa: F401
 from tests.integration.test_epub_state_streaming import state_book  # noqa: F401
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_epub_aliases import managed_book  # noqa: F401
 
 pytestmark = pytest.mark.integration

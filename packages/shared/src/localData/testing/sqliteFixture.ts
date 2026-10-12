@@ -1,6 +1,12 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRequire } from "node:module";
 import type { CacheSqlConnection } from "../../clientCache/sqliteStorage";
 import { createSqliteLocalDataStorage } from "../sqliteStorage";
+
+// Node 22 exposes SQLite at runtime, but Vite's builtin inventory does not
+// recognize it. Keep this Node-only fixture outside the bundler's import graph.
+const { DatabaseSync } = createRequire(import.meta.url)(
+  "node:sqlite",
+) as typeof import("node:sqlite");
 
 /** Real SQL schema/transactions, with the native owner's serialized connection. */
 export async function createLocalSqliteFixture(filename = ":memory:") {

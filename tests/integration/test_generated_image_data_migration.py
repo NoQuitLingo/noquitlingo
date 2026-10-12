@@ -11,13 +11,14 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import logging
-import os
 from threading import Event, get_ident
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 from httpx import ASGITransport, AsyncClient
 import pytest
+
+from tests.helpers.postgres import postgres_test_url
 import pytest_asyncio
 from sqlalchemy import delete, event, func, inspect, select, text, update
 from sqlalchemy.engine import make_url
@@ -50,7 +51,12 @@ from tests.helpers.generated_images import IMAGE_TABLES, make_owner, raster
 from tests.integration.test_managed_generated_images import bearer, image_app
 
 pytestmark = pytest.mark.integration
-MATRIX = ["sqlite-local", "sqlite-s3", "postgresql-local", "postgresql-s3"]
+MATRIX = [
+    "sqlite-local",
+    "sqlite-s3",
+    pytest.param("postgresql-local", marks=pytest.mark.postgres),
+    pytest.param("postgresql-s3", marks=pytest.mark.postgres),
+]
 STAMP = datetime(2020, 3, 4, 5, 6, 7, 123456, tzinfo=timezone.utc)
 SENTENCE = "They take off at noon."
 
@@ -65,9 +71,7 @@ async def runtime(request, tmp_path, monkeypatch):
     admin = None
     schema = None
     if backend == "postgresql":
-        raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "").strip()
-        if not raw:
-            pytest.skip("LUMORA_TEST_POSTGRES_URL is not configured")
+        raw = postgres_test_url()
         url = make_url(raw)
         assert url.get_backend_name() == "postgresql"
         assert url.host in {"localhost", "127.0.0.1", "::1"}

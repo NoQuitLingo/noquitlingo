@@ -12,7 +12,9 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 
 ```powershell
 pnpm dev:desktop
-pnpm test:desktop:smoke
+pnpm --filter @lumoralingo/desktop test:contracts # Node/VM boundaries, no app build
+pnpm --filter @lumoralingo/desktop test:runtime   # build once, then Electron smoke
+pnpm test:desktop:smoke                         # both phases
 pnpm test:desktop:e2e
 pnpm dist:desktop:win
 ```

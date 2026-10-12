@@ -32,8 +32,8 @@ from tests.integration.test_comic_managed_read import (
     _publish,
     _guard_io,
 )  # noqa: F401
-from tests.integration.test_content_publications import publications  # noqa: F401
-from tests.integration.test_library_entries import library_database as shared_database  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
+from tests.helpers.library_runtime import library_database as shared_database  # noqa: F401
 from tests.integration.test_managed_reading_upload import (
     reading_upload,  # noqa: F401
     book_input,

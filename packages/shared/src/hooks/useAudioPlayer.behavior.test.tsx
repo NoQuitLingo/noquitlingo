@@ -3,7 +3,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { useAudioPlayer } from "@lumoralingo/shared";
+import { useAudioPlayer } from "./useAudioPlayer";
 
 describe("useAudioPlayer pending source", () => {
   afterEach(() => {

@@ -24,15 +24,6 @@ import {
 } from "./mobileUnifiedPlayerLayout";
 
 describe("mobile unified player layout", () => {
-  it("keeps transcript-first layout by default instead of stacking study tools first", () => {
-    const layout = getMobileUnifiedPlayerLayout({
-      sourceType: "podcast",
-    });
-
-    expect(layout.primaryHeaderSections).toEqual(["playback"]);
-    expect(layout.inlineToolSections).toEqual([]);
-  });
-
   it("keeps global collocation preferences out of podcast session tools", () => {
     const layout = getMobileUnifiedPlayerLayout({
       sourceType: "podcast",

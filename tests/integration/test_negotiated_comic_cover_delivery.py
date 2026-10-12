@@ -28,7 +28,7 @@ from tests.integration.test_content_delivery import (
     delivery,  # noqa: F401
     user_headers,
 )
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_negotiated_cover_delivery import (
     ACCEPT,
     MEDIA_TYPE,

@@ -1,7 +1,6 @@
 """Test structured block extraction from EPUB files."""
 
 import pytest
-from pathlib import Path
 
 from app.services.content_providers import epub_provider as module
 from app.services.content_providers.epub_provider import EpubProvider
@@ -14,52 +13,45 @@ from tests.helpers.epub_fixtures import (
 
 
 @pytest.mark.asyncio
-async def test_epub_blocks_extraction():
-    """Test that blocks are extracted with correct ordering."""
+async def test_epub_blocks_extraction(tmp_path):
+    """Owned EPUB bytes require the heading/image/text ordering to survive fetch."""
+    module._epub_cache.clear()
     provider = EpubProvider()
-
-    # Check if test EPUB exists
-    epub_dir = Path("resources/epub")
-    if not epub_dir.exists():
-        pytest.skip("No EPUB directory")
-
-    epubs = list(epub_dir.glob("*.epub"))
-    if not epubs:
-        pytest.skip("No EPUB files found")
-
-    # Load first EPUB - try multiple chapters (first might be cover/toc)
-    filename = epubs[0].name
-    bundle = None
-    paragraph_blocks = []
-
-    for chapter_idx in range(10):  # Try up to 10 chapters
-        try:
-            bundle = await provider.fetch(filename, chapter_index=chapter_idx)
-            paragraph_blocks = [b for b in bundle.blocks if b.type.value == "paragraph"]
-            if paragraph_blocks:
-                break
-        except IndexError:
-            break
-
-    # Verify blocks exist
-    assert bundle is not None, "Should load at least one chapter"
-    assert bundle.blocks is not None, "Blocks should be populated"
-
-    # We should find at least one chapter with paragraphs
-    assert len(paragraph_blocks) > 0, (
-        f"Should have paragraph blocks (tried chapters 0-{chapter_idx})"
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+    write_epub_fixture(
+        tmp_path / "ordered.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    "chapter",
+                    "Text/chapter.xhtml",
+                    "Ordered chapter",
+                    '<h1>Ordered chapter</h1><img src="../Images/panel.jpg" alt="Panel"/>'
+                    "<p>The first paragraph contains a complete sentence.</p>"
+                    "<p>The final paragraph also contains a complete sentence.</p>",
+                )
+            ],
+            resources=[
+                EpubResource("panel", "Images/panel.jpg", b"panel-bytes", "image/jpeg")
+            ],
+            spine_ids=["chapter"],
+        ),
     )
-
-    # First paragraph should have at least one sentence
-    first_para = paragraph_blocks[0]
-    assert len(first_para.sentences) > 0, "First paragraph should have sentences"
-
-    # Verify images appear before paragraphs if present in original
-    image_blocks = [b for b in bundle.blocks if b.type.value == "image"]
-    if image_blocks:
-        first_image_idx = bundle.blocks.index(image_blocks[0])
-        # Just verify both exist - exact ordering depends on content
-        assert first_image_idx >= 0
+    bundle = await provider.fetch("ordered.epub", chapter_index=0)
+    assert [block.type.value for block in bundle.blocks] == [
+        "heading",
+        "image",
+        "paragraph",
+        "paragraph",
+    ]
+    assert bundle.blocks[1].image_path == "Images/panel.jpg"
+    assert bundle.blocks[2].sentences == [
+        "The first paragraph contains a complete sentence."
+    ]
+    assert bundle.blocks[3].sentences == [
+        "The final paragraph also contains a complete sentence."
+    ]
 
 
 @pytest.mark.asyncio
@@ -115,12 +107,10 @@ async def test_blocks_preserve_dom_order():
     )
 
     # Image should come before paragraphs (at index 1)
-    if "image" in block_types:
-        image_idx = block_types.index("image")
-        para_indices = [i for i, t in enumerate(block_types) if t == "paragraph"]
-        if para_indices:
-            # Image should be before first paragraph
-            assert image_idx < para_indices[0], "Image should appear before paragraphs"
+    assert "image" in block_types
+    para_indices = [i for i, t in enumerate(block_types) if t == "paragraph"]
+    assert para_indices
+    assert block_types.index("image") < para_indices[0]
 
 
 def test_blocks_extract_plain_list_items_without_duplicating_nested_paragraphs():

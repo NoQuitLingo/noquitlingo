@@ -23,7 +23,7 @@ from app.services.content_providers.comic.library_repository import (
     ComicLibraryRepository,
 )
 from app.services.content_providers.comic.provider import ComicProvider
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 

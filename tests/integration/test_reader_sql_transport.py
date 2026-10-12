@@ -33,7 +33,7 @@ from app.services.content.core.reader_sql_snapshot import (
 )
 from app.services.core.managed_storage import StorageError
 from app.services.core.storage_read_cache import StorageReadCache
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 

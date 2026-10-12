@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from tests.helpers.postgres import postgres_test_url
+
 import asyncio
 from contextlib import asynccontextmanager
-import os
 from uuid import uuid4
 
 import pytest
@@ -16,14 +17,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.api.routers.content_interfaces import audiobook as router
 from app.models.orm import AudiobookProgressMutation, ContentProgressCursor
 
-pytestmark = [pytest.mark.integration, pytest.mark.external]
+pytestmark = [pytest.mark.integration, pytest.mark.external, pytest.mark.postgres]
 
 
 @asynccontextmanager
 async def postgres_progress_rehearsal():
-    raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "").strip()
-    if not raw:
-        pytest.skip("LUMORA_TEST_POSTGRES_URL is not configured")
+    raw = postgres_test_url()
     url = make_url(raw)
     assert url.get_backend_name() == "postgresql"
     assert url.host in {"127.0.0.1", "localhost", "::1"}

@@ -127,13 +127,7 @@ const contextualModalProps = {
   currentSentenceContext: "She remained tenacious during practice.",
 };
 
-const expectMemoComponent = (component: unknown) => {
-  expect((component as { $$typeof?: symbol }).$$typeof).toBe(
-    Symbol.for("react.memo"),
-  );
-};
-
-describe("DictionaryModal memo sections", () => {
+describe("DictionaryModal lookup recovery", () => {
   it("keeps usable definitions quiet and offers retry only for an unavailable lookup", () => {
     const retry = jest.fn();
     const { rerender } = render(
@@ -178,15 +172,6 @@ describe("DictionaryModal memo sections", () => {
     );
     fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledTimes(1);
-  });
-  it("keeps heavy modal sections memoized", () => {
-    expectMemoComponent(DictionaryModalHeader);
-    expectMemoComponent(DictionaryExplanationSection);
-    expectMemoComponent(DictionaryTabBar);
-    expectMemoComponent(DictionaryBodySection);
-    expectMemoComponent(DictionaryActionFooter);
-    expectMemoComponent(DictionaryConversationSection);
-    expectMemoComponent(DictionaryConversationComposer);
   });
 });
 

@@ -32,8 +32,8 @@ from app.services.content_providers.comic.archive_tool import (
 )
 from app.services.content_providers.comic.delivery_manifest import ComicDeliveryManifest
 from app.services.core.managed_storage import StorageError
-from tests.integration.test_content_publications import publications  # noqa: F401
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.test_comic_import import comic_input
 
 pytestmark = pytest.mark.integration

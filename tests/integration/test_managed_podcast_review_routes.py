@@ -42,7 +42,7 @@ from tests.helpers.local_retention import (
     assert_not_retained,
     assert_retained,
 )
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.test_podcast_review_asset_preparation import (
     _generate_tone,
     real_media_tools,  # noqa: F401

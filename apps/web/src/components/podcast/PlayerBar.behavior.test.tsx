@@ -162,47 +162,6 @@ describe("PlayerBar behavior", () => {
     });
   });
 
-  it("keeps desktop playback controls centered independently of title and trailing actions", () => {
-    renderSurface(vi.fn(async () => makeCurrentList()));
-
-    const desktopBar = screen.getByTestId("desktop-podcast-player-bar");
-    const centerControls = screen.getByTestId(
-      "desktop-podcast-playback-controls",
-    );
-    const titleScroller = screen.getByTestId("desktop-podcast-title");
-    const trailingControls = screen.getByTestId(
-      "desktop-podcast-trailing-controls",
-    );
-
-    expect(desktopBar).toHaveClass(
-      "grid",
-      "grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]",
-    );
-    expect(centerControls).toHaveClass("justify-self-center");
-    expect(trailingControls).toHaveClass("justify-self-end");
-    expect(titleScroller).toHaveClass(
-      "overflow-x-auto",
-      "overscroll-x-contain",
-      "whitespace-nowrap",
-      "no-scrollbar",
-    );
-    expect(titleScroller).not.toHaveClass("truncate");
-  });
-
-  it("uses matching round icon buttons for desktop list, speed, and Live CC actions", () => {
-    renderSurface(vi.fn(async () => makeCurrentList()));
-
-    const trailingControls = screen.getByTestId(
-      "desktop-podcast-trailing-controls",
-    );
-    const [listButton, speedButton, liveCaptionButton] =
-      within(trailingControls).getAllByRole("button");
-
-    [listButton, speedButton, liveCaptionButton].forEach((button) => {
-      expect(button).toHaveClass("rounded-full", "p-2");
-    });
-  });
-
   it("expands desktop speed controls inline and adjusts in 0.1x steps", async () => {
     const user = userEvent.setup();
     const setPlaybackRate = vi.fn();
@@ -369,6 +328,21 @@ describe("PlayerBar behavior", () => {
 
     expect(startLiveCaptions).toHaveBeenCalledTimes(1);
     input.remove();
+  });
+
+  it("shows current captions alongside recent context", () => {
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      undefined,
+      {
+        status: "listening",
+        partialText: "current words",
+        recentSegments: ["previous words"],
+        isAvailable: true,
+      },
+    );
+    expect(screen.getAllByText("current words").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("previous words").length).toBeGreaterThan(0);
   });
 
   it("stops active Live CC with C", () => {

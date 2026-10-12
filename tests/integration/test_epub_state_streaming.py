@@ -35,9 +35,9 @@ from app.services.core.source_id import build_epub_source_id
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.core.observability import ApplicationError
 from app.services.core.storage_read_cache import StorageReadCache
-from tests.integration.test_content_publications import publications  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
 from tests.integration.test_epub_prepared_read import prepared_book, assert_released  # noqa: F401
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_epub_aliases import managed_book  # noqa: F401
 from tests.integration.test_managed_pdf_routes import product_app
 from tests.test_managed_byte_response import run_response

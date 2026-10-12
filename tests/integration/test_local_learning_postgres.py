@@ -1,13 +1,14 @@
 """Opt-in PostgreSQL prepared learning and races in an owned temporary schema."""
 
 import asyncio
-import os
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+
+from tests.helpers.postgres import postgres_test_url
 from fastapi import HTTPException
 from sqlalchemy import event, func, inspect, select, text
 from sqlalchemy.engine import make_url
@@ -40,7 +41,7 @@ from app.services.learning.review_scheduling_service import (
     schedule_fuzz_seed,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.external]
+pytestmark = [pytest.mark.integration, pytest.mark.external, pytest.mark.postgres]
 USER_ID = "101"
 UNIT_SOURCE_ID = "plain_text:text:0"
 TASK_TIMEOUT = 3
@@ -57,9 +58,7 @@ def isolated_side_effects(monkeypatch):
 
 @asynccontextmanager
 async def rehearsal():
-    raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "").strip()
-    if not raw:
-        pytest.skip("LUMORA_TEST_POSTGRES_URL is not configured")
+    raw = postgres_test_url()
     url = make_url(raw)
     assert url.get_backend_name() == "postgresql"
     assert url.host in {"127.0.0.1", "localhost", "::1"}

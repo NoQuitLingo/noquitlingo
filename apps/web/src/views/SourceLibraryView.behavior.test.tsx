@@ -102,6 +102,36 @@ vi.mock("../features/content-upload/ContentUploadExperience", () => ({
 // pre-pagination fixtures with books inside itemsLimit: 0 responses. Serve the
 // directory/state projections and first book page from that SAME fixture state.
 // Raw HTTP timing/counts and persistence are covered separately by cache tests.
+function shelfBook(
+  item_db_id: number,
+  item_id: string,
+  title: string,
+  overrides: Partial<SourceShelfItem> = {},
+): SourceShelfItem {
+  return {
+    item_db_id,
+    item_id,
+    title,
+    item_type: "book",
+    mode_capabilities: { reading: "native" },
+    ...overrides,
+  };
+}
+function indexStatus(overrides: Record<string, unknown> = {}) {
+  return {
+    schema_version: "1.0",
+    scope: "reading",
+    status: "idle",
+    rerun_requested: false,
+    generation: 1,
+    started_at: null,
+    completed_at: null,
+    last_error: null,
+    stats: {},
+    ...overrides,
+  };
+}
+
 function installLibraryFixtureTransport() {
   type Library = { sources: LocalSourceLibrarySource[] };
   let metadata: Promise<Library> | null = null;
@@ -261,32 +291,22 @@ const localReadingLibraryWithCollections = () => ({
         },
       ],
       items: [
-        {
-          item_db_id: 21,
-          item_id: "english-book",
-          title: "English Book",
-          item_type: "book",
-          mode_capabilities: { reading: "native" },
+        shelfBook(21, "english-book", "English Book", {
           library_folder: {
             root_kind: "folder",
             folder_key: "自建/英语",
             rel_path: "自建/英语/english-book.epub",
             parent_dirs: ["自建", "英语"],
           },
-        },
-        {
-          item_db_id: 22,
-          item_id: "ux-book",
-          title: "UX Book",
-          item_type: "book",
-          mode_capabilities: { reading: "native" },
+        }),
+        shelfBook(22, "ux-book", "UX Book", {
           library_folder: {
             root_kind: "folder",
             folder_key: "自建/UI UX",
             rel_path: "自建/UI UX/ux-book.epub",
             parent_dirs: ["自建", "UI UX"],
           },
-        },
+        }),
       ],
     },
   ],
@@ -322,17 +342,16 @@ describe("SourceLibraryView", () => {
     routerMocks.navigate.mockReset();
     contentUploadMocks.openFilePicker.mockReset();
 
-    sourcesApiMocks.getContentIndexStatus.mockResolvedValue({
-      schema_version: "1.0",
-      scope: "reading",
-      status: "idle",
-      rerun_requested: false,
-      generation: 1,
-      started_at: null,
-      completed_at: null,
-      last_error: null,
-      stats: {},
-    });
+    sourcesApiMocks.getContentIndexStatus.mockResolvedValue(
+      indexStatus({
+        status: "idle",
+
+        generation: 1,
+        started_at: null,
+
+        stats: {},
+      }),
+    );
     sourcesApiMocks.openItem.mockImplementation(async (_id, mode) => ({
       path: mode === "sentence_study" ? "/sentence-study" : "/reading",
       query: { book_id: "local-book" },
@@ -970,32 +989,22 @@ describe("SourceLibraryView", () => {
             },
           ],
           items: [
-            {
-              item_db_id: 21,
-              item_id: "english-book",
-              title: "English Book",
-              item_type: "book",
-              mode_capabilities: { reading: "native" },
+            shelfBook(21, "english-book", "English Book", {
               library_folder: {
                 root_kind: "folder",
                 folder_key: "自建/英语",
                 rel_path: "自建/英语/english-book.epub",
                 parent_dirs: ["自建", "英语"],
               },
-            },
-            {
-              item_db_id: 22,
-              item_id: "ux-book",
-              title: "UX Book",
-              item_type: "book",
-              mode_capabilities: { reading: "native" },
+            }),
+            shelfBook(22, "ux-book", "UX Book", {
               library_folder: {
                 root_kind: "folder",
                 folder_key: "自建/UI UX",
                 rel_path: "自建/UI UX/ux-book.epub",
                 parent_dirs: ["自建", "UI UX"],
               },
-            },
+            }),
           ],
         },
       ],
@@ -1036,20 +1045,8 @@ describe("SourceLibraryView", () => {
       item_count: 55,
     };
     const firstPage = [
-      {
-        item_db_id: 21,
-        item_id: "the-long-way-home",
-        title: "The Long Way Home",
-        item_type: "book",
-        mode_capabilities: { reading: "native" },
-      },
-      {
-        item_db_id: 22,
-        item_id: "small-things",
-        title: "Small Things Like These",
-        item_type: "book",
-        mode_capabilities: { reading: "native" },
-      },
+      shelfBook(21, "the-long-way-home", "The Long Way Home"),
+      shelfBook(22, "small-things", "Small Things Like These"),
       ...Array.from({ length: 48 }, (_, index) => ({
         item_db_id: 1000 + index,
         item_id: `other-${index}`,
@@ -1216,13 +1213,7 @@ describe("SourceLibraryView", () => {
             items_offset: 0,
             has_more_items: true,
             items: [
-              {
-                item_db_id: 21,
-                item_id: "first-book",
-                title: "First Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
-              },
+              shelfBook(21, "first-book", "First Book"),
               {
                 item_db_id: 23,
                 item_id: "pending-book",
@@ -1247,15 +1238,7 @@ describe("SourceLibraryView", () => {
             items_limit: 36,
             items_offset: 2,
             has_more_items: false,
-            items: [
-              {
-                item_db_id: 22,
-                item_id: "second-book",
-                title: "Second Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
-              },
-            ],
+            items: [shelfBook(22, "second-book", "Second Book")],
           },
         ],
       });
@@ -1321,80 +1304,54 @@ describe("SourceLibraryView", () => {
         folder_prefixes: [],
       },
     };
-    sourcesApiMocks.getLocalSourceLibrary
-      .mockResolvedValueOnce({
-        schema_version: "1.0",
-        sources: [
-          {
-            source_id: "builtin:reading:local",
-            source_type: "reading",
-            title: "Local EPUB Library",
-            summary: "Local books",
-            item_count: 236,
-            items_limit: 0,
-            items_offset: 0,
-            has_more_items: true,
-            library_collections: [collection],
-            items: [],
-          },
-        ],
-      })
-      .mockResolvedValueOnce({
-        schema_version: "1.0",
-        sources: [
-          {
-            source_id: "builtin:reading:local",
-            source_type: "reading",
-            title: "Local EPUB Library",
-            summary: "Local books",
-            item_count: 236,
-            items_limit: 96,
-            items_offset: 0,
-            has_more_items: true,
-            library_collections: [collection],
-            items: [
-              {
-                item_db_id: 21,
-                item_id: "general-book",
-                title: "General Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
-              },
-            ],
-          },
-        ],
-      })
-      .mockResolvedValueOnce({
-        schema_version: "1.0",
-        sources: [
-          {
-            source_id: "builtin:reading:local",
-            source_type: "reading",
-            title: "Local EPUB Library",
-            summary: "Local books",
-            item_count: 12,
-            items_limit: 96,
-            items_offset: 0,
-            has_more_items: false,
-            library_collections: [collection],
-            items: [
-              {
-                item_db_id: 22,
-                item_id: "english-book",
-                title: "English Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
-                library_folder: {
-                  root_kind: "folder",
-                  folder_key: "Local/English",
-                  rel_path: "Local/English/book.epub",
-                  parent_dirs: ["Local", "English"],
-                },
-              },
-            ],
-          },
-        ],
-      });
+    const directorySource = {
+      source_id: "builtin:reading:local",
+      source_type: "reading",
+      title: "Local EPUB Library",
+      summary: "Local books",
+      item_count: 236,
+      items_limit: 0,
+      items_offset: 0,
+      has_more_items: true,
+      library_collections: [collection],
+      items: [],
+    };
+    const generalBook = shelfBook(21, "general-book", "General Book");
+    const englishBook = shelfBook(22, "english-book", "English Book", {
+      library_folder: {
+        root_kind: "folder",
+        folder_key: "Local/English",
+        rel_path: "Local/English/book.epub",
+        parent_dirs: ["Local", "English"],
+      },
+    });
+    // Preparation can reread the directory or page in either order. Never let
+    // this scenario fall back to the unrelated one-book default fixture.
+    sourcesApiMocks.getLocalSourceLibrary.mockImplementation(
+      async ({ sourceId, collectionKey, itemsLimit = 0, itemsOffset = 0 }) => {
+        if (!sourceId)
+          return { schema_version: "1.0", sources: [directorySource] };
+        expect(sourceId).toBe(directorySource.source_id);
+        expect([null, collection.collection_key]).toContain(
+          collectionKey ?? null,
+        );
+        const filtered = collectionKey === collection.collection_key;
+        return {
+          schema_version: "1.0",
+          sources: [
+            {
+              ...directorySource,
+              item_count: filtered ? 12 : 236,
+              items_limit: itemsLimit,
+              items_offset: itemsOffset,
+              has_more_items: !filtered && itemsOffset === 0,
+              items:
+                itemsOffset === 0 ? [filtered ? englishBook : generalBook] : [],
+            },
+          ],
+        };
+      },
+    );
 
     render(
       <MemoryRouter initialEntries={["/library"]}>
@@ -1504,20 +1461,8 @@ describe("SourceLibraryView", () => {
             pending_item_count: 0,
           },
           items: [
-            {
-              item_db_id: 41,
-              item_id: "technology-book",
-              title: "Technology Book",
-              item_type: "book",
-              mode_capabilities: { reading: "native" },
-            },
-            {
-              item_db_id: 42,
-              item_id: "general-book",
-              title: "General Book",
-              item_type: "book",
-              mode_capabilities: { reading: "native" },
-            },
+            shelfBook(41, "technology-book", "Technology Book"),
+            shelfBook(42, "general-book", "General Book"),
           ],
         },
       ],
@@ -1596,12 +1541,7 @@ describe("SourceLibraryView", () => {
             },
           ],
           items: [
-            {
-              item_db_id: 51,
-              item_id: "mth-01",
-              title: "01 Dinosaurs Before Dark",
-              item_type: "book",
-              mode_capabilities: { reading: "native" },
+            shelfBook(51, "mth-01", "01 Dinosaurs Before Dark", {
               library_folder: {
                 root_kind: "folder",
                 folder_key: `${seriesRoot}/01 Dinosaurs Before Dark`,
@@ -1611,13 +1551,8 @@ describe("SourceLibraryView", () => {
                   "01 Dinosaurs Before Dark",
                 ],
               },
-            },
-            {
-              item_db_id: 52,
-              item_id: "mth-02",
-              title: "02 The Knight at Dawn",
-              item_type: "book",
-              mode_capabilities: { reading: "native" },
+            }),
+            shelfBook(52, "mth-02", "02 The Knight at Dawn", {
               library_folder: {
                 root_kind: "folder",
                 folder_key: `${seriesRoot}/02 The Knight at Dawn`,
@@ -1627,20 +1562,15 @@ describe("SourceLibraryView", () => {
                   "02 The Knight at Dawn",
                 ],
               },
-            },
-            {
-              item_db_id: 53,
-              item_id: "standalone",
-              title: "Standalone Book",
-              item_type: "book",
-              mode_capabilities: { reading: "native" },
+            }),
+            shelfBook(53, "standalone", "Standalone Book", {
               library_folder: {
                 root_kind: "folder",
                 folder_key: "自建/英语",
                 rel_path: "自建/英语/standalone.epub",
                 parent_dirs: ["自建", "英语"],
               },
-            },
+            }),
           ],
         },
       ],
@@ -1702,15 +1632,7 @@ describe("SourceLibraryView", () => {
             source_type: "reading",
             title: "Local EPUB Library",
             summary: "Local books",
-            items: [
-              {
-                item_db_id: 31,
-                item_id: "old-book",
-                title: "Old Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
-              },
-            ],
+            items: [shelfBook(31, "old-book", "Old Book")],
           },
         ],
       })
@@ -1723,20 +1645,8 @@ describe("SourceLibraryView", () => {
             title: "Local EPUB Library",
             summary: "Local books",
             items: [
-              {
-                item_db_id: 31,
-                item_id: "old-book",
-                title: "Old Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
-              },
-              {
-                item_db_id: 32,
-                item_id: "uploaded-book",
-                title: "Uploaded Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
-              },
+              shelfBook(31, "old-book", "Old Book"),
+              shelfBook(32, "uploaded-book", "Uploaded Book"),
             ],
           },
         ],
@@ -1776,15 +1686,7 @@ describe("SourceLibraryView", () => {
             source_type: "reading",
             title: "Local EPUB Library",
             summary: "Local books",
-            items: [
-              {
-                item_db_id: 31,
-                item_id: "old-book",
-                title: "Old Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
-              },
-            ],
+            items: [shelfBook(31, "old-book", "Old Book")],
           },
         ],
       })
@@ -1797,20 +1699,8 @@ describe("SourceLibraryView", () => {
             title: "Local EPUB Library",
             summary: "Local books",
             items: [
-              {
-                item_db_id: 31,
-                item_id: "old-book",
-                title: "Old Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
-              },
-              {
-                item_db_id: 32,
-                item_id: "fresh-book",
-                title: "Fresh Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
-              },
+              shelfBook(31, "old-book", "Old Book"),
+              shelfBook(32, "fresh-book", "Fresh Book"),
             ],
           },
         ],
@@ -1866,15 +1756,7 @@ describe("SourceLibraryView", () => {
             source_type: "reading",
             title: "Local EPUB Library",
             summary: "Local books",
-            items: [
-              {
-                item_db_id: 45,
-                item_id: "watch-book",
-                title: "Watch Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
-              },
-            ],
+            items: [shelfBook(45, "watch-book", "Watch Book")],
           },
         ],
       })
@@ -1887,29 +1769,23 @@ describe("SourceLibraryView", () => {
             title: "Local EPUB Library",
             summary: "Local books",
             items: [
-              {
-                item_db_id: 45,
-                item_id: "watch-book",
-                title: "Watch Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
+              shelfBook(45, "watch-book", "Watch Book", {
                 index_status: "indexing",
-              },
+              }),
             ],
           },
         ],
       });
-    sourcesApiMocks.getContentIndexStatus.mockResolvedValueOnce({
-      schema_version: "1.0",
-      scope: "reading",
-      status: "running",
-      rerun_requested: false,
-      generation: 7,
-      started_at: "2026-06-16T12:00:00+00:00",
-      completed_at: null,
-      last_error: null,
-      stats: {},
-    });
+    sourcesApiMocks.getContentIndexStatus.mockResolvedValueOnce(
+      indexStatus({
+        status: "running",
+
+        generation: 7,
+        started_at: "2026-06-16T12:00:00+00:00",
+
+        stats: {},
+      }),
+    );
 
     render(
       <MemoryRouter initialEntries={["/library"]}>
@@ -1934,22 +1810,21 @@ describe("SourceLibraryView", () => {
 
   it("updates button indexing progress without reloading the whole shelf", async () => {
     vi.useFakeTimers();
-    sourcesApiMocks.getContentIndexStatus.mockResolvedValue({
-      schema_version: "1.0",
-      scope: "reading",
-      status: "running",
-      rerun_requested: false,
-      generation: 8,
-      started_at: "2026-06-16T12:00:00+00:00",
-      completed_at: null,
-      last_error: null,
-      stats: {
-        phase: "building_units",
-        processed_items: 12,
-        total_items: 46,
-        current_item: { title: "Progress Book" },
-      },
-    });
+    sourcesApiMocks.getContentIndexStatus.mockResolvedValue(
+      indexStatus({
+        status: "running",
+
+        generation: 8,
+        started_at: "2026-06-16T12:00:00+00:00",
+
+        stats: {
+          phase: "building_units",
+          processed_items: 12,
+          total_items: 46,
+          current_item: { title: "Progress Book" },
+        },
+      }),
+    );
     sourcesApiMocks.getLocalSourceLibrary
       .mockResolvedValueOnce({
         schema_version: "1.0",
@@ -1960,14 +1835,9 @@ describe("SourceLibraryView", () => {
             title: "Local EPUB Library",
             summary: "Local books",
             items: [
-              {
-                item_db_id: 46,
-                item_id: "progress-book",
-                title: "Progress Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
+              shelfBook(46, "progress-book", "Progress Book", {
                 index_status: "indexing",
-              },
+              }),
             ],
           },
         ],
@@ -1981,15 +1851,10 @@ describe("SourceLibraryView", () => {
             title: "Local EPUB Library",
             summary: "Local books",
             items: [
-              {
-                item_db_id: 46,
-                item_id: "progress-book",
-                title: "Progress Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
+              shelfBook(46, "progress-book", "Progress Book", {
                 index_status: "indexing",
                 indexed_units: 12,
-              },
+              }),
             ],
           },
         ],
@@ -2019,17 +1884,16 @@ describe("SourceLibraryView", () => {
 
   it("keeps the refresh button in indexing state while shelf items are pending", async () => {
     vi.useFakeTimers();
-    sourcesApiMocks.getContentIndexStatus.mockResolvedValue({
-      schema_version: "1.0",
-      scope: "reading",
-      status: "idle",
-      rerun_requested: false,
-      generation: 8,
-      started_at: null,
-      completed_at: null,
-      last_error: null,
-      stats: {},
-    });
+    sourcesApiMocks.getContentIndexStatus.mockResolvedValue(
+      indexStatus({
+        status: "idle",
+
+        generation: 8,
+        started_at: null,
+
+        stats: {},
+      }),
+    );
     sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue({
       schema_version: "1.0",
       sources: [
@@ -2039,14 +1903,9 @@ describe("SourceLibraryView", () => {
           title: "Local EPUB Library",
           summary: "Local books",
           items: [
-            {
-              item_db_id: 47,
-              item_id: "pending-book",
-              title: "Pending Book",
-              item_type: "book",
-              mode_capabilities: { reading: "native" },
+            shelfBook(47, "pending-book", "Pending Book", {
               index_status: "indexing",
-            },
+            }),
           ],
         },
       ],
@@ -2081,17 +1940,16 @@ describe("SourceLibraryView", () => {
 
   it("does not reload the whole shelf on repeated running status polling", async () => {
     vi.useFakeTimers();
-    sourcesApiMocks.getContentIndexStatus.mockResolvedValue({
-      schema_version: "1.0",
-      scope: "reading",
-      status: "running",
-      rerun_requested: false,
-      generation: 8,
-      started_at: "2026-06-16T12:00:00+00:00",
-      completed_at: null,
-      last_error: null,
-      stats: {},
-    });
+    sourcesApiMocks.getContentIndexStatus.mockResolvedValue(
+      indexStatus({
+        status: "running",
+
+        generation: 8,
+        started_at: "2026-06-16T12:00:00+00:00",
+
+        stats: {},
+      }),
+    );
     sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue({
       schema_version: "1.0",
       sources: [
@@ -2101,14 +1959,9 @@ describe("SourceLibraryView", () => {
           title: "Local EPUB Library",
           summary: "Local books",
           items: [
-            {
-              item_db_id: 47,
-              item_id: "steady-indexing-book",
-              title: "Steady Indexing Book",
-              item_type: "book",
-              mode_capabilities: { reading: "native" },
+            shelfBook(47, "steady-indexing-book", "Steady Indexing Book", {
               index_status: "indexing",
-            },
+            }),
           ],
         },
       ],
@@ -2142,22 +1995,21 @@ describe("SourceLibraryView", () => {
 
   it("shows backend indexing progress from status polling", async () => {
     vi.useFakeTimers();
-    sourcesApiMocks.getContentIndexStatus.mockResolvedValue({
-      schema_version: "1.0",
-      scope: "reading",
-      status: "running",
-      rerun_requested: false,
-      generation: 9,
-      started_at: "2026-06-16T12:00:00+00:00",
-      completed_at: null,
-      last_error: null,
-      stats: {
-        phase: "building_units",
-        processed_items: 2,
-        total_items: 46,
-        current_item: { title: "Big EPUB" },
-      },
-    });
+    sourcesApiMocks.getContentIndexStatus.mockResolvedValue(
+      indexStatus({
+        status: "running",
+
+        generation: 9,
+        started_at: "2026-06-16T12:00:00+00:00",
+
+        stats: {
+          phase: "building_units",
+          processed_items: 2,
+          total_items: 46,
+          current_item: { title: "Big EPUB" },
+        },
+      }),
+    );
     sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue({
       schema_version: "1.0",
       sources: [
@@ -2167,14 +2019,9 @@ describe("SourceLibraryView", () => {
           title: "Local EPUB Library",
           summary: "Local books",
           items: [
-            {
-              item_db_id: 47,
-              item_id: "big-epub",
-              title: "Big EPUB",
-              item_type: "book",
-              mode_capabilities: { reading: "native" },
+            shelfBook(47, "big-epub", "Big EPUB", {
               index_status: "indexing",
-            },
+            }),
           ],
         },
       ],
@@ -2207,33 +2054,31 @@ describe("SourceLibraryView", () => {
   it("detects backend periodic indexing after the page first sees idle status", async () => {
     vi.useFakeTimers();
     sourcesApiMocks.getContentIndexStatus
-      .mockResolvedValueOnce({
-        schema_version: "1.0",
-        scope: "reading",
-        status: "idle",
-        rerun_requested: false,
-        generation: 9,
-        started_at: null,
-        completed_at: null,
-        last_error: null,
-        stats: {},
-      })
-      .mockResolvedValueOnce({
-        schema_version: "1.0",
-        scope: "reading",
-        status: "running",
-        rerun_requested: false,
-        generation: 10,
-        started_at: "2026-06-16T12:05:00+00:00",
-        completed_at: null,
-        last_error: null,
-        stats: {
-          phase: "building_units",
-          processed_items: 0,
-          total_items: 3,
-          current_item: { title: "Periodic Book" },
-        },
-      });
+      .mockResolvedValueOnce(
+        indexStatus({
+          status: "idle",
+
+          generation: 9,
+          started_at: null,
+
+          stats: {},
+        }),
+      )
+      .mockResolvedValueOnce(
+        indexStatus({
+          status: "running",
+
+          generation: 10,
+          started_at: "2026-06-16T12:05:00+00:00",
+
+          stats: {
+            phase: "building_units",
+            processed_items: 0,
+            total_items: 3,
+            current_item: { title: "Periodic Book" },
+          },
+        }),
+      );
     sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue({
       schema_version: "1.0",
       sources: [
@@ -2242,15 +2087,7 @@ describe("SourceLibraryView", () => {
           source_type: "reading",
           title: "Local EPUB Library",
           summary: "Local books",
-          items: [
-            {
-              item_db_id: 48,
-              item_id: "periodic-book",
-              title: "Periodic Book",
-              item_type: "book",
-              mode_capabilities: { reading: "native" },
-            },
-          ],
+          items: [shelfBook(48, "periodic-book", "Periodic Book")],
         },
       ],
     });
@@ -2282,28 +2119,27 @@ describe("SourceLibraryView", () => {
   it("reloads shelf data when idle status reports a new generation", async () => {
     vi.useFakeTimers();
     sourcesApiMocks.getContentIndexStatus
-      .mockResolvedValueOnce({
-        schema_version: "1.0",
-        scope: "reading",
-        status: "idle",
-        rerun_requested: false,
-        generation: 9,
-        started_at: null,
-        completed_at: null,
-        last_error: null,
-        stats: {},
-      })
-      .mockResolvedValueOnce({
-        schema_version: "1.0",
-        scope: "reading",
-        status: "idle",
-        rerun_requested: false,
-        generation: 10,
-        started_at: "2026-06-16T12:05:00+00:00",
-        completed_at: "2026-06-16T12:05:02+00:00",
-        last_error: null,
-        stats: { phase: "complete" },
-      });
+      .mockResolvedValueOnce(
+        indexStatus({
+          status: "idle",
+
+          generation: 9,
+          started_at: null,
+
+          stats: {},
+        }),
+      )
+      .mockResolvedValueOnce(
+        indexStatus({
+          status: "idle",
+
+          generation: 10,
+          started_at: "2026-06-16T12:05:00+00:00",
+          completed_at: "2026-06-16T12:05:02+00:00",
+
+          stats: { phase: "complete" },
+        }),
+      );
     sourcesApiMocks.getLocalSourceLibrary
       .mockResolvedValueOnce({
         schema_version: "1.0",
@@ -2313,15 +2149,7 @@ describe("SourceLibraryView", () => {
             source_type: "reading",
             title: "Local EPUB Library",
             summary: "Local books",
-            items: [
-              {
-                item_db_id: 49,
-                item_id: "old-book",
-                title: "Old Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
-              },
-            ],
+            items: [shelfBook(49, "old-book", "Old Book")],
           },
         ],
       })
@@ -2333,15 +2161,7 @@ describe("SourceLibraryView", () => {
             source_type: "reading",
             title: "Local EPUB Library",
             summary: "Local books",
-            items: [
-              {
-                item_db_id: 50,
-                item_id: "new-book",
-                title: "New Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
-              },
-            ],
+            items: [shelfBook(50, "new-book", "New Book")],
           },
         ],
       });
@@ -2531,22 +2351,12 @@ describe("SourceLibraryView", () => {
               index_error: "ebook-convert failed: DRMError",
               source_format: "azw3",
             },
-            {
-              item_db_id: 62,
-              item_id: "indexing-book",
-              title: "Indexing Book",
-              item_type: "book",
-              mode_capabilities: { reading: "native" },
+            shelfBook(62, "indexing-book", "Indexing Book", {
               index_status: "indexing",
-            },
-            {
-              item_db_id: 63,
-              item_id: "large-book",
-              title: "Large Book",
-              item_type: "book",
-              mode_capabilities: { reading: "native" },
+            }),
+            shelfBook(63, "large-book", "Large Book", {
               index_status: "too_many_units",
-            },
+            }),
           ],
         },
       ],

@@ -26,8 +26,8 @@ from app.services.content.index.managed_rebuild_repository import (
     managed_rebuild_status,
 )
 from app.services.core.managed_storage import StorageError
-from tests.integration.test_content_publications import publications  # noqa: F401
-from tests.integration.test_content_publications import (
+from tests.helpers.content_publications import publications  # noqa: F401
+from tests.helpers.content_publications import (
     publications as base_publications,  # noqa: F401
 )
 from tests.integration.test_audiobook_managed_import import (
@@ -40,7 +40,7 @@ from tests.integration.test_managed_rebuild_preparation import (
     _state,
     _assert_drained,
 )
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_pdf_managed_import import (
     candidate_input,
     publish_scope,

@@ -1,7 +1,7 @@
 import React from "react";
-import { ScrollView, Text } from "react-native";
+import { ScrollView, Text, View, StyleSheet } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { useDownloadStore } from "@lumoralingo/store";
+import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
 
 import { PodcastDetailView, PodcastEpisodeRow } from "./PodcastDetailView";
 
@@ -32,6 +32,18 @@ jest.mock("lucide-react-native", () => {
     RefreshCw: Icon,
     RotateCcw: Icon,
     Search: Icon,
+  };
+});
+
+const mockArtworkRender = jest.fn();
+jest.mock("../../features/podcast/PodcastArtworkImage", () => {
+  const ReactRuntime = require("react");
+  const { View } = require("react-native");
+  return {
+    PodcastArtworkImage: (props: unknown) => {
+      mockArtworkRender(props);
+      return ReactRuntime.createElement(View, props);
+    },
   };
 });
 
@@ -76,6 +88,52 @@ const detail = {
 };
 
 describe("PodcastEpisodeRow isolated download action", () => {
+  it("does not rebuild row artwork on live progress ticks, but keeps replaced actions current", () => {
+    const oldPlay = jest.fn();
+    const nextPlay = jest.fn();
+    const props = {
+      item: episode as never,
+      currentEpisodeId: episode.id,
+      isCurrentEpisode: true,
+      isCurrentEpisodePlaying: true,
+      isCurrentEpisodeBuffering: false,
+      isOffline: false,
+    };
+    const priorPlayback = usePodcastStore.getState();
+    usePodcastStore.setState({
+      currentEpisode: episode as never,
+      position: 0,
+      duration: 600000,
+    });
+    const view = render(
+      <PodcastEpisodeRow {...props} onPlayEpisode={oldPlay} />,
+    );
+    const work = mockArtworkRender.mock.calls.length;
+    expect(work).toBeGreaterThan(0);
+    act(() => {
+      usePodcastStore.setState({ position: 12000, duration: 600000 });
+    });
+    act(() => {
+      usePodcastStore.setState({ position: 15000 });
+    });
+    expect(mockArtworkRender).toHaveBeenCalledTimes(work);
+    expect(
+      view
+        .UNSAFE_getAllByType(View)
+        .some((node) => StyleSheet.flatten(node.props.style)?.width === "2.5%"),
+    ).toBe(true);
+    view.rerender(<PodcastEpisodeRow {...props} onPlayEpisode={nextPlay} />);
+    fireEvent.press(
+      screen.getByTestId(
+        `podcast-detail-episode-row-${episode.id}-artwork-action`,
+      ),
+    );
+    expect(oldPlay).not.toHaveBeenCalled();
+    expect(nextPlay).toHaveBeenCalledWith(episode);
+    act(() => {
+      usePodcastStore.setState(priorPlayback);
+    });
+  });
   it("refreshes the preview icon and handler without invoking the download service", () => {
     const onPress = jest.fn();
     const props = {

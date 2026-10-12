@@ -6,7 +6,7 @@ import sqlalchemy as sa
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.db.sqlite_schema_transaction import sqlite_schema_transaction
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.test_audiobook_transcript_staging_migration import TABLE, exercise_conversion
 
 pytestmark = pytest.mark.integration

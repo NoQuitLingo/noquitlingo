@@ -26,7 +26,7 @@ from app.models.content.content_publication_orm import ContentPublication
 from app.models.content.library_entry_orm import LibraryEntry
 from app.services.content.audiobook.audiobook_transcription_policy import LEASE_SECONDS
 from app.services.content.core.library_entries import include_verified_item
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_audiobook_upload import audio  # noqa: F401
 from tests.integration.test_managed_audiobook_transcription import (
     Engine,

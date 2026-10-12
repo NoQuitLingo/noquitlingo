@@ -70,7 +70,7 @@ from app.services.core.managed_storage import FilesystemObjectStore, ManagedStor
 from app.services.core.observability import ApplicationError
 from app.services.core.s3_storage import S3ObjectStore, S3StorageConfig
 from tests.helpers.managed_storage import MemoryS3
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 

@@ -12,7 +12,12 @@ from app.services.content.subscription import source_subscription_service as ser
 from app.services.core.observability import ApplicationError
 from tests.integration.test_reading_progress_replay_postgres import rehearsal
 
-pytestmark = [pytest.mark.integration, pytest.mark.external, pytest.mark.asyncio]
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.external,
+    pytest.mark.postgres,
+    pytest.mark.asyncio,
+]
 
 
 async def test_materialization_rechecks_membership_after_waiting_for_removal(

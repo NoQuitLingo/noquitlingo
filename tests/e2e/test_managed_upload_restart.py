@@ -6,16 +6,10 @@ from pathlib import Path
 import subprocess
 import sys
 
-import pytest
 
 from tests.e2e.test_managed_audiobook_browser import _group_options, _stop_tree
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-@pytest.fixture(scope="session")
-def base_url():
-    return "http://127.0.0.1"
 
 
 def test_received_epub_recovers_after_process_dies_after_put(tmp_path):

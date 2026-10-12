@@ -8,12 +8,12 @@ import pytest
 from sqlalchemy.dialects.postgresql.asyncpg import AsyncAdapt_asyncpg_ss_cursor
 
 from app.services.content.reading import epub_study_array_pages as arrays
-from tests.integration.test_content_publications import publications  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
 from tests.integration.test_epub_prepared_read import prepared_book, assert_released  # noqa: F401
 from tests.integration.test_epub_state_streaming import state_book  # noqa: F401
 from tests.integration.test_epub_study_array_paths import add_record, force_array_pages
 from tests.integration.test_epub_study_pages import reset_cache
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_epub_aliases import managed_book  # noqa: F401
 from tests.integration.test_managed_pdf_routes import product_app
 

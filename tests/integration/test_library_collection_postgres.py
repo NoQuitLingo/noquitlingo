@@ -13,7 +13,7 @@ from app.models.orm import (
 from app.services.content.subscription import library_collection_service as service
 from tests.integration.test_reading_progress_replay_postgres import rehearsal
 
-pytestmark = [pytest.mark.integration, pytest.mark.external]
+pytestmark = [pytest.mark.integration, pytest.mark.external, pytest.mark.postgres]
 
 
 @pytest.mark.asyncio

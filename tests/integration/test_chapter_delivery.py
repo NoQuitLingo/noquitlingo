@@ -63,7 +63,7 @@ from tests.integration.test_content_delivery import (
     user_headers,
 )
 from tests.integration.test_epub_managed_import import activate, publication_scope
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 CORE = "/api/content/reading/core"

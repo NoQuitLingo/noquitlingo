@@ -29,8 +29,8 @@ from tests.integration.test_comic_managed_read import (
     _publish,
     library_database,  # noqa: F401
 )
-from tests.integration.test_content_publications import publications  # noqa: F401
-from tests.integration.test_library_entries import library_database as shared_database  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
+from tests.helpers.library_runtime import library_database as shared_database  # noqa: F401
 from tests.integration.test_managed_pdf_routes import product_app
 
 pytestmark = pytest.mark.integration

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   getPerformanceWindowDays,
   PERFORMANCE_GRANULARITY_OPTIONS,
-} from "@lumoralingo/shared";
+} from "./performanceGranularity";
 
 describe("performance granularity helpers", () => {
   it("maps granularity options to the default reporting windows", () => {

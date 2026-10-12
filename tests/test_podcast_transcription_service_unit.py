@@ -5,7 +5,9 @@ from io import BytesIO
 
 import pytest
 
-from app.services.content.podcast import podcast_transcription_service as transcription_service
+from app.services.content.podcast import (
+    podcast_transcription_service as transcription_service,
+)
 from app.services.transcription.job_limiter import BoundedJobLimiter
 from app.models.content.podcast_orm import (
     PodcastEpisode,
@@ -50,33 +52,6 @@ class _CancellingCommitDB(_FakeDB):
 
 @pytest.mark.asyncio
 async def test_queue_transcription_sets_pending_and_starts_background_task():
-    created_tasks = []
-
-    def fake_create_task(coro):
-        created_tasks.append(coro)
-        coro.close()
-        return SimpleNamespace()
-
-    episode = SimpleNamespace(
-        id=11, transcript_status="none", audio_url="https://audio"
-    )
-    db = _FakeDB(episode)
-
-    status = await transcription_service.queue_episode_transcription(
-        db=db,
-        episode_id=11,
-        create_task_fn=fake_create_task,
-    )
-
-    assert status == "pending"
-    assert episode.transcript_status == "pending"
-    assert db.commits == 1
-    assert len(created_tasks) == 1
-    assert db.get_calls[0]["kwargs"].get("with_for_update") is True
-
-
-@pytest.mark.asyncio
-async def test_queue_transcription_uses_for_update_for_non_sqlite_sessions():
     created_tasks = []
 
     def fake_create_task(coro):
@@ -1005,7 +980,9 @@ async def test_run_transcription_job_cancels_asr_before_releasing_reservation(
             asr_cancelled.set()
             raise
 
-    monkeypatch.setattr(transcription_service, "update", lambda _model: _FakeUpdateResult())
+    monkeypatch.setattr(
+        transcription_service, "update", lambda _model: _FakeUpdateResult()
+    )
 
     task = asyncio.create_task(
         transcription_service.run_transcription_job(

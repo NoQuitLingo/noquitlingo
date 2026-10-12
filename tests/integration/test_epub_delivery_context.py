@@ -26,12 +26,12 @@ from app.services.content.reading.managed_epub_read import (
     resolve_managed_epub_read,
 )
 from app.services.core.observability import ApplicationError
-from tests.integration.test_content_publications import publications  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
 from tests.integration.test_epub_read_ahead_routes import (  # noqa: F401
     physical_range,
     reader_book,
 )
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 DEPLOYMENT = "fixture-deployment-one"

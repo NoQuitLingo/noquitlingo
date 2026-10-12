@@ -21,7 +21,7 @@ from app.services.content.reading import epub_lookup_selection as selection
 from app.services.core.managed_storage import StorageError
 from app.services.core.storage_read_cache import StorageReadCache
 from app.services.core.storage_work import StorageWork
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 

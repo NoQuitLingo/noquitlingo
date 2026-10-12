@@ -2,11 +2,12 @@
 
 import asyncio
 from datetime import UTC, datetime, timedelta, timezone
-import os
 from uuid import uuid4
 
 import asyncpg
 import pytest
+
+from tests.helpers.postgres import postgres_test_url
 from sqlalchemy import Column, Integer, MetaData, Table, func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -22,14 +23,12 @@ from app.services.content.subscription import source_summary_service
 from app.services.core.swr_cache import SwrCache
 
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.postgres]
 
 
 @pytest.fixture
 async def postgres_contract():
-    raw = os.getenv("LUMORA_TEST_POSTGRES_URL", "").strip()
-    if not raw:
-        pytest.skip("LUMORA_TEST_POSTGRES_URL is not configured")
+    raw = postgres_test_url()
     url = make_url(raw)
     assert url.get_backend_name() == "postgresql"
     assert url.host in {"127.0.0.1", "localhost", "::1"}

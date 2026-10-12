@@ -555,81 +555,186 @@ async function mockSentenceStudyApis(page: Page, summaryFailsOnce = false) {
   };
 }
 
-test("source library opens a local book into reading and performs lookup", async ({
-  page,
-}) => {
-  await page.clock.install({ time: new Date("2026-06-29T12:00:00Z") });
-  const { activityRequests, lookupTerms, openedModes } =
-    await mockSourceToReadingApis(page);
+test(
+  "source library opens a local book into reading and performs lookup",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-06-29T12:00:00Z") });
+    const { activityRequests, lookupTerms, openedModes } =
+      await mockSourceToReadingApis(page);
 
-  await page.goto("/library");
+    await page.goto("/library");
 
-  await expect(
-    page.getByRole("heading", { name: "Books", exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: /Open Critical Reading Book details/ })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Critical Reading Book" }),
-  ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Books", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: /Open Critical Reading Book details/ })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Critical Reading Book" }),
+    ).toBeVisible();
 
-  await page.locator("button", { hasText: "Reading" }).click();
+    await page.locator("button", { hasText: "Reading" }).click();
 
-  await expect(page).toHaveURL(/\/reading\?book_id=critical-book/);
-  await page.getByRole("button", { name: /^Unit 01 Critical Chapter/ }).click();
-  await expect(page).toHaveURL(
-    /\/reading\?.*source_id=epub%3Acritical-book%3A0/,
-  );
-  await expect(
-    page.getByRole("heading", { name: "Critical Reading Book" }),
-  ).toBeVisible();
-  await expect(page.getByText(/precise learner checked/)).toBeVisible();
+    await expect(page).toHaveURL(/\/reading\?book_id=critical-book/);
+    await page
+      .getByRole("button", { name: /^Unit 01 Critical Chapter/ })
+      .click();
+    await expect(page).toHaveURL(
+      /\/reading\?.*source_id=epub%3Acritical-book%3A0/,
+    );
+    await expect(
+      page.getByRole("heading", { name: "Critical Reading Book" }),
+    ).toBeVisible();
+    await expect(page.getByText(/precise learner checked/)).toBeVisible();
 
-  await page.locator('[data-word="precise"]').first().click();
+    await page.locator('[data-word="precise"]').first().click();
 
-  await expect.poll(() => lookupTerms).toContain("precise");
-  // The attested saved open target replaces the old online shelf/open request.
-  expect(openedModes).toEqual([]);
-  await expect
-    .poll(async () =>
-      (await readCommittedBusinessRows(page, "library-items")).map(
-        (row) => row.value,
-      ),
-    )
-    .toContainEqual(
-      expect.objectContaining({
-        item_id: "critical-book",
-        content_revision: interactionRevision,
-        open_targets: expect.objectContaining({
-          reading: expect.objectContaining({
-            document_revision: interactionRevision,
+    await expect.poll(() => lookupTerms).toContain("precise");
+    // The attested saved open target replaces the old online shelf/open request.
+    expect(openedModes).toEqual([]);
+    await expect
+      .poll(async () =>
+        (await readCommittedBusinessRows(page, "library-items")).map(
+          (row) => row.value,
+        ),
+      )
+      .toContainEqual(
+        expect.objectContaining({
+          item_id: "critical-book",
+          content_revision: interactionRevision,
+          open_targets: expect.objectContaining({
+            reading: expect.objectContaining({
+              document_revision: interactionRevision,
+            }),
           }),
         }),
-      }),
-    );
+      );
 
-  await page.clock.fastForward(31_000);
+    await page.clock.fastForward(31_000);
 
-  await expect
-    .poll(() => activityRequests)
-    .toContainEqual(
-      expect.objectContaining({
-        source_type: "epub",
-        source_id: readingSourceId,
-        mode: "reading",
-        anchor: {
-          kind: "sentence",
-          index: expect.any(Number),
+    await expect
+      .poll(() => activityRequests)
+      .toContainEqual(
+        expect.objectContaining({
+          source_type: "epub",
+          source_id: readingSourceId,
+          mode: "reading",
+          anchor: {
+            kind: "sentence",
+            index: expect.any(Number),
+          },
+        }),
+      );
+
+    const activityAnchor = activityRequests.find(
+      (request) => request.source_id === readingSourceId,
+    )?.anchor as { kind?: string; index?: number } | undefined;
+    expect(activityAnchor?.index).toBeGreaterThanOrEqual(0);
+    expect(activityAnchor?.index).toBeLessThan(2);
+  },
+);
+
+test("dictionary source tabs remain horizontally reachable by pointer and keyboard", async ({
+  page,
+}) => {
+  const sources = Array.from({ length: 6 }, (_, index) => ({
+    source_id: index === 0 ? "free_ecdict" : `scroll_source_${index}`,
+    display_name: `Dictionary ${index + 1}`,
+    kind: "free",
+    format: "sqlite",
+    artifact_version: 1,
+    status: "ready",
+    capabilities: ["entry"],
+    translation_languages: [],
+    is_synthetic: false,
+    license: { redistributable: true },
+  }));
+  await mockSourceToReadingApis(page, async (route, url) => {
+    if (url.pathname === "/api/dictionary/sources") {
+      await fulfillJson(route, {
+        items: sources,
+        runtime: {
+          state: "ready",
+          source_count: sources.length,
+          queryable_source_count: sources.length,
+          issues: [],
         },
-      }),
-    );
-
-  const activityAnchor = activityRequests.find(
-    (request) => request.source_id === readingSourceId,
-  )?.anchor as { kind?: string; index?: number } | undefined;
-  expect(activityAnchor?.index).toBeGreaterThanOrEqual(0);
-  expect(activityAnchor?.index).toBeLessThan(2);
+      });
+      return true;
+    }
+    if (url.pathname.startsWith("/api/dictionary/sources/lookup/")) {
+      const results = sources.map((source) => ({
+        source_id: source.source_id,
+        source_record_hash: digestFixture([source.source_id]),
+        word: "precise",
+        found: true,
+        entry: {
+          source_id: source.source_id,
+          word: "precise",
+          headword: "precise",
+          language: "en",
+          definitions: [{ text: `Definition from ${source.display_name}` }],
+        },
+      }));
+      await route.fulfill({
+        contentType: "application/json",
+        headers: retentionHeaders(
+          `dictionary-lookup/precise/${url.searchParams.getAll("source_id").sort().join(",") || "all"}/v1`,
+          digestFixture(
+            results.map((result) => [
+              result.source_id,
+              result.source_record_hash,
+            ]),
+          ),
+        ),
+        body: JSON.stringify({ word: "precise", found: true, results }),
+      });
+      return true;
+    }
+    return false;
+  });
+  await page.addInitScript(
+    (ids) => {
+      localStorage.setItem(
+        "user_settings",
+        JSON.stringify({ enabledDictionarySourceIds: ids }),
+      );
+    },
+    sources.map((source) => source.source_id),
+  );
+  await page.setViewportSize({ width: 390, height: 800 });
+  const readingReady = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/content/reading/core",
+  );
+  await page.goto(`/reading?source_id=${encodeURIComponent(readingSourceId)}`);
+  await readingReady;
+  await expect(
+    page.getByRole("button", { name: "Show WordWise hints" }),
+  ).toBeVisible();
+  await page.locator('[data-word="precise"]').first().click();
+  const first = page.getByRole("button", { name: "Dictionary 1", exact: true });
+  await expect(first).toBeVisible();
+  const scroller = first.locator("..");
+  expect(
+    await scroller.evaluate(
+      (element) => element.scrollWidth > element.clientWidth,
+    ),
+  ).toBe(true);
+  await scroller.hover();
+  await page.mouse.wheel(200, 0);
+  await expect
+    .poll(() => scroller.evaluate((element) => element.scrollLeft))
+    .toBeGreaterThan(0);
+  const last = page.getByRole("button", { name: "Dictionary 6", exact: true });
+  await last.focus();
+  await expect(last).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByText("Definition from Dictionary 6", { exact: true }),
+  ).toBeVisible();
 });
 
 test("dictionary restores persisted definitions before held source and term validation, updates, and retries without duplicate logs", async ({

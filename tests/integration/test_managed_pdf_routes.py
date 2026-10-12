@@ -14,7 +14,7 @@ from app.app_factory import register_exception_handlers
 from app.core.db import get_async_session_factory, get_db
 from app.models.content.content_upload_orm import ContentUploadAsset
 from app.services.content.core.content_publications import withdraw_content_entry
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_reading_upload import reading_upload, book_input  # noqa: F401
 
 pytestmark = pytest.mark.integration

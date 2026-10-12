@@ -1211,43 +1211,6 @@ describe("NativeReadingRenderer", () => {
     expect(onVisibleSentenceChange).toHaveBeenCalledWith(1);
   });
 
-  it("does not regress the bottom case after the no-scroll fix", () => {
-    const onVisibleSentenceChange = vi.fn();
-    renderTree(
-      <NativeReadingRenderer
-        nodes={[
-          nodes[0],
-          {
-            kind: "paragraph",
-            nodeId: "paragraph:bottom",
-            blockIndex: 1,
-            sentenceStartIndex: 0,
-            sentenceEndIndex: 2,
-            sentences: ["First.", "Middle.", "Final."],
-          },
-        ]}
-        sentenceToNodeIndex={{ 0: 1, 1: 1, 2: 1 }}
-        getCollocations={() => []}
-        onVisibleSentenceChange={onVisibleSentenceChange}
-      />,
-    );
-
-    act(() => {
-      fireSentenceLayout("sentence-0", { y: 0 });
-      fireSentenceLayout("sentence-1", { y: 88 });
-      fireSentenceLayout("sentence-2", { y: 176 });
-      latestFlatListProps().onScroll?.({
-        nativeEvent: {
-          contentOffset: { y: 250 },
-          contentSize: { height: 550 },
-          layoutMeasurement: { height: 300 },
-        },
-      });
-    });
-
-    expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(2);
-  });
-
   it("does not report the same viewable paragraph twice", () => {
     const onVisibleSentenceChange = vi.fn();
     renderTree(

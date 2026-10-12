@@ -8,7 +8,7 @@ import {
   isSentenceStudyCapableBundle,
   selectReadingResumeSourceId,
   selectSentenceStudyResumeSourceId,
-} from "@lumoralingo/shared";
+} from "./sentenceStudyCapabilities";
 
 describe("isSentenceStudyCapableArticle", () => {
   it("rejects units that explicitly do not support sentence study", () => {

@@ -37,8 +37,8 @@ from app.services.core.managed_files import ManagedFiles
 from app.services.core.managed_storage import FilesystemObjectStore, ManagedStorage
 from app.services.core.observability import ApplicationError
 from tests.helpers.managed_storage import fake_s3
-from tests.integration.test_content_publications import publish_pdf
-from tests.integration.test_library_entries import seed_runtime
+from tests.helpers.content_publications import publish_pdf
+from tests.helpers.library_runtime import seed_runtime
 
 pytestmark = pytest.mark.integration
 

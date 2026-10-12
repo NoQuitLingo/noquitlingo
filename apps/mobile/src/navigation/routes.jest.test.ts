@@ -145,6 +145,90 @@ describe("mobile podcast routes under Jest", () => {
 });
 
 describe("mobile auth guard under Jest", () => {
+  it.each(
+    [
+      [],
+      ["(tabs)", "home"],
+      ["library"],
+      ["podcast"],
+      ["podcast", "playlist", "one"],
+      ["podcast", "preview"],
+      ["podcast", "player"],
+      ["reading", "one"],
+      ["study", "one"],
+      ["review", "podcast", "one"],
+      ["settings", "account"],
+      ["audiobook", "one"],
+      ["comic", "one"],
+      ["pdf", "one"],
+      ["pdf-visual", "one"],
+      ["books", "one"],
+      ["performance", "analytics-debug"],
+      ["debug", "design-system"],
+      ["player", "podcast", "one"],
+      ["player", "audiobook", "one"],
+      ["unknown", "nested"],
+    ].map((segments) => ({ segments })),
+  )(
+    "guards the protected family $segments in both account states",
+    ({ segments }) => {
+      expect(getMobileAuthGuardRedirect({ hasUser: false, segments })).toBe(
+        mobileRoutes.authLogin(),
+      );
+      expect(
+        getMobileAuthGuardRedirect({ hasUser: true, segments }),
+      ).toBeNull();
+    },
+  );
+
+  it("handles ordinary auth, query-array add-account mode and redirect identities", () => {
+    for (const segments of [
+      ["auth", "login"],
+      ["auth", "register"],
+    ]) {
+      expect(
+        getMobileAuthGuardRedirect({ hasUser: false, segments }),
+      ).toBeNull();
+      expect(getMobileAuthGuardRedirect({ hasUser: true, segments })).toBe(
+        mobileRoutes.tabHome(),
+      );
+    }
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: true,
+        segments: ["auth", "login"],
+        mode: ["normal", "add-account"],
+      }),
+    ).toBeNull();
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: true,
+        segments: ["auth", "register"],
+        mode: "add-account",
+      }),
+    ).toBe(mobileRoutes.tabHome());
+    expect(getMobileLoginSuccessRedirect({ mode: ["add-account"] })).toBe(
+      mobileRoutes.tabSettings(),
+    );
+    const base = {
+      hasUser: false,
+      segments: ["auth", "login"],
+      mode: "normal",
+      redirectTarget: mobileRoutes.authLogin(),
+    };
+    const key = getMobileAuthGuardRedirectRequestKey(base);
+    for (const change of [
+      { hasUser: true },
+      { mode: ["normal", "add-account"] },
+      { redirectTarget: mobileRoutes.tabHome() },
+    ])
+      expect(
+        getMobileAuthGuardRedirectRequestKey({ ...base, ...change }),
+      ).not.toBe(key);
+    expect(
+      getMobileAuthGuardRedirectRequestKey({ ...base, mode: ["normal"] }),
+    ).toBe(key);
+  });
   it("builds a stable add-account route without query timing", () => {
     expect(mobileRoutes.authAddAccount()).toBe("/auth/add-account");
   });

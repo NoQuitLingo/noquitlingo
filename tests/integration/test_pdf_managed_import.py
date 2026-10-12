@@ -27,8 +27,8 @@ from app.services.content.reading.pdf_import import (
 )
 from app.services.content.index.managed_build_policy import current_managed_build_policy
 from app.services.core.managed_storage import StorageError
-from tests.integration.test_content_publications import publications  # noqa: F401
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.test_pdf_import import pdf_input
 
 pytestmark = pytest.mark.integration

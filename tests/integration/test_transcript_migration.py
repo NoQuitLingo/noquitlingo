@@ -67,10 +67,10 @@ from tests.integration.test_audiobook_book_migration import (
     audiobook_book,  # noqa: F401
 )
 from tests.integration.test_audiobook_managed_import import publications  # noqa: F401
-from tests.integration.test_content_publications import (
+from tests.helpers.content_publications import (
     publications as base_publications,  # noqa: F401
 )
-from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_audiobook_bundle import route as bundle_route
 from tests.integration.test_managed_audiobook_routes import assert_private, product_app
 

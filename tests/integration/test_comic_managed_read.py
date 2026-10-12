@@ -42,8 +42,8 @@ from app.services.core.managed_storage import StorageError
 from app.services.core.observability import ApplicationError
 from app.services.core.storage_read_cache import StorageReadCache
 from tests.integration.test_comic_managed_import import activate, publish_scope
-from tests.integration.test_content_publications import publications  # noqa: F401
-from tests.integration.test_library_entries import library_database as shared_database  # noqa: F401
+from tests.helpers.content_publications import publications  # noqa: F401
+from tests.helpers.library_runtime import library_database as shared_database  # noqa: F401
 from tests.test_comic_import import comic_input, image_bytes
 
 pytestmark = pytest.mark.integration

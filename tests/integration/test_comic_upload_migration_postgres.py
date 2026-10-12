@@ -1,23 +1,22 @@
 """Opt-in PostgreSQL CHECK replacement in an isolated local rehearsal schema."""
 
-import os
 from uuid import uuid4
 
 import pytest
+
+from tests.helpers.postgres import postgres_test_url
 from sqlalchemy import event, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from tests.test_comic_upload_migration import exercise_conversion
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.postgres]
 
 
 @pytest.mark.asyncio
 async def test_nonempty_postgres_comic_domain_conversion_and_guarded_roundtrip():
-    raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "").strip()
-    if not raw:
-        pytest.skip("LUMORA_TEST_POSTGRES_URL is not configured")
+    raw = postgres_test_url()
     url = make_url(raw)
     assert url.get_backend_name() == "postgresql"
     assert url.host in {"127.0.0.1", "localhost", "::1"}

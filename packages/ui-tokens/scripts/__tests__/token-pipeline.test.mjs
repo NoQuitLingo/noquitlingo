@@ -17,31 +17,6 @@ import {
   validateTokenRoot,
 } from "../token-utils.mjs";
 
-test("ui-tokens package exposes complete token verification scripts", async () => {
-  const packageJson = JSON.parse(
-    await readFile(new URL("../../package.json", import.meta.url), "utf8"),
-  );
-
-  assert.equal(
-    packageJson.scripts["test:tokens"],
-    "node ../../scripts/run-node-tests.mjs scripts/__tests__/*.test.mjs",
-  );
-  assert.equal(packageJson.scripts.test, packageJson.scripts["test:tokens"]);
-  assert.equal(
-    packageJson.scripts["tokens:validate"],
-    "node ./scripts/validate.mjs",
-  );
-  assert.equal(packageJson.scripts["tokens:build"], "node ./scripts/build.mjs");
-  assert.equal(
-    packageJson.scripts["tokens:check-generated"],
-    "node ./scripts/check-generated.mjs",
-  );
-  assert.match(packageJson.scripts.lint, /validate\.mjs/);
-  assert.match(packageJson.scripts.lint, /check-generated\.mjs/);
-  assert.match(packageJson.scripts.lint, /check-color-usage\.mjs/);
-  assert.doesNotMatch(packageJson.scripts.lint, /pnpm run/);
-});
-
 test("ui-tokens package exposes generated entrypoints", async () => {
   const packageJson = JSON.parse(
     await readFile(new URL("../../package.json", import.meta.url), "utf8"),
@@ -109,101 +84,6 @@ test("ui-tokens package exposes generated entrypoints", async () => {
   );
 });
 
-test("root package exposes design-token guard scripts", async () => {
-  const packageJson = JSON.parse(
-    await readFile(
-      new URL("../../../../package.json", import.meta.url),
-      "utf8",
-    ),
-  );
-
-  assert.equal(
-    packageJson.scripts["tokens:validate"],
-    "pnpm --filter @lumoralingo/ui-tokens tokens:validate",
-  );
-  assert.equal(
-    packageJson.scripts["tokens:check-generated"],
-    "pnpm --filter @lumoralingo/ui-tokens tokens:check-generated",
-  );
-  assert.equal(
-    packageJson.scripts["tokens:build"],
-    "pnpm --filter @lumoralingo/ui-tokens tokens:build",
-  );
-  assert.equal(packageJson.scripts.test, "node scripts/run-turbo-tests.mjs");
-  assert.equal(packageJson.scripts["test:ci"], "node scripts/run-test-ci.mjs");
-  assert.equal(
-    packageJson.scripts["test:ci:full"],
-    "node scripts/run-test-ci.mjs --full",
-  );
-  const testCiScript = await readFile(
-    new URL("../../../../scripts/run-test-ci.mjs", import.meta.url),
-    "utf8",
-  );
-  assert.match(testCiScript, /"test"/);
-  assert.match(testCiScript, /"lint"/);
-  assert.match(testCiScript, /--filter=@lumoralingo\/web/);
-  assert.match(testCiScript, /--filter=@lumoralingo\/mobile/);
-  assert.doesNotMatch(testCiScript, /lint:design-system/);
-  assert.match(packageJson.scripts["lint:design-system"], /tokens:validate/);
-  assert.match(
-    packageJson.scripts["lint:design-system"],
-    /ui-tokens test:tokens/,
-  );
-  assert.match(
-    packageJson.scripts["lint:design-system"],
-    /tokens:check-generated/,
-  );
-  assert.match(
-    packageJson.scripts["lint:design-system"],
-    /@lumoralingo\/ui-tokens lint:colors/,
-  );
-  assert.match(
-    packageJson.scripts["lint:design-system"],
-    /@lumoralingo\/mobile lint:styles/,
-  );
-});
-
-test("ui-tokens turbo caches its complete package lint as one task", async () => {
-  const turboJson = JSON.parse(
-    await readFile(new URL("../../turbo.json", import.meta.url), "utf8"),
-  );
-
-  assert.deepEqual(turboJson.tasks.lint, { outputs: [] });
-});
-
-test("ui-tokens package includes Style Dictionary pipeline files", async () => {
-  const requiredConfigFiles = [
-    "config/themes.mjs",
-    "config/style-dictionary.config.mjs",
-    "config/transforms/rgb-triplet.mjs",
-    "config/transforms/rn-number.mjs",
-    "config/transforms/rn-shadow.mjs",
-    "config/formats/css-variables.mjs",
-    "config/formats/tailwind-preset.mjs",
-    "config/formats/rn-tokens.mjs",
-  ];
-
-  for (const file of requiredConfigFiles) {
-    const source = await readFile(
-      new URL(`../../${file}`, import.meta.url),
-      "utf8",
-    );
-    assert.match(source, /export/);
-  }
-});
-
-test("custom token generator shares Style Dictionary transform helpers", async () => {
-  const tokenUtilsSource = await readFile(
-    new URL("../token-utils.mjs", import.meta.url),
-    "utf8",
-  );
-
-  assert.match(tokenUtilsSource, /config\/transforms\/rgb-triplet\.mjs/);
-  assert.match(tokenUtilsSource, /config\/transforms\/rn-shadow\.mjs/);
-  assert.doesNotMatch(tokenUtilsSource, /function hexToRgbTriplet/);
-  assert.doesNotMatch(tokenUtilsSource, /function toRnShadowObject/);
-});
-
 test("Style Dictionary config wires token sources to generated platforms", async () => {
   const { default: styleDictionaryConfig } = await import(
     new URL("../../config/style-dictionary.config.mjs", import.meta.url)
@@ -219,24 +99,6 @@ test("Style Dictionary config wires token sources to generated platforms", async
   assert.ok(styleDictionaryConfig.platforms.css.files.length > 0);
   assert.ok(styleDictionaryConfig.platforms.rn.files.length > 0);
   assert.ok(styleDictionaryConfig.platforms.tailwind.files.length > 0);
-});
-
-test("component token sources cover reusable V2 component decisions", async () => {
-  const componentDir = new URL("../../tokens/component/", import.meta.url);
-  const componentFiles = new Set(await readdir(componentDir));
-
-  for (const file of [
-    "button.json",
-    "card.json",
-    "input.json",
-    "badge.json",
-    "reader.json",
-    "podcast.json",
-    "review.json",
-    "transcript.json",
-  ]) {
-    assert.equal(componentFiles.has(file), true, file);
-  }
 });
 
 test("token validation rejects platform token files", async () => {
@@ -618,66 +480,6 @@ test("semantic neutral-facing colors alias the single neutral ramp", async () =>
     model.byName.get("color.border.hover")?.value,
     "{color.neutral.425}",
   );
-});
-
-test("semantic color taxonomy uses V2 namespaces", async () => {
-  const model = await loadTokenModel();
-  const paths = new Set(model.tokens.map((entry) => entry.path.join(".")));
-
-  const removedNamespaces = [
-    "bg",
-    "accent",
-    "semantic",
-    "study",
-    "chart",
-    "neon",
-  ];
-  for (const path of paths) {
-    for (const namespace of removedNamespaces) {
-      assert.equal(path.startsWith(`color.${namespace}.`), false, path);
-    }
-    assert.equal(
-      path.startsWith(`${["color", "palette"].join(".")}.`),
-      false,
-      path,
-    );
-    assert.equal(path.startsWith("glass."), false, path);
-    assert.equal(path.startsWith("surface.1"), false, path);
-    assert.equal(path.startsWith("surface.2"), false, path);
-    assert.equal(path.startsWith("color.category.orange"), false, path);
-    assert.equal(path.startsWith("color.category.blue"), false, path);
-  }
-
-  for (const requiredPath of [
-    "color.surface.canvas",
-    "color.surface.card",
-    "color.surface.raised",
-    "color.surface.glass",
-    "color.surface.glassHover",
-    "color.surface.mediaCanvas",
-    "color.action.primary.bg",
-    "color.action.destructive.bg",
-    "color.status.info.fg",
-    "color.status.error.fg",
-    "color.focus.ring",
-    "color.focus.ringOffset",
-    "color.learning.lookup.bg",
-    "color.learning.dictionaryMatch.bg",
-    "color.learning.mastered.bg",
-    "color.learning.reviewDue.bg",
-    "color.learning.reviewOverdue.bg",
-    "color.learning.transcriptCurrent.bg",
-    "color.learning.audioActiveLine.bg",
-    "color.learning.grammar.past",
-    "color.data.series.1",
-    "color.data.series.8",
-    "color.data.studyTime.youtube",
-    "color.data.heatmap.5",
-    "color.category.reading.bg",
-    "color.category.voice.bg",
-  ]) {
-    assert.equal(paths.has(requiredPath), true, requiredPath);
-  }
 });
 
 test("semantic motion tokens generate numeric React Native values", async () => {

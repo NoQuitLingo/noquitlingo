@@ -2,12 +2,13 @@
 
 import asyncio
 from datetime import timedelta
-import os
 from uuid import uuid4
 
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 import pytest
+
+from tests.helpers.postgres import postgres_test_url
 import pytest_asyncio
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
@@ -24,14 +25,12 @@ from tests.integration.test_managed_files import (
     test_failed_upload_cannot_be_reactivated_by_orphan_reconciliation as _failure_scenario,
 )
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.postgres]
 
 
 @pytest_asyncio.fixture(params=["local", "s3"], loop_scope="function")
 async def postgres_runtime(request, tmp_path):
-    raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "").strip()
-    if not raw:
-        pytest.skip("LUMORA_TEST_POSTGRES_URL is not configured")
+    raw = postgres_test_url()
     url = make_url(raw)
     assert url.get_backend_name() == "postgresql"
     assert url.host in {"127.0.0.1", "localhost", "::1"}

@@ -22,14 +22,14 @@ logic.
 
 ## Maintained Gates
 
-| Scope                         | Commands                                                                 |
-| ----------------------------- | ------------------------------------------------------------------------ |
-| Complete Web/Mobile fast gate | `pnpm test:ci`                                                           |
-| Web                           | `test`, `test:ui`, `test:e2e`, `typecheck`, `lint` in `@lumoralingo/web` |
-| Mobile                        | `test`, `test:jest`, `typecheck`, `lint` in `@lumoralingo/mobile`        |
-| Shared API client             | `test`, `typecheck` in `@lumoralingo/api`                                |
-| Shared logic                  | `test`, `typecheck` in `@lumoralingo/shared`                             |
-| Desktop                       | `pnpm test:desktop:smoke`, `pnpm test:desktop:e2e`                       |
+| Scope                         | Commands                                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Complete Web/Mobile fast gate | `pnpm test:ci`                                                                                                                                   |
+| Web                           | `test`, `test:ui`, `test:e2e`, `typecheck`, `lint` in `@lumoralingo/web`                                                                         |
+| Mobile                        | `test`, `test:jest`, `typecheck`, `lint` in `@lumoralingo/mobile`                                                                                |
+| Shared API client             | `test`, `typecheck` in `@lumoralingo/api`                                                                                                        |
+| Shared logic                  | `test`, `typecheck` in `@lumoralingo/shared`                                                                                                     |
+| Desktop                       | `test:contracts` (Node), `test:runtime` (build-once Electron smoke), `test:e2e` in `@lumoralingo/desktop`; root smoke composes contracts/runtime |
 
 Packages without stable scripts are not silently represented as covered. Prefer
 focused checks for affected behavior, following
@@ -152,9 +152,13 @@ Mobile behavior and contract tests use two required runners:
 - Formal Jest/RNTL owns migrated user-facing UI and route behavior in
   `*.jest.test.{ts,tsx}` through `test:jest`.
 - Vitest owns pure logic, scripts, style/route guardrails, and explicitly retained
-  adapter contracts through `test`.
-- `test:jest-spike` under `apps/mobile/jest-spike/` remains optional and is not
-  part of the formal Jest subset.
+  adapter contracts through `test`. Its `logic` project runs scripts and the
+  migrated pure tab-bar contract without RNTL setup; `native-adapters` scopes
+  the retained source-suite RNTL interception and asynchronous cleanup. Expand
+  the Node lane incrementally, verifying each moved adapter rather than
+  changing native setup for every suite at once.
+- Migration-spike commands/fixtures are retired; formal Jest owns route helpers,
+  Expo Router fixtures and native component rendering.
 
 Jest tests import `@testing-library/react-native`. Retained Vitest adapter tests
 import `@testing-library/react-native/pure` because the setup patches its CommonJS
@@ -340,8 +344,15 @@ removal date, and an objective removal criterion in the relevant playbook or
 workflow comment. Fixing the failure is preferred; quarantine is only for a
 verified environment limitation or explicit temporary product decision.
 
-`.github/workflows/frontend-mobile-tests.yml` runs explicit Web/Mobile commands.
-Root `test:ci` mirrors the fast local gate. Playwright runs in CI after Chromium
-installation; Maestro remains manual/nightly until stable native provisioning.
+`.github/workflows/frontend-mobile-tests.yml` runs explicit Web/Mobile commands,
+Shared/API/i18n/token contracts and typechecks, and the default backend pytest
+lane. Direct package commands do not traverse Turbo dependencies; these lanes
+are explicit, not implied by a green frontend job. Local `test:ci` schedules
+Web/Mobile tasks serially through Turbo, whose `^test` edges also select their
+workspace dependency tests; `scripts/test.ps1` additionally selects backend tests.
+The separate Playwright job runs the maintained browser journeys after Chromium
+installation. `@smoke` selects critical cases from those same owners, not a
+second mock server. PostgreSQL, providers, production PWA, Electron and Maestro
+remain distinct opt-in/runtime tiers; frontend CI is not proof of those tiers.
 `scripts/test.ps1` runs `pnpm test:ci` before backend unit tests and does not add
 environment-dependent Python E2E by default.

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from tests.helpers.postgres import postgres_test_url
+
 import asyncio
 from datetime import UTC, datetime, timedelta
-import os
 from uuid import uuid4
 
 import pytest
@@ -21,13 +22,11 @@ from app.services.learning.review_command_service import (
 from app.services.learning.review_scheduling_service import ScheduleNotDueError
 
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.postgres]
 
 
 def _rehearsal_database_url() -> str:
-    value = os.getenv("REVIEW_POSTGRES_TEST_URL")
-    if not value:
-        pytest.skip("REVIEW_POSTGRES_TEST_URL is not configured")
+    value = postgres_test_url()
     url = make_url(value)
     if not url.drivername.startswith("postgresql"):
         raise RuntimeError("Sentence Review lock tests require PostgreSQL")
