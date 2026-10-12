@@ -115,7 +115,8 @@ def build_feed_detail_response(data: dict) -> FeedDetailResponse:
     episodes = data["episodes"]
     total_episodes = data.get("total_episodes", len(episodes))
     return FeedDetailResponse(
-        feed=build_feed_response(feed, total_episodes),
+        # Search/progress totals belong to this window, not the shared feed entity.
+        feed=build_feed_response(feed, feed.episode_count),
         episodes=[build_episode_response(ep) for ep in episodes],
         is_subscribed=data.get("is_subscribed", False),
         total_episodes=total_episodes,

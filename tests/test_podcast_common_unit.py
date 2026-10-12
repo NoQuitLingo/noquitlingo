@@ -19,6 +19,7 @@ def test_build_response_helpers_and_sign_verify_roundtrip(monkeypatch):
         image_url="img",
         rss_url="rss",
         category="tech",
+        episode_count=3,
     )
     resp = module.build_feed_response(feed, episode_count=3)
     assert resp.id == 1 and resp.episode_count == 3
@@ -42,6 +43,8 @@ def test_build_response_helpers_and_sign_verify_roundtrip(monkeypatch):
 
     detail = module.build_feed_detail_response({"feed": feed, "episodes": []})
     assert detail.feed.title == "Feed"
+    assert detail.feed.episode_count == 3
+    assert detail.total_episodes == 0
 
     monkeypatch.setattr(module.settings, "SECRET_KEY", "secret")
     source_url = "https://example.com/img.jpg"
@@ -65,6 +68,32 @@ def test_build_response_helpers_and_sign_verify_roundtrip(monkeypatch):
     assert rotated != scoped
     assert module.verify_discovery_artwork_thumb_token(scoped) is None
     assert module.verify_discovery_artwork_thumb_token(rotated) == source_url
+
+
+@pytest.mark.parametrize(
+    ("feed_count", "filtered_total"), [(418, 0), (418, 2), (418, 418), (0, 0)]
+)
+def test_feed_detail_keeps_catalog_count_separate_from_filtered_total(
+    feed_count, filtered_total
+):
+    feed = SimpleNamespace(
+        id=1,
+        title="Feed",
+        description=None,
+        author=None,
+        image_url=None,
+        rss_url="https://example.test/feed.xml",
+        category=None,
+        episode_count=feed_count,
+    )
+    # An empty offset page or no-match search must not relabel the shared feed.
+    detail = module.build_feed_detail_response(
+        {"feed": feed, "episodes": [], "total_episodes": filtered_total}
+    )
+
+    assert detail.feed.episode_count == feed_count
+    assert detail.total_episodes == filtered_total
+    assert detail.episodes == []
 
 
 @pytest.mark.asyncio

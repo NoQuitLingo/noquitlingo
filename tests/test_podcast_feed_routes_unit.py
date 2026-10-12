@@ -332,6 +332,7 @@ async def test_search_preview_trending_subscribe_unsubscribe(monkeypatch):
                 image_url=None,
                 rss_url="rss",
                 category=None,
+                episode_count=418,
             ),
             "episodes": [],
             "is_subscribed": True,
@@ -474,6 +475,7 @@ async def test_feed_list_detail_refresh_batches_sizes_and_recent(monkeypatch):
                 image_url=None,
                 rss_url="rss",
                 category=None,
+                episode_count=418,
             ),
             "episodes": [],
         }
@@ -550,6 +552,7 @@ async def test_get_feed_detail_forwards_progress_filter(monkeypatch):
                 image_url=None,
                 rss_url="rss",
                 category=None,
+                episode_count=418,
             ),
             "episodes": [],
             "is_subscribed": True,
@@ -569,6 +572,8 @@ async def test_get_feed_detail_forwards_progress_filter(monkeypatch):
     )
 
     assert detail.feed.id == 1
+    assert detail.feed.episode_count == 418
+    assert detail.total_episodes == 0
 
 
 @pytest.mark.asyncio
