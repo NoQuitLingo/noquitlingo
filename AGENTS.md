@@ -16,6 +16,7 @@ and full Playbook Index in this file; do not delete or relocate them when trimmi
 - Keep `AGENTS.md` concise. Prefer playbook updates for detailed procedures.
 - Keep repository-pinned Prettier/Ruff output within the intended file scope; do not revert it as unrelated or rerun checks solely for formatting-only changes.
 - Prefer pragmatic abstractions and do not over-engineering! tests need not follow rigid red-green cycles.
+- Check existing coverage before adding tests; cover distinct behavior or explicit contracts at the smallest reliable layer, using independent expected results and minimal fixtures/mocks; avoid duplicate cases, incidental implementation assertions, and speculative test infrastructure.
 
 ## How To Use This File
 
