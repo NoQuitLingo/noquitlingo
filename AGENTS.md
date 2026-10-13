@@ -11,7 +11,7 @@ and full Playbook Index in this file; do not delete or relocate them when trimmi
 
 - Do not load an already loaded skill.
 - Do not use SubAgent to implement features or change code unless the user explicitly asks for it.
-- Do not use git worktrees unless the user explicitly asks. If needed, use Worktree tools instead of raw `git worktree` commands.
+- Do not use git worktrees unless the user explicitly asks.
 - Preserve user changes in a dirty worktree. Never revert unrelated edits without explicit instruction.
 - Keep `AGENTS.md` concise. Prefer playbook updates for detailed procedures.
 - Keep repository-pinned Prettier/Ruff output within the intended file scope; do not revert it as unrelated or rerun checks solely for formatting-only changes.
