@@ -101,6 +101,9 @@ export interface LocalChange {
   scope: string;
   generation: number;
   collections: readonly LocalCollection[];
+  /** Complete candidate record identities; omitted for unknown/journal effects.
+   * Protected remote rows may be included even when their writes were skipped. */
+  records?: readonly { collection: LocalCollection; id: string }[];
   /** Committed checkpoint identities distinguish preparation from publication. */
   checkpoints?: readonly string[];
   kind: "commit" | "admission" | "restriction";
@@ -153,6 +156,11 @@ export interface LocalResource<T> {
   id: string;
   queryKey?: string;
   collections: readonly LocalCollection[];
+  /** Checkpoints used by read(), not synchronization. Omit for unknown dependencies. */
+  checkpoints?: readonly string[];
+  /** Exact record dependencies for selected collections; omitted collections stay
+   * collection-wide. Composite readers must extend these when overriding read(). */
+  recordIds?: Partial<Record<LocalCollection, readonly string[]>>;
   /** A domain may exclude durable staging that cannot change its visible value. */
   shouldReread?(change: LocalChange): boolean;
   refreshMs?: number;

@@ -1,4 +1,5 @@
 export * from "./contracts";
+export * from "./changes";
 export * from "./validation";
 export * from "./sqliteStorage";
 export * from "./indexedDbStorage";

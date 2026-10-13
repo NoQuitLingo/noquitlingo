@@ -2,6 +2,7 @@ import type { IpcMainInvokeEvent } from "electron";
 import {
   LOCAL_DATA_LIMITS,
   localBatch,
+  localBatchChanges,
   localInteger,
   localQuery,
   localScope,
@@ -71,7 +72,7 @@ export function registerLocalDataIpcHandlers(options: {
           scope,
           generation,
           collections: result.collections,
-          ...(batch.checkpoint ? { checkpoints: [batch.checkpoint.id] } : {}),
+          ...localBatchChanges(batch),
           kind: "commit",
         });
       return result;

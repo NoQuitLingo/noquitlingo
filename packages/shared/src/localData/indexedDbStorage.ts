@@ -1,5 +1,6 @@
 import {
   LOCAL_DATA_LIMITS,
+  LOCAL_COLLECTIONS,
   LocalDataError,
   type LocalChange,
   type LocalCollection,
@@ -15,6 +16,8 @@ import {
   localScope,
   localString,
 } from "./validation";
+
+import { localBatchChanges } from "./changes";
 
 type Scoped<T> = T & { scope: string };
 type ScopeRow = { scope: string; generation: number; sequence: number };
@@ -75,6 +78,16 @@ export async function createIndexedDbLocalDataStorage(
         if (
           !["commit", "admission", "restriction"].includes(data.kind) ||
           !Array.isArray(data.collections) ||
+          (data.records !== undefined &&
+            (!Array.isArray(data.records) ||
+              data.records.length > 2 * LOCAL_DATA_LIMITS.batchRecords ||
+              data.records.some(
+                (record) =>
+                  !record ||
+                  !LOCAL_COLLECTIONS.includes(record.collection) ||
+                  typeof record.id !== "string" ||
+                  record.id.length > 4096,
+              ))) ||
           (data.checkpoints !== undefined &&
             (!Array.isArray(data.checkpoints) ||
               data.checkpoints.length > LOCAL_DATA_LIMITS.batchRecords ||
@@ -410,7 +423,7 @@ export async function createIndexedDbLocalDataStorage(
           scope,
           generation,
           collections: outcome.collections,
-          ...(batch.checkpoint ? { checkpoints: [batch.checkpoint.id] } : {}),
+          ...localBatchChanges(batch),
           kind: "commit",
         });
       return outcome;

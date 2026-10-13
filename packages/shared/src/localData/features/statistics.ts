@@ -515,6 +515,7 @@ export function statisticsLocalResource(options: {
   return {
     feature: "statistics",
     id,
+    checkpoints: [id],
     queryKey: JSON.stringify([
       id,
       options.days,
@@ -529,6 +530,22 @@ export function statisticsLocalResource(options: {
       "resource-snapshots",
     ],
     shouldReread(change) {
+      // Other features' summaries share this collection, not this read model.
+      // Keep active-pointer publication and unknown/journal effects observable.
+      if (
+        !change.checkpoints?.includes(id) &&
+        change.records &&
+        change.collections.every(
+          (collection) => collection === "resource-snapshots",
+        ) &&
+        !change.records.some(
+          (record) =>
+            record.collection === "resource-snapshots" &&
+            (record.id.startsWith("statistics:metadata:") ||
+              record.id === `statistics:admission:${options.timezone}`),
+        )
+      )
+        return false;
       // Prepared pages are deliberately invisible until the active pointer is
       // committed. Reprojecting the previous report for every page only competes
       // with native acquisition, and can restart missing-data loading sections.

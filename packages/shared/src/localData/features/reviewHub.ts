@@ -37,6 +37,11 @@ export function sentenceReviewHubResource(
     ...snapshot,
     refreshMs,
     collections,
+    recordIds: {
+      "resource-snapshots": snapshot.recordIds?.["resource-snapshots"]?.concat(
+        queue.id,
+      ),
+    },
     async read(context) {
       const local = await queue.read(context);
       // Check saved admission after the overlay read as well, so a concurrent
@@ -67,6 +72,11 @@ export function readingReviewHubResource(
     ...snapshot,
     refreshMs,
     collections,
+    recordIds: {
+      "resource-snapshots": snapshot.recordIds?.["resource-snapshots"]?.concat(
+        queue.id,
+      ),
+    },
     async read(context) {
       const local = await queue.read(context);
       const saved = await snapshot.read(context);
@@ -94,6 +104,9 @@ export function podcastReviewHubResource(
     ...snapshot,
     refreshMs,
     collections,
+    // The imperative clip inventory reads its own admission/preparation/session
+    // snapshots. Do not inherit only the display snapshot's exact record IDs.
+    recordIds: undefined,
     async read(context) {
       try {
         const access = getLocalPodcastClipAccess();

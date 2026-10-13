@@ -343,6 +343,8 @@ export function learningQueueResource(
     id,
     feature: "learning",
     collections: ["resource-snapshots", "review-items"],
+    checkpoints: [],
+    recordIds: { "resource-snapshots": [id] },
     async read(context) {
       const row = await readRecord(context, "resource-snapshots", id);
       if (!row) return { complete: false };

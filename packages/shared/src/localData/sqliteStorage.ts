@@ -20,6 +20,8 @@ import {
   localString,
 } from "./validation";
 
+import { localBatchChanges } from "./changes";
+
 const APPLICATION_ID = 0x4c4c4441; // LLDA: never shares the disposable LLCH schema.
 const VERSION = 1;
 /** Match IndexedDB's UTF-16 string ordering, including non-BMP entity IDs. */
@@ -321,7 +323,7 @@ export async function createSqliteLocalDataStorage(
           scope,
           generation: expected,
           collections: outcome.collections,
-          ...(batch.checkpoint ? { checkpoints: [batch.checkpoint.id] } : {}),
+          ...localBatchChanges(batch),
           kind: "commit",
         });
       return outcome;

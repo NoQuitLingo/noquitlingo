@@ -15,7 +15,7 @@ import type { ReadingProgressStorage } from "../../utils/readingProgressOutbox";
 import { subscribeContentProgressChanged } from "../../utils/contentProgressEvents";
 import type { LocalResource } from "../contracts";
 import { snapshotLocalResource } from "../snapshot";
-import { cacheDomainsForMutation } from "../../clientCache/mutationInvalidation";
+import { localFeaturesForMutation } from "../mutationEffects";
 import type { LocalDataRuntime } from "../runtime";
 import { defineFeatureData } from "../registry";
 
@@ -161,12 +161,8 @@ export function registerNavigationPreparation(
   // The existing typed API-mutation event carries accepted domain effects. It
   // marks declared features due without clearing their local records first.
   const mutations = subscribeApiMutations((event) => {
-    if (
-      event.scope !== runtime.getAdmission()?.scope ||
-      !cacheDomainsForMutation(event)?.length
-    )
-      return;
-    runtime.requestRefresh();
+    if (event.scope !== runtime.getAdmission()?.scope) return;
+    runtime.requestRefresh(localFeaturesForMutation(event));
   });
   return () => {
     removers.forEach((remove) => remove());

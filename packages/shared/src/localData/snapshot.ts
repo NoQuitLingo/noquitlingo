@@ -22,6 +22,8 @@ export function snapshotLocalResource<T>(
     feature,
     id,
     collections: [collection],
+    checkpoints: [],
+    recordIds: { [collection]: [id, admissionId] },
     async read(context) {
       if (await readRecord(context, collection, admissionId))
         throw new LocalDataError("restricted");

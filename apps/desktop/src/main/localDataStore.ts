@@ -21,11 +21,23 @@ export async function createDesktopLocalDataStore(path: string) {
       return database.prepare(sql).all(...parameters) as T[];
     },
   };
+  // Reads share transaction ownership too: a second caller must never observe
+  // intermediate rows on this same connection. Transaction work uses the private
+  // connection directly, rather than recursively queueing behind itself.
+  const schedule = <T>(work: () => Promise<T>): Promise<T> => {
+    if (closing) return Promise.reject(new Error("Local data unavailable"));
+    const task = tail.then(work);
+    tail = task.catch(() => undefined);
+    return task;
+  };
   const driver: CacheSqlDatabase = {
-    ...connection,
+    run: (sql, parameters) => schedule(() => connection.run(sql, parameters)),
+    all: <T>(
+      sql: string,
+      parameters?: Parameters<CacheSqlConnection["all"]>[1],
+    ) => schedule(() => connection.all<T>(sql, parameters)),
     transaction<T>(work: (tx: CacheSqlConnection) => Promise<T>) {
-      if (closing) return Promise.reject(new Error("Local data unavailable"));
-      const task = tail.then(async () => {
+      return schedule(async () => {
         database.exec("BEGIN IMMEDIATE");
         try {
           const result = await work(connection);
@@ -36,8 +48,6 @@ export async function createDesktopLocalDataStore(path: string) {
           throw error;
         }
       });
-      tail = task.catch(() => undefined);
-      return task;
     },
   };
   try {

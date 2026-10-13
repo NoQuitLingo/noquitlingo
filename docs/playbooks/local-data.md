@@ -51,7 +51,9 @@ The delivery coverage table is in
   It borrows the existing OP-SQLite connection/executor, with DELETE/FULL rather
   than disposable-cache durability. Missing native storage is a save failure.
 - Desktop main owns `userData/client-data/client-data.sqlite`, WAL/FULL, independently
-  of the Python sidecar. Renderer access uses bounded, validated typed IPC, never SQL.
+  of the Python sidecar. Reads and writes share its transaction queue; transaction
+  callbacks use the private connection so readers cannot observe intermediate rows.
+  Renderer access uses bounded, validated typed IPC, never SQL.
 - Browser uses the separate `lumoralingo-client-data` IndexedDB database. Read/write
   transactions request strict durability; unavailable storage cannot become an
   in-memory successful save.
@@ -148,6 +150,21 @@ remote synchronization has its own lifecycle and failure state.
 A successful network response is not a durable receipt. Preparation can claim
 ready only after committed metadata and essential content are present. A failed
 refresh does not hide committed data or prevent local pagination.
+
+Accepted API mutations map cache domains to affected local feature IDs in
+`mutationEffects.ts`. `requestRefresh(features)` makes only those resources and
+recipes due, including their in-flight continuation revisions; the no-argument
+form remains global. The broad `user-state-preview` domain still conservatively
+refreshes its shared readers. This is refresh eligibility, not a replay-backoff reset.
+
+Commit notifications carry bounded record identities and checkpoint IDs, not
+record payloads. Resources may declare exact `recordIds` for selected collections
+and the `checkpoints` used by their local read (an empty list means none). Composite
+readers must extend these declarations when they add dependencies. Missing record
+metadata, including journal/receipt changes, retains conservative notification
+behavior. Own checkpoint publication and admission/restriction changes must remain
+observable. Status notifications retain the existing hook behavior; narrowing
+those render-only updates is separate from filtering committed-data rereads.
 
 ## Catalog and Reading owners
 

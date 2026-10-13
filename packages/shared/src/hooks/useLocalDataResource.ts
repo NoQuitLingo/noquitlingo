@@ -19,6 +19,7 @@ import {
   type LocalResource,
 } from "../localData/contracts";
 import type { LocalDataRuntime } from "../localData/runtime";
+import { localChangeAffectsResource } from "../localData/changes";
 
 type LocalReadFlight = {
   work: Promise<unknown>;
@@ -173,10 +174,7 @@ export function useLocalDataResource<T>({
           if (
             !enabled ||
             change.scope !== scope ||
-            (change.collections.length > 0 &&
-              !change.collections.some((collection) =>
-                resource.collections.includes(collection),
-              )) ||
+            !localChangeAffectsResource(resource, change) ||
             resource.shouldReread?.(change) === false
           )
             return;
