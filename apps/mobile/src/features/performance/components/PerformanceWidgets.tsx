@@ -1,4 +1,12 @@
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Dimensions,
   Pressable,
@@ -433,21 +441,74 @@ export const SectionCard = ({
   );
 };
 
+const StudySeriesLegendItem = memo(function StudySeriesLegendItem({
+  seriesKey,
+  labelKey,
+  color,
+  hidden,
+  onToggle,
+}: {
+  seriesKey: StudyTimeSeriesKey;
+  labelKey: MessageKey;
+  color: string;
+  hidden: boolean;
+  onToggle: (key: StudyTimeSeriesKey) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <TouchableOpacity
+      className="flex-row items-center gap-1.5"
+      onPress={() => onToggle(seriesKey)}
+      activeOpacity={0.75}
+      accessibilityRole="button"
+      accessibilityLabel={t(
+        hidden
+          ? "learning:performance.chart.showSeries"
+          : "learning:performance.chart.hideSeries",
+        { series: t(labelKey) },
+      )}
+      accessibilityState={{ selected: hidden }}
+      style={{ opacity: hidden ? 0.45 : 1 }}
+    >
+      <View className="w-3 h-3 rounded-sm" style={{ backgroundColor: color }} />
+      <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wide">
+        {t(labelKey)}
+      </Text>
+    </TouchableOpacity>
+  );
+});
+
 export const DailyTrendChart = memo(function DailyTrendChart({
   dailyData,
+  rangeKey,
 }: {
   dailyData: DailyStudyEntry[];
+  /** Reset range-specific interaction without recreating the native chart. */
+  rangeKey?: string;
 }) {
   const { formatter, t } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const { studyTimeSeries } = usePerformanceThemeValues();
   const scrollRef = useRef<ScrollView | null>(null);
-  const initialAlignmentRef = useRef({ extent: "", userOwned: false });
-  const [selectedBarIndex, setSelectedBarIndex] = useState<number | null>(null);
+  const initialAlignmentRef = useRef({
+    rangeKey,
+    extent: "",
+    userOwned: false,
+  });
+  const [interaction, setInteraction] = useState(() => ({
+    rangeKey,
+    selectedBarIndex: null as number | null,
+    hiddenSeries: new Set<StudyTimeSeriesKey>(),
+  }));
+  const { selectedBarIndex, hiddenSeries } = interaction;
   const [containerWidth, setContainerWidth] = useState(0);
-  const [hiddenSeries, setHiddenSeries] = useState<Set<StudyTimeSeriesKey>>(
-    () => new Set(),
-  );
+  useLayoutEffect(() => {
+    if (initialAlignmentRef.current.rangeKey === rangeKey) return;
+    initialAlignmentRef.current = { rangeKey, extent: "", userOwned: false };
+    // Same-size ranges need a reset too; changed extents settle through the
+    // existing content-size callback. Ordinary data updates never reset a drag.
+    scrollRef.current?.scrollToEnd({ animated: false });
+  }, [rangeKey]);
 
   const sortedData = useMemo(
     () =>
@@ -456,6 +517,27 @@ export const DailyTrendChart = memo(function DailyTrendChart({
       ),
     [dailyData],
   );
+  const toggleSeries = useCallback((key: StudyTimeSeriesKey) => {
+    setInteraction((current) => {
+      const next = new Set(current.hiddenSeries);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return { ...current, hiddenSeries: next };
+    });
+  }, []);
+  // Restart this render before constructing children, not after committing old
+  // interaction state against a new range. The native tree remains mounted.
+  if (interaction.rangeKey !== rangeKey) {
+    setInteraction({
+      rangeKey,
+      selectedBarIndex: null,
+      hiddenSeries: new Set(),
+    });
+    return null;
+  }
   // Resolve the default during render so the details panel is present on the
   // first data commit instead of changing the card height in a later effect.
   const activeBarIndex =
@@ -498,18 +580,6 @@ export const DailyTrendChart = memo(function DailyTrendChart({
     activeBarIndex !== null && activeBarIndex < sortedData.length
       ? sortedData[activeBarIndex]
       : null;
-
-  const toggleSeries = (key: StudyTimeSeriesKey) => {
-    setHiddenSeries((current) => {
-      const next = new Set(current);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
-      return next;
-    });
-  };
 
   return (
     <View>
@@ -571,8 +641,13 @@ export const DailyTrendChart = memo(function DailyTrendChart({
 
               return (
                 <TouchableOpacity
-                  key={`${d.date}-${idx}`}
-                  onPress={() => setSelectedBarIndex(idx)}
+                  key={d.date}
+                  onPress={() =>
+                    setInteraction((current) => ({
+                      ...current,
+                      selectedBarIndex: idx,
+                    }))
+                  }
                   activeOpacity={0.85}
                   className="items-center justify-end"
                   style={{
@@ -654,34 +729,16 @@ export const DailyTrendChart = memo(function DailyTrendChart({
       ) : null}
 
       <View className="mt-3 flex-row flex-wrap gap-3">
-        {studyTimeSeries.map((legend) => {
-          const hidden = hiddenSeries.has(legend.key);
-          return (
-            <TouchableOpacity
-              key={legend.key}
-              className="flex-row items-center gap-1.5"
-              onPress={() => toggleSeries(legend.key)}
-              activeOpacity={0.75}
-              accessibilityRole="button"
-              accessibilityLabel={t(
-                hidden
-                  ? "learning:performance.chart.showSeries"
-                  : "learning:performance.chart.hideSeries",
-                { series: t(legend.labelKey) },
-              )}
-              accessibilityState={{ selected: hidden }}
-              style={{ opacity: hidden ? 0.45 : 1 }}
-            >
-              <View
-                className="w-3 h-3 rounded-sm"
-                style={{ backgroundColor: legend.color }}
-              />
-              <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wide">
-                {t(legend.labelKey)}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+        {studyTimeSeries.map((legend) => (
+          <StudySeriesLegendItem
+            key={legend.key}
+            seriesKey={legend.key}
+            labelKey={legend.labelKey}
+            color={legend.color}
+            hidden={hiddenSeries.has(legend.key)}
+            onToggle={toggleSeries}
+          />
+        ))}
       </View>
     </View>
   );
@@ -1007,7 +1064,123 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
   );
 });
 
+const PodcastRankingRow = memo(function PodcastRankingRow({
+  feedId,
+  title,
+  artworkUri,
+  rank,
+  seconds,
+  percent,
+  width,
+}: {
+  feedId: number;
+  title: string;
+  artworkUri?: string;
+  rank: number;
+  seconds: number;
+  percent: number;
+  width: number;
+}) {
+  const { formatter, t } = useI18n();
+  const { chartColors } = usePerformanceThemeValues();
+  const themedStyles = useThemedStyles(styles);
+  return (
+    <View
+      style={themedStyles.podcastRankingRow}
+      testID={`podcast-ranking-row-${feedId}`}
+    >
+      <View
+        style={themedStyles.podcastRankingArtworkShell}
+        testID={`podcast-ranking-artwork-${feedId}`}
+      >
+        <PodcastArtworkImage
+          uri={artworkUri}
+          fallbackIconSize={22}
+          style={themedStyles.podcastRankingArtwork}
+        />
+        <View
+          style={themedStyles.podcastRankingBadge}
+          testID={`podcast-ranking-badge-${feedId}`}
+          accessible
+          accessibilityLabel={t("learning:performance.podcast.rank", {
+            rank: formatter.formatNumber(rank),
+          })}
+        >
+          <Text className="text-[10px] font-mono font-bold text-text-inverse">
+            {formatter.formatNumber(rank)}
+          </Text>
+        </View>
+      </View>
+
+      <View style={themedStyles.podcastRankingBody}>
+        <Text numberOfLines={2} style={themedStyles.podcastRankingTitle}>
+          {title}
+        </Text>
+        <View>
+          <View style={themedStyles.podcastRankingMetrics}>
+            <Text
+              className="text-xs font-mono font-bold"
+              style={{ color: chartColors.podcast }}
+            >
+              {formatStudyDuration(formatter, seconds)}
+            </Text>
+            <Text className="text-[10px] font-mono text-text-muted">
+              {t("learning:performance.podcast.percentOfTotal", {
+                percent: formatter.formatNumber(percent / 100, {
+                  style: "percent",
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                }),
+              })}
+            </Text>
+          </View>
+          <View style={themedStyles.podcastRankingProgressTrack}>
+            <View
+              style={[
+                themedStyles.podcastRankingProgressFill,
+                { width: `${width}%` },
+              ]}
+            />
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+});
+
 export const PodcastRanking = memo(function PodcastRanking({
+  channels,
+}: {
+  channels: PodcastChannelEntry[];
+}) {
+  const { t } = useI18n();
+  const deferredChannels = useDeferredValue(channels);
+  const updating = deferredChannels !== channels;
+  return (
+    <View>
+      <View
+        testID="podcast-ranking-content"
+        style={updating ? { opacity: 0 } : undefined}
+        pointerEvents={updating ? "none" : "auto"}
+        accessibilityElementsHidden={updating}
+        importantForAccessibility={updating ? "no-hide-descendants" : "auto"}
+      >
+        <PodcastRankingContent channels={deferredChannels} />
+      </View>
+      {updating ? (
+        <Text
+          testID="podcast-ranking-updating"
+          className="p-4 text-text-muted"
+          style={StyleSheet.absoluteFill}
+        >
+          {t("common:status.loading")}
+        </Text>
+      ) : null}
+    </View>
+  );
+});
+
+const PodcastRankingContent = memo(function PodcastRankingContent({
   channels,
 }: {
   channels: PodcastChannelEntry[];
@@ -1063,69 +1236,16 @@ export const PodcastRanking = memo(function PodcastRanking({
           totalSeconds > 0 ? (channelSeconds / totalSeconds) * 100 : 0;
 
         return (
-          <View
-            key={`${channel.feed_id}-${index}`}
-            style={themedStyles.podcastRankingRow}
-            testID={`podcast-ranking-row-${channel.feed_id}`}
-          >
-            <View
-              style={themedStyles.podcastRankingArtworkShell}
-              testID={`podcast-ranking-artwork-${channel.feed_id}`}
-            >
-              <PodcastArtworkImage
-                uri={artworkUri}
-                fallbackIconSize={22}
-                style={themedStyles.podcastRankingArtwork}
-              />
-              <View
-                style={themedStyles.podcastRankingBadge}
-                testID={`podcast-ranking-badge-${channel.feed_id}`}
-                accessible
-                accessibilityLabel={t("learning:performance.podcast.rank", {
-                  rank: formatter.formatNumber(index + 1),
-                })}
-              >
-                <Text className="text-[10px] font-mono font-bold text-text-inverse">
-                  {formatter.formatNumber(index + 1)}
-                </Text>
-              </View>
-            </View>
-
-            <View style={themedStyles.podcastRankingBody}>
-              <Text numberOfLines={2} style={themedStyles.podcastRankingTitle}>
-                {channel.title}
-              </Text>
-
-              <View>
-                <View style={themedStyles.podcastRankingMetrics}>
-                  <Text
-                    className="text-xs font-mono font-bold"
-                    style={{ color: chartColors.podcast }}
-                  >
-                    {formatStudyDuration(formatter, channelSeconds)}
-                  </Text>
-                  <Text className="text-[10px] font-mono text-text-muted">
-                    {t("learning:performance.podcast.percentOfTotal", {
-                      percent: formatter.formatNumber(percent / 100, {
-                        style: "percent",
-                        minimumFractionDigits: 1,
-                        maximumFractionDigits: 1,
-                      }),
-                    })}
-                  </Text>
-                </View>
-
-                <View style={themedStyles.podcastRankingProgressTrack}>
-                  <View
-                    style={[
-                      themedStyles.podcastRankingProgressFill,
-                      { width: `${width}%` },
-                    ]}
-                  />
-                </View>
-              </View>
-            </View>
-          </View>
+          <PodcastRankingRow
+            key={channel.feed_id}
+            feedId={channel.feed_id}
+            title={channel.title}
+            artworkUri={artworkUri}
+            rank={index + 1}
+            seconds={channelSeconds}
+            percent={percent}
+            width={width}
+          />
         );
       })}
     </View>

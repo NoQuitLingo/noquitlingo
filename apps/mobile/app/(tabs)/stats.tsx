@@ -15,6 +15,7 @@ import {
   PERFORMANCE_GRANULARITY_OPTIONS,
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
+import { getLocalDataRuntime } from "@lumoralingo/shared/local-data";
 import { authFetch } from "@lumoralingo/api";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
 import { message, type MessageKey } from "@lumoralingo/i18n";
@@ -27,7 +28,13 @@ import {
   RefreshCw,
   Target,
 } from "lucide-react-native";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
   cacheDirectory,
@@ -106,6 +113,7 @@ const styles = createThemedStyles(({ colors }) => ({
     alignItems: "center",
     justifyContent: "center",
   },
+  hiddenContent: { opacity: 0 },
 }));
 
 type LearningTrendsCsvHeaders = readonly [
@@ -255,11 +263,49 @@ export default function StatsScreen() {
 
   const study_time = stats?.study_time;
   const reading_stats = stats?.reading_stats;
-  const studyTimeDetail = detailQuery.data ?? EMPTY_STUDY_DETAIL;
   const isStudyTimeDetailLoading = !detailQuery.data && detailQuery.isLoading;
-  const dayData = studyTimeDetail.daily;
+  const admission = getLocalDataRuntime(runtime.cache)?.getAdmission();
+  const detailIdentity = admission
+    ? JSON.stringify([
+        admission.scope,
+        admission.epoch,
+        calendar.timezone,
+        calendar.dateKey,
+      ])
+    : null;
+  const committedDetail = useRef<{
+    identity: string;
+    granularity: PerformanceGranularity;
+    data: StudyTimeDetailData;
+  } | null>(null);
+  // Retain only a hidden, noninteractive tree while the next local range reads.
+  // This is not placeholder Query data and never authorizes display or export.
+  const retainedDetail =
+    isStudyTimeDetailLoading &&
+    detailIdentity !== null &&
+    committedDetail.current?.identity === detailIdentity
+      ? committedDetail.current
+      : null;
+  const mountedDetail = detailQuery.data ?? retainedDetail?.data;
+  const mountedGranularity = detailQuery.data
+    ? granularity
+    : (retainedDetail?.granularity ?? granularity);
+  useLayoutEffect(() => {
+    if (detailIdentity && detailQuery.data) {
+      committedDetail.current = {
+        identity: detailIdentity,
+        granularity,
+        data: detailQuery.data,
+      };
+    } else if (
+      !isStudyTimeDetailLoading ||
+      committedDetail.current?.identity !== detailIdentity
+    ) {
+      committedDetail.current = null;
+    }
+  }, [detailIdentity, detailQuery.data, granularity, isStudyTimeDetailLoading]);
+  const dayData = detailQuery.data?.daily ?? EMPTY_STUDY_DETAIL.daily;
   const yearlyDayData = yearQuery.data?.daily ?? EMPTY_STUDY_DETAIL.daily;
-  const podcastChannels = studyTimeDetail.podcast_channels;
 
   const handleExportLearningTrends = async () => {
     setExportingTrends(true);
@@ -567,36 +613,54 @@ export default function StatsScreen() {
                 </TouchableOpacity>
               }
             >
-              {isStudyTimeDetailLoading ? (
-                <View
-                  testID="stats-learning-trends-loading"
-                  style={[
-                    themedStyles.trendLoadingContainer,
-                    trendContentHeight === null
-                      ? null
-                      : { minHeight: trendContentHeight },
-                  ]}
-                >
-                  <ActivityIndicator
-                    size="small"
-                    color={colors.data.studyTimeReading}
-                  />
-                  <Text className="mt-3 text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
-                    {t("learning:performance.loading.trends")}
+              <View>
+                {mountedDetail ? (
+                  <View
+                    testID="stats-learning-trends-content"
+                    onLayout={handleTrendContentLayout}
+                    style={
+                      isStudyTimeDetailLoading
+                        ? themedStyles.hiddenContent
+                        : undefined
+                    }
+                    pointerEvents={detailQuery.data ? "auto" : "none"}
+                    accessibilityElementsHidden={!detailQuery.data}
+                    importantForAccessibility={
+                      detailQuery.data ? "auto" : "no-hide-descendants"
+                    }
+                  >
+                    <DailyTrendChart
+                      key={detailIdentity}
+                      rangeKey={mountedGranularity}
+                      dailyData={mountedDetail.daily}
+                    />
+                  </View>
+                ) : null}
+                {isStudyTimeDetailLoading ? (
+                  <View
+                    testID="stats-learning-trends-loading"
+                    style={[
+                      themedStyles.trendLoadingContainer,
+                      trendContentHeight === null
+                        ? null
+                        : { minHeight: trendContentHeight },
+                      mountedDetail ? StyleSheet.absoluteFill : undefined,
+                    ]}
+                  >
+                    <ActivityIndicator
+                      size="small"
+                      color={colors.data.studyTimeReading}
+                    />
+                    <Text className="mt-3 text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
+                      {t("learning:performance.loading.trends")}
+                    </Text>
+                  </View>
+                ) : !detailQuery.data ? (
+                  <Text className="p-4 text-text-muted">
+                    {t("learning:performance.errors.sectionUnavailable")}
                   </Text>
-                </View>
-              ) : detailQuery.data ? (
-                <View
-                  testID="stats-learning-trends-content"
-                  onLayout={handleTrendContentLayout}
-                >
-                  <DailyTrendChart key={granularity} dailyData={dayData} />
-                </View>
-              ) : (
-                <Text className="p-4 text-text-muted">
-                  {t("learning:performance.errors.sectionUnavailable")}
-                </Text>
-              )}
+                ) : null}
+              </View>
             </SectionCard>
 
             <SectionCard title={t("learning:performance.sections.activity")}>
@@ -619,17 +683,39 @@ export default function StatsScreen() {
             <SectionCard
               title={t("learning:performance.sections.podcastRanking")}
             >
-              {detailQuery.data ? (
-                <PodcastRanking channels={podcastChannels} />
-              ) : (
-                <Text className="p-4 text-text-muted">
-                  {t(
-                    detailQuery.error
-                      ? "learning:performance.errors.sectionUnavailable"
-                      : "common:status.loading",
-                  )}
-                </Text>
-              )}
+              <View>
+                {mountedDetail ? (
+                  <View
+                    style={
+                      isStudyTimeDetailLoading
+                        ? themedStyles.hiddenContent
+                        : undefined
+                    }
+                    pointerEvents={detailQuery.data ? "auto" : "none"}
+                    accessibilityElementsHidden={!detailQuery.data}
+                    importantForAccessibility={
+                      detailQuery.data ? "auto" : "no-hide-descendants"
+                    }
+                  >
+                    <PodcastRanking
+                      key={detailIdentity}
+                      channels={mountedDetail.podcast_channels}
+                    />
+                  </View>
+                ) : null}
+                {!detailQuery.data ? (
+                  <Text
+                    className="p-4 text-text-muted"
+                    style={mountedDetail ? StyleSheet.absoluteFill : undefined}
+                  >
+                    {t(
+                      detailQuery.error
+                        ? "learning:performance.errors.sectionUnavailable"
+                        : "common:status.loading",
+                    )}
+                  </Text>
+                ) : null}
+              </View>
             </SectionCard>
           </>
         ) : null}
