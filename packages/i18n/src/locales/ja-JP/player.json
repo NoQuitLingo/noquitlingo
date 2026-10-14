@@ -42,7 +42,9 @@
     "skipBack": "15秒戻る",
     "skipForward": "15秒進む",
     "playAudio": "音声を再生",
-    "pauseAudio": "音声を一時停止"
+    "pauseAudio": "音声を一時停止",
+    "backToPlaying": "再生中の文に戻る",
+    "seekAudio": "再生位置を変更"
   },
   "state": {
     "on": "オン",
@@ -92,6 +94,7 @@
   },
   "transcript": {
     "visibility": "トランスクリプトの表示",
+    "revealSentence": "文を表示",
     "show": "表示",
     "mask": "隠す",
     "showA11y": "トランスクリプトを表示",

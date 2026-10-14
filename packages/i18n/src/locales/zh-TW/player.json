@@ -42,7 +42,9 @@
     "skipBack": "倒退 15 秒",
     "skipForward": "前進 15 秒",
     "playAudio": "播放音訊",
-    "pauseAudio": "暫停音訊"
+    "pauseAudio": "暫停音訊",
+    "backToPlaying": "回到正在播放的句子",
+    "seekAudio": "調整播放進度"
   },
   "state": {
     "on": "開啟",
@@ -94,6 +96,7 @@
   },
   "transcript": {
     "visibility": "轉錄顯示",
+    "revealSentence": "顯示句子",
     "show": "顯示",
     "mask": "遮擋",
     "showA11y": "顯示轉錄",

@@ -42,7 +42,9 @@
     "skipBack": "الرجوع 15 ثانية",
     "skipForward": "التقدم 15 ثانية",
     "playAudio": "تشغيل الصوت",
-    "pauseAudio": "إيقاف الصوت مؤقتًا"
+    "pauseAudio": "إيقاف الصوت مؤقتًا",
+    "backToPlaying": "العودة إلى الجملة قيد التشغيل",
+    "seekAudio": "تغيير موضع تشغيل الصوت"
   },
   "state": {
     "on": "تشغيل",
@@ -102,6 +104,7 @@
   },
   "transcript": {
     "visibility": "إظهار النص",
+    "revealSentence": "إظهار الجملة",
     "show": "إظهار",
     "mask": "إخفاء",
     "showA11y": "إظهار النص",

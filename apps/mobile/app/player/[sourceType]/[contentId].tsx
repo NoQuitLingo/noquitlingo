@@ -44,7 +44,6 @@ import {
   mergeLookupItemsIntoStudyHighlights,
   useCollocationLoader,
   usePodcastClipPlan,
-  WordbookMatcher,
   type LookupOrigin,
 } from "@lumoralingo/shared";
 import {
@@ -66,6 +65,7 @@ import {
   FileWarning,
   Flag,
   ListChecks,
+  LocateFixed,
   Repeat,
   Scissors,
   SkipBack,
@@ -110,12 +110,12 @@ import {
   DEFAULT_SEGMENT_REPLAY_SPAN_SECONDS,
   DEFAULT_UNCLEAR_REWIND_SECONDS,
   formatSeconds,
-  HighlightedText,
 } from "../../../src/features/player/unifiedPlayerUtils";
 import {
   StudyBasketDrawerContent,
   UnifiedPlayerSegmentRow,
 } from "../../../src/features/player/UnifiedPlayerPanels";
+import { PlaybackSeekBar } from "../../../src/features/player/PlaybackSeekBar";
 import { PodcastTranscriptVisibilityButton } from "../../../src/features/player/PodcastTranscriptVisibilityButton";
 import {
   PodcastMarkButton,
@@ -198,6 +198,9 @@ function InteractiveSegmentText({
   segment,
   selected,
   playbackActive,
+  transcriptTextHidden,
+  transcriptRevealed,
+  collocationPreviewActive,
   collocationStore,
   collocationDisplayLevel,
   activeWordbookSet,
@@ -214,6 +217,9 @@ function InteractiveSegmentText({
   segment: SegmentItem;
   selected: boolean;
   playbackActive: boolean;
+  transcriptTextHidden: boolean;
+  transcriptRevealed: boolean;
+  collocationPreviewActive: boolean;
   collocationStore: CollocationStore;
   collocationDisplayLevel: CollocationDisplayLevel;
   activeWordbookSet: Set<string>;
@@ -235,12 +241,17 @@ function InteractiveSegmentText({
   const { themeId } = useMobileTheme();
   const subscribeCollocations = useCallback(
     (listener: () => void) =>
-      collocationStore.subscribeSentences([segment.text], listener),
-    [collocationStore, segment.text],
+      collocationPreviewActive
+        ? collocationStore.subscribeSentences([segment.text], listener)
+        : () => undefined,
+    [collocationPreviewActive, collocationStore, segment.text],
   );
   const getCollocationSnapshot = useCallback(
-    () => collocationStore.getSentencesSnapshot([segment.text]),
-    [collocationStore, segment.text],
+    () =>
+      collocationPreviewActive
+        ? collocationStore.getSentencesSnapshot([segment.text])
+        : 0,
+    [collocationPreviewActive, collocationStore, segment.text],
   );
   useSyncExternalStore(
     subscribeCollocations,
@@ -248,7 +259,9 @@ function InteractiveSegmentText({
     getCollocationSnapshot,
   );
 
-  const rawCollocations = collocationStore.getCollocations(segment.text) || [];
+  const rawCollocations = collocationPreviewActive
+    ? collocationStore.getCollocations(segment.text) || []
+    : [];
   const collocations = filterCollocationsByLevel(
     rawCollocations as any,
     collocationDisplayLevel,
@@ -263,7 +276,7 @@ function InteractiveSegmentText({
     knownWords,
     collocations: collocations as any,
     showHighlights: true,
-    preserveWordBoundaries: false,
+    preserveWordBoundaries: true,
   });
 
   return spans.map((span) => {
@@ -283,7 +296,8 @@ function InteractiveSegmentText({
     }
 
     const lookupEnabled = shouldEnableMobileUnifiedTranscriptLookup({
-      transcriptTextHidden: false,
+      transcriptTextHidden,
+      transcriptRevealed,
       playbackActive,
       spanVariant: span.variant,
     });
@@ -365,9 +379,9 @@ export default function UnifiedPlayerRoute() {
   const [showStudyBasketDrawer, setShowStudyBasketDrawer] = useState(false);
   const [transcriptVisibility, setTranscriptVisibility] =
     useState<MobileTranscriptVisibility>("mask");
-  const [manualPeekSegmentId, setManualPeekSegmentId] = useState<string | null>(
-    null,
-  );
+  const [manuallyRevealedSegmentIds, setManuallyRevealedSegmentIds] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
   const [replayRevealedSegmentIds, setReplayRevealedSegmentIds] = useState<
     Set<string>
   >(new Set());
@@ -404,9 +418,7 @@ export default function UnifiedPlayerRoute() {
     typeof setTimeout
   > | null>(null);
   const transcriptManualSeekFrameRef = useRef<number | null>(null);
-  const manualPeekTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
+  const transcriptFollowingPlaybackRef = useRef(true);
   const pendingTranscriptCollocationWindowRef = useRef<{
     visibleStartIndex: number;
     visibleEndIndex: number;
@@ -672,10 +684,6 @@ export default function UnifiedPlayerRoute() {
         cancelAnimationFrame(transcriptManualSeekFrameRef.current);
         transcriptManualSeekFrameRef.current = null;
       }
-      if (manualPeekTimeoutRef.current) {
-        clearTimeout(manualPeekTimeoutRef.current);
-        manualPeekTimeoutRef.current = null;
-      }
       pendingTranscriptCollocationWindowRef.current = null;
     },
     [],
@@ -698,7 +706,7 @@ export default function UnifiedPlayerRoute() {
         ? getMobileUnifiedInitialTranscriptVisibility(normalizedSourceType)
         : "show",
     );
-    setManualPeekSegmentId(null);
+    setManuallyRevealedSegmentIds(new Set());
     setReplayRevealedSegmentIds(new Set());
     setLoopMode("off");
     setLoopStart(null);
@@ -722,12 +730,10 @@ export default function UnifiedPlayerRoute() {
       cancelAnimationFrame(transcriptManualSeekFrameRef.current);
       transcriptManualSeekFrameRef.current = null;
     }
-    if (manualPeekTimeoutRef.current) {
-      clearTimeout(manualPeekTimeoutRef.current);
-      manualPeekTimeoutRef.current = null;
-    }
     pendingTranscriptCollocationWindowRef.current = null;
     transcriptBrowsingActiveRef.current = false;
+    transcriptFollowingPlaybackRef.current = true;
+    transcriptUserScrollSuppressUntilRef.current = 0;
     previousActiveSegmentsRef.current = null;
     previousActiveSegmentIndexRef.current = null;
     stickyTranscriptActiveSegmentIndexRef.current = null;
@@ -772,7 +778,6 @@ export default function UnifiedPlayerRoute() {
     isAudioBuffering,
     currentAudioSeconds,
     totalAudioSeconds,
-    playbackProgressPercent,
     hasAudioPlayer,
     pauseAudio,
     resumeAudio,
@@ -1006,11 +1011,7 @@ export default function UnifiedPlayerRoute() {
     visualActiveSegment?.segmentIndex ?? null;
 
   const clearManualPeek = useCallback(() => {
-    if (manualPeekTimeoutRef.current) {
-      clearTimeout(manualPeekTimeoutRef.current);
-      manualPeekTimeoutRef.current = null;
-    }
-    setManualPeekSegmentId(null);
+    setManuallyRevealedSegmentIds(new Set());
   }, []);
 
   const handleTranscriptVisibilityChange = useCallback(
@@ -1028,7 +1029,7 @@ export default function UnifiedPlayerRoute() {
 
   useEffect(() => {
     clearManualPeek();
-  }, [activeSegment?.id, clearManualPeek, contentId, transcriptVisibility]);
+  }, [clearManualPeek, contentId, transcriptVisibility]);
 
   const roundedActivityPositionSeconds = Math.floor(
     Math.max(0, currentAudioSeconds),
@@ -1265,6 +1266,7 @@ export default function UnifiedPlayerRoute() {
         lastAutoScrolledSegmentId:
           lastTranscriptAutoScrolledSegmentIdRef.current,
         userScrollSuppressed:
+          !transcriptFollowingPlaybackRef.current ||
           Date.now() < transcriptUserScrollSuppressUntilRef.current,
       })
     ) {
@@ -1305,10 +1307,13 @@ export default function UnifiedPlayerRoute() {
   }, []);
 
   const suppressTranscriptAutoScrollForUserBrowse = useCallback(() => {
+    if (normalizedSourceType === "podcast") {
+      transcriptFollowingPlaybackRef.current = false;
+    }
     transcriptUserScrollSuppressUntilRef.current =
       Date.now() + TRANSCRIPT_USER_SCROLL_SUPPRESS_MS;
     clearPendingTranscriptAutoScroll();
-  }, [clearPendingTranscriptAutoScroll]);
+  }, [clearPendingTranscriptAutoScroll, normalizedSourceType]);
 
   const beginTranscriptBrowse = useCallback(() => {
     suppressTranscriptAutoScrollForUserBrowse();
@@ -1429,6 +1434,40 @@ export default function UnifiedPlayerRoute() {
     suppressTranscriptAutoScrollForUserBrowse,
   ]);
 
+  const beginTranscriptMomentum = useCallback(() => {
+    // Native animated scrollToIndex also emits momentum events. Only a real
+    // user drag may transfer scrolling ownership away from playback.
+    if (transcriptBrowsingActiveRef.current) beginTranscriptBrowse();
+  }, [beginTranscriptBrowse]);
+
+  const endTranscriptMomentum = useCallback(() => {
+    if (transcriptBrowsingActiveRef.current) endTranscriptBrowse();
+  }, [endTranscriptBrowse]);
+
+  const returnToPlayingTranscript = useEventCallback(() => {
+    const index = transcriptAutoScrollIndex ?? visualActiveSegmentIndex;
+    if (index === null) return;
+    const segment = adjustedSegments[index];
+    if (!segment) return;
+    clearPendingTranscriptAutoScroll();
+    clearPendingTranscriptCollocationWindow();
+    transcriptBrowsingActiveRef.current = false;
+    transcriptFollowingPlaybackRef.current = true;
+    transcriptUserScrollSuppressUntilRef.current = 0;
+    setSelectedSegmentId(null);
+    pendingTranscriptAutoScrollRef.current = {
+      segmentId: segment.id,
+      index,
+      retriedAfterFailure: false,
+    };
+    lastTranscriptAutoScrolledSegmentIdRef.current = segment.id;
+    transcriptListRef.current?.scrollToIndex({
+      index,
+      animated: true,
+      viewPosition: 0.35,
+    });
+  });
+
   useEffect(() => {
     if (!adjustedSegments.length) return;
     loadTranscriptCollocationWindowNow(
@@ -1454,23 +1493,6 @@ export default function UnifiedPlayerRoute() {
     if (!previewTexts.length) return;
     void loadCollocations(previewTexts);
   }, [activeTranscriptSegmentIndex, adjustedSegments, loadCollocations]);
-
-  const activeWordbookMatcher = useMemo(
-    () =>
-      new WordbookMatcher({
-        words: [...activeWordbookSet],
-        phrases: [...activeWordbookPhraseSet],
-      }),
-    [activeWordbookPhraseSet, activeWordbookSet],
-  );
-  const getVisibleWordbookHighlights = useCallback(
-    (text: string) => {
-      const matches = activeWordbookMatcher.match(text).words;
-      sessionKnownWords.forEach((word) => matches.delete(word));
-      return matches;
-    },
-    [activeWordbookMatcher, sessionKnownWords],
-  );
 
   const trackLookupItem = useCallback(
     (lookupText: string, segment: SegmentItem) => {
@@ -1591,25 +1613,23 @@ export default function UnifiedPlayerRoute() {
       segment: SegmentItem,
       selected: boolean,
       _rowIndex: number,
-      state: { playbackActive: boolean; collocationPreviewActive: boolean },
+      state: {
+        playbackActive: boolean;
+        collocationPreviewActive: boolean;
+        transcriptTextHidden: boolean;
+        transcriptRevealed: boolean;
+      },
     ) => {
-      const showCollocationPreview = state.collocationPreviewActive;
-      if (!showCollocationPreview) {
-        return (
-          <Text className="text-text-secondary text-base leading-6">
-            <HighlightedText
-              highlights={getVisibleWordbookHighlights(segment.text)}
-              text={segment.text}
-            />
-          </Text>
-        );
-      }
-
+      // Keep word tokens mounted even outside the rich-preview window so
+      // revealing a row changes paint/interaction, not its wrapping tree.
       return (
         <InteractiveSegmentText
           segment={segment}
           selected={selected}
           playbackActive={state.playbackActive}
+          transcriptTextHidden={state.transcriptTextHidden}
+          transcriptRevealed={state.transcriptRevealed}
+          collocationPreviewActive={state.collocationPreviewActive}
           collocationStore={collocationStore}
           collocationDisplayLevel={collocationDisplayLevel}
           activeWordbookSet={activeWordbookSet}
@@ -1631,7 +1651,6 @@ export default function UnifiedPlayerRoute() {
       collocationStore,
       collocationDisplayLevel,
       handleContextualWordClick,
-      getVisibleWordbookHighlights,
       mergedStudyHighlights,
       sessionKnownWords,
       trackLookupItem,
@@ -2113,6 +2132,10 @@ export default function UnifiedPlayerRoute() {
     },
   );
 
+  const seekFromProgress = useEventCallback(async (millis: number) => {
+    await seekWithActivity(millis / 1000, "seek", "progress_bar");
+  });
+
   const removeUnclearMark = (markId: string) => {
     setUnclearMarks((prev) => prev.filter((mark) => mark.id !== markId));
     trackEvent({
@@ -2504,12 +2527,11 @@ export default function UnifiedPlayerRoute() {
     (segment: SegmentItem) => {
       if (transcriptVisibility === "mask") {
         if (replayRevealedSegmentIds.has(segment.id)) return;
-        clearManualPeek();
-        setManualPeekSegmentId(segment.id);
-        manualPeekTimeoutRef.current = setTimeout(() => {
-          manualPeekTimeoutRef.current = null;
-          setManualPeekSegmentId(null);
-        }, 3200);
+        setManuallyRevealedSegmentIds((previous) =>
+          previous.has(segment.id)
+            ? previous
+            : new Set([...previous, segment.id]),
+        );
         return;
       }
 
@@ -2526,7 +2548,6 @@ export default function UnifiedPlayerRoute() {
       });
     },
     [
-      clearManualPeek,
       clearPendingTranscriptAutoScroll,
       clearPendingTranscriptCollocationWindow,
       replayRevealedSegmentIds,
@@ -2573,7 +2594,7 @@ export default function UnifiedPlayerRoute() {
         wordbookHighlights={EMPTY_WORD_HIGHLIGHTS}
         transcriptVisibility={transcriptVisibility}
         transcriptRevealed={
-          manualPeekSegmentId === segment.id ||
+          manuallyRevealedSegmentIds.has(segment.id) ||
           replayRevealedSegmentIds.has(segment.id)
         }
         onPress={handleTranscriptSegmentPress}
@@ -2590,7 +2611,7 @@ export default function UnifiedPlayerRoute() {
       bookmarkedSegmentIds,
       handleTranscriptSegmentPress,
       manualClipEvidenceBySegment,
-      manualPeekSegmentId,
+      manuallyRevealedSegmentIds,
       normalizedSourceType,
       renderInteractiveSegmentText,
       replayRevealedSegmentIds,
@@ -3043,6 +3064,7 @@ export default function UnifiedPlayerRoute() {
       </View>
 
       <FlatList
+        testID="intensive-transcript"
         ref={transcriptListRef}
         data={adjustedSegments}
         keyExtractor={(segment) => segment.id}
@@ -3052,8 +3074,15 @@ export default function UnifiedPlayerRoute() {
           paddingTop: 12,
           paddingBottom: 24,
         }}
-        onScrollToIndexFailed={({ index, highestMeasuredFrameIndex }) => {
-          if (Date.now() < transcriptUserScrollSuppressUntilRef.current) {
+        onScrollToIndexFailed={({
+          index,
+          highestMeasuredFrameIndex,
+          averageItemLength,
+        }) => {
+          if (
+            !transcriptFollowingPlaybackRef.current ||
+            Date.now() < transcriptUserScrollSuppressUntilRef.current
+          ) {
             pendingTranscriptAutoScrollRef.current = null;
             return;
           }
@@ -3061,7 +3090,17 @@ export default function UnifiedPlayerRoute() {
             highestMeasuredFrameIndex,
             targetIndex: index,
           });
-          if (fallbackIndex === null) {
+          if (
+            index > highestMeasuredFrameIndex &&
+            Number.isFinite(averageItemLength) &&
+            averageItemLength > 0
+          ) {
+            // Mount the distant playing row before retrying exact alignment.
+            transcriptListRef.current?.scrollToOffset({
+              offset: averageItemLength * index,
+              animated: false,
+            });
+          } else if (fallbackIndex === null) {
             pendingTranscriptAutoScrollRef.current = null;
           } else {
             transcriptListRef.current?.scrollToIndex({
@@ -3082,6 +3121,7 @@ export default function UnifiedPlayerRoute() {
           transcriptAutoScrollRetryTimeoutRef.current = setTimeout(() => {
             transcriptAutoScrollRetryTimeoutRef.current = null;
             const currentPending = pendingTranscriptAutoScrollRef.current;
+            if (!transcriptFollowingPlaybackRef.current) return;
             if (
               currentPending?.segmentId !== pending.segmentId ||
               currentPending.index !== pending.index
@@ -3151,8 +3191,8 @@ export default function UnifiedPlayerRoute() {
         renderItem={renderTranscriptSegment}
         onScrollBeginDrag={beginTranscriptBrowse}
         onScrollEndDrag={endTranscriptBrowse}
-        onMomentumScrollBegin={beginTranscriptBrowse}
-        onMomentumScrollEnd={endTranscriptBrowse}
+        onMomentumScrollBegin={beginTranscriptMomentum}
+        onMomentumScrollEnd={endTranscriptMomentum}
         onViewableItemsChanged={handleTranscriptViewableItemsChanged}
         viewabilityConfig={transcriptViewabilityConfigRef.current}
         {...transcriptListPerformanceProps}
@@ -3256,6 +3296,15 @@ export default function UnifiedPlayerRoute() {
                 </Text>
               </Pressable>
             ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("player:actions.backToPlaying")}
+              onPress={returnToPlayingTranscript}
+              hitSlop={4}
+              className="h-9 w-9 rounded-lg items-center justify-center"
+            >
+              <LocateFixed size={16} color={colors.text.secondary} />
+            </Pressable>
           </View>
         ) : null}
 
@@ -3280,12 +3329,14 @@ export default function UnifiedPlayerRoute() {
           </Text>
         ) : null}
 
-        <View className="h-1.5 bg-surface-raised rounded-full overflow-hidden">
-          <View
-            className="h-full bg-action-primary-bg"
-            style={{ width: `${playbackProgressPercent}%` }}
-          />
-        </View>
+        <PlaybackSeekBar
+          accessibilityLabel={t("player:actions.seekAudio")}
+          disabled={audioControlsState.seekDisabled}
+          durationMillis={totalAudioSeconds * 1000}
+          positionMillis={currentAudioSeconds * 1000}
+          onSeek={seekFromProgress}
+          testIDPrefix="intensive-seek-bar"
+        />
         <View className="flex-row justify-between mt-1 mb-2">
           <Text className="text-text-muted text-[10px]">
             {formatSeconds(currentAudioSeconds)}

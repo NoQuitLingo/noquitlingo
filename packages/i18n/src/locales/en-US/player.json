@@ -42,7 +42,9 @@
     "skipBack": "Skip back 15 seconds",
     "skipForward": "Skip forward 15 seconds",
     "playAudio": "Play audio",
-    "pauseAudio": "Pause audio"
+    "pauseAudio": "Pause audio",
+    "backToPlaying": "Back to playing sentence",
+    "seekAudio": "Seek audio"
   },
   "state": {
     "on": "On",
@@ -94,6 +96,7 @@
   },
   "transcript": {
     "visibility": "Transcript visibility",
+    "revealSentence": "Reveal sentence",
     "show": "Show",
     "mask": "Mask",
     "showA11y": "Show transcript",

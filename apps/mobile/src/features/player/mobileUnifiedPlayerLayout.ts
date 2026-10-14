@@ -251,14 +251,16 @@ export function getMobileUnifiedCollocationWindowTexts({
 
 export function shouldEnableMobileUnifiedTranscriptLookup({
   transcriptTextHidden,
+  transcriptRevealed = false,
   playbackActive = true,
 }: {
   transcriptTextHidden: boolean;
+  transcriptRevealed?: boolean;
   playbackActive?: boolean;
   spanVariant?: string;
 }) {
   if (transcriptTextHidden) return false;
-  return playbackActive;
+  return playbackActive || transcriptRevealed;
 }
 
 export function shouldSelectMobileUnifiedSegmentForLookup({

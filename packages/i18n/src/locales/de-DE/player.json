@@ -42,7 +42,9 @@
     "skipBack": "15 Sekunden zurückspringen",
     "skipForward": "15 Sekunden vorspringen",
     "playAudio": "Audio abspielen",
-    "pauseAudio": "Audio pausieren"
+    "pauseAudio": "Audio pausieren",
+    "backToPlaying": "Zur aktuell abgespielten Zeile",
+    "seekAudio": "Wiedergabeposition ändern"
   },
   "state": {
     "on": "Ein",
@@ -94,6 +96,7 @@
   },
   "transcript": {
     "visibility": "Sichtbarkeit des Transkripts",
+    "revealSentence": "Satz anzeigen",
     "show": "Anzeigen",
     "mask": "Ausblenden",
     "showA11y": "Transkript anzeigen",

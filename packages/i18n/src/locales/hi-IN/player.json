@@ -42,7 +42,9 @@
     "skipBack": "15 सेकंड पीछे जाएँ",
     "skipForward": "15 सेकंड आगे जाएँ",
     "playAudio": "ऑडियो चलाएँ",
-    "pauseAudio": "ऑडियो रोकें"
+    "pauseAudio": "ऑडियो रोकें",
+    "backToPlaying": "चल रहे वाक्य पर वापस जाएँ",
+    "seekAudio": "ऑडियो की स्थिति बदलें"
   },
   "state": {
     "on": "चालू",
@@ -94,6 +96,7 @@
   },
   "transcript": {
     "visibility": "ट्रांसक्रिप्ट की दृश्यता",
+    "revealSentence": "वाक्य दिखाएँ",
     "show": "दिखाएँ",
     "mask": "छिपाएँ",
     "showA11y": "ट्रांसक्रिप्ट दिखाएँ",

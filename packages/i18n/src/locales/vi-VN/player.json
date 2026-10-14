@@ -42,7 +42,9 @@
     "skipBack": "Lùi 15 giây",
     "skipForward": "Tiến 15 giây",
     "playAudio": "Phát âm thanh",
-    "pauseAudio": "Tạm dừng âm thanh"
+    "pauseAudio": "Tạm dừng âm thanh",
+    "backToPlaying": "Quay lại câu đang phát",
+    "seekAudio": "Thay đổi vị trí phát âm thanh"
   },
   "state": {
     "on": "Bật",
@@ -92,6 +94,7 @@
   },
   "transcript": {
     "visibility": "Hiển thị bản chép lời",
+    "revealSentence": "Hiện câu",
     "show": "Hiện",
     "mask": "Che",
     "showA11y": "Hiện bản chép lời",
