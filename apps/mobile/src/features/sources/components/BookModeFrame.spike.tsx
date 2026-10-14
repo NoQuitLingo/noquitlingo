@@ -1,4 +1,5 @@
 import { Text } from "react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { radiusTokens, spacingTokens } from "../../../styles/tokens";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
@@ -19,10 +20,11 @@ export function BookModeFrameSpikeLauncher({
   onOpen: () => void;
 }) {
   const { colors } = useMobileTheme();
+  const { t } = useI18n();
   return (
     <StyledPressable
       accessibilityRole="button"
-      accessibilityLabel="Open Stage 2 book modal spike"
+      accessibilityLabel={t("sources:library.bookOverlay.preview.openLabel")}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onOpen}
@@ -46,10 +48,10 @@ export function BookModeFrameSpikeLauncher({
           fontWeight: "500",
         }}
       >
-        Stage 2 · Open book modal
+        {t("sources:library.bookOverlay.preview.open")}
       </Text>
       <Text style={{ color: colors.text.secondary, fontSize: 12 }}>
-        Drag the book to tilt it
+        {t("sources:library.bookOverlay.preview.tiltHint")}
       </Text>
     </StyledPressable>
   );

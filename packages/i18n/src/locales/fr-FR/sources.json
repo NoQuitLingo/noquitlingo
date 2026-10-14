@@ -1,6 +1,11 @@
 {
   "library": {
     "bookOverlay": {
+      "preview": {
+        "openLabel": "Ouvrir l’aperçu de la fenêtre du livre de l’étape 2",
+        "open": "Étape 2 · Ouvrir la fenêtre du livre",
+        "tiltHint": "Faites glisser le livre pour l’incliner"
+      },
       "openPdf": "Ouvrir le PDF",
       "books": "Sur cette étagère",
       "opening": "Ouverture de {{mode}}…",

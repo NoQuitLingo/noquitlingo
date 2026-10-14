@@ -1,6 +1,11 @@
 {
   "library": {
     "bookOverlay": {
+      "preview": {
+        "openLabel": "Buka pratinjau dialog buku tahap 2",
+        "open": "Tahap 2 · Buka dialog buku",
+        "tiltHint": "Seret buku untuk memiringkannya"
+      },
       "openPdf": "Buka PDF",
       "books": "Di rak ini",
       "opening": "Membuka {{mode}}…",

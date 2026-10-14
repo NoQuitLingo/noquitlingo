@@ -1,6 +1,11 @@
 {
   "library": {
     "bookOverlay": {
+      "preview": {
+        "openLabel": "Mở bản xem trước hộp thoại sách ở giai đoạn 2",
+        "open": "Giai đoạn 2 · Mở hộp thoại sách",
+        "tiltHint": "Kéo sách để nghiêng sách"
+      },
       "openPdf": "Mở PDF",
       "books": "Trên kệ này",
       "opening": "Đang mở {{mode}}…",

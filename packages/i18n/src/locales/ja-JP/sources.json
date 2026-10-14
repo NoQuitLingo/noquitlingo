@@ -1,6 +1,11 @@
 {
   "library": {
     "bookOverlay": {
+      "preview": {
+        "openLabel": "ステージ2のブックモーダルのプレビューを開く",
+        "open": "ステージ2 · ブックモーダルを開く",
+        "tiltHint": "本をドラッグして傾ける"
+      },
       "openPdf": "PDFを開く",
       "books": "この本棚",
       "opening": "{{mode}}を開いています…",

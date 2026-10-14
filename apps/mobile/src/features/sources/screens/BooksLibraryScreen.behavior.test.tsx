@@ -6,6 +6,7 @@ import {
   fireEvent,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native/pure";
 import {
   notifyContentUploadBatchCompleted,
@@ -84,6 +85,23 @@ function renderWithProviders(element: React.ReactElement) {
   );
 }
 
+async function openBookDetails(title: string) {
+  fireEvent.press(screen.getByLabelText(`Open ${title} details`));
+  await screen.findByTestId("book-mode-overlay");
+}
+
+async function closeBookDetails() {
+  fireEvent.press(screen.getByLabelText("Close"));
+  await waitFor(() =>
+    expect(screen.queryByTestId("book-mode-overlay")).toBeNull(),
+  );
+}
+
+function requestBookRemoval(title: string) {
+  fireEvent.press(screen.getByLabelText(`More options for ${title}`));
+  fireEvent.press(screen.getByLabelText(`Remove ${title} from your library`));
+}
+
 function booksShelfAcquisitions() {
   return cacheFixture.request.mock.calls.filter(([path]) => {
     const url = new URL(path, "https://fixture.test");
@@ -135,12 +153,45 @@ vi.mock("react-native", async () => {
       React.createElement(base.Pressable, { accessible: true, ...props, ref }),
   );
   Pressable.displayName = "Pressable";
+  function Modal({
+    visible = true,
+    onShow,
+    onDismiss,
+    ...props
+  }: Record<string, any>) {
+    const previouslyVisible = React.useRef(false);
+    React.useEffect(() => {
+      const wasVisible = previouslyVisible.current;
+      previouslyVisible.current = visible;
+      if (visible && !wasVisible) onShow?.();
+      if (!visible && wasVisible) onDismiss?.();
+    }, [visible, onShow, onDismiss]);
+    return visible
+      ? React.createElement(base.Modal, {
+          ...props,
+          visible,
+          onShow,
+          onDismiss,
+        })
+      : null;
+  }
   return {
     ...base,
     Pressable,
+    Modal,
+    StatusBar: Object.assign(
+      (props: Record<string, unknown>) =>
+        React.createElement("StatusBar", props),
+      base.StatusBar,
+    ),
     AccessibilityInfo: {
+      addEventListener: () => ({ remove: () => undefined }),
       isReduceMotionEnabled: vi.fn(async () => true),
+      isReduceTransparencyEnabled: vi.fn(async () => false),
+      setAccessibilityFocus: vi.fn(),
     },
+    findNodeHandle: () => null,
+    Keyboard: { ...base.Keyboard, isVisible: () => false },
     AppState: {
       currentState: "active",
       addEventListener: vi.fn(
@@ -153,7 +204,12 @@ vi.mock("react-native", async () => {
         },
       ),
     },
-    useWindowDimensions: () => ({ width: 390, height: 844 }),
+    useWindowDimensions: () => ({
+      width: 390,
+      height: 844,
+      scale: 3,
+      fontScale: 1,
+    }),
   };
 });
 
@@ -168,9 +224,10 @@ vi.mock("react-native-gesture-handler", async () => {
   return await import("../../../test/reactNativeGestureHandlerMock");
 });
 
-vi.mock("react-native-reanimated", async () => {
-  return await import("../../../test/reactNativeReanimatedMock");
-});
+vi.mock("react-native-reanimated", async () => ({
+  ...(await import("../../../test/reactNativeReanimatedMock")),
+  useReducedMotion: () => true,
+}));
 
 vi.mock("expo-image", async () => {
   const React = await import("react");
@@ -208,6 +265,7 @@ vi.mock("@legendapp/list/react-native", async () => {
       React.useImperativeHandle(ref, () => ({
         getState: () => sourcesScreenMocks.legendListScrollState,
         scrollToOffset: sourcesScreenMocks.legendListScrollToOffset,
+        scrollToIndex: () => undefined,
       }));
       return React.createElement(
         "LegendList",
@@ -343,6 +401,7 @@ vi.mock("lucide-react-native", () => {
     Send: Icon,
     Settings: Icon,
     Target: Icon,
+    Trash2: Icon,
     WandSparkles: Icon,
     X: Icon,
   };
@@ -581,6 +640,13 @@ const getNearestAncestorBackgroundColor = (node: TestTreeNode) => {
 
 describe("BooksLibraryScreen", () => {
   beforeEach(async () => {
+    vi.stubGlobal("requestAnimationFrame", (callback: (time: number) => void) =>
+      setTimeout(() => callback(performance.now()), 0),
+    );
+    vi.stubGlobal(
+      "cancelAnimationFrame",
+      (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle),
+    );
     resetNativeNoticesForTests();
     notifyManager.setScheduler(queueMicrotask);
     cacheFixture.nowOffset = 0;
@@ -677,6 +743,7 @@ describe("BooksLibraryScreen", () => {
     });
     notifyManager.setScheduler((callback) => setTimeout(callback, 0));
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   const renderSourcesScreen = async () => {
@@ -1078,19 +1145,21 @@ describe("BooksLibraryScreen", () => {
     expect(screen.queryByText("Comic One")).toBeNull();
     expect(screen.queryByText("Audio One")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Open PDF One details"));
-    expect(screen.getByLabelText("Back to Library")).toBeTruthy();
-    expect(screen.getByText("Study Modes")).toBeTruthy();
+    await openBookDetails("PDF One");
+    expect(screen.getByLabelText("Close")).toBeTruthy();
+    expect(screen.getByTestId("book-mode-overlay")).toBeTruthy();
     expect(screen.queryByText("Sentence Study")).toBeNull();
     fireEvent.press(screen.getByText("Reading"));
     expect(sourcesScreenMocks.openItem).not.toHaveBeenCalledWith(
       404,
       expect.anything(),
     );
-    expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/pdf/pdf-one");
-    fireEvent.press(screen.getByLabelText("Back to Library"));
+    await waitFor(() =>
+      expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/pdf/pdf-one"),
+    );
+    expect(screen.queryByTestId("book-mode-overlay")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Open Book One details"));
+    await openBookDetails("Book One");
     expect(screen.getByText("Sentence Study")).toBeTruthy();
     fireEvent.press(screen.getByText("Reading"));
     await act(async () => {
@@ -1111,7 +1180,7 @@ describe("BooksLibraryScreen", () => {
   it("reopens a prepared canonical book target from SQLite during an outage", async () => {
     const first = renderWithProviders(<SourcesScreen hideBack />);
     await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Open Book One details"));
+    await openBookDetails("Book One");
     fireEvent.press(screen.getByText("Reading"));
     await waitFor(() =>
       expect(sourcesScreenMocks.push).toHaveBeenCalledWith(
@@ -1137,7 +1206,7 @@ describe("BooksLibraryScreen", () => {
     sourcesScreenMocks.push.mockClear();
     await renderSourcesScreen();
     await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Open Book One details"));
+    await openBookDetails("Book One");
     fireEvent.press(screen.getByText("Reading"));
     await waitFor(() =>
       expect(sourcesScreenMocks.push).toHaveBeenCalledWith(
@@ -1161,12 +1230,12 @@ describe("BooksLibraryScreen", () => {
     );
     await renderSourcesScreen();
     const shelf = screen.getByTestId("source-shelf-grid");
-    fireEvent.press(screen.getByLabelText("Open Book One details"));
-    fireEvent.press(screen.getByLabelText(/Remove Book One/));
+    await openBookDetails("Book One");
+    requestBookRemoval("Book One");
     fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
     expect(sourcesScreenMocks.removeLibraryEntry).not.toHaveBeenCalled();
-    expect(screen.getByText("Study Modes")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText(/Remove Book One/));
+    expect(screen.getByTestId("book-mode-overlay")).toBeTruthy();
+    requestBookRemoval("Book One");
     fireEvent.press(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() =>
       expect(sourcesScreenMocks.removeLibraryEntry).toHaveBeenCalledTimes(1),
@@ -1187,7 +1256,9 @@ describe("BooksLibraryScreen", () => {
     expect(screen.queryByText(/secret|\/files/)).toBeNull();
     const readCount = cacheFixture.request.mock.calls.length;
     fireEvent.press(screen.getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(screen.queryByText("Study Modes")).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByTestId("book-mode-overlay")).toBeNull(),
+    );
     expect(screen.getByTestId("source-shelf-grid")).toBe(shelf);
     expect(sourcesScreenMocks.removeLibraryEntry).toHaveBeenCalledTimes(2);
     expect(sourcesScreenMocks.back).not.toHaveBeenCalled();
@@ -1214,18 +1285,18 @@ describe("BooksLibraryScreen", () => {
       ],
     });
     await renderSourcesScreen();
-    fireEvent.press(screen.getByLabelText("Open Book One details"));
-    expect(screen.queryByLabelText(/Remove Book One/)).toBeNull();
-    fireEvent.press(screen.getByLabelText("Back to Library"));
-    fireEvent.press(screen.getByLabelText("Open PDF One details"));
-    expect(screen.queryByLabelText(/Remove PDF One/)).toBeNull();
+    await openBookDetails("Book One");
+    expect(screen.queryByLabelText("More options for Book One")).toBeNull();
+    await closeBookDetails();
+    await openBookDetails("PDF One");
+    expect(screen.queryByLabelText("More options for PDF One")).toBeNull();
     expect(sourcesScreenMocks.removeLibraryEntry).not.toHaveBeenCalled();
   });
 
   it("retires a prepared removal across account A→B→A before late confirmation", async () => {
     await renderSourcesScreen();
-    fireEvent.press(screen.getByLabelText("Open Book One details"));
-    fireEvent.press(screen.getByLabelText(/Remove Book One/));
+    await openBookDetails("Book One");
+    requestBookRemoval("Book One");
     const lateConfirm = screen.getByRole("button", { name: "Remove" }).props
       .onPress;
     await act(async () => {
@@ -1240,7 +1311,7 @@ describe("BooksLibraryScreen", () => {
       lateConfirm();
     });
     expect(sourcesScreenMocks.removeLibraryEntry).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("library-entry-removal-modal")).toBeNull();
+    expect(screen.queryByText("Remove from your library?")).toBeNull();
     expect(getActiveNativeNotice()).toBeNull();
   });
 
@@ -1254,8 +1325,8 @@ describe("BooksLibraryScreen", () => {
     );
     await renderSourcesScreen();
     const shelf = screen.getByTestId("source-shelf-grid");
-    fireEvent.press(screen.getByLabelText("Open Book One details"));
-    fireEvent.press(screen.getByLabelText(/Remove Book One/));
+    await openBookDetails("Book One");
+    requestBookRemoval("Book One");
     fireEvent.press(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() =>
       expect(sourcesScreenMocks.removeLibraryEntry).toHaveBeenCalledTimes(1),
@@ -1280,7 +1351,7 @@ describe("BooksLibraryScreen", () => {
     );
     expect(screen.getByRole("button", { name: /^Removing/ })).toBeTruthy();
     await act(async () => finishRemoval({}));
-    expect(screen.queryByTestId("library-entry-removal-modal")).toBeNull();
+    expect(screen.queryByText("Remove from your library?")).toBeNull();
 
     // An explicit reimport publishes the same stable item/db identities.
     sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue(localLibrary);
@@ -1299,8 +1370,8 @@ describe("BooksLibraryScreen", () => {
       expect(screen.getByLabelText("Open Book One details")).toBeTruthy(),
     );
     expect(screen.getByTestId("source-shelf-grid")).toBe(shelf);
-    expect(screen.queryByText("Study Modes")).toBeNull();
-    expect(screen.queryByLabelText("Back to Library")).toBeNull();
+    expect(screen.queryByTestId("book-mode-overlay")).toBeNull();
+    expect(screen.queryByLabelText("Close")).toBeNull();
     expect(sourcesScreenMocks.removeLibraryEntry).toHaveBeenCalledTimes(1);
   });
 
@@ -1313,10 +1384,11 @@ describe("BooksLibraryScreen", () => {
         }),
     );
     await renderSourcesScreen();
-    fireEvent.press(screen.getByLabelText("Open Book One details"));
-    const backFromOriginalDetail = screen.getByLabelText("Back to Library");
-    const nextDetail = screen.getByLabelText("Open PDF One details");
-    fireEvent.press(screen.getByLabelText(/Remove Book One/));
+    const openNextDetail = screen.getByLabelText("Open PDF One details").props
+      .onPress;
+    await openBookDetails("Book One");
+    const closeOriginalDetail = screen.getByLabelText("Close").props.onPress;
+    requestBookRemoval("Book One");
     fireEvent.press(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() =>
       expect(sourcesScreenMocks.removeLibraryEntry).toHaveBeenCalledTimes(1),
@@ -1324,14 +1396,23 @@ describe("BooksLibraryScreen", () => {
 
     // Model a same-account navigation command delivered behind the modal.
     // This is not a claim that native touch events can pass through a modal.
-    fireEvent.press(backFromOriginalDetail);
-    fireEvent.press(nextDetail);
+    await act(async () => closeOriginalDetail());
+    await waitFor(() =>
+      expect(screen.queryByTestId("book-mode-overlay")).toBeNull(),
+    );
+    await act(async () => openNextDetail());
+    expect(
+      screen.getByTestId("book-mode-title", { includeHiddenElements: true })
+        .props.accessibilityLabel,
+    ).toBe("PDF One");
     await act(async () => finishRemoval({}));
-    expect(screen.queryByTestId("library-entry-removal-modal")).toBeNull();
-    expect(screen.getByText("Study Modes")).toBeTruthy();
+    expect(screen.queryByText("Remove from your library?")).toBeNull();
+    expect(screen.getByTestId("book-mode-overlay")).toBeTruthy();
     expect(screen.queryByText("Sentence Study")).toBeNull();
     fireEvent.press(screen.getByText("Reading"));
-    expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/pdf/pdf-one");
+    await waitFor(() =>
+      expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/pdf/pdf-one"),
+    );
   });
 
   it("searches the full shelf and renders one stable result page", async () => {
@@ -1631,10 +1712,11 @@ describe("BooksLibraryScreen", () => {
       colorTokensByTheme.light.surface.subtle,
     );
 
-    fireEvent.press(screen.getByLabelText("Open Book One details"));
+    await openBookDetails("Book One");
 
-    const coverImages = screen.getAllByTestId("source-cover-image");
-    const detailCoverImage = coverImages[coverImages.length - 1];
+    const detailCoverImage = within(
+      screen.getByTestId("book-mode-overlay"),
+    ).getAllByTestId("source-cover-image", { includeHiddenElements: true })[0];
     expect(getNearestAncestorBackgroundColor(detailCoverImage)).toBe(
       colorTokensByTheme.light.surface.subtle,
     );
@@ -2312,17 +2394,13 @@ describe("BooksLibraryScreen", () => {
   it("uses hardware back to leave book detail before route navigation", async () => {
     await renderSourcesScreen();
 
-    fireEvent.press(screen.getByLabelText("Open Book One details"));
+    await openBookDetails("Book One");
 
-    const latestBackHandlerCall =
-      sourcesScreenMocks.useNavBackHandler.mock.calls.at(-1)?.[0];
-    expect(latestBackHandlerCall).toMatchObject({ enabled: true });
-
-    act(() => {
-      latestBackHandlerCall.onBack();
+    await act(async () => {
+      fireEvent(screen.getByTestId("book-mode-overlay"), "requestClose");
     });
 
-    expect(screen.queryByText("Study Modes")).toBeNull();
+    expect(screen.queryByTestId("book-mode-overlay")).toBeNull();
     expect(screen.getByTestId("source-shelf-grid")).toBeTruthy();
     expect(screen.getByText("Book One")).toBeTruthy();
     expect(sourcesScreenMocks.back).not.toHaveBeenCalled();
@@ -2336,11 +2414,11 @@ describe("BooksLibraryScreen", () => {
       nativeEvent: { contentOffset: { y: 1800 } },
     });
     sourcesScreenMocks.legendListScrollState.scroll = 1800;
-    fireEvent.press(screen.getByLabelText("Open Book One details"));
-    expect(screen.getByLabelText("Back to Library")).toBeTruthy();
-    expect(screen.queryByText("Back to Library")).toBeNull();
+    await openBookDetails("Book One");
+    expect(screen.getByLabelText("Close")).toBeTruthy();
+    expect(screen.queryByText("Close")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Back to Library"));
+    await closeBookDetails();
 
     expect(screen.getByTestId("source-shelf-grid")).toBe(shelf);
     expect(shelf.props.initialScrollOffset).toBeUndefined();
@@ -2353,11 +2431,11 @@ describe("BooksLibraryScreen", () => {
 
     const shelf = screen.getByTestId("source-shelf-grid");
     sourcesScreenMocks.legendListScrollState.scroll = 1750;
-    fireEvent.press(screen.getByLabelText("Open Book One details"));
-    expect(screen.getByLabelText("Back to Library")).toBeTruthy();
-    expect(screen.queryByText("Back to Library")).toBeNull();
+    await openBookDetails("Book One");
+    expect(screen.getByLabelText("Close")).toBeTruthy();
+    expect(screen.queryByText("Close")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Back to Library"));
+    await closeBookDetails();
 
     expect(screen.getByTestId("source-shelf-grid")).toBe(shelf);
     expect(shelf.props.initialScrollOffset).toBeUndefined();

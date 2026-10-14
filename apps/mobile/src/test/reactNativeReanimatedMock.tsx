@@ -15,7 +15,21 @@ export const useAnimatedStyle = (factory: () => Record<string, unknown>) => ({
   __animatedStyleFactory: factory,
 });
 
+export const useDerivedValue = <T,>(factory: () => T) => {
+  const currentFactory = useRef(factory);
+  currentFactory.current = factory;
+  return useRef({
+    get value() {
+      return currentFactory.current();
+    },
+  }).current;
+};
+
 export const useAnimatedReaction = () => undefined;
+
+export const useReducedMotion = () => false;
+
+export const withRepeat = <T,>(animation: T) => animation;
 
 export const useAnimatedProps = (factory: () => Record<string, unknown>) => ({
   ...factory(),
@@ -61,6 +75,8 @@ const layoutAnimationBuilder = {
 
 export const Easing = {
   cubic: (value: number) => value,
+  linear: (value: number) => value,
+  inOut: <T,>(easing: T) => easing,
   out: <T,>(easing: T) => easing,
 };
 

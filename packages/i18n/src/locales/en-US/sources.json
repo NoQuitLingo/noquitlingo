@@ -1,6 +1,11 @@
 {
   "library": {
     "bookOverlay": {
+      "preview": {
+        "openLabel": "Open Stage 2 book modal preview",
+        "open": "Stage 2 · Open book modal",
+        "tiltHint": "Drag the book to tilt it"
+      },
       "openPdf": "Open PDF",
       "books": "On this shelf",
       "opening": "Opening {{mode}}…",
