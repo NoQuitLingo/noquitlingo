@@ -12,11 +12,6 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
   foregroundLayer: {
     flex: 1,
   },
-  detailOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colors.surface.canvas,
-    zIndex: 10,
-  },
   glassCard: {
     backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
     borderRadius: 16,
@@ -143,6 +138,10 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
     end: 8,
     top: 8,
     zIndex: 20,
+  },
+  libraryStatusBadgeWithMenu: {
+    top: "auto",
+    bottom: 8,
   },
   libraryStatusBadgeInfo: {
     borderColor: rgbaToken(colors.status.infoRgb, 0.45),

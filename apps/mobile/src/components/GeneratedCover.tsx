@@ -26,6 +26,8 @@ type GeneratedCoverProps = {
   kind?: GeneratedCoverKind;
   label?: string;
   compact?: boolean;
+  /** Typeset artwork can stay fixed when a separate accessible title scales. */
+  maxFontSizeMultiplier?: number;
   style?: StyleProp<ViewStyle>;
   title: string;
 };
@@ -103,6 +105,7 @@ export function GeneratedCover({
   compact = false,
   kind = "book",
   label,
+  maxFontSizeMultiplier,
   style,
   title,
 }: GeneratedCoverProps) {
@@ -156,13 +159,18 @@ export function GeneratedCover({
               : themedGeneratedCoverStyles.type
           }
           numberOfLines={1}
+          maxFontSizeMultiplier={maxFontSizeMultiplier}
         >
           {displayLabel}
         </Text>
       </View>
       {compact ? null : (
         <View style={themedGeneratedCoverStyles.titleBlock}>
-          <Text style={themedGeneratedCoverStyles.title} numberOfLines={4}>
+          <Text
+            style={themedGeneratedCoverStyles.title}
+            numberOfLines={4}
+            maxFontSizeMultiplier={maxFontSizeMultiplier}
+          >
             {title}
           </Text>
         </View>

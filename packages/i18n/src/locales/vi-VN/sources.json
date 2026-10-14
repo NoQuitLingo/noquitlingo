@@ -1,5 +1,12 @@
 {
   "library": {
+    "bookOverlay": {
+      "openPdf": "Mở PDF",
+      "books": "Trên kệ này",
+      "opening": "Đang mở {{mode}}…",
+      "unavailable": "Sách này không còn trên kệ này.",
+      "options": "Tùy chọn khác cho {{title}}"
+    },
     "title": "Sách",
     "subtitle": "Đọc và sắp xếp sách của bạn.",
     "activityTitle": "Thư viện sách",

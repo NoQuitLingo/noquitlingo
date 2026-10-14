@@ -1,5 +1,12 @@
 {
   "library": {
+    "bookOverlay": {
+      "openPdf": "開啟 PDF",
+      "books": "此書架",
+      "opening": "正在開啟{{mode}}…",
+      "unavailable": "此書已不在目前書架中。",
+      "options": "《{{title}}》的更多操作"
+    },
     "title": "書籍",
     "subtitle": "閱讀和整理你的書籍。",
     "activityTitle": "書籍資料庫",

@@ -1,4 +1,11 @@
-import { memo, useCallback, useEffect, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -11,6 +18,7 @@ import Animated, {
 import type { SourceShelfItem, SourceType } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { CachedCoverImage } from "../../../components/CachedCoverImage";
+import { LibraryCoverMenu } from "../../../components/library/LibraryCoverMenu";
 import {
   GeneratedCover,
   getGeneratedCoverKind,
@@ -35,25 +43,26 @@ import {
   STARTUP_TIMELINE_ENABLED,
 } from "../../diagnostics/startupTimeline";
 
+import {
+  getBookCoverIdentity,
+  type CoverArtwork,
+} from "../components/bookModeLayout";
+import {
+  focusBookControl,
+  type BookCoverRegistry,
+} from "../components/bookCoverAnchor";
+
 type SourceShelfItemCardProps = {
+  coverRegistry?: BookCoverRegistry;
+  artworkHidden?: boolean;
   activeSourceType?: SourceType;
   imageAuthToken: string | null;
   item: SourceShelfItem;
+  isMenuOpen?: boolean;
+  onToggleMenu?: (itemId: number | null) => void;
+  onRequestRemove?: (item: SourceShelfItem) => void;
   onSelectItem: (item: SourceShelfItem) => void;
 };
-
-const getDisplayIdentity = ({
-  activeSourceType,
-  item,
-}: SourceShelfItemCardProps) =>
-  JSON.stringify([
-    activeSourceType ?? null,
-    item.item_db_id,
-    item.item_id,
-    item.source_format ?? null,
-    resolveSourceListCoverUrl(item) ?? null,
-    item.cover?.version ?? null,
-  ]);
 
 /** LegendList can reuse the outer card component across source shelves. Keep the
  * readiness state in an identity-keyed child so an old native bitmap is covered
@@ -62,14 +71,22 @@ export const SourceShelfItemCard = memo(function SourceShelfItemCard(
   props: SourceShelfItemCardProps,
 ) {
   return (
-    <SourceShelfItemCardContent key={getDisplayIdentity(props)} {...props} />
+    <SourceShelfItemCardContent
+      key={getBookCoverIdentity(props.item, props.activeSourceType)}
+      {...props}
+    />
   );
 });
 
 function SourceShelfItemCardContent({
+  coverRegistry,
+  artworkHidden = false,
   activeSourceType,
   imageAuthToken,
   item,
+  isMenuOpen = false,
+  onToggleMenu,
+  onRequestRemove,
   onSelectItem,
 }: SourceShelfItemCardProps) {
   const themedStyles = useThemedStyles(styles);
@@ -83,6 +100,22 @@ function SourceShelfItemCardContent({
   );
   const [displayed, setDisplayed] = useState(false);
   const [settled, setSettled] = useState(!coverImageSource);
+  const coverRef = useRef<View>(null);
+  const cardRef = useRef<View>(null);
+  const artworkRef = useRef<CoverArtwork | null>(null);
+  const identity = getBookCoverIdentity(item, activeSourceType);
+  artworkRef.current = displayed ? "image" : settled ? "generated" : null;
+  useLayoutEffect(() => {
+    const view = coverRef.current;
+    if (!view || !coverRegistry) return;
+    return coverRegistry.register({
+      itemId: item.item_db_id,
+      identity,
+      view,
+      artwork: () => artworkRef.current,
+      focus: () => focusBookControl(cardRef.current),
+    });
+  }, [coverRegistry, identity, item.item_db_id]);
   const placeholderOpacity = useSharedValue(1);
   const placeholderStyle = useAnimatedStyle(() => ({
     opacity: placeholderOpacity.value,
@@ -125,6 +158,12 @@ function SourceShelfItemCardContent({
           ? "pdf"
           : getGeneratedCoverKind(activeSourceType);
   const indexState = getShelfIndexPresentation(item, { formatter, t });
+  const canRemove =
+    Boolean(onRequestRemove && onToggleMenu) &&
+    item.item_type === "book" &&
+    typeof item.item_id === "string" &&
+    Boolean(item.item_id.trim()) &&
+    item.source_format?.trim().toLowerCase() !== "plain_text";
 
   return (
     <View
@@ -136,6 +175,7 @@ function SourceShelfItemCardContent({
       }
     >
       <Pressable
+        ref={cardRef}
         accessibilityLabel={t(
           activeSourceType === "visual-reading"
             ? "sources:library.a11y.openItem"
@@ -148,6 +188,8 @@ function SourceShelfItemCardContent({
       >
         <View testID="source-shelf-card-content">
           <View
+            ref={coverRef}
+            collapsable={false}
             testID="source-shelf-card-cover"
             className="overflow-hidden rounded-[14px] border"
             style={[
@@ -155,34 +197,42 @@ function SourceShelfItemCardContent({
               { backgroundColor: colors.surface.subtle },
             ]}
           >
-            {!coverImageSource || (settled && !displayed) ? (
-              <GeneratedCover
-                glyph={getBookMonogram(item.title)}
-                kind={generatedCoverKind}
-                label={getGeneratedCoverLabel(generatedCoverKind, t)}
-                title={item.title}
-              />
-            ) : null}
-            {coverImageSource ? (
-              <CachedCoverImage
-                source={coverImageSource}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
-                recyclingKey={coverImageUrl}
-                transition={0}
-                onDisplay={handleDisplay}
-                onSettled={handleSettled}
-              />
-            ) : null}
-            <Animated.View
-              testID="source-shelf-cover-placeholder"
-              pointerEvents="none"
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              style={[themedStyles.libraryItemPlaceholder, placeholderStyle]}
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                { opacity: artworkHidden ? 0 : 1 },
+              ]}
             >
-              <SourceShelfSkeletonCover />
-            </Animated.View>
+              {!coverImageSource || (settled && !displayed) ? (
+                <GeneratedCover
+                  maxFontSizeMultiplier={1}
+                  glyph={getBookMonogram(item.title)}
+                  kind={generatedCoverKind}
+                  label={getGeneratedCoverLabel(generatedCoverKind, t)}
+                  title={item.title}
+                />
+              ) : null}
+              {coverImageSource ? (
+                <CachedCoverImage
+                  source={coverImageSource}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  recyclingKey={coverImageUrl}
+                  transition={0}
+                  onDisplay={handleDisplay}
+                  onSettled={handleSettled}
+                />
+              ) : null}
+              <Animated.View
+                testID="source-shelf-cover-placeholder"
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={[themedStyles.libraryItemPlaceholder, placeholderStyle]}
+              >
+                <SourceShelfSkeletonCover />
+              </Animated.View>
+            </View>
             {indexState ? (
               <View
                 accessibilityLabel={t("sources:library.index.statusA11y", {
@@ -190,6 +240,7 @@ function SourceShelfItemCardContent({
                 })}
                 style={[
                   themedStyles.libraryStatusBadge,
+                  canRemove && themedStyles.libraryStatusBadgeWithMenu,
                   indexState.tone === "warning"
                     ? themedStyles.libraryStatusBadgeWarning
                     : indexState.tone === "info"
@@ -229,6 +280,17 @@ function SourceShelfItemCardContent({
           </View>
         </View>
       </Pressable>
+      {canRemove && onToggleMenu && onRequestRemove ? (
+        <LibraryCoverMenu
+          expanded={isMenuOpen}
+          optionsLabel={t("sources:library.bookOverlay.options", {
+            title: item.title,
+          })}
+          removeLabel={t("content:libraryRemoval.a11y", { title: item.title })}
+          onToggle={() => onToggleMenu(isMenuOpen ? null : item.item_db_id)}
+          onRemove={() => onRequestRemove(item)}
+        />
+      ) : null}
     </View>
   );
 }

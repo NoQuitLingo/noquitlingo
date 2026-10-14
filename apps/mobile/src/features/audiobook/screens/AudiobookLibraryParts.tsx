@@ -16,20 +16,14 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import {
-  BookOpen,
-  MoreHorizontal,
-  Pause,
-  Play,
-  Plus,
-  Trash2,
-} from "lucide-react-native";
+import { BookOpen, Pause, Play, Plus } from "lucide-react-native";
 import type { AudiobookLibraryItem } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { CachedCoverImage } from "../../../components/CachedCoverImage";
 import { GeneratedCover } from "../../../components/GeneratedCover";
 import { LibraryCategoryNav } from "../../../components/library/LibraryCategoryNav";
+import { LibraryCoverMenu } from "../../../components/library/LibraryCoverMenu";
 import {
   MobileLibraryCoverSkeleton,
   MobileLibraryGridSkeleton,
@@ -424,64 +418,23 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
         </StyledPressable>
 
         {(canUnsubscribe || canRemove) && onToggleMenu ? (
-          <View style={styles.coverMenu}>
-            <StyledPressable
-              accessibilityLabel={t(
-                isMenuOpen
-                  ? "content:audiobook.closeOptionsA11y"
-                  : "content:audiobook.openOptionsA11y",
-                { title: item.title },
-              )}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: isMenuOpen }}
-              onPress={(event) => {
-                event?.stopPropagation();
-                onToggleMenu();
-              }}
-              style={({ pressed }) => [
-                styles.coverMenuButton,
-                pressed ? styles.coverMenuButtonPressed : null,
-              ]}
-            >
-              <MoreHorizontal color={colors.text.primary} size={17} />
-            </StyledPressable>
-            {isMenuOpen && canUnsubscribe && onRequestUnsubscribe ? (
-              <StyledPressable
-                accessibilityLabel={t("content:audiobook.unsubscribeA11y", {
-                  title: item.title,
-                })}
-                accessibilityRole="button"
-                onPress={(event) => {
-                  event?.stopPropagation();
-                  onRequestUnsubscribe();
-                }}
-                style={({ pressed }) => [
-                  styles.coverMenuButton,
-                  pressed ? styles.coverMenuButtonPressed : null,
-                ]}
-              >
-                <Trash2 color={colors.status.errorFg} size={16} />
-              </StyledPressable>
-            ) : null}
-            {isMenuOpen && canRemove && onRequestRemove ? (
-              <StyledPressable
-                accessibilityLabel={t("content:libraryRemoval.a11y", {
-                  title: item.title,
-                })}
-                accessibilityRole="button"
-                onPress={(event) => {
-                  event?.stopPropagation();
-                  onRequestRemove();
-                }}
-                style={({ pressed }) => [
-                  styles.coverMenuButton,
-                  pressed ? styles.coverMenuButtonPressed : null,
-                ]}
-              >
-                <Trash2 color={colors.status.errorFg} size={16} />
-              </StyledPressable>
-            ) : null}
-          </View>
+          <LibraryCoverMenu
+            expanded={isMenuOpen}
+            optionsLabel={t(
+              isMenuOpen
+                ? "content:audiobook.closeOptionsA11y"
+                : "content:audiobook.openOptionsA11y",
+              { title: item.title },
+            )}
+            removeLabel={t(
+              canRemove
+                ? "content:libraryRemoval.a11y"
+                : "content:audiobook.unsubscribeA11y",
+              { title: item.title },
+            )}
+            onToggle={onToggleMenu}
+            onRemove={canRemove ? onRequestRemove : onRequestUnsubscribe}
+          />
         ) : null}
       </View>
 
@@ -621,25 +574,6 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
     width: "100%",
     ...shadows.soft,
   },
-  coverMenu: {
-    alignItems: "center",
-    gap: 6,
-    position: "absolute",
-    end: 8,
-    top: 8,
-    zIndex: 20,
-  },
-  coverMenuButton: {
-    alignItems: "center",
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.92),
-    borderColor: colors.border.default,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    height: 44,
-    justifyContent: "center",
-    width: 44,
-  },
-  coverMenuButtonPressed: { backgroundColor: colors.surface.cardHover },
   coverPressed: { opacity: 0.84 },
   coverShell: { position: "relative" },
   emptyAddButton: {

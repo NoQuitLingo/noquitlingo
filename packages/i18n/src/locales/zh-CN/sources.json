@@ -1,5 +1,12 @@
 {
   "library": {
+    "bookOverlay": {
+      "openPdf": "打开 PDF",
+      "books": "本书架",
+      "opening": "正在打开{{mode}}…",
+      "unavailable": "此书已不在当前书架中。",
+      "options": "《{{title}}》的更多操作"
+    },
     "title": "书籍",
     "subtitle": "阅读和整理你的书籍。",
     "activityTitle": "书籍资料库",

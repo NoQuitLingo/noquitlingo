@@ -1,5 +1,12 @@
 {
   "library": {
+    "bookOverlay": {
+      "openPdf": "PDF खोलें",
+      "books": "इस शेल्फ़ पर",
+      "opening": "{{mode}} खोला जा रहा है…",
+      "unavailable": "यह किताब अब इस शेल्फ़ पर नहीं है।",
+      "options": "{{title}} के लिए और विकल्प"
+    },
     "title": "पुस्तकें",
     "subtitle": "अपनी पुस्तकें पढ़ें और व्यवस्थित करें।",
     "activityTitle": "किताबों की लाइब्रेरी",

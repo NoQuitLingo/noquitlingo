@@ -1,5 +1,12 @@
 {
   "library": {
+    "bookOverlay": {
+      "openPdf": "فتح PDF",
+      "books": "على هذا الرف",
+      "opening": "جارٍ فتح {{mode}}…",
+      "unavailable": "لم يعد هذا الكتاب موجودًا على هذا الرف.",
+      "options": "المزيد من الخيارات لـ {{title}}"
+    },
     "title": "الكتب",
     "subtitle": "اقرأ كتبك ونظّمها.",
     "activityTitle": "مكتبة الكتب",

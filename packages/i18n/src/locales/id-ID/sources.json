@@ -1,5 +1,12 @@
 {
   "library": {
+    "bookOverlay": {
+      "openPdf": "Buka PDF",
+      "books": "Di rak ini",
+      "opening": "Membuka {{mode}}…",
+      "unavailable": "Buku ini sudah tidak ada di rak ini.",
+      "options": "Opsi lainnya untuk {{title}}"
+    },
     "title": "Buku",
     "subtitle": "Baca dan atur buku Anda.",
     "activityTitle": "Perpustakaan buku",

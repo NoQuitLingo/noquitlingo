@@ -1,5 +1,12 @@
 {
   "library": {
+    "bookOverlay": {
+      "openPdf": "Open PDF",
+      "books": "On this shelf",
+      "opening": "Opening {{mode}}…",
+      "unavailable": "This book is no longer on this shelf.",
+      "options": "More options for {{title}}"
+    },
     "title": "Books",
     "subtitle": "Read and organize your books.",
     "activityTitle": "Books library",

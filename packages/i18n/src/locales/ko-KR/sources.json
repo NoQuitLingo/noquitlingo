@@ -1,5 +1,12 @@
 {
   "library": {
+    "bookOverlay": {
+      "openPdf": "PDF 열기",
+      "books": "이 책장",
+      "opening": "{{mode}} 여는 중…",
+      "unavailable": "이 도서는 더 이상 이 책장에 없습니다.",
+      "options": "{{title}} 추가 옵션"
+    },
     "title": "도서",
     "subtitle": "책을 읽고 정리하세요.",
     "activityTitle": "책 라이브러리",

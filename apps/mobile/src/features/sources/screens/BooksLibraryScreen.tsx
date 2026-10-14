@@ -1,12 +1,13 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   getLocalDataRuntime,
@@ -17,7 +18,6 @@ import { CacheReadError } from "@lumoralingo/shared/client-cache";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
   type SourceShelfItem,
-  type SourceType,
   sourcesApi,
   authFetch,
   authService,
@@ -43,8 +43,6 @@ import {
   type ActivityResourceRef,
 } from "@lumoralingo/shared/current-activity";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
-import { CachedCoverImage as Image } from "../../../components/CachedCoverImage";
-import { BookOpen, Headphones, Images, Target } from "lucide-react-native";
 
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import {
@@ -54,42 +52,22 @@ import {
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { createPollingGate } from "../../../utils/pollingGate";
 import { refreshMobileLibraryIndex } from "../../../currentActivity/mobileLibraryIndexActivity";
-import { rgbaToken } from "../../../styles/tokens";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
-import { HeaderBackButton } from "../../../components/ui";
-import { NavigationContentEntrance } from "../../../components/ui/NavigationContentEntrance";
 import { LibraryCategoryNav } from "../../../components/library/LibraryCategoryNav";
+import { LibraryEntryRemovalSheet } from "../../../components/library/LibraryEntryRemovalSheet";
 import { MobileLibraryToolbar } from "../../../components/library/MobileLibraryToolbar";
 import {
   showNativeNotice,
   showRefreshNotice,
 } from "../../../components/ui/nativeNotice";
-import { LibraryEntryRemovalSheet } from "../../../components/library/LibraryEntryRemovalSheet";
-import { StyledPressable } from "../../../components/ui/StyledPressable";
-import {
-  GeneratedCover,
-  type GeneratedCoverKind,
-  getGeneratedCoverKind,
-  getGeneratedCoverLabel,
-} from "../../../components/GeneratedCover";
-import { useNavBackHandler } from "../../nav/useNavBackHandler";
 import { useProtectedImageAuthToken } from "../../../hooks/useProtectedImageAuthToken";
-import { buildSourceCoverImageSource } from "../sourceCoverImage";
-import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
 import { LibraryCollectionFilter } from "../../../components/library/LibraryCollectionFilter";
 import { SourceShelfGrid } from "./SourceShelfGrid";
 import { styles } from "./SourcesScreen.styles";
 import {
   type LibraryCollectionOption,
-  formatModeDescription,
-  formatModeLabel,
-  formatShelfItemTime,
   formatShelfSearchNoun,
-  formatSourceTypeLabel,
-  getBookMonogram,
-  getCapabilityRank,
-  getShelfIndexPresentation,
   isReadingIndexPending,
   isReadingModeBlockedByIndex,
   libraryCollectionMatchesItem,
@@ -104,7 +82,19 @@ import {
   useMobileTheme,
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
-import { createThemedStyles } from "../../../theme/mobileTheme";
+import { BookModeOverlay } from "../components/BookModeOverlay";
+import {
+  BOOK_MODE_FRAME_SPIKE,
+  BookModeFrameSpikeLauncher,
+} from "../components/BookModeFrame.spike";
+import {
+  getBookCoverIdentity,
+  type BookCoverAnchor,
+} from "../components/bookModeLayout";
+import {
+  focusBookControl,
+  type BookCoverRegistry,
+} from "../components/bookCoverAnchor";
 import { markStartupPhase } from "../../diagnostics/startupTimeline";
 
 const LOCAL_LIBRARY_PAGE_SIZE = 36;
@@ -156,374 +146,24 @@ export const setBooksLibraryScreenShelfSessionForTest = (
 const isPdfShelfItem = (item: SourceShelfItem) =>
   item.source_format?.trim().toLowerCase() === "pdf";
 
-const getModeIcon = (mode: string) => {
-  if (mode === "sentence_study") return Target;
-  if (mode.startsWith("audiobook")) return Headphones;
-  if (mode === "visual_reading" || mode === "pdf") return Images;
-  return BookOpen;
-};
-
 const READING_INDEX_POLL_MS = 3000;
 const READING_INDEX_REFRESH_POLL_WINDOW_MS = 15000;
 
-const getGeneratedCoverKindForShelfItem = (
-  sourceType?: SourceType,
-  sourceFormat?: string | null,
-): GeneratedCoverKind => {
-  if (sourceType === "audiobook") return "audio";
-  if (sourceType === "visual-reading") return "comic";
-  if (sourceFormat?.trim().toLowerCase() === "pdf") return "pdf";
-  return getGeneratedCoverKind(sourceType);
+type BookOverlaySession = {
+  id: number;
+  admission: ReturnType<
+    ReturnType<typeof getMobileClientCache>["getAdmission"]
+  >;
+  shelfIdentity: string;
+  selectedItemId: number;
+  snapshot: SourceShelfItem;
+  origin?: BookCoverAnchor;
+  runtimeCurrent: () => boolean;
+  phase: "open" | "resolving" | "closing";
+  exit: "return" | "fade";
+  pendingMode: string | null;
+  error: MessageDescriptor | null;
 };
-
-function SourceShelfDetail({
-  activeSourceType,
-  imageAuthToken,
-  item,
-  onBack,
-  onOpenItem,
-  onRemove,
-}: {
-  activeSourceType?: SourceType;
-  imageAuthToken: string | null;
-  item: SourceShelfItem;
-  onBack: () => void;
-  onOpenItem: (item: SourceShelfItem, mode: string) => void;
-  onRemove: (item: SourceShelfItem) => void;
-}) {
-  const { colors } = useMobileTheme();
-  const themedSourceDetailStyles = useThemedStyles(sourceDetailStyles);
-  const { formatter, t } = useI18n();
-  const coverImageUrl = resolveSourceListCoverUrl(item);
-  const coverImageSource = buildSourceCoverImageSource(
-    coverImageUrl,
-    imageAuthToken,
-    { deferProtectedUntilToken: true },
-  );
-  const generatedCoverKind = getGeneratedCoverKindForShelfItem(
-    activeSourceType,
-    item.source_format,
-  );
-  const indexState = getShelfIndexPresentation(item, { formatter, t });
-  const modes = Object.entries(item.mode_capabilities ?? {})
-    .sort((a, b) => {
-      const rankDiff = getCapabilityRank(b[1]) - getCapabilityRank(a[1]);
-      if (rankDiff !== 0) return rankDiff;
-      return formatter.compare(a[0], b[0]);
-    })
-    .filter(([, capability]) => capability !== "unsupported");
-
-  return (
-    <ScrollView
-      contentContainerStyle={themedSourceDetailStyles.content}
-      showsVerticalScrollIndicator={false}
-    >
-      <HeaderBackButton
-        accessibilityLabel={t("sources:library.actions.back")}
-        className="-ml-2"
-        onPress={onBack}
-        testID="source-detail-back-button"
-      />
-
-      <View style={themedSourceDetailStyles.heroRow}>
-        <View
-          className="overflow-hidden rounded-[16px] border"
-          style={[
-            themedSourceDetailStyles.cover,
-            {
-              backgroundColor: colors.surface.subtle,
-            },
-          ]}
-        >
-          {coverImageSource ? (
-            <Image
-              source={coverImageSource}
-              style={themedSourceDetailStyles.coverMedia}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-              recyclingKey={coverImageUrl}
-            />
-          ) : (
-            <GeneratedCover
-              glyph={getBookMonogram(item.title)}
-              kind={generatedCoverKind}
-              label={getGeneratedCoverLabel(generatedCoverKind, t)}
-              title={item.title}
-            />
-          )}
-        </View>
-
-        <View style={themedSourceDetailStyles.heroText}>
-          <Text style={themedSourceDetailStyles.typePill}>
-            {formatSourceTypeLabel(activeSourceType, t)}
-          </Text>
-          <Text style={themedSourceDetailStyles.title} numberOfLines={4}>
-            {item.title}
-          </Text>
-          <Text style={themedSourceDetailStyles.subtitle}>
-            {formatShelfItemTime(item, { formatter, t })}
-          </Text>
-        </View>
-      </View>
-
-      {indexState ? (
-        <View style={themedSourceDetailStyles.indexNotice}>
-          <Text style={themedSourceDetailStyles.indexNoticeTitle}>
-            {indexState.label}
-          </Text>
-          <Text style={themedSourceDetailStyles.indexNoticeText}>
-            {indexState.detail}
-          </Text>
-        </View>
-      ) : null}
-
-      <View style={themedSourceDetailStyles.sectionHeaderRow}>
-        <Text style={themedSourceDetailStyles.sectionTitle}>
-          {t("sources:library.modes.sectionTitle")}
-        </Text>
-        <Text style={themedSourceDetailStyles.sectionMeta}>
-          {t("sources:library.modes.selectToStart")}
-        </Text>
-      </View>
-
-      <View style={themedSourceDetailStyles.modeList}>
-        {modes.length > 0 ? (
-          modes.map(([mode, capability]) => {
-            const ModeIcon = getModeIcon(mode);
-            const blocked = isReadingModeBlockedByIndex(item, mode);
-            return (
-              <Pressable
-                key={mode}
-                accessibilityRole="button"
-                disabled={blocked}
-                onPress={() => {
-                  if (!blocked) onOpenItem(item, mode);
-                }}
-                style={[
-                  themedSourceDetailStyles.modeCard,
-                  capability === "native"
-                    ? themedSourceDetailStyles.modeCardNative
-                    : null,
-                  blocked ? themedSourceDetailStyles.modeCardDisabled : null,
-                ]}
-              >
-                <View style={themedSourceDetailStyles.modeIconWrap}>
-                  <ModeIcon size={18} color={colors.text.primary} />
-                </View>
-                <View style={themedSourceDetailStyles.modeTextBlock}>
-                  <Text style={themedSourceDetailStyles.modeTitle}>
-                    {formatModeLabel(mode, t)}
-                  </Text>
-                  <Text
-                    style={themedSourceDetailStyles.modeDescription}
-                    numberOfLines={2}
-                  >
-                    {formatModeDescription(mode, t)}
-                  </Text>
-                  {blocked ? (
-                    <Text
-                      style={themedSourceDetailStyles.modeBlockedText}
-                      numberOfLines={2}
-                    >
-                      {indexState?.label ?? t("sources:library.index.notReady")}
-                    </Text>
-                  ) : null}
-                </View>
-              </Pressable>
-            );
-          })
-        ) : (
-          <View style={themedSourceDetailStyles.emptyModeCard}>
-            <Text style={themedSourceDetailStyles.modeDescription}>
-              {t("sources:library.modes.none")}
-            </Text>
-          </View>
-        )}
-      </View>
-      {item.item_type === "book" &&
-      typeof item.item_id === "string" &&
-      item.item_id.trim() &&
-      item.source_format?.trim().toLowerCase() !== "plain_text" ? (
-        <StyledPressable
-          accessibilityRole="button"
-          accessibilityLabel={t("content:libraryRemoval.a11y", {
-            title: item.title,
-          })}
-          onPress={() => onRemove(item)}
-          style={({ pressed }) => [
-            themedSourceDetailStyles.removeButton,
-            pressed ? themedSourceDetailStyles.removeButtonPressed : null,
-          ]}
-        >
-          <Text style={themedSourceDetailStyles.removeText}>
-            {t("content:libraryRemoval.action")}
-          </Text>
-        </StyledPressable>
-      ) : null}
-    </ScrollView>
-  );
-}
-
-const sourceDetailStyles = createThemedStyles(({ colors }) => ({
-  content: {
-    paddingBottom: 140,
-    paddingHorizontal: 16,
-    paddingTop: 16,
-  },
-  cover: {
-    aspectRatio: 2 / 3,
-    borderColor: rgbaToken(colors.surface.subtleRgb, 0.86),
-    width: 128,
-  },
-  coverMedia: {
-    height: "100%",
-    width: "100%",
-  },
-  emptyModeCard: {
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
-    borderColor: colors.border.default,
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 14,
-  },
-  heroRow: {
-    flexDirection: "row",
-    gap: 16,
-    marginTop: 22,
-  },
-  heroText: {
-    flex: 1,
-    justifyContent: "center",
-    minWidth: 0,
-  },
-  indexNotice: {
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
-    borderColor: colors.border.default,
-    borderRadius: 18,
-    borderWidth: 1,
-    marginTop: 18,
-    padding: 14,
-  },
-  indexNoticeText: {
-    color: colors.text.muted,
-    fontSize: 12,
-    lineHeight: 17,
-    marginTop: 4,
-  },
-  indexNoticeTitle: {
-    color: colors.text.primary,
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  modeCard: {
-    alignItems: "center",
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.97),
-    borderColor: colors.border.default,
-    borderRadius: 18,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-  },
-  modeCardNative: {
-    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.26),
-    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.08),
-  },
-  modeCardDisabled: {
-    opacity: 0.55,
-  },
-  modeBlockedText: {
-    color: colors.status.warning,
-    fontSize: 11,
-    fontWeight: "800",
-    marginTop: 6,
-  },
-  modeDescription: {
-    color: colors.text.muted,
-    fontSize: 12,
-    lineHeight: 17,
-    marginTop: 2,
-  },
-  modeIconWrap: {
-    alignItems: "center",
-    backgroundColor: colors.surface.canvas,
-    borderRadius: 999,
-    height: 38,
-    justifyContent: "center",
-    width: 38,
-  },
-  modeList: {
-    gap: 10,
-  },
-  modeTextBlock: {
-    flex: 1,
-    minWidth: 0,
-  },
-  modeTitle: {
-    color: colors.text.primary,
-    fontSize: 15,
-    fontWeight: "800",
-  },
-  removeButton: {
-    minHeight: 44,
-    justifyContent: "center",
-    alignItems: "center",
-    borderRadius: 12,
-    marginTop: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  removeButtonPressed: { backgroundColor: colors.surface.cardHover },
-  removeText: { color: colors.status.errorFg, fontSize: 14, fontWeight: "700" },
-  sectionHeaderRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 12,
-    marginTop: 26,
-  },
-  sectionMeta: {
-    color: colors.text.muted,
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.7,
-    textTransform: "uppercase",
-  },
-  sectionTitle: {
-    color: colors.text.primary,
-    fontSize: 18,
-    fontWeight: "800",
-  },
-  subtitle: {
-    color: colors.text.muted,
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 8,
-  },
-  title: {
-    color: colors.text.primary,
-    fontSize: 24,
-    fontWeight: "800",
-    lineHeight: 30,
-    marginTop: 10,
-  },
-  typePill: {
-    alignSelf: "flex-start",
-    backgroundColor: colors.surface.canvas,
-    borderColor: colors.border.default,
-    borderRadius: 999,
-    borderWidth: 1,
-    color: colors.text.muted,
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.7,
-    overflow: "hidden",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    textTransform: "uppercase",
-  },
-}));
 
 export function BooksLibraryScreen({
   activeInLibraryPager = true,
@@ -541,11 +181,12 @@ export function BooksLibraryScreen({
   const cache = getMobileClientCache();
   const { chooseFiles: chooseContentUploadFiles } =
     useMobileContentUploadActions();
-  const accountScopeKey = useSyncExternalStore(
+  const admission = useSyncExternalStore(
     useCallback((listener) => cache.subscribe(listener), [cache]),
-    useCallback(() => cache.getScope(), [cache]),
-    useCallback(() => cache.getScope(), [cache]),
+    useCallback(() => cache.getAdmission(), [cache]),
+    useCallback(() => cache.getAdmission(), [cache]),
   );
+  const accountScopeKey = admission.scope;
   const initialShelfSessionRef = useRef(
     booksShelfSessionState?.accountScopeKey === accountScopeKey
       ? booksShelfSessionState
@@ -555,7 +196,33 @@ export function BooksLibraryScreen({
   const [activeLibraryCollectionKey, setActiveLibraryCollectionKey] = useState<
     string | null
   >(() => initialShelfSessionRef.current?.activeLibraryCollectionKey ?? null);
-  const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+  const [menuItemId, setMenuItemId] = useState<number | null>(null);
+  const [overlaySession, setOverlaySession] =
+    useState<BookOverlaySession | null>(null);
+  const sessionRef = useRef<BookOverlaySession | null>(null);
+  const nextSessionId = useRef(0);
+  const openingIntent = useRef(0);
+  const pendingNavigation = useRef<{
+    isCurrent: () => boolean;
+    commit: () => void;
+  } | null>(null);
+  const coverRegistry = useRef<BookCoverRegistry>(null);
+  const libraryHeading = useRef<Text>(null);
+  const [hiddenCover, setHiddenCover] = useState<{
+    sessionId: number;
+    identity: string;
+  } | null>(null);
+  const publishSession = useCallback((next: BookOverlaySession | null) => {
+    sessionRef.current = next;
+    setOverlaySession(next);
+  }, []);
+  const disposeOverlay = useCallback(() => {
+    openingIntent.current += 1;
+    pendingNavigation.current = null;
+    publishSession(null);
+    setHiddenCover(null);
+    setMenuItemId(null);
+  }, [publishSession]);
   const removalDetailRef = useRef<{ itemId: string; itemDbId: number } | null>(
     null,
   );
@@ -620,8 +287,9 @@ export function BooksLibraryScreen({
       void syncImageAuthToken();
       return () => {
         setIsSourceScreenFocused(false);
+        disposeOverlay();
       };
-    }, [activeInLibraryPager, syncImageAuthToken]),
+    }, [activeInLibraryPager, disposeOverlay, syncImageAuthToken]),
   );
 
   const loadData = useCallback(
@@ -664,14 +332,14 @@ export function BooksLibraryScreen({
     indexRefreshPollUntilRef.current = null;
     hasPendingReadingIndexesRef.current = false;
     setActiveLibraryCollectionKey(null);
-    setSelectedItemId(null);
+    disposeOverlay();
     setShelfSearchQuery("");
     setMessage(null);
     setIndexRefreshPollUntil(null);
     setIndexStatusProbeComplete(false);
     setLibraryCollectionFilterResetVersion((current) => current + 1);
     setRefreshing(false);
-  }, [accountScopeKey]);
+  }, [accountScopeKey, disposeOverlay]);
 
   useEffect(() => {
     if (!accountScopeKey || accountScopeKeyRef.current !== accountScopeKey)
@@ -793,13 +461,79 @@ export function BooksLibraryScreen({
   const shouldPollReadingIndex =
     isSourceScreenFocused &&
     (!indexStatusProbeComplete || indexRefreshPollUntil != null);
-  const selectedItem = useMemo(
-    () =>
-      selectedItemId == null
-        ? null
-        : (filteredItems.find((item) => item.item_db_id === selectedItemId) ??
-          null),
-    [filteredItems, selectedItemId],
+  const overlayShelfIdentity = JSON.stringify([
+    BOOKS_LIBRARY_SOURCE_ID,
+    activeLibraryCollectionKey,
+    shelfSearchQuery.trim(),
+  ]);
+  useEffect(() => setMenuItemId(null), [overlayShelfIdentity]);
+  // Admission identity fences A -> B -> A as well as ordinary account changes.
+  // Effects clean up; they never authorize the stale account's first paint.
+  const visibleSession =
+    overlaySession &&
+    overlaySession.admission === admission &&
+    overlaySession.shelfIdentity === overlayShelfIdentity &&
+    overlaySession.runtimeCurrent() &&
+    isSourceScreenFocused &&
+    activeInLibraryPager
+      ? overlaySession
+      : null;
+  const selectedItem = visibleSession
+    ? (filteredItems.find(
+        (item) => item.item_db_id === visibleSession.selectedItemId,
+      ) ?? null)
+    : null;
+  const latest = useRef({
+    filteredItems,
+    focused: isSourceScreenFocused && activeInLibraryPager,
+    overlayShelfIdentity,
+  });
+  useLayoutEffect(() => {
+    latest.current = {
+      filteredItems,
+      focused: isSourceScreenFocused && activeInLibraryPager,
+      overlayShelfIdentity,
+    };
+  });
+  const closeOverlay = useCallback(
+    (exit: "return" | "fade" = "return") => {
+      openingIntent.current += 1;
+      pendingNavigation.current = null;
+      const current = sessionRef.current;
+      if (current && current.phase !== "closing")
+        publishSession({
+          ...current,
+          phase: "closing",
+          pendingMode: null,
+          exit,
+        });
+    },
+    [publishSession],
+  );
+  useLayoutEffect(() => {
+    const current = sessionRef.current;
+    if (
+      current &&
+      (!latest.current.focused ||
+        current.admission !== admission ||
+        current.shelfIdentity !== overlayShelfIdentity ||
+        !current.runtimeCurrent())
+    )
+      disposeOverlay();
+  }, [
+    activeInLibraryPager,
+    admission,
+    disposeOverlay,
+    isSourceScreenFocused,
+    overlayShelfIdentity,
+  ]);
+  useEffect(
+    () => () => {
+      openingIntent.current += 1;
+      pendingNavigation.current = null;
+      sessionRef.current = null;
+    },
+    [],
   );
   const removal = useLibraryEntryRemoval({
     cache,
@@ -808,9 +542,8 @@ export function BooksLibraryScreen({
       // Keep the request-owned UI identity, but never close a newer detail.
       const detail = removalDetailRef.current;
       if (detail?.itemId === target.itemId) {
-        setSelectedItemId((current) =>
-          current === detail.itemDbId ? null : current,
-        );
+        if (sessionRef.current?.selectedItemId === detail.itemDbId)
+          closeOverlay("fade");
         removalDetailRef.current = null;
       }
       showNativeNotice({
@@ -825,25 +558,39 @@ export function BooksLibraryScreen({
   });
   const requestRemoval = useCallback(
     (item: SourceShelfItem) => {
+      const currentItem = latest.current.filteredItems.find(
+        (candidate) => candidate.item_db_id === item.item_db_id,
+      );
       if (
+        !latest.current.focused ||
+        cache.getAdmission() !== admission ||
         removal.data.isRemoving ||
-        item.item_type !== "book" ||
-        typeof item.item_id !== "string" ||
-        !item.item_id.trim() ||
-        item.source_format?.trim().toLowerCase() === "plain_text"
+        removal.data.selection ||
+        !currentItem ||
+        currentItem.item_type !== "book" ||
+        typeof currentItem.item_id !== "string" ||
+        !currentItem.item_id.trim() ||
+        currentItem.source_format?.trim().toLowerCase() === "plain_text"
       )
         return;
+      setMenuItemId(null);
       removalDetailRef.current = {
-        itemId: item.item_id,
-        itemDbId: item.item_db_id,
+        itemId: currentItem.item_id,
+        itemDbId: currentItem.item_db_id,
       };
       removal.actions.request({
         kind: "reading",
-        itemId: item.item_id,
-        title: item.title,
+        itemId: currentItem.item_id,
+        title: currentItem.title,
       });
     },
-    [removal.actions.request, removal.data.isRemoving],
+    [
+      admission,
+      cache,
+      removal.actions.request,
+      removal.data.isRemoving,
+      removal.data.selection,
+    ],
   );
   const libraryActivityContribution =
     useMemo<ActivityContributionV1 | null>(() => {
@@ -921,10 +668,19 @@ export function BooksLibraryScreen({
   }, [shelfSearch.data.error]);
 
   useEffect(() => {
-    if (selectedItemId != null && !selectedItem) {
-      setSelectedItemId(null);
+    if (
+      visibleSession &&
+      !selectedItem &&
+      !removal.data.selection &&
+      visibleSession.phase !== "closing"
+    ) {
+      closeOverlay("fade");
+      showNativeNotice({
+        message: describeMessage("sources:library.bookOverlay.unavailable"),
+        tone: "info",
+      });
     }
-  }, [selectedItem, selectedItemId]);
+  }, [closeOverlay, removal.data.selection, selectedItem, visibleSession]);
 
   useEffect(() => {
     if (
@@ -999,9 +755,9 @@ export function BooksLibraryScreen({
     (collectionKey: string | null) => {
       shelfScrollOffsetRef.current = 0;
       setActiveLibraryCollectionKey(collectionKey);
-      setSelectedItemId(null);
+      disposeOverlay();
     },
-    [],
+    [disposeOverlay],
   );
 
   const handleLoadMoreShelfItems = useCallback(() => {
@@ -1028,15 +784,6 @@ export function BooksLibraryScreen({
     },
     [cache],
   );
-
-  const handleBackFromDetail = useCallback(() => {
-    setSelectedItemId(null);
-  }, []);
-
-  useNavBackHandler({
-    enabled: selectedItem != null,
-    onBack: handleBackFromDetail,
-  });
 
   const handleRefreshShelf = useCallback(async () => {
     if (shelfRefreshFlight.current) return;
@@ -1081,74 +828,160 @@ export function BooksLibraryScreen({
   const handleLibraryCollectionsApplied = useCallback(async () => {
     shelfScrollOffsetRef.current = 0;
     setActiveLibraryCollectionKey(null);
-    setSelectedItemId(null);
+    disposeOverlay();
     setShelfSearchQuery("");
     setMessage(null);
     setLibraryCollectionFilterResetVersion((current) => current + 1);
     await loadData("silent");
-  }, [loadData]);
+  }, [disposeOverlay, loadData]);
 
-  const handleSelectItem = useCallback((item: SourceShelfItem) => {
-    setSelectedItemId(item.item_db_id);
-  }, []);
+  const handleSelectItem = useCallback(
+    (item: SourceShelfItem, origin?: BookCoverAnchor) => {
+      if (
+        sessionRef.current ||
+        removal.data.selection ||
+        !latest.current.focused ||
+        cache.getAdmission() !== admission
+      )
+        return;
+      const currentItem = latest.current.filteredItems.find(
+        (candidate) => candidate.item_db_id === item.item_db_id,
+      );
+      if (!currentItem) return;
+      setMenuItemId(null);
+      publishSession({
+        id: ++nextSessionId.current,
+        admission,
+        shelfIdentity: latest.current.overlayShelfIdentity,
+        selectedItemId: currentItem.item_db_id,
+        snapshot: currentItem,
+        origin,
+        runtimeCurrent: authService.captureRuntimeGuard(),
+        phase: "open",
+        exit: "return",
+        pendingMode: null,
+        error: null,
+      });
+    },
+    [admission, cache, publishSession, removal.data.selection],
+  );
+
+  const handleSwitchBook = useCallback(
+    (item: SourceShelfItem) => {
+      const current = sessionRef.current;
+      if (
+        !current ||
+        current.phase !== "open" ||
+        removal.data.selection ||
+        !latest.current.filteredItems.some(
+          (candidate) => candidate.item_db_id === item.item_db_id,
+        )
+      )
+        return;
+      openingIntent.current += 1;
+      setHiddenCover(null);
+      publishSession({
+        ...current,
+        selectedItemId: item.item_db_id,
+        snapshot: item,
+        origin: undefined,
+        error: null,
+      });
+    },
+    [publishSession, removal.data.selection],
+  );
 
   const openItem = useCallback(
-    async (item: SourceShelfItem, mode: string) => {
-      setMessage(null);
-      if (mode === "reading" && isPdfShelfItem(item)) {
-        const targetPath = `/pdf/${encodeURIComponent(item.item_id)}`;
-        trackEvent({
-          event_name: "sources_open_item",
-          module: "sources",
-          action: "open_item",
-          source_type: "pdf",
-          content_id: item.item_id,
-          attributes: { target_path: targetPath },
-        });
-        router.push(targetPath as never);
-        libraryActivity.itemOpened({
-          sourceId: "mobile:source-library",
-          resource: toLibraryItemActivityResource(item, "pdf"),
-          librarySource: activeSource
-            ? {
-                id: activeSource.source_id,
-                title: activeSource.title,
-                type: activeSource.source_type,
-              }
-            : undefined,
-          mode: "reading",
-        });
+    async (requested: SourceShelfItem, mode: string) => {
+      const session = sessionRef.current;
+      const item = latest.current.filteredItems.find(
+        (candidate) => candidate.item_db_id === requested.item_db_id,
+      );
+      if (
+        !session ||
+        session.phase !== "open" ||
+        removal.data.selection ||
+        !item ||
+        session.selectedItemId !== item.item_db_id ||
+        cache.getAdmission() !== session.admission ||
+        !session.runtimeCurrent() ||
+        !latest.current.focused ||
+        !item.mode_capabilities?.[mode] ||
+        item.mode_capabilities[mode] === "unsupported" ||
+        isReadingModeBlockedByIndex(item, mode)
+      )
         return;
-      }
-      try {
-        const data = await resolveLocalSourceOpenTarget(
-          item.item_db_id,
-          mode,
-          () => sourcesApi.openItem(item.item_db_id, mode),
+
+      const intent = ++openingIntent.current;
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      const isCurrent = () => {
+        const current = sessionRef.current;
+        return (
+          openingIntent.current === intent &&
+          current?.id === session.id &&
+          current.selectedItemId === item.item_db_id &&
+          cache.getAdmission() === session.admission &&
+          runtimeCurrent() &&
+          session.runtimeCurrent() &&
+          latest.current.focused &&
+          latest.current.overlayShelfIdentity === session.shelfIdentity &&
+          latest.current.filteredItems.some(
+            (candidate) => candidate.item_db_id === item.item_db_id,
+          )
         );
-        const targetPath = mapBackendRouteToMobile(data.path, data.query ?? {});
-        trackEvent({
-          event_name: "sources_open_item",
-          module: "sources",
-          action: "open_item",
-          source_type: mode,
-          content_id: String(item.item_db_id),
-          attributes: { target_path: targetPath },
-        });
-        router.push(targetPath as never);
-        libraryActivity.itemOpened({
-          sourceId: "mobile:source-library",
-          resource: toLibraryItemActivityResource(item, mode),
-          librarySource: activeSource
-            ? {
-                id: activeSource.source_id,
-                title: activeSource.title,
-                type: activeSource.source_type,
-              }
-            : undefined,
-          mode,
+      };
+      // Publish the gate synchronously, before transport or a second press.
+      publishSession({
+        ...session,
+        phase: "resolving",
+        snapshot: item,
+        pendingMode: mode,
+        error: null,
+      });
+      try {
+        const pdf = mode === "reading" && isPdfShelfItem(item);
+        const data = pdf
+          ? null
+          : await resolveLocalSourceOpenTarget(item.item_db_id, mode, () =>
+              sourcesApi.openItem(item.item_db_id, mode),
+            );
+        if (!isCurrent()) return;
+        const targetPath = pdf
+          ? `/pdf/${encodeURIComponent(item.item_id)}`
+          : mapBackendRouteToMobile(data!.path, data!.query ?? {});
+        pendingNavigation.current = {
+          isCurrent,
+          commit: () => {
+            trackEvent({
+              event_name: "sources_open_item",
+              module: "sources",
+              action: "open_item",
+              source_type: pdf ? "pdf" : mode,
+              content_id: pdf ? item.item_id : String(item.item_db_id),
+              attributes: { target_path: targetPath },
+            });
+            router.push(targetPath as never);
+            libraryActivity.itemOpened({
+              sourceId: "mobile:source-library",
+              resource: toLibraryItemActivityResource(item, pdf ? "pdf" : mode),
+              librarySource: activeSource
+                ? {
+                    id: activeSource.source_id,
+                    title: activeSource.title,
+                    type: activeSource.source_type,
+                  }
+                : undefined,
+              mode,
+            });
+          },
+        };
+        publishSession({
+          ...sessionRef.current!,
+          phase: "closing",
+          exit: "fade",
         });
       } catch (error) {
+        if (!isCurrent()) return;
         trackEvent({
           event_name: "sources_open_item_failed",
           module: "sources",
@@ -1157,20 +990,72 @@ export function BooksLibraryScreen({
           content_id: String(item.item_db_id),
           success: false,
         });
-        setMessage(
-          getMobileActionFailureFeedback(error, {
-            titleDescriptor: describeMessage(
-              "sources:library.errors.modeTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "sources:library.errors.modeMessage",
-            ),
-          }).messageDescriptor,
-        );
+        const feedback = getMobileActionFailureFeedback(error, {
+          titleDescriptor: describeMessage("sources:library.errors.modeTitle"),
+          messageDescriptor: describeMessage(
+            "sources:library.errors.modeMessage",
+          ),
+        });
+        publishSession({
+          ...sessionRef.current!,
+          phase: "open",
+          pendingMode: null,
+          error: feedback.messageDescriptor,
+        });
       }
     },
-    [activeSource, router],
+    [activeSource, cache, publishSession, removal.data.selection, router],
   );
+
+  const handleOverlayHidden = useCallback(
+    (sessionId: number) => {
+      const current = sessionRef.current;
+      if (!current || current.id !== sessionId) return;
+      const destination = pendingNavigation.current;
+      pendingNavigation.current = null;
+      const navigate = destination?.isCurrent() === true;
+      const restore =
+        !navigate &&
+        current.admission === cache.getAdmission() &&
+        current.runtimeCurrent() &&
+        latest.current.focused;
+      const item = latest.current.filteredItems.find(
+        (candidate) => candidate.item_db_id === current.selectedItemId,
+      );
+      disposeOverlay();
+      if (navigate) destination!.commit();
+      else if (restore) {
+        const focusIntent = openingIntent.current;
+        const mayRestore = () =>
+          !sessionRef.current &&
+          openingIntent.current === focusIntent &&
+          current.admission === cache.getAdmission() &&
+          current.runtimeCurrent() &&
+          latest.current.focused;
+        void (async () => {
+          const restored =
+            item &&
+            (await coverRegistry.current?.restoreFocus(
+              item.item_db_id,
+              getBookCoverIdentity(item, activeSource?.source_type),
+              mayRestore,
+            ));
+          if (!restored && mayRestore())
+            focusBookControl(libraryHeading.current);
+        })();
+      }
+    },
+    [activeSource?.source_type, cache, disposeOverlay],
+  );
+
+  const handleOverlayBackground = useCallback(() => {
+    openingIntent.current += 1;
+    pendingNavigation.current = null;
+    setHiddenCover(null);
+    const current = sessionRef.current;
+    if (current?.phase === "resolving")
+      publishSession({ ...current, phase: "open", pendingMode: null });
+  }, [publishSession]);
 
   const pageContentContainerStyle = {
     paddingHorizontal: 16,
@@ -1219,6 +1104,15 @@ export function BooksLibraryScreen({
   const header = (
     <>
       {hideBack ? null : <SourcesBackButton onPress={() => router.back()} />}
+      {BOOK_MODE_FRAME_SPIKE ? (
+        <BookModeFrameSpikeLauncher
+          disabled={filteredItems.length === 0}
+          onOpen={() => {
+            const item = filteredItems[0];
+            if (item) handleSelectItem(item);
+          }}
+        />
+      ) : null}
       <MobileLibraryToolbar
         addAction={{
           accessibilityLabel: t("sources:uploads.actions.chooseFiles"),
@@ -1256,14 +1150,45 @@ export function BooksLibraryScreen({
     </>
   );
 
+  const shelfBlocked = Boolean(visibleSession || removal.data.selection);
   const content = (
     <View style={themedStyles.pageShell}>
       <View style={themedStyles.foregroundLayer}>
         <View
           testID="source-shelf-pager"
           style={themedStyles.sourcePagerViewport}
+          pointerEvents={shelfBlocked ? "none" : "auto"}
+          accessibilityElementsHidden={shelfBlocked}
+          importantForAccessibility={
+            shelfBlocked ? "no-hide-descendants" : "auto"
+          }
         >
+          <Text
+            ref={libraryHeading}
+            accessibilityRole="header"
+            style={{
+              position: "absolute",
+              width: 1,
+              height: 1,
+              overflow: "hidden",
+            }}
+          >
+            {t("sources:library.activityTitle")}
+          </Text>
           <SourceShelfGrid
+            coverRegistryRef={coverRegistry}
+            interactive={!shelfBlocked}
+            hiddenCoverIdentity={
+              visibleSession &&
+              hiddenCover?.sessionId === visibleSession.id &&
+              hiddenCover.identity ===
+                getBookCoverIdentity(
+                  selectedItem ?? visibleSession.snapshot,
+                  activeSource?.source_type,
+                )
+                ? hiddenCover.identity
+                : null
+            }
             key={accountScopeKey ?? "unbound"}
             activeSourceType={activeSource?.source_type}
             contentContainerStyle={pageContentContainerStyle}
@@ -1299,6 +1224,9 @@ export function BooksLibraryScreen({
                 : loadingMoreShelf)
             }
             items={filteredItems}
+            menuItemId={menuItemId}
+            onToggleMenu={setMenuItemId}
+            onRequestRemove={requestRemoval}
             ListHeaderComponent={header}
             ListFooterComponent={
               library.data.isLoadMoreError ? (
@@ -1324,25 +1252,56 @@ export function BooksLibraryScreen({
             onSelectItem={handleSelectItem}
           />
         </View>
-        {selectedItem ? (
-          <View style={themedStyles.detailOverlay}>
-            <NavigationContentEntrance
-              active={isSourceScreenFocused}
-              style={themedStyles.foregroundLayer}
-            >
-              <SourceShelfDetail
-                activeSourceType={activeSource?.source_type}
-                imageAuthToken={imageAuthToken}
-                item={selectedItem}
-                onBack={handleBackFromDetail}
-                onOpenItem={(item, mode) => void openItem(item, mode)}
-                onRemove={requestRemoval}
-              />
-            </NavigationContentEntrance>
-          </View>
-        ) : null}
+        {visibleSession ? (
+          <BookModeOverlay
+            key={visibleSession.id}
+            item={selectedItem ?? visibleSession.snapshot}
+            items={filteredItems}
+            activeSourceType={activeSource?.source_type}
+            imageAuthToken={imageAuthToken}
+            origin={visibleSession.origin}
+            closing={
+              visibleSession.phase === "closing" ? visibleSession.exit : null
+            }
+            pendingMode={visibleSession.pendingMode}
+            error={visibleSession.error}
+            removal={removal}
+            loadingMore={
+              shelfSearch.data.isActive
+                ? shelfSearch.data.isLoadingMore
+                : loadingMoreShelf
+            }
+            pageError={
+              shelfSearch.data.isActive
+                ? Boolean(shelfSearch.data.error)
+                : library.data.isLoadMoreError
+            }
+            onLoadMore={handleLoadMoreShelfItems}
+            onRetryPage={() => {
+              if (shelfSearch.data.isActive) void shelfSearch.actions.retry();
+              else void library.actions.retryPages();
+            }}
+            onSelect={handleSwitchBook}
+            onOpen={(item, mode) => void openItem(item, mode)}
+            onRemove={requestRemoval}
+            onRequestClose={() => closeOverlay()}
+            onHidden={() => handleOverlayHidden(visibleSession.id)}
+            onBackground={handleOverlayBackground}
+            onHideCover={(identity) => {
+              if (sessionRef.current?.id === visibleSession.id)
+                setHiddenCover(
+                  identity ? { sessionId: visibleSession.id, identity } : null,
+                );
+            }}
+            measureCover={(id, identity) =>
+              coverRegistry.current?.measure(id, identity) ??
+              Promise.resolve(null)
+            }
+          />
+        ) : (
+          <LibraryEntryRemovalSheet {...removal} />
+        )}
       </View>
-      <LibraryEntryRemovalSheet {...removal} />
     </View>
   );
 

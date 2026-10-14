@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useReducer,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -89,13 +88,21 @@ export function useLocalDataResource<T>({
    * selection/filter changes must use a different key; scope/epoch are fenced. */
   continuityKey?: string;
 }) {
-  const [revision, changed] = useReducer((value: number) => value + 1, 0);
-  useSyncExternalStore(
+  // Background preparation publishes status for many unrelated resources.
+  // Only this resource's status or admission can change its visible state;
+  // committed data is observed separately through the Query reread below.
+  const runtimeSnapshot = useSyncExternalStore(
     useCallback((listener) => runtime.subscribe(listener), [runtime]),
     useCallback(() => {
       const current = runtime.getAdmission();
-      return current ? `${current.scope}:${current.epoch}` : "unbound";
-    }, [runtime]),
+      return current
+        ? JSON.stringify([
+            current.scope,
+            current.epoch,
+            runtime.refreshState(resource.id),
+          ])
+        : "unbound";
+    }, [runtime, resource.id]),
     () => "unbound",
   );
   const admission = runtime.getAdmission();
@@ -180,7 +187,6 @@ export function useLocalDataResource<T>({
             return;
           void reread(change).catch(() => undefined);
         }
-        changed();
       }),
     [runtime, resource, reread, enabled, scope],
   );
@@ -265,7 +271,7 @@ export function useLocalDataResource<T>({
       query.error,
       runtime,
       resource.id,
-      revision,
+      runtimeSnapshot,
     ],
   );
   // Query can successfully read an envelope without a business value. A commit

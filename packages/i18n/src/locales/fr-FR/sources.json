@@ -1,5 +1,12 @@
 {
   "library": {
+    "bookOverlay": {
+      "openPdf": "Ouvrir le PDF",
+      "books": "Sur cette étagère",
+      "opening": "Ouverture de {{mode}}…",
+      "unavailable": "Ce livre ne figure plus sur cette étagère.",
+      "options": "Plus d’options pour {{title}}"
+    },
     "title": "Livres",
     "subtitle": "Lisez et organisez vos livres.",
     "activityTitle": "Bibliothèque de livres",

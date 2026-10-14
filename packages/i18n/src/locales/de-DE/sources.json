@@ -1,5 +1,12 @@
 {
   "library": {
+    "bookOverlay": {
+      "openPdf": "PDF öffnen",
+      "books": "In diesem Regal",
+      "opening": "{{mode}} wird geöffnet…",
+      "unavailable": "Dieses Buch befindet sich nicht mehr in diesem Regal.",
+      "options": "Weitere Optionen für {{title}}"
+    },
     "title": "Bücher",
     "subtitle": "Lies und organisiere deine Bücher.",
     "activityTitle": "Bücherbibliothek",

@@ -1,5 +1,12 @@
 {
   "library": {
+    "bookOverlay": {
+      "openPdf": "PDFを開く",
+      "books": "この本棚",
+      "opening": "{{mode}}を開いています…",
+      "unavailable": "この本は本棚にありません。",
+      "options": "{{title}}のその他の操作"
+    },
     "title": "書籍",
     "subtitle": "本を読んで整理できます。",
     "activityTitle": "本のライブラリ",

@@ -1,5 +1,12 @@
 {
   "library": {
+    "bookOverlay": {
+      "openPdf": "Abrir PDF",
+      "books": "Nesta estante",
+      "opening": "Abrindo {{mode}}…",
+      "unavailable": "Este livro não está mais nesta estante.",
+      "options": "Mais opções para {{title}}"
+    },
     "title": "Livros",
     "subtitle": "Leia e organize seus livros.",
     "activityTitle": "Biblioteca de livros",

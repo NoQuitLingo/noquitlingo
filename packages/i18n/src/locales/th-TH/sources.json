@@ -1,5 +1,12 @@
 {
   "library": {
+    "bookOverlay": {
+      "openPdf": "เปิด PDF",
+      "books": "บนชั้นนี้",
+      "opening": "กำลังเปิด{{mode}}…",
+      "unavailable": "หนังสือเล่มนี้ไม่อยู่บนชั้นนี้แล้ว",
+      "options": "ตัวเลือกเพิ่มเติมสำหรับ {{title}}"
+    },
     "title": "หนังสือ",
     "subtitle": "อ่านและจัดระเบียบหนังสือของคุณ",
     "activityTitle": "คลังหนังสือ",

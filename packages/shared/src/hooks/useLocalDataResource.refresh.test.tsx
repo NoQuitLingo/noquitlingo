@@ -116,6 +116,75 @@ it("all explicit refresh callers await a post-commit read, not a cancelled or pr
   }
 });
 
+it("ignores unrelated sync status while observing its own refresh and admission", async () => {
+  const cache = new ClientReadCache(createMemoryCacheStorage());
+  cache.setScope(createCacheScope("https://local-refresh.test", "alice"));
+  const local = await createHookLocalDataFixture(cache);
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  dispose.push(() => {
+    client.clear();
+    local.dispose();
+    cache.dispose();
+  });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const resource: LocalResource<number> = {
+    feature: "navigation",
+    id: "navigation:visible",
+    collections: ["resource-snapshots"],
+    read: vi.fn(async () => ({ data: 7, complete: true })),
+    synchronize: async () => held,
+  };
+  let renders = 0;
+  const view = renderHook(() => {
+    renders++;
+    return useLocalDataResource({
+      runtime: local.runtime,
+      resource,
+      queryClient: client,
+      synchronize: false,
+    });
+  });
+  try {
+    await waitFor(() => expect(view.result.current.data).toBe(7));
+    const settledRenders = renders;
+    await act(async () => {
+      await local.runtime.synchronize(
+        {
+          ...resource,
+          id: "navigation:background",
+          synchronize: async () => undefined,
+        },
+        true,
+      );
+    });
+    expect(renders).toBe(settledRenders);
+    expect(resource.read).toHaveBeenCalledTimes(1);
+    let refresh!: Promise<void>;
+    act(() => {
+      refresh = local.runtime.synchronize(resource, true);
+    });
+    expect(view.result.current.refreshStatus).toBe("running");
+    expect(view.result.current.data).toBe(7);
+    await act(async () => {
+      release();
+      await refresh;
+    });
+    expect(view.result.current.refreshStatus).toBe("idle");
+    await act(async () => {
+      cache.setScope(null);
+    });
+    expect(view.result.current.data).toBeUndefined();
+    expect(view.result.current.availability).toBe("restricted");
+  } finally {
+    release();
+  }
+});
+
 it("does not start synchronization from a previous account's retained refresh callbacks", async () => {
   const cache = new ClientReadCache(createMemoryCacheStorage());
   cache.setScope(createCacheScope("https://local-refresh.test", "alice"));

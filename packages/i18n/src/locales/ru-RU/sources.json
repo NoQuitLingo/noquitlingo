@@ -1,5 +1,12 @@
 {
   "library": {
+    "bookOverlay": {
+      "openPdf": "Открыть PDF",
+      "books": "На этой полке",
+      "opening": "Открываем {{mode}}…",
+      "unavailable": "Этой книги больше нет на этой полке.",
+      "options": "Другие действия с «{{title}}»"
+    },
     "title": "Книги",
     "subtitle": "Читайте и упорядочивайте свои книги.",
     "activityTitle": "Библиотека книг",
