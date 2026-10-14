@@ -1,13 +1,7 @@
 {
   "library": {
     "bookOverlay": {
-      "preview": {
-        "openLabel": "Vorschau des Buchdialogs für Phase 2 öffnen",
-        "open": "Phase 2 · Buchdialog öffnen",
-        "tiltHint": "Ziehe am Buch, um es zu neigen"
-      },
       "openPdf": "PDF öffnen",
-      "books": "In diesem Regal",
       "opening": "{{mode}} wird geöffnet…",
       "unavailable": "Dieses Buch befindet sich nicht mehr in diesem Regal.",
       "options": "Weitere Optionen für {{title}}"

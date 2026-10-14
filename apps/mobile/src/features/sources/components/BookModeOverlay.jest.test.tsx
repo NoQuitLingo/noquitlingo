@@ -1,6 +1,11 @@
 import React from "react";
 import * as ReactNative from "react-native";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import {
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react-native";
 import type { SourceShelfItem } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { renderWithProviders as render } from "../../../test/renderWithProviders";
@@ -9,10 +14,6 @@ import { BookModeOverlay, type BookModeOverlayProps } from "./BookModeOverlay";
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
   __esModule: true,
   default: jest.fn(),
-}));
-jest.mock("./BookModeFrame.spike", () => ({
-  BOOK_MODE_FRAME_SPIKE: true,
-  BOOK_MODE_FRAME_SCRIM_OPACITY: 0.48,
 }));
 // Intentionally never reports artwork readiness. Actions must not wait for it.
 jest.mock("./AnimatedBook", () => ({ AnimatedBook: () => null }));
@@ -31,10 +32,7 @@ jest.mock("lucide-react-native", () => ({
   BookOpen: () => null,
   Headphones: () => null,
   Images: () => null,
-  MoreHorizontal: () => null,
   Target: () => null,
-  Trash2: () => null,
-  X: () => null,
 }));
 
 const book = {
@@ -56,25 +54,15 @@ function props(
 ): BookModeOverlayProps {
   return {
     item: book,
-    items: [book],
     activeSourceType: "reading",
     imageAuthToken: null,
     closing: null,
     pendingMode: null,
     error: null,
-    removal: { data: { selection: null } } as BookModeOverlayProps["removal"],
-    loadingMore: false,
-    pageError: false,
-    onLoadMore: jest.fn(),
-    onRetryPage: jest.fn(),
-    onSelect: jest.fn(),
     onOpen: jest.fn(),
-    onRemove: jest.fn(),
     onRequestClose: jest.fn(),
     onHidden: jest.fn(),
     onBackground: jest.fn(),
-    onHideCover: jest.fn(),
-    measureCover: jest.fn(async () => null),
     ...overrides,
   };
 }
@@ -93,8 +81,17 @@ it("opens supported modes before cover readiness and shows only the selected bus
   const initial = props();
   const view = render(<BookModeOverlay {...initial} />);
   await waitFor(() => expect(screen.getByText(book.title)).toBeVisible());
+  expect(screen.getByTestId("book-mode-lower-panel")).toBeVisible();
+  expect(screen.queryByText("On this shelf")).toBeNull();
   expect(
-    screen
+    screen.queryByRole("button", { name: /More options|Remove|Close/ }),
+  ).toBeNull();
+  fireEvent.press(
+    screen.getByTestId("book-mode-backdrop", { includeHiddenElements: true }),
+  );
+  expect(initial.onRequestClose).toHaveBeenCalledTimes(1);
+  expect(
+    within(screen.getByTestId("book-mode-actions"))
       .getAllByRole("button")
       .map((button) => button.props.accessibilityLabel),
   ).toEqual(["Reading", "Sentence Study"]);
@@ -132,12 +129,14 @@ it("centers the single PDF action without adding unsupported learning modes", as
     source_format: "pdf",
     mode_capabilities: { pdf: "native", sentence_study: "unsupported" },
   };
-  const initial = props({ item: pdf, items: [pdf] });
+  const initial = props({ item: pdf });
   render(<BookModeOverlay {...initial} />);
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Open PDF" })).toBeVisible(),
   );
-  expect(screen.getAllByRole("button")).toHaveLength(1);
+  expect(
+    within(screen.getByTestId("book-mode-actions")).getAllByRole("button"),
+  ).toHaveLength(1);
   expect(screen.getByTestId("book-mode-actions")).toHaveStyle({
     alignSelf: "center",
     maxWidth: 280,
@@ -154,13 +153,15 @@ it("stacks large-text actions and retains temporarily unavailable modes", async 
     fontScale: 1.6,
   });
   const preparing = { ...book, index_status: "indexing" };
-  const initial = props({ item: preparing, items: [preparing] });
+  const initial = props({ item: preparing });
   const view = render(<BookModeOverlay {...initial} />);
   await waitFor(() => expect(screen.getByText(book.title)).toBeVisible());
   expect(screen.getByTestId("book-mode-actions")).not.toHaveStyle({
     flexDirection: "row",
   });
-  for (const button of screen.getAllByRole("button")) {
+  for (const button of within(
+    screen.getByTestId("book-mode-actions"),
+  ).getAllByRole("button")) {
     expect(button).toBeDisabled();
     fireEvent.press(button);
   }

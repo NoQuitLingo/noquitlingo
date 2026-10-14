@@ -1,13 +1,7 @@
 {
   "library": {
     "bookOverlay": {
-      "preview": {
-        "openLabel": "打开第二阶段图书弹窗预览",
-        "open": "第二阶段 · 打开图书弹窗",
-        "tiltHint": "拖动图书以调整倾斜角度"
-      },
       "openPdf": "打开 PDF",
-      "books": "本书架",
       "opening": "正在打开{{mode}}…",
       "unavailable": "此书已不在当前书架中。",
       "options": "《{{title}}》的更多操作"

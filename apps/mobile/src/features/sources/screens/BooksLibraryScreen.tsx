@@ -83,14 +83,7 @@ import {
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
 import { BookModeOverlay } from "../components/BookModeOverlay";
-import {
-  BOOK_MODE_FRAME_SPIKE,
-  BookModeFrameSpikeLauncher,
-} from "../components/BookModeFrame.spike";
-import {
-  getBookCoverIdentity,
-  type BookCoverAnchor,
-} from "../components/bookModeLayout";
+import { getBookCoverIdentity } from "../components/bookModeLayout";
 import {
   focusBookControl,
   type BookCoverRegistry,
@@ -157,7 +150,6 @@ type BookOverlaySession = {
   shelfIdentity: string;
   selectedItemId: number;
   snapshot: SourceShelfItem;
-  origin?: BookCoverAnchor;
   runtimeCurrent: () => boolean;
   phase: "open" | "resolving" | "closing";
   exit: "return" | "fade";
@@ -208,10 +200,6 @@ export function BooksLibraryScreen({
   } | null>(null);
   const coverRegistry = useRef<BookCoverRegistry>(null);
   const libraryHeading = useRef<Text>(null);
-  const [hiddenCover, setHiddenCover] = useState<{
-    sessionId: number;
-    identity: string;
-  } | null>(null);
   const publishSession = useCallback((next: BookOverlaySession | null) => {
     sessionRef.current = next;
     setOverlaySession(next);
@@ -220,12 +208,8 @@ export function BooksLibraryScreen({
     openingIntent.current += 1;
     pendingNavigation.current = null;
     publishSession(null);
-    setHiddenCover(null);
     setMenuItemId(null);
   }, [publishSession]);
-  const removalDetailRef = useRef<{ itemId: string; itemDbId: number } | null>(
-    null,
-  );
   const [shelfSearchQuery, setShelfSearchQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const shelfRefreshFlight = useRef<object | null>(null);
@@ -538,14 +522,6 @@ export function BooksLibraryScreen({
   const removal = useLibraryEntryRemoval({
     cache,
     onRemoved: (target) => {
-      // Successful invalidation can withdraw selectedItem before this callback.
-      // Keep the request-owned UI identity, but never close a newer detail.
-      const detail = removalDetailRef.current;
-      if (detail?.itemId === target.itemId) {
-        if (sessionRef.current?.selectedItemId === detail.itemDbId)
-          closeOverlay("fade");
-        removalDetailRef.current = null;
-      }
       showNativeNotice({
         message: describeMessage("content:libraryRemoval.success", {
           title: target.title,
@@ -564,6 +540,7 @@ export function BooksLibraryScreen({
       if (
         !latest.current.focused ||
         cache.getAdmission() !== admission ||
+        sessionRef.current ||
         removal.data.isRemoving ||
         removal.data.selection ||
         !currentItem ||
@@ -574,10 +551,6 @@ export function BooksLibraryScreen({
       )
         return;
       setMenuItemId(null);
-      removalDetailRef.current = {
-        itemId: currentItem.item_id,
-        itemDbId: currentItem.item_db_id,
-      };
       removal.actions.request({
         kind: "reading",
         itemId: currentItem.item_id,
@@ -836,7 +809,7 @@ export function BooksLibraryScreen({
   }, [disposeOverlay, loadData]);
 
   const handleSelectItem = useCallback(
-    (item: SourceShelfItem, origin?: BookCoverAnchor) => {
+    (item: SourceShelfItem) => {
       if (
         sessionRef.current ||
         removal.data.selection ||
@@ -855,7 +828,6 @@ export function BooksLibraryScreen({
         shelfIdentity: latest.current.overlayShelfIdentity,
         selectedItemId: currentItem.item_db_id,
         snapshot: currentItem,
-        origin,
         runtimeCurrent: authService.captureRuntimeGuard(),
         phase: "open",
         exit: "return",
@@ -864,31 +836,6 @@ export function BooksLibraryScreen({
       });
     },
     [admission, cache, publishSession, removal.data.selection],
-  );
-
-  const handleSwitchBook = useCallback(
-    (item: SourceShelfItem) => {
-      const current = sessionRef.current;
-      if (
-        !current ||
-        current.phase !== "open" ||
-        removal.data.selection ||
-        !latest.current.filteredItems.some(
-          (candidate) => candidate.item_db_id === item.item_db_id,
-        )
-      )
-        return;
-      openingIntent.current += 1;
-      setHiddenCover(null);
-      publishSession({
-        ...current,
-        selectedItemId: item.item_db_id,
-        snapshot: item,
-        origin: undefined,
-        error: null,
-      });
-    },
-    [publishSession, removal.data.selection],
   );
 
   const openItem = useCallback(
@@ -1051,7 +998,6 @@ export function BooksLibraryScreen({
   const handleOverlayBackground = useCallback(() => {
     openingIntent.current += 1;
     pendingNavigation.current = null;
-    setHiddenCover(null);
     const current = sessionRef.current;
     if (current?.phase === "resolving")
       publishSession({ ...current, phase: "open", pendingMode: null });
@@ -1104,15 +1050,6 @@ export function BooksLibraryScreen({
   const header = (
     <>
       {hideBack ? null : <SourcesBackButton onPress={() => router.back()} />}
-      {BOOK_MODE_FRAME_SPIKE ? (
-        <BookModeFrameSpikeLauncher
-          disabled={filteredItems.length === 0}
-          onOpen={() => {
-            const item = filteredItems[0];
-            if (item) handleSelectItem(item);
-          }}
-        />
-      ) : null}
       <MobileLibraryToolbar
         addAction={{
           accessibilityLabel: t("sources:uploads.actions.chooseFiles"),
@@ -1178,17 +1115,6 @@ export function BooksLibraryScreen({
           <SourceShelfGrid
             coverRegistryRef={coverRegistry}
             interactive={!shelfBlocked}
-            hiddenCoverIdentity={
-              visibleSession &&
-              hiddenCover?.sessionId === visibleSession.id &&
-              hiddenCover.identity ===
-                getBookCoverIdentity(
-                  selectedItem ?? visibleSession.snapshot,
-                  activeSource?.source_type,
-                )
-                ? hiddenCover.identity
-                : null
-            }
             key={accountScopeKey ?? "unbound"}
             activeSourceType={activeSource?.source_type}
             contentContainerStyle={pageContentContainerStyle}
@@ -1256,47 +1182,17 @@ export function BooksLibraryScreen({
           <BookModeOverlay
             key={visibleSession.id}
             item={selectedItem ?? visibleSession.snapshot}
-            items={filteredItems}
             activeSourceType={activeSource?.source_type}
             imageAuthToken={imageAuthToken}
-            origin={visibleSession.origin}
             closing={
               visibleSession.phase === "closing" ? visibleSession.exit : null
             }
             pendingMode={visibleSession.pendingMode}
             error={visibleSession.error}
-            removal={removal}
-            loadingMore={
-              shelfSearch.data.isActive
-                ? shelfSearch.data.isLoadingMore
-                : loadingMoreShelf
-            }
-            pageError={
-              shelfSearch.data.isActive
-                ? Boolean(shelfSearch.data.error)
-                : library.data.isLoadMoreError
-            }
-            onLoadMore={handleLoadMoreShelfItems}
-            onRetryPage={() => {
-              if (shelfSearch.data.isActive) void shelfSearch.actions.retry();
-              else void library.actions.retryPages();
-            }}
-            onSelect={handleSwitchBook}
             onOpen={(item, mode) => void openItem(item, mode)}
-            onRemove={requestRemoval}
             onRequestClose={() => closeOverlay()}
             onHidden={() => handleOverlayHidden(visibleSession.id)}
             onBackground={handleOverlayBackground}
-            onHideCover={(identity) => {
-              if (sessionRef.current?.id === visibleSession.id)
-                setHiddenCover(
-                  identity ? { sessionId: visibleSession.id, identity } : null,
-                );
-            }}
-            measureCover={(id, identity) =>
-              coverRegistry.current?.measure(id, identity) ??
-              Promise.resolve(null)
-            }
           />
         ) : (
           <LibraryEntryRemovalSheet {...removal} />

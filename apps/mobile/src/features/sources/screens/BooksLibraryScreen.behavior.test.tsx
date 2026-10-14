@@ -91,7 +91,9 @@ async function openBookDetails(title: string) {
 }
 
 async function closeBookDetails() {
-  fireEvent.press(screen.getByLabelText("Close"));
+  fireEvent.press(
+    screen.getByTestId("book-mode-backdrop", { includeHiddenElements: true }),
+  );
   await waitFor(() =>
     expect(screen.queryByTestId("book-mode-overlay")).toBeNull(),
   );
@@ -1146,10 +1148,10 @@ describe("BooksLibraryScreen", () => {
     expect(screen.queryByText("Audio One")).toBeNull();
 
     await openBookDetails("PDF One");
-    expect(screen.getByLabelText("Close")).toBeTruthy();
+    expect(screen.queryByLabelText("Close")).toBeNull();
     expect(screen.getByTestId("book-mode-overlay")).toBeTruthy();
     expect(screen.queryByText("Sentence Study")).toBeNull();
-    fireEvent.press(screen.getByText("Reading"));
+    fireEvent.press(screen.getByText("Open PDF"));
     expect(sourcesScreenMocks.openItem).not.toHaveBeenCalledWith(
       404,
       expect.anything(),
@@ -1230,11 +1232,10 @@ describe("BooksLibraryScreen", () => {
     );
     await renderSourcesScreen();
     const shelf = screen.getByTestId("source-shelf-grid");
-    await openBookDetails("Book One");
     requestBookRemoval("Book One");
     fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
     expect(sourcesScreenMocks.removeLibraryEntry).not.toHaveBeenCalled();
-    expect(screen.getByTestId("book-mode-overlay")).toBeTruthy();
+    expect(screen.queryByTestId("book-mode-overlay")).toBeNull();
     requestBookRemoval("Book One");
     fireEvent.press(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() =>
@@ -1257,7 +1258,7 @@ describe("BooksLibraryScreen", () => {
     const readCount = cacheFixture.request.mock.calls.length;
     fireEvent.press(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() =>
-      expect(screen.queryByTestId("book-mode-overlay")).toBeNull(),
+      expect(screen.queryByText("Remove from your library?")).toBeNull(),
     );
     expect(screen.getByTestId("source-shelf-grid")).toBe(shelf);
     expect(sourcesScreenMocks.removeLibraryEntry).toHaveBeenCalledTimes(2);
@@ -1268,7 +1269,7 @@ describe("BooksLibraryScreen", () => {
     );
   });
 
-  it("does not offer entry removal for plain text or non-book detail", async () => {
+  it("does not offer shelf removal for plain text or non-book items", async () => {
     sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
       ...localLibrary,
       sources: [
@@ -1285,17 +1286,13 @@ describe("BooksLibraryScreen", () => {
       ],
     });
     await renderSourcesScreen();
-    await openBookDetails("Book One");
     expect(screen.queryByLabelText("More options for Book One")).toBeNull();
-    await closeBookDetails();
-    await openBookDetails("PDF One");
     expect(screen.queryByLabelText("More options for PDF One")).toBeNull();
     expect(sourcesScreenMocks.removeLibraryEntry).not.toHaveBeenCalled();
   });
 
   it("retires a prepared removal across account A→B→A before late confirmation", async () => {
     await renderSourcesScreen();
-    await openBookDetails("Book One");
     requestBookRemoval("Book One");
     const lateConfirm = screen.getByRole("button", { name: "Remove" }).props
       .onPress;
@@ -1325,7 +1322,6 @@ describe("BooksLibraryScreen", () => {
     );
     await renderSourcesScreen();
     const shelf = screen.getByTestId("source-shelf-grid");
-    await openBookDetails("Book One");
     requestBookRemoval("Book One");
     fireEvent.press(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() =>
@@ -1375,7 +1371,7 @@ describe("BooksLibraryScreen", () => {
     expect(sourcesScreenMocks.removeLibraryEntry).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps a newer same-account detail when the previous book removal completes", async () => {
+  it("blocks opening details during shelf removal and allows it after completion", async () => {
     let finishRemoval!: (value: object) => void;
     sourcesScreenMocks.removeLibraryEntry.mockImplementationOnce(
       () =>
@@ -1384,32 +1380,23 @@ describe("BooksLibraryScreen", () => {
         }),
     );
     await renderSourcesScreen();
-    const openNextDetail = screen.getByLabelText("Open PDF One details").props
-      .onPress;
-    await openBookDetails("Book One");
-    const closeOriginalDetail = screen.getByLabelText("Close").props.onPress;
     requestBookRemoval("Book One");
     fireEvent.press(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() =>
       expect(sourcesScreenMocks.removeLibraryEntry).toHaveBeenCalledTimes(1),
     );
 
-    // Model a same-account navigation command delivered behind the modal.
-    // This is not a claim that native touch events can pass through a modal.
-    await act(async () => closeOriginalDetail());
-    await waitFor(() =>
-      expect(screen.queryByTestId("book-mode-overlay")).toBeNull(),
+    fireEvent.press(
+      screen.getByLabelText("Open PDF One details", {
+        includeHiddenElements: true,
+      }),
     );
-    await act(async () => openNextDetail());
-    expect(
-      screen.getByTestId("book-mode-title", { includeHiddenElements: true })
-        .props.accessibilityLabel,
-    ).toBe("PDF One");
+    expect(screen.queryByTestId("book-mode-overlay")).toBeNull();
     await act(async () => finishRemoval({}));
     expect(screen.queryByText("Remove from your library?")).toBeNull();
-    expect(screen.getByTestId("book-mode-overlay")).toBeTruthy();
+    await openBookDetails("PDF One");
     expect(screen.queryByText("Sentence Study")).toBeNull();
-    fireEvent.press(screen.getByText("Reading"));
+    fireEvent.press(screen.getByText("Open PDF"));
     await waitFor(() =>
       expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/pdf/pdf-one"),
     );
@@ -2415,8 +2402,6 @@ describe("BooksLibraryScreen", () => {
     });
     sourcesScreenMocks.legendListScrollState.scroll = 1800;
     await openBookDetails("Book One");
-    expect(screen.getByLabelText("Close")).toBeTruthy();
-    expect(screen.queryByText("Close")).toBeNull();
 
     await closeBookDetails();
 
@@ -2432,8 +2417,6 @@ describe("BooksLibraryScreen", () => {
     const shelf = screen.getByTestId("source-shelf-grid");
     sourcesScreenMocks.legendListScrollState.scroll = 1750;
     await openBookDetails("Book One");
-    expect(screen.getByLabelText("Close")).toBeTruthy();
-    expect(screen.queryByText("Close")).toBeNull();
 
     await closeBookDetails();
 

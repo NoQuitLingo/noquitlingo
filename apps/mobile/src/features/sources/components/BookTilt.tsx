@@ -239,8 +239,8 @@ function BookSpineMaterial({
   );
 }
 
-/** Throwaway book-material/drag spike. Artwork is still owned by AnimatedBook. */
-export function BookTiltSpike({
+/** Rigid book faces and drag-to-tilt; artwork remains owned by AnimatedBook. */
+export function BookTilt({
   children,
   spineArtwork,
   width,
@@ -318,7 +318,7 @@ export function BookTiltSpike({
       <Animated.View
         collapsable={false}
         style={{ width, height, overflow: "visible" }}
-        testID="book-tilt-spike"
+        testID="book-tilt"
       >
         {EDGE_FACES.map((face) => {
           const horizontal = face === "top" || face === "bottom";

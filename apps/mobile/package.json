@@ -5,7 +5,6 @@
   "main": "index.js",
   "scripts": {
     "dev": "expo start --dev-client --lan",
-    "dev:book-overlay": "cross-env NODE_OPTIONS=--dns-result-order=ipv4first EXPO_PUBLIC_BOOK_OVERLAY_SPIKE=frame expo start --dev-client --localhost --port 8087",
     "start": "expo start --dev-client --lan",
     "dev:go": "expo start --go --lan",
     "dev:offline": "cross-env EXPO_OFFLINE=1 expo start --localhost",

@@ -1,13 +1,7 @@
 {
   "library": {
     "bookOverlay": {
-      "preview": {
-        "openLabel": "2단계 책 대화상자 미리보기 열기",
-        "open": "2단계 · 책 대화상자 열기",
-        "tiltHint": "책을 드래그하여 기울이세요"
-      },
       "openPdf": "PDF 열기",
-      "books": "이 책장",
       "opening": "{{mode}} 여는 중…",
       "unavailable": "이 도서는 더 이상 이 책장에 없습니다.",
       "options": "{{title}} 추가 옵션"

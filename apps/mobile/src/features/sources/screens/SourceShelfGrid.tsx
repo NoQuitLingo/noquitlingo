@@ -31,7 +31,6 @@ import { SourceShelfSkeletonRow } from "./SourceShelfSkeleton";
 import {
   getBookCoverIdentity,
   isVisibleCover,
-  type BookCoverAnchor,
 } from "../components/bookModeLayout";
 import {
   measureCoverView,
@@ -82,7 +81,7 @@ type SourceShelfGridProps = {
   ListFooterComponent?: ReactElement | null;
   onEndReached?: () => void;
   onScrollOffsetChange?: (offsetY: number) => void;
-  onSelectItem: (item: SourceShelfItem, anchor?: BookCoverAnchor) => void;
+  onSelectItem: (item: SourceShelfItem) => void;
 };
 
 export function SourceShelfGrid({
@@ -117,14 +116,6 @@ export function SourceShelfGrid({
   const viewportRef = useRef<View>(null);
   const geometryRevision = useRef(0);
   const moving = useRef(false);
-  const selecting = useRef(false);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const currentShelf = useRef(shelfIdentity);
   currentShelf.current = shelfIdentity;
   const mountedCovers = useMemo(
@@ -251,45 +242,17 @@ export function SourceShelfGrid({
   );
 
   const handleSelectItem = useCallback(
-    async (item: SourceShelfItem) => {
-      if (!interactive || selecting.current) return;
+    (item: SourceShelfItem) => {
+      if (!interactive) return;
       const currentScroll = listRef.current?.getState?.().scroll;
       if (typeof currentScroll === "number") {
         onScrollOffsetChange?.(Math.max(currentScroll, 0));
       }
-      if (!coverRegistryRef) {
-        onSelectItem(item);
-        return;
-      }
-      const keyboardVisible = Keyboard.isVisible();
       Keyboard.dismiss();
-      // Keyboard resizing and native momentum invalidate an exact transfer.
-      // Selection still works; never scroll the shelf to manufacture an anchor.
-      if (keyboardVisible || moving.current) {
-        onSelectItem(item);
-        return;
-      }
-      selecting.current = true;
-      try {
-        const anchor = await coverRegistry.measure(
-          item.item_db_id,
-          getBookCoverIdentity(item, activeSourceType),
-        );
-        if (currentShelf.current === shelfIdentity && mounted.current)
-          onSelectItem(item, anchor ?? undefined);
-      } finally {
-        selecting.current = false;
-      }
+      // The panel does not fly from a cell; native geometry must not delay a tap.
+      onSelectItem(item);
     },
-    [
-      activeSourceType,
-      coverRegistry,
-      coverRegistryRef,
-      interactive,
-      onScrollOffsetChange,
-      onSelectItem,
-      shelfIdentity,
-    ],
+    [interactive, onScrollOffsetChange, onSelectItem],
   );
 
   const rows = useMemo(() => {
@@ -372,7 +335,9 @@ export function SourceShelfGrid({
           ref={listRef}
           data={rows}
           testID="source-shelf-grid"
-          extraData={`${shelfIdentity}:${menuItemId ?? ""}`}
+          // Recycled rows retain renderItem results until extraData changes.
+          // Refresh their press handlers when a modal releases the shelf.
+          extraData={`${shelfIdentity}:${menuItemId ?? ""}:${interactive}`}
           keyExtractor={getShelfRowKey}
           renderItem={renderItem}
           ListEmptyComponent={renderEmpty}

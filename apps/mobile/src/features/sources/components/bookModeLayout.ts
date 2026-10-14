@@ -42,56 +42,16 @@ export function isVisibleCover(rect: CoverRect, viewport: CoverRect) {
   );
 }
 
-export function coverInModal(anchor: BookCoverAnchor, host: CoverRect) {
-  if (!anchor.isCurrent() || !isVisibleCover(anchor.rect, host)) return null;
-  return {
-    ...anchor.rect,
-    x: anchor.rect.x - host.x,
-    y: anchor.rect.y - host.y,
-  };
-}
-
 export function getBookModeLayout({
   width,
   height,
   fontScale,
-  labels,
 }: {
   width: number;
   height: number;
   fontScale: number;
-  labels: string[];
 }) {
   const availableWidth = Math.max(0, width - spacingTokens.xl * 2);
-  const count = labels.length;
-  const slotWidth =
-    (availableWidth - Math.max(0, count - 1) * spacingTokens.md) /
-    Math.max(1, count);
-  const fitsLabel = (label: string, slot: number) =>
-    // CJK glyphs generally need a full em; Latin labels average half an em.
-    Array.from(label).reduce(
-      (total, glyph) => total + (glyph.codePointAt(0)! > 255 ? 16 : 8),
-      0,
-    ) *
-      fontScale <=
-    slot - spacingTokens.lg * 2;
-  const arc =
-    count >= 2 &&
-    count <= 4 &&
-    height >= 640 &&
-    fontScale <= 1.2 &&
-    slotWidth >= 96 &&
-    labels.every((label) => fitsLabel(label, slotWidth));
-  const columns =
-    !arc &&
-    count > 1 &&
-    fontScale <= 1.3 &&
-    availableWidth >= 336 &&
-    labels.every((label) =>
-      fitsLabel(label, availableWidth / 2 - spacingTokens.sm),
-    )
-      ? 2
-      : 1;
   return {
     // Reserve readable title/actions first; the book yields to short viewports
     // and Dynamic Type, and the body can scroll rather than clipping controls.
@@ -103,12 +63,5 @@ export function getBookModeLayout({
         height * (fontScale > 1.2 ? 0.18 : 0.25),
       ),
     ),
-    arc,
-    columns,
-    modeOffsets: labels.map((_, index) => {
-      if (!arc || count <= 2) return 0;
-      const position = (index / (count - 1)) * 2 - 1;
-      return spacingTokens.lg * position * position;
-    }),
   };
 }

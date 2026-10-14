@@ -1,13 +1,7 @@
 {
   "library": {
     "bookOverlay": {
-      "preview": {
-        "openLabel": "Abrir vista previa del diálogo del libro de la etapa 2",
-        "open": "Etapa 2 · Abrir diálogo del libro",
-        "tiltHint": "Arrastra el libro para inclinarlo"
-      },
       "openPdf": "Abrir PDF",
-      "books": "En este estante",
       "opening": "Abriendo {{mode}}…",
       "unavailable": "Este libro ya no está en este estante.",
       "options": "Más opciones para {{title}}"
