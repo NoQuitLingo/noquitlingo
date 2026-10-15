@@ -54,6 +54,7 @@ def normalize_explanation_locale(value: Any) -> str | None:
 
 
 PreferenceKey = Literal[
+    "betaFeaturesEnabled",
     "theme",
     "uiLocalePreference",
     "ttsRate",
@@ -78,6 +79,7 @@ PreferenceKey = Literal[
 ]
 
 SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
+    "betaFeaturesEnabled": False,
     "theme": "system",
     "uiLocalePreference": DEFAULT_UI_LOCALE_PREFERENCE,
     "ttsRate": 1.0,

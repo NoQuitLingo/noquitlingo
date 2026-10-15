@@ -1,7 +1,7 @@
 {
   "betaFeatures": {
     "title": "Betafunktionen ausprobieren",
-    "description": "Zeigt auf diesem Gerät Funktionen an, die noch getestet werden. Du kannst sie jederzeit deaktivieren.",
+    "description": "Zeigt Funktionen an, die noch getestet werden. Diese Einstellung wird zwischen den Geräten deines Kontos synchronisiert. Du kannst sie jederzeit deaktivieren.",
     "label": "{{title}} (Betaversion)"
   },
   "clientCache": {

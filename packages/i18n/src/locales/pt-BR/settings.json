@@ -1,7 +1,7 @@
 {
   "betaFeatures": {
     "title": "Experimentar recursos beta",
-    "description": "Mostra neste dispositivo recursos que ainda estão em teste. Você pode desativá-los a qualquer momento.",
+    "description": "Mostra recursos que ainda estão em teste. Esta configuração é sincronizada entre os dispositivos da sua conta. Você pode desativá-la a qualquer momento.",
     "label": "{{title}} (versão beta)"
   },
   "clientCache": {

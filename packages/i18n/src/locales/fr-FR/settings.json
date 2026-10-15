@@ -1,7 +1,7 @@
 {
   "betaFeatures": {
     "title": "Essayer les fonctionnalités bêta",
-    "description": "Affiche sur cet appareil les fonctionnalités encore en phase de test. Vous pouvez les désactiver à tout moment.",
+    "description": "Affiche les fonctionnalités encore en phase de test. Ce réglage est synchronisé entre les appareils de votre compte. Vous pouvez le désactiver à tout moment.",
     "label": "{{title}} (bêta)"
   },
   "clientCache": {

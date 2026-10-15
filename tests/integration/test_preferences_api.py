@@ -38,6 +38,7 @@ async def test_preferences_defaults(db_only_client, monkeypatch):
     data = response.json()
     assert data["schema_version"] == 1
     assert data["revision"] == 0
+    assert data["preferences"]["betaFeaturesEnabled"] is False
     assert data["preferences"]["theme"] == "system"
     assert data["preferences"]["uiLocalePreference"] == "system"
     assert data["preferences"]["autoPronounce"] is True
@@ -61,6 +62,7 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
         json={
             "base_revision": 0,
             "changes": {
+                "betaFeaturesEnabled": True,
                 "theme": "system",
                 "uiLocalePreference": "ar-SA",
                 "explanationLocale": "th-TH",
@@ -77,6 +79,7 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
     assert response.status_code == 200
     data = response.json()
     assert data["revision"] == 1
+    assert data["preferences"]["betaFeaturesEnabled"] is True
     assert data["preferences"]["theme"] == "system"
     assert data["preferences"]["uiLocalePreference"] == "ar-SA"
     assert data["preferences"]["explanationLocale"] == "th-TH"
@@ -89,11 +92,13 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_wordwise_collocation_preference_persists_for_subsequent_clients(
-    db_only_client, monkeypatch
+@pytest.mark.parametrize(
+    "key", ["betaFeaturesEnabled", "readingWordWiseIncludeUnhighlightedCollocations"]
+)
+async def test_boolean_preference_persists_for_subsequent_clients(
+    db_only_client, monkeypatch, key
 ):
     headers = await _auth_headers(db_only_client, monkeypatch)
-    key = "readingWordWiseIncludeUnhighlightedCollocations"
     for revision, value in enumerate((True, False), start=1):
         saved = await db_only_client.patch(
             "/api/settings/preferences",
@@ -152,6 +157,7 @@ async def test_preferences_reject_unknown_and_local_only_keys(
 @pytest.mark.parametrize(
     "changes",
     [
+        {"betaFeaturesEnabled": "true"},
         {"theme": "auto"},
         {"uiLocalePreference": "en-GB"},
         {"explanationLocale": "en-GB"},

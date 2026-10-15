@@ -28,6 +28,37 @@ function fixture() {
   journal.activate();
   return { values, storage, journal };
 }
+describe("Beta preference synchronization", () => {
+  it("restores an offline toggle after restart without applying it to another account", async () => {
+    const { journal, storage } = fixture();
+    await journal.update({ betaFeaturesEnabled: true });
+    journal.retire();
+    const restarted = new PreferenceJournal({ ...storage }, account);
+    restarted.activate();
+    await restarted.hydrate();
+    expect(restarted.getSnapshot().preferences.betaFeaturesEnabled).toBe(true);
+    const other = new PreferenceJournal(storage, { ...account, userId: "b" });
+    other.activate();
+    await other.hydrate();
+    expect(other.getSnapshot().preferences.betaFeaturesEnabled).toBe(false);
+    const api: PreferencesApiLike = {
+      getPreferences: async () => snapshot(0, { betaFeaturesEnabled: false }),
+      patchPreferences: vi.fn(async () =>
+        snapshot(1, { betaFeaturesEnabled: true }),
+      ),
+    };
+    await restarted.refresh(api);
+    expect(api.patchPreferences).toHaveBeenCalledWith(
+      expect.objectContaining({ changes: { betaFeaturesEnabled: true } }),
+      expect.anything(),
+    );
+    expect(restarted.getSnapshot().preferences.betaFeaturesEnabled).toBe(true);
+    expect(restarted.getSnapshot().syncStatus).toBe("synced");
+    restarted.retire();
+    other.retire();
+  });
+});
+
 describe("preference journal receipts", () => {
   it("keeps legacy default-empty selection unset but restores explicit empty intent from existing timestamps", async () => {
     const { journal, storage } = fixture();

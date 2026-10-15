@@ -45,7 +45,7 @@ const snapshot = (
   revision: number,
 ): SyncedPreferencesSnapshot => ({
   revision,
-  preferences: { explanationLocale },
+  preferences: { explanationLocale, betaFeaturesEnabled: false },
   field_updated_at: {},
   updated_at: null,
   schema_version: 1,
@@ -173,6 +173,30 @@ afterEach(() => {
 });
 
 describe("mobile account preference synchronization", () => {
+  it("applies remote Beta choices without echoing them and queues local toggles", async () => {
+    const runtime = await createRuntime();
+    await runtime.initialize();
+    runtime.getPreferences.mockResolvedValue({
+      ...snapshot("en-US", 2),
+      preferences: { betaFeaturesEnabled: true },
+    });
+    runtime.emit("active");
+    await vi.waitFor(() =>
+      expect(runtime.store.getState().betaFeaturesEnabled).toBe(true),
+    );
+    expect(runtime.patchPreferences).not.toHaveBeenCalled();
+    runtime.store.getState().setBetaFeaturesEnabled(false);
+    await vi.waitFor(() =>
+      expect(runtime.patchPreferences).toHaveBeenCalledTimes(1),
+    );
+    expect(runtime.patchPreferences.mock.calls[0][0].changes).toEqual({
+      betaFeaturesEnabled: false,
+    });
+    expect(
+      JSON.parse((await runtime.storage.getItem(runtime.pendingKey))!),
+    ).toMatchObject({ changes: { betaFeaturesEnabled: { value: false } } });
+  });
+
   it("restores a pending Arabic choice over the older cached system preference before any network work", async () => {
     const runtime = await createRuntime();
     await runtime.storage.setItem(

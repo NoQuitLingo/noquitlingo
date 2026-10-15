@@ -14,6 +14,7 @@ import {
 import { DEFAULT_THEME_PREFERENCE, isThemePreference } from "../theme";
 
 export type SyncedPreferenceKey =
+  | "betaFeaturesEnabled"
   | "theme"
   | "uiLocalePreference"
   | "ttsRate"
@@ -42,6 +43,7 @@ export type SyncedPreferencePatch = Partial<
 
 export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
   {
+    betaFeaturesEnabled: false,
     theme: DEFAULT_THEME_PREFERENCE,
     uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
     ttsRate: 1.0,

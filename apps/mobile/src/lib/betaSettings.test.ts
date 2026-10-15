@@ -6,7 +6,7 @@ afterEach(() => {
   useSettingsStore.persist.setOptions({ storage: originalStorage });
 });
 
-describe("device Beta preference persistence", () => {
+describe("Beta preference local persistence", () => {
   it.each([true, false, "true", null, undefined])(
     "restores and normalizes %s",
     async (value) => {

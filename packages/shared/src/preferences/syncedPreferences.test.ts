@@ -9,7 +9,8 @@ import {
 } from "./syncedPreferences";
 
 describe("synced preference primitives", () => {
-  it("uses system defaults for theme and UI locale", () => {
+  it("defaults Beta off and uses system theme and UI locale", () => {
+    expect(SYNCED_PREFERENCE_DEFAULTS.betaFeaturesEnabled).toBe(false);
     expect(SYNCED_PREFERENCE_DEFAULTS.theme).toBe("system");
     expect(SYNCED_PREFERENCE_DEFAULTS.uiLocalePreference).toBe("system");
   });
@@ -38,6 +39,7 @@ describe("synced preference primitives", () => {
 
   it("extracts syncable settings and excludes local-only or retired keys", () => {
     const extracted = extractSyncableSettings({
+      betaFeaturesEnabled: true,
       autoPronounce: false,
       backendBaseUrl: "http://localhost:8000",
       podcastProxyPlaybackEnabled: true,
@@ -48,6 +50,7 @@ describe("synced preference primitives", () => {
     });
 
     expect(extracted).toEqual({
+      betaFeaturesEnabled: true,
       autoPronounce: false,
       enabledDictionarySourceIds: ["b", "a"],
       contextualLookupMaxTurns: 8,
@@ -93,6 +96,9 @@ describe("synced preference primitives", () => {
   });
 
   it("rejects invalid or local-only patch keys", () => {
+    expect(() =>
+      normalizeSyncedPreferencePatch({ betaFeaturesEnabled: "true" }),
+    ).toThrow("Invalid betaFeaturesEnabled");
     expect(() =>
       normalizeSyncedPreferencePatch({ backendBaseUrl: "x" }),
     ).toThrow();

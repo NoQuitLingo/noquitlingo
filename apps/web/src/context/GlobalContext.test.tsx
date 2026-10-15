@@ -205,7 +205,7 @@ describe("GlobalContext synced preferences", () => {
     );
   });
 
-  it("persists Beta locally, blocks direct routes before mounting, and exits when disabled", async () => {
+  it("persists and syncs Beta, blocks direct routes before mounting, and exits when disabled", async () => {
     const mount = vi.fn();
     function ComicPage() {
       mount();
@@ -262,9 +262,13 @@ describe("GlobalContext synced preferences", () => {
     await user.click(screen.getByRole("button", { name: "Toggle Beta" }));
     expect(screen.queryByText("Comic reader")).toBeNull();
     expect(screen.getByText("Books hub")).toBeTruthy();
+    expect(contextMocks.syncedActions.updatePreference).toHaveBeenCalledWith(
+      "betaFeaturesEnabled",
+      true,
+    );
     expect(
       contextMocks.syncedActions.updatePreference,
-    ).not.toHaveBeenCalledWith("betaFeaturesEnabled", expect.anything());
+    ).toHaveBeenLastCalledWith("betaFeaturesEnabled", false);
     view.unmount();
     const restored = renderHook(() => useGlobalState(), { wrapper });
     expect(restored.result.current.state.settings.betaFeaturesEnabled).toBe(
@@ -287,9 +291,14 @@ describe("GlobalContext synced preferences", () => {
   );
 
   it("hydrates syncable preferences from the synced snapshot", async () => {
+    contextMocks.syncedData.preferences = {
+      ...contextMocks.syncedData.preferences,
+      betaFeaturesEnabled: true,
+    } as typeof contextMocks.syncedData.preferences;
     const { result } = renderHook(() => useGlobalState(), { wrapper });
 
     await waitFor(() => {
+      expect(result.current.state.settings.betaFeaturesEnabled).toBe(true);
       expect(result.current.state.settings.theme).toBe("dark");
       expect(result.current.state.settings.uiLocalePreference).toBe("en-US");
       expect(result.current.state.settings.autoPronounce).toBe(false);

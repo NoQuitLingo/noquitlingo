@@ -1,7 +1,7 @@
 {
   "betaFeatures": {
     "title": "Coba fitur beta",
-    "description": "Tampilkan fitur yang masih diuji di perangkat ini. Anda dapat menonaktifkannya kapan saja.",
+    "description": "Tampilkan fitur yang masih diuji. Pengaturan ini disinkronkan di seluruh perangkat pada akun Anda. Anda dapat menonaktifkannya kapan saja.",
     "label": "{{title}} (versi beta)"
   },
   "clientCache": {

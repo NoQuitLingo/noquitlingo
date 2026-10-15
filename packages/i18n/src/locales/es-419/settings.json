@@ -1,7 +1,7 @@
 {
   "betaFeatures": {
     "title": "Probar funciones beta",
-    "description": "Muestra en este dispositivo funciones que aún están en prueba. Puedes desactivarlas en cualquier momento.",
+    "description": "Muestra funciones que aún están en prueba. Esta configuración se sincroniza entre los dispositivos de tu cuenta. Puedes desactivarla en cualquier momento.",
     "label": "{{title}} (versión beta)"
   },
   "clientCache": {

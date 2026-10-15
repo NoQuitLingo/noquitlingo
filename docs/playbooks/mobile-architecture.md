@@ -100,7 +100,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   are removed without redirects.
 - The Library pager defines **Books**, **Audiobooks**, and **Comics**, filtered by
   `@lumoralingo/shared/feature-release`. Comics is Beta and hidden until the
-  device-local `betaFeaturesEnabled` setting is enabled (default false in all
+  account-synced `betaFeaturesEnabled` setting is enabled (default false in all
   builds). `/(tabs)/library` mounts only available domain roots in its native
   horizontal pager, so tab presses and left/right swipes preserve each shelf, scroll
   position, and loading state. Only the active pane is interactive or visible to

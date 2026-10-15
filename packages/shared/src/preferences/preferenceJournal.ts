@@ -146,6 +146,8 @@ export class PreferenceJournal {
   ) {
     this.state = {
       preferences: {
+        // A newly selected account must not retain another account's Beta flag.
+        betaFeaturesEnabled: false,
         ...this.snapshot.preferences,
         ...Object.fromEntries(
           Object.entries(this.pending.changes).map(([key, row]) => [

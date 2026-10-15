@@ -1,7 +1,7 @@
 {
   "betaFeatures": {
     "title": "Dùng thử tính năng beta",
-    "description": "Hiển thị các tính năng đang được thử nghiệm trên thiết bị này. Bạn có thể tắt bất cứ lúc nào.",
+    "description": "Hiển thị các tính năng đang được thử nghiệm. Cài đặt này được đồng bộ giữa các thiết bị dùng tài khoản của bạn. Bạn có thể tắt bất cứ lúc nào.",
     "label": "{{title}} (bản thử nghiệm)"
   },
   "clientCache": {
