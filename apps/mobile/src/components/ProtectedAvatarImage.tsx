@@ -58,7 +58,7 @@ export function ProtectedAvatarImage({
     let alive = true;
     let active = AppState.currentState === "active";
     let terminal = false;
-    // One renewal per admitted resource, including proactive expiry renewal.
+    // One renewal per foreground visit, including proactive expiry renewal.
     // Native decode failures do not expose a reliable HTTP status.
     let refreshAttempted = false;
     const ownerCurrent = () =>
@@ -145,7 +145,13 @@ export function ProtectedAvatarImage({
       if (active === nextActive) return;
       active = nextActive;
       withdraw();
-      if (active) void load();
+      if (active) {
+        // Settings is retained across visits. A spent retry or transient failure
+        // must not disable its avatar until the screen happens to remount.
+        terminal = false;
+        refreshAttempted = false;
+        void load();
+      }
     });
     void load();
     return () => {

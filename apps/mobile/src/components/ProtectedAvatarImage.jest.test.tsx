@@ -347,6 +347,31 @@ it("withdraws on background and obtains a fresh owner on foreground", async () =
   expect(appListeners.size).toBe(0);
 });
 
+it("restores the retained avatar across repeated expired-token resumes", async () => {
+  render(tree());
+  await act(async () => {});
+  act(() => fireEvent(image(), "display"));
+
+  for (const [index, token] of [
+    "first-resume-token",
+    "second-resume-token",
+  ].entries()) {
+    act(() => appState("background"));
+    expiryRead.mockResolvedValueOnce(true);
+    refresh.mockImplementation(async () => {
+      tokenRead.mockResolvedValue(token);
+      notify(token);
+    });
+
+    await act(async () => appState("active"));
+    expect(refresh).toHaveBeenCalledTimes(index + 1);
+    expect(image().props.source.headers.Authorization).toBe(`Bearer ${token}`);
+    act(() => fireEvent(image(), "display"));
+    expect(screen.queryByText("R")).toBeNull();
+  }
+  expect(refresh).toHaveBeenCalledTimes(2);
+});
+
 it("cannot revive a pre-background load after returning to the foreground", async () => {
   const expired = deferred<boolean>();
   expiryRead.mockReturnValueOnce(expired.promise);
@@ -378,7 +403,7 @@ it.each(["background", "unmount"])(
   },
 );
 
-it("renews once on native failure, then keeps initials without an unauthenticated retry", async () => {
+it("bounds native-failure renewal per foreground visit without unauthenticated retries", async () => {
   refresh.mockImplementation(async () => {
     tokenRead.mockResolvedValue("renewed-token");
     notify("renewed-token");
@@ -399,12 +424,24 @@ it("renews once on native failure, then keeps initials without an unauthenticate
   const reads = tokenRead.mock.calls.length;
   await act(async () => {
     notify("again");
-    appState("background");
     appState("active");
   });
   expect(tokenRead).toHaveBeenCalledTimes(reads);
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(screen.queryByTestId("avatar")).toBeNull();
+
+  await act(async () => {
+    appState("background");
+    appState("active");
+  });
+  expect(image().props.source.headers.Authorization).toBe(
+    "Bearer renewed-token",
+  );
+  await act(async () => fireEvent(image(), "error"));
+  expect(refresh).toHaveBeenCalledTimes(2);
+  await act(async () => fireEvent(image(), "error"));
+  expect(screen.queryByTestId("avatar")).toBeNull();
+  expect(refresh).toHaveBeenCalledTimes(2);
 });
 
 it("counts proactive renewal in the same bounded retry budget", async () => {
