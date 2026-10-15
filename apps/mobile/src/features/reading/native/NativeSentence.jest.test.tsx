@@ -16,34 +16,39 @@ const touchEvent = (pageX: number, pageY: number) => ({
 });
 
 describe("NativeSentence", () => {
-  it("paints only the pressed occurrence and clears it without changing text hosts", () => {
-    render(
-      <NativeSentence
-        text="A clear clear view."
-        sentenceIndex={0}
-        onWordPress={jest.fn()}
-      />,
-    );
-    const [first, second] = screen.getAllByTestId("token-0-clear");
-    const original = flattenStyle(first.props.style);
-    fireEvent(first, "pressIn", touchEvent(10, 20));
-    expect(screen.getAllByTestId("token-0-clear")[0]).toBe(first);
-    expect(flattenStyle(first.props.style).backgroundColor).not.toBe(
-      original.backgroundColor,
-    );
-    expect(flattenStyle(second.props.style).backgroundColor).toBe(
-      original.backgroundColor,
-    );
-    expect(flattenStyle(first.props.style)).toMatchObject({
-      fontSize: original.fontSize,
-      lineHeight: original.lineHeight,
-      paddingHorizontal: original.paddingHorizontal,
-    });
-    fireEvent(first, "pressOut", touchEvent(10, 35));
-    expect(flattenStyle(first.props.style).backgroundColor).toBe(
-      original.backgroundColor,
-    );
-  });
+  it.each([false, true])(
+    "paints only the pressed occurrence without changing text hosts (emphasized: %s)",
+    (emphasized) => {
+      render(
+        <NativeSentence
+          text="A clear clear view."
+          sentenceIndex={0}
+          studyWordSet={emphasized ? new Set(["clear"]) : undefined}
+          emphasizedStudyWordSet={emphasized ? new Set(["clear"]) : undefined}
+          onWordPress={jest.fn()}
+        />,
+      );
+      const [first, second] = screen.getAllByTestId("token-0-clear");
+      const original = flattenStyle(first.props.style);
+      fireEvent(first, "pressIn", touchEvent(10, 20));
+      expect(screen.getAllByTestId("token-0-clear")[0]).toBe(first);
+      expect(flattenStyle(first.props.style).backgroundColor).not.toBe(
+        original.backgroundColor,
+      );
+      expect(flattenStyle(second.props.style).backgroundColor).toBe(
+        original.backgroundColor,
+      );
+      expect(flattenStyle(first.props.style)).toMatchObject({
+        fontSize: original.fontSize,
+        lineHeight: original.lineHeight,
+        paddingHorizontal: original.paddingHorizontal,
+      });
+      fireEvent(first, "pressOut", touchEvent(10, 35));
+      expect(flattenStyle(first.props.style).backgroundColor).toBe(
+        original.backgroundColor,
+      );
+    },
+  );
 
   it("paints the whole tapped phrase, including its spaces, without merging tokens", () => {
     render(

@@ -139,7 +139,7 @@ const nativeSentenceThemeValuesByTheme = createThemedValues(({ colors }) => {
     inlineCodeBackgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.08),
     linkColor: colors.action.primaryBg,
     pressedTokenStyle: {
-      backgroundColor: rgbaToken(colors.learning.wordHighlightBgRgb, 0.28),
+      backgroundColor: rgbaToken(colors.learning.wordHighlightBgRgb, 0.4),
     },
     sentenceTextStyle,
     studyPhraseHighlightStyle,
