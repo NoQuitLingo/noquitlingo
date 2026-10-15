@@ -14,7 +14,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import { podcastApi, apiGet, apiPost } from "@lumoralingo/api";
+import { authFetch, podcastApi, apiGet, apiPost } from "@lumoralingo/api";
 import { renderWithProviders as render } from "../../test/renderWithProviders";
 import {
   createMobileLocalFixture,
@@ -26,12 +26,15 @@ import {
   ingestPodcastRecords,
   podcastLibraryEpisodesLocalResource,
   readPodcastLibraryEpisodes,
+  snapshotLocalResource,
 } from "@lumoralingo/shared/local-data";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
+  podcastRecentResource,
 } from "@lumoralingo/shared/client-cache";
+import { useMobilePodcastRecentlyPlayed } from "./recentlyPlayedQueries";
 import { PodcastHomeScreen } from "./screens/PodcastHomeScreen";
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
@@ -100,6 +103,7 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("@lumoralingo/api", () => ({
   ...jest.requireActual("@lumoralingo/api"),
+  authFetch: jest.fn(),
   apiGet: jest.fn(),
   apiPost: jest.fn(),
   authService: { captureRuntimeGuard: () => () => true },
@@ -133,12 +137,7 @@ jest.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
   useActiveMobilePersistenceScopeKey: () => mockScope,
 }));
 jest.mock("./recentlyPlayedQueries", () => ({
-  useMobilePodcastRecentlyPlayed: () => ({
-    data: mockRecentlyPlayed,
-    isLoading: mockRecentlyPlayedLoading,
-    revalidate: mockRevalidateRecent,
-    refetch: mockRefetchRecent,
-  }),
+  useMobilePodcastRecentlyPlayed: jest.fn(),
 }));
 jest.mock("./subscriptionQueries", () => ({
   useMobilePodcastSubscriptions: () => ({
@@ -280,6 +279,19 @@ beforeEach(async () => {
   releaseRecentRefresh = undefined;
   mockRefetchRecent.mockReset().mockResolvedValue(undefined);
   mockRefetchSubscriptions.mockReset().mockResolvedValue(undefined);
+  jest.mocked(authFetch).mockReset();
+  jest.mocked(useMobilePodcastRecentlyPlayed).mockImplementation(() => ({
+    data: mockRecentlyPlayed as ReturnType<
+      typeof useMobilePodcastRecentlyPlayed
+    >["data"],
+    error: null,
+    isError: false,
+    isFetching: false,
+    isPaused: false,
+    isLoading: mockRecentlyPlayedLoading,
+    revalidate: mockRevalidateRecent,
+    refetch: mockRefetchRecent,
+  }));
   jest.mocked(refreshMobileQueryConnectivity).mockReset();
   mockParams.tab = "search";
   mockScope = "account-a";
@@ -1026,6 +1038,52 @@ it("keeps Continue Listening gesture ownership and episode routing", () => {
     params: { episodeId: "42", sourceType: "library", sourceName: "Library" },
   });
   expect(mockRouter.setParams).not.toHaveBeenCalled();
+});
+
+it("keeps the saved Continue Listening rail mounted while paging through Search", async () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  const saved = [
+    {
+      episode: {
+        id: 42,
+        title: "Continue episode",
+        duration_seconds: 600,
+        position_seconds: 30,
+      },
+      feed: { id: 7, title: "Test Feed" },
+    },
+  ];
+  jest.mocked(authFetch).mockImplementation(async () => Response.json(saved));
+  await fixture.runtime.synchronize(
+    snapshotLocalResource("podcast", podcastRecentResource(authFetch, "en-US")),
+    true,
+  );
+  jest
+    .mocked(useMobilePodcastRecentlyPlayed)
+    .mockImplementation(
+      jest.requireActual<typeof import("./recentlyPlayedQueries")>(
+        "./recentlyPlayedQueries",
+      ).useMobilePodcastRecentlyPlayed,
+    );
+  renderHome();
+  await screen.findByText("Continue episode");
+  const rail = screen.getByTestId("podcast-continue-listening-rail");
+
+  for (let index = 0; index < 2; index += 1) {
+    selectTab("search");
+    expect(
+      screen.getByText("Continue episode", { includeHiddenElements: true }),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId("podcast-continue-listening-rail", {
+        includeHiddenElements: true,
+      }),
+    ).toBe(rail);
+    selectTab("library");
+    expect(screen.getByTestId("podcast-continue-listening-rail")).toBe(rail);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  }
 });
 
 it("revalidates on focus and retains Continue Listening until a held manual refresh publishes", async () => {

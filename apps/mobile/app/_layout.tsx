@@ -64,6 +64,7 @@ import { bindClientReadQueryCache } from "@lumoralingo/shared";
 import { bindMobileClientReadDiagnostics } from "../src/features/diagnostics/clientReadDiagnostics";
 import { bindMobileClientReadStorageProbe } from "../src/features/diagnostics/clientReadStorageProbe";
 import { motionTokens } from "../src/styles/tokens";
+import { settingsTransition } from "../src/navigation/settingsTransition";
 import { MobileAppThemeScope, useMobileTheme } from "../src/theme";
 import { reportMobileActionFailure } from "../src/utils/mobileActionFailure";
 import { MobilePodcastActivityBridge } from "../src/currentActivity/MobilePodcastActivityBridge";
@@ -485,10 +486,7 @@ function RootContent() {
           <Stack.Screen name="performance" />
           <Stack.Screen name="voice" />
           <Stack.Screen name="voice-lab" />
-          <Stack.Screen
-            name="settings"
-            options={{ animation: "slide_from_right" }}
-          />
+          <Stack.Screen name="settings" options={settingsTransition} />
           <Stack.Screen name="sentence-study" />
           <Stack.Screen name="review-queue" />
           <Stack.Screen name="weak-points" />

@@ -489,12 +489,14 @@ export function PodcastHomeScreen() {
   const [playlistFeedback, setPlaylistFeedback] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  // The retained Library pane must carry its rail through the native page slide,
+  // including while Search is selected. Disabling the read withdraws its data.
   const {
     data: recentlyPlayedData,
     isLoading: recentlyPlayedLoading,
     revalidate: revalidateRecentlyPlayed,
     refetch: refetchRecentlyPlayed,
-  } = useMobilePodcastRecentlyPlayed(downloadScopeKey, activeTab === "library");
+  } = useMobilePodcastRecentlyPlayed(downloadScopeKey);
   const recentlyPlayed = useMemo(
     () => filterRecentlyPlayedItems(recentlyPlayedData ?? []),
     [recentlyPlayedData],
