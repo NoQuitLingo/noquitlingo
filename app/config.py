@@ -236,6 +236,9 @@ class Settings(BaseSettings):
     # Number of Cohere processor-expanded audio-window rows generated together.
     # This does not change job concurrency or the 240-second engine chunk size.
     TRANSCRIPTION_COHERE_BATCH_SIZE: int = Field(default=1, ge=1, le=8)
+    # Opt-in GPU residency for both aligned-ASR models between episodes.
+    TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED: bool = False
+    TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS: int = Field(default=600, ge=1)
     # Worker-only access token for the gated official Cohere model repository.
     HF_TOKEN: str = ""
 

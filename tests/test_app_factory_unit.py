@@ -496,6 +496,9 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
     monkeypatch.setattr(app_factory.asyncio, "wait_for", _wait_for)
     monkeypatch.setattr(app_factory.settings, "AUI_ENABLED", True)
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_MANAGED", False)
+    monkeypatch.setattr(
+        app_factory.settings, "TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED", True
+    )
 
     async def _db_ready():
         return True
@@ -519,6 +522,7 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
     assert "dictionary_resource_shutdown" in calls
     assert "podcast_discovery_close" in calls
     assert "runtime_census:shutdown" in calls
+    assert "run_idle_model_cleanup" in [task.name for task in tasks]
     assert len(tasks) >= 3
 
 

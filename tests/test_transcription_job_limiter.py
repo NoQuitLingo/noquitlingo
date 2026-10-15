@@ -17,6 +17,7 @@ async def test_bounded_job_limiter_caps_reserved_and_releases_slots():
     assert limiter.try_reserve() is None
     assert limiter.reserved_count == 2
     assert limiter.queued_count == 2
+    assert limiter.idle_since is None
 
     await first.wait_for_start()
     assert limiter.active_count == 1
@@ -36,6 +37,7 @@ async def test_bounded_job_limiter_caps_reserved_and_releases_slots():
     assert limiter.active_count == 0
     assert limiter.queued_count == 0
     assert limiter.reserved_count == 0
+    assert limiter.idle_since is not None
 
 
 @pytest.mark.asyncio

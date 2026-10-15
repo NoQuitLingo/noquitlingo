@@ -2,7 +2,8 @@
 
 The module intentionally hides model APIs, precision selection, audio chunking,
 GPU residency, alignment, and validation behind ``BaseTranscriptionEngine``.
-Qwen/Cohere recognizers and the aligner are never resident at the same time.
+Default low-memory mode loads the recognizer and aligner sequentially. Opt-in
+warm mode retains both models until the worker becomes idle.
 """
 
 from __future__ import annotations
@@ -19,7 +20,8 @@ import threading
 import time
 import unicodedata
 import wave
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, BinaryIO, Final
@@ -32,6 +34,7 @@ from .base import (
     TranscriptionError,
     transcription_reuse_fingerprint,
 )
+from .job_limiter import transcription_job_limiter
 from .schemas import AudioInput, TranscriptionResult, TranscriptionSegment
 
 logger = logging.getLogger(__name__)
@@ -707,13 +710,62 @@ def _is_out_of_memory(exc: Exception) -> bool:
 
 
 class AlignedAsrEngine(BaseTranscriptionEngine):
-    """One recognizer followed by a sequentially loaded Qwen forced aligner."""
+    """Recognition and Qwen forced alignment with optional bounded GPU residency."""
 
     def __init__(self, engine_id: str) -> None:
         normalized = engine_id.strip().lower()
         if normalized not in _RECOGNIZER_SPECS:
             raise ValueError(f"Unsupported aligned ASR engine: {engine_id}")
         self._spec = _RECOGNIZER_SPECS[normalized]
+        self._keep_models_loaded = settings.TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED
+        self._idle_timeout = settings.TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS
+        self._recognizer: Any = None
+        self._aligner: Any = None
+        self._model_dtype: Any = None
+        self._last_used: float | None = None
+
+    def _unload_models(self) -> bool:
+        # Caller holds _TRANSCRIBE_LOCK, including cleanup and shutdown callers.
+        components = (self._recognizer, self._aligner)
+        self._recognizer = self._aligner = self._model_dtype = None
+        self._last_used = None
+        succeeded = True
+        for component in components:
+            if component is not None and not _close_component(component):
+                succeeded = False
+        return succeeded
+
+    @contextmanager
+    def _model_session(self) -> Iterator[None]:
+        try:
+            yield
+        except BaseException:
+            self._unload_models()
+            raise
+        else:
+            if self._keep_models_loaded:
+                self._last_used = time.monotonic()
+
+    def release_idle_models(self) -> None:
+        with _TRANSCRIBE_LOCK:
+            if self._last_used is None:
+                return
+            idle_since = transcription_job_limiter.idle_since
+            if idle_since is None:
+                return
+            idle_seconds = time.monotonic() - max(idle_since, self._last_used)
+            if idle_seconds < self._idle_timeout:
+                return
+            self._unload_models()
+            logger.info(
+                "Aligned ASR models unloaded engine=%s reason=idle idle_seconds=%.3f",
+                self.name,
+                idle_seconds,
+            )
+
+    def close(self) -> None:
+        with _TRANSCRIBE_LOCK:
+            self._unload_models()
 
     @property
     def name(self) -> str:
@@ -815,7 +867,18 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
         transcripts: list[str] = []
         stage = "recognizer_load"
         try:
-            recognizer = _create_recognizer(self._spec, dtype)
+            recognizer = self._recognizer
+            if recognizer is None:
+                recognizer = _create_recognizer(self._spec, dtype)
+                if self._keep_models_loaded:
+                    self._recognizer = recognizer
+                logger.info(
+                    "Aligned ASR model loaded engine=%s component=recognizer", self.name
+                )
+            else:
+                logger.info(
+                    "Aligned ASR model reused engine=%s component=recognizer", self.name
+                )
             stage = "recognition"
             for chunk in chunks:
                 transcript = str(recognizer.transcribe(chunk.path) or "").strip()
@@ -824,7 +887,9 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
                 transcripts.append(transcript)
         except Exception as exc:
             failure = exc
-        teardown_succeeded = _close_component(recognizer)
+        teardown_succeeded = (
+            True if self._keep_models_loaded else _close_component(recognizer)
+        )
         recognizer = None
 
         if failure is not None:
@@ -848,7 +913,18 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
         segments: list[TranscriptionSegment] = []
         stage = "aligner_load"
         try:
-            aligner = _create_aligner(dtype)
+            aligner = self._aligner
+            if aligner is None:
+                aligner = _create_aligner(dtype)
+                if self._keep_models_loaded:
+                    self._aligner = aligner
+                logger.info(
+                    "Aligned ASR model loaded engine=%s component=aligner", self.name
+                )
+            else:
+                logger.info(
+                    "Aligned ASR model reused engine=%s component=aligner", self.name
+                )
             stage = "alignment"
             for chunk, transcript in zip(chunks, transcripts, strict=True):
                 if transcript:
@@ -866,7 +942,9 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
                 chunk.path.unlink(missing_ok=True)
         except Exception as exc:
             failure = exc
-        teardown_succeeded = _close_component(aligner)
+        teardown_succeeded = (
+            True if self._keep_models_loaded else _close_component(aligner)
+        )
         aligner = None
 
         if failure is not None:
@@ -880,7 +958,7 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
         return segments
 
     def transcribe(self, audio: AudioInput) -> TranscriptionResult:
-        with _TRANSCRIBE_LOCK:
+        with _TRANSCRIBE_LOCK, self._model_session():
             if not self.is_available():
                 raise self._runtime_unavailable()
 
@@ -889,6 +967,11 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
             except Exception as exc:
                 self._raise_stage_failure("runtime", exc, loading=True)
                 raise AssertionError("unreachable")
+
+            if self._keep_models_loaded and self._model_dtype != dtype:
+                if not self._unload_models():
+                    raise self._runtime_unavailable()
+                self._model_dtype = dtype
 
             ffmpeg = _resolve_ffmpeg_executable()
             if ffmpeg is None:
@@ -915,11 +998,13 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
                     duration = sum(chunk.duration for chunk in chunks)
                     logger.info(
                         "Aligned ASR started engine=%s recognizer_revision=%s "
-                        "aligner_revision=%s dtype=%s chunks=%d duration_seconds=%.3f",
+                        "aligner_revision=%s dtype=%s keep_models_loaded=%s "
+                        "chunks=%d duration_seconds=%.3f",
                         self.name,
                         self._spec.revision,
                         _ALIGNER_REVISION,
                         dtype_name,
+                        self._keep_models_loaded,
                         len(chunks),
                         duration,
                     )

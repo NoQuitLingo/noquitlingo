@@ -24,20 +24,22 @@ The main backend then either runs ASR locally or delegates to a worker/provider.
 
 ## Key Environment Variables
 
-| Variable                                | Meaning                                                                                                                                                  |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TRANSCRIPTION_LOCAL_ENGINE`            | Local ASR engine for the process that actually transcribes. Use `faster_whisper`, `sensevoice`, `qwen3_asr`, or `cohere_transcribe`.                     |
-| `TRANSCRIPTION_COHERE_BATCH_SIZE`       | Cohere-only processor-row micro-batch size, `1..8`; default `1`. It does not change file/job concurrency or the engine chunk size.                       |
-| `TRANSCRIPTION_FFMPEG_PATH`             | Optional explicit FFmpeg executable. Aligned ASR requires it for bounded canonical chunks; faster-whisper uses it to recover malformed compressed audio. |
-| `HF_TOKEN`                              | Worker-only Hugging Face token required by `cohere_transcribe` after accepting the official gated repository terms.                                      |
-| `HF_HOME`                               | Optional standard Hugging Face cache root.                                                                                                               |
-| `TRANSCRIPTION_REMOTE_URL`              | When set on the main backend, delegate ASR to a self-hosted worker base URL, usually ending in `/api/transcribe`.                                        |
-| `TRANSCRIPTION_REMOTE_API_KEY`          | Secret used by the main backend when calling the self-hosted worker. Must match one of the worker's `TRANSCRIPTION_SERVICE_API_KEYS`.                    |
-| `TRANSCRIPTION_REMOTE_PROVIDER`         | When set, use a built-in provider adapter such as `aliyun_official` instead of a self-hosted worker URL.                                                 |
-| `TRANSCRIPTION_REMOTE_MODEL`            | Optional provider-specific model name.                                                                                                                   |
-| `TRANSCRIPTION_SERVICE_API_KEYS`        | Accepted API keys for a process acting as a worker at `/api/transcribe`.                                                                                 |
-| `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` | Base URL that a remote ASR executor can use to fetch staged mobile-upload audio from the main backend; local ASR uses the staged file path.              |
-| `TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES` | Max mobile upload size. Current intended default is `536870912` (512 MiB).                                                                               |
+| Variable                                           | Meaning                                                                                                                                                  |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TRANSCRIPTION_LOCAL_ENGINE`                       | Local ASR engine for the process that actually transcribes. Use `faster_whisper`, `sensevoice`, `qwen3_asr`, or `cohere_transcribe`.                     |
+| `TRANSCRIPTION_COHERE_BATCH_SIZE`                  | Cohere-only processor-row micro-batch size, `1..8`; default `1`. It does not change file/job concurrency or the engine chunk size.                       |
+| `TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED`         | Opt-in GPU model reuse for Qwen3/Cohere aligned ASR; default `false`. Keeps both recognition and alignment models loaded between jobs.                   |
+| `TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS` | Positive idle timeout for retained models; default `600` (10 minutes). Applies only when keep-loaded mode is enabled.                                    |
+| `TRANSCRIPTION_FFMPEG_PATH`                        | Optional explicit FFmpeg executable. Aligned ASR requires it for bounded canonical chunks; faster-whisper uses it to recover malformed compressed audio. |
+| `HF_TOKEN`                                         | Worker-only Hugging Face token required by `cohere_transcribe` after accepting the official gated repository terms.                                      |
+| `HF_HOME`                                          | Optional standard Hugging Face cache root.                                                                                                               |
+| `TRANSCRIPTION_REMOTE_URL`                         | When set on the main backend, delegate ASR to a self-hosted worker base URL, usually ending in `/api/transcribe`.                                        |
+| `TRANSCRIPTION_REMOTE_API_KEY`                     | Secret used by the main backend when calling the self-hosted worker. Must match one of the worker's `TRANSCRIPTION_SERVICE_API_KEYS`.                    |
+| `TRANSCRIPTION_REMOTE_PROVIDER`                    | When set, use a built-in provider adapter such as `aliyun_official` instead of a self-hosted worker URL.                                                 |
+| `TRANSCRIPTION_REMOTE_MODEL`                       | Optional provider-specific model name.                                                                                                                   |
+| `TRANSCRIPTION_SERVICE_API_KEYS`                   | Accepted API keys for a process acting as a worker at `/api/transcribe`.                                                                                 |
+| `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`            | Base URL that a remote ASR executor can use to fetch staged mobile-upload audio from the main backend; local ASR uses the staged file path.              |
+| `TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES`            | Max mobile upload size. Current intended default is `536870912` (512 MiB).                                                                               |
 
 Critical rule: when ASR runs in a remote worker/provider, `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be reachable by that executor, not necessarily by the mobile app.
 
@@ -70,7 +72,8 @@ Worker invariants:
   configure dtype, device, chunk length, quantization, or model revision. Cohere alone exposes a
   bounded `1..8` processor-row micro-batch; Qwen and file/job batching remain fixed.
 - Input is streamed into non-overlapping, mono 16 kHz chunks no longer than 240
-  seconds. Recognition completes and unloads before the Qwen aligner loads.
+  seconds. By default, recognition completes and unloads before the Qwen aligner
+  loads. Opt-in keep-loaded mode retains both models on the GPU instead.
 - `local-asr-aligned` cannot share one uv environment with SenseVoice's extra
   because their Transformers requirements conflict.
 - Pre-download the pinned official snapshots through normal Hugging Face tools,
@@ -98,6 +101,37 @@ was 3.35 times faster with identical text. Model loading dominates a short cold
 job, so longer episodes benefit more. If a different host OOMs or fails its smoke
 request, reduce `8` to `4`, `2`, or `1`; do not compensate by increasing concurrent
 jobs.
+
+### Reuse Models Between Episodes
+
+On a worker with enough free VRAM, opt in to keeping both models ready:
+
+```env
+TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED=true
+# Optional: already defaults to 10 minutes.
+TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS=600
+TRANSCRIPTION_MAX_CONCURRENT_JOBS=1
+```
+
+Set these on the process that actually runs ASR, then restart it. The first
+successful episode loads Cohere/Qwen recognition and Qwen forced alignment;
+subsequent episodes reuse those instances, including Cohere's generation warm-up.
+Models remain loaded while a job is active or queued, including audio preparation.
+Once both the queue and inference are idle, a background check releases both
+models after the configured timeout (checked at most every 30 seconds). A later
+job loads them again. Failures discard both cached models, and application
+shutdown closes the engine after content jobs have drained.
+
+This does not change batching, chunking, or job concurrency. Both models now
+occupy VRAM together, so the sequential-mode memory measurements above do not
+qualify this mode. Validate two real episodes and GPU memory on the actual worker;
+if it OOMs, disable keep-loaded mode rather than increasing concurrency. There
+is no automatic CPU, alternate-model, or low-memory-mode fallback.
+
+Backend logs distinguish `Aligned ASR model loaded` from `Aligned ASR model reused`
+for each `component=recognizer|aligner`. For two successful jobs within the idle
+window, expect one load and one reuse of each component. Automatic cleanup logs
+`Aligned ASR models unloaded` with `reason=idle` and the measured `idle_seconds`.
 
 ## Mode A: All-Local Single Backend
 

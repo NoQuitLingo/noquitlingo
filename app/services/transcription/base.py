@@ -98,6 +98,9 @@ class BaseTranscriptionEngine(ABC):
         """
         return True
 
+    def close(self) -> None:
+        """Release engine-owned resources; stateless engines need no cleanup."""
+
     def get_supported_languages(self) -> Optional[list[str]]:
         """
         Get list of supported languages.

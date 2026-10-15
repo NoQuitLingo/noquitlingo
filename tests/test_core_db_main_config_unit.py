@@ -245,6 +245,8 @@ def test_content_upload_settings_reject_invalid_admission_values():
 def test_background_work_cap_settings_defaults(monkeypatch):
     for name in (
         "TRANSCRIPTION_COHERE_BATCH_SIZE",
+        "TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED",
+        "TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS",
         "TRANSCRIPTION_MAX_CONCURRENT_JOBS",
         "TRANSCRIPTION_MAX_QUEUED_JOBS",
         "CONTENT_OCR_MAX_CONCURRENT_JOBS",
@@ -261,6 +263,8 @@ def test_background_work_cap_settings_defaults(monkeypatch):
     settings = Settings(_env_file=None)
 
     assert settings.TRANSCRIPTION_COHERE_BATCH_SIZE == 1
+    assert settings.TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED is False
+    assert settings.TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS == 600
     assert settings.TRANSCRIPTION_MAX_CONCURRENT_JOBS == 1
     assert settings.TRANSCRIPTION_MAX_QUEUED_JOBS == 2
     assert settings.CONTENT_OCR_MAX_CONCURRENT_JOBS == 1
@@ -281,9 +285,11 @@ def test_background_work_cap_settings_defaults(monkeypatch):
         ("PDFIUM_QUEUE_WAIT_TIMEOUT_SECONDS", 0),
         ("PDFIUM_MAX_QUEUED_OPERATIONS", -1),
         ("CONTENT_OCR_SCAN_QUEUE_TIMEOUT_SECONDS", float("nan")),
+        ("TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS", 0),
+        ("TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS", -1),
     ],
 )
-def test_pdf_and_ocr_admission_settings_reject_invalid_values(name, value):
+def test_background_work_settings_reject_invalid_values(name, value):
     with pytest.raises(ValueError):
         Settings(_env_file=None, **{name: value})
 

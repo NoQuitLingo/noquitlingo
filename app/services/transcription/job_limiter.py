@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections import deque
 
 from app.config import settings
@@ -30,6 +31,7 @@ class BoundedJobLimiter:
         self._reserved = 0
         self._active = 0
         self._queued = 0
+        self._idle_since: float | None = time.monotonic()
 
     @property
     def max_concurrent(self) -> int:
@@ -51,9 +53,15 @@ class BoundedJobLimiter:
     def queued_count(self) -> int:
         return self._queued
 
+    @property
+    def idle_since(self) -> float | None:
+        """Monotonic time the queue last emptied, or None while work is reserved."""
+        return self._idle_since
+
     def try_reserve(self) -> JobReservation | None:
         if self._reserved >= self._max_concurrent + self._max_queued:
             return None
+        self._idle_since = None
         self._reserved += 1
         self._queued += 1
         reservation = JobReservation(self)
@@ -91,6 +99,8 @@ class BoundedJobLimiter:
                 except ValueError:
                     pass
                 self._queued = max(0, self._queued - 1)
+            if self._reserved == 0:
+                self._idle_since = time.monotonic()
             self._condition.notify_all()
 
 

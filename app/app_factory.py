@@ -284,7 +284,12 @@ async def lifespan(app: FastAPI):
     finally:
         app.state.content_upload_module = None
         app.state.content_runtime = None
-        await runtime.aclose()
+        try:
+            await runtime.aclose()
+        finally:
+            from app.services.transcription import shutdown_engine
+
+            await asyncio.to_thread(shutdown_engine)
 
 
 @asynccontextmanager
@@ -494,6 +499,16 @@ async def _application_lifespan(app: FastAPI):
 
     cache_sweep_task = asyncio.create_task(_run_cache_sweep_periodically())
     background_tasks.append(("cache_sweep", cache_sweep_task))
+
+    if settings.TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED:
+        from app.services.transcription import run_idle_model_cleanup
+
+        background_tasks.append(
+            (
+                "transcription_idle_cleanup",
+                asyncio.create_task(run_idle_model_cleanup()),
+            )
+        )
 
     from app.services.core.runtime_diagnostics import (
         log_runtime_census,

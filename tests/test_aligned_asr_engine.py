@@ -13,6 +13,13 @@ from app.services.transcription.base import TranscriptionError
 from app.services.transcription.schemas import AudioInput
 
 
+@pytest.fixture(autouse=True)
+def low_memory_mode(monkeypatch):
+    monkeypatch.setattr(
+        aligned.settings, "TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED", False
+    )
+
+
 def _install_fake_torch(monkeypatch, *, cuda: bool = True, bf16: bool = True):
     bf16_checks: list[bool] = []
 

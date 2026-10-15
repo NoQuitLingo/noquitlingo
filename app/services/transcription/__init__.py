@@ -4,6 +4,9 @@ Transcription service module.
 Provides AI-powered audio transcription with time-aligned segments.
 """
 
+import asyncio
+import logging
+
 from .schemas import AudioInput, TranscriptionSegment, TranscriptionResult
 from .base import BaseTranscriptionEngine, TranscriptionError
 from app.config import settings
@@ -16,7 +19,11 @@ __all__ = [
     "TranscriptionError",
     "get_default_engine",
     "preload_engine",
+    "run_idle_model_cleanup",
+    "shutdown_engine",
 ]
+
+logger = logging.getLogger(__name__)
 
 # Singleton engine instance (lazy initialized)
 _default_engine: BaseTranscriptionEngine | None = None
@@ -130,6 +137,43 @@ def get_default_engine(
                 ) from e
 
     return _default_engine
+
+
+def release_idle_engine_models() -> None:
+    """Sweep only an already-created aligned engine; never load models here."""
+    if _default_engine is None:
+        return
+    from .aligned_asr_engine import AlignedAsrEngine
+
+    if isinstance(_default_engine, AlignedAsrEngine):
+        _default_engine.release_idle_models()
+
+
+async def run_idle_model_cleanup() -> None:
+    interval = min(30, settings.TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS)
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            await asyncio.to_thread(release_idle_engine_models)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning(
+                "Aligned ASR idle cleanup failed exception_class=%s",
+                type(exc).__name__,
+            )
+
+
+def shutdown_engine() -> None:
+    """Release the existing singleton without constructing a new engine."""
+    global _default_engine
+
+    engine = _default_engine
+    if engine is not None:
+        try:
+            engine.close()
+        finally:
+            _default_engine = None
 
 
 def preload_engine() -> None:

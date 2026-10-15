@@ -303,6 +303,11 @@ async def test_outer_lifespan_closes_runtime_on_every_exit(monkeypatch, phase):
         if phase == "shutdown":
             raise RuntimeError("shutdown")
 
+    import app.services.transcription as transcription
+
+    monkeypatch.setattr(
+        transcription, "shutdown_engine", lambda: order.append("transcription closed")
+    )
     monkeypatch.setattr(app_factory, "_create_content_runtime", create)
     monkeypatch.setattr(app_factory, "_application_lifespan", services)
     app = FastAPI()
@@ -318,7 +323,7 @@ async def test_outer_lifespan_closes_runtime_on_every_exit(monkeypatch, phase):
     else:
         with pytest.raises(RuntimeError, match=phase):
             await journey()
-    assert order == ["content closed"]
+    assert order == ["content closed", "transcription closed"]
     assert app.state.content_runtime is None
     assert app.state.content_upload_module is None
 
