@@ -84,7 +84,7 @@ internal class DictionaryStore(private val context: Context) {
       if (!ids.matches(s.getString("installationId")) || !ids.matches(s.getString("revision")) || s.getInt("order") !in 0..31 || s.opt("enabled") !is Boolean || s.getString("title").length > 256 || s.getString("themeMode") !in setOf("app", "dictionary")) fail("invalid-request")
       val f = folders.find { it.getString("folderId") == s.getString("folderId") } ?: fail("invalid-request")
       s.optJSONObject("resourceGrant")?.let { grant ->
-        if (!ids.matches(grant.getString("revision"))) fail("invalid-request")
+        if (!ids.matches(grant.getString("revision")) || (grant.has("automatic") && grant.opt("automatic") !is Boolean)) fail("invalid-request")
         grant.put("assignments", resourceAssignments(grant.getJSONArray("assignments")))
       }
       if (s.getJSONArray("mdds").length() > 32 || s.getJSONArray("companions").length() > 10000 || s.getJSONArray("stylesheets").length() > 1 || s.getJSONArray("warnings").length() > 32) fail("limit-exceeded")
@@ -387,7 +387,7 @@ internal class DictionaryStore(private val context: Context) {
     val s = source(r.getString("installationId")); val old = s.optJSONObject("resourceGrant")
     if ((old?.getString("revision") ?: "unconfigured") != r.getString("grantRevision")) fail("source-changed")
     val assignments = resourceAssignments(r.getJSONArray("assignments"))
-    if (old != null && assignments.toString() == old.getJSONArray("assignments").toString()) return
+    if (old != null && !old.optBoolean("automatic") && assignments.toString() == old.getJSONArray("assignments").toString()) return
     val f = folder(s.getString("folderId"))
     for (a in arrayRows(assignments)) {
       val record = resolveResource(f, a.getString("path"), work)
@@ -447,10 +447,10 @@ internal class DictionaryStore(private val context: Context) {
       val old = rows("sources").find { it.getString("folderId") == f.getString("folderId") && (it.getJSONObject("mdx").getString("fileId") == mdx.getString("fileId") || it.getJSONObject("mdx").getString("relativePath") == path) }
       if (old == null && rows("sources").any { it.getJSONObject("mdx").getString("fileId") == mdx.getString("fileId") }) continue
       val warnings = JSONArray()
-      val grant = old?.optJSONObject("resourceGrant")
+      val grant = resourceGrantForScan(old?.optJSONObject("resourceGrant"), path, seen, !partial)
       val archives = found.filter { val p = it.getString("relativePath"); p.endsWith(".mdd", true) && resourceAssigned(grant, p) }.sortedBy { it.getString("relativePath") }
       if (archives.size > 32) fail("limit-exceeded")
-      if (archives.isEmpty()) warnings.put("media-unavailable")
+      if (grant == null) warnings.put("media-unavailable")
       val companions = found.filter { val p = it.getString("relativePath"); !p.endsWith(".mdx", true) && !p.endsWith(".mdd", true) && resourceAssigned(grant, p) }
       val css = companions.filter { parent(it.getString("relativePath")) == root && it.getString("relativePath").endsWith(".css", true) }
       val exact = css.filter { stem(it.getString("relativePath")).equals(name, true) }

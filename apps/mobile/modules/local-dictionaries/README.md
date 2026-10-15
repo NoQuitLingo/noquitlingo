@@ -39,8 +39,13 @@ the capability opt-out. Native changes require a fresh shell, not an OTA update.
 - Each read resolves its bookmark, retains security-scoped access, coordinates
   the original file and opens descendants read-only with `openat`/`O_NOFOLLOW`.
   Private indexes are derived data, never replacements for originals.
-- Resources require explicit file/directory/MDD assignments in Settings. A folder
-  grant is not implicit permission for every neighboring dictionary's resources.
+- Normal linking configures companion resources automatically: a complete
+  one-MDX subtree is a dictionary bundle; mixed folders match only unambiguous
+  same-stem files and numbered MDD parts. Review resources remains an advanced
+  override for shared/ambiguous layouts. Automatic choices follow rescans;
+  explicitly saved selections (including empty) remain unchanged. A dictionary
+  never receives every neighboring dictionary's resources just because their
+  common parent was linked.
 - Two lookup workers and a separate visible-page queue share eight admitted jobs.
   Cancellation stops publication immediately; running jobs retain access and
   native cancellation tokens until actual completion.

@@ -21,6 +21,7 @@ private struct DictionarySource: Codable {
   var mdx: DictionaryFile
   var resources: [DictionaryFile]
   var assignments: [DictionaryAssignment]?
+  var automaticResources: Bool?
   var grantRevision = "unconfigured"
   var revision: String
   var enabled = false
@@ -326,7 +327,7 @@ final class DictionaryStore {
   private func scan(_ folderID: String, requestID: String, work: DictionaryWork) throws {
     let previous = locked { catalog.sources.filter { $0.folderID == folderID } }
     locked { operation = ["requestId": requestID, "folderId": folderID, "phase": "scanning", "partial": false] }; emit()
-    var files: [DictionaryFile] = []; var count = 0
+    var files: [DictionaryFile] = []; var paths: [String] = []; var count = 0
     try withFolder(folderID) { root in
       func visit(_ path: String, depth: Int) throws {
         try work.check(); guard depth <= 8 else { throw DictionaryFailure("limit-exceeded") }
@@ -340,8 +341,12 @@ final class DictionaryStore {
           let v = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
           if v.isSymbolicLink == true { continue }
           if v.isDirectory == true { try visit(relative, depth: depth + 1) }
-          else if relative.lowercased().hasSuffix(".mdx") || previous.contains(where: { $0.allows(relative) }) {
-            files.append(try readFile(root, relative) { try identity($0, path: relative) })
+          else {
+            paths.append(relative)
+            let extensions = ["mdx", "mdd", "css", "js", "ini", "json", "txt", "xml", "svg", "png", "jpg", "jpeg", "gif", "webp", "woff", "woff2", "ttf", "otf", "mp3", "wav", "ogg", "m4a"]
+            if extensions.contains(url.pathExtension.lowercased()) || previous.contains(where: { $0.allows(relative) }) {
+              files.append(try readFile(root, relative) { try identity($0, path: relative) })
+            }
           }
         }
         if let error = enumerationError { throw error }
@@ -354,13 +359,18 @@ final class DictionaryStore {
     for mdx in mdxs {
       try work.check()
       let old = previous.first { $0.mdx.path == mdx.path }
+      let automatic = old?.assignments == nil || old?.automaticResources == true
+      let assignments = automatic ? automaticDictionaryResources(mdx.path, paths: paths) : old?.assignments
       var s = DictionarySource(id: old?.id ?? dictionaryID(), folderID: folderID,
         title: String(((mdx.path as NSString).lastPathComponent as NSString).deletingPathExtension.prefix(256)),
-        mdx: mdx, resources: files.filter { !$0.path.lowercased().hasSuffix(".mdx") && old?.allows($0.path) == true },
-        assignments: old?.assignments, revision: dictionaryID(), order: old?.order ?? replacements.count + locked { catalog.sources.count })
-      s.enabled = old?.enabled ?? false; s.theme = old?.theme ?? "app"; s.grantRevision = old?.grantRevision ?? "unconfigured"
+        mdx: mdx, resources: files.filter { file in !file.path.lowercased().hasSuffix(".mdx") && assignments?.contains(where: { $0.allows(file.path) }) == true },
+        assignments: assignments, revision: dictionaryID(), order: old?.order ?? replacements.count + locked { catalog.sources.count })
+      s.automaticResources = automatic
+      s.enabled = old?.enabled ?? false; s.theme = old?.theme ?? "app"
+      if let old = old, assignments == old.assignments { s.grantRevision = old.grantRevision }
+      else if assignments != nil { s.grantRevision = dictionaryID() }
       guard s.archives.count <= 32 else { throw DictionaryFailure("limit-exceeded") }
-      if s.archives.isEmpty { s.warnings.append("media-unavailable") }
+      if assignments == nil { s.warnings.append("media-unavailable") }
       if old?.mdx.identity == mdx.identity { s.index = old?.index; s.indexBytes = old?.indexBytes ?? 0 }
       do {
         let metadata = try native(s, record: mdx, command: ["operation": "check"], work: work).0
@@ -502,7 +512,7 @@ final class DictionaryStore {
       let s = try source(dictionaryString(r, "installationId")), assignments = try dictionaryAssignments(r["assignments"])
       guard s.grantRevision == r["grantRevision"] as? String else { throw DictionaryFailure("source-changed") }
       try withFolder(s.folderID) { root in for a in assignments { _ = try resolved(root, a.path, directory: a.kind == "directory"); try work.check() } }
-      try locked { guard let i = catalog.sources.firstIndex(where: { $0.id == s.id }) else { throw DictionaryFailure("missing") }; catalog.sources[i].assignments = assignments; catalog.sources[i].grantRevision = dictionaryID(); catalog.sources[i].revision = dictionaryID(); retire(); try persist() }
+      try locked { guard let i = catalog.sources.firstIndex(where: { $0.id == s.id }) else { throw DictionaryFailure("missing") }; catalog.sources[i].assignments = assignments; catalog.sources[i].automaticResources = false; catalog.sources[i].grantRevision = dictionaryID(); catalog.sources[i].revision = dictionaryID(); retire(); try persist() }
       try scan(s.folderID, requestID: dictionaryString(r, "requestId"), work: work); return try snapshot()
     }
     var prepareID: String?

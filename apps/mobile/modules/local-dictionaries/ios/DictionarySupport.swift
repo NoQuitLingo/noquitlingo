@@ -46,6 +46,44 @@ func dictionaryAssignments(_ value: Any?) throws -> [DictionaryAssignment] {
   guard Set(values.map { $0.kind + ":" + $0.path }).count == values.count else { throw DictionaryFailure("invalid-request") }
   return values
 }
+/// Linking owns a dedicated dictionary subtree; a mixed directory only supplies
+/// unambiguous same-stem companions and numbered MDD parts. No publisher rules.
+func automaticDictionaryResources(_ mdx: String, paths: [String]) -> [DictionaryAssignment]? {
+  guard dictionaryPath(mdx) else { return nil }
+  let files = Array(Set(paths.filter { dictionaryPath($0) }))
+  let mdxs = files.filter { $0.lowercased().hasSuffix(".mdx") }
+  guard mdxs.contains(mdx) else { return nil }
+  let root = (mdx as NSString).deletingLastPathComponent
+  let name = String((mdx as NSString).lastPathComponent.dropLast(4)).lowercased()
+  if mdxs.filter({ root.isEmpty || $0.hasPrefix(root + "/") }).count == 1 {
+    return [DictionaryAssignment(kind: "directory", path: root)]
+  }
+  guard mdxs.filter({ ($0 as NSString).deletingLastPathComponent == root && String(($0 as NSString).lastPathComponent.dropLast(4)).lowercased() == name }).count == 1 else { return nil }
+  func part(_ path: String) -> String? {
+    let file = (path as NSString).lastPathComponent.lowercased()
+    guard file.hasSuffix(".mdd") else { return nil }
+    let stem = String(file.dropLast(4))
+    if stem == name { return "0" }
+    guard stem.hasPrefix(name + ".") else { return nil }
+    let suffix = String(stem.dropFirst(name.count + 1))
+    guard !suffix.isEmpty, suffix.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+    let number = String(suffix.drop(while: { $0 == "0" }))
+    return number.isEmpty ? "0" : number
+  }
+  let candidates = files.filter {
+    let file = ($0 as NSString).lastPathComponent.lowercased()
+    return ($0 as NSString).deletingLastPathComponent == root && !file.hasSuffix(".mdx") &&
+      ((file as NSString).deletingPathExtension == name || part($0) != nil)
+  }
+  let parts = candidates.compactMap { part($0) }
+  let ambiguousArchives = parts.count > 32 || Set(parts).count != parts.count
+  let names = Dictionary(grouping: candidates, by: { $0.lowercased() }).mapValues { $0.count }
+  let assignments = candidates.filter { candidate in
+    (!candidate.lowercased().hasSuffix(".mdd") || !ambiguousArchives) && names[candidate.lowercased()] == 1
+  }.sorted().map { DictionaryAssignment(kind: "file", path: $0) }
+  return assignments.isEmpty || assignments.count > 256 ? nil : assignments
+}
+
 func validateDictionaryRequest(_ raw: String) throws -> DictionaryJSON {
   guard raw.utf8.count <= 64 * 1024 else { throw DictionaryFailure("invalid-request") }
   let r = try dictionaryObject(Data(raw.utf8))

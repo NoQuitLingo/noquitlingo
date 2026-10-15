@@ -24,7 +24,8 @@ final class DictionaryTests: XCTestCase {
     return try XCTUnwrap((body["documents"] as? [DictionaryJSON])?.first?["documentId"] as? String)
   }
   func testNativeCatalogIndexResourceGrantsRestoreAndOriginals() throws {
-    let root = try corpus(), area = root.appendingPathComponent("private-indexes")
+    let root = try corpus(), area = FileManager.default.temporaryDirectory.appendingPathComponent("DictionaryState-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: area) }
     let original = try Data(contentsOf: root.appendingPathComponent("example.mdx"))
     let store = DictionaryStore(area: area), work = try DictionaryWork()
     let catalog = try store.link(root, reconnect: nil, requestID: "link", work: work)
@@ -35,8 +36,10 @@ final class DictionaryTests: XCTestCase {
     XCTAssertEqual(found["status"] as? String, "found")
     let doc = try store.read(["operation": "document", "installationId": id, "revision": revision, "documentId": documentID(found)], work: work)
     XCTAssertTrue((doc["text"] as? String ?? "").contains("Apple"))
-    XCTAssertThrowsError(try store.resource(id, revision: revision, path: "img/test.gif", work: work))
-    _ = try store.request(["operation": "resources-assign", "installationId": id, "grantRevision": "unconfigured", "requestId": "assign", "assignments": [["kind": "file", "path": "example.mdd"], ["kind": "file", "path": "example.css"]]], work: work)
+    XCTAssertEqual(source["resourcesConfigured"] as? Bool, true)
+    XCTAssertEqual(try store.resource(id, revision: revision, path: "img/test.gif", work: work).prefix(6), Data("GIF89a".utf8))
+    XCTAssertFalse(try store.resource(id, revision: revision, path: "example.css", work: work).isEmpty)
+    _ = try store.request(["operation": "resources-assign", "installationId": id, "grantRevision": source["resourceGrantRevision"]!, "requestId": "assign", "assignments": [["kind": "file", "path": "example.mdd"], ["kind": "file", "path": "example.css"]]], work: work)
     let current = try firstSource(store.snapshot()), currentRevision = try dictionaryString(current, "revision")
     XCTAssertThrowsError(try store.read(["operation": "document", "installationId": id, "revision": revision, "documentId": documentID(found)], work: work))
     XCTAssertEqual(try store.resource(id, revision: currentRevision, path: "img/test.gif", work: work).prefix(6), Data("GIF89a".utf8))
@@ -46,9 +49,15 @@ final class DictionaryTests: XCTestCase {
     XCTAssertThrowsError(try store.resource(id, revision: currentRevision, path: "../example.mdx", work: work))
     let restored = DictionaryStore(area: area)
     XCTAssertEqual(try firstSource(restored.snapshot())["enabled"] as? Bool, true)
+    XCTAssertEqual(try restored.resource(id, revision: currentRevision, path: "img/test.gif", work: work).prefix(6), Data("GIF89a".utf8))
     XCTAssertEqual(try lookup(restored, id: id, word: "unseen", work: work)["status"] as? String, "found")
     let dup = try lookup(restored, id: id, word: "dup", work: work)
     XCTAssertEqual((dup["body"] as? DictionaryJSON)?["total"] as? Int, 2)
+    _ = try restored.request(["operation": "resources-assign", "installationId": id, "grantRevision": current["resourceGrantRevision"]!, "requestId": "empty", "assignments": []], work: work)
+    _ = try restored.request(["operation": "refresh", "folderId": source["folderId"]!, "requestId": "refresh"], work: work)
+    let empty = try firstSource(restored.snapshot())
+    XCTAssertEqual(empty["resourcesConfigured"] as? Bool, true)
+    XCTAssertThrowsError(try restored.resource(id, revision: dictionaryString(empty, "revision"), path: "img/test.gif", work: work))
     _ = try restored.request(["operation": "enabled", "installationId": id, "enabled": false], work: work)
     let catalogURL = area.appendingPathComponent("catalog.json")
     var persisted = try dictionaryObject(Data(contentsOf: catalogURL))
@@ -79,6 +88,18 @@ final class DictionaryTests: XCTestCase {
     let folders = try XCTUnwrap(try restarted.snapshot()["folders"] as? [DictionaryJSON])
     XCTAssertNotEqual(folders.first?["status"] as? String, "ready")
   }
+  func testAutomaticResourceScopesArePublisherIndependent() throws {
+    let bundles = ["First/Book.mdx", "First/publisher.css", "Second/Other.mdx"]
+    let first = try XCTUnwrap(automaticDictionaryResources("First/Book.mdx", paths: bundles))
+    XCTAssertEqual(first, [DictionaryAssignment(kind: "directory", path: "First")])
+    XCTAssertFalse(first.contains { $0.allows("Second/publisher.css") })
+    let mixed = ["Book.mdx", "Other.mdx", "Book.MDD", "Book.2.mdd", "Book.10.mdd", "Book.css", "Other.mdd", "shared.css"]
+    let assignments = try XCTUnwrap(automaticDictionaryResources("Book.mdx", paths: mixed))
+    XCTAssertEqual(Set(assignments.map(\.path)), Set(["Book.MDD", "Book.2.mdd", "Book.10.mdd", "Book.css"]))
+    XCTAssertTrue(assignments.allSatisfy { $0.kind == "file" })
+    XCTAssertNil(automaticDictionaryResources("Book.mdx", paths: ["Book.mdx", "BOOK.MDX", "Book.mdd"]))
+    XCTAssertNil(automaticDictionaryResources("Book.mdx", paths: ["Book.mdx", "Other.mdx", "Book.mdd", "Book.0.mdd"]))
+  }
   func testStrictBoundaryAndMediaBudgets() throws {
     XCTAssertThrowsError(try validateDictionaryRequest("{\"operation\":\"catalog\",\"path\":\"/etc/passwd\"}"))
     XCTAssertThrowsError(try validateDictionaryRequest("{\"operation\":\"enabled\",\"installationId\":\"a\",\"enabled\":1}"))
@@ -93,7 +114,7 @@ final class DictionaryTests: XCTestCase {
     let source = try firstSource(store.link(root, reconnect: nil, requestID: "view-link", work: work)), id = try dictionaryString(source, "installationId")
     defer { _ = try? store.request(["operation": "unlink", "folderId": source["folderId"]!], work: work) }
     _ = try store.request(["operation": "enabled", "installationId": id, "enabled": true], work: work)
-    _ = try store.request(["operation": "resources-assign", "installationId": id, "grantRevision": "unconfigured", "requestId": "view-assign", "assignments": [["kind": "file", "path": "example.mdd"], ["kind": "file", "path": "example.css"]]], work: work)
+    XCTAssertEqual(source["resourcesConfigured"] as? Bool, true)
     let found = try lookup(store, id: id, word: "apple", work: work)
     let spec: DictionaryJSON = ["pageId": "testpage", "installationId": id, "revision": found["revision"]!, "documentId": try documentID(found),
       "theme": ["background": "#ffffff", "foreground": "#111111", "link": "#3366ff", "border": "#dddddd", "fontFamily": "Arial, sans-serif", "fontSize": 16, "lineHeight": 1.6, "colorScheme": "light"]]
