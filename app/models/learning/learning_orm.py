@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from uuid import uuid4
 from typing import Any, Dict, List, Optional
 from sqlalchemy import (
     CheckConstraint,
@@ -474,9 +475,11 @@ class UserWordbook(Base):
             name="uq_user_wordbooks_user_comparison_name",
         ),
         Index("idx_user_wordbooks_user_active", "user_id", "is_active"),
+        Index("uq_user_wordbooks_lifetime", "lifetime_id", unique=True),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    lifetime_id: Mapped[str] = mapped_column(Text, default=lambda: str(uuid4()))
     user_id: Mapped[str] = mapped_column(Text, index=True)
     name: Mapped[str] = mapped_column(Text)
     comparison_name: Mapped[str] = mapped_column(Text)

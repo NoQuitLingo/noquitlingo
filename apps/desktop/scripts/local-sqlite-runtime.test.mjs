@@ -339,15 +339,79 @@ try {
         [24, "local-activity-receipts-v1"],
         [25, "local-command-receipts-v1"],
         [26, "local-pdf-annotations-v1"],
+        [27, "wordbook-lifetime-v1"],
       ],
     );
   } finally {
     database.close();
   }
 
+  // Exercise lifetime ownership through the real frozen routes, including
+  // SQLite's normal reuse of an emptied table's numeric primary key.
+  async function importWordbook(name) {
+    const form = new FormData();
+    form.append(
+      "file",
+      new Blob(["alpha\nbeta\n"], { type: "text/plain" }),
+      `${name}.txt`,
+    );
+    return (
+      await request("/api/settings/wordbooks/import", {
+        method: "POST",
+        body: form,
+      })
+    ).item;
+  }
+  const originalBook = await importWordbook("Original");
+  const originalDelete = {
+    operation_id: "sqlite-gate-original-delete",
+    book_id: originalBook.id,
+    book_lifetime_id: originalBook.lifetime_id,
+    action: "delete",
+  };
+  const postCommand = (body, expectedStatus = 200) =>
+    request(
+      "/api/settings/wordbooks/local-command",
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+      expectedStatus,
+    );
+  const deletionReceipt = await postCommand(originalDelete);
+  const replacementBook = await importWordbook("Replacement");
+  assert.equal(replacementBook.id, originalBook.id);
+  assert.notEqual(replacementBook.lifetime_id, originalBook.lifetime_id);
+  assert.deepEqual(await postCommand(originalDelete), deletionReceipt);
+  const staleDelete = await postCommand(
+    { ...originalDelete, operation_id: "sqlite-gate-stale-delete" },
+    409,
+  );
+  // The app's public HTTP exception handler intentionally redacts internal
+  // detail strings; assert its stable conflict contract, then the saved entity.
+  assert.equal(staleDelete.error, "resource.conflict");
+  assert.equal(staleDelete.retryable, false);
+  assert.equal(typeof staleDelete.request_id, "string");
+  const books = await request("/api/settings/wordbooks");
+  assert.deepEqual(
+    books.items.map((book) => [book.id, book.lifetime_id, book.is_active]),
+    [[replacementBook.id, replacementBook.lifetime_id, true]],
+  );
+  await request(
+    `/api/settings/wordbooks/${originalBook.id}/entries?book_lifetime_id=${originalBook.lifetime_id}`,
+    {},
+    409,
+  );
+  await postCommand({
+    ...originalDelete,
+    operation_id: "sqlite-gate-replacement-delete",
+    book_lifetime_id: replacementBook.lifetime_id,
+  });
+  assert.deepEqual((await request("/api/settings/wordbooks")).items, []);
+
   await request("/api/desktop-local/backup"); // Portable logical export stays available.
   console.log(
-    "Local-Only frozen sidecar: managed EPUB intake/worker/bundle restart, schema, scoped auth, concurrent dedupe, WAL restart and logical export passed.",
+    "Local-Only frozen sidecar: managed EPUB intake/worker/bundle restart, schema, scoped auth, concurrent dedupe, WAL restart, Wordbook lifetime receipts and logical export passed.",
   );
 } finally {
   await stop();
@@ -357,5 +421,12 @@ try {
     ),
   );
   assert.ok(directory.includes("lumora-local-sqlite-gate-"));
-  rmSync(directory, { recursive: true, force: true });
+  // Windows may retain a just-closed sidecar/WAL handle briefly. Retry only
+  // removal of this test's owned root, bounded; permanent cleanup failures fail.
+  rmSync(directory, {
+    recursive: true,
+    force: true,
+    maxRetries: 10,
+    retryDelay: 200,
+  });
 }

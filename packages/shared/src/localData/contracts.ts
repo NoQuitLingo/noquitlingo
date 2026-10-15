@@ -90,6 +90,12 @@ export interface LocalBatch {
   /** Atomic acquisition fence. Reject a stale snapshot if a local edit changed
    * this checkpoint while the remote read was in flight. */
   ifCheckpoint?: { id: string; snapshot: string | null };
+  /** Compare a saved projection atomically with its edit; absent rows conflict. */
+  ifRecord?: {
+    collection: LocalCollection;
+    id: string;
+    revision: string | null;
+  };
   operation?: NewLocalOperation;
   /** Acknowledges this exact operation; never a whole entity's pending queue. */
   receipt?: { id: string; sequence: number };

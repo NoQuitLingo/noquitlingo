@@ -29,8 +29,11 @@ afterEach(() => {
   vi.mocked(apiGet).mockReset();
 });
 const scope = createCacheScope("https://wordbook-preparation.test", "a");
+const lifetime = (id: number) =>
+  `11111111-1111-4111-8111-${String(id).padStart(12, "0")}`;
 const book = (id: number, entries = 1): WordbookSummary => ({
   id,
+  lifetime_id: lifetime(id),
   name: `Book ${id}`,
   is_active: false,
   word_count: entries,
@@ -47,6 +50,7 @@ const page = (
   revision = "one",
 ) => ({
   book_id: id,
+  book_lifetime_id: lifetime(id),
   revision,
   words,
   phrases: [],
@@ -100,9 +104,30 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
       };
     }
 
+    it("does not reuse prepared entries across recycled numeric IDs", async () => {
+      const f = await fixture([book(1)]);
+      vi.mocked(apiGet).mockResolvedValueOnce(page(1, ["old"]));
+      await f.turn();
+      const replacement = { ...book(1), lifetime_id: lifetime(2) };
+      vi.mocked(apiGet).mockResolvedValueOnce({ items: [replacement] });
+      await wordbooksLocalResource().synchronize(await f.context());
+      await expect(
+        userSettingsApi.setWordbookActive(1, lifetime(2), true),
+      ).rejects.toThrow("missing");
+      vi.mocked(apiGet).mockResolvedValueOnce({
+        ...page(1, ["new"]),
+        book_lifetime_id: lifetime(2),
+      });
+      await f.turn();
+      await userSettingsApi.setWordbookActive(1, lifetime(2), true);
+      expect(
+        (await userSettingsApi.getActiveWordbookEntries()).snapshot?.words,
+      ).toEqual(["new"]);
+    });
+
     it("passes a missing conflicted book after owner restart without discarding its intent", async () => {
       const f = await fixture([book(1), book(2)]);
-      await userSettingsApi.setWordbookActive(1, false);
+      await userSettingsApi.setWordbookActive(1, lifetime(1), false);
       const [original] = await f.storage.operations(scope, 10);
       await f.storage.quarantine(scope, original.id, "conflict");
       vi.mocked(apiGet).mockImplementation(async (path) => {
@@ -114,11 +139,13 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
       await f.restart();
       await f.turn();
       expect(apiGet).toHaveBeenLastCalledWith(
-        "/api/settings/wordbooks/2/entries?offset=0&limit=200",
+        `/api/settings/wordbooks/2/entries?book_lifetime_id=${lifetime(2)}&offset=0&limit=200`,
         expect.anything(),
       );
       expect(
-        await (await f.context()).checkpoint("wordbook:active:2"),
+        await (
+          await f.context()
+        ).checkpoint(`wordbook:active:2:${lifetime(2)}`),
       ).toMatchObject({ coverage: "complete" });
       expect(
         (
@@ -129,9 +156,9 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
       ).toBe(original.id);
       // The original conflict must still block the later Delete; acquisition is
       // not conflict resolution, acknowledgement, or journal cleanup.
-      await userSettingsApi.deleteWordbook(1);
+      await userSettingsApi.deleteWordbook(1, lifetime(1));
       expect(await f.storage.operations(scope, 10)).toEqual([]);
-      await userSettingsApi.setWordbookActive(2, true);
+      await userSettingsApi.setWordbookActive(2, lifetime(2), true);
       expect(
         (await userSettingsApi.getActiveWordbookEntries()).snapshot?.words,
       ).toEqual(["harbor"]);
@@ -150,22 +177,28 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
       });
       expect(await f.turn()).toBe(true);
       expect(
-        await (await f.context()).checkpoint("wordbook:active:1"),
+        await (
+          await f.context()
+        ).checkpoint(`wordbook:active:1:${lifetime(1)}`),
       ).toBeNull();
       await f.restart();
       await f.turn();
       expect(
-        await (await f.context()).checkpoint("wordbook:active:2"),
+        await (
+          await f.context()
+        ).checkpoint(`wordbook:active:2:${lifetime(2)}`),
       ).toMatchObject({ coverage: "complete" });
       expect(
-        await (await f.context()).checkpoint("wordbook:active:1"),
+        await (
+          await f.context()
+        ).checkpoint(`wordbook:active:1:${lifetime(1)}`),
       ).toBeNull();
       await f.turn();
       expect(apiGet).toHaveBeenLastCalledWith(
-        "/api/settings/wordbooks/1/entries?offset=200&limit=200&revision=one",
+        `/api/settings/wordbooks/1/entries?book_lifetime_id=${lifetime(1)}&offset=200&limit=200&revision=one`,
         expect.anything(),
       );
-      await userSettingsApi.setWordbookActive(1, true);
+      await userSettingsApi.setWordbookActive(1, lifetime(1), true);
       expect(
         (await userSettingsApi.getActiveWordbookEntries()).snapshot?.words,
       ).toEqual([...firstPage, "last"].sort());
@@ -195,14 +228,18 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
       await f.turn();
       await expect(f.turn()).rejects.toMatchObject({ status: 409 });
       expect(
-        await (await f.context()).checkpoint("wordbook:active:1"),
+        await (
+          await f.context()
+        ).checkpoint(`wordbook:active:1:${lifetime(1)}`),
       ).toBeNull();
       expect(
-        await (await f.context()).checkpoint("wordbook:pending:1"),
+        await (
+          await f.context()
+        ).checkpoint(`wordbook:pending:1:${lifetime(1)}`),
       ).toMatchObject({ snapshot: null });
       await f.restart();
       await f.turn();
-      await userSettingsApi.setWordbookActive(1, true);
+      await userSettingsApi.setWordbookActive(1, lifetime(1), true);
       expect(
         (await userSettingsApi.getActiveWordbookEntries()).snapshot?.words,
       ).toEqual(["new"]);

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   apiGet,
+  apiPost,
   apiPut,
   authService,
   highlightStateApi,
@@ -12,6 +13,7 @@ import { LocalDataRuntime } from "../runtime";
 import { createCacheScope } from "../../clientCache/identity";
 import { canonicalizeLexicalText } from "../../utils/lexicalIdentity";
 import { projectedRecord } from "../records";
+import type { LocalCommand } from "../contracts";
 import {
   highlightsLocalResource,
   registerVocabulary,
@@ -21,6 +23,7 @@ import {
 vi.mock("@lumoralingo/api", async (original) => ({
   ...(await original<typeof import("@lumoralingo/api")>()),
   apiGet: vi.fn(),
+  apiPost: vi.fn(),
   apiPut: vi.fn(),
 }));
 const dispose: Array<() => void> = [];
@@ -31,6 +34,7 @@ afterEach(() => {
     .forEach((fn) => fn());
   vi.restoreAllMocks();
   vi.mocked(apiGet).mockReset();
+  vi.mocked(apiPost).mockReset();
   vi.mocked(apiPut).mockReset();
 });
 async function fixture() {
@@ -44,9 +48,16 @@ async function fixture() {
   vi.spyOn(authService, "captureLocalAdmissionGuard").mockReturnValue(
     () => true,
   );
+  const commands = new Map<string, LocalCommand>();
+  const register = runtime.registerCommand.bind(runtime);
+  vi.spyOn(runtime, "registerCommand").mockImplementation((command) => {
+    commands.set(command.id, command);
+    return register(command);
+  });
   dispose.push(registerVocabulary(runtime));
-  return { runtime, storage };
+  return { runtime, storage, commands };
 }
+const lifetime = "11111111-1111-4111-8111-111111111111";
 const snapshot = () => ({
   schema_version: 2 as const,
   revision: "v2:sha256:server",
@@ -57,10 +68,59 @@ const snapshot = () => ({
 });
 
 describe("local vocabulary", () => {
+  it("binds queued edits and receipts to their lifetime without applying late projections", async () => {
+    const { runtime, storage, commands } = await fixture();
+    const book = {
+      id: 1,
+      lifetime_id: lifetime,
+      name: "Original",
+      is_active: false,
+      word_count: 0,
+      phrase_count: 0,
+      entry_count: 0,
+      created_at: "2026-10-04T00:00:00Z",
+      updated_at: "2026-10-04T00:00:00Z",
+    };
+    const resource = wordbooksLocalResource(),
+      context = await runtime.context();
+    vi.mocked(apiGet).mockResolvedValueOnce({ items: [book] });
+    await resource.synchronize(context);
+    await expect(
+      userSettingsApi.deleteWordbook(1, "22222222-2222-4222-8222-222222222222"),
+    ).rejects.toThrow("invalid-data");
+    await userSettingsApi.deleteWordbook(1, lifetime);
+    const [operation] = await storage.operations(
+      runtime.getAdmission()!.scope,
+      10,
+    );
+    expect(operation.payload).toMatchObject({ book_lifetime_id: lifetime });
+    const execute = commands.get("wordbooks.edit")!.execute;
+    const unbound = { ...operation, payload: { book_id: 1, action: "delete" } };
+    expect(await execute(unbound, context)).toEqual({ status: "conflict" });
+    expect(apiPost).not.toHaveBeenCalled();
+    const receipt = {
+      operation_id: operation.id,
+      book_id: 1,
+      book_lifetime_id: lifetime,
+      deleted: true,
+      item: null,
+    };
+    vi.mocked(apiPost).mockResolvedValueOnce({
+      ...receipt,
+      book_lifetime_id: "22222222-2222-4222-8222-222222222222",
+    });
+    await expect(execute(operation, context)).rejects.toThrow("invalid-data");
+    vi.mocked(apiPost).mockResolvedValueOnce(receipt);
+    expect(await execute(operation, context)).toEqual({
+      status: "acknowledged",
+      checkpoint: expect.objectContaining({ snapshot: `${operation.id}:ack` }),
+    });
+  });
   it("does not turn an omitted wordbook list into deletion of saved books", async () => {
     const { runtime } = await fixture();
     const book = {
       id: 1,
+      lifetime_id: lifetime,
       name: "Saved",
       is_active: true,
       word_count: 1,
@@ -83,6 +143,7 @@ describe("local vocabulary", () => {
       const { runtime, storage } = await fixture();
       const book = {
         id: 1,
+        lifetime_id: lifetime,
         name: "Imported",
         is_active: true,
         word_count: 1,
@@ -102,8 +163,14 @@ describe("local vocabulary", () => {
       });
       await highlightsLocalResource().synchronize(context);
 
-      if (action === "delete") await userSettingsApi.deleteWordbook(book.id);
-      else await userSettingsApi.setWordbookActive(book.id, false);
+      if (action === "delete")
+        await userSettingsApi.deleteWordbook(book.id, book.lifetime_id);
+      else
+        await userSettingsApi.setWordbookActive(
+          book.id,
+          book.lifetime_id,
+          false,
+        );
 
       expect((await resource.read(context)).data?.items).toEqual(
         action === "delete" ? [] : [{ ...book, is_active: false }],
@@ -135,6 +202,7 @@ describe("local vocabulary", () => {
       const { runtime, storage } = await fixture();
       const book = {
         id: 1,
+        lifetime_id: lifetime,
         name: "Saved",
         is_active: action === "remaining-active",
         word_count: 1,
@@ -150,7 +218,11 @@ describe("local vocabulary", () => {
       vi.mocked(apiGet).mockResolvedValueOnce({ items: books });
       await resource.synchronize(context);
       await expect(
-        userSettingsApi.setWordbookActive(book.id, action === "activate"),
+        userSettingsApi.setWordbookActive(
+          book.id,
+          book.lifetime_id,
+          action === "activate",
+        ),
       ).rejects.toThrow("missing");
       expect((await resource.read(context)).data?.items).toEqual(books);
       expect(

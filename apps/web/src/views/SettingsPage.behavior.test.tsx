@@ -449,6 +449,7 @@ describe("SettingsPage Storybook opener", () => {
         if (url.pathname === "/api/settings/wordbooks") {
           const response = await settingsMocks.getWordbooks();
           const items = response.items.map((item: Record<string, unknown>) => ({
+            lifetime_id: `11111111-1111-4111-8111-${String(item.id).padStart(12, "0")}`,
             phrase_count: 0,
             entry_count: item.word_count ?? 0,
             created_at: "2026-01-01T00:00:00Z",
@@ -464,6 +465,7 @@ describe("SettingsPage Storybook opener", () => {
         if (book)
           return businessJson({
             book_id: Number(book[1]),
+            book_lifetime_id: url.searchParams.get("book_lifetime_id"),
             revision: "fixture-entries-v1",
             words: [],
             phrases: [],
@@ -473,11 +475,16 @@ describe("SettingsPage Storybook opener", () => {
           const input = JSON.parse(String(options?.body));
           return businessJson({
             operation_id: input.operation_id,
+            book_id: input.book_id,
+            book_lifetime_id: input.book_lifetime_id,
             deleted: input.action === "delete",
-            item: {
-              ...summaries.get(input.book_id),
-              is_active: input.is_active,
-            },
+            item:
+              input.action === "delete"
+                ? null
+                : {
+                    ...summaries.get(input.book_id),
+                    is_active: input.is_active,
+                  },
           });
         }
         if (url.pathname === "/api/vocabulary/highlight-state")
@@ -493,14 +500,16 @@ describe("SettingsPage Storybook opener", () => {
       },
     );
     removeVocabulary = registerVocabulary(business.runtime);
-    settingsMocks.deleteWordbook.mockImplementation(async (id) => {
+    settingsMocks.deleteWordbook.mockImplementation(async (id, lifetime) => {
       await prepareEntries();
-      return userSettingsApi.deleteWordbook(id);
+      return userSettingsApi.deleteWordbook(id, lifetime);
     });
-    settingsMocks.setWordbookActive.mockImplementation(async (id, active) => {
-      await prepareEntries();
-      return userSettingsApi.setWordbookActive(id, active);
-    });
+    settingsMocks.setWordbookActive.mockImplementation(
+      async (id, lifetime, active) => {
+        await prepareEntries();
+        return userSettingsApi.setWordbookActive(id, lifetime, active);
+      },
+    );
     settingsMocks.getActiveWordbookEntries.mockImplementation(() =>
       userSettingsApi.getActiveWordbookEntries(),
     );
@@ -1404,9 +1413,9 @@ describe("SettingsPage Storybook opener", () => {
             },
           ],
     }));
-    settingsMocks.deleteWordbook.mockImplementation(async (id) => {
+    settingsMocks.deleteWordbook.mockImplementation(async (id, lifetime) => {
       await prepareEntries();
-      const result = await userSettingsApi.deleteWordbook(id);
+      const result = await userSettingsApi.deleteWordbook(id, lifetime);
       await business.runtime.flush();
       deleted = true;
       return result;
@@ -1442,7 +1451,11 @@ describe("SettingsPage Storybook opener", () => {
     );
 
     await waitFor(() => {
-      expect(settingsMocks.setWordbookActive).toHaveBeenCalledWith(1, false);
+      expect(settingsMocks.setWordbookActive).toHaveBeenCalledWith(
+        1,
+        "11111111-1111-4111-8111-000000000001",
+        false,
+      );
     });
     expect(
       screen.queryByText("Active wordbooks updated."),
@@ -1874,78 +1887,74 @@ describe("SettingsPage Storybook opener", () => {
     },
   );
 
-  it.each(["local-only", "selected-online"] as const)(
-    "ignores legacy device policy %s when selecting online dictionaries",
-    async (policy) => {
-      settingsMocks.globalSettings.enabledDictionarySourceIds = ["first"];
-      const request = vi.fn(
-        async (
-          _operation: LocalDictionaryRequest,
-        ): Promise<LocalDictionaryResponse> => ({
-          status: "ok",
-          data: {
-            supported: true,
-            qualified: false,
-            policy,
-            folders: [],
-            sources: [],
-          },
-        }),
-      );
-      const originalBridge = window.lumoraDesktop;
-      window.lumoraDesktop = {
-        ...originalBridge,
-        localDictionaries: {
-          available: true,
-          request,
-          subscribe: () => () => undefined,
+  it("preserves account dictionary selections when device dictionaries are available", async () => {
+    settingsMocks.globalSettings.enabledDictionarySourceIds = ["first"];
+    const request = vi.fn(
+      async (
+        _operation: LocalDictionaryRequest,
+      ): Promise<LocalDictionaryResponse> => ({
+        status: "ok",
+        data: {
+          supported: true,
+          qualified: false,
+          folders: [],
+          sources: [],
         },
-      } as NonNullable<Window["lumoraDesktop"]>;
-      settingsMocks.dictionaryListSources.mockResolvedValue({
-        items: ["first", "second"].map((id) => ({
-          source_id: id,
-          display_name: `Cloud ${id}`,
-          kind: "free",
-          format: "ecdict",
-          capabilities: ["entry"],
-          status: "ready",
-          entry_count: 10,
-          artifact_version: 1,
-          license: { redistributable: true },
-        })),
+      }),
+    );
+    const originalBridge = window.lumoraDesktop;
+    window.lumoraDesktop = {
+      ...originalBridge,
+      localDictionaries: {
+        available: true,
+        request,
+        subscribe: () => () => undefined,
+      },
+    } as NonNullable<Window["lumoraDesktop"]>;
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: ["first", "second"].map((id) => ({
+        source_id: id,
+        display_name: `Cloud ${id}`,
+        kind: "free",
+        format: "ecdict",
+        capabilities: ["entry"],
+        status: "ready",
+        entry_count: 10,
+        artifact_version: 1,
+        license: { redistributable: true },
+      })),
+    });
+    try {
+      renderSettingsPage();
+      const first = await screen.findByRole("checkbox", {
+        name: "Cloud first dictionary source",
       });
-      try {
-        renderSettingsPage();
-        const first = await screen.findByRole("checkbox", {
-          name: "Cloud first dictionary source",
-        });
-        expect(first).toHaveAttribute("aria-checked", "true");
-        const second = screen.getByRole("checkbox", {
-          name: "Cloud second dictionary source",
-        });
-        expect(second).toHaveAttribute("aria-checked", "false");
-        await waitFor(() => expect(second).toBeEnabled());
-        await userEvent.setup().click(second);
-        await waitFor(() =>
-          expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
-            "enabledDictionarySourceIds",
-            ["first", "second"],
-          ),
-        );
-        expect(
-          screen.queryByRole("dialog", { name: "Allow online lookup" }),
-        ).toBeNull();
-        expect(
-          request.mock.calls.some(
-            ([operation]) =>
-              (operation as LocalDictionaryRequest)?.operation === "policy",
-          ),
-        ).toBe(false);
-      } finally {
-        window.lumoraDesktop = originalBridge;
-      }
-    },
-  );
+      expect(first).toHaveAttribute("aria-checked", "true");
+      const second = screen.getByRole("checkbox", {
+        name: "Cloud second dictionary source",
+      });
+      expect(second).toHaveAttribute("aria-checked", "false");
+      await waitFor(() => expect(second).toBeEnabled());
+      await userEvent.setup().click(second);
+      await waitFor(() =>
+        expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+          "enabledDictionarySourceIds",
+          ["first", "second"],
+        ),
+      );
+      expect(
+        screen.queryByRole("dialog", { name: "Allow online lookup" }),
+      ).toBeNull();
+      expect(
+        request.mock.calls.some(
+          ([operation]) =>
+            (operation as LocalDictionaryRequest)?.operation !== "catalog",
+        ),
+      ).toBe(false);
+    } finally {
+      window.lumoraDesktop = originalBridge;
+    }
+  });
 
   it("delays dictionary checkbox saves as an explicit source list", async () => {
     settingsMocks.dictionaryListSources.mockResolvedValue({

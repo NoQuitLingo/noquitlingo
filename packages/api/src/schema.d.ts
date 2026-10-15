@@ -9653,6 +9653,11 @@ export interface components {
             /** Book Id */
             book_id: number;
             /**
+             * Book Lifetime Id
+             * Format: uuid
+             */
+            book_lifetime_id: string;
+            /**
              * Action
              * @enum {string}
              */
@@ -9662,6 +9667,21 @@ export interface components {
              * @default false
              */
             is_active: boolean;
+        };
+        /** LocalWordbookResult */
+        LocalWordbookResult: {
+            /** Operation Id */
+            operation_id: string;
+            /** Book Id */
+            book_id: number;
+            /**
+             * Book Lifetime Id
+             * Format: uuid
+             */
+            book_lifetime_id: string;
+            /** Deleted */
+            deleted: boolean;
+            item?: components["schemas"]["WordbookSummary"] | null;
         };
         /**
          * LogEntryResponse
@@ -13519,10 +13539,30 @@ export interface components {
              */
             total: number;
         };
+        /** WordbookDeleteResponse */
+        WordbookDeleteResponse: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "ok";
+            /** Book Id */
+            book_id: number;
+            /**
+             * Book Lifetime Id
+             * Format: uuid
+             */
+            book_lifetime_id: string;
+        };
         /** WordbookEntriesPage */
         WordbookEntriesPage: {
             /** Book Id */
             book_id: number;
+            /**
+             * Book Lifetime Id
+             * Format: uuid
+             */
+            book_lifetime_id: string;
             /** Revision */
             revision: string;
             /** Words */
@@ -13553,6 +13593,11 @@ export interface components {
         };
         /** WordbookSetActiveRequest */
         WordbookSetActiveRequest: {
+            /**
+             * Book Lifetime Id
+             * Format: uuid
+             */
+            book_lifetime_id: string;
             /** Is Active */
             is_active: boolean;
         };
@@ -13564,6 +13609,11 @@ export interface components {
         WordbookSummary: {
             /** Id */
             id: number;
+            /**
+             * Lifetime Id
+             * Format: uuid
+             */
+            lifetime_id: string;
             /** Name */
             name: string;
             /** Is Active */
@@ -23211,7 +23261,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["LocalWordbookResult"];
                 };
             };
             /** @description Validation Error */
@@ -23227,7 +23277,8 @@ export interface operations {
     };
     get_wordbook_entries_api_settings_wordbooks__book_id__entries_get: {
         parameters: {
-            query?: {
+            query: {
+                book_lifetime_id: string;
                 offset?: number;
                 limit?: number;
                 revision?: string | null;
@@ -23301,7 +23352,9 @@ export interface operations {
     };
     delete_wordbook_api_settings_wordbooks__book_id__delete: {
         parameters: {
-            query?: never;
+            query: {
+                book_lifetime_id: string;
+            };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
@@ -23318,7 +23371,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["WordbookDeleteResponse"];
                 };
             };
             /** @description Validation Error */

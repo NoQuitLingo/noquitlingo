@@ -250,15 +250,23 @@ UI exposes the saved as-of time. Cleanup only removes superseded sync artifacts.
 
 Podcast favorites/playlists use typed set/create/rename/add/remove/move/delete
 commands with transactional backend receipts. Notes keep UUID/expected-version
-commands, conflicting text and server tombstones. Wordbook pages carry a content
-revision; interrupted acquisition cannot publish mixed entry versions. Explicit
+commands, conflicting text and server tombstones. Wordbooks have an immutable UUID
+`lifetime_id` in addition to their numeric routing ID. Edits and paginated entry
+reads must supply that lifetime; neither a missing row nor a reused numeric ID
+acknowledges an old command. Exact stored receipts remain replayable after deletion.
+Prepared entry checkpoints are lifetime-scoped, and pages carry a content revision;
+interrupted acquisition cannot publish mixed entry versions. Existing ambiguous
+commands must remain conflicted, never acquire the current row's lifetime. Explicit
 mastery uses the same Unicode NFKC/casefold identity as the server and projects
 locally without assigning review Ratings or due dates.
 
 `LocalBatch.ifCheckpoint` fences remote acquisition against both new local edits
 and their acknowledgments. SQLite and IndexedDB check this in the record/checkpoint
 transaction. A snapshot started before a new edit cannot overwrite it after its
-pending operation has already been acknowledged.
+pending operation has already been acknowledged. Duplicate receipts for an already
+retired operation are obsolete no-ops, including their projections and checkpoints.
+`LocalBatch.ifRecord` atomically checks an existing record's revision before a local
+edit and its journal commit; Wordbook edits use this to reject replacement races.
 
 Highlights have one durable owner. Web hooks and the Mobile snapshot bridge observe
 client-data; their previous localStorage/MMKV copies no longer receive writes.

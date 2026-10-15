@@ -303,6 +303,22 @@ export async function createIndexedDbLocalDataStorage(
           const row = await state(tx, scope);
           if (!row.generation || row.generation !== generation)
             return { status: "obsolete" as const };
+          if (batch.receipt) {
+            const pending = (await request(
+              tx.objectStore("operations").get([scope, batch.receipt.id]),
+            )) as Scoped<LocalOperation> | undefined;
+            if (pending?.sequence !== batch.receipt.sequence)
+              return { status: "obsolete" as const };
+          }
+          if (batch.ifRecord) {
+            const record = (await request(
+              tx
+                .objectStore("records")
+                .get([scope, batch.ifRecord.collection, batch.ifRecord.id]),
+            )) as Scoped<LocalRecord> | undefined;
+            if (!record || record.revision !== batch.ifRecord.revision)
+              throw new LocalDataError("conflict");
+          }
           if (batch.ifCheckpoint) {
             const checkpoint = (await request(
               tx.objectStore("checkpoints").get([scope, batch.ifCheckpoint.id]),

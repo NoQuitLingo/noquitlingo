@@ -66,6 +66,7 @@ interface Book {
 }
 interface EntryPage extends HighlightEntries {
   book_id: number;
+  book_lifetime_id: string;
   revision: string;
   next_offset: number | null;
 }
@@ -98,12 +99,20 @@ function bookRecord(value: Book) {
   return projectedRecord("wordbooks", `book:${value.item.id}`, value, {
     parent: "books",
     search: value.item.name,
+    revision: localInputDigest(value),
   });
+}
+function validLifetime(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)
+  );
 }
 function projectBook(value: WordbookSummary): WordbookSummary {
   if (
     !Number.isSafeInteger(value.id) ||
     value.id < 1 ||
+    !validLifetime(value.lifetime_id) ||
     typeof value.name !== "string" ||
     typeof value.is_active !== "boolean" ||
     ![value.word_count, value.phrase_count, value.entry_count].every(
@@ -114,6 +123,7 @@ function projectBook(value: WordbookSummary): WordbookSummary {
     throw new LocalDataError("invalid-data");
   return {
     id: value.id,
+    lifetime_id: value.lifetime_id,
     name: value.name,
     is_active: value.is_active,
     word_count: value.word_count,
@@ -206,9 +216,11 @@ export function wordbooksLocalResource(): LocalResource<{
 }
 async function savedBookEntries(
   context: LocalReadContext,
-  id: number,
+  book: WordbookSummary,
 ): Promise<HighlightEntries | undefined> {
-  const marker = await context.checkpoint(`wordbook:active:${id}`);
+  const marker = await context.checkpoint(
+    `wordbook:active:${book.id}:${book.lifetime_id}`,
+  );
   if (!marker?.snapshot) return;
   const pages = await all(context, "wordbooks", marker.snapshot);
   return {
@@ -229,7 +241,7 @@ async function activeEntries(
     phrases = new Set<string>();
   for (const book of list.data.items) {
     if (!book.is_active) continue;
-    const saved = await savedBookEntries(context, book.id);
+    const saved = await savedBookEntries(context, book);
     if (!saved) return;
     saved.words.forEach((word) => words.add(word));
     saved.phrases.forEach((phrase) => phrases.add(phrase));
@@ -237,18 +249,19 @@ async function activeEntries(
   return { words: [...words].sort(), phrases: [...phrases].sort() };
 }
 async function prepareBook(context: LocalReadContext, book: WordbookSummary) {
-  const key = `wordbook:pending:${book.id}`,
+  const key = `wordbook:pending:${book.id}:${book.lifetime_id}`,
     pending = await context.checkpoint(key);
   const cursor = pending?.cursor as
     { offset: number; revision: string } | undefined;
   const offset = pending?.coverage === "partial" ? (cursor?.offset ?? 0) : 0;
   const expected = offset ? cursor?.revision : undefined;
   const response = await apiGet<EntryPage>(
-    `/api/settings/wordbooks/${book.id}/entries?offset=${offset}&limit=200${expected ? `&revision=${encodeURIComponent(expected)}` : ""}`,
+    `/api/settings/wordbooks/${book.id}/entries?book_lifetime_id=${encodeURIComponent(book.lifetime_id)}&offset=${offset}&limit=200${expected ? `&revision=${encodeURIComponent(expected)}` : ""}`,
     { signal: context.signal },
   );
   if (
     response.book_id !== book.id ||
+    response.book_lifetime_id !== book.lifetime_id ||
     typeof response.revision !== "string" ||
     !Array.isArray(response.words) ||
     !Array.isArray(response.phrases) ||
@@ -262,7 +275,7 @@ async function prepareBook(context: LocalReadContext, book: WordbookSummary) {
     throw new LocalDataError("invalid-data");
   const snapshot = offset
     ? pending!.snapshot!
-    : `wordbook:${book.id}:${newReadingProgressWriteId()}`;
+    : `wordbook:${book.id}:${book.lifetime_id}:${newReadingProgressWriteId()}`;
   await context.commit({
     origin: "remote",
     upserts: [
@@ -286,11 +299,13 @@ async function prepareBook(context: LocalReadContext, book: WordbookSummary) {
     },
   });
   if (response.next_offset !== null) return true;
-  const previous = await context.checkpoint(`wordbook:active:${book.id}`);
+  const previous = await context.checkpoint(
+    `wordbook:active:${book.id}:${book.lifetime_id}`,
+  );
   await context.commit({
     origin: "remote",
     checkpoint: {
-      id: `wordbook:active:${book.id}`,
+      id: `wordbook:active:${book.id}:${book.lifetime_id}`,
       recipe: 1,
       cursor: { revision: response.revision },
       snapshot,
@@ -539,20 +554,23 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
   });
   const editBook = (
     bookId: number,
+    lifetimeId: string,
     action: "active" | "delete",
     active = false,
   ) =>
     serialized(`book:${bookId}`, async (context) => {
-      const old = (await readRecord(context, "wordbooks", `book:${bookId}`))
-        ?.value as unknown as Book | undefined;
+      const saved = await readRecord(context, "wordbooks", `book:${bookId}`);
+      const old = saved?.value as unknown as Book | undefined;
       if (!old || old.deleted) throw new LocalDataError("missing");
+      if (!validLifetime(lifetimeId) || old.item.lifetime_id !== lifetimeId)
+        throw new LocalDataError("invalid-data");
       // Only the resulting active set needs material to recompute highlights.
       // Turning off or deleting a book must not require its removed entries.
       for (const book of (await wordbooksLocalResource().read(context)).data
         ?.items ?? []) {
         const remainsActive =
           book.id === bookId ? action === "active" && active : book.is_active;
-        if (remainsActive && !(await savedBookEntries(context, book.id)))
+        if (remainsActive && !(await savedBookEntries(context, book)))
           throw new LocalDataError("missing");
       }
       const value: Book = {
@@ -563,13 +581,23 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
       await context.commit({
         origin: "local",
         checkpoint: editMarker(operationId),
+        ifRecord: {
+          collection: "wordbooks",
+          id: saved!.id,
+          revision: saved!.revision,
+        },
         upserts: [bookRecord(value)],
         operation: {
           id: operationId,
           command: "wordbooks.edit",
           collection: "wordbooks",
           entityId: `book:${bookId}`,
-          payload: { book_id: bookId, action, is_active: active },
+          payload: {
+            book_id: bookId,
+            book_lifetime_id: lifetimeId,
+            action,
+            is_active: active,
+          },
           basis: null,
         },
       });
@@ -580,30 +608,54 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
     id: "wordbooks.edit",
     async execute(operation, context) {
       try {
+        const payload = operation.payload as {
+          book_id: number;
+          book_lifetime_id: string;
+          action: string;
+          is_active: boolean;
+        };
+        // Never bind an older queued command to a replacement row's identity.
+        if (
+          !validLifetime(payload.book_lifetime_id) ||
+          operation.entityId !== `book:${payload.book_id}` ||
+          !["active", "delete"].includes(payload.action)
+        )
+          return { status: "conflict" };
         const result = await apiPost<{
           operation_id: string;
-          item?: WordbookSummary;
+          book_id: number;
+          book_lifetime_id: string;
+          item?: WordbookSummary | null;
           deleted: boolean;
         }>(
           "/api/settings/wordbooks/local-command",
           { ...(operation.payload as object), operation_id: operation.id },
           { signal: context.signal },
         );
-        if (result.operation_id !== operation.id)
+        if (
+          result.operation_id !== operation.id ||
+          result.book_id !== payload.book_id ||
+          result.book_lifetime_id !== payload.book_lifetime_id ||
+          result.deleted !== (payload.action === "delete")
+        )
           throw new LocalDataError("invalid-data");
-        const previous = (
-          await readRecord(context, "wordbooks", operation.entityId)
-        )?.value as unknown as Book;
+        if (result.deleted) {
+          if (result.item != null) throw new LocalDataError("invalid-data");
+        } else {
+          if (!result.item) throw new LocalDataError("invalid-data");
+          const item = projectBook(result.item);
+          if (
+            item.id !== payload.book_id ||
+            item.lifetime_id !== payload.book_lifetime_id ||
+            item.is_active !== payload.is_active
+          )
+            throw new LocalDataError("invalid-data");
+        }
+        // The optimistic projection is already committed. A late receipt must
+        // retire only its command, not overwrite a newer lifetime or intent.
         return {
           status: "acknowledged",
           checkpoint: editMarker(`${operation.id}:ack`),
-          records: [
-            bookRecord(
-              result.deleted
-                ? { ...previous, deleted: true }
-                : { item: projectBook(result.item!), deleted: false },
-            ),
-          ],
         };
       } catch (error) {
         return classified(error);
@@ -623,11 +675,11 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
       });
       runtime.requestRefresh();
     },
-    active: async (id, active) => ({
-      item: await editBook(id, "active", active),
+    active: async (id, lifetimeId, active) => ({
+      item: await editBook(id, lifetimeId, "active", active),
     }),
-    remove: async (id) => {
-      await editBook(id, "delete");
+    remove: async (id, lifetimeId) => {
+      await editBook(id, lifetimeId, "delete");
       return { status: "saved", book_id: id };
     },
     async entries() {
@@ -679,7 +731,9 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
           books.findIndex((book) => book.id === previous?.cursor) + 1;
         const candidates = [...books.slice(start), ...books.slice(0, start)];
         for (const book of candidates) {
-          const active = await context.checkpoint(`wordbook:active:${book.id}`);
+          const active = await context.checkpoint(
+            `wordbook:active:${book.id}:${book.lifetime_id}`,
+          );
           if (active && Date.now() - active.synchronizedAt < 5 * 60_000)
             continue;
           // Advance before the request, including failed or interrupted turns.
@@ -703,7 +757,7 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
               await context.commit({
                 origin: "remote",
                 checkpoint: {
-                  id: `wordbook:pending:${book.id}`,
+                  id: `wordbook:pending:${book.id}:${book.lifetime_id}`,
                   recipe: 1,
                   cursor: null,
                   snapshot: null,

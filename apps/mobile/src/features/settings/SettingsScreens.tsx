@@ -1347,7 +1347,11 @@ function SettingsScreen({
     setWordbookMessage(null);
     updatingWordbookIdsRef.current.add(bookId);
     try {
-      await userSettingsApi.setWordbookActive(bookId, !current.is_active);
+      await userSettingsApi.setWordbookActive(
+        bookId,
+        current.lifetime_id,
+        !current.is_active,
+      );
       await syncActiveWordbookWords();
     } catch (error) {
       setWordbookMessage(
@@ -1377,7 +1381,7 @@ function SettingsScreen({
     setWordbookBusy(true);
     setWordbookMessage(null);
     try {
-      await userSettingsApi.deleteWordbook(book.id);
+      await userSettingsApi.deleteWordbook(book.id, book.lifetime_id);
       await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
     } catch (error) {
       setWordbookMessage(

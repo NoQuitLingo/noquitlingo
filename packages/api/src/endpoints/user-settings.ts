@@ -34,8 +34,15 @@ const responseError = async (response: Response, fallback: string) => {
 
 export interface LocalWordbooks {
   list(): Promise<WordbookListResponse>;
-  active(bookId: number, isActive: boolean): Promise<{ item: WordbookSummary }>;
-  remove(bookId: number): Promise<{ status: string; book_id: number }>;
+  active(
+    bookId: number,
+    lifetimeId: string,
+    isActive: boolean,
+  ): Promise<{ item: WordbookSummary }>;
+  remove(
+    bookId: number,
+    lifetimeId: string,
+  ): Promise<{ status: string; book_id: number }>;
   entries(): Promise<ActiveEntriesResult>;
   ingest(item: WordbookSummary): Promise<void>;
 }
@@ -86,16 +93,24 @@ export const userSettingsApi = {
     return result;
   },
 
-  async setWordbookActive(bookId: number, isActive: boolean) {
-    if (localWordbooks) return localWordbooks.active(bookId, isActive);
+  async setWordbookActive(
+    bookId: number,
+    lifetimeId: string,
+    isActive: boolean,
+  ) {
+    if (localWordbooks)
+      return localWordbooks.active(bookId, lifetimeId, isActive);
     return apiPatch(`/api/settings/wordbooks/${bookId}/active`, {
+      book_lifetime_id: lifetimeId,
       is_active: isActive,
     }) as Promise<{ item: WordbookSummary }>;
   },
 
-  async deleteWordbook(bookId: number) {
-    if (localWordbooks) return localWordbooks.remove(bookId);
-    return apiDelete(`/api/settings/wordbooks/${bookId}`) as Promise<{
+  async deleteWordbook(bookId: number, lifetimeId: string) {
+    if (localWordbooks) return localWordbooks.remove(bookId, lifetimeId);
+    return apiDelete(
+      `/api/settings/wordbooks/${bookId}?book_lifetime_id=${encodeURIComponent(lifetimeId)}`,
+    ) as Promise<{
       status: string;
       book_id: number;
     }>;

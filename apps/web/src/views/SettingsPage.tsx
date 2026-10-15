@@ -1805,7 +1805,7 @@ const SettingsPage = () => {
 
     setWordbookBusy(true);
     try {
-      await setWordbookActive(bookId, !current.is_active);
+      await setWordbookActive(bookId, current.lifetime_id, !current.is_active);
       await refreshWordbooks();
       await syncActiveWordsToGlobal();
       setWordbookMessage(null);
@@ -1832,7 +1832,7 @@ const SettingsPage = () => {
     setWordbookBusy(true);
     setWordbookDeleteBusy(true);
     try {
-      await deleteWordbook(target.id);
+      await deleteWordbook(target.id, target.lifetime_id);
       await refreshWordbooks();
       await syncActiveWordsToGlobal();
       setWordbookDeleteTarget(null);

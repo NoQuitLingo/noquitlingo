@@ -1080,6 +1080,7 @@ const book = (
   active: boolean,
 ): WordbookSummary => ({
   id,
+  lifetime_id: `11111111-1111-4111-8111-${String(id).padStart(12, "0")}`,
   name,
   word_count: count,
   phrase_count: 0,
@@ -1198,6 +1199,10 @@ describe("SettingsScreen saved accounts", () => {
       .mockReset()
       .mockImplementation(async (path: string) => ({
         book_id: Number(path.split("/")[4]),
+        book_lifetime_id: new URL(
+          path,
+          "https://backend.test",
+        ).searchParams.get("book_lifetime_id"),
         revision: "wordbook-revision-1",
         next_offset: null,
         words: Array.from({ length: 12 }, (_, index) => `word-${index}`),
@@ -2927,13 +2932,22 @@ describe("SettingsScreen saved accounts", () => {
     // Native highlight refresh is still held. SQL commit, row paint and the
     // durable outgoing intent do not depend on it or an HTTP mutation ACK.
     expect(userSettingsApi.setWordbookActive).toHaveBeenCalledTimes(1);
-    expect(userSettingsApi.setWordbookActive).toHaveBeenCalledWith(1, true);
+    expect(userSettingsApi.setWordbookActive).toHaveBeenCalledWith(
+      1,
+      "11111111-1111-4111-8111-000000000001",
+      true,
+    );
     expect(
       await local.storage.operations(accountScope("account-a"), 10),
     ).toEqual([
       expect.objectContaining({
         command: "wordbooks.edit",
-        payload: { book_id: 1, action: "active", is_active: true },
+        payload: {
+          book_id: 1,
+          book_lifetime_id: "11111111-1111-4111-8111-000000000001",
+          action: "active",
+          is_active: true,
+        },
       }),
     ]);
     expect(expoUiMockState.checkboxProps.at(-1)?.value).toBe(true);
@@ -2994,7 +3008,12 @@ describe("SettingsScreen saved accounts", () => {
     ).toEqual([
       expect.objectContaining({
         command: "wordbooks.edit",
-        payload: { book_id: 1, action: "delete", is_active: false },
+        payload: {
+          book_id: 1,
+          book_lifetime_id: "11111111-1111-4111-8111-000000000001",
+          action: "delete",
+          is_active: false,
+        },
       }),
     ]);
     expect((await reopenWordbooks()).data?.items).toEqual([]);

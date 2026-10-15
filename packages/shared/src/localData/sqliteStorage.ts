@@ -196,6 +196,21 @@ export async function createSqliteLocalDataStorage(
         const state = await scopeState(tx, scope);
         if (!state.generation || state.generation !== expected)
           return { status: "obsolete" as const };
+        if (batch.receipt) {
+          const [pending] = await tx.all(
+            "SELECT id FROM local_operations WHERE scope = ? AND id = ? AND sequence = ?",
+            [scope, batch.receipt.id, batch.receipt.sequence],
+          );
+          if (!pending) return { status: "obsolete" as const };
+        }
+        if (batch.ifRecord) {
+          const [record] = await tx.all<{ revision: string | null }>(
+            "SELECT revision FROM local_records WHERE scope = ? AND collection = ? AND id = ?",
+            [scope, batch.ifRecord.collection, batch.ifRecord.id],
+          );
+          if (!record || record.revision !== batch.ifRecord.revision)
+            throw new LocalDataError("conflict");
+        }
         if (batch.ifCheckpoint) {
           const [row] = await tx.all<{ payload: string }>(
             "SELECT payload FROM local_checkpoints WHERE scope = ? AND id = ?",

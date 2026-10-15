@@ -182,6 +182,14 @@ export function localBatch(value: unknown): LocalBatch {
       snapshot: row.snapshot === null ? null : localString(row.snapshot),
     };
   }
+  if (input.ifRecord !== undefined) {
+    const row = object(input.ifRecord);
+    result.ifRecord = {
+      collection: localCollection(row.collection),
+      id: localString(row.id),
+      revision: row.revision === null ? null : localString(row.revision),
+    };
+  }
   if (input.operation !== undefined) {
     if (result.origin !== "local") invalid();
     const row = object(input.operation);

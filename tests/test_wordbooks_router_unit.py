@@ -26,6 +26,7 @@ def _run_commands_inline(monkeypatch):
 def _book(**overrides):
     values = {
         "id": 1,
+        "lifetime_id": "11111111-1111-4111-8111-111111111111",
         "name": "Core",
         "is_active": True,
         "created_at": "2026-01-01T00:00:00Z",
@@ -78,13 +79,14 @@ async def test_import_rejects_unsupported_file_with_422():
 
 @pytest.mark.asyncio
 async def test_single_wordbook_activation(monkeypatch):
-    async def _set(_db, _user_id, _book_id, is_active):
+    async def _set(_db, _user_id, _book_id, lifetime_id, is_active):
+        assert lifetime_id == "11111111-1111-4111-8111-111111111111"
         return _book(is_active=is_active), WordbookCounts(2, 1)
 
     monkeypatch.setattr(router.wordbook_settings_service, "set_wordbook_active", _set)
     result = await router.set_wordbook_active(
         1,
-        WordbookSetActiveRequest(is_active=False),
+        WordbookSetActiveRequest(is_active=False, book_lifetime_id=_book().lifetime_id),
         db=_Db(),
         user_id="u1",
     )

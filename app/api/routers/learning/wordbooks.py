@@ -1,4 +1,5 @@
 from pathlib import Path
+from uuid import UUID
 
 from fastapi import (
     APIRouter,
@@ -25,6 +26,8 @@ from app.models.learning.wordbook_schemas import (
     WordbookSetActiveResponse,
     WordbookSummary,
     LocalWordbookCommand,
+    LocalWordbookResult,
+    WordbookDeleteResponse,
     WordbookEntriesPage,
 )
 from app.services.core.cache_invalidation import invalidate_highlight_state
@@ -50,6 +53,7 @@ _CHUNK_BYTES = 1024 * 1024
 def _to_summary(book, counts: WordbookCounts) -> WordbookSummary:
     return WordbookSummary(
         id=book.id,
+        lifetime_id=book.lifetime_id,
         name=book.name,
         is_active=book.is_active,
         word_count=counts.words,
@@ -149,7 +153,7 @@ async def import_wordbook_file(
     )
 
 
-@router.post("/local-command")
+@router.post("/local-command", response_model=LocalWordbookResult)
 async def replay_wordbook_command(
     payload: LocalWordbookCommand,
     db: AsyncSession = Depends(get_db),
@@ -173,6 +177,7 @@ async def replay_wordbook_command(
 @router.get("/{book_id}/entries", response_model=WordbookEntriesPage)
 async def get_wordbook_entries(
     book_id: int,
+    book_lifetime_id: UUID = Query(...),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=200, ge=1, le=200),
     revision: str | None = Query(default=None, max_length=200),
@@ -181,12 +186,13 @@ async def get_wordbook_entries(
 ):
     try:
         current_revision, rows = await wordbook_settings_service.get_entries_page(
-            db, user_id, book_id, offset, limit, revision
+            db, user_id, book_id, str(book_lifetime_id), offset, limit, revision
         )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail="wordbook_unavailable") from exc
     return WordbookEntriesPage(
         book_id=book_id,
+        book_lifetime_id=book_lifetime_id,
         revision=current_revision,
         words=[value for kind, value in rows[:limit] if kind == "word"],
         phrases=[value for kind, value in rows[:limit] if kind == "phrase"],
@@ -205,7 +211,11 @@ async def set_wordbook_active(
         book, counts = await run_wordbook_command(
             db,
             lambda command_db: wordbook_settings_service.set_wordbook_active(
-                command_db, user_id, book_id, payload.is_active
+                command_db,
+                user_id,
+                book_id,
+                str(payload.book_lifetime_id),
+                payload.is_active,
             ),
         )
     except LookupError as exc:
@@ -222,9 +232,10 @@ async def set_wordbook_active(
     return WordbookSetActiveResponse(item=_to_summary(book, counts))
 
 
-@router.delete("/{book_id}")
+@router.delete("/{book_id}", response_model=WordbookDeleteResponse)
 async def delete_wordbook(
     book_id: int,
+    book_lifetime_id: UUID = Query(...),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
@@ -232,7 +243,7 @@ async def delete_wordbook(
         await run_wordbook_command(
             db,
             lambda command_db: wordbook_settings_service.delete_wordbook(
-                command_db, user_id, book_id
+                command_db, user_id, book_id, str(book_lifetime_id)
             ),
         )
     except LookupError as exc:
@@ -246,7 +257,7 @@ async def delete_wordbook(
             retryable=True,
         ) from exc
     await invalidate_highlight_state(user_id)
-    return {"status": "ok", "book_id": book_id}
+    return {"status": "ok", "book_id": book_id, "book_lifetime_id": book_lifetime_id}
 
 
 @router.get("/active-entries", response_model=WordbookActiveEntriesResponse)
