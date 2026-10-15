@@ -2,10 +2,6 @@ import { useRef } from "react";
 import * as ReactNative from "react-native";
 
 const View = ReactNative.View;
-const FlatList = ReactNative.FlatList ?? View;
-const Image = ReactNative.Image ?? View;
-const ScrollView = ReactNative.ScrollView ?? View;
-const Text = ReactNative.Text ?? View;
 
 export const useSharedValue = <T,>(initialValue: T) =>
   useRef({ value: initialValue }).current;
@@ -28,6 +24,13 @@ export const useDerivedValue = <T,>(factory: () => T) => {
 export const useAnimatedReaction = () => undefined;
 
 export const useReducedMotion = () => false;
+
+// Adapter tests settle animations at an endpoint; native interpolation is not simulated.
+export const interpolateColor = (
+  value: number,
+  input: number[],
+  output: string[],
+) => (value <= input[0] ? output[0] : output[output.length - 1]);
 
 export const withRepeat = <T,>(animation: T) => animation;
 
@@ -82,6 +85,16 @@ export const Easing = {
 
 export const FadeInDown = layoutAnimationBuilder;
 
+export class Keyframe {
+  constructor(readonly definitions: Record<string, unknown>) {}
+  duration(_duration: number) {
+    return this;
+  }
+  reduceMotion(_motion: unknown) {
+    return this;
+  }
+}
+
 export const ReduceMotion = {
   Always: "always",
   Never: "never",
@@ -89,10 +102,19 @@ export const ReduceMotion = {
 };
 
 const Animated = {
-  FlatList,
-  Image,
-  ScrollView,
-  Text,
+  // Resolve optional hosts only when used: some source fixtures mock View/Text only.
+  get FlatList() {
+    return ReactNative.FlatList;
+  },
+  get Image() {
+    return ReactNative.Image;
+  },
+  get ScrollView() {
+    return ReactNative.ScrollView;
+  },
+  get Text() {
+    return ReactNative.Text;
+  },
   View,
   createAnimatedComponent: <T,>(component: T) => component,
 };

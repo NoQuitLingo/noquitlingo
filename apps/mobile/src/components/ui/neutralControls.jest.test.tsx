@@ -307,6 +307,9 @@ for (const theme of ["light", "dark"] as const) {
       });
       await userEvent.setup().press(collection);
       expect(collection).toBeSelected();
+      expect(screen.getByRole("button", { name: /Graded Readers/ })).toBe(
+        collection,
+      );
       expect(collection).toHaveStyle({
         borderWidth: 1,
         backgroundColor: mobileTheme.colors.action.primaryBg,

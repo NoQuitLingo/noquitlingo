@@ -1,10 +1,20 @@
-import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { useEffect, type ReactNode } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import Animated, {
+  interpolateColor,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { ScrollView } from "react-native-gesture-handler";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { createThemedStyles } from "../../theme/mobileTheme";
-import { useThemedStyles } from "../../theme/mobileThemeContext";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
 import { StyledPressable } from "../ui/StyledPressable";
 
 export type MobileLibraryCollectionOption = {
@@ -12,6 +22,82 @@ export type MobileLibraryCollectionOption = {
   key: string;
   label: string;
 };
+
+function CollectionChip({
+  active,
+  accessibilityLabel,
+  label,
+  count,
+  onPress,
+}: {
+  active: boolean;
+  accessibilityLabel: string;
+  label: string;
+  count: string;
+  onPress: () => void;
+}) {
+  const styles = useThemedStyles(collectionFilterStyles);
+  const { colors } = useMobileTheme();
+  const selected = useSharedValue(active ? 1 : 0);
+  useEffect(() => {
+    selected.value = withTiming(active ? 1 : 0, {
+      duration: 140,
+      reduceMotion: ReduceMotion.System,
+    });
+  }, [active, selected]);
+  const fill = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(
+      selected.value,
+      [0, 1],
+      [colors.surface.card, colors.action.primaryBg],
+    ),
+  }));
+  return (
+    <StyledPressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.chip,
+        active ? styles.chipActive : styles.chipInactive,
+        pressed
+          ? active
+            ? styles.chipActivePressed
+            : styles.chipPressed
+          : null,
+      ]}
+    >
+      {({ pressed }) => (
+        <>
+          <Animated.View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[
+              StyleSheet.absoluteFill,
+              { borderRadius: 999 },
+              fill,
+              { opacity: pressed ? 0 : 1 },
+            ]}
+          />
+          <Text
+            style={[styles.label, active ? styles.labelActive : null]}
+            numberOfLines={1}
+          >
+            {label}
+          </Text>
+          <Text
+            style={[styles.count, active ? styles.labelActive : null]}
+            numberOfLines={1}
+          >
+            {count}
+          </Text>
+        </>
+      )}
+    </StyledPressable>
+  );
+}
 
 export function LibraryCollectionFilter({
   action,
@@ -47,41 +133,20 @@ export function LibraryCollectionFilter({
       formattedCount: formatter.formatNumber(count),
     });
     return (
-      <StyledPressable
+      <CollectionChip
         key={key ?? "all"}
+        active={active}
         accessibilityLabel={t("sources:library.a11y.collection", {
           label,
           count: countLabel,
         })}
-        accessibilityRole="button"
-        accessibilityState={{ selected: active }}
+        label={label}
+        count={formatter.formatNumber(count, {
+          maximumFractionDigits: 1,
+          notation: "compact",
+        })}
         onPress={() => onSelect(key)}
-        style={({ pressed }) => [
-          styles.chip,
-          active ? styles.chipActive : styles.chipInactive,
-          pressed
-            ? active
-              ? styles.chipActivePressed
-              : styles.chipPressed
-            : null,
-        ]}
-      >
-        <Text
-          style={[styles.label, active ? styles.labelActive : null]}
-          numberOfLines={1}
-        >
-          {label}
-        </Text>
-        <Text
-          style={[styles.count, active ? styles.labelActive : null]}
-          numberOfLines={1}
-        >
-          {formatter.formatNumber(count, {
-            maximumFractionDigits: 1,
-            notation: "compact",
-          })}
-        </Text>
-      </StyledPressable>
+      />
     );
   };
 

@@ -13,6 +13,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isMessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { X } from "lucide-react-native";
+import Animated, { Keyframe, ReduceMotion } from "react-native-reanimated";
+
+const noticeEntrance = new Keyframe({
+  0: { opacity: 0, transform: [{ translateY: 6 }] },
+  100: { opacity: 1, transform: [{ translateY: 0 }] },
+})
+  .duration(160)
+  .reduceMotion(ReduceMotion.System);
+const noticeExit = new Keyframe({
+  0: { opacity: 1, transform: [{ translateY: 0 }] },
+  100: { opacity: 0, transform: [{ translateY: 6 }] },
+})
+  .duration(120)
+  .reduceMotion(ReduceMotion.System);
 
 import { radiusTokens } from "../../styles/tokens";
 import {
@@ -139,7 +153,10 @@ export function NativeNoticeHost({
   if (!notice || appState !== "active") return null;
 
   return (
-    <View
+    <Animated.View
+      key={notice.id}
+      entering={noticeEntrance}
+      exiting={noticeExit}
       pointerEvents="box-none"
       style={[
         themedStyles.root,
@@ -153,7 +170,7 @@ export function NativeNoticeHost({
         notice={notice}
         onPress={() => dismissNativeNotice(notice.id)}
       />
-    </View>
+    </Animated.View>
   );
 }
 

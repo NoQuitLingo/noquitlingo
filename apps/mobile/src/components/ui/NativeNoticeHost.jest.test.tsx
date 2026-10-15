@@ -59,6 +59,9 @@ describe("NativeNoticeHost", () => {
     });
 
     expect(screen.getByText("Saved")).toBeTruthy();
+    const root = screen.getByTestId("native-notice-root");
+    expect(root.props.entering).toBeDefined();
+    expect(root.props.exiting).toBeDefined();
     act(() => jest.advanceTimersByTime(1200));
     expect(screen.queryByText("Saved")).toBeNull();
   });
