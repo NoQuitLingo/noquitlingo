@@ -49,8 +49,8 @@ the capability opt-out. Native changes require a fresh shell, not an OTA update.
   resources; it never exposes the selected folder using `loadFileURL`.
 - Publisher HTML/CSS/JS runs without app message handlers, credentials, arbitrary
   file access, popups, downloads, or file-upload panels. CSP and native navigation
-  restrictions are not an all-channel network-firewall claim. App-managed
-  `local-only` policy is separate from publisher networking.
+  restrictions are not an all-channel network-firewall claim. Per-source
+  enablement is separate from publisher networking.
 - `entry://` links remain bounded suggestions requiring the existing trusted
   popup confirmation. `sound://` uses source-local native audio; Speex uses the
   same bounded Rust decoder as Android/Desktop. Failed optional fonts use system

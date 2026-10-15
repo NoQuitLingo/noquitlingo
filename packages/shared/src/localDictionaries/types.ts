@@ -66,8 +66,6 @@ export type DeviceCatalog = {
   folders: DeviceFolder[];
   sources: DeviceSource[];
   operation?: CatalogOperation;
-  /** Legacy native metadata; online lookup is controlled only by account selection. */
-  policy: "local-only" | "selected-online";
 };
 export type DictionaryDocumentRef = { documentId: string; headword: string };
 export type DictionaryHtmlBody = {
@@ -123,7 +121,6 @@ export type LocalDictionaryRequest =
       installationId: string;
       themeMode: DictionaryThemeMode;
     }
-  | { operation: "policy"; policy: "local-only" | "selected-online" }
   | { operation: "rebuild"; installationId: string; requestId: string }
   | {
       operation: "resources-list";

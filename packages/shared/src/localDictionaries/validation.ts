@@ -21,7 +21,6 @@ const fields: Record<LocalDictionaryRequest["operation"], string[]> = {
   enabled: ["installationId", "enabled"],
   order: ["installationIds"],
   theme: ["installationId", "themeMode"],
-  policy: ["policy"],
   rebuild: ["installationId", "requestId"],
   "resources-list": ["installationId", "directory", "offset", "requestId"],
   "resources-assign": [
@@ -112,8 +111,6 @@ export function validateLocalDictionaryRequest(
     if (key === "enabled" && typeof v !== "boolean")
       throw new Error("invalid-request");
     if (key === "themeMode" && v !== "app" && v !== "dictionary")
-      throw new Error("invalid-request");
-    if (key === "policy" && v !== "local-only" && v !== "selected-online")
       throw new Error("invalid-request");
     if (
       key === "offset" &&

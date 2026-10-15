@@ -43,7 +43,6 @@ const theme: ResolvedDictionaryTheme = {
 const catalog: DeviceCatalog = {
   supported: true,
   qualified: false,
-  policy: "local-only",
   folders: [],
   sources: [
     {

@@ -20,7 +20,6 @@ afterEach(async () => {
 const catalog: DeviceCatalog = {
   supported: true,
   qualified: false,
-  policy: "local-only",
   sources: [],
   folders: [],
 };
@@ -191,51 +190,43 @@ describe("device dictionary settings view model", () => {
       themeMode: "app",
     });
   });
-  it("projects legacy native settings without exposing a lookup policy", async () => {
-    let finish!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    let persisted = catalog;
-    const model = await mount({
-      subscribe: () => () => undefined,
-      request: async (r) => {
-        if (r.operation === "policy") {
-          await gate;
-          persisted = { ...catalog, policy: r.policy };
-        }
-        return { status: "ok", data: persisted };
-      },
-    });
-    let result!: Promise<boolean>;
-    await act(async () => {
-      result = model().actions.perform({
-        operation: "policy",
-        policy: "selected-online",
-      });
-      await flush();
-    });
-    expect(model().data.catalog?.policy).toBe("selected-online");
-    expect(model().data).not.toHaveProperty("lookupPolicy");
-    await act(async () => {
-      finish();
-      await result;
-    });
-    expect(model().data.catalog?.policy).toBe("selected-online");
-  });
-  it("does not let a stale subscription read replace a confirmed setting", async () => {
+  it("does not let a stale subscription read replace a confirmed source choice", async () => {
     let notify!: () => void;
     let stale!: (r: LocalDictionaryResponse) => void;
     let deferRead = false;
-    let persisted = catalog;
+    const original: DeviceCatalog = {
+      ...catalog,
+      sources: [
+        {
+          installationId: "one",
+          folderId: "folder",
+          title: "Dictionary",
+          revision: "r1",
+          enabled: false,
+          order: 0,
+          status: "ready",
+          warnings: [],
+          contentBytes: "100",
+          indexBytes: "10",
+          themeMode: "app",
+        },
+      ],
+    };
+    let persisted = original;
     const model = await mount({
       subscribe: (listener) => {
         notify = listener;
         return () => undefined;
       },
       request: async (r) => {
-        if (r.operation === "policy")
-          persisted = { ...catalog, policy: r.policy };
+        if (r.operation === "enabled")
+          persisted = {
+            ...original,
+            sources: original.sources.map((source) => ({
+              ...source,
+              enabled: r.enabled,
+            })),
+          };
         if (r.operation === "catalog" && deferRead) {
           deferRead = false;
           return new Promise((resolve) => {
@@ -252,14 +243,15 @@ describe("device dictionary settings view model", () => {
     });
     await act(async () => {
       await model().actions.perform({
-        operation: "policy",
-        policy: "selected-online",
+        operation: "enabled",
+        installationId: "one",
+        enabled: true,
       });
     });
     await act(async () => {
-      stale({ status: "ok", data: catalog });
+      stale({ status: "ok", data: original });
       await flush();
     });
-    expect(model().data.catalog?.policy).toBe("selected-online");
+    expect(model().data.catalog?.sources[0].enabled).toBe(true);
   });
 });

@@ -45,9 +45,11 @@ product default, not release qualification: catalogs remain `qualified: false`. 
   locators, definitions or resource bytes. Unlink retains all original files.
 - Local dictionaries are additive: enabled device sources and selected online
   sources are queried independently, with no dictionary-mode switch or online
-  consent dialog. Ignore legacy native catalog `policy` values; they must not
-  override account selections, pronunciation, or popup features. Unset online
-  selection uses normal defaults; explicit `[]` disables online dictionaries.
+  consent dialog or catalog-wide lookup policy. Upgrades and catalog refreshes
+  preserve each source's enabled/disabled choice and ordering. Device capability,
+  missing files, and temporary source availability must not rewrite saved account
+  selections or enable a disabled local source. Unset online selection uses normal
+  defaults; explicit `[]` disables online dictionaries.
   A pending/failed device catalog must not block selected online sources.
 - Only one source-scoped viewer may be mounted. Close/source/account/background
   retirement cancels owned work and disposes the viewer/audio; reservations remain
@@ -73,8 +75,8 @@ product default, not release qualification: catalogs remain `qualified: false`. 
   replaces dictionary-specific static repairs with original publisher content in
   a normal Android WebView and the existing Desktop host. Keep resource admission,
   app isolation and bounded page disposal; publisher code has no app bridge.
-  Android explicitly does not promise all-channel network denial. App-managed
-  `local-only` lookup policy is not a socket firewall. Its content surface stays light
+  Android explicitly does not promise all-channel network denial. Dictionary
+  source selection is not a socket firewall. Its content surface stays light
   in dark app chrome to preserve contrast with publisher light panels; full publisher
   dark conversion is not implemented.
 - iOS integration requires iOS 18.4+ (the public API to deny publisher file-upload

@@ -40,7 +40,7 @@ public final class LocalDictionariesModule: Module {
           self.resolve(promise, data: nil); return
         }
         if op == "retire" { self.store.cancelAll(); self.cancelPicker(); self.resolve(promise, data: nil); return }
-        if ["unlink", "resources-assign", "enabled", "reconnect", "refresh", "rebuild", "policy"].contains(op) { self.store.cancelAll() }
+        if ["unlink", "resources-assign", "enabled", "reconnect", "refresh", "rebuild"].contains(op) { self.store.cancelAll() }
         let id = request["requestId"] as? String ?? dictionaryID()
         let work = try self.store.admit(id)
         if op == "link" || op == "reconnect" {

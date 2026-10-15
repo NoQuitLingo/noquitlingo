@@ -51,8 +51,6 @@ function projectChanges(catalog: DeviceCatalog, changes: PendingChange[]) {
               : { ...source, order };
           }),
         };
-      case "policy":
-        return { ...next, policy: request.policy };
       default:
         return next;
     }

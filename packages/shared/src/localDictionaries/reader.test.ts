@@ -36,13 +36,12 @@ afterEach(() => {
     .reverse()
     .forEach((f) => f());
 });
-function setup(policy: DeviceCatalog["policy"] = "local-only") {
+function setup() {
   let catalog: DeviceCatalog = {
     supported: true,
     qualified: false,
     sources: [source()],
     folders: [],
-    policy,
   };
   const listeners = new Set<() => void>();
   const scopeListeners = new Set<
@@ -209,7 +208,7 @@ describe("linked dictionary composition", () => {
     expect(f.remote.lookup).not.toHaveBeenCalled();
   });
 
-  it("combines legacy local-only catalogs with selected online sources and retains local results on remote failure", async () => {
+  it("combines enabled local dictionaries with selected online sources and retains local results on remote failure", async () => {
     const f = setup();
     f.start("US", ["online"]);
     await flush();
@@ -247,7 +246,7 @@ describe("linked dictionary composition", () => {
     },
   );
   it("does not default online after an empty local selection, local miss, or explicit empty remote selection", async () => {
-    const f = setup("selected-online");
+    const f = setup();
     f.replace({ ...f.catalog(), sources: [] });
     f.start("missing", []);
     await flush();

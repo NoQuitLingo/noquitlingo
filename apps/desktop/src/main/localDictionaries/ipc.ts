@@ -133,7 +133,6 @@ export function registerLocalDictionaryIpc(options: {
         [
           "retire",
           "unlink",
-          "policy",
           "enabled",
           "refresh",
           "reconnect",

@@ -54,7 +54,6 @@ describe("resource assignment setup", () => {
           data: {
             supported: true,
             qualified: false,
-            policy: "local-only",
             folders: [],
             sources: [
               { installationId: "one", resourceGrantRevision: "grant2" },

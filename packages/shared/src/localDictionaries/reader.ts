@@ -109,7 +109,7 @@ const querySource = (
 
 /** One profile-local catalog, separate remote observer/lease. No device ID or
  * definition can reach the existing remote reader. Online sources follow account
- * selection independently of the native catalog, including legacy policy values. */
+ * selection independently of the native catalog. */
 export function createLinkedDictionaryReader(
   port: LocalDictionaryPort,
   remote: DictionaryReader,

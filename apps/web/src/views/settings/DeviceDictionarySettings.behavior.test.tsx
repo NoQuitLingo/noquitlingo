@@ -17,7 +17,6 @@ import DeviceDictionarySettingsPage from "./DeviceDictionarySettingsPage";
 const makeCatalog = (): DeviceCatalog => ({
   supported: true,
   qualified: false,
-  policy: "local-only",
   folders: [
     { folderId: "folder", label: "Dictionary folder", status: "ready" },
   ],
@@ -56,7 +55,6 @@ const defaultRequest = async (
       ...s,
       order: r.installationIds.indexOf(s.installationId),
     }));
-  if (r.operation === "policy") catalog.policy = r.policy;
   if (r.operation === "unlink") {
     catalog.sources = [];
     catalog.folders = [];
@@ -291,7 +289,7 @@ describe("device-profile dictionary settings", () => {
       dialog,
     );
   });
-  it("keeps online choices independent of legacy native policy without a consent dialog", async () => {
+  it("keeps online choices independent of device selections without a consent dialog", async () => {
     const saveOnline = vi.fn();
     render(
       <DeviceDictionarySettings
@@ -316,7 +314,7 @@ describe("device-profile dictionary settings", () => {
     expect(
       screen.queryByRole("dialog", { name: "Allow online lookup" }),
     ).toBeNull();
-    expect(request.mock.calls.some(([r]) => r.operation === "policy")).toBe(
+    expect(request.mock.calls.some(([r]) => r.operation !== "catalog")).toBe(
       false,
     );
   });
@@ -347,7 +345,6 @@ describe("device-profile dictionary settings", () => {
     ).toEqual(["Local Dictionary", "Second Dictionary"]);
   });
   it("renders device and online choices in one list without sending online IDs to the device port", async () => {
-    catalog.policy = "selected-online";
     const saveOnline = vi.fn();
     render(
       <DeviceDictionarySettings

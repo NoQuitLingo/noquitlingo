@@ -30,7 +30,6 @@ export const localDictionaryPort: LocalDictionaryPort = {
               qualified: false,
               folders: [],
               sources: [],
-              policy: "local-only",
             },
           }
         : { status: "error", code: "unsupported" };

@@ -45,11 +45,21 @@ final class DictionaryTests: XCTestCase {
     XCTAssertTrue(try dictionaryMedia("test.spx", bytes: wave).audio)
     XCTAssertThrowsError(try store.resource(id, revision: currentRevision, path: "../example.mdx", work: work))
     let restored = DictionaryStore(area: area)
+    XCTAssertEqual(try firstSource(restored.snapshot())["enabled"] as? Bool, true)
     XCTAssertEqual(try lookup(restored, id: id, word: "unseen", work: work)["status"] as? String, "found")
     let dup = try lookup(restored, id: id, word: "dup", work: work)
     XCTAssertEqual((dup["body"] as? DictionaryJSON)?["total"] as? Int, 2)
+    _ = try restored.request(["operation": "enabled", "installationId": id, "enabled": false], work: work)
+    let catalogURL = area.appendingPathComponent("catalog.json")
+    var persisted = try dictionaryObject(Data(contentsOf: catalogURL))
+    persisted["unusedMetadata"] = "ignored"
+    try JSONSerialization.data(withJSONObject: persisted).write(to: catalogURL, options: .atomic)
+    let disabled = DictionaryStore(area: area)
+    XCTAssertEqual(try firstSource(disabled.snapshot())["installationId"] as? String, id)
+    XCTAssertEqual(try firstSource(disabled.snapshot())["enabled"] as? Bool, false)
     XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("example.mdx")), original)
-    _ = try store.request(["operation": "unlink", "folderId": source["folderId"]!], work: work)
+    _ = try disabled.request(["operation": "unlink", "folderId": source["folderId"]!], work: work)
+    XCTAssertEqual(Set(try dictionaryObject(Data(contentsOf: catalogURL)).keys), Set(["version", "folders", "sources"]))
     XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("example.mdx").path))
   }
   func testChangedSourcesAndCancellationAreRejected() throws {

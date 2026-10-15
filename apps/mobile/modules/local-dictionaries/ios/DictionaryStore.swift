@@ -39,8 +39,6 @@ private struct DictionaryCatalog: Codable {
   var version = 1
   var folders: [DictionaryFolder] = []
   var sources: [DictionarySource] = []
-  // Legacy wire field; app lookup ignores it and follows source selections.
-  var policy = "selected-online"
 }
 private struct DictionaryReference {
   let sourceID: String
@@ -110,8 +108,7 @@ final class DictionaryStore {
           catalog = try JSONDecoder().decode(DictionaryCatalog.self, from: bytes)
           guard catalog.version == 1, catalog.folders.count <= 8, catalog.sources.count <= 32,
             Set(catalog.folders.map(\.id)).count == catalog.folders.count,
-            Set(catalog.sources.map(\.id)).count == catalog.sources.count,
-            ["local-only", "selected-online"].contains(catalog.policy) else { throw DictionaryFailure("invalid-request") }
+            Set(catalog.sources.map(\.id)).count == catalog.sources.count else { throw DictionaryFailure("invalid-request") }
           for f in catalog.folders { guard dictionaryIsID(f.id), f.bookmark.count <= 64 * 1024, f.label.count <= 256 else { throw DictionaryFailure("invalid-request") } }
           var total: UInt64 = 0
           for i in catalog.sources.indices {
@@ -158,7 +155,7 @@ final class DictionaryStore {
   func snapshot() throws -> DictionaryJSON {
     try restore()
     return locked {
-      var value: DictionaryJSON = ["supported": Self.available, "qualified": false, "policy": catalog.policy,
+      var value: DictionaryJSON = ["supported": Self.available, "qualified": false,
         "folders": catalog.folders.map { f -> DictionaryJSON in
           var row: DictionaryJSON = ["folderId": f.id, "label": f.label, "status": f.status]
           if let scan = f.lastScan { row["lastScan"] = scan }; return row
@@ -513,7 +510,6 @@ final class DictionaryStore {
       switch op {
       case "unlink":
         let id = try dictionaryString(r, "folderId"); catalog.folders.removeAll { $0.id == id }; catalog.sources.removeAll { $0.folderID == id }; retire()
-      case "policy": catalog.policy = try dictionaryString(r, "policy"); retire()
       case "order":
         let ids = r["installationIds"] as? [String] ?? []
         guard Set(ids) == Set(catalog.sources.map(\.id)) else { throw DictionaryFailure("invalid-request") }

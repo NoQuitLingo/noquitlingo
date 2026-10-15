@@ -51,7 +51,6 @@ type Stored = {
   version: 1;
   folders: Folder[];
   sources: Source[];
-  policy: DeviceCatalog["policy"];
 };
 const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -185,8 +184,6 @@ export class DesktopDictionaryCatalog {
     version: 1,
     folders: [],
     sources: [],
-    // Legacy wire field; app lookup ignores it and follows source selections.
-    policy: "selected-online",
   };
   private operation?: DeviceCatalog["operation"];
   private ready: Promise<void>;
@@ -245,8 +242,7 @@ export class DesktopDictionaryCatalog {
         !Array.isArray(data.folders) ||
         !Array.isArray(data.sources) ||
         data.folders.length > L.folders ||
-        data.sources.length > L.sources ||
-        !["local-only", "selected-online"].includes(data.policy)
+        data.sources.length > L.sources
       )
         fail("invalid-request");
       if (
@@ -257,7 +253,8 @@ export class DesktopDictionaryCatalog {
         data.sources.some(
           (s) =>
             !data.folders.some((f) => f.folderId === s.folderId) ||
-            !/^[a-zA-Z0-9_-]{1,100}$/.test(s.installationId),
+            !/^[a-zA-Z0-9_-]{1,100}$/.test(s.installationId) ||
+            typeof s.enabled !== "boolean",
         )
       )
         fail("invalid-request");
@@ -287,7 +284,11 @@ export class DesktopDictionaryCatalog {
         )
           fail("invalid-request");
       }
-      this.stored = data;
+      this.stored = {
+        version: 1,
+        folders: data.folders,
+        sources: data.sources,
+      };
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT")
         throw new DictionaryHostError("read-failed");
@@ -373,7 +374,6 @@ export class DesktopDictionaryCatalog {
         )
         .sort((a, b) => a.order - b.order),
       operation: this.operation,
-      policy: this.stored.policy,
     };
   }
   private persist(): Promise<void> {
@@ -1007,11 +1007,7 @@ export class DesktopDictionaryCatalog {
         });
       return;
     }
-    if (request.operation === "policy") {
-      this.stored.policy = request.policy;
-      this.refs.clear();
-      this.emit();
-    } else if (request.operation === "order") {
+    if (request.operation === "order") {
       if (
         request.installationIds.length !== this.stored.sources.length ||
         request.installationIds.some(

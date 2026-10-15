@@ -42,8 +42,7 @@ internal class Work(val cancelled: AtomicBoolean = AtomicBoolean(false), @Volati
 internal class DictionaryStore(private val context: Context) {
   private val area = File(context.noBackupFilesDir, "linked-dictionaries").apply { mkdirs() }
   private val catalogFile = AtomicFile(File(area, "catalog.json"))
-  // Legacy wire field; app lookup no longer uses catalog policy to gate online sources.
-  private var catalog = JSONObject().put("version", 1).put("folders", JSONArray()).put("sources", JSONArray()).put("policy", "selected-online")
+  private var catalog = JSONObject().put("version", 1).put("folders", JSONArray()).put("sources", JSONArray())
   private val references = linkedMapOf<String, JSONObject>()
   private val resourceCache = DictionaryReadCache()
   val jobs = ConcurrentHashMap<String, Work>()
@@ -70,7 +69,7 @@ internal class DictionaryStore(private val context: Context) {
     return file
   }
   private fun validateStoredCatalog(value: JSONObject) {
-    if (value.keys().asSequence().toSet() != setOf("version", "folders", "sources", "policy") || value.getInt("version") != 1 || value.getString("policy") !in setOf("local-only", "selected-online")) fail("invalid-request")
+    if (value.getInt("version") != 1) fail("invalid-request")
     val folders = arrayRows(value.getJSONArray("folders")); val sources = arrayRows(value.getJSONArray("sources"))
     if (folders.size > 8 || sources.size > 32) fail("limit-exceeded")
     val ids = Regex("^[a-zA-Z0-9_-]{1,100}$")
@@ -123,7 +122,9 @@ internal class DictionaryStore(private val context: Context) {
         if (catalogFile.baseFile.length() > 2 * 1024 * 1024) fail("limit-exceeded")
         val restored = JSONObject(catalogFile.openRead().use { it.readBytes().toString(Charsets.UTF_8) })
         validateStoredCatalog(restored)
-        catalog = restored
+        // Decode the owned schema only, just as the Codable host does. Unknown
+        // metadata cannot invalidate or override durable per-source choices.
+        catalog = JSONObject().put("version", 1).put("folders", restored.getJSONArray("folders")).put("sources", restored.getJSONArray("sources"))
         durableCatalog = catalog.toString()
       } catch (_: Exception) { restoreError = true; return }
     }
@@ -170,7 +171,7 @@ internal class DictionaryStore(private val context: Context) {
       put("resourcesConfigured", s.has("resourceGrant")); put("resourceGrantRevision", s.optJSONObject("resourceGrant")?.getString("revision") ?: "unconfigured")
     }) }
     return JSONObject().put("supported", BuildConfig.LINKED_DICTIONARIES_ENABLED).put("qualified", false)
-      .put("folders", folders).put("sources", sources).put("policy", catalog.getString("policy")).put("operation", operation)
+      .put("folders", folders).put("sources", sources).put("operation", operation)
   }
   /** Called with the catalog lock. No definition/media extraction, only the
    * native source-bound key index. Errors stop until an explicit retry/refresh. */
@@ -546,7 +547,6 @@ internal class DictionaryStore(private val context: Context) {
         }
         cleanDerivedFiles()
       }
-      "policy" -> { catalog.put("policy", r.getString("policy")); retire(); persist() }
       "order" -> {
         val ids = r.getJSONArray("installationIds"); if (ids.length() != rows("sources").size) fail("invalid-request")
         for (i in 0 until ids.length()) source(ids.getString(i)).put("order", i)

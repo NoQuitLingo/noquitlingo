@@ -155,10 +155,46 @@ try {
   );
   const reopened = await request({ operation: "catalog" });
   assert.equal(reopened.sources[0].installationId, source.installationId);
+  assert.equal(reopened.sources[0].enabled, true);
   assert.equal(
     (await lookup("unseen")).status,
     "found",
     "backend-independent cold unseen lookup",
+  );
+  await request({
+    operation: "enabled",
+    installationId: source.installationId,
+    enabled: false,
+  });
+  await catalog.close();
+  const catalogPath = join(app, "catalog.json");
+  const stored = JSON.parse(await readFile(catalogPath, "utf8"));
+  await writeFile(
+    catalogPath,
+    JSON.stringify({ ...stored, unusedMetadata: "ignored" }),
+  );
+  catalog = new DesktopDictionaryCatalog(
+    app,
+    join(core, "mdict-host" + suffix),
+    true,
+    async () => originals,
+  );
+  const disabled = await request({ operation: "catalog" });
+  assert.equal(disabled.sources[0].installationId, source.installationId);
+  assert.equal(
+    disabled.sources[0].enabled,
+    false,
+    "reload preserves deliberate disabled choice",
+  );
+  await request({
+    operation: "enabled",
+    installationId: source.installationId,
+    enabled: true,
+  });
+  assert.deepEqual(
+    Object.keys(JSON.parse(await readFile(catalogPath, "utf8"))).sort(),
+    ["folders", "sources", "version"],
+    "persistence emits only the current catalog schema",
   );
   const page = await lookup("apple");
   const image = await catalog.resource(

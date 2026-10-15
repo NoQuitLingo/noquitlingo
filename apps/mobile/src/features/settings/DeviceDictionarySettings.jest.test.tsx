@@ -102,7 +102,6 @@ jest.mock("react-native-sortables", () => {
 const makeCatalog = (): DeviceCatalog => ({
   supported: true,
   qualified: false,
-  policy: "local-only",
   folders: [
     { folderId: "folder", label: "Dictionary folder", status: "ready" },
   ],
@@ -142,7 +141,6 @@ beforeEach(() => {
             ? { ...s, themeMode: r.themeMode }
             : s,
         );
-      if (r.operation === "policy") catalog.policy = r.policy;
       if (r.operation === "order")
         catalog.sources = catalog.sources.map((s) => ({
           ...s,
@@ -341,7 +339,6 @@ describe("independent device dictionary settings", () => {
     expect(screen.queryByRole("button", { name: "Linked folders" })).toBeNull();
   });
   it("joins account sources after device sources without mixing their saved IDs", async () => {
-    catalog.policy = "selected-online";
     const saveOnline = jest.fn();
     const { unmount } = render(
       <DeviceDictionarySettings
@@ -481,7 +478,7 @@ describe("independent device dictionary settings", () => {
     });
     expect(screen.queryByTestId("dictionary-operation-progress")).toBeNull();
   });
-  it("uses saved online selections alongside local sources without consent or a policy write", async () => {
+  it("uses saved online selections alongside local sources without consent or a device mutation", async () => {
     const saveOnline = jest.fn();
     const view = render(<UnifiedSettings saveOnline={saveOnline} />);
     await screen.findByText("Local Dictionary");
@@ -501,7 +498,7 @@ describe("independent device dictionary settings", () => {
       screen.getByRole("checkbox", { name: "Online two dictionary source" }),
     ).toBeChecked();
     expect(confirm).not.toHaveBeenCalled();
-    expect(request.mock.calls.some(([r]) => r.operation === "policy")).toBe(
+    expect(request.mock.calls.some(([r]) => r.operation !== "catalog")).toBe(
       false,
     );
     view.unmount();

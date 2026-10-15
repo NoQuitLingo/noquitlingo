@@ -321,7 +321,6 @@ describe("useWordExplainer lookup logging", () => {
                 supported: true,
                 qualified: false,
                 folders: [],
-                policy: "local-only",
                 sources: [
                   {
                     installationId: "opaque",

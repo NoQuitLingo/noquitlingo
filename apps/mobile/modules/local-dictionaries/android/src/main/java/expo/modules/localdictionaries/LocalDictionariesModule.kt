@@ -126,7 +126,6 @@ private fun validateRequestObject(raw: String): JSONObject {
     "enabled" -> setOf("installationId", "enabled")
     "order" -> setOf("installationIds")
     "theme" -> setOf("installationId", "themeMode")
-    "policy" -> setOf("policy")
     "rebuild" -> setOf("installationId", "requestId")
     "resources-list" -> setOf("installationId", "directory", "offset", "requestId")
     "resources-assign" -> setOf("installationId", "grantRevision", "assignments", "requestId")
@@ -142,7 +141,6 @@ private fun validateRequestObject(raw: String): JSONObject {
   if (r.has("directory") && (r.opt("directory") !is String || !resourcePath(r.getString("directory"), true))) fail("invalid-request")
   if (r.has("assignments")) resourceAssignments(r.getJSONArray("assignments"))
   if (r.has("enabled") && r.opt("enabled") !is Boolean) fail("invalid-request")
-  if (r.has("policy") && r.optString("policy") !in setOf("local-only", "selected-online")) fail("invalid-request")
   if (r.has("themeMode") && r.optString("themeMode") !in setOf("app", "dictionary")) fail("invalid-request")
   if (r.has("query")) { if (r.opt("query") !is String) fail("invalid-request"); val q = r.getString("query"); if (q.isBlank() || q.contains('\u0000') || q.toByteArray().size > 1024) fail("invalid-request") }
   if (r.has("offset") && (r.opt("offset") !is Number || r.getDouble("offset") != r.getInt("offset").toDouble() || r.getInt("offset") !in 0..1000000)) fail("invalid-request")

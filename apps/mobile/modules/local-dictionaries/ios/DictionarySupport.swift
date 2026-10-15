@@ -53,7 +53,7 @@ func validateDictionaryRequest(_ raw: String) throws -> DictionaryJSON {
     "catalog": [], "retire": [], "link": ["requestId"], "cancel": ["requestId"],
     "refresh": ["folderId", "requestId"], "reconnect": ["folderId", "requestId"], "unlink": ["folderId"],
     "enabled": ["installationId", "enabled"], "order": ["installationIds"], "theme": ["installationId", "themeMode"],
-    "policy": ["policy"], "rebuild": ["installationId", "requestId"],
+    "rebuild": ["installationId", "requestId"],
     "resources-list": ["installationId", "directory", "offset", "requestId"],
     "resources-assign": ["installationId", "grantRevision", "assignments", "requestId"],
     "lookup": ["installationId", "query", "offset", "requestId"],
@@ -70,7 +70,6 @@ func validateDictionaryRequest(_ raw: String) throws -> DictionaryJSON {
     if name == "assignments" { _ = try dictionaryAssignments(value) }
     if name == "installationIds" { guard let ids = value as? [String], ids.count <= 32, Set(ids).count == ids.count, ids.allSatisfy({ dictionaryIsID($0) }) else { throw DictionaryFailure("invalid-request") } }
     if name == "themeMode", !["app", "dictionary"].contains(value as? String ?? "") { throw DictionaryFailure("invalid-request") }
-    if name == "policy", !["local-only", "selected-online"].contains(value as? String ?? "") { throw DictionaryFailure("invalid-request") }
   }
   return r
 }
