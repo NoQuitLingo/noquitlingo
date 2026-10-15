@@ -12,6 +12,7 @@ import {
   View,
   Text,
   Modal,
+  useWindowDimensions,
   Pressable,
   TouchableOpacity,
   ScrollView,
@@ -37,6 +38,12 @@ import {
   Calendar,
   Puzzle,
 } from "lucide-react-native";
+import {
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler";
+import Reanimated from "react-native-reanimated";
+import { useModalSheetMotion } from "./ui/useModalSheetMotion";
 import { vocabularyApi } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -1135,6 +1142,8 @@ export const DictionaryActionFooter = memo(function DictionaryActionFooter({
 });
 
 export function DictionaryModal(props: DictionaryModalProps) {
+  const { height } = useWindowDimensions();
+  const sheetMotion = useModalSheetMotion(props.visible, props.onClose, height);
   const cache = getMobileClientCache();
   const admission = useSyncExternalStore(
     useCallback((listener) => cache.subscribe(listener), [cache]),
@@ -1152,12 +1161,19 @@ export function DictionaryModal(props: DictionaryModalProps) {
   ]);
   return (
     <Modal
-      animationType="slide"
+      animationType="none"
       transparent
-      visible={props.visible}
-      onRequestClose={props.onClose}
+      visible={sheetMotion.presented}
+      onRequestClose={sheetMotion.close}
     >
-      <DictionaryModalContent key={lookupKey} {...props} />
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <DictionaryModalContent
+          key={lookupKey}
+          {...props}
+          sheetMotion={sheetMotion}
+          onClose={sheetMotion.close}
+        />
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -1189,7 +1205,10 @@ function DictionaryModalContent({
   lookupSourceMeta,
   contextualLookupSessionKey = null,
   conversation,
-}: DictionaryModalProps) {
+  sheetMotion,
+}: DictionaryModalProps & {
+  sheetMotion: ReturnType<typeof useModalSheetMotion>;
+}) {
   const { t, formatter, locale } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const insets = useSafeAreaInsets();
@@ -1578,21 +1597,61 @@ function DictionaryModalContent({
       behavior="padding"
       enabled={Platform.OS !== "android" || isAndroidKeyboardVisible}
     >
-      <Pressable
-        testID="dictionary-modal-backdrop"
-        accessible={false}
-        importantForAccessibility="no"
-        onPress={onClose}
-        style={[
-          StyleSheet.absoluteFill,
-          { backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.7) },
-        ]}
-      />
-      <View
+      <Reanimated.View
+        style={[StyleSheet.absoluteFill, sheetMotion.backdropStyle]}
+        pointerEvents={sheetMotion.backdropVisible ? "auto" : "none"}
+      >
+        <Pressable
+          testID="dictionary-modal-backdrop"
+          pointerEvents={sheetMotion.backdropVisible ? "auto" : "none"}
+          accessible={false}
+          importantForAccessibility="no"
+          onPress={onClose}
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: sheetMotion.backdropVisible
+                ? rgbaToken(colors.overlay.scrimRgb, 0.28)
+                : "transparent",
+            },
+          ]}
+        />
+      </Reanimated.View>
+      <Reanimated.View
+        pointerEvents={sheetMotion.backdropVisible ? "auto" : "none"}
+        accessibilityElementsHidden={!sheetMotion.backdropVisible}
+        importantForAccessibility={
+          sheetMotion.backdropVisible ? "auto" : "no-hide-descendants"
+        }
         className="bg-surface-raised h-[85%] rounded-t-3xl p-0 border-t border-border shadow-2xl"
-        style={[nativeWindFallbacks.borderTopDefault, { zIndex: 1 }]}
+        style={[
+          nativeWindFallbacks.borderTopDefault,
+          { zIndex: 1 },
+          sheetMotion.sheetStyle,
+        ]}
         onTouchStart={onUserActivity}
       >
+        <GestureDetector gesture={sheetMotion.gesture}>
+          <View
+            testID="dictionary-modal-drag-area"
+            accessible={false}
+            importantForAccessibility="no"
+            style={{
+              minHeight: 44,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <View
+              style={{
+                width: 42,
+                height: 4,
+                borderRadius: 999,
+                backgroundColor: colors.action.secondaryBg,
+              }}
+            />
+          </View>
+        </GestureDetector>
         <DictionaryModalHeader
           selectedWord={inspectorData?.word || selectedWord}
           allowCloudAudio={!localOnly}
@@ -1760,7 +1819,7 @@ function DictionaryModalContent({
         ) : (
           <View style={{ height: Math.max(insets.bottom, 12) }} />
         )}
-      </View>
+      </Reanimated.View>
     </KeyboardAvoidingView>
   );
 }

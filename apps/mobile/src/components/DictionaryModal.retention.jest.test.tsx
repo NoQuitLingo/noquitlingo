@@ -6,6 +6,15 @@ import { DictionaryModal } from "./DictionaryModal";
 
 let mockAdmission = { scope: "account-a", epoch: 0 };
 const mockListeners = new Set<() => void>();
+jest.mock("react-native-gesture-handler", () =>
+  require("../test/reactNativeGestureHandlerMock"),
+);
+
+jest.mock("react-native-reanimated", () => ({
+  ...require("react-native-reanimated/mock"),
+  useSharedValue: (value: unknown) =>
+    require("react").useRef({ value }).current,
+}));
 jest.mock("react-native-safe-area-context", () => ({
   ...jest.requireActual("react-native-safe-area-context"),
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }),

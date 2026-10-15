@@ -52,6 +52,15 @@ const mockCache = {
     };
   },
 };
+jest.mock("react-native-gesture-handler", () =>
+  require("../test/reactNativeGestureHandlerMock"),
+);
+
+jest.mock("react-native-reanimated", () => ({
+  ...require("react-native-reanimated/mock"),
+  useSharedValue: (value: unknown) =>
+    require("react").useRef({ value }).current,
+}));
 jest.mock("../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mockCache,
 }));
@@ -1206,9 +1215,13 @@ describe("DictionaryModal contextual conversation", () => {
       <DictionaryModal {...contextualModalProps} onClose={onClose} />,
     );
 
+    expect(UNSAFE_getByType(Modal).props.animationType).toBe("none");
+    expect(screen.getByTestId("dictionary-modal-drag-area")).toHaveStyle({
+      minHeight: 44,
+    });
     fireEvent.press(screen.getByTestId("dictionary-modal-backdrop"));
     UNSAFE_getByType(Modal).props.onRequestClose();
-    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

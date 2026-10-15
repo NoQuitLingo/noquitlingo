@@ -1,7 +1,7 @@
-import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
+import React, { memo, useCallback } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
+  useWindowDimensions,
   FlatList,
   Modal,
   Pressable,
@@ -10,18 +10,11 @@ import {
   type ListRenderItem,
 } from "react-native";
 import {
-  Gesture,
   GestureDetector,
   GestureHandlerRootView,
 } from "react-native-gesture-handler";
-import Reanimated, {
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import Reanimated from "react-native-reanimated";
+import { useModalSheetMotion } from "../../../components/ui/useModalSheetMotion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -29,7 +22,6 @@ import type { ReadingLookupItem } from "../lookupItems";
 import { rgbaToken } from "../../../styles/tokens";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
 
-const DRAG_CLOSE_THRESHOLD = 96;
 const LIST_BOTTOM_PADDING = 28;
 
 interface ReadingLookupSheetProps {
@@ -146,9 +138,16 @@ const ReadingLookupRow = memo(function ReadingLookupRow({
 });
 
 export function ReadingLookupSheet(props: ReadingLookupSheetProps) {
-  // A fresh open owns fresh gesture/backdrop state. Resetting that state in an
-  // opening effect used to render the entire cached history a second time.
-  return props.visible ? <ReadingLookupSheetContent {...props} /> : null;
+  const { height } = useWindowDimensions();
+  const motion = useModalSheetMotion(props.visible, props.onClose, height);
+  return motion.presented ? (
+    <ReadingLookupSheetContent
+      {...props}
+      onClose={motion.close}
+      motion={motion}
+      sheetMaxHeight={Math.round(height * 0.72)}
+    />
+  ) : null;
 }
 
 function ReadingLookupSheetContent({
@@ -161,18 +160,16 @@ function ReadingLookupSheetContent({
   onClose,
   onJumpToSentence,
   onDeleteItem,
-}: ReadingLookupSheetProps) {
+  motion,
+  sheetMaxHeight,
+}: ReadingLookupSheetProps & {
+  motion: ReturnType<typeof useModalSheetMotion>;
+  sheetMaxHeight: number;
+}) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
   const insets = useSafeAreaInsets();
-  const sheetMaxHeight = useMemo(
-    () => Math.round(Dimensions.get("window").height * 0.72),
-    [],
-  );
   const listBottomPadding = Math.max(LIST_BOTTOM_PADDING, insets.bottom + 16);
-  const dragY = useSharedValue(0);
-  const dragClosing = useSharedValue(false);
-  const [backdropVisible, setBackdropVisible] = useState(true);
   const renderLookupItem = useCallback<ListRenderItem<ReadingLookupItem>>(
     ({ item }) => (
       <ReadingLookupRow
@@ -184,100 +181,51 @@ function ReadingLookupSheetContent({
     [onDeleteItem, onJumpToSentence],
   );
 
-  useEffect(() => () => cancelAnimation(dragY), [dragY]);
-
-  const closeImmediately = useCallback(() => {
-    cancelAnimation(dragY);
-    setBackdropVisible(false);
-    onClose();
-  }, [dragY, onClose]);
-
-  const hideBackdrop = useCallback(() => {
-    setBackdropVisible(false);
-  }, []);
-
-  const finishDragClose = useCallback(() => {
-    onClose();
-  }, [onClose]);
-
-  const dragGesture = useMemo(
-    () =>
-      Gesture.Pan()
-        .activeOffsetY([-6, 6])
-        .failOffsetX([-24, 24])
-        .onStart(() => {
-          cancelAnimation(dragY);
-          dragClosing.value = false;
-        })
-        .onUpdate((event) => {
-          dragY.value = Math.max(event.translationY, 0);
-        })
-        .onEnd((event) => {
-          const shouldClose =
-            event.translationY > DRAG_CLOSE_THRESHOLD ||
-            event.velocityY > 1_100;
-
-          if (shouldClose) {
-            dragClosing.value = true;
-            scheduleOnRN(hideBackdrop);
-            dragY.value = withTiming(
-              sheetMaxHeight,
-              { duration: 140 },
-              (finished) => {
-                if (finished) {
-                  scheduleOnRN(finishDragClose);
-                }
-              },
-            );
-            return;
-          }
-
-          dragY.value = withSpring(0);
-        })
-        .onFinalize(() => {
-          if (!dragClosing.value && dragY.value > 0) {
-            dragY.value = withSpring(0);
-          }
-        }),
-    [dragClosing, dragY, finishDragClose, hideBackdrop, sheetMaxHeight],
-  );
-
-  const dragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: dragY.value }],
-  }));
-
   return (
     <Modal
       testID="lookup-modal"
       visible={true}
       transparent={true}
       animationType="none"
-      onRequestClose={closeImmediately}
+      onRequestClose={onClose}
     >
       <GestureHandlerRootView testID="lookup-gesture-root" style={{ flex: 1 }}>
         <View
           accessibilityViewIsModal
           style={{ flex: 1, justifyContent: "flex-end" }}
         >
-          <Pressable
-            testID="lookup-backdrop"
-            accessible={false}
-            importantForAccessibility="no"
-            pointerEvents={backdropVisible ? "auto" : "none"}
-            onPress={closeImmediately}
-            style={{
-              position: "absolute",
-              top: 0,
-              right: 0,
-              bottom: 0,
-              left: 0,
-              backgroundColor: backdropVisible
-                ? rgbaToken(colors.overlay.scrimRgb, 0.28)
-                : "transparent",
-            }}
-          />
+          <Reanimated.View
+            style={[
+              { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
+              motion.backdropStyle,
+            ]}
+            pointerEvents={motion.backdropVisible ? "auto" : "none"}
+          >
+            <Pressable
+              testID="lookup-backdrop"
+              accessible={false}
+              importantForAccessibility="no"
+              pointerEvents={motion.backdropVisible ? "auto" : "none"}
+              onPress={onClose}
+              style={{
+                position: "absolute",
+                top: 0,
+                right: 0,
+                bottom: 0,
+                left: 0,
+                backgroundColor: motion.backdropVisible
+                  ? rgbaToken(colors.overlay.scrimRgb, 0.28)
+                  : "transparent",
+              }}
+            />
+          </Reanimated.View>
 
           <Reanimated.View
+            pointerEvents={motion.backdropVisible ? "auto" : "none"}
+            accessibilityElementsHidden={!motion.backdropVisible}
+            importantForAccessibility={
+              motion.backdropVisible ? "auto" : "no-hide-descendants"
+            }
             style={[
               {
                 maxHeight: sheetMaxHeight,
@@ -291,18 +239,18 @@ function ReadingLookupSheetContent({
                 shadowOffset: { width: 0, height: -4 },
                 elevation: 24,
               },
-              dragStyle,
+              motion.sheetStyle,
             ]}
           >
-            <GestureDetector gesture={dragGesture}>
+            <GestureDetector gesture={motion.gesture}>
               <View
                 testID="lookup-drag-area"
                 accessible={false}
                 importantForAccessibility="no"
                 style={{
                   alignItems: "center",
-                  paddingTop: 10,
-                  paddingBottom: 14,
+                  minHeight: 44,
+                  justifyContent: "center",
                 }}
               >
                 <View
@@ -352,7 +300,7 @@ function ReadingLookupSheetContent({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t("dictionary:readingLookups.close")}
-                  onPress={closeImmediately}
+                  onPress={onClose}
                   hitSlop={10}
                   style={{ padding: 4 }}
                 >

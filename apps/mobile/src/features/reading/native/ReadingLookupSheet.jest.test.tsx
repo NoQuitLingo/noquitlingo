@@ -5,6 +5,11 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ReadingLookupSheet } from "./ReadingLookupSheet";
 
+jest.mock("react-native-reanimated", () => ({
+  ...require("react-native-reanimated/mock"),
+  useSharedValue: (value: unknown) =>
+    require("react").useRef({ value }).current,
+}));
 jest.mock("react-native-gesture-handler", () =>
   require("../../../test/reactNativeGestureHandlerMock"),
 );
