@@ -17,10 +17,11 @@ type FloatingTabBarOptions = {
 };
 
 export function createFloatingTabBarOptions(
-  _bottomInset: number,
+  bottomInset: number,
   colors: ColorTokens,
 ): FloatingTabBarOptions {
   const verticalPadding = 6;
+  const bottomSafeArea = Math.max(0, bottomInset);
 
   return {
     safeAreaInsets: { bottom: 0 },
@@ -30,10 +31,11 @@ export function createFloatingTabBarOptions(
       right: 0,
       marginHorizontal: 0,
       bottom: 0,
-      height: FLOATING_TAB_BAR_HEIGHT,
+      // Own the bottom inset once; keep the 48-point controls above system gestures.
+      height: FLOATING_TAB_BAR_HEIGHT + bottomSafeArea,
       paddingHorizontal: 6,
       paddingTop: verticalPadding,
-      paddingBottom: verticalPadding,
+      paddingBottom: verticalPadding + bottomSafeArea,
       borderTopWidth: 1,
       borderColor: colors.border.default,
       backgroundColor: colors.surface.canvas,
