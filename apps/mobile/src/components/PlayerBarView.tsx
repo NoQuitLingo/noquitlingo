@@ -6,6 +6,8 @@ import {
   View,
 } from "react-native";
 import type { ImageProps } from "expo-image";
+import Animated, { Keyframe, ReduceMotion } from "react-native-reanimated";
+
 import { ListMusic, Music, Pause, Play, X } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { StateTransition } from "./ui/StateTransition";
@@ -14,6 +16,13 @@ import { usePodcastStyles } from "./podcast/podcastStyles";
 import { useMobileTheme } from "../theme/mobileThemeContext";
 import { CachedCoverImage } from "./CachedCoverImage";
 import { StyledPressable } from "./ui/StyledPressable";
+
+const miniPlayerEntrance = new Keyframe({
+  0: { opacity: 0, transform: [{ translateY: 8 }] },
+  100: { opacity: 1, transform: [{ translateY: 0 }] },
+})
+  .duration(180)
+  .reduceMotion(ReduceMotion.System);
 
 export type PlayerBarViewProps = {
   title: string;
@@ -75,7 +84,9 @@ export function PlayerBarView({
   });
 
   return (
-    <View
+    <Animated.View
+      entering={miniPlayerEntrance}
+      testID="mini-player"
       className={`absolute ${bottomOffset === undefined ? bottomClassName : ""} left-0 right-0 px-3 z-50`}
       style={bottomOffset === undefined ? undefined : { bottom: bottomOffset }}
     >
@@ -202,7 +213,7 @@ export function PlayerBarView({
           <X size={16} color={colors.text.muted} />
         </StyledPressable>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 

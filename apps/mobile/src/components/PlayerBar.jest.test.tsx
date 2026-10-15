@@ -111,6 +111,21 @@ describe("PlayerBar podcast loading state under Jest", () => {
     expect(view.UNSAFE_getByType(ActivityIndicator)).toBeTruthy();
   });
 
+  it("keeps the same entrance owner across playback updates and has no delaying exit", () => {
+    render(<PlayerBar />);
+    const bar = screen.getByTestId("mini-player");
+    expect(bar.props.entering).toBeDefined();
+    expect(bar.props.exiting).toBeUndefined();
+    act(() => {
+      usePodcastStore.getState().setProgress(15_000, 600_000);
+      usePodcastStore.getState().setIsPlaying(true);
+    });
+    expect(screen.getByTestId("mini-player")).toBe(bar);
+    fireEvent.press(screen.getByLabelText("Close podcast mini player"));
+    expect(screen.queryByTestId("mini-player")).toBeNull();
+    expect(mockAudioService.unload).toHaveBeenCalledTimes(1);
+  });
+
   it("pauses instead of resuming when tapped while buffering", () => {
     render(<PlayerBar />);
 
