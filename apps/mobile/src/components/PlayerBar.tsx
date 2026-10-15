@@ -1,4 +1,6 @@
 import { useRouter, usePathname, useSegments } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { getPlayerBarBottomOffset } from "../navigation/tabBarStyle";
 import {
   usePodcastStore,
   selectCurrentEpisode,
@@ -97,7 +99,8 @@ export default function PlayerBar() {
   const isHidden = shouldHideGlobalPlayerBar(pathname);
   const isDismissed = currentEpisode?.id === dismissedEpisodeId;
   const isTabScreen = isTabNavigatorPath(pathname, segments);
-  const bottomOffset = isTabScreen ? 72 : 24;
+  const insets = useSafeAreaInsets();
+  const bottomOffset = getPlayerBarBottomOffset(insets.bottom, isTabScreen);
 
   if (isHidden) return null;
   if (

@@ -1,4 +1,4 @@
-import { getApiBaseUrl } from "../lib/platform-init";
+import { authService } from "@lumoralingo/api";
 import { mobileRoutes } from "../navigation/routes";
 import { rgbaToken, type ColorTokens } from "../styles/tokens";
 
@@ -45,7 +45,8 @@ export const resolveAssetUrl = (value?: string | null) => {
   if (/^[a-z][a-z\d+.-]*:/i.test(trimmed)) {
     return trimmed;
   }
-  const base = getApiBaseUrl().replace(/\/$/, "");
+  // Read the bound API origin without importing the app bootstrap/cache graph.
+  const base = authService.getBaseUrl().replace(/\/$/, "");
   if (!base) return trimmed;
   if (trimmed.startsWith("/")) {
     return `${base}${trimmed}`;

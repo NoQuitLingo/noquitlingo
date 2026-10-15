@@ -1,5 +1,12 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { ActivityIndicator } from "react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native";
 
 import { PodcastPlaylistModal } from "./PodcastPlaylistModal";
 
@@ -25,14 +32,17 @@ jest.mock("./PodcastArtworkImage", () => {
   };
 });
 
-jest.mock("../../components/ui/NativeBottomSheet", () => {
-  const { View } = jest.requireActual("react-native");
-  return {
-    NativeBottomSheet: ({ children }: { children: React.ReactNode }) => (
-      <View>{children}</View>
-    ),
-  };
-});
+jest.mock("react-native-gesture-handler", () =>
+  require("../../test/reactNativeGestureHandlerMock"),
+);
+jest.mock("react-native-reanimated", () => ({
+  ...require("react-native-reanimated/mock"),
+  useSharedValue: (value: unknown) =>
+    require("react").useRef({ value }).current,
+}));
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 24, bottom: 24, left: 0, right: 0 }),
+}));
 
 type ModalProps = React.ComponentProps<typeof PodcastPlaylistModal>;
 type Playlist = ModalProps["playlists"][number];
@@ -56,6 +66,7 @@ const makeProps = (overrides: Partial<ModalProps> = {}): ModalProps => ({
 });
 
 describe("PodcastPlaylistModal under Jest", () => {
+  afterEach(() => jest.useRealTimers());
   it("guides first-time users to create a playlist and add the episode", () => {
     const onCreatePlaylist = jest.fn();
 
@@ -118,7 +129,8 @@ describe("PodcastPlaylistModal under Jest", () => {
     expect(onSelectPlaylist).toHaveBeenLastCalledWith("commute", true);
   });
 
-  it("shows saving state only on the playlist being changed", () => {
+  it("keeps short saves spinner-free and shows delayed progress only on the changed playlist", () => {
+    jest.useFakeTimers();
     const props = makeProps({
       episodeId: 42,
       playlists: [
@@ -141,15 +153,65 @@ describe("PodcastPlaylistModal under Jest", () => {
     ).toBe(false);
     fireEvent.press(screen.getByTestId("playlist-option-review"));
     expect(props.onSelectPlaylist).toHaveBeenCalledTimes(1);
-
+    expect(view.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+    expect(screen.queryByText("Adding…")).toBeNull();
+    act(() => jest.advanceTimersByTime(100));
     view.rerender(<PodcastPlaylistModal {...props} />);
+    act(() => jest.advanceTimersByTime(300));
+    expect(view.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+
+    fireEvent.press(screen.getByTestId("playlist-option-commute"));
+    view.rerender(<PodcastPlaylistModal {...props} isSaving />);
+    act(() => jest.advanceTimersByTime(200));
+    expect(view.UNSAFE_getAllByType(ActivityIndicator)).toHaveLength(1);
+    view.rerender(<PodcastPlaylistModal {...props} />);
+    expect(view.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
     expect(
       screen.getByTestId("playlist-option-commute").props.accessibilityState
         .busy,
     ).toBe(false);
   });
 
-  it("closes from the native sheet close action", () => {
+  it("drags from both the handle and title, snapping back or dismissing on release", () => {
+    const onClose = jest.fn();
+    render(
+      <PodcastPlaylistModal
+        {...makeProps({ onClose, playlists: [makePlaylist()] })}
+      />,
+    );
+    const handle = screen.getByTestId("playlist-modal-drag-area");
+    expect(handle).toHaveStyle({ minHeight: 44 });
+    expect(within(handle).getByText("Add to playlist")).toBeTruthy();
+    const gesture = handle.props.gesture;
+    act(() => {
+      gesture.__handlers.onStart();
+      gesture.__handlers.onUpdate({ translationY: 30 });
+      gesture.__handlers.onEnd({ translationY: 30, velocityY: 0 });
+      gesture.__handlers.onFinalize();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => {
+      gesture.__handlers.onStart();
+      gesture.__handlers.onUpdate({ translationY: 130 });
+      gesture.__handlers.onEnd({ translationY: 130, velocityY: 0 });
+      gesture.__handlers.onFinalize();
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByTestId("playlist-modal-backdrop").props.pointerEvents,
+    ).toBe("none");
+  });
+
+  it.each(["backdrop", "back"])("closes from %s", (action) => {
+    const onClose = jest.fn();
+    render(<PodcastPlaylistModal {...makeProps({ onClose })} />);
+    if (action === "backdrop")
+      fireEvent.press(screen.getByTestId("playlist-modal-backdrop"));
+    else fireEvent(screen.getByTestId("playlist-modal"), "requestClose");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes from the sheet close action", () => {
     const onClose = jest.fn();
 
     render(

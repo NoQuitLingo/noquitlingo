@@ -16,6 +16,7 @@ import {
   createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { authService } from "@lumoralingo/api";
 
 import ReviewHubScreen from "./ReviewHubScreen";
 import {
@@ -103,10 +104,6 @@ jest.mock("../../../hooks/useProtectedImageAuthToken", () => ({
   }),
 }));
 
-jest.mock("../../../lib/platform-init", () => ({
-  getApiBaseUrl: () => "https://account-b.example",
-}));
-
 jest.mock("../../../utils/analyticsTracker", () => ({
   trackScreenView: jest.fn(),
 }));
@@ -151,6 +148,9 @@ const initialMetrics = {
 
 describe("ReviewHubScreen protected covers", () => {
   beforeEach(async () => {
+    jest
+      .spyOn(authService, "getBaseUrl")
+      .mockReturnValue("https://account-b.example");
     resetNativeNoticesForTests();
     mockReviewStorage = createMemoryCacheStorage();
     mockReviewCache = new ClientReadCache(mockReviewStorage, {
@@ -205,6 +205,7 @@ describe("ReviewHubScreen protected covers", () => {
     local.dispose();
     mockReviewQueries.dispose();
     mockReviewCache.dispose();
+    jest.restoreAllMocks();
   });
 
   const renderScreen = () =>

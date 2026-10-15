@@ -165,6 +165,42 @@ it("restores each retained tab's scroll offset after the new body layout", () =>
   }
 });
 
+it("keeps dictionary reading anchored as explanation content grows without moving explanation readers", () => {
+  const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
+  try {
+    render(<DictionaryModal {...props} />);
+    act(() => jest.advanceTimersByTime(20));
+    const scroll = screen.getByTestId("dictionary-modal-scroll");
+    const layoutExplanation = (height: number) =>
+      fireEvent(screen.getByTestId("dictionary-explanation-flow"), "layout", {
+        nativeEvent: { layout: { height } },
+      });
+    layoutExplanation(200);
+    fireEvent.scroll(scroll, {
+      nativeEvent: { contentOffset: { x: 0, y: 180 } },
+    });
+    scrollTo.mockClear();
+    layoutExplanation(300);
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    fireEvent.scroll(scroll, {
+      nativeEvent: { contentOffset: { x: 0, y: 420 } },
+    });
+    layoutExplanation(360);
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 480, animated: false });
+    selectSource(2);
+    fireEvent(scroll, "contentSizeChange", 360, 1200);
+    fireEvent.scroll(scroll, {
+      nativeEvent: { contentOffset: { x: 0, y: 360 } },
+    });
+    selectSource(1);
+    fireEvent(scroll, "contentSizeChange", 360, 1400);
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 480, animated: false });
+  } finally {
+    scrollTo.mockRestore();
+  }
+});
+
 it("keeps the latest scroll target during rapid switches before layout", () => {
   const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
   try {

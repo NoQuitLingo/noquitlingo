@@ -17,6 +17,14 @@ function flushNextAnimationFrame() {
   });
 }
 
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 24, left: 0 }),
+}));
+
+jest.mock("react-native-reanimated", () => ({
+  ...require("react-native-reanimated/mock"),
+}));
+
 jest.mock("expo-router", () => ({
   usePathname: () => "/podcast/1",
   useRouter: () => mockRouter,
@@ -111,10 +119,10 @@ describe("PlayerBar podcast loading state under Jest", () => {
     expect(view.UNSAFE_getByType(ActivityIndicator)).toBeTruthy();
   });
 
-  it("keeps the same entrance owner across playback updates and has no delaying exit", () => {
+  it("mounts without an entrance animation, stays mounted on updates, and closes immediately", () => {
     render(<PlayerBar />);
     const bar = screen.getByTestId("mini-player");
-    expect(bar.props.entering).toBeDefined();
+    expect(bar.props.entering).toBeUndefined();
     expect(bar.props.exiting).toBeUndefined();
     act(() => {
       usePodcastStore.getState().setProgress(15_000, 600_000);
@@ -181,12 +189,15 @@ describe("PlayerBar podcast loading state under Jest", () => {
     expect(screen.getByLabelText("Open current podcast list")).toBeTruthy();
   });
 
-  it("keeps the tab player close to the bottom menu", () => {
+  it("clears the full tab bar including the system inset by 12 points", () => {
     mockSegments.splice(0, mockSegments.length, "(tabs)", "nav");
+    render(<PlayerBar />);
+    expect(screen.getByTestId("mini-player")).toHaveStyle({ bottom: 96 });
+  });
 
-    const view = render(<PlayerBar />);
-
-    expect(JSON.stringify(view.toJSON())).toContain('"bottom":72');
+  it("clears the system inset on routes without bottom tabs", () => {
+    render(<PlayerBar />);
+    expect(screen.getByTestId("mini-player")).toHaveStyle({ bottom: 48 });
   });
 
   it("uses a lighter translucent surface for the collapsed bar", () => {

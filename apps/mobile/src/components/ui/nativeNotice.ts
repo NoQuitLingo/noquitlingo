@@ -39,7 +39,7 @@ export function showNativeNotice(options: NativeNoticeOptions) {
     ...options,
     id: nextNoticeId,
     tone: options.tone ?? "info",
-    durationMs: options.durationMs ?? 3200,
+    durationMs: options.durationMs ?? 4500,
   });
   nextNoticeId += 1;
   if (shouldNotify) emitChange();

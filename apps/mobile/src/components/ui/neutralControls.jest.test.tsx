@@ -400,23 +400,23 @@ it("keeps native tab opacity steady on press and forwards selection actions", ()
   const element = (
     <MobileTabBarButton
       accessibilityRole="button"
-      accessibilityLabel="Sources"
+      accessibilityLabel="Library"
       accessibilityState={{ selected: true }}
       onPress={onPress}
-      style={{ height: 48 }}
+      style={{ height: 48, paddingBottom: 5 }}
       android_ripple={{ color: "red" }}
     >
-      <Text>Sources</Text>
+      <Text>Library</Text>
     </MobileTabBarButton>
   );
   expect(
     MobileTabBarButton(element.props).props.android_ripple,
   ).toBeUndefined();
   render(element);
-  const tab = screen.getByRole("button", { name: "Sources" });
+  const tab = screen.getByRole("button", { name: "Library" });
   fireEvent(tab, "responderGrant", touch());
   expect(tab).toBeSelected();
-  expect(tab).toHaveStyle({ height: 48 });
+  expect(tab).toHaveStyle({ height: 48, paddingBottom: 5 });
   expect(StyleSheet.flatten(tab.props.style).opacity).toBeUndefined();
   fireEvent(tab, "responderRelease", touch());
   expect(onPress).toHaveBeenCalledTimes(1);

@@ -49,6 +49,7 @@ jest.mock("../lib/platform-init", () => ({
 
 jest.mock("@lumoralingo/api", () => ({
   authService: {
+    getBaseUrl: () => "http://192.168.1.20:8000",
     getAccessToken: jest.fn().mockResolvedValue("test-token"),
     isTokenExpired: jest.fn().mockResolvedValue(false),
     refreshAccessToken: jest.fn(),

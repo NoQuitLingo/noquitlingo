@@ -28,6 +28,8 @@ public final class LocalDictionaryView: ExpoView, WKURLSchemeHandler, WKNavigati
   private var player: AVAudioPlayer?
   private var scroll = 0.0
   private var lastScroll = Date.distantPast
+  private var coordinatingScroll = false
+  private var previousWebOffset: CGFloat = 0
   private var ready = false
   private var mounted = false
   private var assets: Set<String> = []
@@ -89,6 +91,7 @@ public final class LocalDictionaryView: ExpoView, WKURLSchemeHandler, WKNavigati
     // No message handlers, app cookies, file access grants, or app navigation bridge.
     let view = WKWebView(frame: bounds, configuration: configuration)
     view.navigationDelegate = self; view.uiDelegate = self; view.scrollView.delegate = self
+    view.scrollView.alwaysBounceVertical = true
     view.isOpaque = false; view.backgroundColor = .white; view.alpha = 0
     view.allowsLinkPreview = false
     web = view; addSubview(view); view.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
@@ -218,13 +221,63 @@ public final class LocalDictionaryView: ExpoView, WKURLSchemeHandler, WKNavigati
   public func webView(_ webView: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) { decisionHandler(.deny) }
   @available(iOS 27.0, *)
   public func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) { decisionHandler(.deny) }
+  private func outerScrollView() -> UIScrollView? {
+    var ancestor = superview
+    while let view = ancestor {
+      if let scrollView = view as? UIScrollView { return scrollView }
+      ancestor = view.superview
+    }
+    return nil
+  }
+  public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+    previousWebOffset = scrollView.contentOffset.y
+  }
   public func scrollViewDidScroll(_ scrollView: UIScrollView) {
-    guard ready, Date().timeIntervalSince(lastScroll) >= 0.1 else { return }
+    guard ready, !coordinatingScroll else { return }
+    // Keep WebKit's recognizers/selection and RN's outer delegate intact. An
+    // entry-started scroll consumes preceding app content first; reverse
+    // overscroll reveals it again, including for a short dictionary entry.
+    if (scrollView.isDragging || scrollView.isDecelerating), let outer = outerScrollView() {
+      let minimum = -outer.adjustedContentInset.top
+      let maximum = max(minimum, outer.contentSize.height - outer.bounds.height + outer.adjustedContentInset.bottom)
+      let offset = scrollView.contentOffset.y
+      // Elastic recovery from a negative offset is not a forward gesture.
+      let forward = max(0, offset - max(0, previousWebOffset))
+      var consumed: CGFloat = 0
+      if forward > 0 && outer.contentOffset.y < maximum {
+        consumed = min(forward, maximum - outer.contentOffset.y)
+      } else if offset < 0 && outer.contentOffset.y > minimum {
+        consumed = max(offset, minimum - outer.contentOffset.y)
+      }
+      if consumed != 0 {
+        coordinatingScroll = true
+        outer.setContentOffset(CGPoint(x: outer.contentOffset.x, y: outer.contentOffset.y + consumed), animated: false)
+        scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: offset - consumed), animated: false)
+        coordinatingScroll = false
+      }
+    }
+    previousWebOffset = scrollView.contentOffset.y
+    publishScroll(scrollView)
+  }
+  private func publishScroll(_ scrollView: UIScrollView, force: Bool = false) {
+    guard ready, force || Date().timeIntervalSince(lastScroll) >= 0.1 else { return }
     lastScroll = Date(); event("scroll", ["offset": max(0, Double(scrollView.contentOffset.y))])
+  }
+  public func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+    publishScroll(scrollView, force: true)
+  }
+  public func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+    publishScroll(scrollView, force: true)
   }
   func restoreScroll(_ offset: Double) {
     guard offset.isFinite, (0...33554432).contains(offset) else { return }
-    scroll = offset; if ready { web?.scrollView.setContentOffset(CGPoint(x: 0, y: offset), animated: false) }
+    scroll = offset
+    if ready {
+      coordinatingScroll = true
+      web?.scrollView.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
+      previousWebOffset = web?.scrollView.contentOffset.y ?? 0
+      coordinatingScroll = false
+    }
   }
   private func event(_ type: String, _ values: DictionaryJSON = [:], pageID: String? = nil) {
     guard let id = pageID ?? spec?["pageId"] as? String else { return }

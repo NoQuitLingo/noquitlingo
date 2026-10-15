@@ -135,14 +135,16 @@ const nativeEvent = (value: object) =>
     nativeEvent: { message: JSON.stringify(value) },
   });
 
-it("mounts only the active native page outside the modal ScrollView and unmounts on switch/hide", async () => {
+it("mounts only the active native page in the unified flow and unmounts on switch/hide", async () => {
   const { rerender } = render(<DictionaryModal {...props} />);
   await screen.findByTestId("linked-native-view");
   const first = nativePage();
   expect(first.installationId).toBe("one");
   expect(first.documentId).toBe("onedoc");
   expect(first).not.toHaveProperty("html");
-  expect(screen.queryByTestId("dictionary-modal-scroll")).toBeNull();
+  const scroll = screen.getByTestId("dictionary-modal-scroll");
+  expect(within(scroll).getByTestId("linked-native-view")).toBeTruthy();
+  expect(scroll.props.removeClippedSubviews).toBe(false);
   expect(screen.getByTestId("dictionary-modal-title")).toHaveTextContent("US");
   expect(screen.queryByLabelText("Play pronunciation for US")).toBeNull();
   fireEvent.press(screen.getByRole("tab", { name: "two" }));
@@ -170,7 +172,7 @@ it("mounts only the active native page outside the modal ScrollView and unmounts
   // No JS document read/sanitizer/publish/close round trips remain.
   expect(mockRequest).not.toHaveBeenCalled();
 });
-it("keeps mixed-source tabs pinned and creates a fresh page when returning to a local entry", async () => {
+it("keeps explanation, tabs and every source in the same scroll flow while retiring native pages", async () => {
   const inspectorData = {
     ...props.inspectorData,
     lookupPolicy: "selected-online",
@@ -195,18 +197,34 @@ it("keeps mixed-source tabs pinned and creates a fresh page when returning to a 
   );
   await screen.findByTestId("linked-native-view");
   const first = nativePage();
+  const scroll = screen.getByTestId("dictionary-modal-scroll");
+  fireEvent(scroll, "layout", { nativeEvent: { layout: { height: 500 } } });
+  fireEvent(screen.getByTestId("dictionary-tabs-flow"), "layout", {
+    nativeEvent: { layout: { height: 52 } },
+  });
+  expect(within(scroll).getByText("Full context explanation")).toBeTruthy();
+  expect(within(scroll).getByRole("tab", { name: "Online" })).toBeTruthy();
+  expect(screen.queryByTestId("dictionary-context-scroll")).toBeNull();
+  // The explanation precedes the sticky-on-scroll tabs, not a second pane.
+  const tree = JSON.stringify(screen.toJSON());
+  expect(tree.indexOf("Full context explanation")).toBeLessThan(
+    tree.indexOf('"accessibilityRole":"tablist"'),
+  );
+  nativeEvent({ type: "scroll", pageId: first.pageId, offset: 84 });
   fireEvent.press(screen.getByRole("tab", { name: "Online" }));
-  expect(
-    within(screen.getByTestId("dictionary-modal-scroll")).queryByRole("tab", {
-      name: "Online",
-    }),
-  ).toBeNull();
-  expect(screen.getByText("Full context explanation")).toBeTruthy();
+  expect(screen.getByTestId("dictionary-modal-scroll")).toBe(scroll);
+  expect(within(scroll).getByText("Full context explanation")).toBeTruthy();
+  expect(within(scroll).getByText("Online definition")).toBeTruthy();
+  // Even a short structured result lets the entire explanation scroll away.
+  expect(screen.getByTestId("dictionary-tab-body-source:online")).toHaveStyle({
+    minHeight: 448,
+  });
   expect(mockUnmount).toHaveBeenCalledWith(first.pageId);
   fireEvent.press(screen.getByRole("tab", { name: "one" }));
   const second = nativePage();
   expect(second.documentId).toBe(first.documentId);
   expect(second.pageId).not.toBe(first.pageId);
+  expect(screen.getByTestId("linked-native-view").props.scrollOffset).toBe(84);
   rerender(
     <DictionaryModal
       {...props}
@@ -218,6 +236,29 @@ it("keeps mixed-source tabs pinned and creates a fresh page when returning to a 
   expect(nativePage().pageId).not.toBe(second.pageId);
   expect(mockRequest).not.toHaveBeenCalled();
 });
+it("bounds the native page by available content space and resizes without replacing it", () => {
+  render(<DictionaryModal {...props} />);
+  const first = nativePage();
+  fireEvent(screen.getByTestId("dictionary-tabs-flow"), "layout", {
+    nativeEvent: { layout: { height: 52 } },
+  });
+  const resize = (height: number) =>
+    fireEvent(screen.getByTestId("dictionary-modal-scroll"), "layout", {
+      nativeEvent: { layout: { height } },
+    });
+  resize(500);
+  expect(screen.getByTestId("dictionary-native-viewport")).toHaveStyle({
+    height: 448,
+  });
+  // The keyboard changes the content region, not the publisher document size.
+  resize(260);
+  expect(screen.getByTestId("dictionary-native-viewport")).toHaveStyle({
+    height: 208,
+  });
+  expect(nativePage().pageId).toBe(first.pageId);
+  expect(mockUnmount).not.toHaveBeenCalled();
+});
+
 it("requires trusted confirmation for exact-case entry navigation and preserves reading provenance", async () => {
   render(<DictionaryModal {...props} />);
   await screen.findByTestId("linked-native-view");

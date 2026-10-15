@@ -1,5 +1,6 @@
 import BottomSheet from "@expo/ui/community/bottom-sheet";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { NativeBottomSheetProps } from "./NativeBottomSheet.types";
 import {
@@ -8,7 +9,14 @@ import {
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
 
-const resolveContentHeight = (point: string | number, windowHeight: number) => {
+// Material3 reserves 48 points for its default drag-handle slot outside RNHostView.
+const NATIVE_HANDLE_HEIGHT = 48;
+
+const resolveContentHeight = (
+  point: string | number,
+  windowHeight: number,
+  maximumHeight: number,
+) => {
   const requestedHeight =
     typeof point === "number"
       ? point
@@ -16,7 +24,6 @@ const resolveContentHeight = (point: string | number, windowHeight: number) => {
         ? windowHeight * (Number.parseFloat(point) / 100)
         : Number.parseFloat(point);
   const fallbackHeight = windowHeight * 0.65;
-  const maximumHeight = Math.max(120, windowHeight * 0.94);
 
   return Math.min(
     Math.max(
@@ -43,10 +50,18 @@ export function NativeBottomSheet({
   const resolvedBackgroundColor = backgroundColor ?? colors.surface.card;
   const themedStyles = useThemedStyles(styles);
   const { height: windowHeight } = useWindowDimensions();
-  const maximumContentHeight =
-    maxDynamicHeightRatio == null
-      ? undefined
-      : windowHeight * Math.min(Math.max(maxDynamicHeightRatio, 0.4), 0.94);
+  const insets = useSafeAreaInsets();
+  const availableContentHeight = Math.max(
+    0,
+    windowHeight -
+      insets.top -
+      insets.bottom -
+      (showDragIndicator ? NATIVE_HANDLE_HEIGHT : 0),
+  );
+  const maximumContentHeight = Math.min(
+    availableContentHeight,
+    windowHeight * Math.min(Math.max(maxDynamicHeightRatio ?? 0.94, 0.4), 0.94),
+  );
   const maxIndex = Math.max(0, (snapPoints?.length ?? 1) - 1);
   const openIndex = Math.min(Math.max(initialIndex, 0), maxIndex);
   const requestedPoint = snapPoints?.[openIndex];
@@ -69,10 +84,14 @@ export function NativeBottomSheet({
         style={[
           themedStyles.content,
           requestedPoint == null
-            ? maximumContentHeight == null
-              ? null
-              : { maxHeight: maximumContentHeight }
-            : { height: resolveContentHeight(requestedPoint, windowHeight) },
+            ? { maxHeight: maximumContentHeight }
+            : {
+                height: resolveContentHeight(
+                  requestedPoint,
+                  windowHeight,
+                  maximumContentHeight,
+                ),
+              },
         ]}
         testID={testID}
       >

@@ -1,5 +1,5 @@
 import React from "react";
-import { StyleSheet } from "react-native";
+import { ActivityIndicator, StyleSheet } from "react-native";
 import {
   QueryClient,
   QueryClientProvider,
@@ -12,6 +12,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native";
 import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
@@ -56,6 +57,9 @@ const mockCaptionStart = jest.fn(async (options: CaptionOptions) => {
   options.onStatus("listening");
 });
 const mockOpenIntensiveListening = jest.fn();
+const mockFavoriteIds: number[] = [];
+const mockAddFavorite = jest.fn();
+const mockRemoveFavorite = jest.fn();
 
 const mockRouter = {
   back: jest.fn(),
@@ -98,10 +102,10 @@ jest.mock("../../utils/navHelpers", () => ({
 }));
 jest.mock("@lumoralingo/shared", () => ({
   ...jest.requireActual("@lumoralingo/shared"),
-  useFavoriteEpisodeIds: () => ({ ids: [] }),
+  useFavoriteEpisodeIds: () => ({ ids: mockFavoriteIds }),
   usePodcastMutations: () => ({
-    addFavorite: jest.fn(),
-    removeFavorite: jest.fn(),
+    addFavorite: mockAddFavorite,
+    removeFavorite: mockRemoveFavorite,
   }),
   formatPodcastSkipSeconds: (seconds: number) => String(seconds),
   getPodcastSkipStepsForPlaybackRate: () => ({
@@ -365,6 +369,57 @@ describe("PodcastPlayerScreen", () => {
     mockCache.dispose();
     jest.useRealTimers();
     onlineManager.setOnline(true);
+  });
+
+  it("keeps fast favorites spinner-free but shows progress for a slow save", async () => {
+    renderPlayer();
+    const favorite = await screen.findByRole("button", {
+      name: "Favorite podcast episode",
+    });
+    jest.useFakeTimers();
+    let finish!: () => void;
+    mockAddFavorite.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    fireEvent.press(favorite);
+    expect(favorite.props.accessibilityState).toMatchObject({
+      busy: true,
+      selected: true,
+    });
+    const icon = within(
+      screen.getByTestId("podcast-favorite-action-icon-slot"),
+    );
+    expect(icon.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+    await act(async () => {
+      finish();
+    });
+    act(() => jest.advanceTimersByTime(200));
+    expect(icon.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+    expect(favorite.props.accessibilityState).toMatchObject({
+      busy: false,
+      selected: true,
+    });
+
+    mockRemoveFavorite.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    fireEvent.press(favorite);
+    act(() => jest.advanceTimersByTime(200));
+    expect(icon.UNSAFE_getByType(ActivityIndicator)).toBeTruthy();
+    await act(async () => {
+      finish();
+    });
+    expect(icon.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+    expect(favorite.props.accessibilityState).toMatchObject({
+      busy: false,
+      selected: false,
+    });
   });
 
   it("enables and expands Live CC with a stop icon and no background fill", async () => {

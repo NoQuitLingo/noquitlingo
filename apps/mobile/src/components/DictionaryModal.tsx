@@ -27,7 +27,6 @@ import {
 } from "react-native";
 import {
   Volume2,
-  X,
   Bookmark,
   FileText,
   Image as ImageIcon,
@@ -102,6 +101,10 @@ const dictionaryHeaderStyles = StyleSheet.create({
   },
   fixedAction: {
     flexShrink: 0,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });
 
@@ -428,14 +431,12 @@ function VocabularyContextSection({
 export const DictionaryModalHeader = memo(function DictionaryModalHeader({
   selectedWord,
   isPlaying,
-  onClose,
   onPlayAudio,
   onPronunciationRequested,
   allowCloudAudio = true,
 }: {
   selectedWord: string | null;
   isPlaying: boolean;
-  onClose: () => void;
   onPlayAudio: (text: string) => void;
   onPronunciationRequested?: () => void;
   allowCloudAudio?: boolean;
@@ -444,10 +445,10 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
   const { nativeWindFallbacks, colors } = useMobileTheme();
   return (
     <View
-      className="flex-row justify-between items-center p-4 pb-4 border-b border-border"
+      className="flex-row items-center px-4 pb-3 border-b border-border"
       style={nativeWindFallbacks.borderBottomDefault}
     >
-      <View className="flex-row items-center flex-1 mr-3">
+      <View className="flex-row items-center flex-1">
         {/* Shrink a wrapper rather than the native Text itself. Some Android
             densities round a phrase onto a second line only after Yoga has
             measured the shrinkable Text as one line, clipping the last word. */}
@@ -489,18 +490,6 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
           </TouchableOpacity>
         )}
       </View>
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityLabel={t("dictionary:actions.closeDictionary")}
-        onPress={onClose}
-        className="p-2 bg-surface-card rounded-full border border-border"
-        style={[
-          nativeWindFallbacks.borderDefault,
-          dictionaryHeaderStyles.fixedAction,
-        ]}
-      >
-        <X size={20} color={colors.text.muted} />
-      </TouchableOpacity>
     </View>
   );
 });
@@ -1269,19 +1258,19 @@ function DictionaryModalContent({
   const activeDictionarySource = dictionaryTabs.find(
     (tab) => tab.key === effectiveTab,
   )?.payload;
-  const fixedDictionaryTabs = dictionaryTabs.some(
-    (tab) => tab.payload?.body?.kind === "html",
-  );
   const htmlActive =
     visible &&
     activeDictionarySource?.body?.kind === "html" &&
     activeDictionarySource?.source?.origin === "device";
   const [isPlaying, setIsPlaying] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
+  const [contentHeight, setContentHeight] = useState(0);
+  const [tabsHeight, setTabsHeight] = useState(0);
   const conversationAnchorYRef = useRef<number | null>(null);
   const latestUserRelativeYRef = useRef<number | null>(null);
   const pendingLatestUserScrollRef = useRef(false);
   const scrollY = useRef(0);
+  const explanationHeight = useRef(0);
   const tabScrollOffsets = useRef(new Map<string, number>());
   const pendingTabScroll = useRef<{ tab: string; y: number } | null>(null);
   const onLookupTermRef = useRef(onLookupTerm);
@@ -1402,9 +1391,7 @@ function DictionaryModalContent({
       );
       pendingTabScroll.current = {
         tab,
-        y:
-          tabScrollOffsets.current.get(tab) ??
-          (htmlActive ? 0 : scrollY.current),
+        y: tabScrollOffsets.current.get(tab) ?? scrollY.current,
       };
       selectTab(tab);
       onLookupInteraction?.({
@@ -1417,7 +1404,7 @@ function DictionaryModalContent({
               : "dictionary",
       });
     },
-    [effectiveTab, htmlActive, onLookupInteraction, onUserActivity, selectTab],
+    [effectiveTab, onLookupInteraction, onUserActivity, selectTab],
   );
 
   const lookupSourceKey = useMemo(
@@ -1466,6 +1453,24 @@ function DictionaryModalContent({
     const frame = requestAnimationFrame(restoreTabScroll);
     return () => cancelAnimationFrame(frame);
   }, [retainedTabs, restoreTabScroll]);
+  const handleExplanationLayout = useCallback((event: LayoutChangeEvent) => {
+    const next = event.nativeEvent.layout.height;
+    const previous = explanationHeight.current;
+    explanationHeight.current = next;
+    const delta = next - previous;
+    if (previous <= 0 || Math.abs(delta) < 1) return;
+    // Streaming text or a generated image above the tabs must not pull a reader
+    // back out of the dictionary. Offsets still in the explanation stay put.
+    for (const [tab, y] of tabScrollOffsets.current) {
+      if (y >= previous) tabScrollOffsets.current.set(tab, y + delta);
+    }
+    const pending = pendingTabScroll.current;
+    if (pending && pending.y >= previous) pending.y += delta;
+    if (scrollY.current >= previous) {
+      scrollY.current += delta;
+      scrollViewRef.current?.scrollTo({ y: scrollY.current, animated: false });
+    }
+  }, []);
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       if (event?.nativeEvent?.contentOffset)
@@ -1584,6 +1589,41 @@ function DictionaryModalContent({
   ]);
 
   const hasInspectorData = Boolean(inspectorData);
+  const explanationContent = (
+    <>
+      {!localOnly && (
+        <DictionaryExplanationSection
+          contextExplanation={contextExplanation}
+          explanationStore={explanationStore}
+          isExplaining={isExplaining}
+          generatedImage={generatedImage}
+          isGeneratingImage={isGeneratingImage}
+          imagePrompt={imagePrompt}
+          selectedWord={selectedWord}
+          explainStyle={explainStyle}
+          onExplainStyle={onExplainStyle}
+          onGenerateImage={onGenerateImage}
+          onScrollToTop={scrollToTop}
+          revealKey={
+            contextualLookupSessionKey ||
+            `${selectedWord || "lookup"}:${currentSentenceContext || ""}:${explainStyle}`
+          }
+        />
+      )}
+
+      {conversation ? (
+        <View
+          testID="dictionary-conversation-scroll-anchor"
+          onLayout={handleConversationAnchorLayout}
+        >
+          <DictionaryConversationSection
+            conversation={conversation}
+            onLatestUserLayout={handleLatestUserLayout}
+          />
+        </View>
+      ) : null}
+    </>
+  );
 
   // Keep the native Modal shell mounted across lookup changes; only this keyed
   // content owns retained bodies, scroll offsets, and secondary request state.
@@ -1636,91 +1676,67 @@ function DictionaryModalContent({
             testID="dictionary-modal-drag-area"
             accessible={false}
             importantForAccessibility="no"
-            style={{
-              minHeight: 44,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
+            style={{ minHeight: 44 }}
           >
+            {/* The heading shares the drag target, so the visual handle slot
+                can stay compact without shrinking the gesture hit area. */}
             <View
               style={{
-                width: 42,
-                height: 4,
-                borderRadius: 999,
-                backgroundColor: colors.action.secondaryBg,
+                height: 24,
+                alignItems: "center",
+                justifyContent: "center",
               }}
+            >
+              <View
+                style={{
+                  width: 42,
+                  height: 4,
+                  borderRadius: 999,
+                  backgroundColor: colors.action.secondaryBg,
+                }}
+              />
+            </View>
+            <DictionaryModalHeader
+              selectedWord={inspectorData?.word || selectedWord}
+              allowCloudAudio={!localOnly}
+              isPlaying={isPlaying}
+              onPlayAudio={onPlayAudio}
+              onPronunciationRequested={() =>
+                onLookupInteraction?.({ type: "pronunciation_requested" })
+              }
             />
           </View>
         </GestureDetector>
-        <DictionaryModalHeader
-          selectedWord={inspectorData?.word || selectedWord}
-          allowCloudAudio={!localOnly}
-          isPlaying={isPlaying}
-          onClose={onClose}
-          onPlayAudio={onPlayAudio}
-          onPronunciationRequested={() =>
-            onLookupInteraction?.({ type: "pronunciation_requested" })
+
+        {/* One scrolling flow for every source. The tabs become sticky only
+            after the explanation has scrolled away. Keep a native HTML page
+            viewport-sized, never publisher-document-sized, and attached while
+            it is below the fold so clipping cannot retire its native lifetime. */}
+        <ScrollView
+          ref={scrollViewRef}
+          testID="dictionary-modal-scroll"
+          className="flex-1"
+          style={{ minHeight: 0 }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled
+          removeClippedSubviews={false}
+          stickyHeaderIndices={[1]}
+          contentContainerStyle={{ paddingBottom: htmlActive ? 0 : 20 }}
+          onLayout={(event) =>
+            setContentHeight(event.nativeEvent.layout.height)
           }
-        />
-
-        {fixedDictionaryTabs && (
-          <DictionaryTabBar
-            selectedWord={selectedWord}
-            dictionaryTabs={dictionaryTabs}
-            effectiveTab={effectiveTab}
-            usagesCount={usages.length}
-            historyCount={history.length}
-            onTabChange={handleTabChange}
-            localOnly={localOnly}
-          />
-        )}
-        {/* Content */}
-        {!htmlActive && (
-          <ScrollView
-            ref={scrollViewRef}
-            testID="dictionary-modal-scroll"
-            className="flex-1"
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingBottom: 20 }}
-            onScroll={handleScroll}
-            onScrollEndDrag={handleScroll}
-            onMomentumScrollEnd={handleScroll}
-            onContentSizeChange={restoreTabScroll}
-            scrollEventThrottle={64}
+          onScroll={handleScroll}
+          onScrollEndDrag={handleScroll}
+          onMomentumScrollEnd={handleScroll}
+          onContentSizeChange={restoreTabScroll}
+          scrollEventThrottle={64}
+        >
+          <View
+            testID="dictionary-explanation-flow"
+            onLayout={handleExplanationLayout}
           >
-            {!localOnly && (
-              <DictionaryExplanationSection
-                contextExplanation={contextExplanation}
-                explanationStore={explanationStore}
-                isExplaining={isExplaining}
-                generatedImage={generatedImage}
-                isGeneratingImage={isGeneratingImage}
-                imagePrompt={imagePrompt}
-                selectedWord={selectedWord}
-                explainStyle={explainStyle}
-                onExplainStyle={onExplainStyle}
-                onGenerateImage={onGenerateImage}
-                onScrollToTop={scrollToTop}
-                revealKey={
-                  contextualLookupSessionKey ||
-                  `${selectedWord || "lookup"}:${currentSentenceContext || ""}:${explainStyle}`
-                }
-              />
-            )}
-
-            {conversation ? (
-              <View
-                testID="dictionary-conversation-scroll-anchor"
-                onLayout={handleConversationAnchorLayout}
-              >
-                <DictionaryConversationSection
-                  conversation={conversation}
-                  onLatestUserLayout={handleLatestUserLayout}
-                />
-              </View>
-            ) : null}
-
+            {explanationContent}
             <DictionaryLoadingState
               isVisible={isInspecting && !inspectorData}
             />
@@ -1728,81 +1744,88 @@ function DictionaryModalContent({
             onRetryDictionary ? (
               <DictionaryReadFailure onRetry={onRetryDictionary} />
             ) : null}
+          </View>
+          <View
+            testID="dictionary-tabs-flow"
+            onLayout={(event) => setTabsHeight(event.nativeEvent.layout.height)}
+            style={{ backgroundColor: colors.surface.raised }}
+          >
+            <DictionaryTabBar
+              selectedWord={selectedWord}
+              dictionaryTabs={dictionaryTabs}
+              effectiveTab={effectiveTab}
+              usagesCount={usages.length}
+              historyCount={history.length}
+              onTabChange={handleTabChange}
+              localOnly={localOnly}
+            />
+          </View>
 
-            {!fixedDictionaryTabs && (
-              <DictionaryTabBar
-                selectedWord={selectedWord}
-                dictionaryTabs={dictionaryTabs}
-                effectiveTab={effectiveTab}
-                usagesCount={usages.length}
-                historyCount={history.length}
-                onTabChange={handleTabChange}
-                localOnly={localOnly}
-              />
-            )}
-
-            {visible &&
-              retainedTabs
-                .filter(
-                  (tab) =>
-                    dictionaryTabs.find((source) => source.key === tab)?.payload
-                      ?.body?.kind !== "html",
-                )
-                .map((tab) => (
-                  <View
-                    key={tab}
-                    testID={`dictionary-tab-body-${tab}`}
-                    style={tab === effectiveTab ? undefined : hiddenTabStyle}
-                    pointerEvents={tab === effectiveTab ? "auto" : "none"}
-                    accessibilityElementsHidden={tab !== effectiveTab}
-                    importantForAccessibility={
-                      tab === effectiveTab ? "auto" : "no-hide-descendants"
+          {visible &&
+            retainedTabs
+              .filter(
+                (tab) =>
+                  dictionaryTabs.find((source) => source.key === tab)?.payload
+                    ?.body?.kind !== "html",
+              )
+              .map((tab) => (
+                <View
+                  key={tab}
+                  testID={`dictionary-tab-body-${tab}`}
+                  style={
+                    tab === effectiveTab
+                      ? { minHeight: Math.max(0, contentHeight - tabsHeight) }
+                      : hiddenTabStyle
+                  }
+                  pointerEvents={tab === effectiveTab ? "auto" : "none"}
+                  accessibilityElementsHidden={tab !== effectiveTab}
+                  importantForAccessibility={
+                    tab === effectiveTab ? "auto" : "no-hide-descendants"
+                  }
+                >
+                  <DictionaryBodySection
+                    hasInspectorData={hasInspectorData}
+                    inspectorFound={inspectorData?.found}
+                    dictionaryState={inspectorData?.dictionaryState}
+                    effectiveTab={tab}
+                    selectedWord={selectedWord}
+                    dictionaryTabs={dictionaryTabs}
+                    history={tab === "HISTORY" ? history : EMPTY_CONTEXT_ITEMS}
+                    groupedUsages={
+                      tab === "USAGES" ? groupedUsages : EMPTY_USAGE_GROUPS
                     }
-                  >
-                    <DictionaryBodySection
-                      hasInspectorData={hasInspectorData}
-                      inspectorFound={inspectorData?.found}
-                      dictionaryState={inspectorData?.dictionaryState}
-                      effectiveTab={tab}
-                      selectedWord={selectedWord}
-                      dictionaryTabs={dictionaryTabs}
-                      history={
-                        tab === "HISTORY" ? history : EMPTY_CONTEXT_ITEMS
-                      }
-                      groupedUsages={
-                        tab === "USAGES" ? groupedUsages : EMPTY_USAGE_GROUPS
-                      }
-                      isHistoryLoading={tab === "HISTORY" && isHistoryLoading}
-                      isUsagesLoading={tab === "USAGES" && isUsagesLoading}
-                      isInspecting={isInspecting}
-                      onLookupTerm={handleLookupTerm}
-                      onRetryDictionary={onRetryDictionary}
-                      onClose={onClose}
-                    />
-                  </View>
-                ))}
-          </ScrollView>
-        )}
+                    isHistoryLoading={tab === "HISTORY" && isHistoryLoading}
+                    isUsagesLoading={tab === "USAGES" && isUsagesLoading}
+                    isInspecting={isInspecting}
+                    onLookupTerm={handleLookupTerm}
+                    onRetryDictionary={onRetryDictionary}
+                    onClose={onClose}
+                  />
+                </View>
+              ))}
+          {htmlActive &&
+            activeDictionarySource?.source?.origin === "device" &&
+            activeDictionarySource.body?.kind === "html" &&
+            activeDictionarySource.revision && (
+              <View
+                testID="dictionary-native-viewport"
+                style={{ height: Math.max(1, contentHeight - tabsHeight) }}
+              >
+                <DeviceDictionaryBody
+                  key={`${activeDictionarySource.sourceId}:${activeDictionarySource.revision}:${inspectorData?.word}`}
+                  installationId={activeDictionarySource.source.installationId}
+                  revision={activeDictionarySource.revision}
+                  body={activeDictionarySource.body}
+                  query={inspectorData?.word || selectedWord || ""}
+                  onLookupTerm={handleLookupTerm}
+                  onClose={onClose}
+                  scrollOffsets={dictionaryScrollOffsets}
+                />
+              </View>
+            )}
+        </ScrollView>
 
-        {htmlActive &&
-          activeDictionarySource?.source?.origin === "device" &&
-          activeDictionarySource.body?.kind === "html" &&
-          activeDictionarySource.revision && (
-            <View style={{ flex: 1, minHeight: 0 }}>
-              <DeviceDictionaryBody
-                key={`${activeDictionarySource.sourceId}:${activeDictionarySource.revision}:${inspectorData?.word}`}
-                installationId={activeDictionarySource.source.installationId}
-                revision={activeDictionarySource.revision}
-                body={activeDictionarySource.body}
-                query={inspectorData?.word || selectedWord || ""}
-                onLookupTerm={handleLookupTerm}
-                onClose={onClose}
-                scrollOffsets={dictionaryScrollOffsets}
-              />
-            </View>
-          )}
-
-        {!htmlActive && conversation && contextualLookupSessionKey ? (
+        {!localOnly && conversation && contextualLookupSessionKey ? (
           <DictionaryConversationComposer
             conversation={conversation}
             sessionKey={contextualLookupSessionKey}

@@ -173,7 +173,6 @@ export const DictionaryWordInspectorStates = {
         <DictionaryModalHeader
           selectedWord="infer"
           isPlaying={false}
-          onClose={noop}
           onPlayAudio={noop}
         />
         <DictionaryExplanationSection

@@ -18,6 +18,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native";
 import { vocabularyApi } from "@lumoralingo/api";
 
@@ -231,13 +232,15 @@ describe("DictionaryModal semantic interactions", () => {
       <DictionaryModalHeader
         selectedWord="tenacious"
         isPlaying={false}
-        onClose={jest.fn()}
         onPlayAudio={onPlayAudio}
         onPronunciationRequested={onPronunciationRequested}
       />,
     );
 
-    fireEvent.press(view.UNSAFE_getAllByType(TouchableOpacity)[0]);
+    expect(view.queryByRole("button", { name: "Close dictionary" })).toBeNull();
+    fireEvent.press(
+      view.getByRole("button", { name: "Play pronunciation for tenacious" }),
+    );
 
     expect(onPronunciationRequested).toHaveBeenCalledTimes(1);
     expect(onPlayAudio).toHaveBeenCalledWith("tenacious");
@@ -248,7 +251,6 @@ describe("DictionaryModal semantic interactions", () => {
       <DictionaryModalHeader
         selectedWord="tinkering away"
         isPlaying={false}
-        onClose={jest.fn()}
         onPlayAudio={jest.fn()}
       />,
     );
@@ -1209,20 +1211,36 @@ describe("DictionaryModal contextual conversation", () => {
     expect(conversation.actions.retry).toHaveBeenCalledWith("assistant-1");
   });
 
-  it("routes backdrop and Android back close through the owner cleanup", () => {
-    const onClose = jest.fn();
-    const { UNSAFE_getByType } = render(
-      <DictionaryModal {...contextualModalProps} onClose={onClose} />,
-    );
+  it.each(["backdrop", "back", "drag"])(
+    "closes through owner cleanup from %s without a header close button",
+    (action) => {
+      const onClose = jest.fn();
+      const { UNSAFE_getByType } = render(
+        <DictionaryModal {...contextualModalProps} onClose={onClose} />,
+      );
+      const dragArea = screen.getByTestId("dictionary-modal-drag-area");
+      expect(dragArea).toHaveStyle({ minHeight: 44 });
+      expect(
+        within(dragArea).getByTestId("dictionary-modal-title"),
+      ).toBeTruthy();
+      expect(screen.queryByLabelText("Close dictionary")).toBeNull();
 
-    expect(UNSAFE_getByType(Modal).props.animationType).toBe("none");
-    expect(screen.getByTestId("dictionary-modal-drag-area")).toHaveStyle({
-      minHeight: 44,
-    });
-    fireEvent.press(screen.getByTestId("dictionary-modal-backdrop"));
-    UNSAFE_getByType(Modal).props.onRequestClose();
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
+      if (action === "backdrop") {
+        fireEvent.press(screen.getByTestId("dictionary-modal-backdrop"));
+      } else if (action === "back") {
+        fireEvent(UNSAFE_getByType(Modal), "requestClose");
+      } else {
+        act(() => {
+          const gesture = dragArea.props.gesture;
+          gesture.__handlers.onStart();
+          gesture.__handlers.onUpdate({ translationY: 130 });
+          gesture.__handlers.onEnd({ translationY: 130, velocityY: 0 });
+          gesture.__handlers.onFinalize();
+        });
+      }
+      expect(onClose).toHaveBeenCalledTimes(1);
+    },
+  );
 });
 
 describe("DictionaryModal usages", () => {

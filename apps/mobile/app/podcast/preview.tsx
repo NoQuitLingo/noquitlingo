@@ -320,19 +320,17 @@ export default function PodcastPreviewScreen() {
         onPlayEpisode={handlePlayEpisode}
         onAddToPlaylist={handleAddToPlaylist}
       />
-      {playlistModalOpen ? (
-        <PodcastPlaylistModal
-          visible={true}
-          episodeId={playlistTargetEpisodeId ?? undefined}
-          playlists={playlists}
-          isSaving={playlistSaving}
-          feedbackMessage={playlistFeedback}
-          feedbackTone="error"
-          onClose={handleClosePlaylistModal}
-          onCreatePlaylist={handleCreatePlaylist}
-          onSelectPlaylist={handleSelectPlaylist}
-        />
-      ) : null}
+      <PodcastPlaylistModal
+        visible={playlistModalOpen}
+        episodeId={playlistTargetEpisodeId ?? undefined}
+        playlists={playlists}
+        isSaving={playlistSaving}
+        feedbackMessage={playlistFeedback}
+        feedbackTone="error"
+        onClose={handleClosePlaylistModal}
+        onCreatePlaylist={handleCreatePlaylist}
+        onSelectPlaylist={handleSelectPlaylist}
+      />
     </SafeAreaView>
   );
 }

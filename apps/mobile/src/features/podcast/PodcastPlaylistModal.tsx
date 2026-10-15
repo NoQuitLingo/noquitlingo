@@ -9,11 +9,12 @@ import {
 import { isMessageDescriptor, type MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { StateTransition } from "../../components/ui/StateTransition";
+import { useDelayedPending } from "../../components/ui/useDelayedPending";
 import { Check, ListMusic, Plus, X } from "lucide-react-native";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
-import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
+import { PodcastPlaylistSheetFrame } from "./PodcastPlaylistSheetFrame";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { PodcastPlaylistCreateForm } from "./PodcastPlaylistCreateForm";
 import { PodcastPlaylistCoverStack } from "./PodcastPlaylistCoverStack";
@@ -67,6 +68,7 @@ export function PodcastPlaylistModal({
   const [pendingPlaylistId, setPendingPlaylistId] = useState<string | null>(
     null,
   );
+  const showPending = useDelayedPending(visible && isSaving);
   const hasPlaylists = playlists.length > 0;
   const shouldShowFeedback = Boolean(
     feedbackMessage && feedbackTone !== "success",
@@ -86,16 +88,12 @@ export function PodcastPlaylistModal({
   }, [isSaving]);
 
   return (
-    <NativeBottomSheet
+    <PodcastPlaylistSheetFrame
       visible={visible}
-      onDismiss={onClose}
-      snapPoints={["65%", "100%"]}
-      initialIndex={hasPlaylists && playlists.length > 3 ? 1 : 0}
-      backdropTestID="playlist-modal-backdrop"
-      testID="playlist-modal-sheet"
-    >
-      <View className="flex-1 bg-surface-card p-4">
-        <View className="mb-4 flex-row items-start justify-between gap-3">
+      onClose={onClose}
+      expanded={playlists.length > 3}
+      header={
+        <View className="flex-row items-start justify-between gap-3 p-4">
           <View className="flex-1">
             <Text className="text-text-primary text-lg font-bold">
               {hasPlaylists
@@ -117,7 +115,9 @@ export function PodcastPlaylistModal({
             <X size={18} color={colors.text.muted} />
           </TouchableOpacity>
         </View>
-
+      }
+    >
+      <View className="flex-1 bg-surface-card px-4 pb-4">
         {shouldShowFeedback ? (
           <View
             className="mb-3 flex-row items-center gap-2 rounded-xl border px-3 py-2"
@@ -195,15 +195,15 @@ export function PodcastPlaylistModal({
                   <View style={themedStyles.optionStatus}>
                     <StateTransition
                       stateKey={
-                        isPending
+                        isPending && showPending
                           ? "saving"
                           : alreadyAdded
                             ? "added"
                             : "not-added"
                       }
-                      animate={!isPending}
+                      animate={!(isPending && showPending)}
                     >
-                      {isPending ? (
+                      {isPending && showPending ? (
                         <ActivityIndicator
                           size="small"
                           color={colors.text.muted}
@@ -247,11 +247,15 @@ export function PodcastPlaylistModal({
             onSubmit={onCreatePlaylist}
             isSaving={isSaving}
             submitLabel={t("podcast:playlists.createAndAdd")}
-            savingLabel={t("podcast:playlists.adding")}
+            savingLabel={t(
+              showPending && !pendingPlaylistId
+                ? "podcast:playlists.adding"
+                : "podcast:playlists.createAndAdd",
+            )}
           />
         </View>
       </View>
-    </NativeBottomSheet>
+    </PodcastPlaylistSheetFrame>
   );
 }
 

@@ -26,17 +26,34 @@ describe("createFloatingTabBarOptions", () => {
   );
 
   it.each([
+    [-8, 60, 6],
     [0, 60, 6],
     [24, 84, 30],
   ])(
-    "keeps controls above a %i-point bottom inset without shrinking them",
+    "keeps compact rounded buttons above a %i-point bottom inset",
     (inset, height, paddingBottom) => {
       const options = createFloatingTabBarOptions(
         inset,
         colorTokensByTheme.light,
       );
       expect(options.tabBarStyle).toMatchObject({ height, paddingBottom });
-      expect(options.tabBarItemStyle.height).toBe(48);
+      expect(options.tabBarItemStyle).toMatchObject({
+        height: 47,
+        paddingBottom: 0,
+        borderRadius: 12,
+      });
+      expect(options.tabBarItemStyle).not.toHaveProperty(
+        "borderBottomLeftRadius",
+      );
+      expect(options.tabBarItemStyle).not.toHaveProperty(
+        "borderBottomRightRadius",
+      );
+      expect(
+        Number(options.tabBarStyle.paddingTop) +
+          Number(options.tabBarStyle.borderTopWidth) +
+          Number(options.tabBarItemStyle.height) +
+          paddingBottom,
+      ).toBe(height);
       expect(options.safeAreaInsets).toEqual({ bottom: 0 });
     },
   );

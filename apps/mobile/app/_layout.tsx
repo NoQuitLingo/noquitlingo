@@ -8,7 +8,11 @@ import {
 } from "expo-router";
 import "../global.css";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import {
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
+import { getPlayerBarBottomOffset } from "../src/navigation/tabBarStyle";
 import {
   useFonts,
   Merriweather_400Regular,
@@ -191,8 +195,11 @@ function RootContent() {
   const audiobookPlayback = useAudiobookPlayback();
   const hasGlobalPlayer =
     hasPlayerEpisode || Boolean(audiobookPlayback.activeBookId);
+  const insets = useSafeAreaInsets();
+  const isTabScreen = isTabNavigatorPath(noticePathname, noticeSegments);
   const noticeBottomOffset =
-    (isTabNavigatorPath(noticePathname, noticeSegments) ? 84 : 24) +
+    getPlayerBarBottomOffset(insets.bottom, isTabScreen) +
+    (isTabScreen ? 12 : 0) +
     (hasGlobalPlayer && !shouldHideGlobalPlayerBar(noticePathname) ? 76 : 0);
   const { colors, surfaces } = useMobileTheme();
   const isInitialized = useAuthStore((state) => state.isInitialized);

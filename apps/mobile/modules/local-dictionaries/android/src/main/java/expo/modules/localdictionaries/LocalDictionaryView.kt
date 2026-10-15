@@ -44,7 +44,7 @@ class LocalDictionaryView(context: Context, appContext: AppContext) : ExpoView(c
   }
   internal fun loaded(a: DictionaryPage) {
     if (page !== a) return
-    val view = WebView(context); web = view; visible = false
+    val view = DictionaryWebView(context); web = view; visible = false
     view.setBackgroundColor(android.graphics.Color.TRANSPARENT)
     view.alpha = 0f
     view.settings.apply {
@@ -123,10 +123,16 @@ class LocalDictionaryView(context: Context, appContext: AppContext) : ExpoView(c
         return true
       }
     }
-    view.setOnScrollChangeListener { _, _, y, _, _ ->
-      val now = SystemClock.uptimeMillis()
-      if (visible && now - lastScroll >= 100) { lastScroll = now; controller.event(a, "scroll", "offset", y / resources.displayMetrics.density.toDouble()) }
+    fun publishScroll() {
+      if (visible && page === a) {
+        lastScroll = SystemClock.uptimeMillis()
+        controller.event(a, "scroll", "offset", view.scrollY / resources.displayMetrics.density.toDouble())
+      }
     }
+    view.setOnScrollChangeListener { _, _, _, _, _ ->
+      if (SystemClock.uptimeMillis() - lastScroll >= 100) publishScroll()
+    }
+    view.onScrollFinished = ::publishScroll
     addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     view.loadUrl(a.url)
   }

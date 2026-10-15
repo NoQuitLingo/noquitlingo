@@ -819,6 +819,7 @@ vi.mock("@lumoralingo/api", async (original) => {
       );
     }),
     authService: Object.assign(Object.create(actual.authService), {
+      getBaseUrl: () => "https://backend.test",
       uploadAvatar: settingsMocks.uploadAvatar,
       getAccessToken: settingsMocks.getAccessToken,
       isTokenExpired: settingsMocks.isTokenExpired,

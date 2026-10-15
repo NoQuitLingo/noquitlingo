@@ -19,6 +19,7 @@ import {
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { StateTransition } from "../../src/components/ui/StateTransition";
+import { useDelayedPending } from "../../src/components/ui/useDelayedPending";
 import {
   useCallback,
   useEffect,
@@ -287,6 +288,7 @@ export default function PodcastPlayerScreen() {
     resetAdjustmentAutoFold,
   } = usePodcastPlayerAdjustment();
   const [favoriteLoading, setFavoriteLoading] = useState(false);
+  const showFavoriteLoading = useDelayedPending(favoriteLoading);
   const [favoriteOverride, setFavoriteOverride] = useState<boolean | null>(
     null,
   );
@@ -1504,15 +1506,15 @@ export default function PodcastPlayerScreen() {
               >
                 <StateTransition
                   stateKey={
-                    favoriteLoading
+                    showFavoriteLoading
                       ? "saving"
                       : isFavorite
                         ? "favorite"
                         : "not-favorite"
                   }
-                  animate={!favoriteLoading}
+                  animate={!showFavoriteLoading}
                 >
-                  {favoriteLoading ? (
+                  {showFavoriteLoading ? (
                     <ActivityIndicator size="small" color={colors.text.muted} />
                   ) : (
                     <Heart
@@ -1691,19 +1693,17 @@ export default function PodcastPlayerScreen() {
         }
       />
 
-      {playlistModalOpen ? (
-        <PodcastPlaylistModal
-          visible={true}
-          episodeId={id}
-          playlists={playlists}
-          isSaving={playlistSaving}
-          feedbackMessage={playlistFeedback}
-          feedbackTone={playlistFeedbackTone}
-          onClose={handleClosePlaylistModal}
-          onCreatePlaylist={handleCreatePlaylistFromModal}
-          onSelectPlaylist={handleSelectPlaylist}
-        />
-      ) : null}
+      <PodcastPlaylistModal
+        visible={playlistModalOpen}
+        episodeId={id}
+        playlists={playlists}
+        isSaving={playlistSaving}
+        feedbackMessage={playlistFeedback}
+        feedbackTone={playlistFeedbackTone}
+        onClose={handleClosePlaylistModal}
+        onCreatePlaylist={handleCreatePlaylistFromModal}
+        onSelectPlaylist={handleSelectPlaylist}
+      />
       {currentListModalOpen ? (
         <PodcastCurrentListModal
           visible={true}

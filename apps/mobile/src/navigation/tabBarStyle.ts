@@ -5,6 +5,15 @@ import type { ColorTokens } from "../styles/tokens";
 export const FLOATING_TAB_BAR_HEIGHT = 60;
 export const FLOATING_TAB_ICON_SIZE = 14;
 
+export function getPlayerBarBottomOffset(
+  bottomInset: number,
+  isTabScreen: boolean,
+) {
+  return (
+    Math.max(0, bottomInset) + (isTabScreen ? FLOATING_TAB_BAR_HEIGHT + 12 : 24)
+  );
+}
+
 type FloatingTabBarOptions = {
   safeAreaInsets: { bottom: number };
   tabBarStyle: ViewStyle;
@@ -31,7 +40,7 @@ export function createFloatingTabBarOptions(
       right: 0,
       marginHorizontal: 0,
       bottom: 0,
-      // Own the bottom inset once; keep the 48-point controls above system gestures.
+      // The bar paints the system inset; tab highlights stay above it.
       height: FLOATING_TAB_BAR_HEIGHT + bottomSafeArea,
       paddingHorizontal: 6,
       paddingTop: verticalPadding,
@@ -42,7 +51,7 @@ export function createFloatingTabBarOptions(
       alignItems: "center",
     },
     tabBarItemStyle: {
-      height: 48,
+      height: FLOATING_TAB_BAR_HEIGHT - verticalPadding * 2 - 1,
       borderRadius: 12,
       marginHorizontal: 2,
       marginVertical: 0,

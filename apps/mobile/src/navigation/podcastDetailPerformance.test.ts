@@ -16,12 +16,14 @@ describe("Podcast detail performance contracts", () => {
     expect(routeSource).not.toContain("currentDurationSeconds=");
   });
 
-  it("keeps search-preview filter commits free of modal and callback churn", () => {
+  it("keeps preview callbacks stable and retains the playlist exit owner", () => {
     const previewSource = readMobileSource("app/podcast/preview.tsx");
 
     expect(previewSource).toContain("const handlePlayEpisode = useCallback");
     expect(previewSource).toContain("const handleAddToPlaylist = useCallback");
-    expect(previewSource).toContain("{playlistModalOpen ? (");
+    // The owner needs visible=false to finish its native exit animation.
+    expect(previewSource).toContain("visible={playlistModalOpen}");
+    expect(previewSource).not.toContain("{playlistModalOpen ? (");
     expect(previewSource).toContain("onClose={handleClosePlaylistModal}");
     expect(previewSource).not.toContain("onPlayEpisode={(episode) =>");
   });
@@ -67,7 +69,8 @@ describe("Podcast detail performance contracts", () => {
     expect(layoutSource).toContain("{actions}");
     expect(layoutSource).not.toContain("InteractionManager");
     expect(layoutSource).not.toContain("isSecondaryPlayerUiReady");
-    expect(routeSource).toContain("playlistModalOpen ? (");
+    expect(routeSource).toContain("visible={playlistModalOpen}");
+    expect(routeSource).not.toContain("playlistModalOpen ? (");
     expect(routeSource).toContain("currentListModalOpen ? (");
   });
 

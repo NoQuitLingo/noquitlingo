@@ -1,10 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import {
   AccessibilityInfo,
   AppState,
   Platform,
   Pressable,
-  StyleSheet,
   Text,
   View,
   type AppStateStatus,
@@ -13,22 +12,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isMessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { X } from "lucide-react-native";
-import Animated, { Keyframe, ReduceMotion } from "react-native-reanimated";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
-const noticeEntrance = new Keyframe({
-  0: { opacity: 0, transform: [{ translateY: 6 }] },
-  100: { opacity: 1, transform: [{ translateY: 0 }] },
-})
-  .duration(160)
-  .reduceMotion(ReduceMotion.System);
-const noticeExit = new Keyframe({
-  0: { opacity: 1, transform: [{ translateY: 0 }] },
-  100: { opacity: 0, transform: [{ translateY: 6 }] },
-})
-  .duration(120)
-  .reduceMotion(ReduceMotion.System);
-
-import { radiusTokens } from "../../styles/tokens";
+import { radiusTokens, rgbaToken } from "../../styles/tokens";
 import {
   dismissNativeNotice,
   getActiveNativeNotice,
@@ -150,31 +144,64 @@ export function NativeNoticeHost({
     };
   }, [appState, notice, screenReaderEnabled]);
 
-  if (!notice || appState !== "active") return null;
+  // Retain the complete card through the fade instead of tearing down its
+  // children while a native layout exit is still running.
+  const [presentedNotice, setPresentedNotice] = useState(notice);
+  const progress = useSharedValue(0);
+  const clearPresentedNotice = useCallback((id: number) => {
+    setPresentedNotice((current) => (current?.id === id ? null : current));
+  }, []);
+  const active = Boolean(notice && notice.id === presentedNotice?.id);
+  useEffect(() => {
+    if (!presentedNotice) {
+      progress.value = 0;
+      if (notice) setPresentedNotice(notice);
+      return;
+    }
+    const id = presentedNotice.id;
+    progress.value = withTiming(
+      active ? 1 : 0,
+      {
+        duration: active ? 160 : 120,
+        easing: Easing.out(Easing.cubic),
+        reduceMotion: ReduceMotion.System,
+      },
+      (finished) => {
+        if (finished && !active) scheduleOnRN(clearPresentedNotice, id);
+      },
+    );
+    return () => cancelAnimation(progress);
+  }, [active, clearPresentedNotice, notice, presentedNotice, progress]);
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ translateY: (1 - progress.value) * 6 }],
+  }));
+
+  if (!presentedNotice || appState !== "active") return null;
 
   return (
     <Animated.View
-      key={notice.id}
-      entering={noticeEntrance}
-      exiting={noticeExit}
-      pointerEvents="box-none"
+      collapsable={false}
+      needsOffscreenAlphaCompositing
+      pointerEvents={active ? "box-none" : "none"}
       style={[
         themedStyles.root,
-        notice.placement === "bottom"
+        animatedStyle,
+        presentedNotice.placement === "bottom"
           ? { bottom: Math.max(insets.bottom + 16, bottomOffset) }
           : { top: Math.max(insets.top + 12, 20) },
       ]}
       testID="native-notice-root"
     >
       <NativeNoticeCard
-        notice={notice}
-        onPress={() => dismissNativeNotice(notice.id)}
+        notice={presentedNotice}
+        onPress={() => dismissNativeNotice(presentedNotice.id)}
       />
     </Animated.View>
   );
 }
 
-const styles = createThemedStyles(({ colors, floatingGlassSurface }) => ({
+const styles = createThemedStyles(({ colors }) => ({
   root: {
     alignItems: "center",
     left: 16,
@@ -183,7 +210,8 @@ const styles = createThemedStyles(({ colors, floatingGlassSurface }) => ({
     zIndex: 1000,
   },
   notice: {
-    ...floatingGlassSurface,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
+    borderColor: colors.border.default,
     alignItems: "center",
     borderCurve: "continuous",
     borderRadius: radiusTokens.lg,

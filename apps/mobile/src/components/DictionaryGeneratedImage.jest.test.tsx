@@ -19,12 +19,10 @@ const mockTokenListeners = new Set<(token: string | null) => void>();
 jest.mock("../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mockCache,
 }));
-jest.mock("../lib/platform-init", () => ({
-  getApiBaseUrl: () => "https://backend.test",
-}));
 jest.mock("@lumoralingo/api", () => ({
   ...jest.requireActual("@lumoralingo/api"),
   authService: {
+    getBaseUrl: () => "https://backend.test",
     getAccessToken: jest.fn(),
     isTokenExpired: jest.fn(),
     refreshAccessToken: jest.fn(),
