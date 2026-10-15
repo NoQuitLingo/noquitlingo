@@ -2,7 +2,7 @@
 
 **Result: functional local-first qualification PASS across the tested platforms and journeys. Final complete gates PASS. Not installer/store/release certified.**
 
-This report supersedes the initial [Mobile qualification](2026-10-05-local-first-mobile-qualification.md) and the earlier [handoff qualification backlog](2026-10-04-local-first-handoff.md). It covers the unreleased application's functional local-first behavior, not store publication or installer certification.
+This report supersedes the initial [Mobile qualification](2026-10-05-local-first-mobile-qualification.md) and the earlier qualification backlog. It covers the unreleased application's functional local-first behavior, not store publication or installer certification.
 
 ## Environment and evidence rules
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-The five pragmatic checks from the [initial handoff](2026-10-10-linked-local-dictionaries-scoped-final-handoff.md) have been exercised and their outcomes recorded. This is a **scoped continuation, not full original P5 qualification**. Normal releases remain disabled; catalogs remain `qualified: false`.
+The five pragmatic checks listed below have been exercised and their outcomes recorded. This is a **scoped continuation, not full original P5 qualification**. Normal releases remain disabled; catalogs remain `qualified: false`.
 
 Validation ran in `C:/workspace/lumoralingo-mdict-p5`, branch `feat/linked-local-dictionaries-windows-p5`, from HEAD `e2cc87edccceb7399511167a7d7bc009d6408ca5`. The checks completed without a commit, primary-checkout import, push, PR, merge, deployment, worktree, dependency upgrade, or new benchmark framework. The user subsequently authorized a local commit of the scoped hook fix and these records in this independent clone; no primary-checkout import or publication was requested.
 

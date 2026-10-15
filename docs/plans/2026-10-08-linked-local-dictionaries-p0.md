@@ -149,4 +149,4 @@ The P0 sources and only the approved LDOCE MDX/MDD/CSS originals were transferre
 - Baseline Electron runtime acquisition and Desktop build passed after restoring missing executable permissions on six existing dependency bin targets; no tracked application change was needed. This is build readiness, not GUI/packaged-feature acceptance.
 - A loopback-only SSH ADB relay reaches the existing Windows-attached phone. No new picker/offline/reboot acceptance was performed during the transfer; the original physical-device evidence above remains the qualified run.
 
-See [Mac continuation handoff](2026-10-08-linked-local-dictionaries-mac-handoff.md) for environment commands, private receipt locations, relay ownership and the P1–P5 remaining gates. Licensed originals, generated builds and raw receipts stay outside Git.
+Licensed originals, generated builds and raw receipts stay outside Git.

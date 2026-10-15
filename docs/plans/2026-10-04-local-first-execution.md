@@ -2,8 +2,8 @@
 
 Scope: [Phase 0–6 implementation](2026-10-04-lumoralingo-local-first-implementation-plan.md).
 
-Current state: [handoff §0](2026-10-04-local-first-handoff.md) and
-[final source delivery report](2026-10-04-local-first-final-report.md).
+Current state: [final cross-platform qualification report](2026-10-06-local-first-final-qualification.md).
+The historical [source delivery report](2026-10-04-local-first-final-report.md) records the earlier delivery boundary.
 The user requested completing the remaining work, kept **source changes only**,
 and chose **local commits**. Main source continues from `007d054ed` and Worker
 source from `452bd92` in the existing task directories; the final report records

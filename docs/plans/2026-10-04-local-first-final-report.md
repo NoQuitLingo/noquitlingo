@@ -3,8 +3,8 @@
 > **Historical source-delivery snapshot.** The execution ban and unexecuted
 > statements below describe delivery through `5c445c5e3`, not the current state.
 > The user subsequently authorized Desktop/integration execution and scoped fixes.
-> See [the executed qualification report](2026-10-04-local-first-desktop-qualification.md)
-> and [the current handoff §0Q](2026-10-04-local-first-handoff.md#0q-current-executed-qualification-and-next-actions).
+> See [the executed Desktop qualification report](2026-10-04-local-first-desktop-qualification.md)
+> for that stage and [the later cross-platform qualification report](2026-10-06-local-first-final-qualification.md) for subsequent results.
 > Desktop checks pass, but full Shared/backend suites remain red. The user
 > subsequently requested a local commit of the qualification fixes and report;
 > the change range is still **not release-qualified**.

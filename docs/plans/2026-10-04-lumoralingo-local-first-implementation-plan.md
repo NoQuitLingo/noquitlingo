@@ -1,6 +1,6 @@
 # LumoraLingo — Product-wide local-first implementation plan
 
-> **Implementation update, 2026-10-06:** see [the final cross-platform qualification report](2026-10-06-local-first-final-qualification.md) and [current handoff](2026-10-04-local-first-handoff.md). The specification/baseline and original acceptance checklists below are historical planning records; they are not substituted for the report's executed evidence or release boundaries.
+> **Implementation update, 2026-10-06:** see [the final cross-platform qualification report](2026-10-06-local-first-final-qualification.md) for executed results. The specification/baseline and original acceptance checklists below are historical planning records; they are not substituted for the report's executed evidence or release boundaries.
 
 **Status:** Proposed implementation specification, ready for review and subsequent implementation.\
 **Prepared:** October 3, 2026.\
