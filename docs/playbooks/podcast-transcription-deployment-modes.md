@@ -5,7 +5,7 @@ description: Configure podcast transcription for all-local installs, production-
 
 # Podcast Transcription Deployment Modes
 
-> **When to use**: 配置或排查 Podcast mobile upload transcription、remote worker、内网穿透、本地一体化部署或官方云转写 provider 时。
+> **When to use**: Configure or troubleshoot Podcast mobile upload transcription, remote workers, private-network tunneling, all-local deployments, or official cloud transcription providers.
 
 ## Mental Model
 

@@ -1,234 +1,234 @@
-# Client Read Cache 跨端审计
+# Client Read Cache Cross-Client Audit
 
-## 审计后的集中修复
+## Consolidated Post-Audit Fixes
 
-此前 Desktop 修复与原始审计已提交为 `82da97cd`。随后已按共享机制完成 F1–F5 的修复；下方原始发现保留为该基线的历史证据，不代表当前工作树仍有这五个缺陷。
+The earlier Desktop fix and original audit were committed as `82da97cd`. F1–F5 were subsequently fixed through shared mechanisms. The original findings below remain historical evidence for that baseline; they do not mean these five defects still exist in the current worktree.
 
-- **媒体身份**：`MediaFiles.matches` 成为必需契约，共享 publication 只为真正变化的实体发布新文件。Web 在最后一个 lease 释放前复用同文件的 Blob URL；Mobile 的 cover/page 比较分块读取并让出 JS 线程。没有增加持久化层或延长 TTL。
-- **Mutation 意图**：操作同时声明域和 refresh/invalidate 意图。AI 分组只刷新 navigation/classification；内容替换、删除、权限撤销仍执行清理。
-- **运行时身份**：JSON/Media owner 暴露只读的 `scope + epoch` admission snapshot，所有共享读 hook 使用同一个订阅入口。epoch 仅属于 live owner，不进入持久化 key。Reading/Review/PDF/Comic 的 live state、字幕状态及相关绑定同步接入，避免只恢复缓存正文却留下旧的伴随请求。
-- **正式回归**：`cacheAdmission.test.tsx` 对 plain / Query / infinite 运行相同恢复、denial、旧响应与持久化复用契约；另有 Reading core+resume、Media denial、SQLite 文件身份、Mobile 分块比较、AI 分类范围回归。
-- **实际浏览器中间状态**：Home 的完整 CachedImage 链路现在覆盖 stale restore → 相同 200 / 304；以 warm lease 的验证时间确认 final 已发布，断言没有中途 src/style 变化。实际 Blob 解码、独立 lease 释放和最终 URL 撤销另由真实 Cache Storage/IndexedDB E2E 覆盖。
+- **Media identity**: `MediaFiles.matches` is now a required contract, and shared publication creates new files only for entities that actually change. Web reuses a file's Blob URL until the final lease is released. Mobile cover/page comparisons read in chunks and yield the JS thread. No persistence layer was added, and TTLs were not extended.
+- **Mutation intent**: Operations declare both their domain and their refresh/invalidate intent. AI grouping refreshes only navigation/classification; content replacement, deletion, and permission revocation still perform cleanup.
+- **Runtime identity**: JSON/Media owners expose a read-only `scope + epoch` admission snapshot, and all shared read hooks use the same subscription entry point. The epoch belongs only to the live owner and never enters persistent keys. Reading/Review/PDF/Comic live state, transcript state, and related bindings use the same mechanism, avoiding restored cached content with stale companion requests.
+- **Permanent regressions**: `cacheAdmission.test.tsx` runs the same recovery, denial, stale-response, and persistent-reuse contracts for plain / Query / infinite hooks. Additional regressions cover Reading core+resume, Media denial, SQLite file identity, Mobile chunked comparison, and AI classification scope.
+- **Intermediate states in a real browser**: Home's complete CachedImage chain now covers stale restore → identical 200 / 304. The warm lease's validation time confirms final publication, while assertions check that src/style never changes midway. Real Blob decoding, independent lease release, and final URL revocation are also covered by real Cache Storage/IndexedDB E2E.
 
-最终验证：
+Final verification:
 
-- 原始 10 个复现断言全部通过（`.local/cache-fix/audit-final-*.log`）。
-- Shared：125 files / 1123 tests 通过。
-- `pnpm test:ci`：16/16 tasks 成功。
-- Web 缓存 E2E：32/32 通过，`--retries 0`。
-- `pnpm test:desktop:smoke` 与 `pnpm test:desktop:e2e` 通过。
-- 过程记录：第一次 Web 全套执行有一个 Reading 视口断言失败；未修改/跳过该测试或放宽断言，原样单跑通过、重复三轮通过、最终全套通过。原因未被确定，保留初次日志，不将其描述为已定位的环境故障。
-- 验证边界：本机 `https://localhost:8000/api/verify/health` 无法连接，未验证真实后端集成；Mobile 文件/组件有自动化覆盖，未声称完成 Android/iOS 真机视觉验收。
+- All 10 original reproduction assertions passed (`.local/cache-fix/audit-final-*.log`).
+- Shared: 125 files / 1123 tests passed.
+- `pnpm test:ci`: 16/16 tasks succeeded.
+- Web cache E2E: 32/32 passed with `--retries 0`.
+- `pnpm test:desktop:smoke` and `pnpm test:desktop:e2e` passed.
+- Execution record: one Reading viewport assertion failed in the first full Web run. The test was not modified/skipped, nor was its assertion relaxed. It passed unchanged in isolation, passed three repeated rounds, and passed in the final full run. The cause was not established; retain the first log and do not describe it as a diagnosed environment failure.
+- Verification boundaries: this machine could not connect to `https://localhost:8000/api/verify/health`, so real backend integration was not verified. Mobile files/components have automated coverage; this does not claim Android/iOS physical-device visual acceptance.
 
-详细本地记录在 `.local/cache-fix/`。没有清空用户缓存或改变显式下载、认证 lease、资源 revision、配额和权限撤销规则。
+Detailed local records are in `.local/cache-fix/`. User caches were not cleared, and explicit downloads, authentication leases, resource revisions, quotas, and permission-revocation rules were not changed.
 
-## 原始审计范围与结论
+## Original Audit Scope and Conclusions
 
-审计基线：`d44aded0078e385de79be5cf3319600f843b7c4b` 的首次引入，随后相关历史，直至 `072c01ec`，以及本次尚未提交的 Desktop 封面修复。
+Audit baseline: the initial introduction at `d44aded0078e385de79be5cf3319600f843b7c4b`, subsequent related history through `072c01ec`, and the then-uncommitted Desktop cover fix.
 
-依据：[架构设计](2026-09-07-client-read-cache-architecture.md) 与 [维护契约](../playbooks/client-read-cache.md)。本轮是缓存专项审计，不是期间所有业务提交的全面代码审查。
+Sources: the [architecture design](2026-09-07-client-read-cache-architecture.md) and [maintenance contract](../playbooks/client-read-cache.md). This was a cache-specific audit, not a comprehensive code review of every business change in that interval.
 
-**还有同类问题。确认 5 类缺陷，建立了 10 个失败断言；没有把它们标成已修复。**
+**Similar issues remained. Five defect categories were confirmed with 10 failing assertions; they were not marked as fixed in the original audit.**
 
-- 用户已确认本次 Desktop Reading Sources 滚动封面问题修复。
-- Desktop 修复位于共享媒体 hook 和 Desktop 文件适配器，不是首页专用补丁；同样使用该缓存链路的 Desktop 封面也受益。
-- Web 与 Mobile 仍有独立的媒体地址稳定性问题。
-- 另外发现元数据更新过度清理，以及读模型的账号生命周期恢复问题。
-- 此轮没有修改其他业务实现；新增诊断用例放在本地忽略目录，不向正常测试套件加入失败/跳过用例。
+- The user had confirmed the Desktop Reading Sources scrolling-cover fix.
+- The Desktop fix was in the shared media hook and Desktop file adapter, not a Home-specific patch; other Desktop covers using the same cache chain also benefited.
+- Web and Mobile still had independent media-address stability issues.
+- The audit also found excessive cleanup after metadata updates and account-lifecycle recovery issues in read models.
+- No other business implementation was changed in that round. Diagnostic cases were added only to a locally ignored directory, without introducing failing/skipped cases into the normal test suite.
 
-## 确认的缺陷
+## Confirmed Defects
 
-### F1 · P2 · Web：内容不变，刷新仍更换 Blob URL
+### F1 · P2 · Web: Refresh Changes the Blob URL Even When Content Is Unchanged
 
-位置：
+Locations:
 
 - `apps/web/src/lib/webMediaStorage.ts:47-53`
 - `packages/shared/src/clientCache/media/mediaReadCache.ts:538-562`
-- `apps/web/src/components/CachedImage.tsx` 的 `loadedUri` / opacity 判定
+- The `loadedUri` / opacity checks in `apps/web/src/components/CachedImage.tsx`
 
-触发：封面在 display 生命周期内，但超过 fresh 生命周期；先显示本地副本，再收到 `304` 或字节相同的 `200`。
+Trigger: a cover is still within its display lifetime but past its fresh lifetime. A local copy is shown first, followed by a `304` or byte-identical `200`.
 
-原因：`files.open()` 每次调用都创建新的 Blob URL。共享协调器在更新验证时间后再次读取存储，因此**即使文件 ID 没变，304 也会换显示地址**。200 路径还会重新发布随机文件，Web 尚未实现 Desktop 新增的内容匹配。
+Cause: every `files.open()` call creates a new Blob URL. The shared coordinator rereads storage after updating validation time, so **even a 304 changes the displayed address when the file ID is unchanged**. The 200 path also republishes a randomly named file; Web had not implemented the content matching newly added to Desktop.
 
-验证：真实 Chromium、IndexedDB、Cache Storage 与 Web Locks，分别执行 304/200，旧新字节完全相等，但 `onCached.file.uri !== result.file.uri`。两项稳定 URI 断言失败。
+Verification: real Chromium, IndexedDB, Cache Storage, and Web Locks, exercising 304/200 separately. Old and new bytes were identical, but `onCached.file.uri !== result.file.uri`. Both stable-URI assertions failed.
 
-影响：采用 `CachedImage` 的 Web/PWA 封面，不限 Reading Sources。新 URI 会进入新图片的加载/显隐路径。此次证据是实际浏览器中的 URI 变化，不冒充逐帧视觉测量。
+Impact: Web/PWA covers using `CachedImage`, not just Reading Sources. The new URI enters the loading/visibility path for a new image. This evidence establishes URI changes in a real browser, not frame-by-frame visual measurement.
 
-修复方向：明确“不变实体续期”的媒体契约，同时解决文件身份和 Blob lease 身份。仅给 Web 加 `matches()` 不够；还必须在有效 lease 期间保持同一文件的 Blob URI，或者由共享层安全复用原 lease。权限撤销、实体变化、损坏与显示期限必须继续生效。
+Fix direction: define a media contract for renewing unchanged entities, addressing both file identity and Blob lease identity. Adding `matches()` to Web alone is insufficient; the same file must retain its Blob URI while a lease is active, or the shared layer must safely reuse the original lease. Permission revocation, entity changes, corruption handling, and display expiration must remain effective.
 
-### F2 · P2 · Mobile：相同内容刷新仍换文件，覆盖封面和整页图片
+### F2 · P2 · Mobile: Identical-Content Refresh Replaces Files for Covers and Full-Page Images
 
-位置：
+Locations:
 
 - `apps/mobile/src/lib/mobileMediaFiles.ts:32,62-70`
-- `packages/shared/src/clientCache/media/fileMediaStorage.ts` 的 publication / repair
+- Publication / repair in `packages/shared/src/clientCache/media/fileMediaStorage.ts`
 - `apps/mobile/src/components/CachedCoverImage.tsx`
 - `apps/mobile/src/components/CachedPageImage.tsx`
 
-触发：同一 scope/key 的可显示旧图片进行后台验证，服务端返回字节相同的 200。
+Trigger: background validation of a displayable stale image for the same scope/key returns a byte-identical 200.
 
-原因：Mobile 仍然每次生成随机文件名，没有内容匹配；两个 Image 包装器的内存 `cacheKey` 又包含该 URI。
+Cause: Mobile still generates a random filename every time, without content matching. Both Image wrappers also include that URI in their in-memory `cacheKey`.
 
-验证：真实 Mobile 文件适配器与共享存储/协调器，Expo 文件系统使用现有内存桩，分别覆盖 `covers` / `pages`：
+Verification: the real Mobile file adapter and shared storage/coordinator, with the existing in-memory Expo filesystem stub, covering `covers` / `pages` separately:
 
-- 原 URI 后缀 `...01.image` 变成 `...02.image`；
-- `onCached` 的 lease 尚未释放，旧文件已被 repair 删除。
+- The URI suffix changed from `...01.image` to `...02.image`.
+- Repair deleted the old file before the `onCached` lease was released.
 
-两项稳定 URI 断言失败。**这不是 Android/iOS 真机画面复现**，已确定的是文件与解码缓存身份发生不必要的更换。
+Both stable-URI assertions failed. **This is not a visual reproduction on a physical Android/iOS device**; it establishes unnecessary changes to file and decode-cache identity.
 
-影响：Mobile 封面，以及接入 `CachedPageImage` 的整页栅格；不是 Podcast 音频下载。
+Impact: Mobile covers and full-page rasters using `CachedPageImage`, not Podcast audio downloads.
 
-修复方向：将相同实体续期契约覆盖 Mobile 两种文件根。另需验证 native 解码未完成时文件回收的处理；不能只修改 Image 的动画或 key 来掩盖底层更换。
+Fix direction: apply the unchanged-entity renewal contract to both Mobile file roots. Also verify file reclamation while native decoding is incomplete; changing only Image animations or keys would hide the underlying replacement.
 
-### F3 · P2 · 三端：AI 分组应用被误判成内容替换
+### F3 · P2 · All Three Clients: Applying AI Grouping Is Misclassified as Content Replacement
 
-位置：
+Locations:
 
 - `packages/shared/src/clientCache/mutationInvalidation.ts:73-81,103-117`
-- `packages/shared/src/clientCache/clientCacheRuntime.ts` 的 `affectsImages` 与 hard invalidation
-- 业务语义：`app/services/content/subscription/library_collection_intent_service.py:1278,1877`
+- `affectsImages` and hard invalidation in `packages/shared/src/clientCache/clientCacheRuntime.ts`
+- Business semantics: `app/services/content/subscription/library_collection_intent_service.py:1278,1877`
 
-触发：成功调用任一接口：
+Trigger: a successful call to either endpoint:
 
 - `POST /api/content/library-collections/ai/apply`
 - `POST /api/content/library-collections/ai/pending/apply`
 
-原因：这两个接口更新用户分组、成员关系与分类状态，不替换书籍内容。当前却和 `index/refresh` 共用包含 `reading-core` 的 `library` 域集合，再由 `domains.includes("reading-core")` 推导 hard invalidation。
+Cause: these endpoints update user groupings, membership, and classification status without replacing book content. They nevertheless share the `library` domain set, including `reading-core`, with `index/refresh`; `domains.includes("reading-core")` then implies hard invalidation.
 
-验证：通过真实 mutation bus → runtime → 缓存协调器发布上述事件。两个用例均观察到：
+Verification: publish these events through the real mutation bus → runtime → cache coordinator. Both cases showed:
 
-- 当前账号的 cover store 被 whole-scope clear 一次；
-- page-image store 同样被 clear 一次；
-- 原有 `reading-core` 条目从 1 变成 0。
+- One whole-scope clear of the current account's cover store.
+- One clear of the page-image store.
+- Existing `reading-core` entries decreasing from 1 to 0.
 
-这不是跨账号清理，也不删除显式下载；问题是**同一账号内清理范围过大**。
+This is not cross-account cleanup and does not delete explicit downloads. The problem is **overly broad cleanup within the same account**.
 
-影响：分类后封面重载、正文缓存丢失，以及其他已打开的缓存视图撤下重建。Desktop 的相同字节复用不能修复它，因为旧文件已先被主动清除。
+Impact: cover reloads and lost body caches after classification, plus teardown/reconstruction of other open cached views. Desktop's identical-byte reuse cannot fix this because the old files have already been explicitly cleared.
 
-修复方向：这两个元数据操作单独映射到 navigation / 分类提示所需域，使用 refresh。列表成员变化仍由分页 revision / lineage 丢弃旧尾部；真正的文件替换、删除、权限撤销继续 hard invalidate。
+Fix direction: map these two metadata operations separately to the domains needed for navigation/classification hints, using refresh. Pagination revision / lineage must still discard stale tails when list membership changes; actual file replacement, deletion, and permission revocation must continue hard invalidation.
 
-### F4 · P2 · 三种 JSON hook：批处理账号往返后不启动新读取
+### F4 · P2 · Three JSON Hooks: No New Read After a Batched Account Round Trip
 
-位置：
+Locations:
 
 - `packages/shared/src/hooks/useClientReadModel.ts:33-38,106-133`
 - `packages/shared/src/hooks/useClientReadQuery.ts:45-51,104`
-- `packages/shared/src/hooks/useClientReadInfiniteQuery.ts` 的 scope snapshot / subscription
-- `packages/shared/src/hooks/clientReadQueryLifecycle.ts` 的 scope query removal
+- Scope snapshot / subscription in `packages/shared/src/hooks/useClientReadInfiniteQuery.ts`
+- Scope query removal in `packages/shared/src/hooks/clientReadQueryLifecycle.ts`
 
-触发：组件保持挂载，有正在进行的读取，React 一次批处理内发生 `A → B → A` 或 `A → null → A`。
+Trigger: a component remains mounted with an in-flight read while `A → B → A` or `A → null → A` happens within a single React batch.
 
-原因：核心正确取消了旧运行时请求，但 hook 只把 scope 字符串作为订阅快照，忽略 scope 事件。最终字符串不变，effect/query identity 无法表达“这是新运行时”。Query 全局 owner 删除旧 query，也不足以让仍挂载的旧 observer 自动重新读取。
+Cause: the core correctly cancels old runtime requests, but hooks use only the scope string as their subscription snapshot and ignore scope events. The final string is unchanged, so effect/query identity cannot express a new runtime. Removing the old query through the global Query owner is also insufficient to make an already-mounted old observer reread automatically.
 
-验证：真实 ClientReadCache、React hook、React Query；Query 用例包含生产使用的全局生命周期绑定。plain / Query / infinite 三个恢复断言均失败；infinite 的结果为：
+Verification: real ClientReadCache, React hooks, and React Query, including the production global lifecycle binding in Query cases. All three recovery assertions—plain / Query / infinite—failed. The infinite result was:
 
 ```text
 ids = undefined
 error = null
 isLoading = true
 isFetching = true
-fetch calls = 1   # 只有已取消的旧读取，没有新的读取
+fetch calls = 1   # Only the canceled old read; no new read
 ```
 
-影响：未卸载的消费者可能停在空内容/加载状态。普通 A→B 切换以及路由卸载重挂不等同于此条件，不能据此宣称每次切号都会发生。尚未在完整账号 UI 中复现该时序；也没有证据表明旧账号数据越权发布。
+Impact: consumers that remain mounted may get stuck with empty content/loading state. Ordinary A→B switching and route unmount/remount are not equivalent conditions, so this does not establish failure on every account switch. The timing has not been reproduced through the complete account UI, and there is no evidence of unauthorized publication of old-account data.
 
-修复方向：共享运行时 admission snapshot 必须包含单调 epoch；scope 相同不代表 owner 相同。持久化 scope/key 不应因此变化，也不应为修复 UI 而跨账号复用请求。
+Fix direction: shared runtime admission snapshots must include a monotonic epoch; the same scope does not imply the same owner. Persistent scope/keys should not change as a result, and requests must not be reused across accounts to fix the UI.
 
-### F5 · P2 · plain JSON hook：旧账号的拒绝标记跨运行时残留
+### F5 · P2 · Plain JSON Hook: Old-Account Denial State Survives Across Runtimes
 
-位置：`packages/shared/src/hooks/useClientReadModel.ts:48-56,115`。
+Location: `packages/shared/src/hooks/useClientReadModel.ts:48-56,115`.
 
-触发：A 收到 forbidden → 等待切到 B 并完成加载 → 再切回 A；组件未卸载。这次**不需要 React 批处理或竞态**。
+Trigger: A receives forbidden → switch to B and wait for loading to finish → switch back to A, without unmounting the component. This case **does not require React batching or a race**.
 
-原因：`denied.current` 只有显式 force 才会清空。切换 scope/identity 不重置它，返回 A 后自动读取直接 return；另两种 JSON hook 至少在 identity 改变时会重置。
+Cause: `denied.current` is cleared only by an explicit force action. Changing scope/identity does not reset it, so automatic reads return immediately when returning to A. The other two JSON hooks at least reset it on identity changes.
 
-验证：两个账号切换之间都等待 React effects 和请求处理。B 正常加载，返回已重新允许读取的 A 却得到 `undefined`，恢复断言失败。
+Verification: wait for React effects and requests between both account switches. B loads normally, but returning to A, whose reads are now allowed again, yields `undefined`; the recovery assertion fails.
 
-影响：Web/Desktop 使用 plain model 的 Podcast Library、Podcast Episode Review 与 Unified Player 链路，前提是 owner 保持挂载。新运行时沿用了旧运行时的拒绝状态，可能停留在加载状态；手动强制刷新或重挂能恢复。
+Impact: Web/Desktop Podcast Library, Podcast Episode Review, and Unified Player paths using the plain model, provided the owner remains mounted. The new runtime inherits the old runtime's denial state and may remain loading; manual force refresh or remount recovers it.
 
-修复方向：拒绝标记归属于具体运行时/资源 owner。同一运行时内继续禁止 focus/reconnect 自动重试；新 admission 不继承旧标记。不要简单取消 denial fence。
+Fix direction: denial state belongs to a specific runtime/resource owner. Focus/reconnect must still not retry automatically within the same runtime; new admission must not inherit old denial state. Do not simply remove the denial fence.
 
-## 两个审查维度
+## Two Review Dimensions
 
-| 维度                               | 结果                                                                       |
-| ---------------------------------- | -------------------------------------------------------------------------- |
-| Standards：运行时/作用域契约       | F4/F5：核心有取消栅栏，UI owner 的运行时生命周期不完整。                   |
-| Standards：最窄失效范围            | F3：通过域列表反推破坏性语义，普通分组写入触发内容/图片清理。              |
-| Spec：缓存应减少重复加载与占位闪动 | F1/F2：相同实体在存储→显示边界仍被当成新图片。                             |
-| Spec：恢复与显式失败反馈           | F4/F5：取消旧请求后缺少新读取，部分状态显示为持续 loading 而非可操作错误。 |
+| Dimension                                                            | Result                                                                                                                        |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Standards: runtime/scope contract                                    | F4/F5: the core has cancellation fences, but UI owners have incomplete runtime lifecycles.                                    |
+| Standards: narrowest invalidation scope                              | F3: destructive semantics inferred from a domain list cause ordinary grouping writes to clear content/images.                 |
+| Spec: caching should reduce repeated loading and placeholder flicker | F1/F2: unchanged entities are still treated as new images at the storage-to-display boundary.                                 |
+| Spec: recovery and explicit failure feedback                         | F4/F5: canceled old requests are not followed by new reads; some states remain loading rather than showing actionable errors. |
 
-这些维度交叉引用同一组缺陷，不重复计数。没有可用的独立审查 agent 工具，本轮由同一主 agent 核对两轴。
+These dimensions cross-reference the same defects without double-counting them. No independent review-agent tool was available; the same main agent checked both dimensions in that round.
 
-## 为什么连续几个提交修了仍会出现
+## Why Issues Persisted After Several Fix Commits
 
-相关历史能看出修复对象在不同层：
+The related history shows fixes at different layers:
 
-- `3ae36390`：封面渲染与排队持久化；
-- `40f753e9`：缓存保留、Comic revision；
-- `cbc020bb`：native generation 与失败清理恢复；
-- `31073cb4`：统计延迟重置；
-- `686621db`：普通刷新保留已加载数据；
-- `ec84f7a2`：warm cover leases；
-- 本次：lazy admission/持有 lease 与 Desktop 相同字节续期。
+- `3ae36390`: cover rendering and queued persistence.
+- `40f753e9`: cache retention and Comic revision.
+- `cbc020bb`: native generation and failed-cleanup recovery.
+- `31073cb4`: deferred statistics reset.
+- `686621db`: retain loaded data during ordinary refresh.
+- `ec84f7a2`: warm cover leases.
+- The original Desktop fix: lazy admission/held leases and Desktop identical-byte renewal.
 
-共同原因不是“缓存都不该存在”，而是以下契约没有同时贯穿所有实现：
+The shared cause is not that caching should not exist. These contracts had not been applied together across all implementations:
 
-1. **混淆几种身份**：资源身份、运行时身份、磁盘文件身份、Blob URL、解码状态、viewport admission 不等价。修好其中一层不自动修好其他层。
-2. **刷新与撤销的区别没有覆盖所有 mutation**：已有 refresh 模式，但仍有通过包含某个域来推导 hard clear 的分支。
-3. **多个 hook 分别维护相近生命周期**：scope、denial、expiry、cancel、retry 的处理产生差异。Media 已处理部分 ABA 情形，三个 JSON hook 仍漏恢复。
-4. **测试桩掩盖平台差异**：共享媒体测试用固定 `blob:${fileId}`，真实 Web 每次 open 都会换 URL；只验证最终图片出现，也看不到中途 src/opacity 变化。
-5. **用例缺少组合条件**：真实用户遇到的是“旧磁盘缓存 + 第一次滚入视口 + 分页追加 + 后台验证”，不是单纯 cold load 或 warm 重访。
+1. **Conflated identities**: resource identity, runtime identity, disk-file identity, Blob URL, decode state, and viewport admission are not equivalent. Fixing one layer does not automatically fix the others.
+2. **Refresh versus revocation not covering every mutation**: a refresh mode existed, but some branches still inferred hard clear from the inclusion of a domain.
+3. **Multiple hooks independently maintaining similar lifecycles**: scope, denial, expiry, cancellation, and retry handling diverged. Media covered some ABA cases, while the three JSON hooks still missed recovery.
+4. **Test stubs hiding platform differences**: shared media tests used a fixed `blob:${fileId}`, whereas real Web changes the URL on every open. Checking only that the final image appears also misses intermediate src/opacity changes.
+5. **Missing combinations of conditions**: real users encounter old disk caches + first viewport admission + appended pagination + background validation, not just cold loads or warm revisits.
 
-## 已核对但本轮未发现同等确定新缺陷的边界
+## Checked Boundaries Without Equally Certain New Defects
 
-不是全系统无缺陷声明，也不是每项都有真机覆盖。
+This is not a claim that the entire system is defect-free, nor that every item has physical-device coverage.
 
-| 边界                                               | 核对/执行证据                                                                                 |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| 首三页持久化、变更头/中页淘汰旧尾、晚到写入        | 共享分页实现/现有测试，实际 Web Shelf 与 Podcast Feed E2E。                                   |
-| 403/拒绝撤下、显式重试、显示期限                   | 共享模型测试；Web Home、Reading、Review、Player、PDF、Comic E2E。新发现限于运行时恢复边界。   |
-| 跨标签页清理、generation、预算、并发修复           | 真实 IndexedDB/Cache Storage/Web Locks E2E。                                                  |
-| 学习状态不能由旧正文/目录缓存授权                  | Reading/Sentence Study、PDF、Comic、Review Hub E2E 的 live-state/launch 边界。                |
-| completed OCR 与文档/页/revision 绑定              | Comic OCR 的 mismatch、restart、denial E2E。                                                  |
-| 媒体/JSON 与显式下载隔离                           | 既有存储测试及本次 Desktop SQLite/IPC/private scheme smoke；本轮没有改变音频/文档下载 owner。 |
-| Desktop/main 时间、路径/协议边界、相同大小不同字节 | 本次原修复的 Desktop 回归/完整 smoke 已通过；没有放宽授权和文件根。                           |
+| Boundary                                                                                         | Review/execution evidence                                                                                                          |
+| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Persistence of the first three pages, stale-tail eviction after head/middle changes, late writes | Shared pagination implementation/existing tests; real Web Shelf and Podcast Feed E2E.                                              |
+| 403/denial teardown, explicit retry, display lifetime                                            | Shared model tests; Web Home, Reading, Review, Player, PDF, and Comic E2E. New findings are limited to runtime recovery.           |
+| Cross-tab cleanup, generation, budgets, concurrent repair                                        | Real IndexedDB/Cache Storage/Web Locks E2E.                                                                                        |
+| Learning state cannot be authorized by stale body/catalog caches                                 | Live-state/launch boundaries in Reading/Sentence Study, PDF, Comic, and Review Hub E2E.                                            |
+| Completed OCR bound to document/page/revision                                                    | Comic OCR mismatch, restart, and denial E2E.                                                                                       |
+| Media/JSON isolation from explicit downloads                                                     | Existing storage tests and Desktop SQLite/IPC/private-scheme smoke from that round; audio/document download owners were unchanged. |
+| Desktop/main time, path/protocol boundaries, equal-size different bytes                          | Desktop regressions/full smoke for the original fix passed; authorization and file-root restrictions were not relaxed.             |
 
-待进一步验证：native warm/visible lease 与配额淘汰、文件回收之间的关系。已经观察到 Mobile 刷新时旧文件提前删除，但未对 Android/iOS 解码中途或 Desktop 配额边界做产品级复现；不单独计作第六个确定缺陷。
+Further verification needed: the relationship between native warm/visible leases, quota eviction, and file reclamation. Mobile refresh was observed deleting the old file too early, but no product-level reproduction covered Android/iOS mid-decode behavior or Desktop quota boundaries. This is not counted as a sixth confirmed defect.
 
-## 原始审计验证记录
+## Original Audit Verification Record
 
-### 现有回归
+### Existing Regressions
 
-本轮执行：
+Executed during the original audit:
 
 ```bash
 pnpm --filter @lumoralingo/web exec playwright test 'client-cache-.*\.spec\.ts|client-media-.*\.spec\.ts' --project chromium --workers 2 --retries 0 --reporter line
 ```
 
-结果：**29 passed**，包含 17 个缓存相关 spec 文件；使用真实 Chromium 与浏览器存储，业务接口使用 E2E fixtures，不是生产环境验证。
+Result: **29 passed**, across 17 cache-related spec files. Tests used real Chromium and browser storage with E2E fixtures for business endpoints, not production verification.
 
-本次 Desktop 原修复在审计前已通过：`pnpm test:ci`、shared 全包 124 files / 1091 tests、`pnpm test:desktop:smoke`、`pnpm test:desktop:e2e`，并获用户实际确认。
+Before the audit, the original Desktop fix had already passed `pnpm test:ci`, the full shared package (124 files / 1091 tests), `pnpm test:desktop:smoke`, and `pnpm test:desktop:e2e`, and had received actual user confirmation.
 
-### 新缺陷的最小复现
+### Minimal Reproductions of New Defects
 
-本地诊断目录：`.local/cache-audit/`（忽略目录，不随报告提交）。`run.mjs` 临时生成测试文件，执行后删除；原有测试未被跳过、删改或隔离。
+Local diagnostic directory: `.local/cache-audit/`, ignored and not committed with this report. `run.mjs` temporarily generated test files and removed them after execution; existing tests were not skipped, deleted, modified, or quarantined.
 
 ```bash
-node .local/cache-audit/run.mjs web        # F1：2 个失败断言
-node .local/cache-audit/run.mjs mobile     # F2：2 个失败断言，mock Expo FS
-node .local/cache-audit/run.mjs mutations  # F3：2 个失败断言
-node .local/cache-audit/run.mjs model      # F4/F5：2 个失败断言
-node .local/cache-audit/run.mjs query      # F4：1 个失败断言
-node .local/cache-audit/run.mjs infinite   # F4：1 个失败断言
+node .local/cache-audit/run.mjs web        # F1: 2 failing assertions
+node .local/cache-audit/run.mjs mobile     # F2: 2 failing assertions, mocked Expo FS
+node .local/cache-audit/run.mjs mutations  # F3: 2 failing assertions
+node .local/cache-audit/run.mjs model      # F4/F5: 2 failing assertions
+node .local/cache-audit/run.mjs query      # F4: 1 failing assertion
+node .local/cache-audit/run.mjs infinite   # F4: 1 failing assertion
 ```
 
-以上命令在原始审计时均为 exit 1；这些是修复前证据。集中修复后十个断言均已通过，见首节。日志为同目录的 `web.log`、`mobile.log`、`mutations.log`、`model.log`、`query.log`、`infinite.log`。现有 E2E 日志为 `existing-web-e2e.log`。
+All commands exited 1 during the original audit; these are pre-fix records. All ten assertions passed after the consolidated fixes, as described in the first section. Logs in the same directory are `web.log`, `mobile.log`, `mutations.log`, `model.log`, `query.log`, and `infinite.log`. Existing E2E logs are in `existing-web-e2e.log`.
 
-## 原始建议的修复顺序
+## Originally Recommended Fix Order
 
-1. **统一媒体续期契约**：Web 304/200、Mobile covers/pages、Desktop 共用契约测试；检测完整 `onCached → final` 的 src/URI/opacity，不仅最终值。
-2. **修正 mutation 语义**：分组属于 refresh；内容替换/删除/权限撤销属于 invalidate，不再仅由是否包含 `reading-core` 推断。
-3. **统一运行时 admission 边界**：三个 JSON hook 共享 scope+epoch 与 denial 生命周期测试；保留各自 plain/Query/infinite 的 UI 差异，不必重写整个缓存系统。
-4. 将本轮缺陷用例转成正式回归，并补真实 Web 存储、Mobile 设备解码验证。继续保留账号隔离、配额、损坏恢复、权限撤销和显式下载边界。
+1. **Unify the media-renewal contract**: shared contract tests for Web 304/200, Mobile covers/pages, and Desktop; inspect src/URI/opacity across the full `onCached → final` path, not just final values.
+2. **Correct mutation semantics**: grouping uses refresh; content replacement/deletion/permission revocation use invalidate, no longer inferred solely from inclusion of `reading-core`.
+3. **Unify runtime admission boundaries**: the three JSON hooks share scope+epoch and denial-lifecycle tests while retaining their plain/Query/infinite UI differences; rewriting the whole cache system is unnecessary.
+4. Turn that round's defect cases into permanent regressions and add real Web storage and Mobile-device decode verification. Preserve account isolation, quotas, corruption recovery, permission revocation, and explicit-download boundaries.
 
-不建议清空缓存、禁用缓存、延长 TTL、强制整个页面 remount，或仅去掉 opacity 动画来规避这些问题。
+Clearing caches, disabling caches, extending TTLs, forcing whole-page remounts, or merely removing opacity animations are not recommended workarounds.
