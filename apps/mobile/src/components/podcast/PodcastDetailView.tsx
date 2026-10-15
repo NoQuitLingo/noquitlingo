@@ -31,6 +31,7 @@ import {
 } from "lucide-react-native";
 import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { StateTransition } from "../ui/StateTransition";
 import { downloadService } from "../../services/DownloadService";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
 import {
@@ -543,14 +544,27 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
           : "podcast:actions.addNamedToFavorites",
         { title: item.title },
       ),
-      icon: isFavoriteLoading ? (
-        <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
-      ) : (
-        <Heart
-          size={15}
-          color={isFavorite ? colors.status.error : colors.text.muted}
-          fill={isFavorite ? colors.status.error : "none"}
-        />
+      icon: (
+        <StateTransition
+          stateKey={
+            isFavoriteLoading
+              ? "saving"
+              : isFavorite
+                ? "favorite"
+                : "not-favorite"
+          }
+          animate={!isFavoriteLoading}
+        >
+          {isFavoriteLoading ? (
+            <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
+          ) : (
+            <Heart
+              size={15}
+              color={isFavorite ? colors.status.error : colors.text.muted}
+              fill={isFavorite ? colors.status.error : "none"}
+            />
+          )}
+        </StateTransition>
       ),
       onPress: () => {
         onToggleFavorite(item.id, !isFavorite);

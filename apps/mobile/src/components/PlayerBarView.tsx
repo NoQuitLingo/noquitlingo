@@ -8,6 +8,7 @@ import {
 import type { ImageProps } from "expo-image";
 import { ListMusic, Music, Pause, Play, X } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { StateTransition } from "./ui/StateTransition";
 
 import { usePodcastStyles } from "./podcast/podcastStyles";
 import { useMobileTheme } from "../theme/mobileThemeContext";
@@ -143,22 +144,29 @@ export function PlayerBarView({
                 : null,
             ]}
           >
-            {isLoading ? (
-              <ActivityIndicator size="small" color={colors.text.inverse} />
-            ) : isPlaying ? (
-              <Pause
-                size={16}
-                color={colors.text.inverse}
-                fill={colors.text.inverse}
-              />
-            ) : (
-              <Play
-                size={16}
-                color={colors.text.inverse}
-                fill={colors.text.inverse}
-                className="ml-0.5"
-              />
-            )}
+            <StateTransition
+              stateKey={
+                isLoading ? "loading" : isPlaying ? "playing" : "paused"
+              }
+              animate={!isLoading}
+            >
+              {isLoading ? (
+                <ActivityIndicator size="small" color={colors.text.inverse} />
+              ) : isPlaying ? (
+                <Pause
+                  size={16}
+                  color={colors.text.inverse}
+                  fill={colors.text.inverse}
+                />
+              ) : (
+                <Play
+                  size={16}
+                  color={colors.text.inverse}
+                  fill={colors.text.inverse}
+                  className="ml-0.5"
+                />
+              )}
+            </StateTransition>
           </StyledPressable>
         )}
 

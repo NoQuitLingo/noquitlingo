@@ -18,6 +18,7 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { StateTransition } from "../../src/components/ui/StateTransition";
 import {
   useCallback,
   useEffect,
@@ -1501,15 +1502,26 @@ export default function PodcastPlayerScreen() {
                 testID="podcast-favorite-action-icon-slot"
                 style={themedStyles.actionIconSlot}
               >
-                {favoriteLoading ? (
-                  <ActivityIndicator size="small" color={colors.text.muted} />
-                ) : (
-                  <Heart
-                    size={15}
-                    color={colors.text.muted}
-                    fill={isFavorite ? colors.text.muted : "none"}
-                  />
-                )}
+                <StateTransition
+                  stateKey={
+                    favoriteLoading
+                      ? "saving"
+                      : isFavorite
+                        ? "favorite"
+                        : "not-favorite"
+                  }
+                  animate={!favoriteLoading}
+                >
+                  {favoriteLoading ? (
+                    <ActivityIndicator size="small" color={colors.text.muted} />
+                  ) : (
+                    <Heart
+                      size={15}
+                      color={colors.text.muted}
+                      fill={isFavorite ? colors.text.muted : "none"}
+                    />
+                  )}
+                </StateTransition>
               </View>
               <Text
                 className="font-mono text-[11px] font-bold"

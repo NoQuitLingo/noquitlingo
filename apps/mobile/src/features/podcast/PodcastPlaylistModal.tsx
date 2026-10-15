@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { isMessageDescriptor, type MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { StateTransition } from "../../components/ui/StateTransition";
 import { Check, ListMusic, Plus, X } from "lucide-react-native";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
@@ -192,16 +193,27 @@ export function PodcastPlaylistModal({
                     </Text>
                   </View>
                   <View style={themedStyles.optionStatus}>
-                    {isPending ? (
-                      <ActivityIndicator
-                        size="small"
-                        color={colors.text.muted}
-                      />
-                    ) : alreadyAdded ? (
-                      <Check size={15} color={colors.status.success} />
-                    ) : (
-                      <Plus size={16} color={colors.text.primary} />
-                    )}
+                    <StateTransition
+                      stateKey={
+                        isPending
+                          ? "saving"
+                          : alreadyAdded
+                            ? "added"
+                            : "not-added"
+                      }
+                      animate={!isPending}
+                    >
+                      {isPending ? (
+                        <ActivityIndicator
+                          size="small"
+                          color={colors.text.muted}
+                        />
+                      ) : alreadyAdded ? (
+                        <Check size={15} color={colors.status.success} />
+                      ) : (
+                        <Plus size={16} color={colors.text.primary} />
+                      )}
+                    </StateTransition>
                   </View>
                 </StyledPressable>
               );

@@ -3,6 +3,7 @@ import { StyledPressable } from "../../components/ui/StyledPressable";
 import { Pause, Play } from "lucide-react-native";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { useMobileTheme } from "../../theme";
+import { StateTransition } from "../../components/ui/StateTransition";
 
 export function PodcastPlayButtonSurface({
   isPlaying,
@@ -35,22 +36,27 @@ export function PodcastPlayButtonSurface({
         disabled ? { opacity: 0.5 } : null,
       ]}
     >
-      {isBuffering ? (
-        <ActivityIndicator color={colors.text.inverse} />
-      ) : isPlaying ? (
-        <Pause
-          color={colors.text.inverse}
-          size={32}
-          fill={colors.text.inverse}
-        />
-      ) : (
-        <Play
-          color={colors.text.inverse}
-          size={32}
-          fill={colors.text.inverse}
-          className="ml-1"
-        />
-      )}
+      <StateTransition
+        stateKey={isBuffering ? "buffering" : isPlaying ? "playing" : "paused"}
+        animate={!isBuffering}
+      >
+        {isBuffering ? (
+          <ActivityIndicator color={colors.text.inverse} />
+        ) : isPlaying ? (
+          <Pause
+            color={colors.text.inverse}
+            size={32}
+            fill={colors.text.inverse}
+          />
+        ) : (
+          <Play
+            color={colors.text.inverse}
+            size={32}
+            fill={colors.text.inverse}
+            className="ml-1"
+          />
+        )}
+      </StateTransition>
     </StyledPressable>
   );
 }

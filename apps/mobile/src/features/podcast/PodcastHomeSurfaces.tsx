@@ -22,6 +22,7 @@ import {
   Trash2,
 } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { StateTransition } from "../../components/ui/StateTransition";
 
 import { podcastStylesByTheme } from "../../components/podcast/podcastStyles";
 import { SurfaceCard } from "../../components/ui";
@@ -502,15 +503,26 @@ function PodcastHomeEpisodeRow({
               favoriteBusy ? themedStyles.episodeActionDisabled : null,
             ]}
           >
-            {favoriteBusy ? (
-              <ActivityIndicator size="small" color={colors.text.muted} />
-            ) : (
-              <Heart
-                size={16}
-                color={isFavorite ? colors.status.error : colors.text.muted}
-                fill={isFavorite ? colors.status.error : "none"}
-              />
-            )}
+            <StateTransition
+              stateKey={
+                favoriteBusy
+                  ? "saving"
+                  : isFavorite
+                    ? "favorite"
+                    : "not-favorite"
+              }
+              animate={!favoriteBusy}
+            >
+              {favoriteBusy ? (
+                <ActivityIndicator size="small" color={colors.text.muted} />
+              ) : (
+                <Heart
+                  size={16}
+                  color={isFavorite ? colors.status.error : colors.text.muted}
+                  fill={isFavorite ? colors.status.error : "none"}
+                />
+              )}
+            </StateTransition>
           </Pressable>
           <Pressable
             accessibilityLabel={t("podcast:actions.addNamedToPlaylist", {

@@ -182,6 +182,7 @@ jest.mock("react-native-reanimated", () => {
   const runtime = require("react") as typeof React;
   const { View } = require("react-native");
   return {
+    ...require("react-native-reanimated/mock"),
     __esModule: true,
     default: { View },
     cancelAnimation: () => undefined,

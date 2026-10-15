@@ -1,6 +1,7 @@
 import { ActivityIndicator, Text } from "react-native";
 import { Flag, Pause, Play } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { StateTransition } from "../../components/ui/StateTransition";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -70,25 +71,30 @@ export function UnifiedPlayerPlayButton({
       onPress={onPress}
       disabled={disabled}
     >
-      {isBusy ? (
-        <ActivityIndicator
-          testID="player-play-busy"
-          size="small"
-          color={colors.action.primaryFg}
-        />
-      ) : isPlaying ? (
-        <Pause
-          testID="player-pause-icon"
-          size={22}
-          color={colors.action.primaryFg}
-        />
-      ) : (
-        <Play
-          testID="player-play-icon"
-          size={22}
-          color={colors.action.primaryFg}
-        />
-      )}
+      <StateTransition
+        stateKey={isBusy ? "busy" : isPlaying ? "playing" : "paused"}
+        animate={!isBusy}
+      >
+        {isBusy ? (
+          <ActivityIndicator
+            testID="player-play-busy"
+            size="small"
+            color={colors.action.primaryFg}
+          />
+        ) : isPlaying ? (
+          <Pause
+            testID="player-pause-icon"
+            size={22}
+            color={colors.action.primaryFg}
+          />
+        ) : (
+          <Play
+            testID="player-play-icon"
+            size={22}
+            color={colors.action.primaryFg}
+          />
+        )}
+      </StateTransition>
     </StyledPressable>
   );
 }

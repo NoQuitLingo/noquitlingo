@@ -34,6 +34,7 @@ import {
 import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { StateTransition } from "../../../src/components/ui/StateTransition";
 import {
   buildAudiobookStudySourceId,
   type CollocationDisplayLevel,
@@ -3237,19 +3238,21 @@ export default function UnifiedPlayerRoute() {
                   : nativeWindFallbacks.borderDefault
               }
             >
-              <Bookmark
-                size={14}
-                color={
-                  focusActionSegmentBookmarked
-                    ? colors.action.primaryBg
-                    : colors.text.secondary
-                }
-                fill={
-                  focusActionSegmentBookmarked
-                    ? colors.action.primaryBg
-                    : "none"
-                }
-              />
+              <StateTransition stateKey={focusActionSegmentBookmarked}>
+                <Bookmark
+                  size={14}
+                  color={
+                    focusActionSegmentBookmarked
+                      ? colors.action.primaryBg
+                      : colors.text.secondary
+                  }
+                  fill={
+                    focusActionSegmentBookmarked
+                      ? colors.action.primaryBg
+                      : "none"
+                  }
+                />
+              </StateTransition>
               <Text
                 className={`text-[10px] font-bold uppercase ${
                   focusActionSegmentBookmarked

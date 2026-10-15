@@ -1,5 +1,6 @@
 import { memo, type ReactNode, useEffect, useState } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { StateTransition } from "../../components/ui/StateTransition";
 import {
   Platform,
   Pressable,
@@ -701,14 +702,16 @@ export function StudyBasketPanel({
           testID="player-toggle-bookmark"
         >
           <View className="flex-row items-center">
-            <Bookmark
-              size={12}
-              color={
-                selectedSegmentBookmarked
-                  ? colors.status.info
-                  : colors.text.secondary
-              }
-            />
+            <StateTransition stateKey={selectedSegmentBookmarked}>
+              <Bookmark
+                size={12}
+                color={
+                  selectedSegmentBookmarked
+                    ? colors.status.info
+                    : colors.text.secondary
+                }
+              />
+            </StateTransition>
             <Text
               className={`text-xs font-bold uppercase ml-1 ${
                 selectedSegmentBookmarked
@@ -1025,11 +1028,15 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
                   onToggleBookmark(segment);
                 }}
               >
-                <Bookmark
-                  size={13}
-                  color={isBookmarked ? colors.text.primary : colors.text.muted}
-                  fill={isBookmarked ? colors.text.primary : "none"}
-                />
+                <StateTransition stateKey={isBookmarked}>
+                  <Bookmark
+                    size={13}
+                    color={
+                      isBookmarked ? colors.text.primary : colors.text.muted
+                    }
+                    fill={isBookmarked ? colors.text.primary : "none"}
+                  />
+                </StateTransition>
               </TouchableOpacity>
             ) : null}
           </View>
