@@ -134,12 +134,59 @@ describe("MobileContentUploadProgressBubble", () => {
       screen.getByText("2/3", { includeHiddenElements: true }),
     ).toBeTruthy();
     expect(
-      screen.getByTestId("mobile-content-upload-progress-ring", {
+      screen.getByTestId("mobile-content-upload-indeterminate", {
         includeHiddenElements: true,
       }),
     ).toBeTruthy();
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.queryByLabelText("Dismiss upload status")).toBeNull();
+  });
+
+  it("does not turn transferred bytes or preparation stages into completed work", () => {
+    const active = {
+      ...item("book", "Book.epub", "uploading"),
+      committedSizeBytes: 128,
+    };
+    const card = (entry: ContentUploadQueueItem) => (
+      <MobileContentUploadProgressCard
+        onChooseFiles={noop}
+        onDismiss={noop}
+        onRetry={noop}
+        snapshot={snapshot([entry])}
+      />
+    );
+    const view = render(card(active));
+    expect(screen.getByText("Uploading · 100%")).toBeTruthy();
+    expect(
+      screen.queryByTestId("mobile-content-upload-complete-icon", {
+        includeHiddenElements: true,
+      }),
+    ).toBeNull();
+    for (const entry of [
+      { ...active, totalSizeBytes: 0 },
+      item("book", "Book.epub", "checking"),
+      item("book", "Book.epub", "indexing"),
+    ]) {
+      view.rerender(card(entry));
+      expect(
+        screen.getByTestId("mobile-content-upload-indeterminate", {
+          includeHiddenElements: true,
+        }),
+      ).toBeTruthy();
+      expect(screen.queryByText(/%/)).toBeNull();
+      expect(
+        screen.queryByTestId("mobile-content-upload-complete-icon", {
+          includeHiddenElements: true,
+        }),
+      ).toBeNull();
+    }
+    view.rerender(card(item("book", "Book.epub", "ready")));
+    expect(screen.getByText("Files added")).toBeTruthy();
+    expect(
+      screen.getByTestId("mobile-content-upload-complete-icon", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
   });
 
   it("uses the same neutral completion treatment as desktop", () => {

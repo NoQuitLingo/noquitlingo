@@ -3,6 +3,8 @@ import { AlertCircle, Pause, RefreshCw, X } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
+import { StateTransition } from "../../components/ui/StateTransition";
+import { TransferProgressBar } from "../../components/ui/TransferProgressBar";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import {
   useMobileTheme,
@@ -117,20 +119,31 @@ export function PodcastDownloadTaskRow({
               : undefined
           }
         >
-          {failed ? (
-            <AlertCircle size={11} color={colors.status.error} />
-          ) : paused ? (
-            <Pause size={11} color={colors.text.muted} />
-          ) : null}
-          <Text
-            style={[s.statusText, failed && s.failedText]}
-            numberOfLines={1}
-            accessibilityLiveRegion={failed ? "polite" : "none"}
+          <StateTransition
+            stateKey={status}
+            style={[s.status, { flexShrink: 1 }]}
           >
-            {statusLabel}
-            {paused ? ` · ${percent}` : ""}
-          </Text>
+            {failed ? (
+              <AlertCircle size={11} color={colors.status.error} />
+            ) : paused ? (
+              <Pause size={11} color={colors.text.muted} />
+            ) : null}
+            <Text
+              style={[s.statusText, failed && s.failedText]}
+              numberOfLines={1}
+              accessibilityLiveRegion={failed ? "polite" : "none"}
+            >
+              {statusLabel}
+              {paused ? ` · ${percent}` : ""}
+            </Text>
+          </StateTransition>
         </View>
+        {showProgress ? (
+          <TransferProgressBar
+            progress={fraction}
+            testID="download-transfer-progress"
+          />
+        ) : null}
       </View>
       <View style={s.actions}>
         {failed || paused ? (

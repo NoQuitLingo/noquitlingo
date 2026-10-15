@@ -75,6 +75,11 @@ describe("PodcastDownloadTaskRow selected design", () => {
     expect(screen.getByText("Download failed")).toBeTruthy();
     expect(screen.queryByText(/28%/)).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(
+      screen.queryByTestId("download-transfer-progress", {
+        includeHiddenElements: true,
+      }),
+    ).toBeNull();
   });
 
   it("passes artwork candidates through the existing fallback renderer", () => {
@@ -110,6 +115,11 @@ describe("PodcastDownloadTaskRow selected design", () => {
     expect(
       screen.getByRole("progressbar").props.accessibilityValue,
     ).toMatchObject({ now: 64, text: "Downloading 64%" });
+    expect(
+      screen.getByTestId("download-transfer-progress", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: `Retry download for ${title}` }),
     ).toBeNull();

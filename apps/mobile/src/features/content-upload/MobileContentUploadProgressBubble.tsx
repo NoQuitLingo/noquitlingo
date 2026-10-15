@@ -1,4 +1,13 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import Animated, { useAnimatedProps } from "react-native-reanimated";
+import { StateTransition } from "../../components/ui/StateTransition";
+import { useSmoothedProgress } from "../../components/ui/useSmoothedProgress";
 import Svg, { Circle } from "react-native-svg";
 import {
   AlertTriangle,
@@ -31,6 +40,7 @@ import {
   useMobileContentUploadSnapshot,
 } from "./MobileContentUploadProvider";
 
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const UPLOAD_RING_SIZE = 44;
 const UPLOAD_RING_RADIUS = 18;
 const UPLOAD_RING_CIRCUMFERENCE = 2 * Math.PI * UPLOAD_RING_RADIUS;
@@ -134,7 +144,6 @@ function MobileUploadQueueRing({
   committedSizeBytes,
   current,
   failed,
-  finished,
   phase,
   ready,
   total,
@@ -143,7 +152,6 @@ function MobileUploadQueueRing({
   committedSizeBytes: number;
   current: number;
   failed: boolean;
-  finished: number;
   phase: ContentUploadQueueItem["phase"];
   ready: boolean;
   total: number;
@@ -186,28 +194,42 @@ function MobileUploadQueueRing({
     );
   }
 
-  const phaseFraction =
-    phase === "waiting"
-      ? 0.05
-      : phase === "uploading" || phase === "paused" || phase === "reselect"
-        ? 0.2
-        : phase === "queued"
-          ? 0.35
-          : phase === "validating" || phase === "checking"
-            ? 0.6
-            : phase === "indexing"
-              ? 0.8
-              : 0;
-  const transferFraction =
-    totalSizeBytes > 0
-      ? Math.min(1, Math.max(0, committedSizeBytes / totalSizeBytes))
-      : phaseFraction;
-  const itemFraction =
-    phase === "uploading" || phase === "paused"
-      ? Math.max(phaseFraction, transferFraction * 0.5)
-      : phaseFraction;
-  const progress =
-    total > 0 ? Math.min(1, (finished + itemFraction) / total) : 0;
+  if (!["uploading", "paused"].includes(phase) || totalSizeBytes <= 0) {
+    return (
+      <View style={themedStyles.queueRingShell}>
+        <ActivityIndicator
+          size={UPLOAD_RING_SIZE}
+          color={colors.action.primaryBg}
+          testID="mobile-content-upload-indeterminate"
+        />
+        <Text style={themedStyles.queueRingCount}>{`${current}/${total}`}</Text>
+      </View>
+    );
+  }
+  return (
+    <UploadTransferRing
+      progress={committedSizeBytes / totalSizeBytes}
+      current={current}
+      total={total}
+    />
+  );
+}
+
+function UploadTransferRing({
+  progress,
+  current,
+  total,
+}: {
+  progress: number;
+  current: number;
+  total: number;
+}) {
+  const themedStyles = useThemedStyles(styles);
+  const { colors } = useMobileTheme();
+  const displayed = useSmoothedProgress(progress);
+  const animatedProps = useAnimatedProps(() => ({
+    strokeDashoffset: UPLOAD_RING_CIRCUMFERENCE * (1 - displayed.value),
+  }));
 
   return (
     <View style={themedStyles.queueRingShell}>
@@ -225,14 +247,14 @@ function MobileUploadQueueRing({
           stroke={colors.surface.raised}
           strokeWidth={3}
         />
-        <Circle
+        <AnimatedCircle
           cx={UPLOAD_RING_SIZE / 2}
           cy={UPLOAD_RING_SIZE / 2}
           fill="none"
           r={UPLOAD_RING_RADIUS}
           stroke={colors.action.primaryBg}
           strokeDasharray={UPLOAD_RING_CIRCUMFERENCE}
-          strokeDashoffset={UPLOAD_RING_CIRCUMFERENCE * (1 - progress)}
+          animatedProps={animatedProps}
           strokeLinecap="round"
           strokeWidth={3}
           testID="mobile-content-upload-progress-ring"
@@ -323,24 +345,31 @@ export function MobileContentUploadProgressCard({
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        <MobileUploadQueueRing
-          committedSizeBytes={displayItem.committedSizeBytes}
-          current={current}
-          failed={failed}
-          finished={snapshot.finishedCount}
-          phase={displayItem.phase}
-          ready={complete}
-          total={snapshot.totalCount}
-          totalSizeBytes={displayItem.totalSizeBytes}
-        />
+        <StateTransition
+          stateKey={`${displayItem.id}:${complete}`}
+          animate={complete}
+        >
+          <MobileUploadQueueRing
+            key={`${displayItem.id}:${displayItem.attempt}`}
+            committedSizeBytes={displayItem.committedSizeBytes}
+            current={current}
+            failed={failed}
+            phase={displayItem.phase}
+            ready={complete}
+            total={snapshot.totalCount}
+            totalSizeBytes={displayItem.totalSizeBytes}
+          />
+        </StateTransition>
       </View>
       <View style={themedStyles.copy}>
         <Text numberOfLines={1} style={themedStyles.filename}>
           {displayItem.name}
         </Text>
-        <Text numberOfLines={2} style={themedStyles.status}>
-          {statusWithPosition}
-        </Text>
+        <StateTransition stateKey={`${displayItem.id}:${displayItem.phase}`}>
+          <Text numberOfLines={2} style={themedStyles.status}>
+            {statusWithPosition}
+          </Text>
+        </StateTransition>
       </View>
       {displayItem.phase === "reselect" && onReselect ? (
         <Pressable

@@ -11,6 +11,7 @@ import {
 } from "lucide-react-native";
 import type { AudiobookBook, AudiobookChapter } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { StateTransition } from "../../../components/ui/StateTransition";
 
 import { useAudiobookChapterDownloads } from "../useAudiobookChapterDownloads";
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
@@ -259,17 +260,25 @@ export function AudiobookChaptersSheet({
                     pressed ? styles.pressedRow : null,
                   ]}
                 >
-                  {downloaded ? (
-                    <Check color={colors.status.successFg} size={20} />
-                  ) : task ? (
-                    <X color={colors.text.secondary} size={20} />
-                  ) : downloading ? (
-                    <ActivityIndicator color={colors.text.muted} size="small" />
-                  ) : failed ? (
-                    <RefreshCw color={colors.text.secondary} size={20} />
-                  ) : (
-                    <Download color={colors.text.secondary} size={20} />
-                  )}
+                  <StateTransition
+                    stateKey={downloaded ? "downloaded" : "not-downloaded"}
+                    animate={downloaded}
+                  >
+                    {downloaded ? (
+                      <Check color={colors.status.successFg} size={20} />
+                    ) : task ? (
+                      <X color={colors.text.secondary} size={20} />
+                    ) : downloading ? (
+                      <ActivityIndicator
+                        color={colors.text.muted}
+                        size="small"
+                      />
+                    ) : failed ? (
+                      <RefreshCw color={colors.text.secondary} size={20} />
+                    ) : (
+                      <Download color={colors.text.secondary} size={20} />
+                    )}
+                  </StateTransition>
                 </StyledPressable>
               ) : null}
             </View>
