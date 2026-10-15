@@ -6,7 +6,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, StyleSheet, Text, View } from "react-native";
+import { StyledPressable } from "../../../components/ui/StyledPressable";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -174,7 +175,7 @@ function SourceShelfItemCardContent({
           : undefined
       }
     >
-      <Pressable
+      <StyledPressable
         ref={cardRef}
         accessibilityLabel={t(
           activeSourceType === "visual-reading"
@@ -184,7 +185,10 @@ function SourceShelfItemCardContent({
         )}
         accessibilityRole="button"
         onPress={() => onSelectItem(item)}
-        style={themedStyles.libraryItemShell}
+        style={({ pressed }) => [
+          themedStyles.libraryItemShell,
+          { opacity: pressed ? 0.84 : 1 },
+        ]}
       >
         <View testID="source-shelf-card-content">
           <View
@@ -279,7 +283,7 @@ function SourceShelfItemCardContent({
             ) : null}
           </View>
         </View>
-      </Pressable>
+      </StyledPressable>
       {canRemove && onToggleMenu && onRequestRemove ? (
         <LibraryCoverMenu
           expanded={isMenuOpen}

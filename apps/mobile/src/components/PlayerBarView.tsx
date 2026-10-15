@@ -3,7 +3,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 import type { ImageProps } from "expo-image";
@@ -13,6 +12,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { usePodcastStyles } from "./podcast/podcastStyles";
 import { useMobileTheme } from "../theme/mobileThemeContext";
 import { CachedCoverImage } from "./CachedCoverImage";
+import { StyledPressable } from "./ui/StyledPressable";
 
 export type PlayerBarViewProps = {
   title: string;
@@ -124,7 +124,7 @@ export function PlayerBarView({
         </Pressable>
 
         {hasPlaybackError && !canRetryPlaybackError ? null : (
-          <TouchableOpacity
+          <StyledPressable
             onPress={onTogglePlay}
             accessibilityRole="button"
             accessibilityLabel={
@@ -136,7 +136,12 @@ export function PlayerBarView({
             }
             accessibilityState={{ busy: isLoading }}
             className="w-8 h-8 rounded-full items-center justify-center mr-2"
-            style={STYLE_PLAYER_PRIMARY_BUTTON}
+            style={({ pressed }) => [
+              STYLE_PLAYER_PRIMARY_BUTTON,
+              pressed
+                ? { backgroundColor: colors.action.primaryBgPressed }
+                : null,
+            ]}
           >
             {isLoading ? (
               <ActivityIndicator size="small" color={colors.text.inverse} />
@@ -154,30 +159,40 @@ export function PlayerBarView({
                 className="ml-0.5"
               />
             )}
-          </TouchableOpacity>
+          </StyledPressable>
         )}
 
         {onOpenCurrentList ? (
-          <TouchableOpacity
+          <StyledPressable
             onPress={onOpenCurrentList}
             accessibilityRole="button"
             accessibilityLabel={t("podcast:player.openList")}
             hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-            className="w-8 h-8 rounded-full items-center justify-center mr-2 bg-surface-canvas"
+            className="w-8 h-8 rounded-full items-center justify-center mr-2"
+            style={({ pressed }) => ({
+              backgroundColor: pressed
+                ? colors.action.ghostBgHover
+                : colors.surface.canvas,
+            })}
           >
             <ListMusic size={16} color={colors.text.muted} />
-          </TouchableOpacity>
+          </StyledPressable>
         ) : null}
 
-        <TouchableOpacity
+        <StyledPressable
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={closeLabel ?? t("podcast:player.closeMiniPlayer")}
           hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
-          className="p-1"
+          className="p-1 rounded-full"
+          style={({ pressed }) => ({
+            backgroundColor: pressed
+              ? colors.action.ghostBgHover
+              : "transparent",
+          })}
         >
           <X size={16} color={colors.text.muted} />
-        </TouchableOpacity>
+        </StyledPressable>
       </View>
     </View>
   );

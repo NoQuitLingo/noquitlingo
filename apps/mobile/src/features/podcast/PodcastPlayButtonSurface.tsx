@@ -1,4 +1,5 @@
-import { ActivityIndicator, TouchableOpacity } from "react-native";
+import { ActivityIndicator } from "react-native";
+import { StyledPressable } from "../../components/ui/StyledPressable";
 import { Pause, Play } from "lucide-react-native";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { useMobileTheme } from "../../theme";
@@ -19,14 +20,20 @@ export function PodcastPlayButtonSurface({
   const { colors } = useMobileTheme();
   const { STYLE_PLAYER_PRIMARY_BUTTON } = usePodcastStyles();
   return (
-    <TouchableOpacity
+    <StyledPressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled, busy: isBuffering }}
       className="w-20 h-20 rounded-full items-center justify-center"
-      style={STYLE_PLAYER_PRIMARY_BUTTON}
+      style={({ pressed }) => [
+        STYLE_PLAYER_PRIMARY_BUTTON,
+        pressed && !disabled
+          ? { backgroundColor: colors.action.primaryBgPressed }
+          : null,
+        disabled ? { opacity: 0.5 } : null,
+      ]}
     >
       {isBuffering ? (
         <ActivityIndicator color={colors.text.inverse} />
@@ -44,6 +51,6 @@ export function PodcastPlayButtonSurface({
           className="ml-1"
         />
       )}
-    </TouchableOpacity>
+    </StyledPressable>
   );
 }

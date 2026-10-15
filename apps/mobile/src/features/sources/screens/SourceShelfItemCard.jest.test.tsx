@@ -117,7 +117,12 @@ it("confines the placeholder to artwork and exposes metadata/actions before nati
   expect(
     cover.queryByText("Book 1", { includeHiddenElements: true }),
   ).toBeNull();
-  fireEvent.press(screen.getByRole("button", { name: "Open Book 1 details" }));
+  const action = screen.getByRole("button", { name: "Open Book 1 details" });
+  fireEvent(action, "pressIn");
+  expect(action).toHaveStyle({ opacity: 0.84 });
+  fireEvent(action, "pressOut");
+  expect(action).toHaveStyle({ opacity: 1 });
+  fireEvent.press(action);
   expect(onSelectItem).toHaveBeenCalledWith(book(1));
 
   fireEvent(image, "display");

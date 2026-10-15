@@ -16,6 +16,61 @@ const touchEvent = (pageX: number, pageY: number) => ({
 });
 
 describe("NativeSentence", () => {
+  it("paints only the pressed occurrence and clears it without changing text hosts", () => {
+    render(
+      <NativeSentence
+        text="A clear clear view."
+        sentenceIndex={0}
+        onWordPress={jest.fn()}
+      />,
+    );
+    const [first, second] = screen.getAllByTestId("token-0-clear");
+    const original = flattenStyle(first.props.style);
+    fireEvent(first, "pressIn", touchEvent(10, 20));
+    expect(screen.getAllByTestId("token-0-clear")[0]).toBe(first);
+    expect(flattenStyle(first.props.style).backgroundColor).not.toBe(
+      original.backgroundColor,
+    );
+    expect(flattenStyle(second.props.style).backgroundColor).toBe(
+      original.backgroundColor,
+    );
+    expect(flattenStyle(first.props.style)).toMatchObject({
+      fontSize: original.fontSize,
+      lineHeight: original.lineHeight,
+      paddingHorizontal: original.paddingHorizontal,
+    });
+    fireEvent(first, "pressOut", touchEvent(10, 35));
+    expect(flattenStyle(first.props.style).backgroundColor).toBe(
+      original.backgroundColor,
+    );
+  });
+
+  it("paints the whole tapped phrase, including its spaces, without merging tokens", () => {
+    render(
+      <NativeSentence
+        text="It is a big deal."
+        sentenceIndex={0}
+        studyPhraseSet={new Set(["big deal"])}
+        onWordPress={jest.fn()}
+      />,
+    );
+    const phrase = screen.getAllByTestId("token-0-big deal");
+    const before = phrase.map((node) => flattenStyle(node.props.style));
+    fireEvent(phrase[0], "pressIn", touchEvent(10, 20));
+    phrase.forEach((node, index) => {
+      expect(screen.getAllByTestId("token-0-big deal")[index]).toBe(node);
+      expect(flattenStyle(node.props.style).backgroundColor).not.toBe(
+        before[index].backgroundColor,
+      );
+    });
+    fireEvent(phrase[0], "pressOut", touchEvent(10, 35));
+    phrase.forEach((node, index) =>
+      expect(flattenStyle(node.props.style).backgroundColor).toBe(
+        before[index].backgroundColor,
+      ),
+    );
+  });
+
   it("keeps CJK border highlights in the flex-safe token row", () => {
     const text =
       "这也是全世界国际企业欲进军亚洲时，选择在新加坡成立第一家海外公司的关键因素；拜此之赐，也顺便化解了当地的失业浪潮。";

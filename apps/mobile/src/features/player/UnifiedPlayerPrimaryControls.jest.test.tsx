@@ -54,6 +54,12 @@ it.each(["light", "dark"] as const)(
     expect(StyleSheet.flatten(screen.getByText("Mark").props.style).color).toBe(
       foreground,
     );
+    fireEvent(button, "pressIn");
+    expect(button).toHaveStyle({
+      backgroundColor: colorTokensByTheme[theme].action.primaryBgPressed,
+    });
+    fireEvent(button, "pressOut");
+    expect(button).toHaveStyle({ backgroundColor: background });
     fireEvent.press(button);
     expect(onPress).toHaveBeenCalledTimes(1);
   },
