@@ -14,11 +14,12 @@ describe("createFloatingTabBarOptions", () => {
         left: 0,
         right: 0,
         bottom: 0,
-        height: 94,
+        height: 88,
         paddingTop: 6,
-        paddingBottom: 40,
+        paddingBottom: 34,
         backgroundColor: tokens.surface.canvas,
       });
+      expect(options.tabBarIconStyle).toMatchObject({ height: 20 });
       expect(options.tabBarActiveBackgroundColor).toBe(tokens.action.primaryBg);
       expect(options.tabBarActiveTintColor).toBe(tokens.action.primaryFg);
       expect(options.tabBarInactiveTintColor).toBe(tokens.text.muted);
@@ -26,11 +27,11 @@ describe("createFloatingTabBarOptions", () => {
   );
 
   it.each([
-    [-8, 60, 6],
-    [0, 60, 6],
-    [24, 84, 30],
+    [-8, 54, 0],
+    [0, 54, 0],
+    [24, 78, 24],
   ])(
-    "keeps compact rounded buttons above a %i-point bottom inset",
+    "keeps compact rounded buttons flush with a %i-point bottom inset",
     (inset, height, paddingBottom) => {
       const options = createFloatingTabBarOptions(
         inset,

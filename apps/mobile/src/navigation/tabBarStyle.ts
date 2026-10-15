@@ -2,7 +2,7 @@ import type { TextStyle, ViewStyle } from "react-native";
 
 import type { ColorTokens } from "../styles/tokens";
 
-export const FLOATING_TAB_BAR_HEIGHT = 60;
+export const FLOATING_TAB_BAR_HEIGHT = 54;
 export const FLOATING_TAB_ICON_SIZE = 14;
 
 export function getPlayerBarBottomOffset(
@@ -29,7 +29,7 @@ export function createFloatingTabBarOptions(
   bottomInset: number,
   colors: ColorTokens,
 ): FloatingTabBarOptions {
-  const verticalPadding = 6;
+  const topPadding = 6;
   const bottomSafeArea = Math.max(0, bottomInset);
 
   return {
@@ -43,15 +43,15 @@ export function createFloatingTabBarOptions(
       // The bar paints the system inset; tab highlights stay above it.
       height: FLOATING_TAB_BAR_HEIGHT + bottomSafeArea,
       paddingHorizontal: 6,
-      paddingTop: verticalPadding,
-      paddingBottom: verticalPadding + bottomSafeArea,
+      paddingTop: topPadding,
+      paddingBottom: bottomSafeArea,
       borderTopWidth: 1,
       borderColor: colors.border.default,
       backgroundColor: colors.surface.canvas,
       alignItems: "center",
     },
     tabBarItemStyle: {
-      height: FLOATING_TAB_BAR_HEIGHT - verticalPadding * 2 - 1,
+      height: FLOATING_TAB_BAR_HEIGHT - topPadding - 1,
       borderRadius: 12,
       marginHorizontal: 2,
       marginVertical: 0,
@@ -69,6 +69,7 @@ export function createFloatingTabBarOptions(
       marginBottom: 0,
     },
     tabBarIconStyle: {
+      height: 20,
       marginTop: -2,
       marginBottom: -1,
     },

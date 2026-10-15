@@ -395,29 +395,43 @@ it("clears held feedback when disabled and does not restore stale feedback on re
   expect(action).toHaveStyle({ opacity: 1 });
 });
 
-it("keeps native tab opacity steady on press and forwards selection actions", () => {
-  const onPress = jest.fn();
-  const element = (
-    <MobileTabBarButton
-      accessibilityRole="button"
-      accessibilityLabel="Library"
-      accessibilityState={{ selected: true }}
-      onPress={onPress}
-      style={{ height: 48, paddingBottom: 5 }}
-      android_ripple={{ color: "red" }}
-    >
-      <Text>Library</Text>
-    </MobileTabBarButton>
-  );
-  expect(
-    MobileTabBarButton(element.props).props.android_ripple,
-  ).toBeUndefined();
-  render(element);
-  const tab = screen.getByRole("button", { name: "Library" });
-  fireEvent(tab, "responderGrant", touch());
-  expect(tab).toBeSelected();
-  expect(tab).toHaveStyle({ height: 48, paddingBottom: 5 });
-  expect(StyleSheet.flatten(tab.props.style).opacity).toBeUndefined();
-  fireEvent(tab, "responderRelease", touch());
-  expect(onPress).toHaveBeenCalledTimes(1);
-});
+it.each(["column", "row"] as const)(
+  "centers %s native tab content and forwards selection without dimming",
+  (flexDirection) => {
+    const onPress = jest.fn();
+    const element = (
+      <MobileTabBarButton
+        accessibilityRole="button"
+        accessibilityLabel="Library"
+        accessibilityState={{ selected: true }}
+        onPress={onPress}
+        style={{
+          height: 48,
+          flexDirection,
+          justifyContent: flexDirection === "column" ? "flex-start" : "center",
+          padding: 5,
+        }}
+        android_ripple={{ color: "red" }}
+      >
+        <Text>Library</Text>
+      </MobileTabBarButton>
+    );
+    expect(
+      MobileTabBarButton(element.props).props.android_ripple,
+    ).toBeUndefined();
+    render(element);
+    const tab = screen.getByRole("button", { name: "Library" });
+    fireEvent(tab, "responderGrant", touch());
+    expect(tab).toBeSelected();
+    expect(tab).toHaveStyle({
+      height: 48,
+      justifyContent: "center",
+    });
+    expect(StyleSheet.flatten(tab.props.style).paddingVertical).toBe(
+      flexDirection === "column" ? 0 : undefined,
+    );
+    expect(StyleSheet.flatten(tab.props.style).opacity).toBeUndefined();
+    fireEvent(tab, "responderRelease", touch());
+    expect(onPress).toHaveBeenCalledTimes(1);
+  },
+);
