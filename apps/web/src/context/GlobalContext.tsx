@@ -239,17 +239,26 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
     storage: webSyncedPreferencesStorage,
   });
   const { refreshPreferences } = syncedPreferences.actions;
-  useEffect(
-    () =>
-      subscribeAccessToken((token) => {
-        // Account selection precedes login: its initial read may have had no
-        // token. Retry for the same selected owner once credentials are ready.
-        if (token && activeAccountIdentity === getActiveAccountIdentity()) {
-          void refreshPreferences();
-        }
-      }),
-    [activeAccountIdentity, refreshPreferences],
-  );
+  useEffect(() => {
+    const refreshSelectedPreferences = () => {
+      if (activeAccountIdentity === getActiveAccountIdentity()) {
+        void refreshPreferences();
+      }
+    };
+    // Desktop can restore its API runtime for the same saved profile after an
+    // initial read failed. Profile identity alone does not observe this change.
+    const unsubscribeScope = subscribeAuthSessionScope(
+      refreshSelectedPreferences,
+    );
+    const unsubscribeToken = subscribeAccessToken((token) => {
+      // Account selection can also precede login credentials becoming ready.
+      if (token) refreshSelectedPreferences();
+    });
+    return () => {
+      unsubscribeScope();
+      unsubscribeToken();
+    };
+  }, [activeAccountIdentity, refreshPreferences]);
   const desktopSnapshotSaveTimerRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);

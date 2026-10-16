@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route, Link } from "react-router-dom";
 import { FeatureRoute } from "../components/FeatureRoute";
 import { useSyncedPreferences } from "@lumoralingo/shared";
+import { preferencesApi } from "@lumoralingo/api";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -179,6 +180,50 @@ describe("GlobalContext synced preferences", () => {
     expect(contextMocks.accessTokenListeners.size).toBe(0);
   });
 
+  it("refreshes preferences when desktop runtime admission changes without changing the selected profile", async () => {
+    const actual = await vi.importActual<typeof import("@lumoralingo/shared")>(
+      "@lumoralingo/shared",
+    );
+    const mockedHook = vi.mocked(useSyncedPreferences);
+    const previousImplementation = mockedHook.getMockImplementation()!;
+    mockedHook.mockImplementation(actual.useSyncedPreferences);
+    const getPreferences = vi
+      .spyOn(preferencesApi, "getPreferences")
+      .mockRejectedValueOnce(new Error("Desktop runtime not ready"))
+      .mockResolvedValue({
+        schema_version: 1,
+        revision: 2,
+        preferences: { betaFeaturesEnabled: true, autoPronounce: false },
+        field_updated_at: {},
+        updated_at: null,
+      });
+    contextMocks.isDesktopRuntime.mockReturnValue(true);
+    const view = renderHook(() => useGlobalState(), { wrapper });
+    try {
+      await waitFor(() => expect(getPreferences).toHaveBeenCalledTimes(1));
+      expect(view.result.current.state.settings.betaFeaturesEnabled).toBe(
+        false,
+      );
+
+      // Desktop starts with its runtime unresolved, then restores remote routing
+      // for the same saved profile. Its credentials/profile need not change.
+      await act(async () => {
+        contextMocks.authScopeListeners.forEach((listener) => listener());
+      });
+      await waitFor(() => {
+        expect(view.result.current.state.settings.betaFeaturesEnabled).toBe(
+          true,
+        );
+        expect(view.result.current.state.settings.autoPronounce).toBe(false);
+      });
+      expect(getPreferences).toHaveBeenCalledTimes(2);
+    } finally {
+      view.unmount();
+      getPreferences.mockRestore();
+      mockedHook.mockImplementation(previousImplementation);
+    }
+  });
+
   it("retries selected preferences when login finishes, but not for a retired account", async () => {
     renderHook(() => useGlobalState(), { wrapper });
     await act(async () => {
@@ -199,6 +244,7 @@ describe("GlobalContext synced preferences", () => {
       contextMocks.accessTokenListeners.forEach((listener) =>
         listener("new-token"),
       );
+      contextMocks.authScopeListeners.forEach((listener) => listener());
     });
     expect(contextMocks.syncedActions.refreshPreferences).toHaveBeenCalledTimes(
       1,
