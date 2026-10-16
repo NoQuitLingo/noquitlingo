@@ -754,18 +754,18 @@ def test_parser_retains_fragment_spans_in_structural_semantic_contexts():
     assert _block(document, "first\n  second").white_space == "pre"
 
 
-def test_parser_captures_v7_evidence_before_compacting(monkeypatch):
+def test_parser_captures_v8_evidence_before_current_tree(monkeypatch):
     calls: list[str] = []
-    original_extract = parser_module._extract_v7_sentence_stream
+    original_extract = parser_module._extract_v8_sentence_stream
     original_compact = parser_module._compact_neutral_spans
 
-    def tracked_extract(root, *, document_path, legacy_css=None, scratch=None):
+    def tracked_extract(content, *, document_path, stylesheet_loader, scratch):
         calls.append("legacy")
-        assert root.find("span") is not None
+        assert b"<span>" in content
         return original_extract(
-            root,
+            content,
             document_path=document_path,
-            legacy_css=legacy_css,
+            stylesheet_loader=stylesheet_loader,
             scratch=scratch,
         )
 
@@ -774,7 +774,7 @@ def test_parser_captures_v7_evidence_before_compacting(monkeypatch):
         assert root.find("span") is not None
         return original_compact(root, protected_tag_ids=protected_tag_ids)
 
-    monkeypatch.setattr(parser_module, "_extract_v7_sentence_stream", tracked_extract)
+    monkeypatch.setattr(parser_module, "_extract_v8_sentence_stream", tracked_extract)
     monkeypatch.setattr(parser_module, "_compact_neutral_spans", tracked_compact)
 
     document = _parse(
@@ -783,8 +783,8 @@ def test_parser_captures_v7_evidence_before_compacting(monkeypatch):
         '<p class="gone">Removed sentence.</p>'
     )
 
-    assert calls == ["legacy", "compact"]
-    assert document.previous_sentence_count == 3
+    assert calls == ["legacy", "compact", "compact"]
+    assert document.previous_sentence_count == 2
     assert document.previous_sentence_anchor_pairs == ((0, 0), (1, 1))
 
 

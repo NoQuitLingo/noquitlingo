@@ -25,6 +25,7 @@ from app.services.content_providers.epub.scratch import (
 )
 from app.services.content_providers.epub.disk_dom import (
     EPUB_DISK_DOM_THRESHOLD_BYTES,
+    dispose_dom,
     iter_tags,
     node_identity,
     parse_disk_dom,
@@ -35,6 +36,7 @@ from app.services.content_providers.epub.css_semantics import (
     StylesheetLoader,
     resolve_css_semantics,
 )
+from app.services.content_providers.epub.legacy_v8 import split_sentence_spans_v8
 from app.services.content_providers.epub.rich_content import (
     RichBlock,
     RichDocument,
@@ -184,7 +186,7 @@ _TITLE_ABBREVIATIONS = {
 }
 _CORPORATE_ABBREVIATIONS = {"co", "corp", "inc", "ltd"}
 _ALWAYS_PROTECTED_ABBREVIATIONS = {"e.g", "i.e", "vs", "no"}
-_PREVIOUS_UNIT_MODEL_VERSION = 7
+_PREVIOUS_UNIT_MODEL_VERSION = 8
 _TRANSPARENT_SPAN_ATTRIBUTES = frozenset({"data-wr-id", "data-wr-co"})
 _SENTENCE_STARTERS = {
     "a",
@@ -208,6 +210,78 @@ _SENTENCE_STARTERS = {
     "we",
     "yesterday",
 }
+
+
+_ST_NAME_PREFIXES = frozenset(
+    {
+        "cape",
+        "earl",
+        "fort",
+        "lady",
+        "lord",
+        "miss",
+        "mr",
+        "mrs",
+        "mount",
+        "mt",
+        "port",
+        "saint",
+        "sir",
+        "store",
+    }
+)
+_ST_CLAUSE_VERBS = frozenset(
+    {
+        "am",
+        "are",
+        "arrived",
+        "be",
+        "began",
+        "called",
+        "came",
+        "can",
+        "could",
+        "did",
+        "do",
+        "does",
+        "ended",
+        "felt",
+        "finished",
+        "found",
+        "gave",
+        "got",
+        "had",
+        "has",
+        "have",
+        "is",
+        "kept",
+        "left",
+        "looked",
+        "made",
+        "may",
+        "might",
+        "must",
+        "put",
+        "read",
+        "returned",
+        "said",
+        "saw",
+        "shall",
+        "should",
+        "started",
+        "stopped",
+        "thought",
+        "told",
+        "took",
+        "walked",
+        "was",
+        "went",
+        "were",
+        "will",
+        "would",
+        "wrote",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -276,27 +350,79 @@ def _local_tag_name(tag: Tag | str | None) -> str:
 
 
 def split_sentence_spans(text: str) -> tuple[RichSentenceSpan, ...]:
-    """Split normalized block text without dropping or duplicating characters."""
+    """Return sentence offsets in the exact text the caller will slice.
 
-    normalized = normalize_text(text)
-    if not normalized:
+    NFC can compose a base and accent across inline-node boundaries. Applying it
+    again here would shorten that stored text and make every later offset wrong.
+    Text-returning callers normalize before asking for spans; rich blocks already
+    own their text and must retain its coordinates.
+    """
+
+    if not text.strip():
         return ()
     spans: list[RichSentenceSpan] = []
     start = 0
-    for match in _SENTENCE_BOUNDARY_RE.finditer(normalized):
+    for match in _SENTENCE_BOUNDARY_RE.finditer(text):
         is_cjk_boundary = match.group("cjk_terminal") is not None
         terminal_group = "cjk_terminal" if is_cjk_boundary else "ascii_terminal"
         terminal_end = match.end(terminal_group)
         next_start = match.end()
-        before = normalized[start:terminal_end]
+        before = text[start:terminal_end]
         if not is_cjk_boundary and _is_protected_boundary(
-            before, normalized, start=next_start
+            before, text, start=next_start
         ):
             continue
         spans.append(RichSentenceSpan(start=start, end=terminal_end))
         start = next_start
-    spans.append(RichSentenceSpan(start=start, end=len(normalized)))
+    spans.append(RichSentenceSpan(start=start, end=len(text)))
     return tuple(span for span in spans if span.end > span.start)
+
+
+def _is_street_suffix_boundary(before: str, after: str, *, start: int) -> bool:
+    location = re.search(
+        r"\b(?i:at|along|down|from|near|on|to|up)\s+"
+        r"(?P<name>(?:[A-Z0-9][\w’'-]*\s+){1,3})St\.$",
+        before,
+    )
+    if location is None or not re.search(r"\w", before[: location.start()]):
+        # A bare origin phrase does not prove that a clause ended at Street;
+        # St. can introduce a person or place name after that phrase.
+        return False
+    # Geographic/person prefixes introduce a Saint name, not a completed street.
+    if any(word.casefold() in _ST_NAME_PREFIXES for word in location["name"].split()):
+        return False
+    words = re.findall(r"[\w]+(?:[’'-][\w]+)*", after[start : start + 160])
+    if not words or words[0][0].isdigit():
+        return False
+    lower = [word.casefold() for word in words]
+    if lower[0] in _SENTENCE_STARTERS:
+        return True
+    # A diary can omit its subject ("Went home", "Finished reading").
+    if lower[0] in _ST_CLAUSE_VERBS and len(words) > 1:
+        return True
+    if lower[0] in {
+        "after",
+        "although",
+        "and",
+        "before",
+        "besides",
+        "but",
+        "however",
+        "then",
+        "when",
+        "while",
+        "yet",
+    }:
+        return any(word in _ST_CLAUSE_VERBS for word in lower[1:9])
+    # Preserve punctuation: "John, had ..." continues an existing name/clause,
+    # unlike a fresh subject and predicate in "John arrived".
+    rest = after[start : start + 160].lstrip(_CLOSING_PUNCTUATION + "“‘([{ ")
+    subject = re.match(
+        r"[A-Z][\w’'-]*(?:\s+and\s+(?:I|[A-Z][\w’'-]*))?\s+"
+        r"(?:[a-z]+ly\s+)?(?P<verb>\w+)\b",
+        rest,
+    )
+    return bool(subject and subject["verb"].casefold() in _ST_CLAUSE_VERBS)
 
 
 def _is_protected_boundary(before: str, after: str, *, start: int = 0) -> bool:
@@ -326,17 +452,11 @@ def _is_protected_boundary(before: str, after: str, *, start: int = 0) -> bool:
         # when the example begins with a proper noun, acronym, or quotation.
         return True
     if abbreviation == "st":
-        # A street suffix ends the sentence even when the following sentence
-        # starts with a name ("on Main St. John arrived"). Keep saint/place
-        # names such as "St. John" and "St. Louis" together.
-        if re.search(
-            r"\b(?i:at|along|down|from|near|on|to|up)\s+"
-            r"(?:[A-Z0-9][A-Za-z0-9-]*\s+){1,3}St\.$",
-            terminal,
-        ):
-            # A following year/number is commonly part of a caption or address
-            # ("on 6th St. 1971"), not the start of a prose sentence.
-            return bool(next_word and next_word[0].isdigit())
+        # A capitalized location before St. does not by itself prove Street:
+        # Saint place/person names also follow location prepositions.
+        # Require both a street-like ending and an independent following clause.
+        if _is_street_suffix_boundary(terminal, after, start=start):
+            return False
         return next_word.lower() not in _SENTENCE_STARTERS
     if abbreviation in _TITLE_ABBREVIATIONS:
         return next_word.lower() not in _SENTENCE_STARTERS
@@ -386,6 +506,7 @@ def _extract_v7_sentence_stream(
         tag_paths=_build_tag_paths(root),
         css_semantics=resolved_legacy_css,
         scratch=scratch,
+        _legacy_v8=True,
     )
     blocks = _assign_source_ranges(
         raw_blocks, document_path=document_path, scratch=scratch
@@ -587,6 +708,64 @@ def _assert_compaction_invariants(
         )
 
 
+def _extract_v8_sentence_stream(
+    content: bytes,
+    *,
+    document_path: str,
+    stylesheet_loader: StylesheetLoader | None,
+    scratch: EpubScratch | None,
+) -> Sequence[str]:
+    """Reproduce saved v8 text before allocating the current DOM.
+
+    The legacy switches retain HTML encoding guesses, manifest-only styles,
+    ignored imports/HTML5 style strings, dropped orphan runs and normalized
+    sentence offsets. Sharing a current tree would silently falsify old anchors.
+    Only the sentence stream survives this temporary tree/scratch lifetime.
+    """
+    large_document = len(content) >= EPUB_DISK_DOM_THRESHOLD_BYTES
+    legacy_scratch = EpubScratch() if large_document else None
+    soup = None
+    try:
+        soup, _mode, _warnings = _parse_markup(
+            content, disk_backed=large_document, _legacy_v8=True
+        )
+        root = soup.find("body") or soup
+        css = resolve_css_semantics(
+            soup,
+            document_path=document_path,
+            stylesheet_loader=stylesheet_loader,
+            _legacy_v8=True,
+        )
+        _compact_neutral_spans(root, protected_tag_ids=css.protected_tag_ids)
+        raw_blocks = _extract_rich_blocks(
+            root,
+            document_path=document_path,
+            tag_paths=_build_tag_paths(root),
+            css_semantics=css,
+            scratch=legacy_scratch,
+            _legacy_v8=True,
+        )
+        if not any(block.get("text") for block in raw_blocks):
+            text = normalize_text(
+                _raw_visible_text(root, include_image_alt=False, css_semantics=css)
+            )
+            if text:
+                raw_blocks.append(
+                    {"text": text, "sentence_spans": split_sentence_spans_v8(text)}
+                )
+        sentences = (
+            block["text"][span.start : span.end]
+            for block in raw_blocks
+            for span in block.get("sentence_spans", ())
+        )
+        return scratch.sequence(sentences) if scratch else tuple(sentences)
+    finally:
+        if soup is not None:
+            dispose_dom(soup)
+        if legacy_scratch is not None:
+            legacy_scratch.connection.close()
+
+
 def parse_epub_document(
     content: bytes,
     *,
@@ -594,6 +773,7 @@ def parse_epub_document(
     spine_index: int,
     linear: bool = True,
     stylesheet_loader: StylesheetLoader | None = None,
+    previous_stylesheet_loader: StylesheetLoader | None = None,
     scratch: EpubScratch | None = None,
 ) -> RichDocument:
     """Parse one physical EPUB document through the canonical parser interface."""
@@ -601,6 +781,12 @@ def parse_epub_document(
     large_document = len(content) >= EPUB_DISK_DOM_THRESHOLD_BYTES
     if large_document and scratch is None:
         scratch = EpubScratch()
+    previous_sentences = _extract_v8_sentence_stream(
+        content,
+        document_path=document_path,
+        stylesheet_loader=previous_stylesheet_loader or stylesheet_loader,
+        scratch=scratch,
+    )
     soup, parser_mode, warnings = _parse_markup(content, disk_backed=large_document)
     title_tag = soup.find("title")
     document_title = normalize_text(title_tag.get_text(" ") if title_tag else "")
@@ -611,24 +797,6 @@ def parse_epub_document(
         stylesheet_loader=stylesheet_loader,
     )
 
-    # Migration evidence and fragment diagnostics are path-sensitive. Compute
-    # the v7 sentence stream only when green CSS changes text visibility; for
-    # ordinary documents it is identical to the current sentence stream.
-    legacy_v7_css = _legacy_v7_inline_hidden_semantics(root)
-    legacy_hidden_ids = legacy_v7_css.display_none_tag_ids
-    current_hidden_ids = (
-        css_semantics.display_none_tag_ids | css_semantics.visibility_hidden_tag_ids
-    )
-    previous_sentences = (
-        _extract_v7_sentence_stream(
-            root,
-            document_path=document_path,
-            legacy_css=legacy_v7_css,
-            scratch=scratch,
-        )
-        if legacy_hidden_ids != current_hidden_ids
-        else None
-    )
     duplicate_fragments = _duplicate_fragments(root)
     before_compaction = _compaction_invariants(
         root,
@@ -682,21 +850,22 @@ def parse_epub_document(
     )
     text_parts = (block.text for block in blocks if block.text)
     document_text = scratch.joined_text(text_parts) if scratch else " ".join(text_parts)
-    if previous_sentences is None:
-        # Identical streams have an exact positional map, including duplicates.
-        # Do not construct three whole-chapter sentence dictionaries to prove it.
-        previous_count = sum(len(block.sentence_spans) for block in blocks)
+    sentences = (sentence for block in blocks for sentence in block.sentences)
+    current_sentences = scratch.sequence(sentences) if scratch else tuple(sentences)
+    previous_count = len(previous_sentences)
+    if previous_count == len(current_sentences) and all(
+        old == new for old, new in zip(previous_sentences, current_sentences)
+    ):
+        # Ordered text equality, not just visibility/count equality, proves the
+        # positional identity of duplicate as well as unique sentences.
         pairs = ((index, index) for index in range(previous_count))
         previous_anchor_pairs = scratch.sequence(pairs) if scratch else tuple(pairs)
     else:
-        sentences = (sentence for block in blocks for sentence in block.sentences)
-        current_sentences = scratch.sequence(sentences) if scratch else tuple(sentences)
-        previous_count = len(previous_sentences)
         previous_anchor_pairs = _ordered_unique_sentence_pairs(
             previous_sentences, current_sentences, scratch=scratch
         )
     if previous_count and len(previous_anchor_pairs) < previous_count:
-        warnings.append("v7_sentence_map_partial")
+        warnings.append("v8_sentence_map_partial")
     warnings.extend(f"duplicate_fragment:{value}" for value in duplicate_fragments)
     heading_title = next(
         (
@@ -707,6 +876,7 @@ def parse_epub_document(
         None,
     )
     title = heading_title or document_title or None
+    dispose_dom(soup)
     return RichDocument(
         document_path=document_path,
         spine_index=spine_index,
@@ -774,8 +944,29 @@ class _XmlValidationTarget:
         pass
 
 
+def _validated_xml_encoding(content: bytes) -> str:
+    """Honor XML byte/encoding rules after strict validation, without decoding a copy."""
+    for signature, encoding in (
+        (b"\xff\xfe\x00\x00", "utf-32-le"),
+        (b"\x00\x00\xfe\xff", "utf-32-be"),
+        (b"\x00\x00\x00<", "utf-32-be"),
+        (b"<\x00\x00\x00", "utf-32-le"),
+        (b"\xff\xfe", "utf-16-le"),
+        (b"\xfe\xff", "utf-16-be"),
+        (b"\x00<\x00?", "utf-16-be"),
+        (b"<\x00?\x00", "utf-16-le"),
+        (b"\xef\xbb\xbf", "utf-8"),
+    ):
+        if content.startswith(signature):
+            return encoding
+    declaration = re.match(
+        rb"<\?xml\s[^?]*?\bencoding\s*=\s*['\"]([^'\"]+)['\"]", content
+    )
+    return declaration.group(1).decode("ascii") if declaration else "utf-8"
+
+
 def _parse_markup(
-    content: bytes, *, disk_backed: bool = False
+    content: bytes, *, disk_backed: bool = False, _legacy_v8: bool = False
 ) -> tuple[Tag, str, list[str]]:
     warnings: list[str] = []
     try:
@@ -796,10 +987,13 @@ def _parse_markup(
         # footnote-bearing paragraphs across their owning chapter.
         with warnings_module.catch_warnings():
             warnings_module.simplefilter("ignore", XMLParsedAsHTMLWarning)
+            # XML defaults to UTF-8, even without a declaration. Letting the
+            # HTML adapter guess can reinterpret valid UTF-8 as Latin-1.
+            encoding = None if _legacy_v8 else _validated_xml_encoding(content)
             soup = (
-                parse_disk_dom(content)
+                parse_disk_dom(content, from_encoding=encoding)
                 if disk_backed
-                else BeautifulSoup(content, "lxml")
+                else BeautifulSoup(content, "lxml", from_encoding=encoding)
             )
         if soup.find("body") is None:
             raise ValueError("strict XHTML document has no body")
@@ -1148,11 +1342,28 @@ def _inline_content(
     skip_nested_blocks: bool = False,
     preserve_whitespace: bool = False,
     css_semantics: CssSemanticResult | None = None,
+    content_nodes: Iterable[Any] | None = None,
 ) -> tuple[str, tuple[RichInlineSpan, ...]]:
     resolved_css = css_semantics or CssSemanticResult.empty()
     raw_parts: list[str] = []
     raw_length = 0
     raw_spans: list[tuple[str, int, int, dict[str, str]]] = []
+
+    def tag_details(node: Tag) -> tuple[list[str], dict[str, str]]:
+        semantics = [
+            kind for kind in (_INLINE_SEMANTICS.get(_local_tag_name(node)),) if kind
+        ]
+        if "link" in semantics:
+            epub_type = str(node.get("epub:type") or node.get("type") or "").strip()
+            role = str(node.get("role") or "").strip()
+            if "noteref" in epub_type.lower() or role.lower() == "doc-noteref":
+                semantics[semantics.index("link")] = "footnote_reference"
+        attributes = {
+            name: str(node.get(name))
+            for name in ("href", "title", "role", "epub:type", "lang")
+            if node.get(name) not in (None, "")
+        }
+        return semantics, attributes
 
     def append(value: str, *, semantic_kinds: Iterable[str] = ()) -> None:
         nonlocal raw_length
@@ -1192,22 +1403,8 @@ def _inline_content(
         name = _local_tag_name(node)
         if skip_nested_blocks and not is_root and name in _BLOCK_TAGS:
             return
-        semantics = [
-            semantic
-            for semantic in (_INLINE_SEMANTICS.get(name),)
-            if semantic is not None
-        ]
+        semantics, attributes = tag_details(node)
         start = raw_length
-        attributes: dict[str, str] = {}
-        if "link" in semantics:
-            epub_type = str(node.get("epub:type") or node.get("type") or "").strip()
-            role = str(node.get("role") or "").strip()
-            if "noteref" in epub_type.lower() or role.lower() == "doc-noteref":
-                semantics[semantics.index("link")] = "footnote_reference"
-        for attribute in ("href", "title", "role", "epub:type", "lang"):
-            value = node.get(attribute)
-            if value not in (None, ""):
-                attributes[attribute] = str(value)
         covered_semantics = set(semantics)
         if "footnote_reference" in covered_semantics:
             covered_semantics.add("superscript")
@@ -1222,7 +1419,26 @@ def _inline_content(
         for semantic in semantics:
             raw_spans.append((semantic, start, end, attributes))
 
-    walk(tag, is_root=True)
+    def walk_with_ancestors(node: Any, *, is_root: bool = False) -> None:
+        inherited: list[tuple[str, dict[str, str]]] = []
+        parent = node.parent
+        while isinstance(parent, Tag):
+            kinds, attributes = tag_details(parent)
+            inherited.extend((kind, attributes) for kind in kinds)
+            parent = parent.parent
+        active = {kind for kind, _ in inherited}
+        if "footnote_reference" in active:
+            active.add("superscript")
+        start = raw_length
+        walk(node, is_root=is_root, active_native_semantics=frozenset(active))
+        for kind, attributes in inherited:
+            raw_spans.append((kind, start, raw_length, attributes))
+
+    if content_nodes is None:
+        walk_with_ancestors(tag, is_root=True)
+    else:
+        for node in content_nodes:
+            walk_with_ancestors(node)
     raw = "".join(raw_parts)
     raw_parts.clear()
     text, boundaries = (
@@ -1413,6 +1629,81 @@ def _first_projected_text_order(
     return dom_order.get(node_identity(tag), 0)
 
 
+def _orphan_inline_runs(
+    root: Tag,
+    *,
+    claimed: set[int],
+    partial_owners: set[int],
+    css_semantics: CssSemanticResult,
+) -> Iterable[tuple[Tag, list[Any]]]:
+    """Yield visible inline runs not already owned by a projected block.
+
+    HTML recovery can leave paragraph text directly between other blocks. Keep
+    each run at its actual DOM position instead of dropping it or joining text
+    from opposite sides of a child block/image.
+    """
+    pending: list[Any] = []
+    run_owner: Tag | None = None
+    meaningful = False
+
+    def flush():
+        nonlocal pending, run_owner, meaningful
+        nodes, owner, visible = pending, run_owner, meaningful
+        pending, run_owner, meaningful = [], None, False
+        if nodes and owner is not None and visible:
+            yield owner, nodes
+
+    def walk(node: Any, *, owned: bool, owner: Tag):
+        nonlocal run_owner, meaningful
+        if isinstance(node, NavigableString):
+            if (
+                owned
+                or not _is_body_text_node(node)
+                or css_semantics.is_visibility_hidden(node.parent)
+            ):
+                return
+            if run_owner is not None and node_identity(run_owner) != node_identity(
+                owner
+            ):
+                yield from flush()
+            run_owner = owner
+            pending.append(node)
+            meaningful = meaningful or bool(str(node).strip())
+            return
+        if (
+            not isinstance(node, Tag)
+            or _exclusion_reason(node)
+            or css_semantics.is_display_none(node)
+        ):
+            return
+        name = _local_tag_name(node)
+        identity = node_identity(node)
+        if identity in claimed or name in {"img", "image", "hr"}:
+            yield from flush()
+            return
+        boundary = name in _BLOCK_TAGS or node is root
+        if boundary:
+            yield from flush()
+            owner = node
+            owned = identity in partial_owners
+        if name == "br" and not owned:
+            if not css_semantics.is_visibility_hidden(node):
+                if run_owner is not None and node_identity(run_owner) != node_identity(
+                    owner
+                ):
+                    yield from flush()
+                run_owner = owner
+                pending.append(node)
+            return
+        for child in node.children:
+            yield from walk(child, owned=owned, owner=owner)
+        if boundary:
+            yield from flush()
+
+    yield from walk(root, owned=False, owner=root)
+    yield from flush()
+
+
 def _extract_rich_blocks(
     root: Tag,
     *,
@@ -1420,7 +1711,9 @@ def _extract_rich_blocks(
     tag_paths: dict[int, str],
     css_semantics: CssSemanticResult | None = None,
     scratch: EpubScratch | None = None,
+    _legacy_v8: bool = False,
 ) -> Sequence[dict[str, Any]]:
+    split_sentences = split_sentence_spans_v8 if _legacy_v8 else split_sentence_spans
     resolved_css = css_semantics or CssSemanticResult.empty()
     result = scratch.sequence() if scratch else []
     dom_order = {
@@ -1445,6 +1738,7 @@ def _extract_rich_blocks(
             contains_leaf.add(node_identity(parent))
 
     claimed: set[int] = set()
+    partial_owners: set[int] = set()
     for tag in iter_tags(root):
         name = _local_tag_name(tag)
         if (
@@ -1523,6 +1817,8 @@ def _extract_rich_blocks(
             continue
         if not has_nested_leaf:
             claimed.add(node_identity(tag))
+        else:
+            partial_owners.add(node_identity(tag))
         heading_level = (
             int(name[1])
             if name.startswith("h") and len(name) == 2 and name[1].isdigit()
@@ -1532,7 +1828,7 @@ def _extract_rich_blocks(
         sentence_spans = (
             ()
             if heading_level is not None or preserve_whitespace
-            else split_sentence_spans(text)
+            else split_sentences(text)
         )
         result.append(
             {
@@ -1553,6 +1849,50 @@ def _extract_rich_blocks(
                     dom_order=dom_order,
                     skip_nested_blocks=is_leaf and has_nested_leaf,
                 ),
+            }
+        )
+    if _legacy_v8:
+        result.sort(key=lambda payload: int(payload.get("_dom_order") or 0))
+        return result
+    run_numbers: Counter[int] = Counter()
+    for owner, nodes in _orphan_inline_runs(
+        root, claimed=claimed, partial_owners=partial_owners, css_semantics=resolved_css
+    ):
+        name = _local_tag_name(owner)
+        text, inline_spans = _inline_content(
+            owner,
+            document_path=document_path,
+            preserve_whitespace=name == "pre",
+            css_semantics=resolved_css,
+            content_nodes=nodes,
+        )
+        if not text:
+            continue
+        identity = node_identity(owner)
+        run_numbers[identity] += 1
+        fragment = next(
+            (
+                value
+                for parent in chain((owner,), owner.parents)
+                if isinstance(parent, Tag) and (value := _tag_fragment(parent))
+            ),
+            None,
+        )
+        list_kind, list_level, list_index = _list_metadata(owner)
+        result.append(
+            {
+                "kind": name,
+                "text": text,
+                "source_path": f"{tag_paths.get(identity, 'body')}/text:{run_numbers[identity]}",
+                "inline_spans": inline_spans,
+                "sentence_spans": () if name == "pre" else split_sentence_spans(text),
+                "source_fragment": fragment,
+                "list_kind": list_kind,
+                "list_level": list_level,
+                "list_index": list_index,
+                "semantic_role": _block_semantic_role(owner, name),
+                "white_space": "pre" if name == "pre" else "normal",
+                "_dom_order": dom_order.get(node_identity(nodes[0]), 0),
             }
         )
     result.sort(key=lambda payload: int(payload.get("_dom_order") or 0))

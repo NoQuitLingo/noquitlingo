@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from types import MappingProxyType
 from typing import Any
+from urllib.parse import unquote
 
 import soupsieve
 from app.services.content_providers.epub.disk_dom import iter_tags, node_identity
@@ -24,6 +25,10 @@ _MAX_STYLESHEET_BYTES = 2 * 1024 * 1024
 _MAX_SELECTOR_LENGTH = 2048
 _MAX_QUALIFIED_RULES = 10_000
 _MAX_MATCHED_TAGS = 250_000
+_MAX_IMPORT_DEPTH = 8
+_MAX_IMPORTED_STYLESHEETS = 64
+_MAX_IMPORTED_BYTES = 16 * 1024 * 1024
+_MAX_CACHED_CASCADE_SELECTORS = 4096
 _SUPPORTED_SEMANTIC_KINDS = frozenset(
     {
         "emphasis",
@@ -195,6 +200,7 @@ class CssSemanticResult:
 class _StylesheetInput:
     content: str | bytes
     applies_to_screen: bool
+    resource_path: str = ""
 
 
 @dataclass(frozen=True)
@@ -217,8 +223,14 @@ class _StyleRule:
 
 
 @dataclass(frozen=True)
+class _ImportRule:
+    href: str
+    applies_to_screen: bool
+
+
+@dataclass(frozen=True)
 class _ParsedStylesheet:
-    rules: tuple[_StyleRule, ...]
+    rules: tuple[_StyleRule | _ImportRule, ...]
     dispositions: tuple[tuple[str, str, int], ...]
 
 
@@ -234,6 +246,7 @@ def resolve_css_semantics(
     *,
     document_path: str,
     stylesheet_loader: StylesheetLoader | None = None,
+    _legacy_v8: bool = False,
 ) -> CssSemanticResult:
     """Resolve the bounded cross-platform author-CSS contract for one document."""
 
@@ -243,32 +256,28 @@ def resolve_css_semantics(
         document_path=document_path,
         stylesheet_loader=stylesheet_loader,
         dispositions=dispositions,
+        _legacy_v8=_legacy_v8,
     )
-    parsed_stylesheets = [
-        _parse_stylesheet_bytes(source.content, source.applies_to_screen)
-        if isinstance(source.content, bytes)
-        else _parse_stylesheet_text(source.content, source.applies_to_screen)
-        for source in stylesheets
-    ]
-    for parsed in parsed_stylesheets:
-        for category, property_name, count in parsed.dispositions:
-            dispositions[(category, property_name)] += count
-
     selectors: list[_MatchedSelector] = []
     source_order = 0
-    for parsed in parsed_stylesheets:
-        for rule in parsed.rules:
-            for selector in rule.selectors:
-                if not selector or len(selector) > _MAX_SELECTOR_LENGTH:
-                    continue
-                source_order += 1
-                selectors.append(
-                    _MatchedSelector(
-                        selector=selector,
-                        declarations=rule.declarations,
-                        order=source_order,
-                    )
+    for rule in _expanded_stylesheet_rules(
+        stylesheets,
+        document_path=document_path,
+        stylesheet_loader=stylesheet_loader,
+        dispositions=dispositions,
+        legacy_v8=_legacy_v8,
+    ):
+        for selector in rule.selectors:
+            if not selector or len(selector) > _MAX_SELECTOR_LENGTH:
+                continue
+            source_order += 1
+            selectors.append(
+                _MatchedSelector(
+                    selector=selector,
+                    declarations=rule.declarations,
+                    order=source_order,
                 )
+            )
 
     invalid_selector_indexes: set[int] = set()
     for index, item in enumerate(selectors):
@@ -281,7 +290,20 @@ def resolve_css_semantics(
             dispositions[("invalid", property_name)] += 1
 
     inline_declarations: list[tuple[Tag, tuple[_Declaration, ...]]] = []
+    tag_names: set[str] = set()
+    class_names: set[str] = set()
+    ids: set[str] = set()
     for tag in iter_tags(soup):
+        name = str(tag.name or "").casefold()
+        tag_names.update((name, name.rsplit(":", 1)[-1].rsplit("}", 1)[-1]))
+        classes = tag.get("class") or ()
+        if isinstance(classes, str):
+            # Match SoupSieve's string-valued XML class tokenization: NBSP and
+            # other Unicode whitespace can be part of a class name.
+            classes = re.findall(r"[^ \t\r\n\f]+", classes)
+        class_names.update(str(value).casefold() for value in classes)
+        if tag.get("id") is not None:
+            ids.add(str(tag.get("id")).casefold())
         style = str(tag.get("style") or "")
         if not style:
             continue
@@ -295,7 +317,7 @@ def resolve_css_semantics(
         return _result_with_dispositions(dispositions=dispositions)
 
     potential_tags: dict[int, Tag] = {}
-    positive_matches: dict[int, tuple[Any, tuple[int, int, int], tuple[Tag, ...]]] = {}
+    positive_matches: dict[str, tuple[Any, tuple[int, int, int], tuple[Tag, ...]]] = {}
     for index, item in enumerate(selectors):
         if index in invalid_selector_indexes or not any(
             _is_positive(declaration) for declaration in item.declarations
@@ -304,20 +326,33 @@ def resolve_css_semantics(
         compiled_data = _compile_selector(item.selector)
         if compiled_data is None:
             continue
-        compiled, specificity = compiled_data
-        try:
-            matches = tuple(
-                tag
-                for tag in compiled.select(soup, limit=_MAX_MATCHED_TAGS)
-                if isinstance(tag, Tag)
-            )
-        except _SELECTOR_ERRORS:
-            for property_name in {
-                declaration.property_name for declaration in item.declarations
-            }:
-                dispositions[("invalid", property_name)] += 1
-            continue
-        positive_matches[index] = (compiled, specificity, matches)
+        cached = positive_matches.get(item.selector)
+        if cached is not None:
+            compiled, specificity, matches = cached
+        else:
+            compiled, specificity = compiled_data
+            try:
+                matches = (
+                    tuple(
+                        tag
+                        for tag in compiled.select(soup, limit=_MAX_MATCHED_TAGS)
+                        if isinstance(tag, Tag)
+                    )
+                    if _selector_subject_is_present(
+                        compiled, tag_names, class_names, ids
+                    )
+                    else ()
+                )
+            except _SELECTOR_ERRORS:
+                for property_name in {
+                    declaration.property_name for declaration in item.declarations
+                }:
+                    dispositions[("invalid", property_name)] += 1
+                continue
+            # The DOM is immutable during this resolution. Repeated imports
+            # retain every cascade/declaration occurrence, but an identical
+            # selector only needs one bounded full-tree match.
+            positive_matches[item.selector] = (compiled, specificity, matches)
         if not matches:
             for property_name in {
                 declaration.property_name for declaration in item.declarations
@@ -339,10 +374,16 @@ def resolve_css_semantics(
 
     cascaded: dict[int, dict[str, _CascadeValue]] = {}
     matched_supported_tags: dict[str, set[int]] = {}
+    cascade_matches: dict[str, tuple[Any, tuple[int, int, int], tuple[Tag, ...]]] = {}
+    cached_cascade_tag_refs = 0
     for index, item in enumerate(selectors):
         if index in invalid_selector_indexes:
             continue
-        cached = positive_matches.get(index)
+        cached = (
+            positive_matches.get(item.selector)
+            if any(_is_positive(value) for value in item.declarations)
+            else cascade_matches.get(item.selector)
+        )
         if cached is not None:
             _compiled, specificity, matches = cached
         else:
@@ -351,11 +392,21 @@ def resolve_css_semantics(
                 continue
             compiled, specificity = compiled_data
             try:
-                matches = tuple(
-                    tag for tag in potential_tags.values() if compiled.match(tag)
+                matches = (
+                    tuple(tag for tag in potential_tags.values() if compiled.match(tag))
+                    if _selector_subject_is_present(
+                        compiled, tag_names, class_names, ids
+                    )
+                    else ()
                 )
             except _SELECTOR_ERRORS:
                 continue
+            if (
+                len(cascade_matches) < _MAX_CACHED_CASCADE_SELECTORS
+                and cached_cascade_tag_refs + len(matches) <= _MAX_MATCHED_TAGS
+            ):
+                cascade_matches[item.selector] = (compiled, specificity, matches)
+                cached_cascade_tag_refs += len(matches)
         for tag in matches:
             for declaration_index, declaration in enumerate(item.declarations):
                 priority = (
@@ -501,6 +552,8 @@ def _result_with_dispositions(
 ) -> CssSemanticResult:
     disposition_rows = []
     for (category, property_name), count in sorted((dispositions or {}).items()):
+        if count <= 0:
+            continue
         disposition_rows.append(
             CssPropertyDisposition(
                 category=category,
@@ -539,6 +592,7 @@ def _document_stylesheets(
     document_path: str,
     stylesheet_loader: StylesheetLoader | None,
     dispositions: Counter[tuple[str, str]],
+    _legacy_v8: bool = False,
 ) -> list[_StylesheetInput]:
     result: list[_StylesheetInput] = []
     for stylesheet in soup.find_all(["link", "style"]):
@@ -556,12 +610,17 @@ def _document_stylesheets(
             continue
         applies_to_screen = _screen_media_applies(str(stylesheet.get("media") or ""))
         if name == "style":
-            content = stylesheet.get_text()
+            # HTML5 recovery can use ordinary NavigableString children here,
+            # which BeautifulSoup's default style-string filter excludes.
+            content = (
+                stylesheet.get_text() if _legacy_v8 else stylesheet.get_text(types=None)
+            )
             if len(content.encode("utf-8")) <= _MAX_STYLESHEET_BYTES:
                 result.append(
                     _StylesheetInput(
                         content=content,
                         applies_to_screen=applies_to_screen,
+                        resource_path=document_path,
                     )
                 )
             continue
@@ -579,6 +638,11 @@ def _document_stylesheets(
         if not href or stylesheet_loader is None:
             continue
         try:
+            if _legacy_v8:
+                original_href = href.split("#", 1)[0].split("?", 1)[0]
+                decoded = unquote(original_href)
+                if decoded != original_href and ".." in decoded.split("/"):
+                    continue
             resource_path = resolve_document_href(
                 posixpath.dirname(document_path), href
             )
@@ -590,9 +654,86 @@ def _document_stylesheets(
                 _StylesheetInput(
                     content=content,
                     applies_to_screen=applies_to_screen,
+                    resource_path=resource_path,
                 )
             )
     return result
+
+
+def _expanded_stylesheet_rules(
+    sources: Iterable[_StylesheetInput],
+    *,
+    document_path: str,
+    stylesheet_loader: StylesheetLoader | None,
+    dispositions: Counter[tuple[str, str]],
+    legacy_v8: bool,
+) -> Iterable[_StyleRule]:
+    """Expand local imports at their cascade position under separate new-work limits."""
+    imported_count = imported_bytes = imported_rules = 0
+
+    def parse(source: _StylesheetInput) -> _ParsedStylesheet:
+        if isinstance(source.content, bytes):
+            return _parse_stylesheet_bytes(source.content, source.applies_to_screen)
+        return _parse_stylesheet_text(source.content, source.applies_to_screen)
+
+    def walk(
+        source: _StylesheetInput,
+        parsed: _ParsedStylesheet,
+        ancestors: frozenset[str],
+        depth: int,
+    ) -> Iterable[_StyleRule]:
+        nonlocal imported_count, imported_bytes, imported_rules
+        for category, property_name, count in parsed.dispositions:
+            dispositions[(category, property_name)] += count
+        for rule in parsed.rules:
+            if isinstance(rule, _StyleRule):
+                yield rule
+                continue
+            if legacy_v8 or stylesheet_loader is None:
+                continue
+            if (
+                depth >= _MAX_IMPORT_DEPTH
+                or imported_count >= _MAX_IMPORTED_STYLESHEETS
+            ):
+                dispositions[("deferred", "@import-limits")] += 1
+                continue
+            try:
+                resource = resolve_document_href(
+                    posixpath.dirname(source.resource_path or document_path), rule.href
+                )
+                if resource in ancestors:
+                    dispositions[("deferred", "@import-cycle")] += 1
+                    continue
+                imported_count += 1
+                content = stylesheet_loader(resource)
+            except (FileNotFoundError, KeyError, OSError, ValueError):
+                content = None
+            if content is None:
+                dispositions[("deferred", "@import-unavailable")] += 1
+                continue
+            if (
+                len(content) > _MAX_STYLESHEET_BYTES
+                or imported_bytes + len(content) > _MAX_IMPORTED_BYTES
+            ):
+                dispositions[("deferred", "@import-limits")] += 1
+                continue
+            child = _StylesheetInput(content, rule.applies_to_screen, resource)
+            child_parsed = parse(child)
+            own_rules = sum(isinstance(item, _StyleRule) for item in child_parsed.rules)
+            if imported_rules + own_rules > _MAX_QUALIFIED_RULES:
+                dispositions[("deferred", "@import-limits")] += 1
+                continue
+            imported_bytes += len(content)
+            imported_rules += own_rules
+            dispositions[("deferred", "@import")] -= 1
+            dispositions[
+                ("applied" if rule.applies_to_screen else "non_screen", "@import")
+            ] += 1
+            yield from walk(child, child_parsed, ancestors | {resource}, depth + 1)
+
+    for source in sources:
+        path = source.resource_path or document_path
+        yield from walk(source, parse(source), frozenset({path}), 0)
 
 
 @lru_cache(maxsize=32)
@@ -623,12 +764,44 @@ def _parse_stylesheet_text(
     )
 
 
+def _simple_import(prelude: Iterable[Any]) -> tuple[str, str] | None:
+    original_tokens = list(prelude)
+    tokens = [
+        token
+        for token in original_tokens
+        if token.type not in {"whitespace", "comment"}
+    ]
+    if not tokens:
+        return None
+    first = tokens[0]
+    if first.type in {"string", "url"}:
+        href = str(first.value)
+    elif first.type == "function" and first.lower_name == "url":
+        arguments = [
+            t for t in first.arguments if t.type not in {"whitespace", "comment"}
+        ]
+        if len(arguments) != 1 or arguments[0].type not in {"string", "url", "ident"}:
+            return None
+        href = str(arguments[0].value)
+    else:
+        return None
+    # Layer/supports imports need their own cascade/condition policy; leave
+    # them explicitly deferred rather than applying them as unlayered rules.
+    if not href or any(
+        (token.type == "ident" and token.value.lower() == "layer")
+        or (token.type == "function" and token.lower_name in {"layer", "supports"})
+        for token in tokens[1:]
+    ):
+        return None
+    return href, tinycss2.serialize(original_tokens[original_tokens.index(first) + 1 :])
+
+
 def _extract_stylesheet(
     rules: Iterable[Any],
     *,
     applies_to_screen: bool,
 ) -> _ParsedStylesheet:
-    result: list[_StyleRule] = []
+    result: list[_StyleRule | _ImportRule] = []
     dispositions: Counter[tuple[str, str]] = Counter()
     qualified_rule_count = 0
 
@@ -671,8 +844,10 @@ def _extract_stylesheet(
         nested_rules: Iterable[Any],
         *,
         active_for_screen: bool,
+        allow_imports: bool = True,
     ) -> None:
         nonlocal qualified_rule_count
+        imports_allowed = allow_imports
         for rule in nested_rules:
             if qualified_rule_count >= _MAX_QUALIFIED_RULES:
                 return
@@ -681,6 +856,23 @@ def _extract_stylesheet(
                 continue
             if rule.type == "at-rule":
                 keyword = str(rule.lower_at_keyword or "")
+                if keyword == "import":
+                    dispositions[("deferred", "@import")] += 1
+                    parsed_import = (
+                        _simple_import(rule.prelude)
+                        if imports_allowed and rule.content is None
+                        else None
+                    )
+                    if parsed_import is not None:
+                        href, media = parsed_import
+                        result.append(
+                            _ImportRule(
+                                href, active_for_screen and _screen_media_applies(media)
+                            )
+                        )
+                    continue
+                if keyword not in {"charset", "layer"} or rule.content is not None:
+                    imports_allowed = False
                 if keyword == "media" and rule.content is not None:
                     nested_applies = active_for_screen and _screen_media_applies(
                         tinycss2.serialize(rule.prelude)
@@ -692,8 +884,9 @@ def _extract_stylesheet(
                             skip_whitespace=True,
                         ),
                         active_for_screen=nested_applies,
+                        allow_imports=False,
                     )
-                elif keyword in {"supports", "layer", "import"}:
+                elif keyword in {"supports", "layer"}:
                     dispositions[("deferred", f"@{keyword}")] += 1
                     if rule.content is not None:
                         record_deferred_nested_rules(rule.content)
@@ -711,6 +904,7 @@ def _extract_stylesheet(
                 continue
             if rule.type != "qualified-rule":
                 continue
+            imports_allowed = False
             qualified_rule_count += 1
             declarations, declaration_dispositions = _parse_declarations(rule.content)
             if not active_for_screen:
@@ -1074,6 +1268,35 @@ def _compile_selector(
         return compiled, _selector_specificity(compiled)
     except _SELECTOR_ERRORS:
         return None
+
+
+def _selector_subject_is_present(
+    compiled: Any,
+    tag_names: set[str],
+    class_names: set[str],
+    ids: set[str],
+) -> bool:
+    """Reject only impossible subjects, without replacing SoupSieve matching.
+
+    These direct compound-selector constraints are conjunctive. Nested
+    alternatives, negations, relations and attributes are deliberately ignored:
+    presence is only a conservative prefilter, never proof of a match. Folding
+    case and retaining both full/local names can only admit extra candidates.
+    """
+    selectors = tuple(compiled.selectors.selectors)
+    if not selectors:
+        return True
+    for selector in selectors:
+        tag = getattr(selector, "tag", None)
+        name = getattr(tag, "name", None)
+        if name not in {None, "*"} and name.casefold() not in tag_names:
+            continue
+        if any(value.casefold() not in class_names for value in selector.classes):
+            continue
+        if any(value.casefold() not in ids for value in selector.ids):
+            continue
+        return True
+    return False
 
 
 def _selector_specificity(compiled: Any) -> tuple[int, int, int]:

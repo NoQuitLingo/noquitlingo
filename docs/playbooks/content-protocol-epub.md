@@ -124,7 +124,8 @@ Callers should not access private EPUB internals outside the provider:
   An explicit Reading `cover` input preserves a selected standalone cover.
   See the procedure below.
 - `reading/epub_import_builder.py` builds a targeted candidate from one accepted
-  render input, not a provider/discovery cache. The canonical parser runs once;
+  render input, not a provider/discovery cache. Current canonical content is built once;
+  migration compatibility may sequentially replay the previous document policy;
   fresh-worker IPC returns only artifact identity/count. Chapter/rich bodies stay
   in the packed object. Bounded local metadata includes index entries, required
   map and `EpubDeliveryManifest` (lightweight navigation descriptors plus logical
@@ -688,8 +689,11 @@ rehearsal and live-provider acceptance remain separate gates.
 - Every retained safe image semantic event must survive as a projected image block with matching document/source provenance, or carry an explicit unsupported/excluded disposition. Resource/event counts alone are not evidence that Reading can render or index the image.
 - Image `alt` is accessibility metadata. It must not turn an image-only wrapper into prose, contribute to `document.text`, or create sentence anchors.
 - XML/HTML comments, declarations, doctypes, and processing instructions are non-rendered metadata. Their payload must not contribute to document text, block text, sentence anchors, or source ranges.
-- Sentence spans recognize `.?!。！？`, repeated terminal punctuation, and common closing punctuation. CJK terminals may end a sentence without following whitespace; English abbreviation, domain, and decimal protections remain stricter. Spans must stay ordered, non-overlapping, and reconstructable.
-- Resolve author CSS once per physical document into the bounded canonical contract: emphasis, strong, underline, strikethrough, superscript, subscript, `display:none`, and inherited/restorable `visibility`. Standard linked, embedded, and inline `text/css` participate; non-CSS stylesheet MIME types are reported but do not execute.
+- Strictly validated XML follows its BOM/declaration and XML's default UTF-8, not HTML encoding guesses. Malformed markup retains the existing HTML5 recovery policy.
+- Sentence spans recognize `.?!。！？`, repeated terminal punctuation, and common closing punctuation. CJK terminals may end a sentence without following whitespace; English abbreviation, domain, and decimal protections remain stricter. Spans index the exact stored block text without renormalizing its coordinates; they must stay ordered, non-overlapping, and reconstructable.
+- Visible inline runs left directly under body/container elements must survive at their actual DOM positions, without duplicating text already owned by a block or crossing a child block/image boundary.
+- Resolve author CSS for each physical document/policy into the bounded canonical contract: emphasis, strong, underline, strikethrough, superscript, subscript, `display:none`, and inherited/restorable `visibility`. Standard linked, embedded (including HTML5 style-string nodes), and inline `text/css` participate; non-CSS stylesheet MIME types are reported but do not execute.
+- Local CSS imports participate at their cascade position, bounded to eight nested levels, 64 local stylesheet loads and 16 MiB of imported bytes per document, in addition to the existing per-sheet/rule limits. Cyclic, unavailable, over-limit and advanced layer/supports imports remain explicitly deferred; no remote CSS is fetched. Explicitly linked safe ZIP-present `.css` members may be read even when omitted from the manifest. A literal parent step plus an escaped filename is valid; encoded traversal and archive-root escape remain forbidden.
 - Project supported CSS as existing semantic spans and never pass arbitrary declarations to clients. Reader-owned presentation, deferred structural behavior, unsupported properties, non-screen rules, unmatched selectors, and invalid CSS remain explicit artifact/parse-report dispositions for later refinement.
 - Native semantic elements remain semantic; literal source text such as `~~text~~` is plain text unless the EPUB itself supplies a supported semantic element or CSS declaration.
 
@@ -706,7 +710,9 @@ rehearsal and live-provider acceptance remain separate gates.
 
 ### EPUB Unit Identity And Migration
 
-- The current logical-unit identity is v8 and must be generated through `build_epub_source_id`, producing `epub:{item_id}@u8:{unit_index}`. Unversioned ids and explicit lower-version ids are legacy. The v7-to-v8 transition removes author-CSS-hidden text; retain sparse exact sentence-anchor pairs for visible sentences and proportionally migrate anchors that pointed into removed text.
+- The current logical-unit identity is v9 and must be generated through `build_epub_source_id`, producing `epub:{item_id}@u9:{unit_index}`. Unversioned ids and explicit lower-version ids are legacy. Parser schema v7 / unit model v9 repairs text retention, XML encoding, sentence coordinates and author-CSS ingestion; artifact, rich-document and index shapes are unchanged.
+- V8-to-v9 migration reproduces the previous v8 sentence stream with its old encoding, extraction, CSS and sentence policy, then retires that DOM before constructing the current tree. Preserve ordered exact anchor pairs; a positional identity map requires complete ordered sentence-text equality, not merely equal counts or hidden-tag sets. `legacy_v8.py` is migration-only policy and must not be used to generate current reading text.
+- The historical v7-to-v8 transition removes author-CSS-hidden text. Retained aliases can chain through v8-to-v9; older unmatched anchors still follow the exact-first, uniquely matched-unit policy below.
 - When Calibre or another converter splits one official TOC chapter across consecutive spine documents, expose one logical unit for the full TOC range. Preserve each source document's physical and merged logical sentence span in `document_spans` so legacy progress can migrate into the merged unit.
 - Changing persisted unit ids, boundaries, order, or sentence-anchor semantics is a data migration, not merely a parser refactor. Increment `EPUB_UNIT_MODEL_VERSION` before a parser-driven identity change.
 - Bump `EPUB_INDEX_SCHEMA_VERSION` when the persisted index projection contract changes. Parser/artifact/document schema bumps already invalidate parser-derived projections; do not bump the index schema solely for a parser implementation change when the index shape is unchanged. If sentence-anchor identity changes, bump `EPUB_UNIT_MODEL_VERSION` and retain migration evidence.

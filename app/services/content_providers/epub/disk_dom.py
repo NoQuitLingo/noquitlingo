@@ -39,6 +39,17 @@ def iter_tags(root: Tag, *, reverse: bool = False) -> Iterator[Tag]:
         yield from (node for node in root.descendants if isinstance(node, Tag))
 
 
+def dispose_dom(root: Tag) -> None:
+    """Retire a parsed tree before another migration-era tree is allocated."""
+    if isinstance(root, _DiskTag):
+        dom = root._dom
+        dom.child_indexes.clear()
+        dom.cache.clear()
+        dom.scratch.connection.close()
+    else:
+        root.decompose()
+
+
 class _Dom:
     def __init__(self) -> None:
         self.scratch = EpubScratch()
@@ -52,6 +63,7 @@ class _Dom:
         """)
         self.cache = weakref.WeakValueDictionary()
         self.child_indexes = OrderedDict()
+        self.preorder_intact = True
 
     def child_ids(self, parent):
         # SoupSieve indexes .contents repeatedly (including :first-child and
@@ -80,15 +92,16 @@ class _Dom:
             (parent, kind, name, json.dumps(attrs or {}, ensure_ascii=False), text),
         ).lastrowid
 
-    def node(self, node_id):
+    def node(self, node_id, *, row=None):
         if node_id is None:
             return None
         cached = self.cache.get(node_id)
         if cached is not None:
             return cached
-        row = self.db.execute(
-            "SELECT kind,name,attrs,text FROM nodes WHERE id=?", (node_id,)
-        ).fetchone()
+        if row is None:
+            row = self.db.execute(
+                "SELECT kind,name,attrs,text FROM nodes WHERE id=?", (node_id,)
+            ).fetchone()
         if row is None:
             return None
         kind, name, attrs, text = row
@@ -120,6 +133,13 @@ class _Dom:
         return self.node(row[0]) if row else None
 
     def tags(self, root, *, reverse=False):
+        if not self.preorder_intact:
+            nodes = reversed(list(root.descendants)) if reverse else root.descendants
+            yield from (node for node in nodes if isinstance(node, Tag))
+            return
+        yield from self.descendants(root, tags_only=True, reverse=reverse)
+
+    def descendants(self, root, *, tags_only=False, reverse=False):
         # Node IDs are source/preorder ordinals. Compaction only removes spans
         # and reparents their children without changing source order.
         # CSS frequently visits individual subtrees. Bound the preorder range
@@ -139,11 +159,12 @@ class _Dom:
             if following is not None
             else (root._node_id,)
         )
-        for (node_id,) in self.db.execute(
-            f"SELECT id FROM nodes WHERE kind='tag' AND id>?{upper} ORDER BY id {order}",
+        kind_filter = " AND kind='tag'" if tags_only else ""
+        for row in self.db.execute(
+            f"SELECT id,kind,name,attrs,text FROM nodes WHERE id>?{upper}{kind_filter} ORDER BY id {order}",
             parameters,
         ):
-            yield self.node(node_id)
+            yield self.node(row[0], row=row[1:])
 
 
 class _Relations:
@@ -189,10 +210,11 @@ class _Children(Sequence):
         return len(self.tag._dom.child_ids(self.tag._node_id))
 
     def __iter__(self):
-        for (node_id,) in self.tag._dom.db.execute(
-            "SELECT id FROM nodes WHERE parent=? ORDER BY id", (self.tag._node_id,)
+        for row in self.tag._dom.db.execute(
+            "SELECT id,kind,name,attrs,text FROM nodes WHERE parent=? ORDER BY id",
+            (self.tag._node_id,),
         ):
-            yield self.tag._dom.node(node_id)
+            yield self.tag._dom.node(row[0], row=row[1:])
 
     def __getitem__(self, index):
         if isinstance(index, slice):
@@ -224,6 +246,9 @@ class _DiskTag(_Relations, Tag):
 
     @property
     def descendants(self):
+        if self._dom.preorder_intact:
+            yield from self._dom.descendants(self)
+            return
         for child in self.children:
             yield child
             if isinstance(child, Tag):
@@ -268,6 +293,9 @@ class _DiskTag(_Relations, Tag):
         if not isinstance(value, str):
             raise TypeError("disk DOM append supports text only")
         self._dom.child_indexes.clear()
+        # Appending after parse can break source/preorder IDs. Such mutations
+        # retain the relationship walk rather than using the read-only fast scan.
+        self._dom.preorder_intact = False
         return self._dom.node(self._dom.add(self._node_id, "text", text=value))
 
     def smooth(self):
@@ -362,10 +390,12 @@ class _SoupTarget:
                 break
 
 
-def parse_disk_dom(content: bytes) -> Tag:
+def parse_disk_dom(content: bytes, *, from_encoding: str | None = None) -> Tag:
     builder = LXMLTreeBuilder()
     last_error = None
-    for markup, encoding, _, _ in builder.prepare_markup(content):
+    for markup, encoding, _, _ in builder.prepare_markup(
+        content, user_specified_encoding=from_encoding
+    ):
         target = _SoupTarget(builder, encoding)
         builder.initialize_soup(target)
         try:

@@ -71,7 +71,11 @@ def _decode_epub_path(path: str, label: str, *, allow_parent: bool = False) -> s
         raise ValueError(f"Unsafe EPUB {label}: {path}")
     decoded = unquote(path)
     decoded_parts = decoded.split("/")
-    encoded_parent = decoded != path and ".." in decoded_parts
+    # Reject an encoded traversal component, not an unrelated escaped filename
+    # combined with an already-literal parent step in a valid relative href.
+    encoded_parent = any(
+        part != ".." and unquote(part) == ".." for part in path.split("/")
+    )
     if _URL_OR_DRIVE_PATH_RE.match(decoded):
         raise ValueError(f"Unsafe EPUB {label}: {path}")
     if (

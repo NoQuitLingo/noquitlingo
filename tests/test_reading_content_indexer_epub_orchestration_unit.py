@@ -113,7 +113,7 @@ async def test_index_reading_content_creates_units_for_instance_library_book(
     assert unit.source_id == build_epub_source_id("stable-book", 0)
     assert item.detail_json["index_status"] == "indexed"
     assert item.detail_json["indexed_epub_book_id"] == "stable-book"
-    assert item.detail_json["epub_unit_model_version"] == 8
+    assert item.detail_json["epub_unit_model_version"] == 9
     assert item.detail_json["epub_index_schema_version"] == 5
     assert item.active_epub_artifact_key == "a" * 64
     assert unit.detail_json["artifact_key"] == item.active_epub_artifact_key
@@ -409,7 +409,7 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
     assert reading_review_item_row.unit_source_id == current_second_source_id
     assert legacy_unit is not None
     assert legacy_unit.status == "inactive"
-    assert aliases["target_unit_model_version"] == 8
+    assert aliases["target_unit_model_version"] == 9
     assert (
         aliases["aliases"]["epub:stable-remote-book.epub@u2:4"]["default_source_id"]
         == current_second_source_id
@@ -541,7 +541,7 @@ async def test_index_reading_content_migrates_v7_progress_across_css_hidden_text
     reference_migration = item.detail_json["epub_unit_reference_migration"]
     assert reference_migration["migrated_progress"] == 1
     assert reference_migration["migrated_cursors"] == 1
-    assert item.detail_json["epub_unit_model_version"] == 8
+    assert item.detail_json["epub_unit_model_version"] == 9
 
 
 @pytest.mark.asyncio

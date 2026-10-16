@@ -125,7 +125,7 @@ def test_retained_alias_chain_resolves_across_split_then_merge():
     assert resolved.anchor_index == 70
 
 
-def test_v7_to_v8_image_page_identity_uses_stable_locator_mapping():
+def test_legacy_image_page_identity_uses_stable_locator_mapping():
     old = {
         "source_id": "epub:book@u7:0",
         "source_type": "epub",
@@ -140,13 +140,13 @@ def test_v7_to_v8_image_page_identity_uses_stable_locator_mapping():
     }
     current = {
         **old,
-        "source_id": "epub:book@u8:0",
+        "source_id": "epub:book@u9:0",
     }
 
     payload = build_epub_unit_alias_payload([old], [current])
 
     alias = payload["aliases"][old["source_id"]]
-    assert payload["target_unit_model_version"] == 8
+    assert payload["target_unit_model_version"] == 9
     assert alias["default_source_id"] == current["source_id"]
     assert alias["segments"] == [
         {
@@ -216,21 +216,19 @@ def test_v7_to_v8_css_hidden_sentence_migration_keeps_exact_visible_anchors():
         start=0,
         end=2,
     )
-    current["detail_json"]["previous_unit_model_version"] = (
-        document.previous_unit_model_version
-    )
-    current["detail_json"]["previous_sentence_anchor_pairs"] = [
-        list(pair) for pair in document.previous_sentence_anchor_pairs
-    ]
+    # Keep this historical v7 -> v8 policy fixture independent of the current
+    # parser, whose previous stream is now v8 rather than v7.
+    current["detail_json"]["previous_unit_model_version"] = 7
+    current["detail_json"]["previous_sentence_anchor_pairs"] = [[0, 0], [2, 1]]
 
     payload = build_epub_unit_alias_payload([old], [current])
     first = resolve_epub_unit_alias(payload, old["source_id"], 0, strict_anchor=True)
     removed = resolve_epub_unit_alias(payload, old["source_id"], 1, strict_anchor=True)
     last = resolve_epub_unit_alias(payload, old["source_id"], 2, strict_anchor=True)
 
-    assert document.previous_unit_model_version == 7
-    assert document.previous_sentence_count == 3
-    assert document.previous_sentence_anchor_pairs == ((0, 0), (2, 1))
+    assert document.previous_unit_model_version == 8
+    assert document.previous_sentence_count == 2
+    assert document.previous_sentence_anchor_pairs == ((0, 0), (1, 1))
     assert document.text == "First retained sentence. Last retained sentence."
     assert first is not None and first.anchor_index == 0
     assert removed is not None and removed.anchor_index in {0, 1}

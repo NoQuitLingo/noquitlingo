@@ -50,7 +50,7 @@ from app.services.core.source_id import (
 # controls semantic output and must change whenever normalization, provenance,
 # rich-tree, or compatibility projection semantics change.
 EPUB_ARTIFACT_SCHEMA_VERSION = 4
-EPUB_PARSER_SCHEMA_VERSION = 6
+EPUB_PARSER_SCHEMA_VERSION = 7
 
 
 def compute_source_sha256(path: str | Path) -> str:
@@ -106,7 +106,7 @@ def build_parsed_epub_artifact(
     read_resource: Callable[[str | Path, str], bytes] | None = None,
     spill_documents: bool = False,
 ) -> ParsedEpubArtifact:
-    """Build one whole-book artifact; every physical document is parsed once."""
+    """Build a whole-book artifact with current text and previous-anchor evidence."""
 
     checksum = source_sha256 or compute_source_sha256(package.epub_path)
     resolved_source_item_id = source_item_id
@@ -352,28 +352,38 @@ def _parse_documents(
     seen_paths: set[str] = set()
     stylesheet_cache: dict[str, bytes | None] = {}
 
-    def load_stylesheet(resource_path: str) -> bytes | None:
+    def load_stylesheet(
+        resource_path: str, *, require_manifest: bool = False
+    ) -> bytes | None:
         package_path = (
             posixpath.normpath(posixpath.join(package.opf_dir, resource_path))
             if package.opf_dir
             else resource_path
         )
+        resource = package.resources_by_path.get(package_path)
+        # Previous-version evidence must not see sheets the old parser ignored,
+        # even when the current loader already cached that archive member.
+        if require_manifest and resource is None:
+            return None
+        media_type = str(resource.media_type or "").lower() if resource else ""
+        resource_path = resource.normalized_path if resource else package_path
+        if media_type.split(";", 1)[
+            0
+        ].strip() != "text/css" and not resource_path.lower().endswith(".css"):
+            return None
         if package_path in stylesheet_cache:
             return stylesheet_cache[package_path]
-        resource = package.resources_by_path.get(package_path)
-        media_type = str(resource.media_type or "").lower() if resource else ""
-        if resource is None or (
-            media_type.split(";", 1)[0].strip() != "text/css"
-            and not resource.normalized_path.lower().endswith(".css")
-        ):
-            stylesheet_cache[package_path] = None
-            return None
         try:
-            content = read_resource(package.epub_path, resource.normalized_path)
+            # Some books link a local CSS member omitted from their manifest.
+            # read_resource still enforces the archive-only safe-path boundary.
+            content = read_resource(package.epub_path, resource_path)
         except (FileNotFoundError, KeyError, OSError, ValueError):
             content = None
         stylesheet_cache[package_path] = content
         return content
+
+    def load_previous_stylesheet(resource_path: str) -> bytes | None:
+        return load_stylesheet(resource_path, require_manifest=True)
 
     for spine_index, spine_item in enumerate(package.spine):
         if not spine_item.linear or spine_item.normalized_path in seen_paths:
@@ -412,6 +422,7 @@ def _parse_documents(
                     spine_index=spine_index,
                     linear=True,
                     stylesheet_loader=load_stylesheet,
+                    previous_stylesheet_loader=load_previous_stylesheet,
                     scratch=documents.scratch
                     if isinstance(documents, EpubDocumentSpool)
                     else None,
