@@ -1856,7 +1856,7 @@ def _extract_rich_blocks(
         if (
             not _legacy_v8
             and has_nested_leaf
-            and name in {"address", "dd", "dt", "figcaption", "li", "td", "th"}
+            and name in {"address", "dd", "dt", "figcaption", "li", "p", "td", "th"}
         ):
             # Direct text on opposite sides of a nested block is not one run.
             # Leave the container unclaimed so the ordered orphan walker emits
@@ -1938,6 +1938,11 @@ def _extract_rich_blocks(
             ),
             None,
         )
+        if fragment is None and name == "p" and run_numbers[identity] == 1:
+            # A partial paragraph used to carry its preceding empty TOC anchor.
+            # Preserve that association on its first replacement inline run,
+            # without attaching it again to later runs around nested blocks.
+            fragment = _extract_fragment(owner)
         list_kind, list_level, list_index = _list_metadata(owner)
         result.append(
             {

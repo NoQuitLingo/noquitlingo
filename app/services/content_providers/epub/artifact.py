@@ -50,7 +50,7 @@ from app.services.core.source_id import (
 # controls semantic output and must change whenever normalization, provenance,
 # rich-tree, or compatibility projection semantics change.
 EPUB_ARTIFACT_SCHEMA_VERSION = 4
-EPUB_PARSER_SCHEMA_VERSION = 13
+EPUB_PARSER_SCHEMA_VERSION = 14
 
 
 def compute_source_sha256(path: str | Path) -> str:
@@ -353,11 +353,14 @@ def _parse_documents(
     stylesheet_cache: dict[str, bytes | None] = {}
 
     def load_stylesheet(
-        resource_path: str, *, require_manifest: bool = False
+        resource_path: str,
+        *,
+        require_manifest: bool = False,
+        zip_rooted: bool = False,
     ) -> bytes | None:
         package_path = (
             posixpath.normpath(posixpath.join(package.opf_dir, resource_path))
-            if package.opf_dir
+            if package.opf_dir and not zip_rooted
             else resource_path
         )
         resource = package.resources_by_path.get(package_path)
@@ -421,7 +424,9 @@ def _parse_documents(
                     document_path=document_path,
                     spine_index=spine_index,
                     linear=True,
-                    stylesheet_loader=load_stylesheet,
+                    stylesheet_loader=lambda path, zip_rooted=(bool(package.opf_dir) and document_path == spine_item.normalized_path): (
+                        load_stylesheet(path, zip_rooted=zip_rooted)
+                    ),
                     previous_stylesheet_loader=load_previous_stylesheet,
                     scratch=documents.scratch
                     if isinstance(documents, EpubDocumentSpool)

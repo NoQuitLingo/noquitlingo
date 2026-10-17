@@ -128,12 +128,21 @@ Candidate score alone is not sufficient when a heading fallback extracts only a 
 - Dispatch XML/HTML tags by lowercase local name. EPUB 2 books often serialize
   SVG as `svg:svg` / `svg:image`; treating the prefix as part of the tag name
   silently loses `xlink:href` images and resource semantics.
+- Keep stylesheet coordinates tied to their document. A document outside the
+  OPF directory keeps ZIP-root coordinates; do not prepend the OPF directory
+  again to its already-resolved CSS member. Preserve the old manifest-only
+  loader's coordinate policy for historical v8 anchor replay.
 - Image-only documents are presentation content. An `alt` value must not trigger
   the body-text fallback or create a learning sentence anchor.
 - Ignore non-rendered string subclasses such as comments, declarations, doctypes,
   and processing instructions in raw text, events, inline projection, and source
   ordering. Metadata such as `<?pagebreak ...?>` must never become prose.
 - A fallback text ancestor must not claim and suppress a retained descendant image. Verify image-event-to-block conservation by `(source_path, resource)` through `parse_epub_document`, artifact/article projection, and the production index candidate.
+- Partial paragraph containers must emit direct text around nested reading
+  blocks in source order, just like partial list items and table cells. Do not
+  concatenate a paragraph's prefix/suffix before a nested address subtree.
+  Preserve a preceding empty TOC anchor on the first replacement paragraph run,
+  without repeating that boundary on later runs.
 - CJK `。！？` sentence terminals may create boundaries without following whitespace. Keep exact span reconstruction and existing English abbreviation protections covered whenever sentence splitting changes.
 - Treat `St.` contextually. Protect saint/place names such as `St. Peter`, but
   allow a street suffix only when a close, capitalized street-name token proves

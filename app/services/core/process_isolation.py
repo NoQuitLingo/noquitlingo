@@ -4,9 +4,11 @@ import asyncio
 import multiprocessing
 import os
 import time
+import traceback
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing.connection import Connection, wait
+from multiprocessing.reduction import ForkingPickler
 from typing import Any, TypeVar
 
 from app.services.core.process_tree import ProcessTree, enter_worker_session
@@ -115,13 +117,18 @@ def _bounded_worker_entry(
         result = func(*args)
     except BaseException as exc:
         try:
-            connection.send(("error", exc))
+            payload = ForkingPickler.dumps(("error", exc))
+            # Sending can succeed even when reconstruction fails (for example,
+            # an exception created with keyword-only constructor arguments).
+            # Check the exact wire payload in the bounded child, not the parent.
+            ForkingPickler.loads(payload)
+            connection.send_bytes(payload)
         except Exception:
             try:
                 connection.send(
                     (
                         "error_text",
-                        f"{type(exc).__name__}: {exc}",
+                        "".join(traceback.format_exception(exc)),
                     )
                 )
             except Exception:
@@ -202,8 +209,10 @@ async def _check_workspace(workspace: ProcessWorkspace) -> None:
         raise FreshProcessLimitError(
             limit_kind=exc.kind, limit_value=exc.limit, observed_value=exc.observed
         ) from None
-    except (OSError, ValueError):
-        raise FreshProcessWorkerError("Invalid worker workspace") from None
+    except (OSError, ValueError) as exc:
+        raise FreshProcessWorkerError(
+            f"Invalid worker workspace: {type(exc).__name__}: {exc}"
+        ) from exc
 
 
 async def _run_in_bounded_process(
