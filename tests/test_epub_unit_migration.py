@@ -27,6 +27,7 @@ from app.services.content.reading.epub_unit_migration import (
     resolve_epub_unit_alias,
 )
 from app.services.content_providers.epub.document_parser import parse_epub_document
+from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION
 from tests.review_test_factory import reading_review_item, sentence_review_item
 
 
@@ -140,13 +141,13 @@ def test_legacy_image_page_identity_uses_stable_locator_mapping():
     }
     current = {
         **old,
-        "source_id": "epub:book@u9:0",
+        "source_id": f"epub:book@u{EPUB_UNIT_MODEL_VERSION}:0",
     }
 
     payload = build_epub_unit_alias_payload([old], [current])
 
     alias = payload["aliases"][old["source_id"]]
-    assert payload["target_unit_model_version"] == 9
+    assert payload["target_unit_model_version"] == EPUB_UNIT_MODEL_VERSION
     assert alias["default_source_id"] == current["source_id"]
     assert alias["segments"] == [
         {
@@ -257,8 +258,9 @@ def test_alias_resolution_rejects_cycles_and_excessive_depth():
             ),
         },
     }
+    max_hops = max(8, EPUB_UNIT_MODEL_VERSION)
     deep_aliases = {}
-    for version in range(2, 11):
+    for version in range(2, max_hops + 3):
         deep_aliases[f"epub:book@u{version}:0"] = _alias_entry(
             f"epub:book@u{version + 1}:0",
             old_start=0,
@@ -270,12 +272,12 @@ def test_alias_resolution_rejects_cycles_and_excessive_depth():
     max_depth_aliases = {
         source_id: alias
         for source_id, alias in deep_aliases.items()
-        if source_id != "epub:book@u10:0"
+        if source_id != f"epub:book@u{max_hops + 2}:0"
     }
     max_depth_unmapped_payload = {
         "schema_version": 1,
         "aliases": max_depth_aliases,
-        "unmapped_source_ids": ["epub:book@u10:0"],
+        "unmapped_source_ids": [f"epub:book@u{max_hops + 2}:0"],
     }
     broken_payload = {
         "schema_version": 1,

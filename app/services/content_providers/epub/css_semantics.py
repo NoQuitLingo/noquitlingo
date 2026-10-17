@@ -281,7 +281,7 @@ def resolve_css_semantics(
 
     invalid_selector_indexes: set[int] = set()
     for index, item in enumerate(selectors):
-        if _compile_selector(item.selector) is not None:
+        if _compile_selector(item.selector, _legacy_v8=_legacy_v8) is not None:
             continue
         invalid_selector_indexes.add(index)
         for property_name in {
@@ -323,7 +323,7 @@ def resolve_css_semantics(
             _is_positive(declaration) for declaration in item.declarations
         ):
             continue
-        compiled_data = _compile_selector(item.selector)
+        compiled_data = _compile_selector(item.selector, _legacy_v8=_legacy_v8)
         if compiled_data is None:
             continue
         cached = positive_matches.get(item.selector)
@@ -387,7 +387,7 @@ def resolve_css_semantics(
         if cached is not None:
             _compiled, specificity, matches = cached
         else:
-            compiled_data = _compile_selector(item.selector)
+            compiled_data = _compile_selector(item.selector, _legacy_v8=_legacy_v8)
             if compiled_data is None:
                 continue
             compiled, specificity = compiled_data
@@ -1261,11 +1261,11 @@ def _selector_groups(prelude: Iterable[Any]) -> tuple[str, ...]:
 
 @lru_cache(maxsize=4096)
 def _compile_selector(
-    selector: str,
+    selector: str, *, _legacy_v8: bool = False
 ) -> tuple[Any, tuple[int, int, int]] | None:
     try:
         compiled = soupsieve.compile(selector)
-        return compiled, _selector_specificity(compiled)
+        return compiled, _selector_specificity(compiled, _legacy_v8=_legacy_v8)
     except _SELECTOR_ERRORS:
         return None
 
@@ -1299,14 +1299,18 @@ def _selector_subject_is_present(
     return False
 
 
-def _selector_specificity(compiled: Any) -> tuple[int, int, int]:
+def _selector_specificity(
+    compiled: Any, *, _legacy_v8: bool = False
+) -> tuple[int, int, int]:
     selectors = tuple(compiled.selectors.selectors)
     if len(selectors) != 1:
         return (0, 0, 0)
-    return _specificity_for_selector(selectors[0])
+    return _specificity_for_selector(selectors[0], _legacy_v8=_legacy_v8)
 
 
-def _specificity_for_selector(selector: Any) -> tuple[int, int, int]:
+def _specificity_for_selector(
+    selector: Any, *, _legacy_v8: bool = False
+) -> tuple[int, int, int]:
     ids = len(selector.ids)
     classes = (
         len(selector.classes)
@@ -1320,13 +1324,23 @@ def _specificity_for_selector(selector: Any) -> tuple[int, int, int]:
     types = int(bool(tag and getattr(tag, "name", None) not in {None, "*"}))
 
     for related in selector.relation.selectors:
-        related_specificity = _specificity_for_selector(related)
+        related_specificity = _specificity_for_selector(related, _legacy_v8=_legacy_v8)
         ids += related_specificity[0]
         classes += related_specificity[1]
         types += related_specificity[2]
 
     for nested_list in selector.selectors:
-        nested = [_specificity_for_selector(item) for item in nested_list.selectors]
+        if not _legacy_v8 and nested_list.is_html:
+            # SoupSieve lowers simple HTML pseudo-classes such as :link into
+            # synthetic tag/attribute selectors. They still contribute ONE
+            # source pseudo-class, not the specificity of their matching AST.
+            # Migration-only v8 replay must retain the historical ranking.
+            classes += 1
+            continue
+        nested = [
+            _specificity_for_selector(item, _legacy_v8=_legacy_v8)
+            for item in nested_list.selectors
+        ]
         if nested:
             nested_specificity = max(nested)
             ids += nested_specificity[0]
@@ -1334,7 +1348,10 @@ def _specificity_for_selector(selector: Any) -> tuple[int, int, int]:
             types += nested_specificity[2]
 
     for nth in selector.nth:
-        nested = [_specificity_for_selector(item) for item in nth.selectors.selectors]
+        nested = [
+            _specificity_for_selector(item, _legacy_v8=_legacy_v8)
+            for item in nth.selectors.selectors
+        ]
         if nested:
             nested_specificity = max(nested)
             ids += nested_specificity[0]

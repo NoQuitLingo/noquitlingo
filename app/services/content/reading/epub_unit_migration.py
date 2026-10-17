@@ -36,7 +36,9 @@ EPUB_UNIT_ALIAS_DETAIL_KEY = "epub_unit_aliases"
 # retaining exact mappings wherever they exist. Version 3 brings user-authored
 # note locators into the same fail-closed migration transaction.
 EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 3
-_EPUB_UNIT_ALIAS_MAX_HOPS = 8
+# Retained aliases may traverse every older generation, including unversioned
+# v1 ids. Keep a finite budget that does not strand a valid chain at v10+.
+_EPUB_UNIT_ALIAS_MAX_HOPS = max(8, EPUB_UNIT_MODEL_VERSION)
 _EPUB_REVIEW_PROBLEM_LOG_LIMIT = 50
 _LOCATOR_FIELDS = (
     "document_path",

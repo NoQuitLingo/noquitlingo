@@ -17,6 +17,7 @@ from typing import Any
 
 from bs4 import BeautifulSoup, NavigableString, Tag, XMLParsedAsHTMLWarning
 from bs4.element import Comment, Declaration, Doctype, ProcessingInstruction
+from bs4.exceptions import ParserRejectedMarkup
 from lxml import etree
 
 from app.services.content_providers.epub.scratch import (
@@ -29,6 +30,8 @@ from app.services.content_providers.epub.disk_dom import (
     iter_tags,
     node_identity,
     parse_disk_dom,
+    parse_xhtml_dom,
+    prepare_xhtml_entities,
 )
 from app.services.content_providers.epub.asset_service import resolve_document_href
 from app.services.content_providers.epub.css_semantics import (
@@ -422,7 +425,11 @@ def _is_street_suffix_boundary(before: str, after: str, *, start: int) -> bool:
         r"(?:[a-z]+ly\s+)?(?P<verb>\w+)\b",
         rest,
     )
-    return bool(subject and subject["verb"].casefold() in _ST_CLAUSE_VERBS)
+    return bool(
+        subject
+        and subject["verb"][0].islower()
+        and subject["verb"].casefold() in _ST_CLAUSE_VERBS
+    )
 
 
 def _is_protected_boundary(before: str, after: str, *, start: int = 0) -> bool:
@@ -970,6 +977,13 @@ def _parse_markup(
 ) -> tuple[Tag, str, list[str]]:
     warnings: list[str] = []
     try:
+        xml_content = (
+            content
+            if _legacy_v8
+            else prepare_xhtml_entities(
+                content, encoding=_validated_xml_encoding(content)
+            )
+        )
         parser = etree.XMLParser(
             recover=False,
             resolve_entities=False,
@@ -978,27 +992,39 @@ def _parse_markup(
             huge_tree=False,
             target=_XmlValidationTarget() if disk_backed else None,
         )
-        etree.fromstring(content, parser=parser)
-        # BeautifulSoup's XML builder drops indentation-only text nodes inside
-        # <pre>. After strict XML validation, use libxml2's HTML tree adapter:
-        # it preserves those nodes and source order like Calibre's strict
-        # prepared-DOM path. HTML5 tree construction remains the recovery path
-        # only; applying its adoption-agency rules to valid XHTML can move
-        # footnote-bearing paragraphs across their owning chapter.
-        with warnings_module.catch_warnings():
-            warnings_module.simplefilter("ignore", XMLParsedAsHTMLWarning)
-            # XML defaults to UTF-8, even without a declaration. Letting the
-            # HTML adapter guess can reinterpret valid UTF-8 as Latin-1.
-            encoding = None if _legacy_v8 else _validated_xml_encoding(content)
-            soup = (
-                parse_disk_dom(content, from_encoding=encoding)
-                if disk_backed
-                else BeautifulSoup(content, "lxml", from_encoding=encoding)
+        etree.fromstring(xml_content, parser=parser)
+        if not _legacy_v8 and parser.error_log:
+            raise ValueError("Strict XML validation reported unresolved diagnostics")
+        if _legacy_v8:
+            # Historical anchors must replay their original HTML construction
+            # and encoding guesses, independently of the repaired current tree.
+            with warnings_module.catch_warnings():
+                warnings_module.simplefilter("ignore", XMLParsedAsHTMLWarning)
+                soup = (
+                    parse_disk_dom(content)
+                    if disk_backed
+                    else BeautifulSoup(content, "lxml")
+                )
+        else:
+            soup = parse_xhtml_dom(
+                xml_content,
+                from_encoding=_validated_xml_encoding(content),
+                disk_backed=disk_backed,
             )
+            html_root = soup.find("html")
+            if (
+                html_root is not None
+                and len(html_root.find_all("body", recursive=False)) > 1
+            ):
+                dispose_dom(soup)
+                raise ValueError(
+                    "Multiple XHTML bodies require original-byte HTML5 recovery"
+                )
         if soup.find("body") is None:
+            dispose_dom(soup)
             raise ValueError("strict XHTML document has no body")
         return soup, "xhtml", warnings
-    except (etree.XMLSyntaxError, ValueError) as exc:
+    except (etree.XMLSyntaxError, ParserRejectedMarkup, ValueError) as exc:
         warnings.append(f"strict_xhtml_failed:{type(exc).__name__}")
         # Calibre's viewer preparation uses an HTML5 parser for malformed
         # XHTML. Match that recovery model (including the adoption-agency
@@ -1021,6 +1047,21 @@ def _attributes(tag: Tag) -> dict[str, str]:
     return result
 
 
+def _namespaced_attribute(tag: Tag, namespace: str, name: str) -> Any:
+    # XML builders may reconstruct a different alias for the same namespace.
+    # Match identity, not the author's (or builder's) chosen prefix. Plain HTML
+    # attributes have no namespace metadata and retain the historical lookup.
+    return next(
+        (
+            value
+            for key, value in tag.attrs.items()
+            if getattr(key, "namespace", None) == namespace
+            and getattr(key, "name", None) == name
+        ),
+        None,
+    )
+
+
 def _exclusion_reason(tag: Tag) -> str | None:
     name = _local_tag_name(tag)
     if name in {"script", "noscript"}:
@@ -1031,7 +1072,13 @@ def _exclusion_reason(tag: Tag) -> str | None:
         return "style"
     if name == "nav":
         nav_type = " ".join(
-            str(tag.get(key) or "") for key in ("epub:type", "type", "role")
+            str(value or "")
+            for value in (
+                tag.get("epub:type"),
+                _namespaced_attribute(tag, "http://www.idpf.org/2007/ops", "type"),
+                tag.get("type"),
+                tag.get("role"),
+            )
         ).lower()
         classes = " ".join(tag.get("class") or []).lower()
         if "toc" in nav_type or "navigation" in nav_type or "calibre_nav" in classes:
@@ -1110,8 +1157,12 @@ def _raw_visible_text(
 
 
 def _resource_value(tag: Tag, *, document_path: str) -> str | None:
-    for key in ("src", "href", "xlink:href"):
-        value = tag.get(key)
+    for value in (
+        tag.get("src"),
+        tag.get("href"),
+        tag.get("xlink:href"),
+        _namespaced_attribute(tag, "http://www.w3.org/1999/xlink", "href"),
+    ):
         if not value:
             continue
         try:
@@ -1802,6 +1853,15 @@ def _extract_rich_blocks(
             continue
         is_leaf = name in _LEAF_BLOCK_TAGS
         has_nested_leaf = node_identity(tag) in contains_leaf
+        if (
+            not _legacy_v8
+            and has_nested_leaf
+            and name in {"address", "dd", "dt", "figcaption", "li", "td", "th"}
+        ):
+            # Direct text on opposite sides of a nested block is not one run.
+            # Leave the container unclaimed so the ordered orphan walker emits
+            # each inline run in place, with its inherited semantics intact.
+            continue
         is_fallback = name in _BLOCK_TAGS and not has_nested_leaf
         if not is_leaf and not is_fallback:
             continue

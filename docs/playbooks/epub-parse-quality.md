@@ -93,9 +93,38 @@ Candidate score alone is not sufficient when a heading fallback extracts only a 
 
 ## Canonical Parser Guardrails
 
-- Validate well-formed XHTML as XML, then use the `lxml` HTML adapter to retain
-  source order and `<pre>` whitespace. Use HTML5 tree construction only for
-  malformed recovery.
+- Construct current well-formed XHTML as strict XML, with network/DTD loading,
+  entity expansion and huge-tree recovery disabled at construction as well as
+  validation. Configure `<pre>`/`<textarea>` whitespace preservation on the builder
+  before feeding bytes. Validating XML and then constructing an HTML tree can
+  silently change ancestors and C1 characters. Keep namespace/qualified-attribute
+  identity and HTML class/rel tokenization consistent in memory and the disk DOM;
+  unnamespaced HTML-shaped documents retain HTML selector matching. HTML5 tree
+  construction remains malformed-input recovery only. Multiple direct `<body>`
+  children are malformed XHTML even when the XML is well-formed; recover the
+  ORIGINAL document with HTML5 rather than silently selecting its first body.
+  Independent `_legacy_v8` replay retains the old HTML construction and encoding
+  policy.
+- libxml2 can report unresolved external-DTD entities without throwing, then
+  silently omit them in callback-target construction. Prepare only standard HTML
+  named character references as numeric XML references outside comments, CDATA,
+  processing instructions and the doctype; never load/expand a DTD or override an
+  internal subset. Both validation and construction diagnostics reject the strict
+  path (`error_log` for validation; `feed_error_log` for feed construction).
+  Encode prepared output in bounded chunks without another whole-document
+  Unicode assembly. Malformed recovery always receives the ORIGINAL bytes, not
+  prepared XML.
+- With `resolve_entities=False`, libxml's target callbacks may serialize an
+  attribute's escaped ampersand as `&#38;`. Normalize that callback placeholder
+  exactly once before building current XML attributes, in both memory and disk
+  lanes. Do not apply general HTML-unescaping: a deliberately literal `&amp;#38;`
+  must remain the literal `&#38;` value, not decode twice. Clean-book overlap must
+  compare link targets and fragment attributes, not just text/style gate totals.
+- Decode href segments before contextual path normalization. Reject percent-decoding
+  that introduces a parent segment, encoded separators, backslashes, and resolved
+  ZIP-root escapes. An already-literal `../` can be legal relative to its owning
+  document; an independently escaped filename (such as `%20` or `%28`) must not
+  turn that legal parent step into an encoded-traversal refusal.
 - Dispatch XML/HTML tags by lowercase local name. EPUB 2 books often serialize
   SVG as `svg:svg` / `svg:image`; treating the prefix as part of the tag name
   silently loses `xlink:href` images and resource semantics.
@@ -109,7 +138,9 @@ Candidate score alone is not sufficient when a heading fallback extracts only a 
 - Treat `St.` contextually. Protect saint/place names such as `St. Peter`, but
   allow a street suffix only when a close, capitalized street-name token proves
   that context. Broad preposition-and-word regexes misclassify phrases such as
-  `outside of St. Anne's`.
+  `outside of St. Anne's`. A proposed following subject/predicate must contain
+  a lowercase clause verb; `Library Do ...` does not prove a sentence boundary
+  inside a library's street-address name.
 
 ## Calibre Differential Gate
 

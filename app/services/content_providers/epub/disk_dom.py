@@ -1,29 +1,43 @@
-"""Worker-private, disk-backed DOM using the existing BeautifulSoup/lxml adapter.
+"""Bounded DOM storage and matching for strict XHTML and historical HTML trees.
 
-Only storage changes: libxml2 recovery, encoding selection, attribute handling,
-CSS selectors and the canonical document projection retain their existing rules.
 Nodes are lazy BeautifulSoup-compatible views, so selectors still see the entire
 chapter (including ancestors and future siblings), never isolated HTML chunks.
+Current XML construction preserves source ancestry and namespace identity; the
+historical HTML construction remains an independent compatibility path.
 """
 
 from __future__ import annotations
 
+import codecs
+import io
 import json
+import re
 import weakref
+from html.entities import html5 as HTML_CHARACTER_ENTITIES
 from array import array
 from collections import OrderedDict
 from collections.abc import Iterator, Sequence
 from typing import Any
 
 from bs4 import BeautifulSoup, NavigableString, Tag
-from bs4.builder import LXMLTreeBuilder
-from bs4.element import Comment, Doctype, ProcessingInstruction
+from bs4.builder import LXMLTreeBuilder, LXMLTreeBuilderForXML
+from bs4.element import (
+    Comment,
+    Doctype,
+    NamespacedAttribute,
+    ProcessingInstruction,
+    XMLProcessingInstruction,
+)
 from bs4.exceptions import ParserRejectedMarkup
+from lxml import etree
 
 from app.services.content_providers.epub.scratch import EpubScratch
 
 
 EPUB_DISK_DOM_THRESHOLD_BYTES = 1024 * 1024
+_XML_ENTITY_TOKENS = re.compile(
+    r"<!--|<!\[CDATA\[|<\?|<!DOCTYPE\b|&([A-Za-z][A-Za-z0-9]+);"
+)
 
 
 def node_identity(node: Any) -> int:
@@ -51,7 +65,10 @@ def dispose_dom(root: Tag) -> None:
 
 
 class _Dom:
-    def __init__(self) -> None:
+    def __init__(self, *, xml_mode: bool = False) -> None:
+        self.xml_mode = xml_mode
+        self.known_xml = xml_mode
+        self.namespaces = {}
         self.scratch = EpubScratch()
         self.db = self.scratch.connection
         self.db.executescript("""
@@ -86,10 +103,36 @@ class _Dom:
         self.child_indexes.move_to_end(parent)
         return indexes
 
-    def add(self, parent, kind, name="", attrs=None, text="") -> int:
+    def add(
+        self,
+        parent,
+        kind,
+        name="",
+        attrs=None,
+        text="",
+        *,
+        namespace=None,
+        prefix=None,
+        namespaces=None,
+    ) -> int:
+        values = attrs or {}
+        if self.xml_mode and kind == "tag":
+            # JSON keeps qualified spellings but erases NamespacedAttribute's
+            # metadata. Preserve both; SoupSieve needs the namespace identity.
+            values = {
+                "values": values,
+                "qualified": [
+                    (str(key), key.prefix, key.name, key.namespace)
+                    for key in values
+                    if isinstance(key, NamespacedAttribute)
+                ],
+                "namespace": namespace,
+                "prefix": prefix,
+                "namespaces": namespaces or {},
+            }
         return self.db.execute(
             "INSERT INTO nodes(parent,kind,name,attrs,text) VALUES (?,?,?,?,?)",
-            (parent, kind, name, json.dumps(attrs or {}, ensure_ascii=False), text),
+            (parent, kind, name, json.dumps(values, ensure_ascii=False), text),
         ).lastrowid
 
     def node(self, node_id, *, row=None):
@@ -234,7 +277,21 @@ class _DiskTag(_Relations, Tag):
         # Do not call Tag.__init__: its redundant in-memory relationship graph
         # is exactly what this adapter avoids retaining for oversized chapters.
         self._dom, self._node_id = dom, node_id
-        self.name, self.attrs = name, attrs
+        self.name = name
+        if dom.xml_mode:
+            values = attrs["values"]
+            for key, prefix, local, namespace in attrs["qualified"]:
+                value = values.pop(key)
+                values[NamespacedAttribute(prefix, local, namespace)] = value
+            self.attrs = values
+            self.known_xml = dom.known_xml
+            self.namespace = attrs["namespace"]
+            self.prefix = attrs["prefix"]
+            self._namespaces = (
+                dom.namespaces if name == "[document]" else attrs["namespaces"]
+            )
+        else:
+            self.attrs = attrs
 
     @property
     def contents(self):
@@ -348,11 +405,12 @@ class _DiskPI(_DiskString, ProcessingInstruction):
 class _SoupTarget:
     """The same callbacks consumed by BeautifulSoup's pinned lxml builder."""
 
-    def __init__(self, builder, encoding):
+    def __init__(self, builder, encoding, *, xml_mode=False):
         self.builder = builder
         self.original_encoding = encoding
         self._namespaces = {}
-        self.dom = _Dom()
+        self.dom = _Dom(xml_mode=xml_mode)
+        self.dom.namespaces = self._namespaces
         self.root_id = self.dom.add(None, "tag", "[document]")
         self.stack = [(self.root_id, "[document]")]
         self.data = []
@@ -366,20 +424,33 @@ class _SoupTarget:
         text = "".join(self.data)
         self.data.clear()
         if not any(
-            name in {"pre", "textarea"} for _, name in self.stack
+            name in self.builder.preserve_whitespace_tags for _, name in self.stack
         ) and not text.strip(" \t\n\r\f"):
             text = "\n" if "\n" in text else " "
         kind = {
             Comment: "comment",
             Doctype: "doctype",
             ProcessingInstruction: "pi",
+            XMLProcessingInstruction: "pi",
         }.get(containerClass, "text")
         self.dom.add(self.stack[-1][0], kind, text=text)
 
     def handle_starttag(self, name, namespace, prefix, attrs, **kwargs):
         self.endData()
+        if len(self.stack) == 1 and name == "html" and namespace is None:
+            # Well-formed legacy HTML often has no XHTML namespace. Keep its
+            # existing HTML selector interpretation without rebuilding its tree.
+            self.dom.known_xml = False
         attrs = self.builder._replace_cdata_list_attribute_values(name, dict(attrs))
-        node_id = self.dom.add(self.stack[-1][0], "tag", name, attrs)
+        node_id = self.dom.add(
+            self.stack[-1][0],
+            "tag",
+            name,
+            attrs,
+            namespace=namespace,
+            prefix=prefix,
+            namespaces=kwargs.get("namespaces"),
+        )
         self.stack.append((node_id, name))
 
     def handle_endtag(self, name, prefix=None):
@@ -390,20 +461,162 @@ class _SoupTarget:
                 break
 
 
+def prepare_xhtml_entities(content: bytes, *, encoding: str) -> bytes:
+    """Supply standard character references without loading or expanding a DTD.
+
+    Preserve opaque XML regions and predefined XML escapes verbatim. An internal
+    subset may redefine names, so leave that whole document to guarded recovery.
+    Numeric replacements remain representable in the document's declared codec.
+    """
+    if b"&" not in content:
+        return content
+    try:
+        text = content.decode(encoding)
+    except (LookupError, UnicodeError):
+        return content
+    output = None
+    encoder = None
+
+    def write_unchanged(start: int, end: int) -> None:
+        # Keep temporary Unicode slices bounded even for a wide-character book.
+        # One incremental encoder also preserves BOM/stateful-codec semantics.
+        for position in range(start, end, 64 * 1024):
+            output.write(
+                encoder.encode(text[position : min(position + 64 * 1024, end)])
+            )
+
+    copied = skip_until = 0
+    for match in _XML_ENTITY_TOKENS.finditer(text):
+        if match.start() < skip_until:
+            continue
+        token = match.group(0)
+        if token.startswith("<"):
+            if token == "<!DOCTYPE":
+                quote = None
+                end = match.end()
+                while end < len(text):
+                    char = text[end]
+                    if quote:
+                        if char == quote:
+                            quote = None
+                    elif char in "\"'":
+                        quote = char
+                    elif char == "[":
+                        return content
+                    elif char == ">":
+                        break
+                    end += 1
+                if end == len(text):
+                    return content
+                skip_until = end + 1
+            else:
+                closing = {"<!--": "-->", "<![CDATA[": "]]>", "<?": "?>"}[token]
+                end = text.find(closing, match.end())
+                if end < 0:
+                    return content
+                skip_until = end + len(closing)
+            continue
+        name = match.group(1)
+        if name in {"amp", "lt", "gt", "quot", "apos"}:
+            continue
+        characters = HTML_CHARACTER_ENTITIES.get(name + ";")
+        if characters is None:
+            continue
+        if output is None:
+            output = io.BytesIO()
+            encoder = codecs.getincrementalencoder(encoding)()
+        write_unchanged(copied, match.start())
+        output.write(encoder.encode("".join(f"&#{ord(char)};" for char in characters)))
+        copied = match.end()
+    if output is None:
+        return content
+    write_unchanged(copied, len(text))
+    output.write(encoder.encode("", final=True))
+    return output.getvalue()
+
+
+class _XhtmlTreeBuilder(LXMLTreeBuilderForXML):
+    def start(self, tag, attrib, nsmap=None):
+        # libxml serializes escaped ampersands in target attributes while
+        # resolve_entities is disabled. Undo only that callback placeholder,
+        # once: an intentionally literal '&amp;#38;' must remain '&#38;'.
+        attrs = {key: value.replace("&#38;", "&") for key, value in attrib.items()}
+        super().start(tag, attrs, nsmap or {})
+
+
+def _strict_xml_parser(**kwargs):
+    # Python codec aliases include an extra hyphen that libxml does not accept.
+    # Otherwise BeautifulSoup retries with another codec and can corrupt a
+    # perfectly valid BOM-less UTF-16/32 document despite strict validation.
+    encoding = kwargs.get("encoding")
+    if isinstance(encoding, str):
+        kwargs["encoding"] = {
+            "utf-16-le": "UTF-16LE",
+            "utf-16-be": "UTF-16BE",
+            "utf-32-le": "UTF-32LE",
+            "utf-32-be": "UTF-32BE",
+        }.get(encoding.lower(), encoding)
+    # BeautifulSoup supplies permissive defaults to parser factories. Override
+    # every construction attempt, not just a separate validation pass.
+    kwargs.update(
+        recover=False,
+        resolve_entities=False,
+        no_network=True,
+        load_dtd=False,
+        huge_tree=False,
+    )
+    return etree.XMLParser(**kwargs)
+
+
+def parse_xhtml_dom(
+    content: bytes, *, from_encoding: str, disk_backed: bool = False
+) -> Tag:
+    builder = _XhtmlTreeBuilder(
+        parser=_strict_xml_parser,
+        preserve_whitespace_tags={"pre", "textarea"},
+        multi_valued_attributes=LXMLTreeBuilder.DEFAULT_CDATA_LIST_ATTRIBUTES,
+    )
+    if disk_backed:
+        return _parse_disk_dom(
+            content, builder, from_encoding=from_encoding, xml_mode=True
+        )
+    soup = BeautifulSoup(content, builder=builder, from_encoding=from_encoding)
+    if builder.parser.feed_error_log or builder.parser.error_log:
+        soup.decompose()
+        raise ValueError("Strict XML construction reported unresolved diagnostics")
+    root = soup.find("html")
+    if root is not None and root.namespace is None:
+        soup.known_xml = False
+        for tag in iter_tags(soup):
+            tag.known_xml = False
+    return soup
+
+
 def parse_disk_dom(content: bytes, *, from_encoding: str | None = None) -> Tag:
-    builder = LXMLTreeBuilder()
+    return _parse_disk_dom(content, LXMLTreeBuilder(), from_encoding=from_encoding)
+
+
+def _parse_disk_dom(content, builder, *, from_encoding=None, xml_mode=False) -> Tag:
     last_error = None
     for markup, encoding, _, _ in builder.prepare_markup(
         content, user_specified_encoding=from_encoding
     ):
-        target = _SoupTarget(builder, encoding)
+        target = _SoupTarget(builder, encoding, xml_mode=xml_mode)
         builder.initialize_soup(target)
         try:
             builder.feed(markup)
+            if xml_mode and (builder.parser.feed_error_log or builder.parser.error_log):
+                raise ValueError(
+                    "Strict XML construction reported unresolved diagnostics"
+                )
             target.endData()
             return target.dom.node(target.root_id)
         except ParserRejectedMarkup as exc:
+            target.dom.scratch.connection.close()
             last_error = exc
+        except Exception:
+            target.dom.scratch.connection.close()
+            raise
         finally:
             builder.soup = None
     raise last_error or ValueError("cannot decode XHTML")

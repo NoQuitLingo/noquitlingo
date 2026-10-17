@@ -409,7 +409,13 @@ def _decode_uri_path(path: str) -> str:
     if "%2f" in lowered or "%5c" in lowered:
         raise ValueError(f"Unsafe EPUB path: {path}")
     decoded = unquote(path)
-    if decoded != path and ".." in decoded.split("/"):
+    # Reject parent steps INTRODUCED by decoding, not a literal relative step
+    # combined with an independently escaped filename. The caller still resolves
+    # the decoded path against its owner and enforces the ZIP-root boundary.
+    if any(
+        original != ".." and value == ".."
+        for original, value in zip(path.split("/"), decoded.split("/"), strict=True)
+    ):
         raise ValueError(f"Unsafe EPUB path: {path}")
     if "\\" in decoded:
         raise ValueError(f"Unsafe EPUB path: {path}")
