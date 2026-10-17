@@ -91,6 +91,16 @@ Check these fields for the target book:
 
 Candidate score alone is not sufficient when a heading fallback extracts only a small index, appendix, or contents page. If a reliable TOC-fragment candidate has strong fragment matching, at least three useful units, and dominant sentence coverage while the nominal winner covers less than half of the available text, prefer the TOC candidate. Keep a real fixture where the complete TOC beats a higher-scoring low-coverage heading fallback, and re-run the corpus A/B before changing these thresholds.
 
+When every normal candidate is empty, a prose document whose title is only a
+converter stem (`partNNN` or `index_split_NNN`) may use its first visible body
+block as a title. Require a short, non-generated, unlinked title and a later
+ordinary paragraph with at least three unlinked canonical sentences. Keep
+explicit navigation, cover, copyright, signup/ad and preformatted/list exclusions;
+never scan forward arbitrarily for a plausible title. This failure-only recovery
+preserves the original blocks, physical sentence ranges and migration anchors,
+and does not change the selection of already accepted books. A single recovered
+story may still have degraded chapter structure.
+
 ## Canonical Parser Guardrails
 
 - Construct current well-formed XHTML as strict XML, with network/DTD loading,

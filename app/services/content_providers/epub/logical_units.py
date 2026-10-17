@@ -363,6 +363,65 @@ class _LogicalUnitPlanner:
             return title
         return f"Chapter {index + 1}"
 
+    def _recover_converter_title_article(
+        self, article: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
+        title = str(article.get("title") or "").strip()
+        if (
+            article.get("is_toc")
+            or article.get("content_profile") != "prose"
+            or self._has_generated_path_marker(article)
+            or not re.fullmatch(r"(?:part|index_split_)\d+", title.lower())
+            or not self._title_matches_source_file_stem(
+                title,
+                str(article.get("source_id") or ""),
+                str(article.get("document_path") or ""),
+            )
+        ):
+            return None
+        blocks = self._article_blocks(article)
+        first_index, first = next(
+            (
+                (index, block)
+                for index, block in enumerate(blocks)
+                if str(block.text or "").strip()
+            ),
+            (-1, None),
+        )
+        if first is None or any(span.kind == "link" for span in first.inline_spans):
+            return None
+        visible_title = " ".join(str(first.text).split())
+        if (
+            len(visible_title) > 120
+            or self._is_filename_like_title(visible_title)
+            or self._is_generated_title(visible_title)
+            or self._is_navigation_title(visible_title)
+            or self._is_generated_file_stem(visible_title)
+        ):
+            return None
+        # A title/byline or a set of linked chapter labels is not body evidence.
+        # Require a later ordinary paragraph with three complete unlinked
+        # canonical sentences; keep source blocks and all offsets unchanged.
+        for block_index, block in enumerate(blocks):
+            if block_index <= first_index or (
+                block.type != BlockType.PARAGRAPH
+                or block.list_kind
+                or block.white_space == "pre"
+                or block.semantic_role not in {None, "p", "div"}
+            ):
+                continue
+            links = [span for span in block.inline_spans if span.kind == "link"]
+            unlinked = sum(
+                not any(
+                    link.start < sentence.end and link.end > sentence.start
+                    for link in links
+                )
+                for sentence in block.sentence_spans
+            )
+            if unlinked >= 3:
+                return {**article, "title": visible_title, "source_file_title": title}
+        return None
+
     def _plan_logical_articles(
         self, articles: List[Dict[str, Any]], package: Optional[EpubPackage]
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
@@ -394,6 +453,28 @@ class _LogicalUnitPlanner:
             )
             if candidate is not None and candidate.get("units")
         ]
+        if not candidates:
+            # A converter's file-stem <title> is not evidence that a whole
+            # prose document is generated front matter. Rescue only otherwise
+            # rejected books, using a visible title plus independent body text.
+            recovered = [
+                value
+                for article in articles
+                if (value := self._recover_converter_title_article(article)) is not None
+            ]
+            if recovered:
+                self._eligible_document_paths = {
+                    str(article["document_path"]) for article in recovered
+                }
+                self._eligible_sentence_count = sum(
+                    self.get_block_sentence_count(article) for article in recovered
+                )
+                candidate = self._build_spine_fallback_candidate(recovered, package)
+                if candidate is not None and candidate.get("units"):
+                    candidate["warnings"] = sorted(
+                        {*candidate["warnings"], "converter_file_title_recovered"}
+                    )
+                    candidates.append(candidate)
         if not candidates:
             report = self._build_parse_report(
                 {
