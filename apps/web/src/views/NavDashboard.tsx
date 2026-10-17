@@ -62,6 +62,7 @@ import {
   getPhysicalHorizontalScrollOffset,
 } from "../utils/logicalHorizontalScroll";
 import { preloadPodcastRoute } from "./navDashboard/podcastRoutePreload";
+import { PerformanceStatsWarmup } from "./navDashboard/PerformanceStatsWarmup";
 import { elevatedCardClass } from "./navDashboard/coverCard";
 import { StackedContinueCard } from "./navDashboard/stackedContinueCard";
 import {
@@ -759,6 +760,7 @@ export default function NavDashboard() {
 
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col lg:bg-surface-desktopCanvas">
+      {continued.value || sourceSummary ? <PerformanceStatsWarmup /> : null}
       <AppTopNav
         activeTab={activeTab}
         onHomeClick={goHome}

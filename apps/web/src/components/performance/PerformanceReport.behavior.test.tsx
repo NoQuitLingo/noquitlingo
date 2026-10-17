@@ -8,6 +8,14 @@ import {
   createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
+import {
+  navigationContinueResource,
+  navigationSummaryResource,
+  performanceProfileResource,
+} from "@lumoralingo/shared/client-cache";
+import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
+import NavDashboard from "../../views/NavDashboard";
+import { authFetch } from "../../api/auth";
 import { act, cleanup } from "@testing-library/react";
 import {
   createWebLocalFixture,
@@ -63,6 +71,18 @@ vi.mock("../../lib/webClientCache", () => ({
 vi.mock("../layout/AppTopNav", () => ({
   default: () => <nav aria-label="Primary navigation" />,
 }));
+vi.mock("../../context/GlobalContext", () => ({
+  useGlobalState: () => ({
+    state: { settings: { betaFeaturesEnabled: false } },
+  }),
+}));
+vi.mock("../../utils/desktopBridge", () => ({ isDesktopRuntime: () => false }));
+vi.mock("../../views/audiobook/useStartAudiobookListening", () => ({
+  useStartAudiobookListening: () => ({ start: vi.fn(), resolvingKey: null }),
+}));
+vi.mock("../../views/navDashboard/podcastRoutePreload", () => ({
+  preloadPodcastRoute: () => Promise.resolve(),
+}));
 
 vi.mock("./widgets/StudyTimeChart", () => ({
   default: () => <div>Study time chart</div>,
@@ -107,6 +127,109 @@ describe("PerformanceReport loading", () => {
     apiMocks.queries.dispose();
     apiMocks.cache.dispose();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("restores saved Stats on Home so the first visit does not wait for durable reads", async () => {
+    apiMocks.apiGet.mockImplementation(async (url: string) => {
+      if (url.includes("/receipts")) return statisticsReceiptPage(url);
+      if (url.includes("/api/content/continue")) return { items: [] };
+      if (url.includes("/api/content/source-summary"))
+        return {
+          schema_version: "1.0",
+          collections: Object.fromEntries(
+            ["reading", "podcast", "audiobook", "visual-reading"].map((id) => [
+              id,
+              { count: 0, previews: [] },
+            ]),
+          ),
+        };
+      if (url === "/api/sentence-study/profile") return profileData;
+      throw new Error(`Unexpected statistics warmup route: ${url}`);
+    });
+    await prepareStatistics(business);
+    await business.runtime.synchronize(
+      snapshotLocalResource(
+        "statistics",
+        performanceProfileResource(authFetch),
+      ),
+      true,
+    );
+    await business.runtime.synchronize(
+      snapshotLocalResource(
+        "navigation",
+        navigationContinueResource(authFetch, { locale: "en-US" }),
+      ),
+      true,
+    );
+    await business.runtime.synchronize(
+      snapshotLocalResource(
+        "navigation",
+        navigationSummaryResource(authFetch, {
+          locale: "en-US",
+          previewLimit: 12,
+        }),
+      ),
+      true,
+    );
+    business.runtime.setAvailable(false);
+    apiMocks.apiGet.mockClear();
+    apiMocks.apiPost.mockClear();
+    let runIdle!: IdleRequestCallback;
+    const scheduleIdle = vi.fn((callback: IdleRequestCallback) => {
+      runIdle = callback;
+      return 42;
+    });
+    vi.stubGlobal("requestIdleCallback", scheduleIdle);
+    vi.stubGlobal("cancelIdleCallback", vi.fn());
+    const view = render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+    expect(scheduleIdle).not.toHaveBeenCalled();
+    await waitFor(() => expect(scheduleIdle).toHaveBeenCalledOnce());
+    act(() => runIdle({ didTimeout: false, timeRemaining: () => 10 }));
+    await waitFor(() => {
+      const savedStats = apiMocks.queries.client.getQueryCache().findAll({
+        queryKey: [
+          "local-data",
+          apiMocks.cache.getScope(),
+          business.runtime.getAdmission()!.epoch,
+          "statistics",
+        ],
+      });
+      expect(savedStats).toHaveLength(3);
+      expect(
+        savedStats.every((query) => query.state.status === "success"),
+      ).toBe(true);
+    });
+    expect(apiMocks.apiGet).not.toHaveBeenCalled();
+    expect(apiMocks.apiPost).not.toHaveBeenCalled();
+
+    const held = createDeferred<void>();
+    const checkpoint = business.storage.checkpoint.bind(business.storage);
+    vi.spyOn(business.storage, "checkpoint").mockImplementation(
+      async (scope, id) => {
+        if (id.startsWith("statistics:")) await held.promise;
+        return checkpoint(scope, id);
+      },
+    );
+    try {
+      view.rerender(
+        <MemoryRouter>
+          <PerformanceReport />
+        </MemoryRouter>,
+      );
+      expect(screen.getByText("1h 30m")).toBeVisible();
+      expect(screen.getByText("1.3K")).toBeVisible();
+      expect(screen.getByText("80%")).toBeVisible();
+      expect(
+        screen.queryByRole("status", { name: "Loading statistics dashboard" }),
+      ).not.toBeInTheDocument();
+    } finally {
+      await act(async () => held.resolve());
+    }
   });
 
   it("shows a responsive, accessible dashboard skeleton until initial metrics load", async () => {
