@@ -307,7 +307,9 @@ def resolve_css_semantics(
         style = str(tag.get("style") or "")
         if not style:
             continue
-        declarations, declaration_dispositions = _parse_declarations(style)
+        declarations, declaration_dispositions = _parse_declarations(
+            style, _legacy_v8=_legacy_v8
+        )
         for category, property_name, count in declaration_dispositions:
             dispositions[(category, property_name)] += count
         if declarations:
@@ -563,7 +565,9 @@ def _result_with_dispositions(
                     set().union(
                         *(
                             (matched_supported_tags or {}).get(alias, set())
-                            for alias in _matched_property_aliases(property_name)
+                            for alias in _matched_property_aliases(
+                                property_name, category=category
+                            )
                         )
                     )
                 ),
@@ -578,7 +582,9 @@ def _result_with_dispositions(
     )
 
 
-def _matched_property_aliases(property_name: str) -> tuple[str, ...]:
+def _matched_property_aliases(property_name: str, *, category: str) -> tuple[str, ...]:
+    if property_name == "all" and category == "supported":
+        return tuple(sorted(_SUPPORTED_CASCADE_PROPERTIES))
     if property_name == "font":
         return ("font-style", "font-weight")
     if property_name in _TEXT_DECORATION_PROPERTIES:
@@ -673,8 +679,12 @@ def _expanded_stylesheet_rules(
 
     def parse(source: _StylesheetInput) -> _ParsedStylesheet:
         if isinstance(source.content, bytes):
-            return _parse_stylesheet_bytes(source.content, source.applies_to_screen)
-        return _parse_stylesheet_text(source.content, source.applies_to_screen)
+            return _parse_stylesheet_bytes(
+                source.content, source.applies_to_screen, _legacy_v8=legacy_v8
+            )
+        return _parse_stylesheet_text(
+            source.content, source.applies_to_screen, _legacy_v8=legacy_v8
+        )
 
     def walk(
         source: _StylesheetInput,
@@ -740,19 +750,25 @@ def _expanded_stylesheet_rules(
 def _parse_stylesheet_bytes(
     content: bytes,
     applies_to_screen: bool,
+    *,
+    _legacy_v8: bool = False,
 ) -> _ParsedStylesheet:
     rules, _encoding = tinycss2.parse_stylesheet_bytes(
         content,
         skip_comments=True,
         skip_whitespace=True,
     )
-    return _extract_stylesheet(rules, applies_to_screen=applies_to_screen)
+    return _extract_stylesheet(
+        rules, applies_to_screen=applies_to_screen, _legacy_v8=_legacy_v8
+    )
 
 
 @lru_cache(maxsize=32)
 def _parse_stylesheet_text(
     content: str,
     applies_to_screen: bool,
+    *,
+    _legacy_v8: bool = False,
 ) -> _ParsedStylesheet:
     return _extract_stylesheet(
         tinycss2.parse_stylesheet(
@@ -761,6 +777,7 @@ def _parse_stylesheet_text(
             skip_whitespace=True,
         ),
         applies_to_screen=applies_to_screen,
+        _legacy_v8=_legacy_v8,
     )
 
 
@@ -800,6 +817,7 @@ def _extract_stylesheet(
     rules: Iterable[Any],
     *,
     applies_to_screen: bool,
+    _legacy_v8: bool = False,
 ) -> _ParsedStylesheet:
     result: list[_StyleRule | _ImportRule] = []
     dispositions: Counter[tuple[str, str]] = Counter()
@@ -831,7 +849,7 @@ def _extract_stylesheet(
                 dispositions[("invalid", "<rule>")] += 1
             elif nested.type == "qualified-rule":
                 _declarations, declaration_dispositions = _parse_declarations(
-                    nested.content
+                    nested.content, _legacy_v8=_legacy_v8
                 )
                 record_with_category(
                     declaration_dispositions,
@@ -906,7 +924,9 @@ def _extract_stylesheet(
                 continue
             imports_allowed = False
             qualified_rule_count += 1
-            declarations, declaration_dispositions = _parse_declarations(rule.content)
+            declarations, declaration_dispositions = _parse_declarations(
+                rule.content, _legacy_v8=_legacy_v8
+            )
             if not active_for_screen:
                 record_with_category(
                     declaration_dispositions,
@@ -935,6 +955,8 @@ def _extract_stylesheet(
 
 def _parse_declarations(
     content: Any,
+    *,
+    _legacy_v8: bool = False,
 ) -> tuple[tuple[_Declaration, ...], tuple[tuple[str, str, int], ...]]:
     parsed = tinycss2.parse_declaration_list(
         content,
@@ -953,10 +975,14 @@ def _parse_declarations(
         value = re.sub(
             r"\s+", " ", tinycss2.serialize(declaration.value).strip().lower()
         )
-        normalized = _normalize_supported_declarations(
-            property_name,
-            value,
-            important=bool(declaration.important),
+        normalized = (
+            ()
+            if _legacy_v8 and property_name == "all"
+            else _normalize_supported_declarations(
+                property_name,
+                value,
+                important=bool(declaration.important),
+            )
         )
         categories = _disposition_categories(property_name, value, normalized)
         for category in categories:
@@ -988,6 +1014,14 @@ def _normalize_supported_declarations(
 ) -> tuple[_Declaration, ...]:
     if "var(" in value or "env(" in value:
         return ()
+    if property_name == "all" and value.strip() == "initial":
+        # Expand only the canonical semantic properties. This is not a full
+        # layout reset or support for layer/origin rollback; keep other all
+        # values explicitly unsupported and historical v8 entirely independent.
+        return tuple(
+            _Declaration(name, "initial", important)
+            for name in sorted(_SUPPORTED_CASCADE_PROPERTIES)
+        )
     if property_name == "font-style":
         token = value.strip()
         if (
@@ -1075,7 +1109,7 @@ def _disposition_categories(
 ) -> frozenset[str]:
     token = value.strip()
     categories: set[str] = set()
-    if property_name in {"font", "font-style", "font-weight"} and normalized:
+    if property_name in {"all", "font", "font-style", "font-weight"} and normalized:
         categories.add("supported")
     elif property_name in _TEXT_DECORATION_PROPERTIES:
         decorations = {

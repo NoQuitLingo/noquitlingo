@@ -391,6 +391,14 @@ def _is_street_suffix_boundary(before: str, after: str, *, start: int) -> bool:
         # A bare origin phrase does not prove that a clause ended at Street;
         # St. can introduce a person or place name after that phrase.
         return False
+    # A month/year range introduces a date, not a street name. For example,
+    # "to June 1580 St. Teresa is ..." must stay within the same sentence.
+    if re.search(
+        r"\b(?i:January|February|March|April|May|June|July|August|September|October|November|December)"
+        r"\s+(?:\d{1,2}\s+)?\d{4}\s*$",
+        location["name"],
+    ):
+        return False
     # Geographic/person prefixes introduce a Saint name, not a completed street.
     if any(word.casefold() in _ST_NAME_PREFIXES for word in location["name"].split()):
         return False

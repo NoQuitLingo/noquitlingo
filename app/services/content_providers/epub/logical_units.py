@@ -489,6 +489,14 @@ class _LogicalUnitPlanner:
             return [], report
 
         selected = self._select_logical_candidate(candidates)
+        if selected.get("strategy") == "toc_fragment":
+            expanded = self._build_toc_fragment_candidate(
+                articles, package, include_document_starts=True
+            )
+            if expanded is not None:
+                # Repair the selected fragment plan, not the ranking of books
+                # already served by a complete spine/heading/range strategy.
+                selected = self._preserve_containing_toc_range(expanded, candidates)
         report = self._build_parse_report(selected, package)
         if report.get("quality_status") == "failed":
             return [], report
@@ -692,6 +700,27 @@ class _LogicalUnitPlanner:
     def _select_logical_candidate(
         self, candidates: List[Dict[str, Any]]
     ) -> Dict[str, Any]:
+        selected = self._select_scored_candidate(candidates)
+        return self._preserve_containing_toc_range(selected, candidates)
+
+    def _preserve_containing_toc_range(
+        self, selected: Dict[str, Any], candidates: List[Dict[str, Any]]
+    ) -> Dict[str, Any]:
+        if selected.get("strategy") == "toc_fragment" and int(
+            (selected.get("metrics") or {}).get("whole_document_toc_entry_count") or 0
+        ):
+            for candidate in candidates:
+                if candidate.get("strategy") == "toc_spine_range" and (
+                    self._range_covers_fragment_units(candidate, selected)
+                ):
+                    # Adding whole-document starts must not displace a valid
+                    # official range that also retains its continuation files.
+                    return candidate
+        return selected
+
+    def _select_scored_candidate(
+        self, candidates: List[Dict[str, Any]]
+    ) -> Dict[str, Any]:
         selected = max(candidates, key=self._candidate_sort_key)
         if selected.get("strategy") != "heading_fallback":
             return selected
@@ -733,6 +762,44 @@ class _LogicalUnitPlanner:
             return toc_candidate
         return selected
 
+    def _range_covers_fragment_units(
+        self, range_candidate: Dict[str, Any], fragment_candidate: Dict[str, Any]
+    ) -> bool:
+        covered: dict[str, tuple[int, int]] = {}
+        for unit in range_candidate.get("units", []):
+            spans = unit.get("document_spans") or []
+            if not spans:
+                return False
+            for span in spans:
+                path = str(span.get("document_path") or "")
+                start, end = span.get("physical_start"), span.get("physical_end")
+                if (
+                    not path
+                    or path in covered
+                    or not isinstance(start, int)
+                    or not isinstance(end, int)
+                    or not 0 <= start <= end
+                ):
+                    # A repeated physical path cannot identify an occurrence
+                    # unambiguously. Keep ordinary scoring in that case.
+                    return False
+                covered[path] = (start, end)
+        for unit in fragment_candidate.get("units", []):
+            spans = unit.get("document_spans") or []
+            if not spans:
+                return False
+            for span in spans:
+                bounds = covered.get(str(span.get("document_path") or ""))
+                start, end = span.get("physical_start"), span.get("physical_end")
+                if (
+                    bounds is None
+                    or not isinstance(start, int)
+                    or not isinstance(end, int)
+                    or not bounds[0] <= start <= end <= bounds[1]
+                ):
+                    return False
+        return bool(covered and fragment_candidate.get("units"))
+
     def _toc_candidate_has_dominant_coverage(
         self,
         *,
@@ -773,13 +840,18 @@ class _LogicalUnitPlanner:
         )
 
     def _build_toc_fragment_candidate(
-        self, articles: List[Dict[str, Any]], package: Optional[EpubPackage]
+        self,
+        articles: List[Dict[str, Any]],
+        package: Optional[EpubPackage],
+        *,
+        include_document_starts: bool = False,
     ) -> Optional[Dict[str, Any]]:
         if package is None or not package.toc:
             return None
         units: List[Dict[str, Any]] = []
         total_fragments = 0
         matched_fragments = 0
+        document_start_units = 0
         for item in self._iter_toc_items(list(package.toc)):
             _path, fragment = self._split_toc_href(item.href)
             if fragment:
@@ -787,10 +859,19 @@ class _LogicalUnitPlanner:
         for article in articles:
             if article.get("is_toc") or self._is_front_matter_unit(article):
                 continue
-            split_articles = self._split_article_by_toc_fragments(article, package)
-            matched_fragments += len(split_articles)
+            split_articles = self._split_article_by_toc_fragments(
+                article, package, include_document_starts=include_document_starts
+            )
+            matched_fragments += sum(
+                bool(unit.get("start_fragment")) for unit in split_articles
+            )
+            document_start_units += sum(
+                unit.get("start_fragment") is None for unit in split_articles
+            )
             units.extend(split_articles)
-        if not units:
+        if not matched_fragments:
+            # Pure whole-document navigation keeps the official spine-range
+            # planner; this candidate handles a genuinely mixed/fragment TOC.
             return None
         return self._make_candidate(
             "toc_fragment",
@@ -799,6 +880,7 @@ class _LogicalUnitPlanner:
             extra_metrics={
                 "toc_fragment_count": total_fragments,
                 "matched_fragment_count": matched_fragments,
+                "whole_document_toc_entry_count": document_start_units,
                 "fragment_match_rate": matched_fragments / max(total_fragments, 1),
             },
         )
@@ -1399,7 +1481,11 @@ class _LogicalUnitPlanner:
         return split_articles if len(split_articles) >= 2 else []
 
     def _split_article_by_toc_fragments(
-        self, article: Dict[str, Any], package: Optional[EpubPackage]
+        self,
+        article: Dict[str, Any],
+        package: Optional[EpubPackage],
+        *,
+        include_document_starts: bool = False,
     ) -> List[Dict[str, Any]]:
         if (
             package is None
@@ -1422,11 +1508,16 @@ class _LogicalUnitPlanner:
             if fragment and fragment not in fragment_to_block_index:
                 fragment_to_block_index[fragment] = block_index
 
-        candidates: List[tuple[int, str, EpubTocItem]] = []
+        candidates: List[tuple[int, Optional[str], EpubTocItem]] = []
+        document_start: Optional[EpubTocItem] = None
         seen_block_indexes: set[int] = set()
         for toc_item in self._iter_toc_items(list(package.toc)):
             path, fragment = self._split_toc_href(toc_item.href)
-            if not fragment or not self._same_epub_path(path, document_path, package):
+            if not self._same_epub_path(path, document_path, package):
+                continue
+            if not fragment:
+                if document_start is None:
+                    document_start = toc_item
                 continue
             fragment_candidates = [fragment]
             try:
@@ -1448,6 +1539,14 @@ class _LogicalUnitPlanner:
             seen_block_indexes.add(block_index)
             candidates.append((block_index, fragment, toc_item))
 
+        # Preserve a resolved fragment's label at block zero. Otherwise an
+        # explicit whole-document TOC target supplies its real start boundary.
+        if (
+            include_document_starts
+            and document_start is not None
+            and 0 not in seen_block_indexes
+        ):
+            candidates.append((0, None, document_start))
         candidates.sort(key=lambda candidate: candidate[0])
         if not candidates:
             return []
@@ -1484,7 +1583,7 @@ class _LogicalUnitPlanner:
                 article=article,
                 segment_blocks=segment_blocks,
                 title=toc_item.title,
-                href=f"{document_path}#{fragment}",
+                href=f"{document_path}#{fragment}" if fragment else document_path,
                 toc_href=toc_item.href,
                 start_fragment=fragment,
                 end_fragment=end_fragment,

@@ -107,6 +107,19 @@ document can silently omit an otherwise complete chapter. Keep generated-page
 filtering and exact fragment/sentence coordinates independent of this count.
 Physical text conservation alone is not selected Reading-unit conservation.
 
+A mixed TOC can name some chapters by whole-document href and others by fragment.
+After ordinary selection chooses a fragment plan, retain its explicit
+whole-document starts too, without inventing a boundary for a missing nonempty
+fragment. This recovery must not change the ranking of books already served by
+spine, heading or official-range plans. A resolved fragment already at block zero
+keeps its existing label rather than being replaced by its parent whole-document
+label. Count actual fragment matches separately; normal whole-document TOC range
+merging and unreferenced-page policy stay unchanged.
+For the expanded fragment plan, preserve an existing official TOC-range plan
+if its exact physical document spans contain every fragment span. A score/count
+comparison alone must not drop converter continuation files; ambiguous repeated
+physical paths do not prove containment.
+
 For a mixed front-matter/story file, a reliable TOC-fragment plan may also beat
 irregular all-numeric heading splits when it excludes explicit generated ranges,
 retains at least two useful units, matches at least 65% of fragments, and covers
@@ -161,6 +174,11 @@ dominant-coverage protection.
   tokens before retrying the pinned matcher; valid repeated whitespace before a
   combinator must not discard a style. Preserve strings, escapes and attribute
   values, and keep historical v8 compilation independent.
+- Current `all: initial` declarations reset the six canonical CSS cascade
+  properties at their normal declaration priority, including inherited font
+  style/weight and visibility. This bounded semantic reset does not implement
+  full layout resets or other `all` values such as layer/origin rollback.
+  Preserve historical v8 declaration parsing and its independent cache entries.
 - A generated front-matter TOC fragment label describes a range, not an entire
   shared story file. Prefer a descriptive physical title only over those
   generated fragment labels. Preserve descriptive chapter TOC titles (including
@@ -182,7 +200,8 @@ dominant-coverage protection.
   that context. Broad preposition-and-word regexes misclassify phrases such as
   `outside of St. Anne's`. A proposed following subject/predicate must contain
   a lowercase clause verb; `Library Do ...` does not prove a sentence boundary
-  inside a library's street-address name.
+  inside a library's street-address name. A close month/year date before `St.`
+  is not a street name; temporal ranges must not split a following Saint name.
 
 ## Calibre Differential Gate
 
