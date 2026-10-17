@@ -1,3 +1,4 @@
+import { randomUUID } from "expo-crypto";
 import {
   type ClientReadCache,
   createClientCacheRuntime,
@@ -118,6 +119,10 @@ export function getMobileClientCache(): ClientReadCache {
   void openMobileCacheStorage().catch(() => undefined);
   void runtime.media.usage().catch(() => undefined);
   const cache = runtime.cache;
+  authService.setAccountDeletionHandler(async (scope, result, storage) => {
+    const { eraseMobileAccount } = await import("./accountDeletion");
+    await eraseMobileAccount(scope, result, storage);
+  }, randomUUID);
   const localData = bindLocalDataRuntime(cache, openMobileLocalData);
   localData.useFeatureRegistry(productFeatureRegistry, "mobile");
   bindLocalDataLifecycle(localData);

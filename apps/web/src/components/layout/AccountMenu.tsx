@@ -42,6 +42,7 @@ import {
   useCacheAdmission,
 } from "@lumoralingo/shared";
 import { useProtectedAvatarUrl } from "../../hooks/useProtectedAvatarUrl";
+import { DeleteOnlineAccount } from "./DeleteOnlineAccount";
 import { getWebClientCache } from "../../lib/webClientCache";
 import {
   reportWebActionFailure,
@@ -619,6 +620,12 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             {t("auth:account.sections.accountActions")}
           </h3>
           <div className="divide-y divide-border-default">
+            {canEditAvatar && user?.email && activeAccount ? (
+              <DeleteOnlineAccount
+                email={user.email}
+                server={activeAccount.backendBaseUrl}
+              />
+            ) : null}
             <button
               type="button"
               onClick={() => setPasswordDialogOpen(true)}

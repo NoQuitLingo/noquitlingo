@@ -671,6 +671,14 @@ async def stage_mobile_transcription_upload(
         cleanup_transcription_artifact(file_path)
         raise
 
+    from app.services.core.account_write_guard import (
+        is_erased_subject,
+        account_deleted_error,
+    )
+
+    if is_erased_subject(user_id):
+        cleanup_transcription_artifact(file_path)
+        raise account_deleted_error()
     return StagedTranscriptionAudio(
         token=token,
         file_path=file_path,

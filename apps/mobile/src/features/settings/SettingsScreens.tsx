@@ -103,6 +103,7 @@ import { DesignSystemSettingsRow } from "./DesignSystemSettingsRow";
 import { DictionarySourceSettingsSection } from "./DictionarySourceSettingsSection";
 import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
 import { ClientCacheSettingsPanel } from "./ClientCacheSettingsPanel";
+import { DeleteOnlineAccount } from "./DeleteOnlineAccount";
 import {
   ExpoSettingsCheckbox,
   ExpoSettingsPicker,
@@ -1590,6 +1591,16 @@ function SettingsScreen({
       {renderAccountProfileHeader()}
       {renderSavedAccountsList()}
       <Section title={t("settings:account.actionsTitle")}>
+        {user?.email &&
+        accounts.some((account) => account.id === activeAccountId) ? (
+          <DeleteOnlineAccount
+            email={user.email}
+            server={
+              accounts.find((account) => account.id === activeAccountId)!
+                .backendBaseUrl
+            }
+          />
+        ) : null}
         <Item
           icon={Key}
           label={t("auth:account.actions.changePassword")}

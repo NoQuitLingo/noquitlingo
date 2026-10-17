@@ -90,6 +90,7 @@ const CHANNELS = {
   progress: "desktop:audiobook-download:progress",
   remove: "desktop:audiobook-download:remove",
   revoke: "desktop:audiobook-download:revoke-owner",
+  purge: "desktop:audiobook-download:purge-owner",
   store: "desktop:audiobook-download:store",
 };
 const OWNER_SCOPE = '["https://backend.test","account-a"]';
@@ -441,6 +442,37 @@ try {
     await harness.invoke(CHANNELS.admit, { ownerScope: OWNER_SCOPE });
     assert.equal(await harness.invoke(CHANNELS.remove, request), true);
     assert.equal(await harness.invoke(CHANNELS.exists, request), false);
+  }
+
+  {
+    const root = await mkdtemp(join(tmpdir(), "lumora-audiobook-erasure-"));
+    roots.push(root);
+    const bytes = encoder.encode(
+      "shared public chapter, separate private downloads",
+    );
+    const harness = createHarness(root, async () => responseFor(bytes));
+    const alice = requestFor({ bytes });
+    const bobScope = '["https://backend.test","account-b"]';
+    const bob = { ...requestFor({ bytes }), ownerScope: bobScope };
+    await harness.invoke(CHANNELS.admit, { ownerScope: OWNER_SCOPE });
+    assert.equal((await harness.invoke(CHANNELS.store, alice)).ok, true);
+    await harness.invoke(CHANNELS.admit, { ownerScope: bobScope });
+    assert.equal((await harness.invoke(CHANNELS.store, bob)).ok, true);
+    assert.equal(
+      await harness.invoke(CHANNELS.purge, { ownerScope: OWNER_SCOPE }),
+      true,
+    );
+    assert.equal(await harness.invoke(CHANNELS.exists, bob), true);
+    assert.deepEqual(await ownerFiles(root), []);
+    assert.equal(
+      await harness.invoke(CHANNELS.purge, { ownerScope: OWNER_SCOPE }),
+      true,
+    );
+    const index = JSON.parse(
+      await readFile(join(root, "index-v1.json"), "utf8"),
+    );
+    assert.equal(Object.values(index.entries).length, 1);
+    assert.equal(Object.values(index.entries)[0].ownerHash, hash48(bobScope));
   }
 
   {

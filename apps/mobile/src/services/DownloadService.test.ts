@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => {
     downloads: {} as Record<string, unknown>,
     activeDownloads: {} as Record<string, TestActiveDownload>,
     addDownload: vi.fn(),
+    removeDownload: vi.fn(),
     removeActiveDownload: vi.fn(),
     updateActiveDownload: vi.fn(),
   };
@@ -188,6 +189,44 @@ describe("DownloadService", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("purges a captured account's downloads without deleting another owner's colliding file", async () => {
+    const record = (id: number, scopeId: string, localPath: string) => ({
+      episode: { id },
+      scopeId,
+      localPath,
+    });
+    mocks.storeState.downloads = {
+      "scope-a:1": record(
+        1,
+        "scope-a",
+        "file:///documents/podcasts/private-a.mp3",
+      ),
+      "scope-a:2": record(
+        2,
+        "scope-a",
+        "file:///documents/podcasts/shared.mp3",
+      ),
+      "scope-b:2": record(
+        2,
+        "scope-b",
+        "file:///documents/podcasts/shared.mp3",
+      ),
+    };
+    mocks.storeState.removeDownload.mockImplementation(
+      (episodeId: number, scopeId: string) => {
+        delete mocks.storeState.downloads[`${scopeId}:${episodeId}`];
+      },
+    );
+    mocks.getActiveMobilePersistenceScope.mockResolvedValue({
+      scopeId: "scope-b",
+    });
+    await downloadService.purgeScope("scope-a");
+    expect(mocks.deleteAsync.mock.calls.map(([path]) => path)).toEqual([
+      "file:///documents/podcasts/private-a.mp3",
+    ]);
+    expect(Object.keys(mocks.storeState.downloads)).toEqual(["scope-b:2"]);
   });
 
   it("marks an episode active before slow directory preflight finishes", async () => {

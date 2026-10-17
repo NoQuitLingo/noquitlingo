@@ -65,6 +65,7 @@ const settingsMocks = vi.hoisted(() => ({
   launchImageLibraryAsync: vi.fn(),
   uploadAvatar: vi.fn(),
   changePassword: vi.fn(),
+  deleteAccount: vi.fn(),
   replace: vi.fn(),
   push: vi.fn(),
   readMobileAccountRegistry: vi.fn(),
@@ -822,6 +823,8 @@ vi.mock("@lumoralingo/api", async (original) => {
     authService: Object.assign(Object.create(actual.authService), {
       getBaseUrl: () => "https://backend.test",
       uploadAvatar: settingsMocks.uploadAvatar,
+      deleteAccount: settingsMocks.deleteAccount,
+      getSessionScope: () => settingsMocks.cache?.getScope() ?? null,
       getAccessToken: settingsMocks.getAccessToken,
       isTokenExpired: settingsMocks.isTokenExpired,
       refreshAccessToken: settingsMocks.refreshAccessToken,
@@ -2254,6 +2257,59 @@ describe("SettingsScreen saved accounts", () => {
       ]);
       await flushMicrotasks();
     });
+  });
+
+  it("confirms permanent account deletion separately from device removal and sends the captured owner", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: "account-a",
+      migratedLegacy: true,
+      tokensByAccountId: {},
+      accounts: [
+        {
+          id: "account-a",
+          email: "reader@test.com",
+          backendBaseUrl: "https://backend.test",
+          status: "active",
+          createdAt: "2026-01-01T00:00:00Z",
+          lastUsedAt: "2026-01-01T00:00:00Z",
+        },
+      ],
+    });
+    settingsMocks.deleteAccount.mockResolvedValue({
+      user_id: "17",
+      request_id: "request",
+      status: "complete",
+    });
+    renderWithProviders(<AccountSettingsScreen />);
+    const action = await screen.findByText("Permanently delete online account");
+    fireEvent.press(action);
+    expect(screen.getByText("Permanently delete this account?")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Account: reader@test.com\nServer: https://backend.test",
+      ),
+    ).toBeTruthy();
+    expect(settingsMocks.deleteAccount).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText("Cancel"));
+    expect(screen.queryByText("Permanently delete this account?")).toBeNull();
+    fireEvent.press(action);
+    fireEvent.changeText(
+      screen.getByLabelText("Current password"),
+      "CurrentPass123",
+    );
+    fireEvent.press(
+      screen.getAllByText("Permanently delete online account").at(-1)!,
+    );
+    await waitFor(() =>
+      expect(settingsMocks.deleteAccount).toHaveBeenCalledWith(
+        "CurrentPass123",
+        accountScope("account-a"),
+        expect.any(Function),
+      ),
+    );
+    expect(settingsMocks.removeMobileAccountById).not.toHaveBeenCalled();
+    expect(settingsMocks.logout).not.toHaveBeenCalled();
   });
 
   it("keeps the active account out of the saved accounts list", async () => {

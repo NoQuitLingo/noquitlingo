@@ -135,6 +135,8 @@ export interface LocalDataStorage {
   ): Promise<void>;
   /** Revokes work and quarantines pending changes; never deletes user content. */
   restrict(scope: string): Promise<void>;
+  /** Permanent account erasure; retains only a non-identifying retired epoch. */
+  purge?(scope: string): Promise<void>;
   /** apply publishes its own durable receipts before resolving. IPC subscriptions
    * may deliver only peer changes, so subscription presence alone is insufficient. */
   readonly publishesOwnCommits?: true;

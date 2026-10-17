@@ -29,6 +29,23 @@ export type PodcastClipUploadSyncResult = {
 
 const KEY_PREFIX = "podcast-clip-upload-outbox:v1:";
 const flushes = new Map<string, Promise<PodcastClipUploadSyncResult>>();
+const erasedScopes = new Set<string>();
+
+function eraseOutputs(entries: PendingPodcastClipUpload[]) {
+  for (const entry of entries) {
+    if (entry.outputUri && entry.outputUri !== entry.sourceUri) {
+      const output = new File(entry.outputUri);
+      if (output.exists) output.delete();
+    }
+  }
+}
+export async function purgePodcastClipUploadScope(scope: string) {
+  const entries = readQueue(scope);
+  erasedScopes.add(scope);
+  await flushes.get(scope)?.catch(() => undefined);
+  eraseOutputs(entries);
+  mobileStorage.removeItem(storageKey(scope));
+}
 
 function storageKey(scopeKey: string) {
   return `${KEY_PREFIX}${scopeKey}`;
@@ -46,6 +63,10 @@ function readQueue(scopeKey: string): PendingPodcastClipUpload[] {
 }
 
 function writeQueue(scopeKey: string, entries: PendingPodcastClipUpload[]) {
+  if (erasedScopes.has(scopeKey)) {
+    eraseOutputs(entries);
+    return;
+  }
   if (entries.length === 0) {
     mobileStorage.removeItem(storageKey(scopeKey));
     return;

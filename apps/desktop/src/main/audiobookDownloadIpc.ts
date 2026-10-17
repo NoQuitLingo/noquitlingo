@@ -693,6 +693,46 @@ export function registerAudiobookDownloadIpcHandlers({
     return true;
   });
 
+  ipcMain.handle(
+    IPC_CHANNELS.audiobookDownloadPurgeOwner,
+    async (event, raw) => {
+      assertTrustedIpcSender(event, IPC_CHANNELS.audiobookDownloadPurgeOwner);
+      const scope = cleanString(
+        raw && typeof raw === "object"
+          ? (raw as { ownerScope?: unknown }).ownerScope
+          : null,
+        2048,
+      );
+      if (!scope) return false;
+      const ownerHash = hash48(scope);
+      if (activeOwnerHash === ownerHash) setActiveOwner(null);
+      for (const transfer of activeTransfers.values())
+        if (transfer.ownerHash === ownerHash) transfer.controller.abort();
+      const root = getRootPath();
+      try {
+        await mutateIndex(root, async (index) => {
+          for (const [key, entry] of Object.entries(index.entries)) {
+            if (entry.ownerHash !== ownerHash) continue;
+            for (const [stream, streamKey] of activeReads)
+              if (streamKey === key)
+                stream.destroy(new Error("Account erased"));
+            if (await validEntryFile(root, entry))
+              await rm(entryPath(root, entry), { force: true });
+            delete index.entries[key];
+          }
+          const directory = join(root, ownerHash);
+          const info = await lstat(directory).catch(() => null);
+          if (info?.isSymbolicLink())
+            throw new Error("Invalid download directory");
+          if (info) await rm(directory, { recursive: true, force: true });
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  );
+
   ipcMain.handle(IPC_CHANNELS.audiobookDownloadCancel, (event, raw) => {
     assertTrustedIpcSender(event, IPC_CHANNELS.audiobookDownloadCancel);
     const transferId = cleanString(

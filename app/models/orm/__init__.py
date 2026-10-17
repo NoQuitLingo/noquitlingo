@@ -1,4 +1,5 @@
 from app.models.auth.user_orm import User
+from app.models.auth.account_deletion_orm import AccountDeletion
 from app.models.content.audiobook_orm import (
     AudiobookFeed,
     AudiobookFeedAlias,
@@ -137,6 +138,7 @@ __all__ = [
     "ContentUploadSession",
     "ContentUploadSessionFile",
     "User",
+    "AccountDeletion",
     "DesktopLocalMutation",
     "UserPreference",
     "ContextResource",

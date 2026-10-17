@@ -93,18 +93,26 @@ async def get_current_user(
 
     async with open_async_session(session_factory) as db:
         result = await db.execute(
-            select(User.id, User.is_active, User.token_version).where(
+            select(User.id, User.is_active, User.token_version, User.deleted_at).where(
                 User.id == cast(int, token_user_id)
             )
         )
         row = result.one_or_none()
 
+    if row is not None and getattr(row, "deleted_at", None) is not None:
+        from app.services.core.account_write_guard import account_deleted_error
+
+        raise account_deleted_error()
     if (
         row is None
         or not row.is_active
         or int(row.token_version or 0) != token_data.token_version
     ):
         return None
+
+    from app.services.core.account_write_guard import account_write_subject
+
+    account_write_subject.set(row.id)
 
     return AuthenticatedPrincipal(
         user_id=row.id,
@@ -269,12 +277,16 @@ async def get_current_asset_principal(
 
     async with open_async_session(session_factory) as db:
         result = await db.execute(
-            select(User.id, User.is_active, User.token_version).where(
+            select(User.id, User.is_active, User.token_version, User.deleted_at).where(
                 User.id == cast(int, token_user_id)
             )
         )
         row = result.one_or_none()
 
+    if row is not None and getattr(row, "deleted_at", None) is not None:
+        from app.services.core.account_write_guard import account_deleted_error
+
+        raise account_deleted_error()
     if (
         row is None
         or not row.is_active
@@ -285,6 +297,10 @@ async def get_current_asset_principal(
             detail="Not authenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    from app.services.core.account_write_guard import account_write_subject
+
+    account_write_subject.set(row.id)
 
     return AuthenticatedAssetPrincipal(
         user_id=str(row.id),

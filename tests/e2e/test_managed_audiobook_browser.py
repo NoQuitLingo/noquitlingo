@@ -263,3 +263,7 @@ def test_managed_original_image_reader_private_bytes_and_withdrawal(tmp_path):
     _run_managed_content_browser(
         tmp_path, "original-image-managed-live-backend.spec.ts"
     )
+
+
+def test_account_deletion_preserves_shared_content_and_other_local_accounts(tmp_path):
+    _run_managed_content_browser(tmp_path, "account-deletion-live-backend.spec.ts")

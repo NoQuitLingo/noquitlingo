@@ -23,7 +23,7 @@ import {
 import { localBatchChanges } from "./changes";
 
 const APPLICATION_ID = 0x4c4c4441; // LLDA: never shares the disposable LLCH schema.
-const VERSION = 1;
+const VERSION = 2;
 /** Match IndexedDB's UTF-16 string ordering, including non-BMP entity IDs. */
 export function localOrderKey(value: string): string {
   let key = "";
@@ -56,11 +56,11 @@ function decode(row: StoredRecord): LocalRecord {
 async function scopeState(tx: CacheSqlConnection, scope: string) {
   return (
     (
-      await tx.all<{ generation: number; sequence: number }>(
-        "SELECT generation, sequence FROM local_scopes WHERE scope = ?",
+      await tx.all<{ generation: number; sequence: number; erased: number }>(
+        "SELECT generation, sequence, erased FROM local_scopes WHERE scope = ?",
         [scope],
       )
-    )[0] ?? { generation: 0, sequence: 0 }
+    )[0] ?? { generation: 0, sequence: 0, erased: 0 }
   );
 }
 /** No destructive repair and no TTL. Failed/foreign/newer databases stay intact. */
@@ -111,6 +111,13 @@ export async function createSqliteLocalDataStorage(
     await tx.run(
       "CREATE INDEX IF NOT EXISTS local_operations_entity ON local_operations(scope, collection, entity_id)",
     );
+    const columns = await tx.all<{ name: string }>(
+      "PRAGMA table_info(local_scopes)",
+    );
+    if (!columns.some((column) => column.name === "erased"))
+      await tx.run(
+        "ALTER TABLE local_scopes ADD COLUMN erased INTEGER NOT NULL DEFAULT 0",
+      );
     await tx.run(`PRAGMA user_version = ${VERSION}`);
   });
   const listeners = new Set<(change: LocalChange) => void>();
@@ -128,6 +135,11 @@ export async function createSqliteLocalDataStorage(
     async admit(input) {
       const scope = localScope(input);
       const generation = await database.transaction(async (tx) => {
+        const [retired] = await tx.all<{ erased: number }>(
+          "SELECT erased FROM local_scopes WHERE scope = ?",
+          [scope],
+        );
+        if (retired?.erased) throw new LocalDataError("restricted");
         await tx.run(
           "INSERT INTO local_scopes(scope, generation, sequence) VALUES (?, 1, 0) ON CONFLICT(scope) DO UPDATE SET generation = generation + 1",
           [scope],
@@ -194,7 +206,7 @@ export async function createSqliteLocalDataStorage(
         batch = localBatch(batchInput);
       const outcome = await database.transaction(async (tx) => {
         const state = await scopeState(tx, scope);
-        if (!state.generation || state.generation !== expected)
+        if (state.erased || !state.generation || state.generation !== expected)
           return { status: "obsolete" as const };
         if (batch.receipt) {
           const [pending] = await tx.all(
@@ -394,6 +406,23 @@ export async function createSqliteLocalDataStorage(
               row.id,
             ],
           );
+        return (await scopeState(tx, scope)).generation;
+      });
+      publish({ scope, generation, collections: [], kind: "restriction" });
+    },
+    async purge(input) {
+      const scope = localScope(input);
+      const generation = await database.transaction(async (tx) => {
+        await tx.run(
+          "INSERT INTO local_scopes(scope, generation, sequence, erased) VALUES (?, 1, 0, 1) ON CONFLICT(scope) DO UPDATE SET generation = generation + 1, erased = 1",
+          [scope],
+        );
+        for (const name of [
+          "local_records",
+          "local_operations",
+          "local_checkpoints",
+        ])
+          await tx.run(`DELETE FROM ${name} WHERE scope = ?`, [scope]);
         return (await scopeState(tx, scope)).generation;
       });
       publish({ scope, generation, collections: [], kind: "restriction" });

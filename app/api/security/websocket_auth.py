@@ -1,4 +1,6 @@
 import logging
+import asyncio
+import weakref
 import os
 from dataclasses import dataclass
 from urllib.parse import urlparse
@@ -11,6 +13,16 @@ from app.services.core.auth import authenticate_token
 
 
 logger = logging.getLogger(__name__)
+_account_sockets: dict[str, weakref.WeakSet] = {}
+
+
+async def close_account_websockets(subject: str) -> None:
+    sockets = list(_account_sockets.pop(subject, ()))
+    if sockets:
+        await asyncio.gather(
+            *(ws.close(code=4403, reason="Account deleted") for ws in sockets),
+            return_exceptions=True,
+        )
 
 
 DEV_WS_ORIGINS = {
@@ -131,7 +143,12 @@ async def require_websocket_auth(websocket: WebSocket) -> str | None:
             user = await authenticate_token(token, expected_type="access")
             if user is None:
                 raise WebSocketAuthError(code=4401, reason="Invalid WebSocket token")
-            return str(user.id)
+            from app.services.core.account_write_guard import account_write_subject
+
+            account_write_subject.set(user.id)
+            subject = str(user.id)
+            _account_sockets.setdefault(subject, weakref.WeakSet()).add(websocket)
+            return subject
 
         local_user_id = resolve_local_profile_user_id(
             websocket.query_params.get("local_profile_id")

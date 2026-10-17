@@ -212,8 +212,38 @@ export interface ApiRequestInit extends RequestInit {
   mutationNotification?: "auto" | "none";
 }
 
+export interface AccountDeletionResult {
+  user_id: string;
+  request_id: string;
+  status: "pending" | "complete";
+}
+export type AccountDeletionHandler = (
+  scope: string,
+  result: AccountDeletionResult,
+  storage: TokenStorage,
+) => Promise<void>;
+const deletionKey = (scope: string) =>
+  `auth_account_deletion_v1:${encodeURIComponent(scope)}`;
+const revocationProofKey = (scope: string) =>
+  `auth_account_revocation_proof_v1:${encodeURIComponent(scope)}`;
+function deletionResult(value: unknown): AccountDeletionResult {
+  if (
+    !isRecord(value) ||
+    typeof value.user_id !== "string" ||
+    !/^[1-9]\d*$/.test(value.user_id) ||
+    typeof value.request_id !== "string" ||
+    !/^[0-9a-f-]{36}$/.test(value.request_id) ||
+    !["pending", "complete"].includes(String(value.status))
+  )
+    throw new ApiError(502, "Account deletion status unavailable.");
+  return value as unknown as AccountDeletionResult;
+}
+
 export class AuthService {
   private storage: TokenStorage;
+  private accountDeletionHandler: AccountDeletionHandler | null = null;
+  private completedDeletions = new Map<string, AccountDeletionResult>();
+  private createDeletionRequestId: () => string = () => crypto.randomUUID();
   private baseUrl: string = "";
   private refreshPromise: Promise<any> | null = null;
   private requestHeadersProvider: RequestHeadersProvider | null = null;
@@ -231,6 +261,151 @@ export class AuthService {
     generation: number;
     promise: Promise<VerifiedUserAdmission>;
   } | null = null;
+
+  setAccountDeletionHandler(
+    handler: AccountDeletionHandler,
+    createRequestId?: () => string,
+  ) {
+    this.accountDeletionHandler = handler;
+    if (createRequestId) this.createDeletionRequestId = createRequestId;
+  }
+
+  private async finishAccountDeletion(
+    scope: string,
+    result: AccountDeletionResult,
+    storage: TokenStorage,
+  ) {
+    const handler = this.accountDeletionHandler;
+    if (!handler) throw new ApiError(503, "Account cleanup is unavailable.");
+    await storage.setItem(deletionKey(scope), JSON.stringify(result));
+    await handler(scope, result, storage);
+    this.completedDeletions.set(scope, result);
+    await this.forgetCachedSession(scope, storage);
+    await storage.removeItem(revocationProofKey(scope));
+    await storage.removeItem(deletionKey(scope));
+  }
+
+  /** The receipt, unlike login authority, remains usable after server revocation. */
+  async deleteAccount(
+    currentPassword: string,
+    expectedScope = this.sessionScope,
+    confirmationCurrent = () => true,
+  ): Promise<AccountDeletionResult> {
+    if (!expectedScope || !this.accountDeletionHandler)
+      throw new ApiError(403, "Online account deletion is unavailable.");
+    let scope = expectedScope;
+    const storage = this.storage;
+    const pending = await storage.getItem(deletionKey(scope));
+    if (pending) {
+      const saved = JSON.parse(pending);
+      if (saved.status === "pending" || saved.status === "complete") {
+        const result = deletionResult(saved);
+        await this.finishAccountDeletion(scope, result, storage);
+        return result;
+      }
+    }
+    if (
+      this.tokenRefreshOwner === "host" ||
+      this.sessionScope !== scope ||
+      !confirmationCurrent()
+    )
+      throw new AuthRuntimeChangedError();
+    const guard = this.captureRuntimeGuard();
+    const user = await this.getCurrentUser();
+    const reconciled = this.completedDeletions.get(scope);
+    if (reconciled) return reconciled;
+    if (!guard() || !user) throw new AuthRuntimeChangedError();
+    scope = this.sessionScope!;
+    const token = await this.getAccessToken();
+    if (!guard() || !token) throw new AuthRuntimeChangedError();
+    const requestId = pending
+      ? JSON.parse(pending).request_id
+      : this.createDeletionRequestId();
+    await storage.setItem(
+      deletionKey(scope),
+      JSON.stringify({ request_id: requestId }),
+    );
+    if (!guard()) throw new AuthRuntimeChangedError();
+    const result = await runWithRequestDeadline(async (signal) => {
+      const response = await this.requestFetch(
+        this.getFullUrl(`${API_BASE}/account-deletion`),
+        {
+          method: "POST",
+          credentials: "include",
+          signal,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            current_password: currentPassword,
+            request_id: requestId,
+          }),
+        },
+      );
+      if (!response.ok)
+        throw await apiErrorFromResponse(
+          response,
+          "Account deletion unavailable.",
+        );
+      const receipt = deletionResult(await response.json());
+      if (receipt.user_id !== user.id || receipt.request_id !== requestId)
+        throw new ApiError(502, "Account deletion status unavailable.");
+      return receipt;
+    }, 30_000);
+    // Server commitment belongs to the captured account even after A→B→A.
+    await this.finishAccountDeletion(scope, result, storage);
+    return result;
+  }
+
+  private async reconcileAccountDeletion(
+    proof?: string | null,
+  ): Promise<boolean> {
+    const scope = this.sessionScope,
+      storage = this.storage;
+    if (
+      !scope ||
+      !this.accountDeletionHandler ||
+      this.tokenRefreshOwner === "host"
+    )
+      return false;
+    const guard = this.captureRuntimeGuard();
+    const raw = await storage.getItem(deletionKey(scope));
+    if (!guard()) throw new AuthRuntimeChangedError();
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (saved.status === "pending" || saved.status === "complete") {
+        await this.finishAccountDeletion(scope, deletionResult(saved), storage);
+        return true;
+      }
+    }
+    const credential =
+      proof || (await storage.getItem(revocationProofKey(scope)));
+    if (!guard()) throw new AuthRuntimeChangedError();
+    if (!credential) return false;
+    const response = await runWithRequestDeadline(
+      (signal) =>
+        this.requestFetch(
+          this.getFullUrl(`${API_BASE}/account-deletion/status`),
+          {
+            method: "POST",
+            signal,
+            credentials: "omit",
+            headers: { Authorization: `Bearer ${credential}` },
+          },
+        ),
+      10_000,
+    );
+    if (!guard()) throw new AuthRuntimeChangedError();
+    if (response.status === 404 || response.status === 401) return false;
+    if (!response.ok)
+      throw await apiErrorFromResponse(response, "Account status unavailable.");
+    const receipt = deletionResult(await response.json());
+    if (tokenSubject(credential) !== receipt.user_id)
+      throw new ApiError(502, "Account status unavailable.");
+    await this.finishAccountDeletion(scope, receipt, storage);
+    return true;
+  }
 
   setRetainedLocalAccessEnabled(enabled: boolean) {
     if (this.retainedLocalAccessEnabled !== enabled)
@@ -408,6 +583,7 @@ export class AuthService {
       .then(async () => {
         await storage.removeItem(retainedLocalAccessKey(scope));
         await storage.removeItem(cachedSessionKey(scope));
+        await storage.removeItem(revocationProofKey(scope));
       });
     this.retainedWrites = removal.catch(() => undefined);
     await removal;
@@ -643,6 +819,12 @@ export class AuthService {
     this.notifyAccessTokenListeners(null);
     if (reason === "expired") {
       if (this.sessionScope) {
+        const proof = await this.storage.getItem(REFRESH_TOKEN_KEY);
+        if (proof)
+          await this.storage.setItem(
+            revocationProofKey(this.sessionScope),
+            proof,
+          );
         try {
           await this.storage.removeItem(cachedSessionKey(this.sessionScope));
         } catch {
@@ -822,6 +1004,8 @@ export class AuthService {
         }
 
         if (this.isSessionExpiredStatus(response.status)) {
+          if (await this.reconcileAccountDeletion(refreshToken))
+            throw new AuthSessionExpiredError();
           await this.clearTokens("expired");
           throw new AuthSessionExpiredError();
         }
@@ -933,6 +1117,7 @@ export class AuthService {
         isCurrent: () => guard() && selected(),
       };
     };
+    if (await this.reconcileAccountDeletion()) return result(null);
     const token = await this.getAccessToken();
     this.assertRuntime(generation);
     if (!token) return result(null);
@@ -1122,6 +1307,21 @@ export class AuthService {
     // captured scope, never the newly active account, even if its UI result is obsolete.
     notifyMutation(response);
     this.assertRuntime(generation);
+    if (
+      response.status === 403 &&
+      this.accountDeletionHandler &&
+      typeof response.clone === "function"
+    ) {
+      const body = await response
+        .clone()
+        .json()
+        .catch(() => null);
+      if (
+        body?.error === "auth.account.deleted" &&
+        (await this.reconcileAccountDeletion(token))
+      )
+        throw new AuthSessionExpiredError();
+    }
 
     // A native host can renew without tearing down the caller's read model.
     // One request retries once; the host bridge owns coalescing and its deadline.

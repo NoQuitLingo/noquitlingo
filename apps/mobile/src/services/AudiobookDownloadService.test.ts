@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { createHash } from "node:crypto";
 
 const mocks = vi.hoisted(() => ({
   files: new Map<string, Uint8Array>(),
@@ -209,6 +210,37 @@ describe("AudiobookDownloadService", () => {
       transcript_revision: "transcript-v1",
       segments: [{ start_time: 0, end_time: 1, text: "Hello" }],
     });
+  });
+
+  it("erases only the captured account's audio, binding and progress directory", async () => {
+    const root = (scope: string) =>
+      `file:///documents/audiobooks/${createHash("sha256").update(scope).digest("hex").slice(0, 32)}/`;
+    const a = root("scope-a"),
+      b = root("scope-b");
+    for (const directory of [a, b])
+      for (const name of [
+        "index-v1.json",
+        "binding-v1.json",
+        "progress-v1.json",
+        "learning-v1.json",
+        "chapter.m4a",
+      ])
+        mocks.files.set(directory + name, bytes("private"));
+    mocks.deleteAsync.mockImplementation(async (directory: string) => {
+      for (const key of mocks.files.keys())
+        if (key.startsWith(directory)) mocks.files.delete(key);
+    });
+    mocks.getActiveMobilePersistenceScope.mockResolvedValue({
+      scopeId: "scope-b",
+    });
+    await audiobookDownloadService.purgeScope("scope-a");
+    expect(mocks.deleteAsync).toHaveBeenCalledWith(a, { idempotent: true });
+    expect([...mocks.files.keys()].filter((key) => key.startsWith(a))).toEqual(
+      [],
+    );
+    expect(
+      [...mocks.files.keys()].filter((key) => key.startsWith(b)),
+    ).toHaveLength(5);
   });
 
   it("downloads directly and records a local SHA-256, not a server checksum", async () => {

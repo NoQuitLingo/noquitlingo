@@ -170,3 +170,42 @@ export function resolveVerifiedAccountOwner(
     .catch(() => undefined);
   return work;
 }
+
+/** Erasure runs after captured-scope work has retired. Use the same serialization
+ * as verification so an old owner write cannot restore erased email metadata. */
+export function forgetVerifiedAccountOwner(
+  storage: TokenStorage,
+  scope: string,
+  subject: string,
+): Promise<void> {
+  const previous = writes.get(storage) ?? Promise.resolve();
+  const work = previous
+    .catch(() => undefined)
+    .then(async () => {
+      const [backend, profileId] = JSON.parse(scope) as [string, string];
+      const catalog = readCatalog(
+        await storage.getItem(ACCOUNT_OWNERS_STORAGE_KEY),
+      );
+      const row = catalog.owners.find(
+        (owner) =>
+          owner.backendBaseUrl === backend && owner.profileId === profileId,
+      );
+      if (row && row.subject !== subject)
+        throw new Error("Account ownership changed");
+      catalog.owners = catalog.owners.filter(
+        (owner) =>
+          !(owner.backendBaseUrl === backend && owner.subject === subject),
+      );
+      await storage.setItem(
+        ACCOUNT_OWNERS_STORAGE_KEY,
+        JSON.stringify(catalog),
+      );
+    });
+  writes.set(storage, work);
+  void work
+    .finally(() => {
+      if (writes.get(storage) === work) writes.delete(storage);
+    })
+    .catch(() => undefined);
+  return work;
+}

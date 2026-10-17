@@ -87,6 +87,19 @@ class PasswordChange(BaseModel):
         return v
 
 
+class AccountDeletionRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128, repr=False)
+    request_id: str = Field(
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    )
+
+
+class AccountDeletionResponse(BaseModel):
+    user_id: str
+    request_id: str
+    status: str = Field(pattern="^(pending|complete)$")
+
+
 # --- Response Schemas ---
 
 

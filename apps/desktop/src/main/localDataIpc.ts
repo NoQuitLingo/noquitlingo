@@ -98,6 +98,18 @@ export function registerLocalDataIpcHandlers(options: {
       );
     },
   );
+  register(MAIN_IPC_CHANNELS.localDataPurge, async (event, input) => {
+    const scope = localScope(input),
+      store = await options.getStore();
+    if (!store.purge) throw new Error("Account erasure is unavailable");
+    await store.purge(scope);
+    options.notifyPeers(event, {
+      scope,
+      generation: await store.generation(scope),
+      collections: [],
+      kind: "restriction",
+    });
+  });
   register(MAIN_IPC_CHANNELS.localDataRestrict, async (event, input) => {
     const scope = localScope(input),
       store = await options.getStore();

@@ -1,0 +1,118 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Trash2 } from "lucide-react";
+import { authService } from "@lumoralingo/api";
+import { accountDeletionErrorKey } from "@lumoralingo/shared/accounts";
+import { useI18n } from "@lumoralingo/i18n/react";
+import type { MessageKey } from "@lumoralingo/i18n";
+import { ConfirmDialog } from "../ui";
+import { useAuth } from "../../context/AuthContext";
+import { readAccountRegistry } from "../../auth/accountProfiles";
+
+export function DeleteOnlineAccount({
+  email,
+  server,
+}: {
+  email: string;
+  server: string;
+}) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const { setUser } = useAuth();
+  const [confirmation, setConfirmation] = useState<{
+    scope: string;
+    current: () => boolean;
+  } | null>(null);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<MessageKey | null>(null);
+  const close = () => {
+    if (!busy) {
+      setConfirmation(null);
+      setPassword("");
+      setError(null);
+    }
+  };
+  const submit = async () => {
+    if (!confirmation || busy || !password) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await authService.deleteAccount(
+        password,
+        confirmation.scope,
+        confirmation.current,
+      );
+      setPassword("");
+      setConfirmation(null);
+      if (!readAccountRegistry().activeAccountId) {
+        setUser(null);
+        navigate("/login", { replace: true });
+      }
+    } catch (failure) {
+      setError(accountDeletionErrorKey(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <button
+        type="button"
+        className="flex w-full cursor-pointer items-center gap-3 py-3 text-start text-sm font-medium text-status-error-fg"
+        onClick={() => {
+          const scope = authService.getSessionScope();
+          if (!scope) return;
+          setPassword("");
+          setError(null);
+          setConfirmation({
+            scope,
+            current: authService.captureLocalAdmissionGuard(),
+          });
+        }}
+      >
+        <Trash2 className="h-4 w-4 shrink-0" />
+        {t("auth:account.delete.action")}
+      </button>
+      <ConfirmDialog
+        isOpen={confirmation !== null}
+        onClose={close}
+        onConfirm={submit}
+        title={t("auth:account.delete.title")}
+        confirmText={t(
+          busy ? "auth:account.delete.busy" : "auth:account.delete.action",
+        )}
+        confirmVariant="danger"
+        confirmDisabled={busy}
+        message={
+          <div className="space-y-3">
+            <p className="break-words whitespace-pre-wrap font-semibold">
+              {t("auth:account.delete.identity", { email, server })}
+            </p>
+            <p>{t("auth:account.delete.message")}</p>
+            <p className="text-xs text-text-muted">
+              {t("auth:account.delete.retention")}
+            </p>
+            <label className="block text-sm" htmlFor="delete-account-password">
+              {t("auth:account.password.currentPlaceholder")}
+            </label>
+            <input
+              id="delete-account-password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              disabled={busy}
+              onChange={(event) => setPassword(event.target.value)}
+              className="h-10 w-full rounded-lg border border-border-default bg-surface-card px-3 text-text-primary"
+            />
+            {error ? (
+              <p role="alert" className="text-sm text-status-error-fg">
+                {t(error)}
+              </p>
+            ) : null}
+          </div>
+        }
+      />
+    </>
+  );
+}

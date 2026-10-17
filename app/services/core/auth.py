@@ -231,7 +231,7 @@ async def authenticate_user(
             ).where(User.email == email)
         )
         row = result.one_or_none()
-    if row is None:
+    if row is None or not row.is_active:
         return None
 
     user = AuthenticatedUser(

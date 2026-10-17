@@ -48,6 +48,7 @@ import { getWebReadingProgressStorage } from "../utils/webReadingProgressStorage
 import { createDesktopClientCacheStorage } from "./desktopClientCacheStorage";
 import { bindPageProgressSync } from "@lumoralingo/shared/page-progress";
 import { authFetch } from "../api/auth";
+import { authService } from "@lumoralingo/api";
 import { getWebPageProgressStore } from "./webPageProgress";
 import { createWebMediaStorage } from "./webMediaStorage";
 import { getNativePdfSession } from "./nativePdfSession";
@@ -109,6 +110,10 @@ export function getWebClientCache(): ClientReadCache {
   );
   const activeRuntime = runtime;
   const cache = runtime.cache;
+  authService.setAccountDeletionHandler(async (scope, result, storage) => {
+    const { eraseWebAccount } = await import("./accountDeletion");
+    await eraseWebAccount(scope, result, storage);
+  });
   const localData = bindLocalDataRuntime(cache, async () => {
     if (isDesktopRuntime()) {
       const bridge = window.lumoraDesktop?.localData;

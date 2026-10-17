@@ -449,9 +449,8 @@ class DownloadService {
     await this.retryDownload(episodeId);
   }
 
-  async cancelDownload(episodeId: number) {
-    const scope = await this.getDownloadScope();
-    const scopeId = scope.scopeId;
+  async cancelDownload(episodeId: number, capturedScopeId?: string) {
+    const scopeId = capturedScopeId ?? (await this.getDownloadScope()).scopeId;
     const downloadKey = buildDownloadKey(scopeId, episodeId);
 
     const pendingCleanup = this.downloadCleanupPromises[downloadKey];
@@ -509,6 +508,27 @@ class DownloadService {
       if (this.downloadCleanupPromises[downloadKey] === cleanup) {
         delete this.downloadCleanupPromises[downloadKey];
       }
+    }
+  }
+
+  async purgeScope(scopeId: string) {
+    const store = useDownloadStore.getState();
+    const active = Object.values(store.activeDownloads).filter(
+      (item) => item.scopeId === scopeId,
+    );
+    for (const item of active)
+      await this.cancelDownload(item.episodeId, scopeId);
+    const records = Object.values(useDownloadStore.getState().downloads);
+    for (const item of records.filter((record) => record.scopeId === scopeId)) {
+      // Old scope hashes were only 32 bits. Never erase a colliding owner's file.
+      if (
+        !records.some(
+          (other) =>
+            other.scopeId !== scopeId && other.localPath === item.localPath,
+        )
+      )
+        await deleteAsync(item.localPath, { idempotent: true });
+      useDownloadStore.getState().removeDownload(item.episode.id, scopeId);
     }
   }
 

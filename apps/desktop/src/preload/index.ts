@@ -122,6 +122,7 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
       ipcRenderer.invoke(IPC_CHANNELS.localDataQuarantine, scope, id, state),
     restrict: (scope) =>
       ipcRenderer.invoke(IPC_CHANNELS.localDataRestrict, scope),
+    purge: (scope) => ipcRenderer.invoke(IPC_CHANNELS.localDataPurge, scope),
     subscribe: (listener) => {
       const handler = (
         _event: Electron.IpcRendererEvent,
@@ -376,6 +377,8 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
         request,
       ),
     ),
+  purgeAudiobookDownloadOwner: (request: DesktopAudiobookOwnerRequest) =>
+    ipcRenderer.invoke(IPC_CHANNELS.audiobookDownloadPurgeOwner, request),
   revokeAudiobookDownloadOwner: async (request: DesktopAudiobookOwnerRequest) =>
     Boolean(
       await ipcRenderer.invoke(

@@ -22,6 +22,8 @@ export default defineConfig({
           localRecoveryCommand: "src/main/localRecoveryCommand.ts",
           localRecoveryController: "src/main/localRecoveryController.ts",
           ownedProcess: "src/main/ownedProcess.ts",
+          localDataStore: "src/main/localDataStore.ts",
+          localDataIpc: "src/main/localDataIpc.ts",
           clientCacheStore: "src/main/clientCacheStore.ts",
           clientCacheIpc: "src/main/clientCacheIpc.ts",
           mediaCacheFiles: "src/main/mediaCacheFiles.ts",

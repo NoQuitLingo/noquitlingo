@@ -274,6 +274,7 @@ export type DesktopApi = {
   hasAudiobookDownload?: LumoraDesktopApi["hasAudiobookDownload"];
   admitAudiobookDownloadOwner?: LumoraDesktopApi["admitAudiobookDownloadOwner"];
   revokeAudiobookDownloadOwner?: LumoraDesktopApi["revokeAudiobookDownloadOwner"];
+  purgeAudiobookDownloadOwner?: LumoraDesktopApi["purgeAudiobookDownloadOwner"];
   readTextFile?: (filePath: string) => Promise<string | null>;
   readBinaryFile?: (
     filePath: string,

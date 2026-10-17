@@ -32,6 +32,7 @@ from app.services.content.audiobook.managed_transcription import (
 from app.services.content.audiobook.rss_transcription import RssAudiobookTranscription
 from app.services.content.audiobook.transcript_recovery import recover_transcript_work
 from app.services.core.managed_files import ManagedFiles
+from app.services.core.account_deletion import AccountDeletions
 from app.services.core.managed_user_avatar import ManagedUserAvatars
 from app.services.ai_tools.image_generation import ImageGenerationService
 from app.services.learning.managed_podcast_review_assets import (
@@ -75,6 +76,9 @@ class ContentRuntime:
         self.delivery = delivery
         self.rebuilds = rebuilds
         self.content_index = content_index
+        self.account_deletions = (
+            AccountDeletions(session_factory) if session_factory is not None else None
+        )
         self._sessions = session_factory
         self._shutdown: asyncio.Task | None = None
         self._recovery: asyncio.Task | None = None
@@ -155,6 +159,8 @@ class ContentRuntime:
             raise
 
     async def _recover(self) -> int:
+        if self.account_deletions is not None:
+            await self.account_deletions.recover()
         if self.rebuilds is not None:
             await self.rebuilds.recover()
         if self._sessions is not None:
@@ -210,6 +216,8 @@ class ContentRuntime:
         # a timer must never fail a live upload merely to inspect its pending PUT.
         while not self._stopping.is_set():
             try:
+                if self.account_deletions is not None:
+                    await self.account_deletions.recover()
                 await self.files.collect(limit=32)
             except Exception as exc:
                 log_event(
@@ -252,6 +260,8 @@ class ContentRuntime:
                 await self._stop_domain_owners()
 
     async def _stop_domain_owners(self) -> None:
+        if self.account_deletions is not None:
+            await self.account_deletions.aclose()
         try:
             await self.uploads.shutdown()
         finally:

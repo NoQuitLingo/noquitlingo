@@ -993,6 +993,9 @@ def configure_cors(app: FastAPI) -> None:
 
 def register_request_duration_middleware(app: FastAPI) -> None:
     app.add_middleware(RequestDurationMiddleware)
+    from app.services.core.account_write_guard import AccountWriteContextMiddleware
+
+    app.add_middleware(AccountWriteContextMiddleware)
 
 
 class RequestDurationMiddleware:

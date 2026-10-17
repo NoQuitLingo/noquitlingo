@@ -671,3 +671,53 @@ it.each(["abort", "quota-like"] as const)(
     expect(await f.storage.operations(scope, 10)).toEqual([]);
   },
 );
+
+it("permanently erases one account's records and journal without touching other owners", async () => {
+  vi.stubGlobal("BroadcastChannel", undefined);
+  vi.stubGlobal("IDBKeyRange", IDBKeyRange);
+  const storage = await createIndexedDbLocalDataStorage(new IDBFactory());
+  const generation = await storage.admit(scope);
+  const saved = projectedRecord("notes", "private", { text: "Private note" });
+  await storage.apply(scope, generation, {
+    origin: "local",
+    upserts: [saved],
+    operation: {
+      id: "pending",
+      command: "notes.update",
+      collection: "notes",
+      entityId: "private",
+      payload: { text: "Private note" },
+      basis: "1",
+    },
+  });
+  for (const other of [
+    createCacheScope("https://example.test", "other"),
+    createCacheScope("http://desktop.local", "local:one"),
+  ]) {
+    const version = await storage.admit(other);
+    await storage.apply(other, version, { origin: "remote", upserts: [saved] });
+    await storage.purge!(scope);
+    expect(
+      (await storage.query(other, { collection: "notes", limit: 10 })).records,
+    ).toHaveLength(1);
+  }
+  expect(
+    (await storage.query(scope, { collection: "notes", limit: 10 })).records,
+  ).toEqual([]);
+  expect(await storage.operations(scope, 10)).toEqual([]);
+  expect(
+    await storage.apply(scope, generation, {
+      origin: "remote",
+      upserts: [saved],
+    }),
+  ).toEqual({ status: "obsolete" });
+  expect(
+    await storage.apply(scope, await storage.generation(scope), {
+      origin: "remote",
+      upserts: [saved],
+    }),
+  ).toEqual({ status: "obsolete" });
+  await expect(storage.admit(scope)).rejects.toMatchObject({
+    code: "restricted",
+  });
+});

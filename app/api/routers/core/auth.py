@@ -27,6 +27,8 @@ from app.core.db import (
     open_async_session,
 )
 from app.models.auth.auth_schemas import (
+    AccountDeletionRequest,
+    AccountDeletionResponse,
     UserRegister,
     UserLogin,
     UserResponse,
@@ -56,6 +58,7 @@ from app.api.security.auth_deps import (
     get_current_user,
     require_current_user,
     get_current_user_id,
+    oauth2_scheme,
 )
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -266,6 +269,13 @@ async def refresh_token(
             detail="Invalid or expired refresh token",
         )
 
+    if (
+        await db.scalar(select(User.deleted_at).where(User.id == token_data.user_id))
+        is not None
+    ):
+        from app.services.core.account_write_guard import account_deleted_error
+
+        raise account_deleted_error()
     user = await get_active_user_for_token(db, token_data)
     if not user:
         raise HTTPException(
@@ -285,6 +295,79 @@ async def refresh_token(
     )
 
     return tokens
+
+
+# --- Permanent deletion ---
+
+
+def _deletions(request: Request):
+    runtime = getattr(request.app.state, "content_runtime", None)
+    owner = getattr(runtime, "account_deletions", None)
+    if owner is None:
+        raise HTTPException(status_code=503, detail="Account deletion is unavailable")
+    return owner
+
+
+@router.post("/account-deletion", response_model=AccountDeletionResponse)
+async def delete_own_account(
+    payload: AccountDeletionRequest,
+    request: Request,
+    response: Response,
+    token: Optional[str] = Depends(oauth2_scheme),
+):
+    # Unlike normal auth this allows an exact accepted-command retry after its
+    # account was fenced. The service requires current authority for a new command.
+    proof = verify_token(token or "", expected_type="access")
+    if proof is None or proof.user_id is None:
+        raise _not_authenticated()
+    result = await _deletions(request).request(
+        subject=proof.user_id,
+        token_version=proof.token_version,
+        password=payload.current_password,
+        request_id=payload.request_id,
+    )
+    response.delete_cookie("refresh_token")
+    response.headers["Cache-Control"] = "private, no-store"
+    response.status_code = 200 if result["status"] == "complete" else 202
+    return result
+
+
+@router.post("/account-deletion/status", response_model=AccountDeletionResponse)
+async def account_deletion_status(
+    request: Request,
+    response: Response,
+    token: Optional[str] = Depends(oauth2_scheme),
+):
+    # An expired signed credential proves ONLY which deletion marker may be read.
+    # It cannot authorize login, data access, or another deletion command.
+    import jwt
+    from app.models.auth.account_deletion_orm import AccountDeletion
+    from app.services.core.account_deletion import deletion_error
+
+    try:
+        claims = jwt.decode(
+            token or "",
+            settings.SECRET_KEY,
+            algorithms=[settings.ALGORITHM],
+            options={"verify_exp": False},
+        )
+        if claims.get("type") not in {"access", "refresh"}:
+            raise ValueError()
+        subject = int(claims["sub"])
+        if subject <= 0 or str(subject) != claims["sub"]:
+            raise ValueError()
+    except (jwt.InvalidTokenError, ValueError, TypeError, KeyError):
+        raise _not_authenticated() from None
+    owner = _deletions(request)
+    async with owner.sessions() as db:
+        receipt = await db.scalar(
+            select(AccountDeletion).where(AccountDeletion.subject == subject)
+        )
+        request_id = receipt.request_id if receipt is not None else None
+    if request_id is None:
+        raise deletion_error("not_found", 404, "This deletion request was not found.")
+    response.headers["Cache-Control"] = "private, no-store"
+    return await owner.status(request_id, subject)
 
 
 # --- Logout ---

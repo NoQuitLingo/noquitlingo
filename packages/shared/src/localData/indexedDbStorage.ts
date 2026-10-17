@@ -20,7 +20,12 @@ import {
 import { localBatchChanges } from "./changes";
 
 type Scoped<T> = T & { scope: string };
-type ScopeRow = { scope: string; generation: number; sequence: number };
+type ScopeRow = {
+  scope: string;
+  generation: number;
+  sequence: number;
+  erased?: boolean;
+};
 function request<T>(value: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     value.onsuccess = () => resolve(value.result);
@@ -152,6 +157,7 @@ export async function createIndexedDbLocalDataStorage(
         "readwrite",
         async (tx) => {
           const row = await state(tx, scope);
+          if (row.erased) throw new LocalDataError("restricted");
           row.generation++;
           await request(tx.objectStore("scopes").put(row));
           return row.generation;
@@ -301,7 +307,7 @@ export async function createIndexedDbLocalDataStorage(
         "readwrite",
         async (tx) => {
           const row = await state(tx, scope);
-          if (!row.generation || row.generation !== generation)
+          if (row.erased || !row.generation || row.generation !== generation)
             return { status: "obsolete" as const };
           if (batch.receipt) {
             const pending = (await request(
@@ -541,6 +547,34 @@ export async function createIndexedDbLocalDataStorage(
               current.continue();
             };
           });
+          return row.generation;
+        },
+      );
+      emit({ scope, generation, collections: [], kind: "restriction" });
+    },
+    async purge(input) {
+      const scope = localScope(input);
+      const generation = await transaction(
+        ["scopes", "records", "operations", "checkpoints"],
+        "readwrite",
+        async (tx) => {
+          const row = await state(tx, scope);
+          row.generation++;
+          row.erased = true;
+          await request(tx.objectStore("scopes").put(row));
+          for (const name of ["records", "operations", "checkpoints"]) {
+            await new Promise<void>((resolve, reject) => {
+              const cursor = tx.objectStore(name).openCursor();
+              cursor.onerror = () =>
+                reject(new LocalDataError("storage-unavailable"));
+              cursor.onsuccess = () => {
+                const current = cursor.result;
+                if (!current) return resolve();
+                if (current.value.scope === scope) current.delete();
+                current.continue();
+              };
+            });
+          }
           return row.generation;
         },
       );

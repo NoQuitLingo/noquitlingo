@@ -468,6 +468,9 @@ export type LumoraDesktopApi = {
   admitAudiobookDownloadOwner: (
     request: DesktopAudiobookOwnerRequest,
   ) => Promise<boolean>;
+  purgeAudiobookDownloadOwner: (request: {
+    ownerScope: string;
+  }) => Promise<boolean>;
   revokeAudiobookDownloadOwner: (
     request: DesktopAudiobookOwnerRequest,
   ) => Promise<boolean>;

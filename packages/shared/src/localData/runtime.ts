@@ -171,6 +171,16 @@ export class LocalDataRuntime {
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
   }
+  async erase(scope: string) {
+    if (this.admission?.scope === scope) {
+      this.retire();
+      this.emit();
+    }
+    await this.activation.catch(() => undefined);
+    const storage = await this.storage();
+    if (!storage.purge) throw new LocalDataError("storage-unavailable");
+    await storage.purge(scope);
+  }
   setScope(scope: string | null) {
     this.retire();
     const epoch = this.epoch;

@@ -1074,6 +1074,17 @@ class AudiobookDownloadService {
     }
   }
 
+  async purgeScope(scopeId: string): Promise<void> {
+    await this.cancelScope(scopeId);
+    await Promise.all([
+      indexWrites.get(scopeId),
+      progressWrites.get(scopeId),
+      learningWrites.get(scopeId),
+    ]);
+    await deleteAsync(scopeRoot(scopeId), { idempotent: true });
+    emitChanged();
+  }
+
   async cancelScope(scopeId: string): Promise<void> {
     const prefix = `${scopeId}\u0000`;
     for (const [key, download] of activeDownloads) {

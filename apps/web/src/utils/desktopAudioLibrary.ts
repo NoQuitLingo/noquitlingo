@@ -1,6 +1,7 @@
 import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
 import {
   getDesktopSystemPath,
+  deleteDesktopPath,
   isDesktopRuntime,
   listDesktopDirectory,
   statDesktopPath,
@@ -830,6 +831,32 @@ export async function removeDesktopExportedAudioPath(
   delete map[String(episodeId)];
   writeMap(map);
   await persistDesktopMap(map);
+}
+
+/** Forget private indexing metadata, never user-selected exported/linked files. */
+export async function purgeDesktopExportedAudioIndex(
+  scope: string,
+): Promise<void> {
+  await pendingIndexWrites.get(scope)?.catch(() => undefined);
+  if (isDesktopRuntime()) {
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(scope),
+    );
+    const hash = Array.from(new Uint8Array(digest), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+    const path = await getDesktopAppDataFilePath(
+      `${DESKTOP_AUDIO_MAP_FILE_BASE}_${hash}.json`,
+      "lumoralingo",
+    );
+    if (!path) throw new Error("Audio index cleanup unavailable");
+    const info = await statDesktopPath(path);
+    if (!info || (info.exists && !(await deleteDesktopPath(path))))
+      throw new Error("Audio index cleanup failed");
+  }
+  localStorage.removeItem(getIndexStorageKey(scope));
+  cachedDesktopMapFilePathByScope.delete(scope);
 }
 
 export async function clearDesktopExportedAudioPaths(): Promise<void> {
