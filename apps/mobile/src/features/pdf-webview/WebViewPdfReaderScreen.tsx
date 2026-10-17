@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../lib/mobileHaptics";
 import {
   useCallback,
   useEffect,
@@ -739,6 +740,7 @@ function NativePdfReaderLifetime({
       try {
         await lexicalMasteryApi.set({ text: word, mastered: true });
         if (!isCurrent()) return;
+        playMobileHaptic("confirm", isCurrent);
         recordLookupInteraction({
           type: "vocabulary_mastery_changed",
           mastered: true,

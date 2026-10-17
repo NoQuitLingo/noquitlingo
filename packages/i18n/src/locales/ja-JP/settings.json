@@ -71,6 +71,7 @@
     "dark": "ダーク"
   },
   "preferences": {
+    "hapticFeedback": "触覚フィードバック",
     "autoPronounce": "自動発音",
     "speechSpeed": "読み上げ速度",
     "speedValue": "{{speed}}倍"

@@ -59,6 +59,9 @@ export const useSettingsStore = create<SettingsState>()(
       podcastKeymapMode: "vim",
       voiceId: "en-US-AndrewMultilingualNeural",
       notificationsEnabled: false,
+      mobileHapticsEnabled: true,
+      setMobileHapticsEnabled: (enabled) =>
+        set({ mobileHapticsEnabled: enabled !== false }),
       reminderTime: "20:00",
       autoPronounce: true,
       markerModePrefetchExplanation: true,
@@ -154,6 +157,8 @@ export const useSettingsStore = create<SettingsState>()(
           ...current,
           ...supportedPersisted,
           betaFeaturesEnabled: supportedPersisted.betaFeaturesEnabled === true,
+          mobileHapticsEnabled:
+            supportedPersisted.mobileHapticsEnabled !== false,
           enabledDictionarySourceSelectionExplicit:
             supportedPersisted.enabledDictionarySourceSelectionExplicit ===
             true,

@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../src/lib/mobileHaptics";
 import {
   ActivityIndicator,
   View,
@@ -864,9 +865,11 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       });
       return;
     }
+    const current = authService.captureRuntimeGuard();
     setIsReviewSubmitting(true);
     try {
       await readingReviewApi.completeSession(reviewSessionId);
+      playMobileHaptic("complete", current);
       const contextSessionId = String(reviewSessionId);
       readingReviewExitedSessionRef.current = contextSessionId;
       reviewActivity.sessionCompleted({
@@ -3217,6 +3220,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       try {
         await lexicalMasteryApi.set({ text: word, mastered: true });
         if (!isCurrent()) return;
+        playMobileHaptic("confirm", isCurrent);
         locallyMasteredRef.current.add(lowerWord);
         startTransition(() => {
           setLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));

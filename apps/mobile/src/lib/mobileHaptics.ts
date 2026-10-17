@@ -1,0 +1,74 @@
+import { AppState, Platform } from "react-native";
+
+import { useSettingsStore } from "@lumoralingo/store";
+
+export type MobileHaptic =
+  "selection" | "confirm" | "complete" | "gesture" | "error";
+
+export const getMobileHapticsEnabled = () =>
+  useSettingsStore.getState().mobileHapticsEnabled !== false;
+
+export const setMobileHapticsEnabled = (enabled: boolean) => {
+  useSettingsStore.getState().setMobileHapticsEnabled(enabled);
+};
+
+// Loading on demand keeps older custom binaries without ExpoHaptics usable.
+// Never make a learning action wait for native feedback or its availability.
+let nativeHaptics: Promise<typeof import("expo-haptics")> | undefined;
+
+export function playMobileHaptic(
+  cue: MobileHaptic,
+  isCurrent: () => boolean = () => true,
+): void {
+  const canPlay = () =>
+    (Platform.OS === "ios" || Platform.OS === "android") &&
+    AppState.currentState === "active" &&
+    getMobileHapticsEnabled() &&
+    isCurrent();
+
+  try {
+    if (!canPlay()) return;
+    nativeHaptics ??= import("expo-haptics");
+    void nativeHaptics
+      .then((haptics) => {
+        // The preference, foreground state or originating owner may have changed
+        // while the module loaded. A resolved promise never guarantees output.
+        if (!canPlay()) return;
+        if (Platform.OS === "android") {
+          const api = Number(Platform.Version);
+          const effect =
+            cue === "error"
+              ? api >= 30
+                ? haptics.AndroidHaptics.Reject
+                : null
+              : cue === "gesture"
+                ? haptics.AndroidHaptics.Long_Press
+                : cue === "selection"
+                  ? api >= 34
+                    ? haptics.AndroidHaptics.Segment_Tick
+                    : haptics.AndroidHaptics.Clock_Tick
+                  : api >= 30
+                    ? haptics.AndroidHaptics.Confirm
+                    : haptics.AndroidHaptics.Context_Click;
+          // View-based effects respect Android's touch feedback setting and do
+          // not require a waveform/strong-buzz fallback on older devices.
+          if (effect) return haptics.performAndroidHapticsAsync(effect);
+          return;
+        }
+        if (cue === "complete" || cue === "error") {
+          return haptics.notificationAsync(
+            cue === "complete"
+              ? haptics.NotificationFeedbackType.Success
+              : haptics.NotificationFeedbackType.Error,
+          );
+        }
+        if (cue === "selection") return haptics.selectionAsync();
+        return haptics.impactAsync(haptics.ImpactFeedbackStyle.Light);
+      })
+      .catch(() => {
+        // Missing native code, disabled hardware and haptic failures are silent.
+      });
+  } catch {
+    // Optional feedback must not break the initiating action (including storage).
+  }
+}

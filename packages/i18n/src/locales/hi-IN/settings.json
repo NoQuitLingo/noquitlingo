@@ -71,6 +71,7 @@
     "dark": "गहरी"
   },
   "preferences": {
+    "hapticFeedback": "हैप्टिक फ़ीडबैक",
     "autoPronounce": "स्वचालित उच्चारण",
     "speechSpeed": "बोलने की गति",
     "speedValue": "{{speed}}×"

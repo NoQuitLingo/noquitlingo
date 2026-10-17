@@ -173,6 +173,18 @@ afterEach(() => {
 });
 
 describe("mobile account preference synchronization", () => {
+  it("keeps the durable device haptics opt-out out of account synchronization", async () => {
+    const runtime = await createRuntime();
+    await runtime.initialize();
+    expect(runtime.store.getState().mobileHapticsEnabled).toBe(true);
+    runtime.store.getState().setMobileHapticsEnabled(false);
+    await runtime.store.persist.rehydrate();
+    expect(runtime.store.getState().mobileHapticsEnabled).toBe(false);
+    runtime.apply({ mobileHapticsEnabled: true, betaFeaturesEnabled: true });
+    expect(runtime.store.getState().mobileHapticsEnabled).toBe(false);
+    expect(runtime.patchPreferences).not.toHaveBeenCalled();
+  });
+
   it("applies remote Beta choices without echoing them and queues local toggles", async () => {
     const runtime = await createRuntime();
     await runtime.initialize();

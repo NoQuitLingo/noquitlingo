@@ -71,6 +71,7 @@
     "dark": "Tối"
   },
   "preferences": {
+    "hapticFeedback": "Phản hồi xúc giác",
     "autoPronounce": "Tự động Phát âm",
     "speechSpeed": "Tốc độ Giọng nói",
     "speedValue": "{{speed}}×"

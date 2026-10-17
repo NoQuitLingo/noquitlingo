@@ -71,6 +71,7 @@
     "dark": "داكن"
   },
   "preferences": {
+    "hapticFeedback": "الاستجابة اللمسية",
     "autoPronounce": "النطق التلقائي",
     "speechSpeed": "سرعة الكلام",
     "speedValue": "{{speed}}x"

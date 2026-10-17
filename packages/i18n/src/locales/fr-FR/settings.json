@@ -71,6 +71,7 @@
     "dark": "Sombre"
   },
   "preferences": {
+    "hapticFeedback": "Retour haptique",
     "autoPronounce": "Prononciation automatique",
     "speechSpeed": "Débit de parole",
     "speedValue": "{{speed}}×"

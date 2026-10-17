@@ -1,4 +1,5 @@
 import { authService, getLocalPodcastClipAccess } from "@lumoralingo/api";
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { usePodcastReview } from "@lumoralingo/shared";
@@ -235,12 +236,22 @@ export default function PodcastClipReviewScreen() {
 
   const answer = useCallback(
     (outcome: "understood" | "still_unclear") => {
-      void actions.answer(outcome, {
-        transcript: transcriptVisible,
-        context: contextVisible,
-        slow_playback: playbackRate < 1,
-        replay: replayed,
-      });
+      const current = capturePlaybackGuard();
+      void actions
+        .answer(outcome, {
+          transcript: transcriptVisible,
+          context: contextVisible,
+          slow_playback: playbackRate < 1,
+          replay: replayed,
+        })
+        .then((result) => {
+          if (result) {
+            playMobileHaptic(
+              result.session.status === "completed" ? "complete" : "confirm",
+              current,
+            );
+          }
+        });
     },
     [actions, contextVisible, playbackRate, replayed, transcriptVisible],
   );

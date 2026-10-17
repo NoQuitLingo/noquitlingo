@@ -7,6 +7,11 @@ import {
 } from "@testing-library/react-native/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const haptics = vi.hoisted(() => ({ play: vi.fn() }));
+vi.mock("../../../lib/mobileHaptics", () => ({
+  playMobileHaptic: haptics.play,
+}));
+
 vi.mock("react-native", async () => {
   const React = await import("react");
   const { createReactNativeMock } =
@@ -87,6 +92,7 @@ const getPanGesture = () => {
 
 beforeEach(() => {
   latestContinuation = undefined as never;
+  haptics.play.mockClear();
 });
 
 describe("ReadingContinuation", () => {
@@ -109,12 +115,16 @@ describe("ReadingContinuation", () => {
         translationX: 0,
         translationY: -110,
       });
+      // Oscillation around readiness must not produce a vibration storm.
+      panGesture.__handlers.onUpdate?.({ translationX: 0, translationY: -60 });
+      panGesture.__handlers.onUpdate?.({ translationX: 0, translationY: -120 });
       panGesture.__handlers.onEnd?.({}, true);
       panGesture.__handlers.onFinalize?.();
       await Promise.resolve();
     });
 
     expect(onNavigateToSection).toHaveBeenCalledWith("epub:book:2");
+    expect(haptics.play).toHaveBeenCalledExactlyOnceWith("gesture");
     expect(screen.getByText("Opening next section…")).toBeTruthy();
   });
 
@@ -143,6 +153,7 @@ describe("ReadingContinuation", () => {
       panGesture.__handlers.onFinalize?.();
     });
     expect(onNavigateToSection).not.toHaveBeenCalled();
+    expect(haptics.play).not.toHaveBeenCalled();
 
     await act(async () => {
       fireEvent.press(screen.getByTestId("reading-next-section-trigger"));

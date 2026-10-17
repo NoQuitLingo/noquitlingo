@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import {
   buildReviewObservationAnalyticsEvent,
   resolveReviewSourceType,
@@ -99,6 +100,20 @@ export function useMobileReviewQueue(options: MobileReviewQueueOptions = {}) {
   );
   const onObservation = useCallback(
     (observation: ReviewQueueObservation) => {
+      // These are accepted domain transitions, not cached state restoration.
+      // Auto-advancing answers acknowledge at advance so the final answer can
+      // use only the session-complete cue. Implicit lookup/help answers are quiet.
+      if (observation.type === "session_completed") {
+        playMobileHaptic("complete");
+      } else if (
+        (observation.type === "response_recorded" &&
+          observation.trigger === "explicit" &&
+          observation.action === "forgot") ||
+        (observation.type === "help_responded" && !observation.advances) ||
+        (observation.type === "item_advanced" && !observation.queueCompleted)
+      ) {
+        playMobileHaptic("confirm");
+      }
       recordReviewObservationActivity(observation, "mobile:sentence-review");
 
       const analyticsEvent = buildReviewObservationAnalyticsEvent(

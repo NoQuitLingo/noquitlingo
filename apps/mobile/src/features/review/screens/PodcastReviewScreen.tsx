@@ -1,3 +1,5 @@
+import { authService } from "@lumoralingo/api";
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import {
   contentReviewApi,
   isLearningSessionId,
@@ -376,7 +378,8 @@ export default function PodcastReviewScreen() {
   };
 
   const markStillUnclear = () => {
-    if (!activeSignalKey) return;
+    if (!activeSignalKey || submitting) return;
+    playMobileHaptic("confirm");
     setSessionFailCounts((prev) => ({
       ...prev,
       [activeSignalKey]: (prev[activeSignalKey] || 0) + 1,
@@ -386,7 +389,8 @@ export default function PodcastReviewScreen() {
   };
 
   const moveNext = () => {
-    if (!activeSignal) return;
+    if (!activeSignal || submitting) return;
+    playMobileHaptic("confirm");
     const nextCompletedSignalKeys = normalizeSignalKeys([
       ...completedSignalKeys,
       getSignalKey(activeSignal),
@@ -406,7 +410,8 @@ export default function PodcastReviewScreen() {
   };
 
   const completeReview = async () => {
-    if (!itemId || sessionId == null) return;
+    if (!itemId || sessionId == null || submitting) return;
+    const current = authService.captureRuntimeGuard();
     setSubmitting(true);
     try {
       await contentReviewApi.completeItem(itemId, {
@@ -434,6 +439,7 @@ export default function PodcastReviewScreen() {
           reviewed_sentence_count: signals.length,
         },
       });
+      playMobileHaptic("complete", current);
       showNativeNotice({
         message: describeMessage("podcast:review.completeTitle"),
         tone: "success",

@@ -71,6 +71,7 @@
     "dark": "Gelap"
   },
   "preferences": {
+    "hapticFeedback": "Umpan balik haptik",
     "autoPronounce": "Pelafalan Otomatis",
     "speechSpeed": "Kecepatan Bicara",
     "speedValue": "{{speed}}×"

@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { CachedPageImage } from "../../components/CachedPageImage";
 import { prefetchMobilePageImage } from "../../lib/prefetchMobilePageImage";
 import { useRouter } from "expo-router";
@@ -45,6 +46,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ApiError,
   authFetch,
+  authService,
   contentProgressApi,
   lexicalMasteryApi,
   runWithRequestDeadline,
@@ -1594,11 +1596,13 @@ function VisualPageReaderScreen({
 
   const markDictionaryTermKnown = useCallback(
     async (word: string) => {
+      const current = authService.captureRuntimeGuard();
       try {
         const mastery = await lexicalMasteryApi.set({
           text: word,
           mastered: true,
         });
+        playMobileHaptic("confirm", current);
         const normalized = normalizeOcrStudyToken(mastery.canonical_text);
         if (normalized) {
           setSessionKnownWords((previous) => new Set(previous).add(normalized));

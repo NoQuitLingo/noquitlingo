@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   activityOptions: [] as Array<Record<string, unknown>>,
   recordInteraction: vi.fn(),
   trackEvent: vi.fn(),
+  haptic: vi.fn(),
 }));
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => ({
@@ -35,6 +36,10 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => ({
       handleAction: vi.fn(),
     };
   },
+}));
+
+vi.mock("../../../lib/mobileHaptics", () => ({
+  playMobileHaptic: mocks.haptic,
 }));
 
 vi.mock("./useMobileReviewActivityTracker", () => ({
@@ -147,6 +152,52 @@ describe("useMobileReviewQueue active-time cutover", () => {
       "review_audio_played",
       "review_session_completed",
     ]);
+  });
+
+  it("keeps implicit answers quiet and replaces the final advance with completion feedback", () => {
+    function Harness() {
+      useMobileReviewQueue();
+      return React.createElement("MobileReviewQueueHarness");
+    }
+    render(<Harness />);
+    const observe = mocks.reviewOptions.at(-1)!.onObservation!;
+    // Keep the observation payload minimal; the existing test covers projection.
+    const base = {
+      reviewSessionId: "review-session-1",
+      reviewMode: "due",
+      sequence: 1,
+      observedAt: new Date().toISOString(),
+      item: { id: "101", sourceId: "epub:book:4", sentenceText: "A sentence." },
+    };
+    act(() =>
+      observe({
+        ...base,
+        type: "response_recorded",
+        action: "forgot",
+        trigger: "lookup",
+      }),
+    );
+    expect(mocks.haptic).not.toHaveBeenCalled();
+    act(() =>
+      observe({
+        ...base,
+        type: "response_recorded",
+        action: "forgot",
+        trigger: "explicit",
+      }),
+    );
+    expect(mocks.haptic).toHaveBeenLastCalledWith("confirm");
+    mocks.haptic.mockClear();
+    act(() => {
+      observe({
+        ...base,
+        type: "item_advanced",
+        queueCompleted: true,
+        reason: "next_after_answer",
+      });
+      observe({ ...base, type: "session_completed", reviewedItemCount: 1 });
+    });
+    expect(mocks.haptic).toHaveBeenCalledExactlyOnceWith("complete");
   });
 
   it("projects observations consistently and keeps answer latency diagnostic-only", () => {

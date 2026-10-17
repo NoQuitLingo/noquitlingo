@@ -1,4 +1,5 @@
-import { authFetch, lexicalMasteryApi } from "@lumoralingo/api";
+import { authFetch, authService, lexicalMasteryApi } from "@lumoralingo/api";
+import { playMobileHaptic } from "../lib/mobileHaptics";
 import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
 import {
   localDictionaryPort,
@@ -334,7 +335,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     async (word: string) => {
       const term = word.trim();
       if (!term) return;
+      const current = authService.captureRuntimeGuard();
       await lexicalMasteryApi.set({ text: term, mastered: false });
+      playMobileHaptic("confirm", current);
       explainer.recordLookupInteraction({
         type: "vocabulary_review_enrolled",
       });

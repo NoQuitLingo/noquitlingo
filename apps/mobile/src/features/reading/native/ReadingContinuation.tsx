@@ -23,6 +23,7 @@ import Reanimated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 
 import { PullProgressAffordance } from "../../../components/PullProgressAffordance";
 import {
@@ -62,6 +63,7 @@ export const useReadingContinuation = ({
   const pullStartTranslationY = useSharedValue(Number.NaN);
   const pullProgress = useSharedValue(0);
   const pullReady = useSharedValue(false);
+  const pullAcknowledged = useSharedValue(false);
   const pullCommitted = useSharedValue(false);
   const [status, setStatus] = useState<ContinuationStatus>("idle");
   const nextSectionSourceId = nextSection?.sourceId;
@@ -146,6 +148,7 @@ export const useReadingContinuation = ({
 
         pullCommitted.value = false;
         pullReady.value = false;
+        pullAcknowledged.value = false;
         pullStartTranslationY.value = atBottom ? 0 : Number.NaN;
         if (!atBottom) {
           pullProgress.value = 0;
@@ -188,6 +191,10 @@ export const useReadingContinuation = ({
         );
         pullProgress.value = nextProgress;
         pullReady.value = nextProgress >= 1;
+        if (pullReady.value && !pullAcknowledged.value) {
+          pullAcknowledged.value = true;
+          scheduleOnRN(playMobileHaptic, "gesture");
+        }
       })
       .onEnd((_event, success) => {
         if (success && pullReady.value) {
@@ -214,6 +221,7 @@ export const useReadingContinuation = ({
     contentHeightValue,
     nextSectionSourceId,
     onNavigateToSection,
+    pullAcknowledged,
     pullCommitted,
     pullProgress,
     pullReady,

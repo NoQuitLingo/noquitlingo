@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../../src/lib/mobileHaptics";
 import {
   type Dispatch,
   type SetStateAction,
@@ -27,6 +28,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
 import {
   audiobookApi,
+  authService,
   lexicalMasteryApi,
   podcastReviewApi,
   reviewApi,
@@ -1880,6 +1882,7 @@ export default function UnifiedPlayerRoute() {
         Math.abs(mark.markTime - targetSegment.startTime) < 0.1,
     );
     if (!duplicate) {
+      playMobileHaptic("selection");
       const markId = `${targetSegment.id}-${Date.now()}`;
       setUnclearMarks((prev) =>
         [
@@ -2213,6 +2216,7 @@ export default function UnifiedPlayerRoute() {
         ...prev,
       ];
     });
+    playMobileHaptic("selection");
     if (!exists && mediaActivityResource) {
       mediaActivity.sentenceBookmarked({
         sourceId: "mobile:unified-player",
@@ -2260,6 +2264,7 @@ export default function UnifiedPlayerRoute() {
           ...prev,
         ];
       });
+      playMobileHaptic("selection");
       if (!exists && mediaActivityResource) {
         mediaActivity.sentenceBookmarked({
           sourceId: "mobile:unified-player",
@@ -2326,6 +2331,7 @@ export default function UnifiedPlayerRoute() {
         else next.set(segmentIndex, { evidenceKey, positionSeconds });
         return next;
       });
+      const current = authService.captureRuntimeGuard();
       const request = existing
         ? podcastReviewApi.removeEvidence(
             podcastEpisodeId,
@@ -2348,6 +2354,7 @@ export default function UnifiedPlayerRoute() {
           });
       void request
         .then(() => {
+          playMobileHaptic("confirm", current);
           showNativeNotice({
             message: existing ? "Clip marker removed." : "Clip marked.",
             tone: "success",
@@ -2386,11 +2393,13 @@ export default function UnifiedPlayerRoute() {
 
   const onMarkAsKnown = useCallback(
     async (word: string) => {
+      const current = authService.captureRuntimeGuard();
       try {
         const mastery = await lexicalMasteryApi.set({
           text: word,
           mastered: true,
         });
+        playMobileHaptic("confirm", current);
         const canonicalText = mastery.canonical_text;
         recordLookupInteraction({
           type: "vocabulary_mastery_changed",
@@ -2436,11 +2445,13 @@ export default function UnifiedPlayerRoute() {
 
   const onAddWordToReview = useCallback(
     async (word: string) => {
+      const current = authService.captureRuntimeGuard();
       try {
         const mastery = await lexicalMasteryApi.set({
           text: word,
           mastered: false,
         });
+        playMobileHaptic("confirm", current);
         recordLookupInteraction({ type: "vocabulary_review_enrolled" });
         setSessionKnownWords((prev) => {
           const next = new Set(prev);

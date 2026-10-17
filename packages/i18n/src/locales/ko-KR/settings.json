@@ -71,6 +71,7 @@
     "dark": "다크"
   },
   "preferences": {
+    "hapticFeedback": "햅틱 피드백",
     "autoPronounce": "자동 발음",
     "speechSpeed": "말하기 속도",
     "speedValue": "{{speed}}배"

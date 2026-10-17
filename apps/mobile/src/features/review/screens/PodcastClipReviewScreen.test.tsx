@@ -13,6 +13,7 @@ const reviewMocks = vi.hoisted(() => ({
   epoch: 0,
   error: null as unknown,
   answer: vi.fn(),
+  haptic: vi.fn(),
   load: vi.fn(),
   audio: vi.fn(),
   releaseAudio: vi.fn(),
@@ -83,6 +84,10 @@ vi.mock("@lumoralingo/shared", async (original) => ({
   }),
 }));
 
+vi.mock("../../../lib/mobileHaptics", () => ({
+  playMobileHaptic: reviewMocks.haptic,
+}));
+
 vi.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ queue: "new" }),
   useRouter: () => ({ dismissTo: reviewMocks.dismissTo }),
@@ -118,7 +123,8 @@ describe("PodcastClipReviewScreen", () => {
     reviewMocks.epoch = 0;
     reviewMocks.error = null;
     reviewMocks.clip.asset_id = 3;
-    reviewMocks.answer.mockReset();
+    reviewMocks.answer.mockReset().mockResolvedValue(null);
+    reviewMocks.haptic.mockReset();
     reviewMocks.load.mockReset();
     reviewMocks.getAccessToken.mockReset();
     reviewMocks.releaseAudio.mockReset();
@@ -233,6 +239,46 @@ describe("PodcastClipReviewScreen", () => {
     );
     fireEvent.press(screen.getByText(/^try again$/i));
     expect(reviewMocks.load).toHaveBeenCalledWith(true);
+  });
+
+  it.each(["understood", "still_unclear"] as const)(
+    "acknowledges accepted %s answers neutrally",
+    async (outcome) => {
+      reviewMocks.answer.mockResolvedValue({ session: { status: "active" } });
+      renderWithProviders(<PodcastClipReviewScreen />);
+      await waitFor(() =>
+        expect(reviewMocks.createAudioPlayer).toHaveBeenCalled(),
+      );
+      expect(reviewMocks.haptic).not.toHaveBeenCalled();
+      fireEvent.press(
+        screen.getByText(
+          outcome === "understood" ? "Understood" : "Still unclear",
+        ),
+      );
+      await waitFor(() =>
+        expect(reviewMocks.haptic).toHaveBeenCalledWith(
+          "confirm",
+          expect.any(Function),
+        ),
+      );
+    },
+  );
+
+  it("does not announce a failed answer and uses one success cue for completion", async () => {
+    renderWithProviders(<PodcastClipReviewScreen />);
+    await waitFor(() =>
+      expect(reviewMocks.createAudioPlayer).toHaveBeenCalled(),
+    );
+    await act(async () => fireEvent.press(screen.getByText("Understood")));
+    expect(reviewMocks.haptic).not.toHaveBeenCalled();
+    reviewMocks.answer.mockResolvedValue({ session: { status: "completed" } });
+    fireEvent.press(screen.getByText("Understood"));
+    await waitFor(() =>
+      expect(reviewMocks.haptic).toHaveBeenCalledExactlyOnceWith(
+        "complete",
+        expect.any(Function),
+      ),
+    );
   });
 
   it("submits the assistance actually used on the first answer", async () => {

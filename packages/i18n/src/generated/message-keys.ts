@@ -3504,6 +3504,7 @@ export const MESSAGE_KEYS = [
   "settings:podcast.speedSummary",
   "settings:podcast.title",
   "settings:preferences.autoPronounce",
+  "settings:preferences.hapticFeedback",
   "settings:preferences.speechSpeed",
   "settings:preferences.speedValue",
   "settings:screen.categories.dictionaries",

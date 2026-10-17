@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
 
+const haptics = vi.hoisted(() => ({ play: vi.fn() }));
+vi.mock("../lib/mobileHaptics", () => ({ playMobileHaptic: haptics.play }));
+
 const lookupCaptureMocks = vi.hoisted(() => ({
   buildAnalytics: vi.fn(() => null as Record<string, unknown> | null),
   createDictionaryReader: vi.fn(() => ({})),
@@ -13,6 +16,7 @@ vi.mock("../lib/mobileClientCache", () => ({
 
 vi.mock("@lumoralingo/api", () => ({
   authFetch: vi.fn(),
+  authService: { captureRuntimeGuard: () => () => true },
   lexicalMasteryApi: { set: vi.fn() },
 }));
 
@@ -321,7 +325,12 @@ describe("mobile useWordExplainer wrapper", () => {
     } as never);
 
     const explainer = useWordExplainer();
+    haptics.play.mockClear();
     await explainer.addToReview(" tenacious ");
+    expect(haptics.play).toHaveBeenCalledExactlyOnceWith(
+      "confirm",
+      expect.any(Function),
+    );
 
     expect(lexicalMasteryApi.set).toHaveBeenCalledWith({
       text: "tenacious",

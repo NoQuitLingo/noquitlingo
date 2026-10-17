@@ -195,6 +195,7 @@ const storeMockState = vi.hoisted(() => ({
     podcastProxyPlaybackEnabled: false,
     podcastKeymapMode: "default",
     notificationsEnabled: false,
+    mobileHapticsEnabled: true,
     reminderTime: "09:00",
     betaFeaturesEnabled: false,
     autoPronounce: false,
@@ -886,6 +887,13 @@ vi.mock("@lumoralingo/store", async () => {
     setPodcastProxyPlaybackEnabled: vi.fn(),
     setPodcastKeymapMode: settingsMocks.setPodcastKeymapMode,
     setNotificationsEnabled: vi.fn(),
+    setMobileHapticsEnabled: (mobileHapticsEnabled: boolean) => {
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        mobileHapticsEnabled,
+      };
+      notifySettingsListeners();
+    },
     setReminderTime: vi.fn(),
     setBetaFeaturesEnabled: (betaFeaturesEnabled: boolean) => {
       storeMockState.settings = {
@@ -1955,6 +1963,20 @@ describe("SettingsScreen saved accounts", () => {
     });
     expect(screen.getAllByText("Learning")).toHaveLength(1);
     expect(screen.getAllByText("Learning & Intensive Player")).toHaveLength(1);
+  });
+
+  it("persists a device-local haptics opt-out across preference screen visits", async () => {
+    storeMockState.settings.mobileHapticsEnabled = true;
+    const view = renderWithProviders(<PreferencesSettingsScreen />);
+    await act(async () => {});
+    fireEvent.press(screen.getByRole("switch", { name: "Haptic feedback" }));
+    expect(storeMockState.settings.mobileHapticsEnabled).toBe(false);
+    view.unmount();
+    renderWithProviders(<PreferencesSettingsScreen />);
+    await act(async () => {});
+    expect(storeMockState.settings.mobileHapticsEnabled).toBe(false);
+    fireEvent.press(screen.getByRole("switch", { name: "Haptic feedback" }));
+    expect(storeMockState.settings.mobileHapticsEnabled).toBe(true);
   });
 
   it("lets the user enable and disable Beta features in preferences", async () => {

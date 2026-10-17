@@ -71,6 +71,7 @@
     "dark": "Тёмная"
   },
   "preferences": {
+    "hapticFeedback": "Тактильный отклик",
     "autoPronounce": "Автоматическое произношение",
     "speechSpeed": "Скорость речи",
     "speedValue": "{{speed}}×"

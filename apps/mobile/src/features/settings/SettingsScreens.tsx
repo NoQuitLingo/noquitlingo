@@ -624,6 +624,8 @@ function SettingsScreen({
     podcastProxyPlaybackEnabled,
     podcastKeymapMode,
     notificationsEnabled,
+    mobileHapticsEnabled = true,
+    setMobileHapticsEnabled,
     reminderTime,
     autoPronounce,
     markerModePrefetchExplanation,
@@ -1713,6 +1715,14 @@ function SettingsScreen({
         <Text className="text-text-muted text-sm pb-4">
           {t("settings:betaFeatures.description")}
         </Text>
+        <Item
+          icon={Bell}
+          label={t("settings:preferences.hapticFeedback")}
+          isSwitch
+          switchValue={mobileHapticsEnabled}
+          onSwitch={setMobileHapticsEnabled}
+          controlTestID="settings-haptic-feedback-switch"
+        />
         <Item
           icon={Volume2}
           label={t("settings:preferences.autoPronounce")}

@@ -71,6 +71,7 @@
     "dark": "Escuro"
   },
   "preferences": {
+    "hapticFeedback": "Resposta tátil",
     "autoPronounce": "Pronúncia automática",
     "speechSpeed": "Velocidade da fala",
     "speedValue": "{{speed}}x"

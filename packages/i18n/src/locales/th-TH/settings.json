@@ -71,6 +71,7 @@
     "dark": "มืด"
   },
   "preferences": {
+    "hapticFeedback": "การตอบสนองแบบสั่น",
     "autoPronounce": "ออกเสียงอัตโนมัติ",
     "speechSpeed": "ความเร็วเสียงพูด",
     "speedValue": "{{speed}}x"

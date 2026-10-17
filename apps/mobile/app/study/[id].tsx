@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../src/lib/mobileHaptics";
 import {
   View,
   Text,
@@ -845,6 +846,7 @@ function ReadyStudyScreen({
           mastered: true,
         });
         if (!current()) return;
+        playMobileHaptic("confirm", current);
         const canonicalText = mastery.canonical_text;
         explainer.recordLookupInteraction({
           type: "vocabulary_mastery_changed",
@@ -887,6 +889,7 @@ function ReadyStudyScreen({
           mastered: false,
         });
         if (!current()) return;
+        playMobileHaptic("confirm", current);
         const canonicalText = mastery.canonical_text;
         explainer.recordLookupInteraction({
           type: "vocabulary_review_enrolled",
@@ -946,6 +949,7 @@ function ReadyStudyScreen({
     }
     if (!current()) return;
 
+    playMobileHaptic("confirm", current);
     // If no simplification yet (stage 0), start at stage 1
     // Otherwise, go to next stage
     const nextStage = isInitialRequest ? 1 : Math.min(simplifyStage + 1, 4);
@@ -992,6 +996,7 @@ function ReadyStudyScreen({
       const fromSentenceIndex = currentIndex;
       const completed = fromSentenceIndex >= totalSentences - 1;
       if (!(await handleClear()) || !current()) return;
+      playMobileHaptic(completed ? "complete" : "confirm", current);
       publishSentenceStudyObservation(
         {
           type: "response_recorded",
@@ -1067,6 +1072,7 @@ function ReadyStudyScreen({
         );
         if (result.advances) {
           const completed = fromSentenceIndex >= totalSentences - 1;
+          playMobileHaptic(completed ? "complete" : "confirm", current);
           publishSentenceStudyObservation(
             {
               type: "item_advanced",
