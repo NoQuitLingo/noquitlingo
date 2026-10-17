@@ -1264,7 +1264,27 @@ def _compile_selector(
     selector: str, *, _legacy_v8: bool = False
 ) -> tuple[Any, tuple[int, int, int]] | None:
     try:
-        compiled = soupsieve.compile(selector)
+        try:
+            compiled = soupsieve.compile(selector)
+        except soupsieve.SelectorSyntaxError:
+            if _legacy_v8:
+                raise
+            # The pinned matcher rejects valid repeated whitespace before
+            # explicit combinators. Normalize CSS whitespace tokens only;
+            # strings, escaped identifiers and attribute values stay intact.
+            tokens = tinycss2.parse_component_value_list(selector)
+
+            def normalize_whitespace(values):
+                for token in values:
+                    if token.type == "whitespace":
+                        token.value = " "
+                    elif token.type == "function":
+                        normalize_whitespace(token.arguments)
+                    elif token.type in {"() block", "[] block", "{} block"}:
+                        normalize_whitespace(token.content)
+
+            normalize_whitespace(tokens)
+            compiled = soupsieve.compile(tinycss2.serialize(tokens))
         return compiled, _selector_specificity(compiled, _legacy_v8=_legacy_v8)
     except _SELECTOR_ERRORS:
         return None

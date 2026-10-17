@@ -781,6 +781,7 @@ def parse_epub_document(
     linear: bool = True,
     stylesheet_loader: StylesheetLoader | None = None,
     previous_stylesheet_loader: StylesheetLoader | None = None,
+    stylesheet_document_path: str | None = None,
     scratch: EpubScratch | None = None,
 ) -> RichDocument:
     """Parse one physical EPUB document through the canonical parser interface."""
@@ -800,7 +801,7 @@ def parse_epub_document(
     root = soup.find("body") or soup
     css_semantics = resolve_css_semantics(
         soup,
-        document_path=document_path,
+        document_path=stylesheet_document_path or document_path,
         stylesheet_loader=stylesheet_loader,
     )
 

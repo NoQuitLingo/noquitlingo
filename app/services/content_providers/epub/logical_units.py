@@ -704,6 +704,27 @@ class _LogicalUnitPlanner:
         if not toc_candidates:
             return selected
         toc_candidate = max(toc_candidates, key=self._candidate_sort_key)
+        toc_metrics = dict(toc_candidate.get("metrics") or {})
+        selected_metrics = dict(selected.get("metrics") or {})
+        if (
+            int(selected_metrics.get("numeric_sequence_anomaly_count") or 0) > 0
+            and all(
+                re.fullmatch(r"\d{1,3}", str(unit.get("title") or "").strip())
+                for unit in selected.get("units", [])
+            )
+            and int(toc_metrics.get("dropped_generated_unit_count") or 0) > 0
+            and int(toc_metrics.get("useful_unit_count") or 0) >= 2
+            and float(toc_metrics.get("fragment_match_rate") or 0) >= 0.65
+            and float(toc_metrics.get("sentence_coverage_ratio") or 0) >= 0.90
+            and not set(toc_candidate.get("warnings") or []).intersection(
+                {"low_fragment_match_rate", "weak_toc", "collapsed_units"}
+            )
+        ):
+            # A verified main-text range plus back matter can be more faithful
+            # than irregular numeric page labels misread as chapter headings.
+            # Require near-complete reading coverage and explicit front-matter
+            # exclusion; ordinary numeric chapter sequences are unchanged.
+            return toc_candidate
         if self._toc_candidate_has_dominant_coverage(
             toc_candidate=toc_candidate,
             selected_candidate=selected,

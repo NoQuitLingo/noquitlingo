@@ -24,6 +24,8 @@ from app.services.content_providers.epub.document_spool import EpubDocumentSpool
 from app.services.content_providers.epub.logical_units import (
     classify_content_profile,
     is_generated_title,
+    is_generated_file_stem,
+    is_filename_like_title,
     plan_logical_units,
     sentence_anchor_digest,
     toc_path_aliases,
@@ -50,7 +52,7 @@ from app.services.core.source_id import (
 # controls semantic output and must change whenever normalization, provenance,
 # rich-tree, or compatibility projection semantics change.
 EPUB_ARTIFACT_SCHEMA_VERSION = 4
-EPUB_PARSER_SCHEMA_VERSION = 15
+EPUB_PARSER_SCHEMA_VERSION = 16
 
 
 def compute_source_sha256(path: str | Path) -> str:
@@ -125,11 +127,13 @@ def build_parsed_epub_artifact(
     )
     scratch = documents.scratch if isinstance(documents, EpubDocumentSpool) else None
     toc_titles = _build_toc_title_map(package)
+    document_toc_titles = _build_toc_title_map(package, document_only=True)
     physical_articles = [
         _document_article(
             document,
             package=package,
             toc_titles=toc_titles,
+            document_toc_titles=document_toc_titles,
             physical_index=index,
             scratch=scratch,
         )
@@ -424,9 +428,10 @@ def _parse_documents(
                     document_path=document_path,
                     spine_index=spine_index,
                     linear=True,
-                    stylesheet_loader=lambda path, zip_rooted=(bool(package.opf_dir) and document_path == spine_item.normalized_path): (
-                        load_stylesheet(path, zip_rooted=zip_rooted)
+                    stylesheet_loader=lambda path: load_stylesheet(
+                        path, zip_rooted=True
                     ),
+                    stylesheet_document_path=spine_item.normalized_path,
                     previous_stylesheet_loader=load_previous_stylesheet,
                     scratch=documents.scratch
                     if isinstance(documents, EpubDocumentSpool)
@@ -451,6 +456,7 @@ def _document_article(
     package: EpubPackage,
     toc_titles: dict[str, str],
     physical_index: int,
+    document_toc_titles: dict[str, str] | None = None,
     scratch: EpubScratch | None = None,
 ) -> dict[str, Any]:
     blocks = (
@@ -470,6 +476,19 @@ def _document_article(
         or document.title
         or document.document_path
     )
+    if document_toc_titles is not None:
+        physical_title = str(document.title or "").strip()
+        descriptive_title = physical_title and not (
+            is_generated_title(physical_title)
+            or is_generated_file_stem(physical_title)
+            or is_filename_like_title(physical_title)
+        )
+        # A generated fragment label such as Title Page describes a range, not
+        # an entire shared story file. Descriptive chapter TOC labels (including
+        # subtitles) and whole-document labels keep their precedence.
+        title = document_toc_titles.get(document.document_path) or (
+            physical_title if descriptive_title and is_generated_title(title) else title
+        )
     title = " ".join(str(title).split()) or document.document_path
     raw_images = [
         {
@@ -571,10 +590,14 @@ def _iter_toc(items: tuple[EpubTocItem, ...] | list[EpubTocItem]):
         yield from _iter_toc(item.children)
 
 
-def _build_toc_title_map(package: EpubPackage) -> dict[str, str]:
+def _build_toc_title_map(
+    package: EpubPackage, *, document_only: bool = False
+) -> dict[str, str]:
     titles: dict[str, str] = {}
     for item in _iter_toc(package.toc):
-        path = str(item.href or "").partition("#")[0]
+        path, _separator, fragment = str(item.href or "").partition("#")
+        if document_only and fragment:
+            continue
         title = " ".join(str(item.title or "").split())
         if not path or not title:
             continue

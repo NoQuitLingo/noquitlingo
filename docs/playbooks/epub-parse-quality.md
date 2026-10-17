@@ -101,6 +101,13 @@ preserves the original blocks, physical sentence ranges and migration anchors,
 and does not change the selection of already accepted books. A single recovered
 story may still have degraded chapter structure.
 
+For a mixed front-matter/story file, a reliable TOC-fragment plan may also beat
+irregular all-numeric heading splits when it excludes explicit generated ranges,
+retains at least two useful units, matches at least 65% of fragments, and covers
+at least 90% of reading sentences. This avoids treating printed page numbers as
+chapters without changing ordinary sequential numeric chapters or the existing
+dominant-coverage protection.
+
 ## Canonical Parser Guardrails
 
 - Construct current well-formed XHTML as strict XML, with network/DTD loading,
@@ -138,10 +145,20 @@ story may still have degraded chapter structure.
 - Dispatch XML/HTML tags by lowercase local name. EPUB 2 books often serialize
   SVG as `svg:svg` / `svg:image`; treating the prefix as part of the tag name
   silently loses `xlink:href` images and resource semantics.
-- Keep stylesheet coordinates tied to their document. A document outside the
-  OPF directory keeps ZIP-root coordinates; do not prepend the OPF directory
-  again to its already-resolved CSS member. Preserve the old manifest-only
-  loader's coordinate policy for historical v8 anchor replay.
+- Resolve current linked/imported stylesheet hrefs from the physical document's
+  ZIP-member path, independently of OPF-relative reader provenance. A legal parent
+  traversal can leave the OPF directory while staying inside the archive; do not
+  reject it in the wrong coordinate frame or prepend the OPF directory twice.
+  Keep the archive-only safe-path checks and historical v8 manifest-only loader
+  coordinates unchanged.
+- On a current-selector compilation failure, normalize only CSS whitespace
+  tokens before retrying the pinned matcher; valid repeated whitespace before a
+  combinator must not discard a style. Preserve strings, escapes and attribute
+  values, and keep historical v8 compilation independent.
+- A generated front-matter TOC fragment label describes a range, not an entire
+  shared story file. Prefer a descriptive physical title only over those
+  generated fragment labels. Preserve descriptive chapter TOC titles (including
+  subtitles) and exact whole-document labels, including generated-page labels.
 - Image-only documents are presentation content. An `alt` value must not trigger
   the body-text fallback or create a learning sentence anchor.
 - Ignore non-rendered string subclasses such as comments, declarations, doctypes,
