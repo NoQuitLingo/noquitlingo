@@ -1,9 +1,25 @@
-import { useMemo, useRef, useState } from "react";
-import { StyleSheet, type StyleProp, type ViewStyle, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AppState,
+  StyleSheet,
+  type StyleProp,
+  type ViewStyle,
+  View,
+} from "react-native";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { type ImageProps } from "expo-image";
 import { CachedCoverImage } from "../../components/CachedCoverImage";
+import { MobileLibraryCoverSkeleton } from "../../components/library/MobileLibraryGridSkeleton";
 import { Headphones } from "lucide-react-native";
 
+import { motionTokens } from "../../styles/tokens";
 import {
   useMobileTheme,
   useThemedStyles,
@@ -17,6 +33,7 @@ type PodcastArtworkImageProps = {
   style?: ImageProps["style"];
   contentFit?: "cover" | "contain" | "fill" | "none" | "scale-down";
   fallbackIconSize?: number;
+  revealOnDisplay?: boolean;
   testID?: string;
   fallbackTestID?: string;
 };
@@ -37,24 +54,54 @@ const styles = createThemedStyles(({ colors }) => ({
   },
 }));
 
+const squareCoverStyle = { aspectRatio: 1 };
+
 const cleanUri = (value?: string | null) => {
   const trimmed = value?.trim();
   return trimmed || undefined;
 };
 
+function PodcastArtworkPlaceholder({ ready }: { ready: boolean }) {
+  const opacity = useSharedValue(1);
+  const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+
+  useEffect(() => {
+    if (!ready) return;
+    // Match Library: reveal only the artwork, with no second image transition.
+    opacity.value = withTiming(0, {
+      duration: motionTokens.duration.standard,
+      easing: Easing.out(Easing.cubic),
+      reduceMotion: ReduceMotion.System,
+    });
+    const subscription = AppState.addEventListener("change", () => {
+      // Fabric can restore initial native props after background retention.
+      cancelAnimation(opacity);
+      opacity.value = 0;
+    });
+    return () => {
+      subscription.remove();
+      cancelAnimation(opacity);
+    };
+  }, [opacity, ready]);
+
+  return (
+    <Animated.View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, animatedStyle]}
+      testID="podcast-artwork-placeholder"
+    >
+      <MobileLibraryCoverSkeleton style={squareCoverStyle} />
+    </Animated.View>
+  );
+}
+
 export function PodcastArtworkImage({
   uri,
   uris,
-  cacheOnly,
-  className,
-  style,
-  contentFit = "cover",
-  fallbackIconSize = 24,
-  testID = "podcast-artwork-image",
-  fallbackTestID = "podcast-artwork-fallback",
+  ...props
 }: PodcastArtworkImageProps) {
-  const { colors } = useMobileTheme();
-  const themedStyles = useThemedStyles(styles);
   const imageUris = useMemo(
     () =>
       [uri, ...(uris ?? [])]
@@ -65,77 +112,101 @@ export function PodcastArtworkImage({
         ),
     [uri, uris],
   );
-  // Episode metadata can add/remove secondary candidates during resume.
-  // Keep known failures for the same primary artwork so a working thumbnail
-  // does not jump back to a failed large image and clear the native image.
-  const primaryImageUri = imageUris[0] ?? "";
-  const lastPrimaryImageUriRef = useRef<string | null>(null);
-  const imageUrisGenerationRef = useRef(0);
-  if (lastPrimaryImageUriRef.current !== primaryImageUri) {
-    lastPrimaryImageUriRef.current = primaryImageUri;
-    imageUrisGenerationRef.current += 1;
-  }
-  const imageUrisGeneration = imageUrisGenerationRef.current;
-  const [failedUriState, setFailedUriState] = useState<{
-    generation: number;
-    uris: string[];
-  }>({ generation: -1, uris: [] });
-  const failedUris =
-    failedUriState.generation === imageUrisGeneration
-      ? failedUriState.uris
-      : [];
+
+  // Keep successful secondary artwork on metadata updates, but reset failures
+  // and reveal readiness before a recycled card displays a different cover.
+  return (
+    <PodcastArtworkImageContent
+      key={imageUris[0] ?? ""}
+      imageUris={imageUris}
+      {...props}
+    />
+  );
+}
+
+function PodcastArtworkImageContent({
+  imageUris,
+  cacheOnly,
+  className,
+  style,
+  contentFit = "cover",
+  fallbackIconSize = 24,
+  revealOnDisplay = false,
+  testID = "podcast-artwork-image",
+  fallbackTestID = "podcast-artwork-fallback",
+}: Omit<PodcastArtworkImageProps, "uri" | "uris"> & {
+  imageUris: string[];
+}) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
+  const [failedUris, setFailedUris] = useState<string[]>([]);
+  const [displayState, setDisplayState] = useState<
+    "loading" | "displayed" | "unavailable"
+  >("loading");
   const imageUri = imageUris.find(
     (candidate) => !failedUris.includes(candidate),
   );
-  const shouldRenderImage = Boolean(imageUri);
-
-  if (!shouldRenderImage) {
-    return (
-      <View
-        className={className}
-        style={[
-          themedStyles.frame,
-          themedStyles.fallback,
-          style as StyleProp<ViewStyle>,
-        ]}
-        testID={fallbackTestID}
-      >
-        <Headphones size={fallbackIconSize} color={colors.text.muted} />
-      </View>
-    );
-  }
+  const currentImageUriRef = useRef(imageUri);
+  currentImageUriRef.current = imageUri;
+  const showFallback = !imageUri || displayState === "unavailable";
 
   return (
     <View
       className={className}
-      style={[themedStyles.frame, style as StyleProp<ViewStyle>]}
-      testID="podcast-artwork-frame"
+      style={[
+        themedStyles.frame,
+        showFallback && themedStyles.fallback,
+        style as StyleProp<ViewStyle>,
+      ]}
+      testID={showFallback ? fallbackTestID : "podcast-artwork-frame"}
     >
-      <CachedCoverImage
-        cacheOnly={cacheOnly}
-        contentFit={contentFit}
-        onError={() => {
-          if (
-            imageUri &&
-            imageUrisGenerationRef.current === imageUrisGeneration
-          ) {
-            setFailedUriState((current) => {
-              const currentUris =
-                current.generation === imageUrisGeneration ? current.uris : [];
-              if (currentUris.includes(imageUri)) {
-                return current;
-              }
-              return {
-                generation: imageUrisGeneration,
-                uris: [...currentUris, imageUri],
-              };
-            });
+      {showFallback ? (
+        <Headphones size={fallbackIconSize} color={colors.text.muted} />
+      ) : null}
+      {imageUri ? (
+        <CachedCoverImage
+          cacheOnly={cacheOnly}
+          contentFit={contentFit}
+          onDisplay={
+            revealOnDisplay
+              ? () => {
+                  if (currentImageUriRef.current === imageUri) {
+                    setDisplayState("displayed");
+                  }
+                }
+              : undefined
           }
-        }}
-        source={{ uri: imageUri }}
-        style={[themedStyles.imageFill, style]}
-        testID={testID}
-      />
+          onSettled={
+            revealOnDisplay
+              ? () => {
+                  if (currentImageUriRef.current === imageUri) {
+                    setDisplayState((current) =>
+                      current === "loading" ? "unavailable" : current,
+                    );
+                  }
+                }
+              : undefined
+          }
+          onError={() => {
+            if (currentImageUriRef.current !== imageUri) return;
+            // An unmanaged failure can try the next candidate. Its subsequent
+            // settled callback must not reveal the still-pending replacement.
+            currentImageUriRef.current = undefined;
+            setFailedUris((current) =>
+              current.includes(imageUri) ? current : [...current, imageUri],
+            );
+          }}
+          source={{ uri: imageUri }}
+          style={[themedStyles.imageFill, style]}
+          testID={testID}
+          transition={revealOnDisplay ? 0 : undefined}
+        />
+      ) : null}
+      {revealOnDisplay ? (
+        <PodcastArtworkPlaceholder
+          ready={!imageUri || displayState !== "loading"}
+        />
+      ) : null}
     </View>
   );
 }

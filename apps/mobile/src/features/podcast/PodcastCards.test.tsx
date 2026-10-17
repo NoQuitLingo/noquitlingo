@@ -25,6 +25,9 @@ vi.mock("react-native", async () => {
 
   return {
     ActivityIndicator: createHostComponent("ActivityIndicator"),
+    AppState: {
+      addEventListener: () => ({ remove: vi.fn() }),
+    },
     Image: createHostComponent("ReactNativeImage"),
     Modal: createHostComponent("Modal"),
     Pressable: createHostComponent("Pressable"),

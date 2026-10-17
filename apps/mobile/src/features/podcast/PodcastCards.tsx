@@ -119,7 +119,11 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
       style={[{ width }, themedStyles.shadowSoft]}
     >
       <View className="relative" style={{ aspectRatio: 1 }}>
-        <PodcastArtworkImage uris={imageUrls} className="h-full w-full" />
+        <PodcastArtworkImage
+          uris={imageUrls}
+          className="h-full w-full"
+          revealOnDisplay
+        />
         {canSubscribe || isSubscribed ? (
           <Pressable
             onPress={handleSubscribePress}
@@ -210,7 +214,11 @@ export function LibraryFeedCard({
           onPress={onPress}
           style={StyleSheet.absoluteFill}
         >
-          <PodcastArtworkImage uris={imageUrls} className="h-full w-full" />
+          <PodcastArtworkImage
+            uris={imageUrls}
+            className="h-full w-full"
+            revealOnDisplay
+          />
         </TouchableOpacity>
         {onUnsubscribePress && isOptionsOpen ? (
           <View

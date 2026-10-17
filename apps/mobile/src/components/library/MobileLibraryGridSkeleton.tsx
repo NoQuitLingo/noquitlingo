@@ -4,13 +4,17 @@ import { createThemedStyles } from "../../theme/mobileTheme";
 import { useThemedStyles } from "../../theme/mobileThemeContext";
 
 /** Shared two-column loading geometry for every mobile Library category. */
-export function MobileLibraryCoverSkeleton() {
+export function MobileLibraryCoverSkeleton({
+  style,
+}: {
+  style?: StyleProp<ViewStyle>;
+} = {}) {
   const styles = useThemedStyles(skeletonStyles);
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={styles.cover}
+      style={[styles.cover, style]}
     >
       <View style={styles.coverLine} />
       <View style={[styles.coverLine, styles.shortLine]} />

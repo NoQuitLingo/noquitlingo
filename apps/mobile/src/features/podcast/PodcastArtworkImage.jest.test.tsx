@@ -1,7 +1,11 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { ReduceMotion, withTiming } from "react-native-reanimated";
+import type { PodcastFeed } from "@lumoralingo/api";
 
+import { motionTokens } from "../../styles/tokens";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
+import { LibraryFeedCard, PodcastDiscoveryCard } from "./PodcastCards";
 
 // Candidate selection is this component's contract; scoped cache behavior is
 // exercised with its real shared view model in CachedCoverImage.test.tsx.
@@ -12,6 +16,16 @@ jest.mock("../../components/CachedCoverImage", () => ({
 jest.mock("lucide-react-native", () => ({
   Headphones: () => null,
 }));
+jest.mock("../../utils/navHelpers", () => ({
+  resolveAssetUrl: (value?: string | null) => value?.trim() || undefined,
+}));
+jest.mock("react-native-reanimated", () => ({
+  ...require("react-native-reanimated/mock"),
+  useSharedValue: (value: number) => require("react").useRef({ value }).current,
+  withTiming: jest.fn((value) => value),
+}));
+
+beforeEach(() => jest.clearAllMocks());
 
 const getRenderedImageUri = () =>
   (screen.getByTestId("podcast-artwork-image").props.source as { uri: string })
@@ -28,6 +42,11 @@ describe("PodcastArtworkImage", () => {
       />,
     );
     expect(getRenderedImageUri()).toContain("variant=large");
+    expect(
+      screen.queryByTestId("podcast-artwork-placeholder", {
+        includeHiddenElements: true,
+      }),
+    ).toBeNull();
 
     fireEvent(screen.getByTestId("podcast-artwork-image"), "error");
     expect(getRenderedImageUri()).toContain("variant=thumb");
@@ -78,5 +97,120 @@ describe("PodcastArtworkImage", () => {
 
     view.rerender(<PodcastArtworkImage uris={["download-cover"]} />);
     expect(getRenderedImageUri()).toBe("download-cover");
+  });
+});
+
+const placeholder = () =>
+  screen.getByTestId("podcast-artwork-placeholder", {
+    includeHiddenElements: true,
+  });
+
+const expectLibraryFade = () => {
+  expect(withTiming).toHaveBeenCalledTimes(1);
+  expect(withTiming).toHaveBeenCalledWith(
+    0,
+    expect.objectContaining({
+      duration: motionTokens.duration.standard,
+      reduceMotion: ReduceMotion.System,
+    }),
+  );
+};
+
+describe("Podcast cover reveals", () => {
+  it.each(["library", "search"] as const)(
+    "reveals %s covers only after native display without delaying metadata",
+    (tab) => {
+      const feed: PodcastFeed = {
+        id: 7,
+        title: "Learning English",
+        author: "Host",
+        image_url: "https://example.com/cover.jpg",
+        rss_url: "https://example.com/feed.xml",
+        episode_count: 12,
+      };
+      const card = (item: PodcastFeed) =>
+        tab === "library" ? (
+          <LibraryFeedCard item={item} onPress={jest.fn()} width={160} />
+        ) : (
+          <PodcastDiscoveryCard item={item} onPress={jest.fn()} width={160} />
+        );
+      const view = render(card(feed));
+      const image = screen.getByTestId("podcast-artwork-image");
+      expect(screen.getByText("Learning English")).toBeVisible();
+      expect(screen.getByText("Host")).toBeVisible();
+      expect(placeholder()).toHaveStyle({
+        position: "absolute",
+        top: 0,
+        bottom: 0,
+        left: 0,
+        right: 0,
+        opacity: 1,
+      });
+      expect(placeholder().props.pointerEvents).toBe("none");
+      expect(image.props.transition).toBe(0);
+      expect(withTiming).not.toHaveBeenCalled();
+
+      fireEvent(image, "display");
+      expectLibraryFade();
+      expect(screen.getByTestId("podcast-artwork-image")).toBe(image);
+
+      view.rerender(card({ ...feed, author: "Updated Host" }));
+      expect(screen.getByText("Updated Host")).toBeVisible();
+      expectLibraryFade();
+    },
+  );
+
+  it("keeps the placeholder while an alternate artwork candidate is pending", () => {
+    render(<PodcastArtworkImage uris={["large", "thumb"]} revealOnDisplay />);
+    const image = screen.getByTestId("podcast-artwork-image");
+    const { onError, onSettled, onDisplay } = image.props;
+    act(() => {
+      onError({ error: "unavailable" });
+      onSettled();
+    });
+    expect(getRenderedImageUri()).toBe("thumb");
+    expect(placeholder()).toHaveStyle({ opacity: 1 });
+    expect(withTiming).not.toHaveBeenCalled();
+
+    act(() => onDisplay());
+    expect(withTiming).not.toHaveBeenCalled();
+    fireEvent(screen.getByTestId("podcast-artwork-image"), "display");
+    expectLibraryFade();
+  });
+
+  it.each(["missing", "unavailable"])(
+    "reveals a local fallback for %s artwork",
+    (state) => {
+      render(
+        <PodcastArtworkImage
+          uris={state === "missing" ? [] : ["managed-cover", "provider-cover"]}
+          revealOnDisplay
+        />,
+      );
+      if (state === "unavailable") {
+        fireEvent(screen.getByTestId("podcast-artwork-image"), "settled");
+        // Managed terminal delivery reveals the local fallback, not a raw
+        // provider request that bypasses the scoped cover owner.
+        expect(getRenderedImageUri()).toBe("managed-cover");
+      }
+      expect(screen.getByTestId("podcast-artwork-fallback")).toBeTruthy();
+      expectLibraryFade();
+    },
+  );
+
+  it("resets a recycled cover and ignores its previous image's late display", () => {
+    const view = render(<PodcastArtworkImage uri="old" revealOnDisplay />);
+    const oldDisplay = screen.getByTestId("podcast-artwork-image").props
+      .onDisplay;
+    fireEvent(screen.getByTestId("podcast-artwork-image"), "display");
+    expectLibraryFade();
+    jest.mocked(withTiming).mockClear();
+
+    view.rerender(<PodcastArtworkImage uri="new" revealOnDisplay />);
+    expect(placeholder()).toHaveStyle({ opacity: 1 });
+    act(() => oldDisplay());
+    expect(withTiming).not.toHaveBeenCalled();
+    fireEvent(screen.getByTestId("podcast-artwork-image"), "display");
+    expectLibraryFade();
   });
 });
