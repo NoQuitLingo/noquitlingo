@@ -120,6 +120,39 @@ it("keeps a restored playlist visible during a failed refresh and updates it aft
   });
   await screen.findByText("Updated mix");
 });
+it("keeps restoring saved playlists when startup preparation fails first", async () => {
+  await prepare();
+  await restart();
+  let release!: () => void;
+  const restoration = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const query = fixture.storage.query.bind(fixture.storage);
+  jest
+    .spyOn(fixture.storage, "query")
+    .mockImplementation(async (scope, options) => {
+      if (options.collection === "podcast-memberships") await restoration;
+      return query(scope, options);
+    });
+  jest.mocked(apiGet).mockRejectedValue(new TypeError("offline"));
+  fixture.runtime.setAvailable(true);
+  try {
+    mount();
+    await waitFor(() =>
+      expect(
+        fixture.runtime.refreshState(podcastPlaylistsLocalResource().id),
+      ).toBe("failed"),
+    );
+    expect(model.loading).toBe(true);
+    expect(model.loadFailed).toBe(false);
+    release();
+    await screen.findByText("Learning mix");
+    expect(model.loadFailed).toBe(false);
+  } finally {
+    release();
+  }
+});
+
 it("ignores an updater retained by the previous account", async () => {
   await prepare();
   mount();

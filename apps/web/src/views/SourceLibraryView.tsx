@@ -1601,7 +1601,7 @@ export default function SourceLibraryView() {
               }
             />
 
-            {loading ? (
+            {loading && !activeSource ? (
               <SourceLibraryLoadingPanel />
             ) : activeSource ? (
               <div>
@@ -1640,7 +1640,7 @@ export default function SourceLibraryView() {
                     })}
                   >
                     {!loadingInitialShelfSearch &&
-                    loadingMoreDisplayedItems &&
+                    (loading || loadingMoreDisplayedItems) &&
                     filteredItems.length === 0 ? (
                       <div
                         role="status"

@@ -125,6 +125,41 @@ it("keeps a successful missing envelope loading through sync and the commit-to-r
   }
 });
 
+it.each([true, false])(
+  "waits for initial local restoration before reporting a failed refresh (saved=%s)",
+  async (saved) => {
+    const owner = await fixture();
+    if (saved) await owner.save(["Retained book"]);
+    const publication = deferred();
+    owner.holdRead(publication.promise);
+    owner.resource.synchronize = vi.fn(async () => {
+      throw new TypeError("offline");
+    });
+    const view = renderHook(() =>
+      useLocalResourceModel(owner.cache, owner.resource, true, owner.client),
+    );
+    try {
+      await waitFor(() =>
+        expect(owner.runtime.refreshState(owner.resource.id)).toBe("failed"),
+      );
+      expect(view.result.current.data.isLoading).toBe(true);
+      expect(view.result.current.data.error).toBeNull();
+      act(() => publication.resolve());
+      await waitFor(() => {
+        expect(view.result.current.data.isLoading).toBe(false);
+        expect(view.result.current.data.error).toMatchObject({
+          code: "unavailable",
+        });
+      });
+      expect(view.result.current.data.value).toEqual(
+        saved ? ["Retained book"] : undefined,
+      );
+    } finally {
+      publication.resolve();
+    }
+  },
+);
+
 it.each([{ value: [] }, { value: null }, { value: ["Retained book"] }])(
   "does not block an admitted value $value during remote work or local rereads",
   async ({ value }) => {

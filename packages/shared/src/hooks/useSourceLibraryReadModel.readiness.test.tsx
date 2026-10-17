@@ -65,6 +65,35 @@ it.each([null, "builtin:reading:local"])(
   },
 );
 
+it("reports an authoritative denial without waiting for a pending local restoration", async () => {
+  const owner = await fixture();
+  let release!: () => void;
+  const restoration = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const query = owner.storage.query.bind(owner.storage);
+  vi.spyOn(owner.storage, "query").mockImplementation(
+    async (scope, options) => {
+      await restoration;
+      return query(scope, options);
+    },
+  );
+  owner.request.mockImplementation(
+    async () => new Response(null, { status: 403 }),
+  );
+  const view = owner.mount("builtin:reading:local");
+  try {
+    await waitFor(() =>
+      expect(view.result.current.data.failure).toMatchObject({
+        code: "forbidden",
+      }),
+    );
+    expect(view.result.current.data.sources).toEqual([]);
+  } finally {
+    await act(async () => release());
+  }
+});
+
 it("retries genuine local-read failures even when acquisition itself succeeded", async () => {
   const owner = await fixture();
   let failRead = true;

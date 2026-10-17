@@ -297,6 +297,36 @@ describe("source library content and short-lived state model", () => {
     expect(model.data.isLoading).toBe(false);
   });
 
+  it("keeps the selected shelf loading when directory metadata restores before its page after failed revalidation", async () => {
+    await warm();
+    local.runtime.requestRefresh(["library"]);
+    let release!: () => void;
+    const restoration = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const query = local.storage.query.bind(local.storage);
+    vi.spyOn(local.storage, "query").mockImplementation(
+      async (scope, options) => {
+        if (options.collection === "library-memberships") await restoration;
+        return query(scope, options);
+      },
+    );
+    request.mockRejectedValue(new TypeError("offline"));
+    try {
+      await mount();
+      expect(model.data.hasDirectory).toBe(true);
+      expect(model.data.hasPage).toBe(false);
+      expect(model.data.failure).toBeNull();
+      expect(model.data.isLoading).toBe(true);
+      await act(async () => release());
+      await flush();
+      expect(model.data.sources[0].items[0].title).toBe("Book");
+      expect(model.data.isLoading).toBe(false);
+    } finally {
+      release();
+    }
+  });
+
   it("does not project the previous source page while the next source is loading", async () => {
     runtime.client.setDefaultOptions({
       queries: {

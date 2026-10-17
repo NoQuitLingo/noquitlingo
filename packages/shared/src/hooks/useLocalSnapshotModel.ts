@@ -87,10 +87,10 @@ export function useLocalResourceModel<T>(
   const error = useMemo(
     () =>
       local.failure ??
-      (enabled && local.refreshStatus === "failed"
+      (enabled && !local.isLoading && local.refreshStatus === "failed"
         ? new CacheReadError("unavailable")
         : null),
-    [local.failure, enabled, local.refreshStatus],
+    [local.failure, enabled, local.isLoading, local.refreshStatus],
   );
   return {
     data: {

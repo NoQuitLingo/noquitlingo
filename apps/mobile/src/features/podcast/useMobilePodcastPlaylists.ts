@@ -43,10 +43,10 @@ export function useMobilePodcastPlaylists(_enabled = true) {
     playlists,
     loading:
       local.data === undefined &&
-      !local.failure &&
-      local.refreshStatus !== "failed",
+      (local.isLoading || (!local.failure && local.refreshStatus !== "failed")),
     loadFailed:
       local.data === undefined &&
+      !local.isLoading &&
       (Boolean(local.failure) || local.refreshStatus === "failed"),
     load,
     setPlaylists,

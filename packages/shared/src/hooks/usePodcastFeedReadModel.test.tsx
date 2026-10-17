@@ -88,6 +88,33 @@ afterEach(async () => {
 });
 
 describe("podcast feed read model", () => {
+  it("waits for the initial local read before reporting a failed acquisition", async () => {
+    let release!: () => void;
+    const restoration = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const query = local.storage.query.bind(local.storage);
+    vi.spyOn(local.storage, "query").mockImplementation(
+      async (scope, options) => {
+        await restoration;
+        return query(scope, options);
+      },
+    );
+    request.mockRejectedValue(new TypeError("offline"));
+    try {
+      await mount();
+      expect(request).toHaveBeenCalled();
+      expect(model.data.isLoading).toBe(true);
+      expect(model.data.failure).toBeNull();
+      await act(async () => release());
+      await flush();
+      expect(model.data.isLoading).toBe(false);
+      expect(model.data.failure).toMatchObject({ code: "unavailable" });
+    } finally {
+      release();
+    }
+  });
+
   it("keeps episodes visible during an expanded local read without another transport request", async () => {
     const full = body();
     full.total_episodes = 6;

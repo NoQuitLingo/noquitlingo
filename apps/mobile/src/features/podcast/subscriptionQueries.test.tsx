@@ -166,6 +166,36 @@ describe("mobile podcast domain cache consumers", () => {
     expect(recent.isLoading).toBe(false);
   });
 
+  it("does not report a refresh failure while saved subscriptions are still restoring", async () => {
+    await prepareSubscriptions();
+    let release!: () => void;
+    const restoration = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const query = business.storage.query.bind(business.storage);
+    vi.spyOn(business.storage, "query").mockImplementation(
+      async (scope, options) => {
+        await restoration;
+        return query(scope, options);
+      },
+    );
+    mocks.request.mockRejectedValue(new TypeError("offline"));
+    try {
+      await mountSubscriptions();
+      expect(business.runtime.refreshState("podcast:subscriptions")).toBe(
+        "failed",
+      );
+      expect(subscriptions.isLoading).toBe(true);
+      expect(subscriptions.hasError).toBe(false);
+      await act(async () => release());
+      await flush();
+      expect(subscriptions.feeds[0]?.title).toBe("saved");
+      expect(subscriptions.isLoading).toBe(false);
+    } finally {
+      release();
+    }
+  });
+
   it("restores subscriptions before a background refresh finishes", async () => {
     await prepareSubscriptions();
     await vi.advanceTimersByTimeAsync(6 * 60_000);

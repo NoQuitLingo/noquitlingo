@@ -191,7 +191,7 @@ export function usePodcastFeedReadModel({
     currentRequest,
   ]);
   const failure =
-    failureForWindow ??
+    (denied || !local.isLoading ? failureForWindow : null) ??
     (local.failure
       ? local.failure instanceof CacheReadError
         ? local.failure

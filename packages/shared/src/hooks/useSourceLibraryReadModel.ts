@@ -257,14 +257,18 @@ export function useSourceLibraryReadModel({
   const retryPages = pageError ? loadMore : page.refresh;
   const localFailure =
     directory.failure ?? (selectedSourceAbsent ? null : page.failure);
+  // A failed revalidation cannot attest that saved content is unavailable
+  // while either initial local read is still pending. Denials and local read
+  // errors retain their immediate recovery/withdrawal semantics.
+  const restoring =
+    directory.isLoading || (!selectedSourceAbsent && page.isLoading);
   const failure =
     (denied
       ? restricts(state.error)
         ? state.error
         : (failures.directory ?? failures.page)
       : null) ??
-    failures.directory ??
-    failures.page ??
+    (restoring ? null : (failures.directory ?? failures.page)) ??
     (localFailure
       ? localFailure instanceof CacheReadError
         ? localFailure
@@ -309,8 +313,8 @@ export function useSourceLibraryReadModel({
       hasPage: !!page.data || !selectedId,
       isLoadMoreError: !!pageError,
       isLoading:
-        !sources.length &&
-        (directory.isLoading || (!selectedSourceAbsent && page.isLoading)),
+        (!sources.length && directory.isLoading) ||
+        (!selectedSourceAbsent && page.isLoading),
       isLoadingMore:
         !selectedSourceAbsent &&
         (loadingMore ||

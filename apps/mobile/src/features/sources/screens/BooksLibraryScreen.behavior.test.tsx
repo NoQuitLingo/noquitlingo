@@ -2473,6 +2473,47 @@ describe("BooksLibraryScreen", () => {
     expect(screen.getByText("Book One")).toBeTruthy();
   });
 
+  it("does not flash Retry when startup revalidation fails before saved books finish restoring", async () => {
+    const first = renderWithProviders(<SourcesScreen hideBack />);
+    await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
+    first.unmount();
+    await reopenBooksBusiness();
+    let release!: () => void;
+    const restoration = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const query = business.storage.query.bind(business.storage);
+    vi.spyOn(business.storage, "query").mockImplementation(
+      async (scope, options) => {
+        if (options.collection === "library-sources") await restoration;
+        return query(scope, options);
+      },
+    );
+    cacheFixture.request.mockRejectedValue(
+      new TypeError("Network request failed"),
+    );
+    business.runtime.setAvailable(true);
+    try {
+      await renderSourcesScreen();
+      await waitFor(() =>
+        expect(business.runtime.refreshState("library:directory")).toBe(
+          "failed",
+        ),
+      );
+      expect(screen.queryByText("Book One")).toBeNull();
+      const retryWhileRestoring = !!screen.queryByLabelText("Try again");
+      expect(
+        screen.getAllByLabelText("Loading shelf items…").length,
+      ).toBeGreaterThan(0);
+      await act(async () => release());
+      await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
+      expect(!!screen.queryByLabelText("Try again")).toBe(false);
+      expect(retryWhileRestoring).toBe(false);
+    } finally {
+      release();
+    }
+  });
+
   it.each([403, 404, 410, 503])(
     "does not turn reading-index polling into forced shelf retries after HTTP %s",
     async (status) => {
