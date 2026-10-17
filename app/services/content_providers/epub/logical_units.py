@@ -9,6 +9,7 @@ import hashlib
 import posixpath
 import re
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import replace
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import unquote
 
@@ -497,6 +498,11 @@ class _LogicalUnitPlanner:
                 # Repair the selected fragment plan, not the ranking of books
                 # already served by a complete spine/heading/range strategy.
                 selected = self._preserve_containing_toc_range(expanded, candidates)
+        recovered_range = self._recover_navigation_toc_range(
+            articles, package, selected
+        )
+        if recovered_range is not None:
+            selected = recovered_range
         report = self._build_parse_report(selected, package)
         if report.get("quality_status") == "failed":
             return [], report
@@ -570,6 +576,381 @@ class _LogicalUnitPlanner:
         if len(units) < 2:
             return None
         return self._make_candidate("toc_spine_range", units, package)
+
+    def _recover_navigation_toc_range(
+        self,
+        articles: List[Dict[str, Any]],
+        package: Optional[EpubPackage],
+        selected: Dict[str, Any],
+    ) -> Optional[Dict[str, Any]]:
+        """Recover a collapsed heading plan, without changing ordinary ranking."""
+        metrics = selected.get("metrics") or {}
+        if (
+            package is None
+            or not package.toc
+            or selected.get("strategy") != "heading_fallback"
+            or float(metrics.get("document_coverage_ratio") or 0) >= 0.5
+            or float(metrics.get("sentence_coverage_ratio") or 0) >= 0.5
+        ):
+            return None
+
+        # An explicit start must identify one physical document. A nested NCX
+        # parent is not evidence that its child targets the same document.
+        paths = [str(article.get("document_path") or "") for article in articles]
+        migration_paths = [
+            posixpath.normpath(unquote(path).replace("\\", "/").split("#", 1)[0])
+            .lstrip("./")
+            .casefold()
+            for path in paths
+        ]
+        # Migration intentionally normalizes case/escapes. Refuse this recovery
+        # if that would conflate distinct physical members or empty identities.
+        if (
+            not all(paths)
+            or not all(migration_paths)
+            or len(set(migration_paths)) != len(paths)
+        ):
+            return None
+        alias_indexes: dict[str, set[int]] = {}
+        for index, article in enumerate(articles):
+            path = str(article.get("document_path") or "")
+            if path:
+                for alias in toc_path_aliases(path, package):
+                    alias_indexes.setdefault(alias, set()).add(index)
+        resolved: list[tuple[EpubTocItem, Optional[int], Optional[str]]] = []
+        document_starts: set[int] = set()
+        for item in self._iter_toc_items(list(package.toc)):
+            path, fragment = self._split_toc_href(item.href)
+            # Match the factory's directed lookup exactly. Expanding the TOC
+            # path too can resolve a boundary the factory would then skip.
+            indexes = (
+                alias_indexes.get(posixpath.normpath(path.replace("\\", "/")), set())
+                if path
+                else set()
+            )
+            if len(indexes) > 1 or (fragment and len(indexes) != 1):
+                return None
+            index = next(iter(indexes), None)
+            resolved.append((item, index, fragment))
+            if index is not None and not fragment:
+                document_starts.add(index)
+
+        # Suppress only positively identified navigation fragments that have
+        # their own explicit whole-document start. Genuine chapter fragments,
+        # missing anchors and ambiguous ownership still refuse range recovery.
+        filtered: list[EpubTocItem] = []
+        suppressed = 0
+        positions: dict[int, dict[str, int]] = {}
+        for item, index, fragment in resolved:
+            if fragment:
+                if index is None or index not in document_starts:
+                    return None
+                blocks = self._article_blocks(articles[index])
+                if index not in positions:
+                    positions[index] = {}
+                    for block_index, block in enumerate(blocks):
+                        if block.source_fragment:
+                            positions[index].setdefault(
+                                block.source_fragment, block_index
+                            )
+                start = positions[index].get(
+                    fragment, positions[index].get(unquote(fragment))
+                )
+                if start is None:
+                    return None
+                following = [
+                    positions[index].get(value, positions[index].get(unquote(value)))
+                    for _, other_index, value in resolved
+                    if other_index == index and value
+                ]
+                end = min(
+                    (
+                        value
+                        for value in following
+                        if value is not None and value > start
+                    ),
+                    default=len(blocks),
+                )
+                if not self._is_navigation_toc_section(blocks, start, end, item.title):
+                    return None
+                suppressed += 1
+                continue
+            # Flatten only this private range view; the original package and
+            # its hierarchy remain unchanged for every other strategy/report.
+            filtered.append(replace(item, children=()))
+        if not suppressed:
+            return None
+        recovered = self._build_toc_spine_candidate(
+            articles, replace(package, toc=filtered)
+        )
+        if recovered is None:
+            return None
+        units = list(recovered["units"])
+        old_paths = {
+            str(span.get("document_path") or "")
+            for unit in selected.get("units") or ()
+            for span in unit.get("document_spans") or ()
+        }
+        navigation_labels: dict[str, list[str]] = {}
+        for item, index, fragment in resolved:
+            if fragment and index is not None:
+                navigation_labels.setdefault(paths[index], []).append(item.title)
+        path_indexes = {path: index for index, path in enumerate(paths)}
+        preserved_navigation_paths: set[str] = set()
+        preserved_continuation_documents = 0
+        kept_units = []
+        for unit in units:
+            spans = unit.get("document_spans") or ()
+            if spans:
+                path = str(spans[0].get("document_path") or "")
+                if path in old_paths and path in navigation_labels:
+                    index = path_indexes[path]
+                    article = articles[index]
+                    blocks = self._article_blocks(article)
+                    span_paths = [
+                        str(span.get("document_path") or "") for span in spans
+                    ]
+                    suffix = articles[index + 1 : index + len(spans)]
+                    toc_item = next(
+                        (
+                            item
+                            for item, target, fragment in resolved
+                            if target == index
+                            and not fragment
+                            and item.href == unit.get("toc_href")
+                        ),
+                        None,
+                    )
+                    if (
+                        toc_item is not None
+                        and unit.get("document_path") == path
+                        and not unit.get("start_fragment")
+                        and span_paths == paths[index : index + len(spans)]
+                        and not old_paths.intersection(span_paths[1:])
+                        and all(
+                            int(span.get("physical_start") or 0) == 0
+                            and int(span.get("physical_end") or 0)
+                            == self.get_block_sentence_count(articles[index + offset])
+                            for offset, span in enumerate(spans)
+                        )
+                        and any(
+                            self._is_navigation_toc_section(
+                                blocks, 0, len(blocks), label
+                            )
+                            for label in navigation_labels[path]
+                        )
+                    ):
+                        # Keep every old navigation slice with its exact owner.
+                        # A leading whole navigation page may share an official
+                        # range with untargeted front/body continuation files:
+                        # rebuild that COMPLETE contiguous suffix, never trim
+                        # sentences or remove a middle/ambiguous physical page.
+                        if suffix:
+                            kept_units.append(
+                                self._merge_article_units(suffix, toc_item, None)
+                            )
+                            preserved_continuation_documents += len(suffix)
+                        preserved_navigation_paths.add(path)
+                        continue
+            kept_units.append(unit)
+        if preserved_navigation_paths:
+            if not kept_units:
+                return None
+            recovered = self._make_candidate("toc_spine_range", kept_units, package)
+            units = list(recovered["units"])
+        covered_paths = {
+            str(span.get("document_path") or "")
+            for unit in units
+            for span in unit.get("document_spans") or ()
+        }
+        preserved = 0
+        for old_unit in selected.get("units") or ():
+            old_spans = old_unit.get("document_spans") or ()
+            if self._range_covers_fragment_units(recovered, {"units": [old_unit]}):
+                continue
+            # An old selected navigation slice can be filtered out by the
+            # ordinary whole-document policy. Keep it unchanged, but never
+            # duplicate a partially covered document or lose its old anchors.
+            if len(old_spans) != 1 or any(
+                str(span.get("document_path") or "") in covered_paths
+                for span in old_spans
+            ):
+                return None
+            units.append(old_unit)
+            preserved += 1
+        if preserved:
+            order = {
+                str(article.get("document_path") or ""): index
+                for index, article in enumerate(articles)
+            }
+            units.sort(
+                key=lambda unit: (
+                    order.get(str(unit.get("document_path") or ""), len(articles)),
+                    int(
+                        (unit.get("document_spans") or [{}])[0].get("physical_start")
+                        or 0
+                    ),
+                )
+            )
+            recovered = self._make_candidate("toc_spine_range", units, package)
+
+        # Physical containment alone does not prove migration ownership. A
+        # partial old heading must still have a unique same-document/title
+        # owner, rather than falling through to an unrelated global title.
+        for old_unit in selected.get("units") or ():
+            title = " ".join(str(old_unit.get("title") or "").casefold().split())
+            matches = [
+                unit
+                for unit in recovered.get("units") or ()
+                if unit.get("document_path") == old_unit.get("document_path")
+                and " ".join(str(unit.get("title") or "").casefold().split()) == title
+            ]
+            if len(matches) != 1 or not self._range_covers_fragment_units(
+                {"units": matches}, {"units": [old_unit]}
+            ):
+                return None
+        recovered_metrics = recovered.get("metrics") or {}
+        if (
+            int(recovered_metrics.get("useful_unit_count") or 0) < 3
+            or float(recovered_metrics.get("document_coverage_ratio") or 0) < 0.9
+            or float(recovered_metrics.get("sentence_coverage_ratio") or 0) < 0.9
+            or float(recovered_metrics.get("sentence_overflow_ratio") or 0) > 0.05
+            or set(recovered.get("warnings") or ()).intersection(
+                {"weak_toc", "collapsed_units"}
+            )
+        ):
+            return None
+        recovered["warnings"] = sorted(
+            {*recovered.get("warnings", []), "navigation_toc_range_recovered"}
+        )
+        recovered_metrics["suppressed_navigation_fragment_count"] = suppressed
+        recovered_metrics["preserved_heading_unit_count"] = preserved
+        recovered_metrics["preserved_navigation_document_count"] = len(
+            preserved_navigation_paths
+        )
+        recovered_metrics["preserved_navigation_continuation_document_count"] = (
+            preserved_continuation_documents
+        )
+        return recovered
+
+    @staticmethod
+    def _navigation_footer_sentence(
+        text: str, uncovered: str, hrefs: list[str]
+    ) -> bool:
+        normalized = " ".join(text.casefold().split())
+        outside = " ".join(uncovered.casefold().split())
+        if re.fullmatch(
+            r"be the first to (?:learn|hear|know)(?: of| about)? "
+            r"(?:new releases|special offers|updates)"
+            r"(?: and (?:new releases|special offers|updates))*[:.!]?",
+            normalized,
+        ):
+            return True
+        if not any(
+            href.startswith(("http://", "https://", "mailto:")) for href in hrefs
+        ):
+            return False
+        if re.search(r"\b(?:mailing list|newsletter)\b", normalized) and re.fullmatch(
+            r"(?:join(?: our| the)?|subscribe(?: to)?(?: our| the)?|sign up(?: for)?(?: our| the)?)\s*[:.!]?",
+            outside,
+        ):
+            return True
+        if re.search(
+            r"\b(?:facebook|twitter|tweets|instagram)\b", normalized
+        ) and re.fullmatch(
+            r"(?:like us on|follow (?:our|us on))(?: (?:facebook|twitter|tweets|instagram))?\s*[:.!]?",
+            outside,
+        ):
+            return True
+        return any(href.startswith("mailto:") for href in hrefs) and bool(
+            re.fullmatch(
+                r"contact us (?:at|via)(?: \(or via (?:the|our) social(?: network)? links(?: below)?\))? and let us know[.!]?",
+                outside,
+            )
+        )
+
+    @classmethod
+    def _is_navigation_toc_section(
+        cls, blocks: Sequence[ContentBlock], start: int, end: int, title: str
+    ) -> bool:
+        """Require linked navigation; validate and bound footer sentences too."""
+        label = " ".join(str(title or "").casefold().split())
+        if not re.search(
+            r"\b(?:contents?|catalog(?:ue)?|index)\b|\blist of (?:titles|chapters)\b|\bbrowse (?:e[- ]?books|books|titles)\b",
+            label,
+        ):
+            return False
+        linked_sentences = unlinked_sentences = unlinked_characters = 0
+        footer_sentences = footer_characters = 0
+        for block in blocks[start:end]:
+            if block.type != BlockType.PARAGRAPH:
+                continue
+            text = str(block.text or "")
+            links = sorted(
+                (span.start, span.end, span.attributes["href"])
+                for span in block.inline_spans
+                if span.kind == "link" and span.attributes.get("href")
+            )
+            if any(not 0 <= left <= right <= len(text) for left, right, _ in links):
+                return False
+            if len(block.sentences) != len(block.sentence_spans) or any(
+                not 0 <= span.start <= span.end <= len(text)
+                for span in block.sentence_spans
+            ):
+                return False
+            if " ".join(text.casefold().split()) == label:
+                continue
+            if not block.sentence_spans and any(char.isalnum() for char in text):
+                return False
+            records = []
+            for sentence in block.sentence_spans:
+                cursor = sentence.start
+                outside: list[str] = []
+                hrefs: list[str] = []
+                for left, right, href in links:
+                    if right <= cursor or left >= sentence.end:
+                        continue
+                    outside.append(text[cursor : max(cursor, left)])
+                    cursor = max(cursor, min(right, sentence.end))
+                    hrefs.append(href)
+                outside.append(text[cursor : sentence.end])
+                records.append(
+                    (
+                        text[sentence.start : sentence.end],
+                        "".join(outside),
+                        hrefs,
+                    )
+                )
+            # The optional short request question is allowed only together
+            # with one exact contact-mailto sentence, not arbitrary prose
+            # before or after an outbound link in the same paragraph.
+            contact_question = (
+                len(records) == 2
+                and bool(
+                    re.fullmatch(
+                        r"is there (?:an?|any) (?:author|artist)(?: or (?:an? )?(?:author|artist))? you would like to see in (?:a|our|the) series\?",
+                        " ".join(records[0][0].casefold().split()),
+                    )
+                )
+                and any(href.startswith("mailto:") for href in records[1][2])
+                and cls._navigation_footer_sentence(*records[1])
+            )
+            for index, (sentence_text, uncovered, hrefs) in enumerate(records):
+                if hrefs and not any(char.isalnum() for char in uncovered):
+                    linked_sentences += 1
+                elif cls._navigation_footer_sentence(
+                    sentence_text, uncovered, hrefs
+                ) or (index == 0 and contact_question):
+                    footer_sentences += 1
+                    footer_characters += len(sentence_text)
+                    if footer_sentences > 8 or footer_characters > 512:
+                        return False
+                else:
+                    unlinked_sentences += 1
+                    unlinked_characters += len(sentence_text)
+                    if unlinked_sentences > 1 or unlinked_characters > 160:
+                        return False
+        return linked_sentences > 0 and linked_sentences >= unlinked_sentences
 
     def _article_blocks(self, article: Dict[str, Any]) -> Sequence[ContentBlock]:
         # Candidate plans never mutate blocks. Keep scratch-backed sequences
