@@ -213,6 +213,7 @@ export function PodcastHomeContinueRail({
                 <PodcastArtworkImage
                   uris={item.artworkUris}
                   className="h-full w-full"
+                  revealOnDisplay
                 />
                 <View
                   className="absolute inset-0"

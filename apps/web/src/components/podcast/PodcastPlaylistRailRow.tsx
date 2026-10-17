@@ -5,6 +5,7 @@ import { Check, ListMusic, Loader2, Pencil, Play, X } from "lucide-react";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 import { coverOverlayActionMenuButtonClass } from "../../views/shared/coverActionStyles";
 import PodcastArtworkImage from "./PodcastArtworkImage";
+import { CoverRevealPlaceholder } from "../ui/CoverRevealPlaceholder";
 
 interface PodcastPlaylistRailRowProps {
   coverImageUrls?: string[];
@@ -462,13 +463,16 @@ function isPlaylistRowControl(target: EventTarget | null): boolean {
 
 function FanCoverImage({ src, onError }: { src: string; onError: () => void }) {
   return (
-    <PodcastArtworkImage
-      src={src}
-      alt=""
-      draggable={false}
-      referrerPolicy="no-referrer"
-      onError={onError}
-      className="h-full w-full object-cover transition-transform duration-500 group-hover/row:scale-110 lg:group-hover/row:scale-105 lg:motion-reduce:transition-none"
-    />
+    <span className="cover-reveal-boundary absolute inset-0">
+      <PodcastArtworkImage
+        src={src}
+        alt=""
+        draggable={false}
+        referrerPolicy="no-referrer"
+        onError={onError}
+        className="h-full w-full object-cover transition-transform duration-500 group-hover/row:scale-110 lg:group-hover/row:scale-105 lg:motion-reduce:transition-none"
+      />
+      <CoverRevealPlaceholder />
+    </span>
   );
 }

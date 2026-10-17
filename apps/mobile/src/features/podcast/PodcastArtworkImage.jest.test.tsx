@@ -6,6 +6,8 @@ import type { PodcastFeed } from "@lumoralingo/api";
 import { motionTokens } from "../../styles/tokens";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
 import { LibraryFeedCard, PodcastDiscoveryCard } from "./PodcastCards";
+import { PodcastHomeContinueRail } from "./PodcastHomeSurfaces";
+import { PodcastPlaylistCoverStack } from "./PodcastPlaylistCoverStack";
 
 // Candidate selection is this component's contract; scoped cache behavior is
 // exercised with its real shared view model in CachedCoverImage.test.tsx.
@@ -157,6 +159,55 @@ describe("Podcast cover reveals", () => {
       view.rerender(card({ ...feed, author: "Updated Host" }));
       expect(screen.getByText("Updated Host")).toBeVisible();
       expectLibraryFade();
+    },
+  );
+
+  it("uses the same reveal for Continue Listening artwork", () => {
+    render(
+      <PodcastHomeContinueRail
+        items={[
+          {
+            id: 42,
+            title: "Continue episode",
+            feedTitle: "Learning English",
+            artworkUris: ["continue-cover"],
+            progressPercent: 25,
+            remainingLabel: "15:00 LEFT",
+          },
+        ]}
+        onPressItem={jest.fn()}
+      />,
+    );
+    expect(screen.getByText("Continue episode")).toBeVisible();
+    expect(withTiming).not.toHaveBeenCalled();
+    fireEvent(screen.getByTestId("podcast-artwork-image"), "display");
+    expectLibraryFade();
+  });
+
+  it.each([false, true])(
+    "reveals playlist covers without animating compact icons (compact: %s)",
+    (compact) => {
+      render(
+        <PodcastPlaylistCoverStack
+          coverImageUrls={["playlist-cover"]}
+          compact={compact}
+        />,
+      );
+      const image = screen.getByTestId("playlist-cover-playlist-cover", {
+        includeHiddenElements: true,
+      });
+      if (compact) {
+        expect(
+          screen.queryByTestId("podcast-artwork-placeholder", {
+            includeHiddenElements: true,
+          }),
+        ).toBeNull();
+        expect(withTiming).not.toHaveBeenCalled();
+      } else {
+        expect(placeholder()).toHaveStyle({ opacity: 1 });
+        fireEvent(image, "display");
+        expectLibraryFade();
+      }
     },
   );
 

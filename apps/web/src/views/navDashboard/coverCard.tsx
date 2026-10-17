@@ -3,6 +3,7 @@ import { useEffect, useState, type SyntheticEvent } from "react";
 
 import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
 import CachedImage from "../../components/CachedImage";
+import { CoverRevealPlaceholder } from "../../components/ui/CoverRevealPlaceholder";
 import "./coverCard.css";
 
 interface CoverCardItem {
@@ -130,12 +131,14 @@ export const CoverCard = ({
   imagePriority,
   onCoverReady,
   showLoadingSkeleton = false,
+  revealOnLoad = false,
 }: {
   item: CoverCardItem;
   forceAspectClass?: string;
   imagePriority?: "high";
   onCoverReady?: () => void;
   showLoadingSkeleton?: boolean;
+  revealOnLoad?: boolean;
 }) => {
   const { formatter, t } = useI18n();
   const isPodcast =
@@ -176,9 +179,12 @@ export const CoverCard = ({
 
   return (
     <div
-      className={`${showLoadingSkeleton ? "cover-loading-boundary" : ""} relative w-full ${aspectClass} overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${item.coverTone} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}
+      className={`${revealOnLoad ? "cover-reveal-boundary" : showLoadingSkeleton ? "cover-loading-boundary" : ""} relative w-full ${aspectClass} overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${item.coverTone} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}
     >
-      {showLoadingSkeleton && coverImage && !coverUnavailable ? (
+      {showLoadingSkeleton &&
+      !revealOnLoad &&
+      coverImage &&
+      !coverUnavailable ? (
         <div
           data-cover-loading-skeleton="true"
           aria-hidden="true"
@@ -234,6 +240,7 @@ export const CoverCard = ({
           </div>
         </>
       ) : null}
+      {revealOnLoad ? <CoverRevealPlaceholder /> : null}
       <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/35" />
       <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-2">
         <div className={normalCoverBadgeClass}>{label}</div>

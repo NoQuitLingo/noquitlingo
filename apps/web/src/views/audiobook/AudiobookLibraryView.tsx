@@ -559,6 +559,7 @@ function AudiobookLibraryContent({
                         <CoverCard
                           item={coverItem}
                           imagePriority={index === 0 ? "high" : undefined}
+                          revealOnLoad
                         />
                       </button>
 

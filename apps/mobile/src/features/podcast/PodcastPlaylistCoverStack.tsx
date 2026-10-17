@@ -42,6 +42,7 @@ export function PodcastPlaylistCoverStack({
             testID={`playlist-cover-${backCover}`}
             uri={backCover}
             cacheOnly={cacheOnly}
+            revealOnDisplay={!compact}
           />
         </View>
       ) : null}
@@ -58,6 +59,7 @@ export function PodcastPlaylistCoverStack({
             testID={`playlist-cover-${middleCover}`}
             uri={middleCover}
             cacheOnly={cacheOnly}
+            revealOnDisplay={!compact}
           />
         </View>
       ) : null}
@@ -79,6 +81,7 @@ export function PodcastPlaylistCoverStack({
             testID={`playlist-cover-${frontCover}`}
             uri={frontCover}
             cacheOnly={cacheOnly}
+            revealOnDisplay={!compact}
           />
         </View>
       ) : (

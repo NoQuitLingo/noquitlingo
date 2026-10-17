@@ -1,3 +1,4 @@
+import { useCallback, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { AlertTriangle, Images, ScanText } from "lucide-react-native";
 import { type MessageKey } from "@lumoralingo/i18n";
@@ -10,6 +11,7 @@ import {
 } from "@lumoralingo/shared";
 
 import { CachedCoverImage } from "../../components/CachedCoverImage";
+import { MobileLibraryCoverPlaceholder } from "../../components/library/MobileLibraryCoverPlaceholder";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -54,6 +56,47 @@ const OCR_JOB_MESSAGE_KEYS: Record<ComicOcrJobLabelState["kind"], MessageKey> =
     ready: "content:comic.ocrJobReady",
     cancelled: "content:comic.ocrCancelled",
   };
+
+/** Reset native display readiness before a recycled card changes artwork. */
+function ComicLibraryCover({
+  imageSource,
+  title,
+}: {
+  imageSource?: { uri: string; headers?: Record<string, string> };
+  title: string;
+}) {
+  const { colors } = useMobileTheme();
+  const styles = useThemedStyles(comicCardStyles);
+  const [ready, setReady] = useState(!imageSource);
+  const handleSettled = useCallback(() => setReady(true), []);
+
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <View style={styles.coverFallback}>
+        <Images color={colors.text.muted} size={34} />
+        <Text numberOfLines={3} style={styles.coverFallbackTitle}>
+          {title}
+        </Text>
+      </View>
+      {imageSource ? (
+        <CachedCoverImage
+          contentFit="cover"
+          onDisplay={handleSettled}
+          onSettled={handleSettled}
+          recyclingKey={imageSource.uri}
+          source={imageSource}
+          style={StyleSheet.absoluteFill}
+          testID="comic-cover-image"
+          transition={0}
+        />
+      ) : null}
+      <MobileLibraryCoverPlaceholder
+        ready={ready}
+        testID="comic-cover-placeholder"
+      />
+    </View>
+  );
+}
 
 export function ComicLibraryCard({
   item,
@@ -139,20 +182,11 @@ export function ComicLibraryCard({
           pressed ? styles.coverPressed : null,
         ]}
       >
-        <View style={styles.coverFallback}>
-          <Images color={colors.text.muted} size={34} />
-          <Text numberOfLines={3} style={styles.coverFallbackTitle}>
-            {title}
-          </Text>
-        </View>
-        {imageSource ? (
-          <CachedCoverImage
-            contentFit="cover"
-            recyclingKey={coverUrl}
-            source={imageSource}
-            style={StyleSheet.absoluteFill}
-          />
-        ) : null}
+        <ComicLibraryCover
+          key={JSON.stringify([itemId, coverUrl])}
+          imageSource={imageSource}
+          title={title}
+        />
 
         <View
           style={[styles.topBadge, problemText ? styles.problemBadge : null]}

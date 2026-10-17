@@ -26,6 +26,7 @@ import {
 
 import { refreshVisualReadingIndex } from "../../api/comic";
 import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
+import { CoverRevealPlaceholder } from "../../components/ui/CoverRevealPlaceholder";
 import { LibraryEntryRemovalDialog } from "../../components/library/LibraryEntryRemovalDialog";
 import {
   LibraryHubContent,
@@ -542,7 +543,7 @@ export default function ComicLibraryView() {
                 const content = (
                   <>
                     <div
-                      className={`relative aspect-[2/3] w-full shrink-0 overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${withTone(index)} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}
+                      className={`cover-reveal-boundary relative aspect-[2/3] w-full shrink-0 overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${withTone(index)} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}
                     >
                       {coverUrl ? (
                         <CoverArtwork
@@ -552,6 +553,7 @@ export default function ComicLibraryView() {
                       ) : (
                         <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.32),transparent_42%)]" />
                       )}
+                      <CoverRevealPlaceholder />
                       <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/30 via-transparent to-surface-raised/35" />
                       {problemText ? (
                         <span

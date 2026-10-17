@@ -41,6 +41,7 @@ import {
 import { LibraryHubToolbar } from "../../components/library/LibraryHubShell";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
+import { CoverRevealPlaceholder } from "../../components/ui/CoverRevealPlaceholder";
 import RecentlyPlayed, {
   type RecentlyPlayedContextItem,
 } from "../../components/podcast/RecentlyPlayed";
@@ -742,19 +743,22 @@ export default function PodcastLibraryView() {
                     state={{ feedTitle: feed.title }}
                     className="group block bg-surface-card/95 backdrop-blur-md border border-border hover:border-action-primary-bg/50 transition-all duration-300 rounded-2xl overflow-hidden hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.15)] hover:-translate-y-1"
                   >
-                    <div className="aspect-square relative overflow-hidden">
+                    <div className="cover-reveal-boundary aspect-square relative overflow-hidden">
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-gradient-to-br from-surface-raised to-surface-card flex items-center justify-center"
+                      >
+                        <Headphones className="w-12 h-12 text-text-muted" />
+                      </div>
                       {coverImageUrl ? (
                         <PodcastArtworkImage
                           src={coverImageUrl}
                           alt={feed.title}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+                          className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                         />
-                      ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-surface-raised to-surface-card flex items-center justify-center">
-                          <Headphones className="w-12 h-12 text-text-muted" />
-                        </div>
-                      )}
+                      ) : null}
+                      <CoverRevealPlaceholder />
                       {/* Dynamic Gradient Overlay */}
                       <div className="absolute inset-0 bg-gradient-to-t from-surface-canvas via-transparent to-transparent opacity-60 transition-opacity duration-300 group-hover:opacity-80" />
 

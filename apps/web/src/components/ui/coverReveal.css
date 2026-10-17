@@ -1,0 +1,25 @@
+/* Reset a replaced/pending image immediately. Fade only after its scoped owner
+   reports decoded artwork or terminal unavailability; metadata stays visible. */
+.cover-reveal-boundary > [data-cover-reveal-placeholder] {
+  opacity: 1;
+  transition: none;
+}
+
+.cover-reveal-boundary:has(
+    img[data-client-media-state="ready"],
+    img[data-client-media-state="unavailable"]
+  )
+  > [data-cover-reveal-placeholder],
+.cover-reveal-boundary:not(:has(img)) > [data-cover-reveal-placeholder] {
+  opacity: 0;
+  /* Cubic-out, matching the native Library placeholder reveal. */
+  transition: opacity
+    var(--cover-reveal-duration, var(--motion-duration-standard, 220ms))
+    cubic-bezier(0.33333, 1, 0.66667, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cover-reveal-boundary > [data-cover-reveal-placeholder] {
+    --cover-reveal-duration: 0ms;
+  }
+}

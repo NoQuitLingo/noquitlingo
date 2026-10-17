@@ -1048,6 +1048,7 @@ it("keeps the saved Continue Listening rail mounted while paging through Search"
       episode: {
         id: 42,
         title: "Continue episode",
+        image_url: "https://media.test/continue-cover.jpg",
         duration_seconds: 600,
         position_seconds: 30,
       },
@@ -1068,6 +1069,12 @@ it("keeps the saved Continue Listening rail mounted while paging through Search"
     );
   renderHome();
   await screen.findByText("Continue episode");
+  expect(mockArtworkRender).toHaveBeenCalledWith(
+    expect.objectContaining({
+      uris: expect.arrayContaining(["https://media.test/continue-cover.jpg"]),
+      revealOnDisplay: true,
+    }),
+  );
   const rail = screen.getByTestId("podcast-continue-listening-rail");
 
   for (let index = 0; index < 2; index += 1) {

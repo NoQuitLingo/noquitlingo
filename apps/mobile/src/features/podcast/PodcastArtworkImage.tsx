@@ -1,25 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  AppState,
-  StyleSheet,
-  type StyleProp,
-  type ViewStyle,
-  View,
-} from "react-native";
-import Animated, {
-  cancelAnimation,
-  Easing,
-  ReduceMotion,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import { useMemo, useRef, useState } from "react";
+import { StyleSheet, type StyleProp, type ViewStyle, View } from "react-native";
 import { type ImageProps } from "expo-image";
 import { CachedCoverImage } from "../../components/CachedCoverImage";
-import { MobileLibraryCoverSkeleton } from "../../components/library/MobileLibraryGridSkeleton";
+import { MobileLibraryCoverPlaceholder } from "../../components/library/MobileLibraryCoverPlaceholder";
 import { Headphones } from "lucide-react-native";
 
-import { motionTokens } from "../../styles/tokens";
 import {
   useMobileTheme,
   useThemedStyles,
@@ -54,48 +39,10 @@ const styles = createThemedStyles(({ colors }) => ({
   },
 }));
 
-const squareCoverStyle = { aspectRatio: 1 };
-
 const cleanUri = (value?: string | null) => {
   const trimmed = value?.trim();
   return trimmed || undefined;
 };
-
-function PodcastArtworkPlaceholder({ ready }: { ready: boolean }) {
-  const opacity = useSharedValue(1);
-  const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
-
-  useEffect(() => {
-    if (!ready) return;
-    // Match Library: reveal only the artwork, with no second image transition.
-    opacity.value = withTiming(0, {
-      duration: motionTokens.duration.standard,
-      easing: Easing.out(Easing.cubic),
-      reduceMotion: ReduceMotion.System,
-    });
-    const subscription = AppState.addEventListener("change", () => {
-      // Fabric can restore initial native props after background retention.
-      cancelAnimation(opacity);
-      opacity.value = 0;
-    });
-    return () => {
-      subscription.remove();
-      cancelAnimation(opacity);
-    };
-  }, [opacity, ready]);
-
-  return (
-    <Animated.View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      pointerEvents="none"
-      style={[StyleSheet.absoluteFill, animatedStyle]}
-      testID="podcast-artwork-placeholder"
-    >
-      <MobileLibraryCoverSkeleton style={squareCoverStyle} />
-    </Animated.View>
-  );
-}
 
 export function PodcastArtworkImage({
   uri,
@@ -203,8 +150,10 @@ function PodcastArtworkImageContent({
         />
       ) : null}
       {revealOnDisplay ? (
-        <PodcastArtworkPlaceholder
+        <MobileLibraryCoverPlaceholder
           ready={!imageUri || displayState !== "loading"}
+          square
+          testID="podcast-artwork-placeholder"
         />
       ) : null}
     </View>

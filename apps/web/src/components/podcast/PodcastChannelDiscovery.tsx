@@ -16,6 +16,7 @@ import * as podcastApi from "../../api/podcast";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { coverOverlayActionMenuButtonClass } from "../../views/shared/coverActionStyles";
 import PodcastArtworkImage from "./PodcastArtworkImage";
+import { CoverRevealPlaceholder } from "../ui/CoverRevealPlaceholder";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
@@ -588,19 +589,22 @@ export default function PodcastChannelDiscovery({
                         : ""
                     }`}
                   >
-                    <div className="relative aspect-square overflow-hidden">
+                    <div className="cover-reveal-boundary relative aspect-square overflow-hidden">
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-surface-raised to-surface-card"
+                      >
+                        <Headphones className="h-12 w-12 text-text-muted" />
+                      </div>
                       {artworkImageUrl ? (
                         <PodcastArtworkImage
                           src={artworkImageUrl}
                           alt={podcast.title}
                           referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+                          className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
                         />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-surface-raised to-surface-card">
-                          <Headphones className="h-12 w-12 text-text-muted" />
-                        </div>
-                      )}
+                      ) : null}
+                      <CoverRevealPlaceholder />
                       <div className="absolute inset-0 bg-gradient-to-t from-surface-canvas via-transparent to-transparent opacity-60" />
                       {podcast.rss_url ? (
                         <button

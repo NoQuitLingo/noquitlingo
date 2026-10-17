@@ -21,6 +21,7 @@ import { getWebClientCache } from "../../lib/webClientCache";
 import { resolvePodcastReadAction } from "../../views/podcast/resolvePodcastReadAction";
 import { useToast } from "../ui";
 import PodcastArtworkImage from "./PodcastArtworkImage";
+import { CoverRevealPlaceholder } from "../ui/CoverRevealPlaceholder";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 type RecentlyPlayedItem = CachedPodcastRecentItem;
@@ -199,7 +200,7 @@ export default function RecentlyPlayed({
               aria-busy={resolvingId === item.episode.id || undefined}
               className={`flex-shrink-0 w-32 sm:w-48 bg-surface-card border rounded-xl overflow-hidden hover:border-action-primary-bg/50 transition-all group ${isCurrentEp ? "border-action-primary-bg" : "border-border"}`}
             >
-              <div className="relative aspect-square">
+              <div className="cover-reveal-boundary relative aspect-square">
                 {resolvingId === item.episode.id ? (
                   <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface-canvas/60">
                     <Loader2
@@ -208,18 +209,21 @@ export default function RecentlyPlayed({
                     />
                   </div>
                 ) : null}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-surface-raised flex items-center justify-center"
+                >
+                  <Play className="w-8 h-8 text-text-muted" />
+                </div>
                 {coverImage ? (
                   <PodcastArtworkImage
                     src={coverImage}
                     alt=""
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 group-focus-visible:scale-110"
+                    className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 group-focus-visible:scale-110"
                   />
-                ) : (
-                  <div className="w-full h-full bg-surface-raised flex items-center justify-center">
-                    <Play className="w-8 h-8 text-text-muted" />
-                  </div>
-                )}
+                ) : null}
+                <CoverRevealPlaceholder />
 
                 <div className="absolute bottom-0 left-0 right-0 h-1 bg-surface-canvas/80">
                   <div
