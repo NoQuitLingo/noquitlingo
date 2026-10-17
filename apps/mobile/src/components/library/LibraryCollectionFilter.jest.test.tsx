@@ -1,10 +1,23 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet, View } from "react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native";
 import { ScrollView } from "react-native-gesture-handler";
 
 import "react-native-gesture-handler/jestSetup";
 
 import { LibraryCollectionFilter } from "./LibraryCollectionFilter";
+import { defaultMobileTheme } from "../../theme/mobileTheme";
+
+// React selection commits before a native animation can advance its fill.
+// Keep the animated-style snapshot from that render to exercise this boundary.
+jest.mock("react-native-reanimated", () =>
+  require("../../test/reactNativeReanimatedMock"),
+);
 
 const mockHaptic = jest.fn();
 jest.mock("../../lib/mobileHaptics", () => ({
@@ -55,4 +68,43 @@ it("gives the horizontal collection rail native gesture ownership before the sur
   expect(screen.getByTestId("library-collection-filter-scroll-1")).toBeTruthy();
   fireEvent.press(screen.getByRole("button", { name: /All collections/ }));
   expect(onSelect).toHaveBeenLastCalledWith(null);
+});
+
+it("keeps the chip fill and label aligned on the first selection commit", () => {
+  const props = { itemCount: 12, onSelect: jest.fn(), options };
+  const view = render(
+    <LibraryCollectionFilter {...props} activeCollectionKey={null} />,
+  );
+  const rail = screen.getByTestId("library-collection-filter-scroll-0");
+  view.rerender(
+    <LibraryCollectionFilter {...props} activeCollectionKey="fiction" />,
+  );
+
+  const selected = screen.getByRole("button", { name: /Fiction/ });
+  const previous = screen.getByRole("button", { name: /All collections/ });
+  const backgrounds = (chip: typeof selected) =>
+    new Set(
+      [chip, ...within(chip).UNSAFE_queryAllByType(View)]
+        .map((node) => StyleSheet.flatten(node.props.style)?.backgroundColor)
+        .filter((color) => color !== undefined),
+    );
+  expect(selected).toBeSelected();
+  expect(within(selected).getByText("Fiction")).toHaveStyle({
+    color: defaultMobileTheme.colors.action.primaryFg,
+  });
+  expect(backgrounds(selected)).toEqual(
+    new Set([defaultMobileTheme.colors.action.primaryBg]),
+  );
+  expect(backgrounds(previous)).toEqual(
+    new Set([defaultMobileTheme.colors.surface.card]),
+  );
+  fireEvent(selected, "pressIn");
+  expect(backgrounds(selected)).toEqual(
+    new Set([defaultMobileTheme.colors.action.primaryBgPressed]),
+  );
+  fireEvent(selected, "pressOut");
+  expect(backgrounds(selected)).toEqual(
+    new Set([defaultMobileTheme.colors.action.primaryBg]),
+  );
+  expect(screen.getByTestId("library-collection-filter-scroll-0")).toBe(rail);
 });

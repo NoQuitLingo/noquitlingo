@@ -1,21 +1,11 @@
 import { playMobileHaptic } from "../../lib/mobileHaptics";
-import { useEffect, type ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import Animated, {
-  interpolateColor,
-  ReduceMotion,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import type { ReactNode } from "react";
+import { Text, View } from "react-native";
 import { ScrollView } from "react-native-gesture-handler";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { createThemedStyles } from "../../theme/mobileTheme";
-import {
-  useMobileTheme,
-  useThemedStyles,
-} from "../../theme/mobileThemeContext";
+import { useThemedStyles } from "../../theme/mobileThemeContext";
 import { StyledPressable } from "../ui/StyledPressable";
 
 export type MobileLibraryCollectionOption = {
@@ -38,21 +28,8 @@ function CollectionChip({
   onPress: () => void;
 }) {
   const styles = useThemedStyles(collectionFilterStyles);
-  const { colors } = useMobileTheme();
-  const selected = useSharedValue(active ? 1 : 0);
-  useEffect(() => {
-    selected.value = withTiming(active ? 1 : 0, {
-      duration: 140,
-      reduceMotion: ReduceMotion.System,
-    });
-  }, [active, selected]);
-  const fill = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(
-      selected.value,
-      [0, 1],
-      [colors.surface.card, colors.action.primaryBg],
-    ),
-  }));
+  // Fill and foreground must follow the same selection commit. An animated
+  // overlay can retain the old fill after the label has changed color.
   return (
     <StyledPressable
       accessibilityLabel={accessibilityLabel}
@@ -69,33 +46,18 @@ function CollectionChip({
           : null,
       ]}
     >
-      {({ pressed }) => (
-        <>
-          <Animated.View
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={[
-              StyleSheet.absoluteFill,
-              { borderRadius: 999 },
-              fill,
-              { opacity: pressed ? 0 : 1 },
-            ]}
-          />
-          <Text
-            style={[styles.label, active ? styles.labelActive : null]}
-            numberOfLines={1}
-          >
-            {label}
-          </Text>
-          <Text
-            style={[styles.count, active ? styles.labelActive : null]}
-            numberOfLines={1}
-          >
-            {count}
-          </Text>
-        </>
-      )}
+      <Text
+        style={[styles.label, active ? styles.labelActive : null]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+      <Text
+        style={[styles.count, active ? styles.labelActive : null]}
+        numberOfLines={1}
+      >
+        {count}
+      </Text>
     </StyledPressable>
   );
 }
