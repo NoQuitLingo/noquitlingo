@@ -101,6 +101,12 @@ preserves the original blocks, physical sentence ranges and migration anchors,
 and does not change the selection of already accepted books. A single recovered
 story may still have degraded chapter structure.
 
+A TOC-fragment plan is assembled across physical documents. A physical document
+with one valid target still contributes one unit; requiring two targets in every
+document can silently omit an otherwise complete chapter. Keep generated-page
+filtering and exact fragment/sentence coordinates independent of this count.
+Physical text conservation alone is not selected Reading-unit conservation.
+
 For a mixed front-matter/story file, a reliable TOC-fragment plan may also beat
 irregular all-numeric heading splits when it excludes explicit generated ranges,
 retains at least two useful units, matches at least 65% of fragments, and covers

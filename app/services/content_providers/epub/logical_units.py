@@ -1449,7 +1449,7 @@ class _LogicalUnitPlanner:
             candidates.append((block_index, fragment, toc_item))
 
         candidates.sort(key=lambda candidate: candidate[0])
-        if len(candidates) < 2:
+        if not candidates:
             return []
         if any(
             current[0] >= next_candidate[0]
@@ -1495,7 +1495,9 @@ class _LogicalUnitPlanner:
             if split_article is not None:
                 split_articles.append(split_article)
 
-        return split_articles if len(split_articles) >= 2 else []
+        # This document may contain a single chapter while other documents
+        # supply the remaining TOC fragments. Keep its one valid reading range.
+        return split_articles
 
 
 def plan_logical_units(
