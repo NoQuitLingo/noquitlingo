@@ -1,6 +1,7 @@
 import { memo, useEffect, useState } from "react";
 import {
   usePerformanceStatsWarmup,
+  useReviewHubWarmup,
   useStatisticsCalendar,
 } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -10,12 +11,15 @@ import {
   getWebClientReadQueryClient,
 } from "../../lib/webClientCache";
 
-function SavedStatsQueries() {
+function SavedTabQueries() {
   const { locale } = useI18n();
   const calendar = useStatisticsCalendar();
+  const cache = getWebClientCache();
+  const queryClient = getWebClientReadQueryClient();
+  useReviewHubWarmup({ cache, queryClient, request: authFetch, locale });
   usePerformanceStatsWarmup({
-    cache: getWebClientCache(),
-    queryClient: getWebClientReadQueryClient(),
+    cache,
+    queryClient,
     request: authFetch,
     calendar,
     locale,
@@ -23,9 +27,9 @@ function SavedStatsQueries() {
   return null;
 }
 
-/** Restore saved queries after Home is usable, without mounting charts or
- * acquiring remote statistics. Share the Stats page's actual QueryClient. */
-export const PerformanceStatsWarmup = memo(function PerformanceStatsWarmup() {
+/** Match Mobile's saved Review/Stats warming after Home is usable. No page UI,
+ * inventory HTTP or material preparation; reuse the pages' actual QueryClient. */
+export const SavedTabQueriesWarmup = memo(function SavedTabQueriesWarmup() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (typeof requestIdleCallback === "function") {
@@ -35,5 +39,5 @@ export const PerformanceStatsWarmup = memo(function PerformanceStatsWarmup() {
     const handle = setTimeout(() => setReady(true), 0);
     return () => clearTimeout(handle);
   }, []);
-  return ready ? <SavedStatsQueries /> : null;
+  return ready ? <SavedTabQueries /> : null;
 });

@@ -12,9 +12,13 @@ import {
   navigationContinueResource,
   navigationSummaryResource,
   performanceProfileResource,
+  sentenceReviewPreviewResource,
+  readingReviewPreviewResource,
+  podcastReviewPreviewResource,
 } from "@lumoralingo/shared/client-cache";
 import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
 import NavDashboard from "../../views/NavDashboard";
+import ReviewHub from "../../views/ReviewHub";
 import { authFetch } from "../../api/auth";
 import { act, cleanup } from "@testing-library/react";
 import {
@@ -130,7 +134,7 @@ describe("PerformanceReport loading", () => {
     vi.unstubAllGlobals();
   });
 
-  it("restores saved Stats on Home so the first visit does not wait for durable reads", async () => {
+  it("restores saved Stats and Review on Home so first visits do not wait for durable reads", async () => {
     apiMocks.apiGet.mockImplementation(async (url: string) => {
       if (url.includes("/receipts")) return statisticsReceiptPage(url);
       if (url.includes("/api/content/continue")) return { items: [] };
@@ -145,7 +149,30 @@ describe("PerformanceReport loading", () => {
           ),
         };
       if (url === "/api/sentence-study/profile") return profileData;
-      throw new Error(`Unexpected statistics warmup route: ${url}`);
+      if (url.startsWith("/api/review/queue")) return { count: 2, items: [] };
+      if (url.startsWith("/api/reading-review/queue"))
+        return {
+          due_count: 1,
+          total_count: 1,
+          items: [
+            {
+              id: 12,
+              unit_source_id: "epub:book:0",
+              title: "Saved review chapter",
+              metadata: {},
+            },
+          ],
+        };
+      if (url === "/api/podcast-review/inventory")
+        return {
+          due_count: 0,
+          new_count: 0,
+          pending_sync_count: 0,
+          upload_failed_count: 0,
+          first_due_clip: null,
+          first_new_clip: null,
+        };
+      throw new Error(`Unexpected saved-tab warmup route: ${url}`);
     });
     await prepareStatistics(business);
     await business.runtime.synchronize(
@@ -172,6 +199,27 @@ describe("PerformanceReport loading", () => {
       ),
       true,
     );
+    await business.runtime.synchronize(
+      snapshotLocalResource(
+        "learning",
+        sentenceReviewPreviewResource(authFetch, "en-US"),
+      ),
+      true,
+    );
+    await business.runtime.synchronize(
+      snapshotLocalResource(
+        "learning",
+        readingReviewPreviewResource(authFetch, "en-US"),
+      ),
+      true,
+    );
+    await business.runtime.synchronize(
+      snapshotLocalResource(
+        "learning",
+        podcastReviewPreviewResource(authFetch, "en-US"),
+      ),
+      true,
+    );
     business.runtime.setAvailable(false);
     apiMocks.apiGet.mockClear();
     apiMocks.apiPost.mockClear();
@@ -191,28 +239,30 @@ describe("PerformanceReport loading", () => {
     await waitFor(() => expect(scheduleIdle).toHaveBeenCalledOnce());
     act(() => runIdle({ didTimeout: false, timeRemaining: () => 10 }));
     await waitFor(() => {
-      const savedStats = apiMocks.queries.client.getQueryCache().findAll({
-        queryKey: [
-          "local-data",
-          apiMocks.cache.getScope(),
-          business.runtime.getAdmission()!.epoch,
-          "statistics",
-        ],
-      });
-      expect(savedStats).toHaveLength(3);
-      expect(
-        savedStats.every((query) => query.state.status === "success"),
-      ).toBe(true);
+      for (const feature of ["statistics", "learning"]) {
+        const saved = apiMocks.queries.client.getQueryCache().findAll({
+          queryKey: [
+            "local-data",
+            apiMocks.cache.getScope(),
+            business.runtime.getAdmission()!.epoch,
+            feature,
+          ],
+        });
+        expect(saved).toHaveLength(3);
+        expect(saved.every((query) => query.state.status === "success")).toBe(
+          true,
+        );
+      }
     });
     expect(apiMocks.apiGet).not.toHaveBeenCalled();
     expect(apiMocks.apiPost).not.toHaveBeenCalled();
 
     const held = createDeferred<void>();
-    const checkpoint = business.storage.checkpoint.bind(business.storage);
-    vi.spyOn(business.storage, "checkpoint").mockImplementation(
-      async (scope, id) => {
-        if (id.startsWith("statistics:")) await held.promise;
-        return checkpoint(scope, id);
+    const query = business.storage.query.bind(business.storage);
+    vi.spyOn(business.storage, "query").mockImplementation(
+      async (scope, request) => {
+        await held.promise;
+        return query(scope, request);
       },
     );
     try {
@@ -227,6 +277,27 @@ describe("PerformanceReport loading", () => {
       expect(
         screen.queryByRole("status", { name: "Loading statistics dashboard" }),
       ).not.toBeInTheDocument();
+
+      const liveInventory = createDeferred<unknown>();
+      apiMocks.apiGet.mockImplementation(() => liveInventory.promise);
+      view.rerender(
+        <MemoryRouter key="review" initialEntries={["/review?tab=reading"]}>
+          <ToastProvider>
+            <ReviewHub showTopNav={false} />
+          </ToastProvider>
+        </MemoryRouter>,
+      );
+      expect(
+        screen.getByRole("button", { name: "Continue article review" }),
+      ).toBeVisible();
+      expect(
+        screen.getAllByText("Saved review chapter").length,
+      ).toBeGreaterThan(0);
+      view.unmount();
+      liveInventory.resolve({
+        pending_sync_count: 0,
+        upload_failed_count: 0,
+      });
     } finally {
       await act(async () => held.resolve());
     }

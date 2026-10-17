@@ -1,9 +1,10 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { PerformanceStatsWarmup } from "./PerformanceStatsWarmup";
+import { SavedTabQueriesWarmup } from "./SavedTabQueriesWarmup";
 
 const mocks = vi.hoisted(() => ({
   warmup: vi.fn(),
+  reviewWarmup: vi.fn(),
   cache: {},
   queryClient: {},
   calendar: { timezone: "UTC", dateKey: "2026-10-07" },
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@lumoralingo/shared", () => ({
   usePerformanceStatsWarmup: mocks.warmup,
+  useReviewHubWarmup: mocks.reviewWarmup,
   useStatisticsCalendar: () => mocks.calendar,
 }));
 vi.mock("../../api/auth", () => ({ authFetch: mocks.request }));
@@ -23,6 +25,7 @@ let runIdle: IdleRequestCallback;
 const cancelIdle = vi.fn();
 beforeEach(() => {
   mocks.warmup.mockClear();
+  mocks.reviewWarmup.mockClear();
   cancelIdle.mockClear();
   vi.stubGlobal(
     "requestIdleCallback",
@@ -38,9 +41,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("waits for idle and warms the Stats page's client without rendering UI", () => {
-  const { container } = render(<PerformanceStatsWarmup />);
+it("waits for idle and warms Review and Stats in their shared client without UI", () => {
+  const { container } = render(<SavedTabQueriesWarmup />);
   expect(mocks.warmup).not.toHaveBeenCalled();
+  expect(mocks.reviewWarmup).not.toHaveBeenCalled();
   expect(container).toBeEmptyDOMElement();
   act(() => runIdle({ didTimeout: false, timeRemaining: () => 10 }));
   expect(mocks.warmup).toHaveBeenCalledWith({
@@ -50,12 +54,19 @@ it("waits for idle and warms the Stats page's client without rendering UI", () =
     calendar: mocks.calendar,
     locale: "en-US",
   });
+  expect(mocks.reviewWarmup).toHaveBeenCalledWith({
+    cache: mocks.cache,
+    queryClient: mocks.queryClient,
+    request: mocks.request,
+    locale: "en-US",
+  });
   expect(container).toBeEmptyDOMElement();
 });
 
 it("cancels the scheduled work when Home unmounts before idle", () => {
-  const view = render(<PerformanceStatsWarmup />);
+  const view = render(<SavedTabQueriesWarmup />);
   view.unmount();
   expect(cancelIdle).toHaveBeenCalledWith(42);
   expect(mocks.warmup).not.toHaveBeenCalled();
+  expect(mocks.reviewWarmup).not.toHaveBeenCalled();
 });
