@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../lib/mobileHaptics";
 import {
   type DictionaryRuntimeState,
   type DictionarySourceSummary,
@@ -631,6 +632,7 @@ export function DictionarySourceSettingsSection({
           : nextSourceIds,
       );
       if (fromIndex !== toIndex) {
+        playMobileHaptic("selection");
         pendingSortableSaveSourceIdsRef.current = nextSourceIds;
       }
     },
@@ -642,6 +644,7 @@ export function DictionarySourceSettingsSection({
   );
 
   const handleDictionaryDragStart = useCallback(() => {
+    playMobileHaptic("gesture");
     sortableDragActiveRef.current = true;
     ignoreExternalOrderSyncRef.current = true;
     pendingSortableSaveSourceIdsRef.current = null;

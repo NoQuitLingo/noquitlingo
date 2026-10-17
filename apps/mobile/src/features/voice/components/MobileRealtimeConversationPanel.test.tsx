@@ -36,10 +36,16 @@ const harness = vi.hoisted(() => ({
   connectFailure: null as unknown,
   player: null as any,
   requestPermissions: vi.fn(),
+  haptic: vi.fn(),
   stream: {
     start: vi.fn(),
     stop: vi.fn(),
   },
+}));
+
+vi.mock("../../../lib/mobileHaptics", async (original) => ({
+  ...(await original<typeof import("../../../lib/mobileHaptics")>()),
+  playMobileHaptic: harness.haptic,
 }));
 
 vi.mock("lucide-react-native", () => {
@@ -150,6 +156,7 @@ describe("MobileRealtimeConversationPanel", () => {
       systemInstruction: expect.stringContaining("English conversation coach"),
     });
     expect(harness.stream.start).toHaveBeenCalledTimes(1);
+    expect(harness.haptic).not.toHaveBeenCalled();
 
     const microphonePcm = new Uint8Array([1, 0, 2, 0]).buffer;
     act(() => {
@@ -193,6 +200,12 @@ describe("MobileRealtimeConversationPanel", () => {
     await waitFor(() => expect(harness.client.close).toHaveBeenCalledTimes(1));
     expect(harness.stream.stop).toHaveBeenCalled();
     expect(harness.player.close).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(harness.haptic).toHaveBeenCalledExactlyOnceWith(
+        "confirm",
+        expect.any(Function),
+      ),
+    );
   });
 
   it("shows safe recovery copy when a connection fails", async () => {

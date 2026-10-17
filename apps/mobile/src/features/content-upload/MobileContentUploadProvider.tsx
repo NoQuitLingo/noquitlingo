@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../lib/mobileHaptics";
 import {
   createContext,
   useCallback,
@@ -94,6 +95,7 @@ export function MobileContentUploadProvider({
   }, [scopeKey]);
   const currentOwnerRef = useRef<typeof owner | null>(null);
   const batchOwnerRef = useRef<typeof owner | null>(null);
+  const feedbackOwnerRef = useRef<typeof owner | null>(null);
   const pickerRef = useRef<object | null>(null);
   const reportedFailuresRef = useRef(new Set<string>());
   const isCurrent = useCallback(
@@ -105,9 +107,21 @@ export function MobileContentUploadProvider({
       new ContentUploadQueue(executor, {
         cancelSession: (session, options) =>
           cancelContentUploadSession(session, options),
-        onBatchSettled: ({ readyCount }) => {
+        onBatchSettled: ({ readyCount, failedCount }) => {
           const completedOwner = batchOwnerRef.current;
+          const feedbackOwner = feedbackOwnerRef.current;
           batchOwnerRef.current = null;
+          feedbackOwnerRef.current = null;
+          // Restored server work is silent; only a locally initiated batch gets
+          // one foreground outcome cue, never one cue per imported file.
+          if (feedbackOwner && (failedCount > 0 || readyCount > 0)) {
+            playMobileHaptic(
+              failedCount > 0 ? "error" : "complete",
+              () =>
+                currentOwnerRef.current === feedbackOwner &&
+                feedbackOwner.isCurrent(),
+            );
+          }
           if (
             readyCount > 0 &&
             completedOwner &&
@@ -130,6 +144,7 @@ export function MobileContentUploadProvider({
     return () => {
       currentOwnerRef.current = null;
       batchOwnerRef.current = null;
+      feedbackOwnerRef.current = null;
       pickerRef.current = null;
       reportedFailuresRef.current.clear();
       queue.reset();
@@ -177,6 +192,7 @@ export function MobileContentUploadProvider({
     (sources: readonly SelectedContentUpload<MobileContentUploadAsset>[]) => {
       if (!isCurrent()) return;
       batchOwnerRef.current ??= owner;
+      feedbackOwnerRef.current = owner;
       queue.enqueue(
         sources.map(({ source, destination }) =>
           createMobileContentUploadSource(source, destination),
@@ -219,10 +235,11 @@ export function MobileContentUploadProvider({
               selectedDestination,
             )
           ) {
-            queue.reselect(
+            const reselected = queue.reselect(
               targetId,
               createMobileContentUploadSource(selected, selectedDestination),
             );
+            if (reselected) feedbackOwnerRef.current = owner;
           } else if (selected) {
             showNativeNotice({
               message: describeMessage(
@@ -270,7 +287,7 @@ export function MobileContentUploadProvider({
         if (pickerRef.current === picker) pickerRef.current = null;
       }
     },
-    [addAssets, isCurrent, queue],
+    [addAssets, isCurrent, owner, queue],
   );
 
   const chooseFiles = useCallback(
@@ -282,8 +299,13 @@ export function MobileContentUploadProvider({
     [isCurrent, queue],
   );
   const resume = useCallback(
-    (id: string) => isCurrent() && queue.resume(id),
-    [isCurrent, queue],
+    (id: string) => {
+      if (!isCurrent()) return false;
+      const resumed = queue.resume(id);
+      if (resumed) feedbackOwnerRef.current = owner;
+      return resumed;
+    },
+    [isCurrent, owner, queue],
   );
   const cancel = useCallback(
     (id: string) => (isCurrent() ? queue.cancel(id) : Promise.resolve(false)),
@@ -300,9 +322,14 @@ export function MobileContentUploadProvider({
     (id: string) => {
       if (!isCurrent()) return false;
       const previousBatchOwner = batchOwnerRef.current;
+      const previousFeedbackOwner = feedbackOwnerRef.current;
       batchOwnerRef.current = owner;
+      feedbackOwnerRef.current = owner;
       const retried = queue.retry(id);
-      if (!retried) batchOwnerRef.current = previousBatchOwner;
+      if (!retried) {
+        batchOwnerRef.current = previousBatchOwner;
+        feedbackOwnerRef.current = previousFeedbackOwner;
+      }
       return retried;
     },
     [isCurrent, owner, queue],
@@ -310,9 +337,14 @@ export function MobileContentUploadProvider({
   const retryAll = useCallback(() => {
     if (!isCurrent()) return 0;
     const previousBatchOwner = batchOwnerRef.current;
+    const previousFeedbackOwner = feedbackOwnerRef.current;
     batchOwnerRef.current = owner;
+    feedbackOwnerRef.current = owner;
     const retried = queue.retryAll();
-    if (retried === 0) batchOwnerRef.current = previousBatchOwner;
+    if (retried === 0) {
+      batchOwnerRef.current = previousBatchOwner;
+      feedbackOwnerRef.current = previousFeedbackOwner;
+    }
     return retried;
   }, [isCurrent, owner, queue]);
   const clearSettled = useCallback(() => {

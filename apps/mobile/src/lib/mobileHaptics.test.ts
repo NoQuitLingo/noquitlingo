@@ -45,6 +45,7 @@ import {
   getMobileHapticsEnabled,
   playMobileHaptic,
   setMobileHapticsEnabled,
+  suppressMobileHaptics,
 } from "./mobileHaptics";
 
 const settle = () => vi.dynamicImportSettled();
@@ -134,6 +135,27 @@ describe("mobile haptics", () => {
       expect(mocks.notificationAsync).not.toHaveBeenCalled();
     },
   );
+
+  it("keeps overlapping speech captures silent until each owner releases", async () => {
+    const releaseFirst = suppressMobileHaptics();
+    const releaseSecond = suppressMobileHaptics();
+    try {
+      playMobileHaptic("complete");
+      await settle();
+      releaseFirst();
+      releaseFirst();
+      playMobileHaptic("confirm");
+      await settle();
+      expect(outputCount()).toBe(0);
+      releaseSecond();
+      playMobileHaptic("confirm");
+      await settle();
+      expect(mocks.impactAsync).toHaveBeenCalledOnce();
+    } finally {
+      releaseFirst();
+      releaseSecond();
+    }
+  });
 
   it("does not propagate missing-native or hardware failures", async () => {
     mocks.impactAsync.mockRejectedValueOnce(

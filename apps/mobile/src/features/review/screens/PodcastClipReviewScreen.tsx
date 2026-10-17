@@ -232,6 +232,7 @@ export default function PodcastClipReviewScreen() {
     const next = playbackRate === 1 ? 0.8 : 1;
     setPlaybackRate(next);
     playerRef.current?.setPlaybackRate(next);
+    playMobileHaptic("selection");
   }, [playbackRate]);
 
   const answer = useCallback(

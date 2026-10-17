@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../lib/mobileHaptics";
 import {
   useEffect,
   useMemo,
@@ -79,7 +80,7 @@ export function useAudiobookChapterDownloads(book: AudiobookBook) {
     [book.id, ownerScope, tasks],
   );
 
-  const download = async (chapter: AudiobookChapter) => {
+  const download = async (chapter: AudiobookChapter, feedback = true) => {
     if (
       !supported ||
       !query.isSuccess ||
@@ -104,14 +105,20 @@ export function useAudiobookChapterDownloads(book: AudiobookBook) {
     });
     try {
       await audiobookDownloadService.downloadChapter({ book, chapter });
-      if (canPublish()) void refetch();
+      if (canPublish()) {
+        if (feedback) playMobileHaptic("complete", canPublish);
+        void refetch();
+      }
+      return true;
     } catch (error) {
       if (!canPublish() || (error as { name?: string })?.name === "AbortError")
         return;
       reportMobileActionFailure(error, {
         operation: "audiobook.download.chapter",
       });
+      if (feedback) playMobileHaptic("error", canPublish);
       setFailed((current) => new Set([...current, chapter.track_id]));
+      return false;
     } finally {
       flights.current.delete(chapter.track_id);
       if (canPublish()) setPending(new Set(flights.current));
@@ -128,14 +135,27 @@ export function useAudiobookChapterDownloads(book: AudiobookBook) {
           !downloaded.has(chapter.track_id) &&
           !active.has(chapter.track_id),
       );
+    if (pending.length === 0) return;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const canPublish = () =>
+      mounted.current &&
+      runtimeCurrent() &&
+      audiobookPlaybackService.getActiveBook() === book;
+    let succeeded = 0;
+    let failed = 0;
     let cursor = 0;
     await Promise.all(
       Array.from({ length: Math.min(2, pending.length) }, async () => {
         while (cursor < pending.length) {
-          await download(pending[cursor++]);
+          const result = await download(pending[cursor++], false);
+          if (result === true) succeeded++;
+          if (result === false) failed++;
         }
       }),
     );
+    if (failed > 0) playMobileHaptic("error", canPublish);
+    else if (succeeded === pending.length)
+      playMobileHaptic("complete", canPublish);
   };
 
   const removeAll = async () => {

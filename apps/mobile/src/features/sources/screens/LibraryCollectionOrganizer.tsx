@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import {
   message as describeMessage,
   type I18nRuntime,
@@ -213,6 +214,7 @@ function SourceCollectionOrganizer({
   };
 
   const finishSuccessfully = async (message: string) => {
+    playMobileHaptic("confirm");
     requestControllerRef.current = null;
     setVisible(false);
     setStep("prompt");

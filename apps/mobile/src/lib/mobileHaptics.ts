@@ -12,6 +12,19 @@ export const setMobileHapticsEnabled = (enabled: boolean) => {
   useSettingsStore.getState().setMobileHapticsEnabled(enabled);
 };
 
+let captureSuppressions = 0;
+
+/** Hold feedback while speech capture is active; independent owners may overlap. */
+export function suppressMobileHaptics(): () => void {
+  captureSuppressions += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    captureSuppressions -= 1;
+  };
+}
+
 // Loading on demand keeps older custom binaries without ExpoHaptics usable.
 // Never make a learning action wait for native feedback or its availability.
 let nativeHaptics: Promise<typeof import("expo-haptics")> | undefined;
@@ -23,6 +36,7 @@ export function playMobileHaptic(
   const canPlay = () =>
     (Platform.OS === "ios" || Platform.OS === "android") &&
     AppState.currentState === "active" &&
+    captureSuppressions === 0 &&
     getMobileHapticsEnabled() &&
     isCurrent();
 

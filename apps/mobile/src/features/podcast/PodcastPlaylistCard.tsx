@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { memo, useState } from "react";
 import {
   ActivityIndicator,
@@ -86,7 +87,10 @@ export const PodcastPlaylistCard = memo(function PodcastPlaylistCard({
     if (!isDeleteVisible) onOpenPlaylist(playlist);
   };
   const handleLongPress = onDeletePlaylist
-    ? () => onShowDelete(playlist)
+    ? () => {
+        if (!isDeleteVisible) playMobileHaptic("gesture");
+        onShowDelete(playlist);
+      }
     : undefined;
   const deleteAccessibilityActions = onDeletePlaylist
     ? [

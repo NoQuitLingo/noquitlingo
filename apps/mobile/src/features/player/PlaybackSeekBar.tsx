@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AppState,
@@ -87,7 +88,11 @@ export function PlaybackSeekBar({
   const commitSeek = useCallback(
     async (millis: number) => {
       try {
+        const previousPosition =
+          livePositionMillis?.value ?? syncedPositionMillis.value;
         await onSeek(millis);
+        if (Math.abs(millis - previousPosition) > 1)
+          playMobileHaptic("selection");
         if (!livePositionMillis) {
           syncedPositionMillis.value = millis;
         }

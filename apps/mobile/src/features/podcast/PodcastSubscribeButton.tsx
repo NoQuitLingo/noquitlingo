@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet } from "react-native";
 import { authService, type PodcastFeed } from "@lumoralingo/api";
@@ -72,6 +73,7 @@ export function PodcastSubscribeButton({ feed, isSubscribed }: Props) {
     try {
       await subscribe(rssUrl);
       if (!isCurrent()) return;
+      playMobileHaptic("selection", isCurrent);
       setSubscribedIdentity(identity);
       showNativeNotice({
         message: message("podcast:feed.subscribed"),
@@ -79,6 +81,7 @@ export function PodcastSubscribeButton({ feed, isSubscribed }: Props) {
       });
     } catch (error) {
       if (!isCurrent()) return;
+      playMobileHaptic("error", isCurrent);
       reportMobileActionFailure(error, {
         operation: "podcast.subscription.subscribe",
       });

@@ -35,6 +35,7 @@ const uploadMocks = vi.hoisted(() => ({
   getDocumentAsync: vi.fn(),
   listSessions: vi.fn(),
   notifyBatchCompleted: vi.fn(),
+  haptic: vi.fn(),
 }));
 
 vi.mock("react-native", async () => {
@@ -54,6 +55,10 @@ vi.mock("react-native", async () => {
       }),
   };
 });
+
+vi.mock("../../lib/mobileHaptics", () => ({
+  playMobileHaptic: uploadMocks.haptic,
+}));
 
 vi.mock("expo-document-picker", () => ({
   getDocumentAsync: uploadMocks.getDocumentAsync,
@@ -331,6 +336,7 @@ describe("MobileContentUploadProvider", () => {
     uploadMocks.listSessions.mockResolvedValue({ items: [] });
     uploadMocks.cancelSession.mockReset();
     uploadMocks.notifyBatchCompleted.mockReset();
+    uploadMocks.haptic.mockReset();
     authService.invalidateRuntime();
     setScope("scope-a");
     resetNativeNoticesForTests();
@@ -419,12 +425,50 @@ describe("MobileContentUploadProvider", () => {
     await act(async () => pending[0]!(upload("ready")));
     await waitFor(() => expect(executor).toHaveBeenCalledTimes(2));
     expect(uploadMocks.notifyBatchCompleted).not.toHaveBeenCalled();
+    expect(uploadMocks.haptic).not.toHaveBeenCalled();
 
     await act(async () => pending[1]!(upload("ready")));
     await waitFor(() =>
       expect(uploadMocks.notifyBatchCompleted).toHaveBeenCalledExactlyOnceWith(
         "scope-a",
       ),
+    );
+    expect(uploadMocks.haptic).toHaveBeenCalledExactlyOnceWith(
+      "complete",
+      expect.any(Function),
+    );
+  });
+
+  it("keeps automatically restored processing silent when it completes", async () => {
+    uploadMocks.listSessions.mockResolvedValue({
+      items: [
+        {
+          ...receivingSession(),
+          status: "linked",
+          upload: upload("indexing"),
+        },
+      ],
+    });
+    const executor = vi
+      .fn<ContentUploadQueueExecutor<MobileContentUploadSource>>()
+      .mockResolvedValue(upload("ready"));
+    renderProvider(executor);
+    await waitFor(() =>
+      expect(uploadMocks.notifyBatchCompleted).toHaveBeenCalledOnce(),
+    );
+    expect(uploadMocks.haptic).not.toHaveBeenCalled();
+  });
+
+  it("emits one failure outcome for a failed user-started batch", async () => {
+    const executor = vi
+      .fn<ContentUploadQueueExecutor<MobileContentUploadSource>>()
+      .mockRejectedValue(new Error("upload unavailable"));
+    renderProvider(executor);
+    fireEvent.press(screen.getByText("Add two"));
+    await waitFor(() => expect(screen.getByText("0:0:2")).toBeTruthy());
+    expect(uploadMocks.haptic).toHaveBeenCalledExactlyOnceWith(
+      "error",
+      expect.any(Function),
     );
   });
 
@@ -1110,5 +1154,6 @@ describe("MobileContentUploadProvider", () => {
     );
     expect(screen.getByText("1:0:0")).toBeTruthy();
     expect(uploadMocks.notifyBatchCompleted).not.toHaveBeenCalled();
+    expect(uploadMocks.haptic).not.toHaveBeenCalled();
   });
 });

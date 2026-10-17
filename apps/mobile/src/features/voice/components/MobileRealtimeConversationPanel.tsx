@@ -1,3 +1,7 @@
+import {
+  playMobileHaptic,
+  suppressMobileHaptics,
+} from "../../../lib/mobileHaptics";
 import { AudioLines, Mic, MicOff, Pause, Radio } from "lucide-react-native";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -148,6 +152,7 @@ export default function MobileRealtimeConversationPanel({
     encoding: "int16",
     onBuffer: handleAudioBuffer,
   });
+  const captureHapticsRef = useRef<(() => void) | null>(null);
   const audioStreamRef = useRef(audioStream);
   audioStreamRef.current = audioStream;
 
@@ -185,6 +190,8 @@ export default function MobileRealtimeConversationPanel({
     setMicrophoneLevel(0);
     const client = clientRef.current;
     const player = playerRef.current;
+    const releaseHaptics = captureHapticsRef.current;
+    captureHapticsRef.current = null;
     clientRef.current = null;
     playerRef.current = null;
     try {
@@ -198,6 +205,7 @@ export default function MobileRealtimeConversationPanel({
         player,
         "voice.conversation.audio_cleanup",
       );
+      releaseHaptics?.();
       if (mountedRef.current) {
         setConnectionState("disconnected");
         setPhase("idle");
@@ -238,11 +246,13 @@ export default function MobileRealtimeConversationPanel({
       const player = playerRef.current;
       clientRef.current = null;
       playerRef.current = null;
+      const releaseHaptics = captureHapticsRef.current;
+      captureHapticsRef.current = null;
       client?.disconnect();
       void closeConversationAudioSession(
         player,
         "voice.conversation.audio_cleanup",
-      );
+      ).finally(() => releaseHaptics?.());
     };
   }, []);
 
@@ -453,10 +463,12 @@ export default function MobileRealtimeConversationPanel({
         if (clientRef.current === client) {
           clientRef.current = null;
           playerRef.current = null;
+          const releaseHaptics = captureHapticsRef.current;
+          captureHapticsRef.current = null;
           void closeConversationAudioSession(
             player,
             "voice.conversation.disconnect_cleanup",
-          );
+          ).finally(() => releaseHaptics?.());
           setPhase("idle");
           setStatus(describeMessage("voice:conversation.status.disconnected"));
         }
@@ -470,6 +482,7 @@ export default function MobileRealtimeConversationPanel({
     playerRef.current = player;
 
     let startingCapture = false;
+    let releaseSessionHaptics: (() => void) | null = null;
     try {
       setStatus(
         describeMessage("voice:conversation.status.connectingSecurely"),
@@ -496,6 +509,8 @@ export default function MobileRealtimeConversationPanel({
         );
         return;
       }
+      releaseSessionHaptics = suppressMobileHaptics();
+      captureHapticsRef.current = releaseSessionHaptics;
       startingCapture = true;
       if (audioEngine === "rnaa-pcm") {
         await player.startCapture();
@@ -513,11 +528,14 @@ export default function MobileRealtimeConversationPanel({
       } catch {
         // Capture may not have started.
       }
+      const releaseHaptics = releaseSessionHaptics;
+      if (captureHapticsRef.current === releaseHaptics)
+        captureHapticsRef.current = null;
       client.disconnect();
       void closeConversationAudioSession(
         player,
         "voice.conversation.failed_start_cleanup",
-      );
+      ).finally(() => releaseHaptics?.());
       if (clientRef.current === client) clientRef.current = null;
       if (playerRef.current === player) playerRef.current = null;
       startInFlightRef.current = false;
@@ -734,7 +752,19 @@ export default function MobileRealtimeConversationPanel({
           <ActionButton
             icon={<MicOff size={16} color={colors.text.primary} />}
             label={t("voice:conversation.stopSession")}
-            onPress={() => void stopSession()}
+            onPress={() => {
+              const current = authService.captureRuntimeGuard();
+              void stopSession().then(() => {
+                playMobileHaptic(
+                  "confirm",
+                  () =>
+                    current() &&
+                    mountedRef.current &&
+                    !clientRef.current &&
+                    !startInFlightRef.current,
+                );
+              });
+            }}
             testID="conversation-stop"
           />
         )}

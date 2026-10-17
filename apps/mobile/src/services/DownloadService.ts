@@ -8,7 +8,8 @@ import {
   type DownloadProgressData,
 } from "expo-file-system/legacy";
 import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import { authService, type PodcastEpisode } from "@lumoralingo/api";
+import { playMobileHaptic } from "../lib/mobileHaptics";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import {
   podcastActivity,
@@ -136,7 +137,7 @@ class DownloadService {
   /**
    * Retry a paused/failed download
    */
-  async retryDownload(episodeId: number) {
+  async retryDownload(episodeId: number, feedback = false) {
     const store = useDownloadStore.getState();
     const scope = await this.getDownloadScope();
     const activeDownload = getScopedPodcastActiveDownload(
@@ -159,10 +160,13 @@ class DownloadService {
 
     // Remove old active download and start fresh
     store.removeActiveDownload(episodeId, scope.scopeId);
-    await this.downloadEpisode(activeDownload.episode);
+    await this.downloadEpisode(activeDownload.episode, feedback);
   }
 
-  async downloadEpisode(episode: PodcastEpisode) {
+  async downloadEpisode(episode: PodcastEpisode, feedback = false) {
+    // Only explicit Download/Retry entry points opt in. Intensive preparation,
+    // restored tasks and ordinary progress publication must remain silent.
+    const runtimeCurrent = authService.captureRuntimeGuard();
     const scope = await this.getDownloadScope();
     const scopeId = scope.scopeId;
     const downloadKey = buildDownloadKey(scopeId, episode.id);
@@ -346,6 +350,7 @@ class DownloadService {
         store.addDownload(episode, result.uri, size, scopeId);
         store.removeActiveDownload(episode.id, scopeId);
         podcastTaskActivity.downloadCompleted(activityRef);
+        if (feedback) playMobileHaptic("complete", runtimeCurrent);
         delete this.downloadActivityRefs[downloadKey];
       }
     } catch (error) {
@@ -366,6 +371,7 @@ class DownloadService {
           ...activityRef,
           errorCode: "download_failed",
         });
+        if (feedback) playMobileHaptic("error", runtimeCurrent);
         showNativeNotice({
           title: describeMessage("podcast:player.download.failedTitle"),
           message: describeMessage("podcast:player.download.failedMessage"),

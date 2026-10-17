@@ -44,6 +44,7 @@ const mocks = vi.hoisted(() => {
     getActiveMobilePersistenceScope: vi.fn(),
     buildPodcastBackendProxyPlaybackUri: vi.fn(),
     showNativeNotice: vi.fn(),
+    haptic: vi.fn(),
   };
 });
 
@@ -64,6 +65,8 @@ vi.mock("expo-file-system/legacy", () => ({
   deleteAsync: mocks.deleteAsync,
   createDownloadResumable: mocks.createDownloadResumable,
 }));
+
+vi.mock("../lib/mobileHaptics", () => ({ playMobileHaptic: mocks.haptic }));
 
 vi.mock("../lib/persistenceScope", () => ({
   getActiveMobilePersistenceScope: mocks.getActiveMobilePersistenceScope,
@@ -236,9 +239,10 @@ describe("DownloadService", () => {
       audio_url: "https://example.com/audio.mp3",
     } as PodcastEpisode;
 
-    const downloadPromise = downloadService.downloadEpisode(episode);
+    const downloadPromise = downloadService.downloadEpisode(episode, true);
     const callback = await waitForDownloadResumable();
 
+    expect(mocks.haptic).not.toHaveBeenCalled();
     expect(progressUpdates()).toEqual([0]);
 
     for (let i = 1; i <= 4; i += 1) {
@@ -260,6 +264,10 @@ describe("DownloadService", () => {
     await downloadPromise;
 
     expect(progressUpdates()).toEqual([0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 1]);
+    expect(mocks.haptic).toHaveBeenCalledExactlyOnceWith(
+      "complete",
+      expect.any(Function),
+    );
     expect(mocks.storeState.addDownload).toHaveBeenCalledWith(
       episode,
       "file:///documents/podcasts/scope-a/42.mp3",
@@ -825,7 +833,7 @@ describe("DownloadService", () => {
     try {
       mocks.downloadAsync.mockRejectedValueOnce(new Error("network failed"));
 
-      const downloadPromise = downloadService.downloadEpisode(episode);
+      const downloadPromise = downloadService.downloadEpisode(episode, true);
       await waitForDownloadResumable();
       await downloadPromise;
 
@@ -836,6 +844,10 @@ describe("DownloadService", () => {
         dedupeKey: `podcast-download-failed:${episode.id}`,
       });
       expect(consoleError).not.toHaveBeenCalled();
+      expect(mocks.haptic).toHaveBeenCalledExactlyOnceWith(
+        "error",
+        expect.any(Function),
+      );
     } finally {
       consoleError.mockRestore();
     }

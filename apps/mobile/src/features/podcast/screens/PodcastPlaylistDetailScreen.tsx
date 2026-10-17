@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
@@ -250,11 +251,13 @@ function PodcastPlaylistDetailContent() {
   const handleRemove = useCallback(
     async (episodeId: number) => {
       if (!playlist || reorderInFlightRef.current) return;
+      const current = authService.captureRuntimeGuard();
       try {
         const updatedPlaylist = await removeEpisodeFromPlaylist(
           playlist.id,
           episodeId,
         );
+        playMobileHaptic("selection", current);
         loadedEpisodeDataKeyRef.current = getEpisodeMembershipKey(
           updatedPlaylist.items.map((item) => item.episodeId),
         );
@@ -292,9 +295,11 @@ function PodcastPlaylistDetailContent() {
       return;
     }
 
+    const current = authService.captureRuntimeGuard();
     setIsRenaming(true);
     try {
       const renamedPlaylist = await renamePlaylist(playlist.id, name);
+      playMobileHaptic("selection", current);
       setPlaylist(renamedPlaylist);
       setRenameValue(renamedPlaylist.name);
       setIsEditingName(false);

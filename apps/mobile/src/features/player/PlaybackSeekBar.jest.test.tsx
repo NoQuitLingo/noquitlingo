@@ -5,6 +5,11 @@ import { act, render, screen } from "@testing-library/react-native";
 
 import { PlaybackSeekBar } from "./PlaybackSeekBar";
 
+const mockHaptic = jest.fn();
+jest.mock("../../lib/mobileHaptics", () => ({
+  playMobileHaptic: (...args: unknown[]) => mockHaptic(...args),
+}));
+
 jest.mock("react-native-gesture-handler", () =>
   require("../../test/reactNativeGestureHandlerMock"),
 );
@@ -106,6 +111,7 @@ describe("PlaybackSeekBar under Jest", () => {
   };
 
   beforeEach(() => {
+    mockHaptic.mockClear();
     appStateListeners = new Set();
     jest
       .spyOn(AppState, "addEventListener")
@@ -296,6 +302,7 @@ describe("PlaybackSeekBar under Jest", () => {
     });
 
     expect(onSeek).toHaveBeenCalledTimes(1);
+    expect(mockHaptic).not.toHaveBeenCalled();
     expect(readFillTranslateX()).toBeCloseTo(-50);
 
     changeAppState("background");
@@ -321,6 +328,8 @@ describe("PlaybackSeekBar under Jest", () => {
       resolveSeek?.();
       await Promise.resolve();
     });
+    expect(mockHaptic).toHaveBeenCalledTimes(1);
+    expect(mockHaptic).toHaveBeenCalledWith("selection");
 
     view.rerender(
       <PlaybackSeekBar

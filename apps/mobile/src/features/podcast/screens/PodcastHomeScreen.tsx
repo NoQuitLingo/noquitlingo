@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -867,9 +868,11 @@ export function PodcastHomeScreen() {
         return;
       }
 
+      const current = authService.captureRuntimeGuard();
       setSubscribingRssUrl(rssUrl);
       try {
         await subscribe(rssUrl);
+        playMobileHaptic("selection", current);
       } catch (error) {
         reportMobileActionFailure(error, {
           operation: "podcast.subscription.subscribe",
@@ -924,8 +927,10 @@ export function PodcastHomeScreen() {
       });
       if (!confirmed) return;
 
+      const current = authService.captureRuntimeGuard();
       try {
         await unsubscribe(feed.id, feed.title);
+        playMobileHaptic("selection", current);
       } catch (error) {
         reportMobileActionFailure(error, {
           operation: "podcast.subscription.unsubscribe",
@@ -981,11 +986,12 @@ export function PodcastHomeScreen() {
   }, []);
 
   const handleRetryDownload = useCallback(async (episodeId: number) => {
-    await downloadService.retryDownload(episodeId);
+    await downloadService.retryDownload(episodeId, true);
   }, []);
 
   const handleToggleFavorite = useCallback(
     async (episodeId: number, nextFavorite: boolean) => {
+      const current = authService.captureRuntimeGuard();
       try {
         setRemovingFavorite((prev) => ({ ...prev, [episodeId]: true }));
         if (nextFavorite) {
@@ -993,7 +999,9 @@ export function PodcastHomeScreen() {
         } else {
           await removeFavorite(episodeId);
         }
+        playMobileHaptic("selection", current);
       } catch (error) {
+        playMobileHaptic("error", current);
         void showNativeAlert(
           getMobileActionFailureFeedback(
             error,
@@ -1064,6 +1072,7 @@ export function PodcastHomeScreen() {
         ? await addEpisodeToPlaylist(playlistId, playlistTargetEpisodeId)
         : await removeEpisodeFromPlaylist(playlistId, playlistTargetEpisodeId);
       if (!isCurrentRuntime()) return;
+      playMobileHaptic("selection", isCurrentRuntime);
       applyPlaylistUpdate(updatedPlaylist);
     } catch (error) {
       if (!isCurrentRuntime()) return;
@@ -1354,7 +1363,7 @@ export function PodcastHomeScreen() {
         allowDownloadedAudio: false,
         signal: new AbortController().signal,
       });
-      if (isCurrent()) await downloadService.downloadEpisode(episode);
+      if (isCurrent()) await downloadService.downloadEpisode(episode, true);
     } catch (error) {
       if (!isCurrent()) return;
       void showNativeAlert(

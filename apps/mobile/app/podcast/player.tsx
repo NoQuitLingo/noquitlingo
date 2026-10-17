@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../src/lib/mobileHaptics";
 import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
@@ -1195,11 +1196,13 @@ export default function PodcastPlayerScreen() {
             episodeTitle: displayEpisode?.title,
           });
       if (!isCurrentRuntime()) return;
+      playMobileHaptic("selection", isCurrentRuntime);
       setPlaylists((current) =>
         upsertPodcastPlaylist(current, updatedPlaylist),
       );
     } catch (error) {
       if (!isCurrentRuntime()) return;
+      playMobileHaptic("error", isCurrentRuntime);
       setPlaylistFeedbackTone("error");
       setPlaylistFeedback(
         getMobileActionFailureFeedback(
@@ -1263,6 +1266,8 @@ export default function PodcastPlayerScreen() {
   const isFavorite = favoriteOverride ?? favoriteIdSet.has(id);
 
   const handleToggleFavorite = async () => {
+    if (favoriteLoading) return;
+    const current = authService.captureRuntimeGuard();
     const nextFavorite = !isFavorite;
 
     try {
@@ -1278,7 +1283,9 @@ export default function PodcastPlayerScreen() {
       } else {
         await removeFavorite(id, activityTarget);
       }
+      playMobileHaptic("selection", current);
     } catch (error) {
+      playMobileHaptic("error", current);
       setFavoriteOverride(!nextFavorite);
       void showNativeAlert(
         getMobileActionFailureFeedback(
@@ -1312,7 +1319,7 @@ export default function PodcastPlayerScreen() {
         },
       });
     } else if (episode) {
-      downloadService.downloadEpisode(episode);
+      void downloadService.downloadEpisode(episode, true);
     }
   };
 

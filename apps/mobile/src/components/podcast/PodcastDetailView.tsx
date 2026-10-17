@@ -641,7 +641,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       }),
       icon: <RotateCcw size={15} color={colors.status.error} />,
       onPress: () => {
-        void downloadService.retryDownload(item.id);
+        void downloadService.retryDownload(item.id, true);
       },
     });
   } else {
@@ -653,7 +653,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       icon: <Download size={16} color={colors.text.muted} />,
       onPress: () => {
         if (onDownloadEpisode) onDownloadEpisode(playableEpisode);
-        else void downloadService.downloadEpisode(playableEpisode);
+        else void downloadService.downloadEpisode(playableEpisode, true);
       },
     });
   }

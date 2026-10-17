@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { useEffect, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Animated, {
@@ -145,7 +146,10 @@ export function LibraryCollectionFilter({
           maximumFractionDigits: 1,
           notation: "compact",
         })}
-        onPress={() => onSelect(key)}
+        onPress={() => {
+          onSelect(key);
+          if (!active) playMobileHaptic("selection");
+        }}
       />
     );
   };

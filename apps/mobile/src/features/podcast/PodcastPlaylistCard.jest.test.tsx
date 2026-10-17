@@ -11,6 +11,11 @@ import { setupUser } from "../../test/renderWithProviders";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 import { PodcastPlaylistCard } from "./PodcastPlaylistCard";
 
+const mockHaptic = jest.fn();
+jest.mock("../../lib/mobileHaptics", () => ({
+  playMobileHaptic: (...args: unknown[]) => mockHaptic(...args),
+}));
+
 const mockConfirmNativeDialog = jest.fn();
 
 jest.mock("../../components/ui/nativeDialog", () => ({
@@ -66,6 +71,7 @@ function renderCard(
 
 describe("PodcastPlaylistCard", () => {
   beforeEach(() => {
+    mockHaptic.mockClear();
     mockConfirmNativeDialog.mockReset();
     mockConfirmNativeDialog.mockResolvedValue(true);
   });
@@ -238,13 +244,18 @@ describe("PodcastPlaylistCard", () => {
       screen.queryByRole("button", { name: "Delete playlist Daily Shadowing" }),
     ).toBeNull();
 
+    expect(mockHaptic).not.toHaveBeenCalled();
     await user.longPress(screen.getByLabelText("Daily Shadowing"));
+    expect(mockHaptic).toHaveBeenCalledTimes(1);
+    expect(mockHaptic).toHaveBeenCalledWith("gesture");
     expect(props.onShowDelete).toHaveBeenCalledWith(playlist);
     expect(props.onOpenPlaylist).not.toHaveBeenCalled();
     expect(props.onPlayFromTop).not.toHaveBeenCalled();
     expect(mockConfirmNativeDialog).not.toHaveBeenCalled();
 
     rerender(<PodcastPlaylistCard {...props} isDeleteVisible />);
+    fireEvent(screen.getByLabelText("Daily Shadowing"), "longPress");
+    expect(mockHaptic).toHaveBeenCalledTimes(1);
     expect(
       screen.getByRole("button", { name: "Delete playlist Daily Shadowing" }),
     ).toBeEnabled();

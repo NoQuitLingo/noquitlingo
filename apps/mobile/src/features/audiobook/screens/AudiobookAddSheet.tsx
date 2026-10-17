@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import {
   ActivityIndicator,
@@ -167,11 +168,14 @@ export function AudiobookAddSheet({
     Keyboard.dismiss();
     setOperation("subscribe");
     setFailure(null);
+    const current = authService.captureRuntimeGuard();
     try {
       await audiobookApi.subscribeFeed(feedUrl.trim(), preview);
+      playMobileHaptic("selection", current);
       onClose();
       onSubscribed();
     } catch (error) {
+      playMobileHaptic("error", current);
       setFailure("subscribe");
       reportMobileActionFailure(error, {
         operation: "audiobook.feed.subscribe",

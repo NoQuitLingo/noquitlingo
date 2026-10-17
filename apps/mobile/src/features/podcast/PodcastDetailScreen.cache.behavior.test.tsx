@@ -380,7 +380,9 @@ describe("mobile podcast feed read-cache integration", () => {
       fixture.play.mock.invocationCallOrder[0],
     );
     fireEvent.press(screen.getByLabelText("Download 1"));
-    await waitFor(() => expect(fixture.download).toHaveBeenCalledWith(current));
+    await waitFor(() =>
+      expect(fixture.download).toHaveBeenCalledWith(current, true),
+    );
     expect(fixture.resolve.mock.calls[1][1].allowDownloadedAudio).toBe(false);
   });
   it("opens a cached completed transcript without live episode resolution or media commands", async () => {

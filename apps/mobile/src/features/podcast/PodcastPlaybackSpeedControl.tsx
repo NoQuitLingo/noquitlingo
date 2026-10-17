@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { Text, TouchableOpacity, View } from "react-native";
 import { Gauge, Minus, Plus } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -43,7 +44,11 @@ export function PodcastPlaybackSpeedControl({
         accessibilityLabel={t("podcast:player.decreaseSpeed")}
         accessibilityState={{ disabled: !canDecrease }}
         disabled={!canDecrease}
-        onPress={onDecrease}
+        onPress={() => {
+          if (!canDecrease) return;
+          onDecrease();
+          playMobileHaptic("selection");
+        }}
         hitSlop={4}
         style={s.step}
       >
@@ -72,7 +77,11 @@ export function PodcastPlaybackSpeedControl({
         accessibilityLabel={t("podcast:player.increaseSpeed")}
         accessibilityState={{ disabled: !canIncrease }}
         disabled={!canIncrease}
-        onPress={onIncrease}
+        onPress={() => {
+          if (!canIncrease) return;
+          onIncrease();
+          playMobileHaptic("selection");
+        }}
         hitSlop={4}
         style={s.step}
       >

@@ -1,3 +1,4 @@
+import { suppressMobileHaptics } from "../../lib/mobileHaptics";
 import {
   useRealtimeDictationViewModel,
   type RealtimeCaptionClientCallbacks,
@@ -154,6 +155,7 @@ export function useRealtimeDictation({
     onBuffer: handleAudioBuffer,
     sampleRate: 16_000,
   });
+  const captureHapticsRef = useRef<(() => void) | null>(null);
   const audioStreamRef = useRef(audioStream);
   audioStreamRef.current = audioStream;
 
@@ -163,12 +165,17 @@ export function useRealtimeDictation({
       recordDiagnostic("capture.start", {
         dimensions: { capture_state: "starting" },
       });
+      const releaseHaptics = suppressMobileHaptics();
+      captureHapticsRef.current = releaseHaptics;
       try {
         await audioStreamRef.current.start();
         recordDiagnostic("capture.started", {
           dimensions: { capture_state: "started" },
         });
       } catch (error) {
+        releaseHaptics();
+        if (captureHapticsRef.current === releaseHaptics)
+          captureHapticsRef.current = null;
         audioSinkRef.current = null;
         recordDiagnostic("capture.error", {
           dimensions: {
@@ -183,6 +190,8 @@ export function useRealtimeDictation({
   );
   const stopCapture = useCallback(
     async ({ flush }: { flush: boolean }) => {
+      const releaseHaptics = captureHapticsRef.current;
+      captureHapticsRef.current = null;
       try {
         await audioStreamRef.current.stop();
       } catch (error) {
@@ -190,6 +199,7 @@ export function useRealtimeDictation({
           dimensions: { error_kind: errorKind(error) },
         });
       } finally {
+        releaseHaptics?.();
         audioSinkRef.current = null;
         recordDiagnostic("capture.stopped", {
           dimensions: { capture_state: "stopped" },

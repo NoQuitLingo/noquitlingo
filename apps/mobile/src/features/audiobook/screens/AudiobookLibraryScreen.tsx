@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import {
   useCallback,
   useEffect,
@@ -362,6 +363,7 @@ export default function AudiobookTabScreen({
         await audiobookApi.unsubscribeFeed(book.feed_id);
         if (!runtimeCurrent() || unsubscribeFlightRef.current !== flight)
           return;
+        playMobileHaptic("selection", runtimeCurrent);
         showNativeNotice({
           message: message("content:audiobook.unsubscribed", {
             title: book.title,
@@ -373,6 +375,7 @@ export default function AudiobookTabScreen({
       } catch (unsubscribeError) {
         if (!runtimeCurrent() || unsubscribeFlightRef.current !== flight)
           return;
+        playMobileHaptic("error", runtimeCurrent);
         reportMobileActionFailure(unsubscribeError, {
           operation: "audiobook.library.unsubscribe",
         });

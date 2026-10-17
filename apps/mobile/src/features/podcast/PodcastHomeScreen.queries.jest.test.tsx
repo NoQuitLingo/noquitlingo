@@ -622,7 +622,7 @@ it("resolves live download metadata instead of downloading a cached Favorites pr
     screen.getByRole("button", { name: "Download Saved favorite" }),
   );
   await waitFor(() =>
-    expect(downloadService.downloadEpisode).toHaveBeenCalledWith(episode),
+    expect(downloadService.downloadEpisode).toHaveBeenCalledWith(episode, true),
   );
   expect(resolvePodcastReadAction).toHaveBeenCalledWith(
     42,
@@ -952,7 +952,7 @@ it("keeps scoped task actions and completed episodes in the same native download
   fireEvent.press(
     screen.getByLabelText("Cancel download for Failed practice episode"),
   );
-  expect(downloadService.retryDownload).toHaveBeenCalledWith(42);
+  expect(downloadService.retryDownload).toHaveBeenCalledWith(42, true);
   expect(downloadService.cancelDownload).toHaveBeenCalledWith(42);
   expect(downloadService.deleteDownload).not.toHaveBeenCalled();
   mockDownloads.activeDownloads = {

@@ -25,6 +25,11 @@ const feed: PodcastFeed = {
   title: "Preview feed",
   rss_url: "https://example.com/feed.xml",
 };
+const mockHaptic = jest.fn();
+jest.mock("../../lib/mobileHaptics", () => ({
+  playMobileHaptic: (...args: unknown[]) => mockHaptic(...args),
+}));
+
 const mockShowNativeNotice = jest.fn();
 const mockReportFailure = jest.fn();
 let mockScopeKey: string | null = "podcast-scope";
@@ -338,6 +343,8 @@ describe("podcast detail subscribe action", () => {
       ).toBeNull();
     });
     expect(podcastApi.subscribe).toHaveBeenCalledWith(feed.rss_url);
+    expect(mockHaptic).toHaveBeenCalledTimes(1);
+    expect(mockHaptic).toHaveBeenCalledWith("selection", expect.any(Function));
     expect(
       client.getQueryData(podcastQueryKeys.subscriptions(mockScopeKey)),
     ).toEqual([feed]);
@@ -412,6 +419,8 @@ describe("podcast detail subscribe action", () => {
       message: expect.any(String),
       tone: "warning",
     });
+    expect(mockHaptic).toHaveBeenCalledTimes(1);
+    expect(mockHaptic).toHaveBeenCalledWith("error", expect.any(Function));
     expect(mockShowNativeNotice.mock.calls[0][0].message).not.toContain(
       error.message,
     );
@@ -446,6 +455,7 @@ describe("podcast detail subscribe action", () => {
       await waitFor(() => expect(subscribeButton()).toBeEnabled());
       expect(mockShowNativeNotice).not.toHaveBeenCalled();
       expect(mockReportFailure).not.toHaveBeenCalled();
+      expect(mockHaptic).not.toHaveBeenCalled();
     },
   );
 });

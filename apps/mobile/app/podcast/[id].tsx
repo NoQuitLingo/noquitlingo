@@ -1,3 +1,4 @@
+import { playMobileHaptic } from "../../src/lib/mobileHaptics";
 import { View, ActivityIndicator, Text, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
@@ -603,6 +604,7 @@ export default function PodcastDetailScreen() {
             episodeTitle: episode?.title,
           });
       if (!isCurrentRuntime()) return;
+      playMobileHaptic("selection", isCurrentRuntime);
       setPlaylists((current) =>
         upsertPodcastPlaylist(current, updatedPlaylist),
       );
@@ -675,6 +677,7 @@ export default function PodcastDetailScreen() {
     episodeId: number,
     nextFavorite: boolean,
   ) => {
+    const current = authService.captureRuntimeGuard();
     try {
       setFavoriteLoading((prev) => ({ ...prev, [episodeId]: true }));
       const episode = data?.episodes.find((item) => item.id === episodeId);
@@ -688,7 +691,9 @@ export default function PodcastDetailScreen() {
       } else {
         await removeFavorite(episodeId, activityTarget);
       }
+      playMobileHaptic("selection", current);
     } catch (e) {
+      playMobileHaptic("error", current);
       void showNativeAlert(
         getMobileActionFailureFeedback(
           e,
@@ -809,7 +814,8 @@ export default function PodcastDetailScreen() {
               allowDownloadedAudio: false,
               signal,
             });
-            if (!signal.aborted) await downloadService.downloadEpisode(episode);
+            if (!signal.aborted)
+              await downloadService.downloadEpisode(episode, true);
           });
         }}
         onIntensiveEpisode={(preview) => {

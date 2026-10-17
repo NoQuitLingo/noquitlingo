@@ -1147,6 +1147,7 @@ export default function UnifiedPlayerRoute() {
   const toggleSegmentLoop = useCallback(() => {
     resetReplay();
     if (loopMode === "segment") {
+      playMobileHaptic("selection");
       setLoopSegmentId(null);
       setLoopMode("off");
       return;
@@ -1161,10 +1162,13 @@ export default function UnifiedPlayerRoute() {
       return;
     }
 
+    playMobileHaptic("selection");
     setLoopSegmentId(target.id);
     setLoopMode("segment");
   }, [actionSegment, activeSegment, loopMode, resetReplay]);
   const setABStart = useCallback(() => {
+    if (loopStart !== currentAudioSeconds || loopMode !== "ab")
+      playMobileHaptic("selection");
     resetReplay();
     setLoopStart(currentAudioSeconds);
     setLoopEnd((previousEnd) =>
@@ -1173,8 +1177,13 @@ export default function UnifiedPlayerRoute() {
         : previousEnd,
     );
     setLoopMode("ab");
-  }, [currentAudioSeconds, resetReplay]);
+  }, [currentAudioSeconds, loopMode, loopStart, resetReplay]);
   const setABEnd = useCallback(() => {
+    const nextEnd =
+      loopStart != null && currentAudioSeconds <= loopStart
+        ? loopStart + 0.1
+        : currentAudioSeconds;
+    if (loopEnd !== nextEnd || loopMode !== "ab") playMobileHaptic("selection");
     resetReplay();
     setLoopEnd(
       loopStart != null && currentAudioSeconds <= loopStart
@@ -1182,7 +1191,7 @@ export default function UnifiedPlayerRoute() {
         : currentAudioSeconds,
     );
     setLoopMode("ab");
-  }, [currentAudioSeconds, loopStart, resetReplay]);
+  }, [currentAudioSeconds, loopEnd, loopMode, loopStart, resetReplay]);
   const clearABLoop = useCallback(() => {
     setLoopStart(null);
     setLoopEnd(null);
@@ -1191,6 +1200,11 @@ export default function UnifiedPlayerRoute() {
     );
   }, []);
   const toggleABLoop = useCallback(() => {
+    if (
+      loopMode === "ab" ||
+      (loopStart != null && loopEnd != null && loopEnd > loopStart)
+    )
+      playMobileHaptic("selection");
     resetReplay();
     setLoopMode((previousMode) => {
       if (previousMode === "ab") return "off";
@@ -1199,7 +1213,7 @@ export default function UnifiedPlayerRoute() {
       }
       return previousMode;
     });
-  }, [loopEnd, loopStart, resetReplay]);
+  }, [loopEnd, loopMode, loopStart, resetReplay]);
 
   useEffect(() => {
     if (!isAudioPlaying || activeReplayInfo || replayTransitionActive) return;
