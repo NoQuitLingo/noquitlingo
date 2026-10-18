@@ -320,7 +320,7 @@ function TextContentRendererComponent({
                       compactSpacing={Boolean(block.list_kind)}
                       inlineSpans={getSentenceInlineSpans(block, sentIdx)}
                     />
-                    {/\s$/u.test(sentence) ? null : " "}
+                    {/[\s\u0085]$/u.test(sentence) ? null : " "}
                   </span>
                 );
               },

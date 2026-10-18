@@ -622,7 +622,7 @@ const ReadingVirtualizedRenderer = forwardRef<
               compactSpacing={Boolean(node.listKind)}
               inlineSpans={node.sentenceInlineSpans[sentenceOffset]}
             />
-            {/\s$/u.test(sentence) ? null : " "}
+            {/[\s\u0085]$/u.test(sentence) ? null : " "}
           </span>
         );
       });
