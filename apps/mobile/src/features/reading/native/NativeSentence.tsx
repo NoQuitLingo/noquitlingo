@@ -1194,10 +1194,28 @@ export const NativeSentence = React.memo(function NativeSentence({
     ],
   );
 
+  const lightweightRuns = React.useMemo(
+    () =>
+      buildNativeInlineTextRuns(text, inlineSpans, `sentence:${sentenceIndex}`),
+    [inlineSpans, sentenceIndex, text],
+  );
+  // Nested Text is virtual on native: its transform does not shift the glyph
+  // baseline. Script runs need the existing layout-backed token Text hosts,
+  // including unhighlighted Review and lightweight rendering. Keep authored
+  // characters and the normal lookup-eligibility policy unchanged.
+  const requiresScriptTextHosts = lightweightRuns.some((run) =>
+    run.inlineSemantics.some(
+      (kind) =>
+        kind === "superscript" ||
+        kind === "subscript" ||
+        kind === "footnote_reference",
+    ),
+  );
   const hadHydratedReviewTokenTree =
     interactiveLookupScope === "highlighted" &&
     reviewTokenTreeStateRef.current.hydrated;
-  const shouldBuildTokenSpans = !lightweight || hadHydratedReviewTokenTree;
+  const shouldBuildTokenSpans =
+    !lightweight || hadHydratedReviewTokenTree || requiresScriptTextHosts;
   const spans = React.useMemo(
     () =>
       shouldBuildTokenSpans
@@ -1230,12 +1248,6 @@ export const NativeSentence = React.memo(function NativeSentence({
     ],
   );
 
-  const lightweightRuns = React.useMemo(
-    () =>
-      buildNativeInlineTextRuns(text, inlineSpans, `sentence:${sentenceIndex}`),
-    [inlineSpans, sentenceIndex, text],
-  );
-
   // Article Review only exposes visible reinforcement highlights to lookup.
   // Sentences without one do not need the expensive word/space/punctuation
   // host tree; reuse the proven lightweight inline renderer until a target or
@@ -1245,7 +1257,12 @@ export const NativeSentence = React.memo(function NativeSentence({
   const hasVisibleLookupHighlight = spans.some((span) =>
     isVisibleLookupHighlightVariant(span.variant),
   );
-  if (interactiveLookupScope === "highlighted" && hasVisibleLookupHighlight) {
+  if (
+    !lightweight &&
+    interactiveLookupScope === "highlighted" &&
+    hasVisibleLookupHighlight
+  ) {
+    // Script-only host materialization is not interactive Review hydration.
     reviewTokenTreeStateRef.current.hydrated = true;
   }
   const preserveHydratedReviewTokenTree =
@@ -1253,9 +1270,10 @@ export const NativeSentence = React.memo(function NativeSentence({
     reviewTokenTreeStateRef.current.hydrated;
   const useLookupScopedPlainText =
     interactiveLookupScope === "highlighted" &&
-    !preserveHydratedReviewTokenTree;
+    !preserveHydratedReviewTokenTree &&
+    !requiresScriptTextHosts;
   const useLightweightPlainText =
-    lightweight && !preserveHydratedReviewTokenTree;
+    lightweight && !preserveHydratedReviewTokenTree && !requiresScriptTextHosts;
 
   const layoutUnits = React.useMemo(
     () =>
@@ -1305,6 +1323,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     // words of a long phrase.
     const isHighlightedLookup = isVisibleLookupHighlightVariant(span.variant);
     const canPress =
+      (!lightweight || preserveHydratedReviewTokenTree) &&
       Boolean(span.lookupText) &&
       isReadingLookupEligible(span.lookupText || "") &&
       (interactiveLookupScope === "all" || isHighlightedLookup);
