@@ -16,7 +16,10 @@ from urllib.parse import unquote
 from bs4 import BeautifulSoup
 
 from app.models.content.content_schemas import BlockType, ContentBlock
-from app.services.content.core.content_catalog_service import get_article_progress_unit
+from app.services.content.core.content_catalog_service import (
+    get_article_progress_unit,
+    should_include_article_unit,
+)
 from app.services.content_providers.epub.types import EpubPackage, EpubTocItem
 from app.services.content_providers.epub.scratch import EpubScratch
 from app.services.content_providers.epub.rich_content import sentence_anchor_text
@@ -506,6 +509,10 @@ class _LogicalUnitPlanner:
             recovered_range = self._recover_mixed_navigation_toc_range(
                 articles, package, selected
             )
+        else:
+            recovered_range = self._prefer_reachable_navigation_suffixes(
+                articles, package, selected, recovered_range
+            )
         if recovered_range is not None:
             selected = recovered_range
         report = self._build_parse_report(selected, package)
@@ -527,6 +534,166 @@ class _LogicalUnitPlanner:
                 article["progress_unit"] = get_article_progress_unit("mixed")
             article["unit_model_version"] = EPUB_UNIT_MODEL_VERSION
         return logical_articles, report
+
+    def _prefer_reachable_navigation_suffixes(
+        self,
+        articles: List[Dict[str, Any]],
+        package: Optional[EpubPackage],
+        selected: Dict[str, Any],
+        recovered: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Integrate short recovered prose without sacrificing admitted owners.
+
+        Ordinary range recovery can leave a dedication as a separate two-line
+        unit, correctly stored but absent from Reading. Reuse the existing
+        block-contiguous mixed recovery, never lower catalog admission. Keep
+        the successful ordinary plan if that alternative cannot prove every
+        old admitted span and the short prose each have one reachable owner.
+        """
+        if not (recovered.get("metrics") or {}).get(
+            "recovered_navigation_suffix_document_count"
+        ):
+            return recovered
+
+        def eligible(unit: Dict[str, Any]) -> bool:
+            return should_include_article_unit(
+                self.get_block_sentence_count(unit),
+                str(unit.get("content_profile") or ""),
+            )
+
+        short = [
+            unit
+            for unit in recovered.get("units") or ()
+            if 0 < self.get_block_sentence_count(unit) < 3
+            and not eligible(unit)
+            and all(
+                block.type == BlockType.PARAGRAPH
+                and not block.list_kind
+                and block.white_space != "pre"
+                and block.semantic_role in {None, "p", "div"}
+                and not any(span.kind == "link" for span in block.inline_spans)
+                for block in self._article_blocks(unit)
+            )
+        ]
+        if not short:
+            return recovered
+        short_ids = {id(unit) for unit in short}
+
+        def span_key(span: Dict[str, Any]) -> tuple[Any, ...]:
+            return tuple(
+                span.get(field)
+                for field in (
+                    "document_path",
+                    "physical_start",
+                    "physical_end",
+                    "sentence_anchor_digest",
+                )
+            )
+
+        def owner_key(unit: Dict[str, Any]) -> tuple[Any, ...]:
+            return (
+                unit.get("document_path"),
+                unit.get("title"),
+                unit.get("progress_unit"),
+                tuple(span_key(span) for span in unit.get("document_spans") or ()),
+            )
+
+        recovered_owners: dict[tuple[Any, ...], list[Dict[str, Any]]] = {}
+        for unit in recovered.get("units") or ():
+            recovered_owners.setdefault(owner_key(unit), []).append(unit)
+        retained = []
+        for old in selected.get("units") or ():
+            matches = recovered_owners.get(owner_key(old), [])
+            if len(matches) != 1:
+                return recovered
+            owner = matches[0]
+            old_blocks = self._article_blocks(old)
+            blocks = self._article_blocks(owner)
+            prefix = len(blocks) - len(old_blocks)
+            if (
+                prefix < 0
+                or any(
+                    block.type != BlockType.HEADING or block.sentences
+                    for block in blocks[:prefix]
+                )
+                or any(
+                    block != old_block
+                    for block, old_block in zip(blocks[prefix:], old_blocks)
+                )
+            ):
+                return recovered
+            # Ordinary recovery may already have restored a zero-sentence story
+            # heading to its first old chapter. Keep that exact heading owner,
+            # rather than letting complement integration move it to a neighbor.
+            retained.append(owner)
+        alternative = self._recover_mixed_navigation_toc_range(
+            articles,
+            package,
+            {**selected, "units": retained},
+            allow_navigation_only=True,
+        )
+        if alternative is None:
+            return recovered
+
+        owners: dict[tuple[Any, ...], list[tuple[int, int]]] = {}
+        units = alternative["units"]
+        for index, unit in enumerate(units):
+            if eligible(unit):
+                for ordinal, span in enumerate(unit.get("document_spans") or ()):
+                    owners.setdefault(span_key(span), []).append((index, ordinal))
+        for old in recovered.get("units") or ():
+            admitted = eligible(old)
+            if not admitted and id(old) not in short_ids:
+                continue
+            spans = old.get("document_spans") or ()
+            matches = [owners.get(span_key(span), []) for span in spans]
+            if not matches or any(len(match) != 1 for match in matches):
+                return recovered
+            locations = [match[0] for match in matches]
+            if len({index for index, _ in locations}) != 1:
+                return recovered
+            ordinals = [ordinal for _, ordinal in locations]
+            if ordinals != sorted(set(ordinals)):
+                return recovered
+            target = units[locations[0][0]]
+            if admitted and (
+                target.get("title") != old.get("title")
+                or target.get("progress_unit") != old.get("progress_unit")
+            ):
+                return recovered
+            if not self._has_unique_block_slice(
+                self._article_blocks(target), self._article_blocks(old)
+            ):
+                return recovered
+        return alternative
+
+    @staticmethod
+    def _has_unique_block_slice(
+        blocks: Sequence[ContentBlock], preserved: Sequence[ContentBlock]
+    ) -> bool:
+        """Exact linear-time containment, including zero-sentence headings."""
+        if not preserved:
+            return False
+        prefix = [0] * len(preserved)
+        matched = 0
+        for index in range(1, len(preserved)):
+            while matched and preserved[matched] != preserved[index]:
+                matched = prefix[matched - 1]
+            if preserved[matched] == preserved[index]:
+                matched += 1
+            prefix[index] = matched
+        matched = count = 0
+        for block in blocks:
+            while matched and preserved[matched] != block:
+                matched = prefix[matched - 1]
+            if preserved[matched] == block:
+                matched += 1
+            if matched == len(preserved):
+                count += 1
+                if count > 1:
+                    return False
+                matched = prefix[matched - 1]
+        return count == 1
 
     def _build_toc_spine_candidate(
         self,
@@ -1141,6 +1308,8 @@ class _LogicalUnitPlanner:
         articles: List[Dict[str, Any]],
         package: Optional[EpubPackage],
         selected: Dict[str, Any],
+        *,
+        allow_navigation_only: bool = False,
     ) -> Optional[Dict[str, Any]]:
         """Recover a collapsed mixed TOC with exact, nonoverlapping block owners.
 
@@ -1242,7 +1411,15 @@ class _LogicalUnitPlanner:
                 return None
             if previous is None or fragment:
                 boundaries[position] = (item, index, fragment)
-        if not suppressed or not genuine or len(boundaries) < 2:
+        # Navigation-only integration is considered only after ordinary range
+        # recovery succeeded; that caller separately conserves every admitted
+        # old span and proves the short suffix becomes reachable. The ordinary
+        # mixed-recovery entry point still requires a genuine fragment.
+        if (
+            not suppressed
+            or (not genuine and not allow_navigation_only)
+            or len(boundaries) < 2
+        ):
             return None
         owners = self._locate_retained_heading_owners(
             articles, offsets, list(selected.get("units") or ())
@@ -1409,7 +1586,12 @@ class _LogicalUnitPlanner:
         ):
             return None
         recovered["warnings"] = sorted(
-            {*recovered.get("warnings", []), "mixed_navigation_toc_range_recovered"}
+            {
+                *recovered.get("warnings", []),
+                "mixed_navigation_toc_range_recovered"
+                if genuine
+                else "navigation_toc_short_suffix_recovered",
+            }
         )
         recovered_metrics.update(
             suppressed_navigation_fragment_count=suppressed,
