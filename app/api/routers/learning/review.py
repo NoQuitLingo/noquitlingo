@@ -4,11 +4,14 @@ SentenceReview owns sentence identity, enrollment evidence, and product actions.
 Shared Scheduling is the only owner of due time and FSRS state.
 """
 
+from contextlib import AsyncExitStack
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
+from app.api.deps.content_runtime import get_content_read_stack, get_managed_files
 from app.core.datetime_utils import utc_now
 from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
 from app.models.learning.review_schemas import (
@@ -33,6 +36,7 @@ from app.services.content.core.cover_resource_service import (
     build_shelf_cover_resource,
 )
 from app.services.core.cache_service import cache_service
+from app.services.core.managed_files import ManagedFiles
 from app.services.core.source_id import get_source_type
 from app.services.learning import review_command_service, review_context_service
 from app.services.learning.review_projection_service import (
@@ -138,10 +142,16 @@ async def get_review_context(
     item_id: int,
     user_id: str = Depends(get_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    files: ManagedFiles | None = Depends(get_managed_files),
+    response_owner: AsyncExitStack = Depends(get_content_read_stack),
 ):
     try:
         return await review_context_service.get_sentence_review_context(
-            item_id=item_id, user_id=user_id, session_factory=session_factory
+            item_id=item_id,
+            user_id=user_id,
+            session_factory=session_factory,
+            files=files,
+            response_owner=response_owner,
         )
     except review_command_service.SentenceReviewItemNotFoundError as exc:
         raise HTTPException(

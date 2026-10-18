@@ -1,5 +1,6 @@
 """Read neighboring sentences from the exact indexed review source."""
 
+from contextlib import AsyncExitStack
 import logging
 
 from sqlalchemy import select
@@ -10,8 +11,18 @@ from app.models.learning.review_schemas import ReviewContextResponse
 from app.models.orm import SentenceReviewItem
 from app.services.content.core.content_service import content_service
 from app.services.content.index.content_index_query_service import (
+    resolve_indexed_epub_unit_identity,
     resolve_indexed_epub_unit_resource,
 )
+from app.services.content.reading.epub_review_context import (
+    prepare_managed_review_context,
+)
+from app.services.content.reading.managed_epub_read import (
+    recheck_managed_epub_read,
+    resolve_epub_read,
+)
+from app.services.core.managed_files import ManagedFiles
+from app.services.core.managed_storage import StorageError
 from app.services.core.observability import ApplicationError, report_exception
 from app.services.core.source_id import parse_epub_source_id
 from app.services.learning.review_command_service import SentenceReviewItemNotFoundError
@@ -20,8 +31,14 @@ logger = logging.getLogger(__name__)
 
 
 async def get_sentence_review_context(
-    *, item_id: int, user_id: str, session_factory: AsyncSessionFactory
+    *,
+    item_id: int,
+    user_id: str,
+    session_factory: AsyncSessionFactory,
+    files: ManagedFiles | None = None,
+    response_owner: AsyncExitStack | None = None,
 ) -> ReviewContextResponse:
+    managed_read = None
     async with open_async_session(session_factory) as db:
         row = (
             await db.execute(
@@ -42,6 +59,25 @@ async def get_sentence_review_context(
             if parse_epub_source_id(source_id)
             else None
         )
+        if resource is not None and resource.managed_item_id is not None:
+            indexed = await resolve_indexed_epub_unit_identity(
+                db, source_id, user_id=user_id
+            )
+            if (
+                indexed is None
+                or indexed.managed_item_id != resource.managed_item_id
+                or indexed.artifact_key != resource.artifact_key
+                or indexed.chapter_index != resource.chapter_index
+            ):
+                raise ApplicationError(
+                    code="review.context.unavailable",
+                    status_code=503,
+                    safe_message="Sentence context could not be loaded. Try again.",
+                    retryable=True,
+                )
+            managed_read = await resolve_epub_read(
+                db, user_id=user_id, indexed=indexed, source_id=source_id
+            )
 
     # Only immutable values cross the chapter file/CPU boundary. Do not resolve
     # a missing unit by ordinal or let an unpinned provider build a new candidate.
@@ -49,6 +85,25 @@ async def get_sentence_review_context(
         return ReviewContextResponse(target_sentence=sentence_text)
 
     try:
+        if managed_read is not None:
+            if files is None or response_owner is None:
+                raise StorageError("storage.runtime_unavailable")
+            previous, following = await prepare_managed_review_context(
+                files,
+                managed_read,
+                target_index=sentence_index,
+                target_text=sentence_text,
+                response_owner=response_owner,
+            )
+            async with open_async_session(session_factory) as db:
+                await recheck_managed_epub_read(db, user_id=user_id, read=managed_read)
+            return ReviewContextResponse(
+                target_sentence=sentence_text,
+                previous_sentence=previous,
+                next_sentence=following,
+                source_title=resource.source_title,
+                chapter_title=resource.chapter_title,
+            )
         bundle = await content_service.get_content(
             source_type=SourceType.EPUB,
             filename=resource.filename,
