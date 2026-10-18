@@ -262,6 +262,7 @@ type PendingTokenPress = {
   startedAt: number;
   pageX: number | null;
   pageY: number | null;
+  maxMovePx: number;
 };
 
 type CanceledTokenPress = {
@@ -276,6 +277,19 @@ type PendingFallbackCommit = {
   durationMs: number;
   movePx: number;
 };
+
+const getTokenPressMovePx = (
+  pending: PendingTokenPress,
+  event: GestureResponderEvent,
+): number =>
+  Math.hypot(
+    typeof event.nativeEvent.pageX === "number" && pending.pageX !== null
+      ? event.nativeEvent.pageX - pending.pageX
+      : 0,
+    typeof event.nativeEvent.pageY === "number" && pending.pageY !== null
+      ? event.nativeEvent.pageY - pending.pageY
+      : 0,
+  );
 
 const getDragState = (
   state: ReadingTouchState | null,
@@ -1013,6 +1027,7 @@ export const NativeSentence = React.memo(function NativeSentence({
           typeof event.nativeEvent.pageY === "number"
             ? event.nativeEvent.pageY
             : null,
+        maxMovePx: 0,
       };
       emitTapBenchmarkEvent("press-in", span);
     },
@@ -1025,6 +1040,36 @@ export const NativeSentence = React.memo(function NativeSentence({
       text,
     ],
   );
+
+  // Raw touch events bubble to the token row even when scrolling takes over.
+  // Clear feedback before release, without adding a responder to every word.
+  const handleTokenTouchMove = React.useCallback(
+    (event: GestureResponderEvent) => {
+      const pending = pendingTokenPressRef.current;
+      if (!pending) return;
+      pending.maxMovePx = Math.max(
+        pending.maxMovePx,
+        getTokenPressMovePx(pending, event),
+      );
+      if (pending.maxMovePx >= TOKEN_FALLBACK_CANCEL_MOVE_PX) {
+        setPressedToken(null);
+      }
+    },
+    [],
+  );
+
+  const handleTokenTouchCancel = React.useCallback(() => {
+    setPressedToken(null);
+    const pending = pendingTokenPressRef.current;
+    if (pending) {
+      canceledTokenPressRef.current = {
+        spanKey: pending.spanKey,
+        canceledAt: getNow(),
+      };
+      pendingTokenPressRef.current = null;
+    }
+    cancelPendingFallbackCommit();
+  }, [cancelPendingFallbackCommit]);
 
   const handleTokenPressOut = React.useCallback(
     (span: NativeSentenceTokenSpan, event: GestureResponderEvent) => {
@@ -1047,23 +1092,10 @@ export const NativeSentence = React.memo(function NativeSentence({
 
       const now = getNow();
       const durationMs = now - pending.startedAt;
-      const pageX =
-        typeof event.nativeEvent.pageX === "number"
-          ? event.nativeEvent.pageX
-          : pending.pageX;
-      const pageY =
-        typeof event.nativeEvent.pageY === "number"
-          ? event.nativeEvent.pageY
-          : pending.pageY;
-      const moveX =
-        typeof pageX === "number" && typeof pending.pageX === "number"
-          ? pageX - pending.pageX
-          : 0;
-      const moveY =
-        typeof pageY === "number" && typeof pending.pageY === "number"
-          ? pageY - pending.pageY
-          : 0;
-      const movePx = Math.hypot(moveX, moveY);
+      const movePx = Math.max(
+        pending.maxMovePx,
+        getTokenPressMovePx(pending, event),
+      );
       const state = getScrollTouchState?.() || null;
       const dragState = getDragState(state);
       // Do not use the age of the latest scroll event as proof that a drag is
@@ -1399,6 +1431,8 @@ export const NativeSentence = React.memo(function NativeSentence({
         {...disableCssInteropProps}
         testID={`native-token-row-${sentenceIndex}`}
         style={sentenceTokenRowStyle}
+        onTouchMove={handleTokenTouchMove}
+        onTouchCancel={handleTokenTouchCancel}
         ref={
           wordWise
             ? (node) => {

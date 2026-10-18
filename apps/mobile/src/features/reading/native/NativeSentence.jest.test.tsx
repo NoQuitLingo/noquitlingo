@@ -76,6 +76,89 @@ describe("NativeSentence", () => {
     );
   });
 
+  it.each(["clear", "big deal"])(
+    "clears %s pressed feedback during a held-finger drag without opening lookup",
+    (lookupText) => {
+      jest.useFakeTimers();
+      try {
+        const onWordPress = jest.fn();
+        render(
+          <NativeSentence
+            text="A clear view is a big deal."
+            sentenceIndex={0}
+            studyPhraseSet={new Set(["big deal"])}
+            onWordPress={onWordPress}
+          />,
+        );
+        const tokens = screen.getAllByTestId(`token-0-${lookupText}`);
+        const backgrounds = tokens.map(
+          (token) => flattenStyle(token.props.style).backgroundColor,
+        );
+        fireEvent(tokens[0], "pressIn", touchEvent(10, 20));
+        fireEvent(tokens[0], "touchMove", touchEvent(11, 22));
+        tokens.forEach((token, index) => {
+          expect(flattenStyle(token.props.style).backgroundColor).not.toBe(
+            backgrounds[index],
+          );
+        });
+
+        fireEvent(tokens[0], "touchMove", touchEvent(10, 35));
+        tokens.forEach((token, index) => {
+          expect(screen.getAllByTestId(`token-0-${lookupText}`)[index]).toBe(
+            token,
+          );
+          expect(flattenStyle(token.props.style).backgroundColor).toBe(
+            backgrounds[index],
+          );
+        });
+
+        // Returning to the starting point must not turn the drag into a tap.
+        fireEvent(tokens[0], "touchMove", touchEvent(10, 20));
+        fireEvent(tokens[0], "pressOut", touchEvent(10, 20));
+        fireEvent.press(tokens[0]);
+        act(() => jest.advanceTimersByTime(100));
+        expect(onWordPress).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
+  it.each([false, true])(
+    "cancels pressed feedback and lookup when native scrolling cancels the touch (press-out first: %s)",
+    (pressOutFirst) => {
+      jest.useFakeTimers();
+      try {
+        const onWordPress = jest.fn();
+        render(
+          <NativeSentence
+            text="A clear view."
+            sentenceIndex={0}
+            onWordPress={onWordPress}
+          />,
+        );
+        const token = screen.getByTestId("token-0-clear");
+        const background = flattenStyle(token.props.style).backgroundColor;
+        fireEvent(token, "pressIn", touchEvent(10, 20));
+        if (pressOutFirst) {
+          fireEvent(token, "pressOut", touchEvent(10, 20));
+        }
+        fireEvent(token, "touchCancel", touchEvent(10, 20));
+        expect(flattenStyle(token.props.style).backgroundColor).toBe(
+          background,
+        );
+        if (!pressOutFirst) {
+          fireEvent(token, "pressOut", touchEvent(10, 20));
+        }
+        fireEvent.press(token);
+        act(() => jest.advanceTimersByTime(100));
+        expect(onWordPress).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
   it("keeps CJK border highlights in the flex-safe token row", () => {
     const text =
       "这也是全世界国际企业欲进军亚洲时，选择在新加坡成立第一家海外公司的关键因素；拜此之赐，也顺便化解了当地的失业浪潮。";
