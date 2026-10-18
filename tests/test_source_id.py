@@ -113,9 +113,9 @@ def test_parse_source_id_normalizes_epub_v3_item_marker():
     assert parsed.unit_model_version == 3
 
 
-def test_build_epub_source_id_uses_v19_and_can_address_legacy_versions():
-    assert EPUB_UNIT_MODEL_VERSION == 19
-    assert build_epub_source_id("stable-book", 4) == "epub:stable-book@u19:4"
+def test_build_epub_source_id_uses_v20_and_can_address_legacy_versions():
+    assert EPUB_UNIT_MODEL_VERSION == 20
+    assert build_epub_source_id("stable-book", 4) == "epub:stable-book@u20:4"
     assert (
         build_epub_source_id("stable-book", 4, unit_model_version=2)
         == "epub:stable-book@u2:4"

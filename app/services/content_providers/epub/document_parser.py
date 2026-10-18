@@ -391,11 +391,13 @@ def _is_street_suffix_boundary(before: str, after: str, *, start: int) -> bool:
         # A bare origin phrase does not prove that a clause ended at Street;
         # St. can introduce a person or place name after that phrase.
         return False
-    # A month/year range introduces a date, not a street name. For example,
-    # "to June 1580 St. Teresa is ..." must stay within the same sentence.
+    # Calendar dates introduce Saint names, not completed street addresses.
+    # Keep both month/year and day/month forms, with or without a year.
+    month = r"(?i:January|February|March|April|May|June|July|August|September|October|November|December)"
     if re.search(
-        r"\b(?i:January|February|March|April|May|June|July|August|September|October|November|December)"
-        r"\s+(?:\d{1,2}\s+)?\d{4}\s*$",
+        rf"\b(?:{month}\s+(?:\d{{1,2}}\s+)?\d{{4}}|"
+        rf"\d{{1,2}}(?:st|nd|rd|th)?\s+{month}(?:\s+\d{{4}})?|"
+        rf"{month}\s+\d{{1,2}}(?:st|nd|rd|th)?(?:,\s*\d{{4}})?)\s*$",
         location["name"],
     ):
         return False
@@ -404,6 +406,10 @@ def _is_street_suffix_boundary(before: str, after: str, *, start: int) -> bool:
         return False
     words = re.findall(r"[\w]+(?:[’'-][\w]+)*", after[start : start + 160])
     if not words or words[0][0].isdigit():
+        return False
+    # A possessive surname such as "St. Pierre’s left hand" does not prove a
+    # new subject/predicate; "left" here is not the past-tense clause verb.
+    if words[0].casefold().endswith(("'s", "’s")):
         return False
     lower = [word.casefold() for word in words]
     if lower[0] in _SENTENCE_STARTERS:

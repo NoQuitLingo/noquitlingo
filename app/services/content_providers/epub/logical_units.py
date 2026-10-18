@@ -577,6 +577,80 @@ class _LogicalUnitPlanner:
             return None
         return self._make_candidate("toc_spine_range", units, package)
 
+    def _preserve_complete_heading_partition(
+        self,
+        article: Dict[str, Any],
+        old_units: List[Dict[str, Any]],
+    ) -> Optional[List[Dict[str, Any]]]:
+        """Keep exact old owners only when their blocks tile a physical body.
+
+        A leading title heading may precede the first old chapter. Restore that
+        zero-sentence prefix to its first owner; never infer image/paragraph
+        coverage from sentence counts or discard an unowned body gap.
+        """
+        path = str(article.get("document_path") or "")
+        blocks = self._article_blocks(article)
+        if not path or not blocks or not old_units:
+            return None
+        owners = sorted(
+            old_units, key=lambda unit: int(unit.get("physical_sentence_start") or 0)
+        )
+        sentence_cursor = 0
+        for unit in owners:
+            spans = unit.get("document_spans") or ()
+            if (
+                unit.get("document_path") != path
+                or len(spans) != 1
+                or spans[0].get("document_path") != path
+                or int(spans[0].get("physical_start") or 0) != sentence_cursor
+            ):
+                return None
+            sentence_cursor = int(spans[0].get("physical_end") or 0)
+            if sentence_cursor <= int(spans[0].get("physical_start") or 0):
+                return None
+        if sentence_cursor != self.get_block_sentence_count(article):
+            return None
+
+        first_blocks = self._article_blocks(owners[0])
+        if not first_blocks:
+            return None
+        cursor = 0
+        while cursor < len(blocks) and blocks[cursor] != first_blocks[0]:
+            block = blocks[cursor]
+            if block.type != BlockType.HEADING or block.sentences:
+                return None
+            cursor += 1
+        prefix_length = cursor
+        first_end = 0
+        for owner_index, unit in enumerate(owners):
+            for block in self._article_blocks(unit):
+                if cursor >= len(blocks) or blocks[cursor] != block:
+                    return None
+                cursor += 1
+            if owner_index == 0:
+                first_end = cursor
+        if cursor != len(blocks):
+            return None
+        if prefix_length:
+            old = owners[0]
+            restored = self._build_segment_article(
+                article=article,
+                segment_blocks=blocks[:first_end],
+                title=str(old.get("title") or ""),
+                href=str(old.get("href") or path),
+                start_fragment=old.get("start_fragment"),
+                end_fragment=old.get("end_fragment"),
+                split_strategy=str(old.get("split_strategy") or "heading_fallback"),
+                sentence_start=0,
+                physical_sentence_count=sentence_cursor,
+                heading_title=old.get("heading_title"),
+                toc_href=old.get("toc_href"),
+            )
+            if restored is None:
+                return None
+            owners[0] = restored
+        return owners
+
     def _recover_navigation_toc_range(
         self,
         articles: List[Dict[str, Any]],
@@ -698,6 +772,8 @@ class _LogicalUnitPlanner:
         path_indexes = {path: index for index, path in enumerate(paths)}
         preserved_navigation_paths: set[str] = set()
         preserved_continuation_documents = 0
+        preserved_body_heading_paths: set[str] = set()
+        preserved_body_heading_units = 0
         kept_units = []
         for unit in units:
             spans = unit.get("document_spans") or ()
@@ -752,8 +828,34 @@ class _LogicalUnitPlanner:
                             preserved_continuation_documents += len(suffix)
                         preserved_navigation_paths.add(path)
                         continue
+                elif (
+                    path in old_paths
+                    and len(spans) == 1
+                    and unit.get("document_path") == path
+                    and not unit.get("start_fragment")
+                    and int(spans[0].get("physical_start") or 0) == 0
+                    and int(spans[0].get("physical_end") or 0)
+                    == self.get_block_sentence_count(articles[path_indexes[path]])
+                ):
+                    # A complete old heading partition already owns this one
+                    # physical body. Retain those owners rather than replacing
+                    # them with a differently titled whole-document unit.
+                    # Partial/multi-document overlaps still refuse recovery.
+                    owners = self._preserve_complete_heading_partition(
+                        articles[path_indexes[path]],
+                        [
+                            old_unit
+                            for old_unit in selected.get("units") or ()
+                            if old_unit.get("document_path") == path
+                        ],
+                    )
+                    if owners is not None:
+                        kept_units.extend(owners)
+                        preserved_body_heading_paths.add(path)
+                        preserved_body_heading_units += len(owners)
+                        continue
             kept_units.append(unit)
-        if preserved_navigation_paths:
+        if preserved_navigation_paths or preserved_body_heading_paths:
             if not kept_units:
                 return None
             recovered = self._make_candidate("toc_spine_range", kept_units, package)
@@ -763,9 +865,24 @@ class _LogicalUnitPlanner:
             for unit in units
             for span in unit.get("document_spans") or ()
         }
-        preserved = 0
+        preserved = preserved_body_heading_units
         for old_unit in selected.get("units") or ():
             old_spans = old_unit.get("document_spans") or ()
+            if str(old_unit.get("document_path") or "") in preserved_body_heading_paths:
+                # The shared range predicate deliberately rejects repeated
+                # physical paths. For this explicitly proven disjoint body
+                # partition only, require one containing OWNER, not a synthetic
+                # combined range. Final title/ownership validation still runs.
+                owners = [
+                    unit
+                    for unit in units
+                    if self._range_covers_fragment_units(
+                        {"units": [unit]}, {"units": [old_unit]}
+                    )
+                ]
+                if len(owners) != 1:
+                    return None
+                continue
             if self._range_covers_fragment_units(recovered, {"units": [old_unit]}):
                 continue
             # An old selected navigation slice can be filtered out by the
@@ -827,6 +944,9 @@ class _LogicalUnitPlanner:
         recovered_metrics["preserved_heading_unit_count"] = preserved
         recovered_metrics["preserved_navigation_document_count"] = len(
             preserved_navigation_paths
+        )
+        recovered_metrics["preserved_body_heading_document_count"] = len(
+            preserved_body_heading_paths
         )
         recovered_metrics["preserved_navigation_continuation_document_count"] = (
             preserved_continuation_documents

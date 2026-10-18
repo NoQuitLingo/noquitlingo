@@ -3,9 +3,11 @@ from __future__ import annotations
 import posixpath
 import re
 from collections import Counter
+from copy import copy
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import chain
 from types import MappingProxyType
 from typing import Any
 from urllib.parse import unquote
@@ -29,6 +31,11 @@ _MAX_IMPORT_DEPTH = 8
 _MAX_IMPORTED_STYLESHEETS = 64
 _MAX_IMPORTED_BYTES = 16 * 1024 * 1024
 _MAX_CACHED_CASCADE_SELECTORS = 4096
+_MAX_NAMESPACE_BINDINGS = 64
+_MAX_NAMESPACE_SELECTOR_GROUPS = 2048
+_SVG_NAMESPACE = "http://www.w3.org/2000/svg"
+_NamespaceBindings = tuple[tuple[str, str], ...]
+_SelectorKey = tuple[str, _NamespaceBindings]
 _SUPPORTED_SEMANTIC_KINDS = frozenset(
     {
         "emphasis",
@@ -220,6 +227,7 @@ class _Declaration:
 class _StyleRule:
     selectors: tuple[str, ...]
     declarations: tuple[_Declaration, ...]
+    namespaces: _NamespaceBindings = ()
 
 
 @dataclass(frozen=True)
@@ -239,6 +247,7 @@ class _MatchedSelector:
     selector: str
     declarations: tuple[_Declaration, ...]
     order: int
+    namespaces: _NamespaceBindings = ()
 
 
 def resolve_css_semantics(
@@ -276,12 +285,18 @@ def resolve_css_semantics(
                     selector=selector,
                     declarations=rule.declarations,
                     order=source_order,
+                    namespaces=rule.namespaces,
                 )
             )
 
     invalid_selector_indexes: set[int] = set()
     for index, item in enumerate(selectors):
-        if _compile_selector(item.selector, _legacy_v8=_legacy_v8) is not None:
+        if (
+            _compile_selector(
+                item.selector, namespaces=item.namespaces, _legacy_v8=_legacy_v8
+            )
+            is not None
+        ):
             continue
         invalid_selector_indexes.add(index)
         for property_name in {
@@ -290,6 +305,7 @@ def resolve_css_semantics(
             dispositions[("invalid", property_name)] += 1
 
     inline_declarations: list[tuple[Tag, tuple[_Declaration, ...]]] = []
+    presentation_declarations: list[tuple[Tag, tuple[_Declaration, ...]]] = []
     tag_names: set[str] = set()
     class_names: set[str] = set()
     ids: set[str] = set()
@@ -304,6 +320,36 @@ def resolve_css_semantics(
         class_names.update(str(value).casefold() for value in classes)
         if tag.get("id") is not None:
             ids.add(str(tag.get("id")).casefold())
+        if not _legacy_v8 and tag.namespace == _SVG_NAMESPACE:
+            weight = str(tag.get("font-weight") or "").strip(" \t\r\n\f").lower()
+            if weight:
+                # Presentation values are untrusted attributes, not parsed
+                # CSS number tokens. Reject non-ASCII/oversized numbers before
+                # int(), without changing historical declaration normalization.
+                numeric = weight.lstrip("0") or "0"
+                safe_weight = (
+                    numeric
+                    if numeric.isascii() and numeric.isdigit() and len(numeric) <= 4
+                    else weight
+                )
+                hints = (
+                    _normalize_supported_declarations(
+                        "font-weight", safe_weight, important=False
+                    )
+                    if safe_weight
+                    in _GLOBAL_VALUES | {"normal", "bold", "bolder", "lighter"}
+                    or (
+                        safe_weight.isascii()
+                        and safe_weight.isdigit()
+                        and len(safe_weight) <= 4
+                    )
+                    else ()
+                )
+                if hints:
+                    presentation_declarations.append((tag, hints))
+                    dispositions[("supported", "font-weight")] += 1
+                else:
+                    dispositions[("invalid", "font-weight")] += 1
         style = str(tag.get("style") or "")
         if not style:
             continue
@@ -315,20 +361,25 @@ def resolve_css_semantics(
         if declarations:
             inline_declarations.append((tag, declarations))
 
-    if not selectors and not inline_declarations:
+    if not selectors and not inline_declarations and not presentation_declarations:
         return _result_with_dispositions(dispositions=dispositions)
 
     potential_tags: dict[int, Tag] = {}
-    positive_matches: dict[str, tuple[Any, tuple[int, int, int], tuple[Tag, ...]]] = {}
+    positive_matches: dict[
+        _SelectorKey, tuple[Any, tuple[int, int, int], tuple[Tag, ...]]
+    ] = {}
     for index, item in enumerate(selectors):
         if index in invalid_selector_indexes or not any(
             _is_positive(declaration) for declaration in item.declarations
         ):
             continue
-        compiled_data = _compile_selector(item.selector, _legacy_v8=_legacy_v8)
+        compiled_data = _compile_selector(
+            item.selector, namespaces=item.namespaces, _legacy_v8=_legacy_v8
+        )
         if compiled_data is None:
             continue
-        cached = positive_matches.get(item.selector)
+        selector_key = (item.selector, item.namespaces)
+        cached = positive_matches.get(selector_key)
         if cached is not None:
             compiled, specificity, matches = cached
         else:
@@ -354,7 +405,7 @@ def resolve_css_semantics(
             # The DOM is immutable during this resolution. Repeated imports
             # retain every cascade/declaration occurrence, but an identical
             # selector only needs one bounded full-tree match.
-            positive_matches[item.selector] = (compiled, specificity, matches)
+            positive_matches[selector_key] = (compiled, specificity, matches)
         if not matches:
             for property_name in {
                 declaration.property_name for declaration in item.declarations
@@ -365,7 +416,7 @@ def resolve_css_semantics(
             if len(potential_tags) >= _MAX_MATCHED_TAGS:
                 break
 
-    for tag, declarations in inline_declarations:
+    for tag, declarations in chain(presentation_declarations, inline_declarations):
         if any(_is_positive(declaration) for declaration in declarations):
             _add_potential_tag(potential_tags, tag, declarations)
         if len(potential_tags) >= _MAX_MATCHED_TAGS:
@@ -376,20 +427,35 @@ def resolve_css_semantics(
 
     cascaded: dict[int, dict[str, _CascadeValue]] = {}
     matched_supported_tags: dict[str, set[int]] = {}
-    cascade_matches: dict[str, tuple[Any, tuple[int, int, int], tuple[Tag, ...]]] = {}
+    cascade_matches: dict[
+        _SelectorKey, tuple[Any, tuple[int, int, int], tuple[Tag, ...]]
+    ] = {}
+    # SVG presentation attributes have zero specificity and precede every
+    # author rule, including universal selectors; they are never !important.
+    for tag, declarations in presentation_declarations:
+        if node_identity(tag) not in potential_tags:
+            continue
+        for declaration in declarations:
+            _apply_cascade(cascaded, tag, declaration, (0, 0, 0, 0, 0, -1))
+            matched_supported_tags.setdefault(declaration.property_name, set()).add(
+                node_identity(tag)
+            )
     cached_cascade_tag_refs = 0
     for index, item in enumerate(selectors):
         if index in invalid_selector_indexes:
             continue
+        selector_key = (item.selector, item.namespaces)
         cached = (
-            positive_matches.get(item.selector)
+            positive_matches.get(selector_key)
             if any(_is_positive(value) for value in item.declarations)
-            else cascade_matches.get(item.selector)
+            else cascade_matches.get(selector_key)
         )
         if cached is not None:
             _compiled, specificity, matches = cached
         else:
-            compiled_data = _compile_selector(item.selector, _legacy_v8=_legacy_v8)
+            compiled_data = _compile_selector(
+                item.selector, namespaces=item.namespaces, _legacy_v8=_legacy_v8
+            )
             if compiled_data is None:
                 continue
             compiled, specificity = compiled_data
@@ -407,7 +473,7 @@ def resolve_css_semantics(
                 len(cascade_matches) < _MAX_CACHED_CASCADE_SELECTORS
                 and cached_cascade_tag_refs + len(matches) <= _MAX_MATCHED_TAGS
             ):
-                cascade_matches[item.selector] = (compiled, specificity, matches)
+                cascade_matches[selector_key] = (compiled, specificity, matches)
                 cached_cascade_tag_refs += len(matches)
         for tag in matches:
             for declaration_index, declaration in enumerate(item.declarations):
@@ -813,6 +879,27 @@ def _simple_import(prelude: Iterable[Any]) -> tuple[str, str] | None:
     return href, tinycss2.serialize(original_tokens[original_tokens.index(first) + 1 :])
 
 
+def _namespace_declaration(prelude: Iterable[Any]) -> tuple[str, str] | None:
+    tokens = [token for token in prelude if token.type not in {"whitespace", "comment"}]
+    prefix = ""
+    if len(tokens) == 2 and tokens[0].type == "ident":
+        prefix = str(tokens.pop(0).value)
+    if len(tokens) != 1:
+        return None
+    token = tokens[0]
+    if token.type in {"string", "url"}:
+        return prefix, str(token.value)
+    if token.type == "function" and token.lower_name == "url":
+        arguments = [
+            item
+            for item in token.arguments
+            if item.type not in {"whitespace", "comment"}
+        ]
+        if len(arguments) == 1 and arguments[0].type in {"string", "url"}:
+            return prefix, str(arguments[0].value)
+    return None
+
+
 def _extract_stylesheet(
     rules: Iterable[Any],
     *,
@@ -822,6 +909,9 @@ def _extract_stylesheet(
     result: list[_StyleRule | _ImportRule] = []
     dispositions: Counter[tuple[str, str]] = Counter()
     qualified_rule_count = 0
+    namespace_bindings: dict[str, str] = {}
+    namespace_scope: _NamespaceBindings = ()
+    namespace_scope_valid = True
 
     def record_with_category(
         declaration_dispositions: tuple[tuple[str, str, int], ...],
@@ -863,9 +953,11 @@ def _extract_stylesheet(
         *,
         active_for_screen: bool,
         allow_imports: bool = True,
+        allow_namespaces: bool = True,
     ) -> None:
-        nonlocal qualified_rule_count
+        nonlocal qualified_rule_count, namespace_scope, namespace_scope_valid
         imports_allowed = allow_imports
+        namespaces_allowed = allow_namespaces
         for rule in nested_rules:
             if qualified_rule_count >= _MAX_QUALIFIED_RULES:
                 return
@@ -874,6 +966,28 @@ def _extract_stylesheet(
                 continue
             if rule.type == "at-rule":
                 keyword = str(rule.lower_at_keyword or "")
+                if keyword == "namespace" and not _legacy_v8:
+                    imports_allowed = False
+                    declaration = (
+                        _namespace_declaration(rule.prelude)
+                        if namespaces_allowed and rule.content is None
+                        else None
+                    )
+                    if declaration is None:
+                        dispositions[("invalid", "@namespace")] += 1
+                    elif (
+                        declaration[0] not in namespace_bindings
+                        and len(namespace_bindings) >= _MAX_NAMESPACE_BINDINGS
+                    ):
+                        dispositions[("deferred", "@namespace-limits")] += 1
+                        namespace_scope_valid = False
+                    else:
+                        namespace_bindings[declaration[0]] = declaration[1]
+                        namespace_scope = tuple(sorted(namespace_bindings.items()))
+                        dispositions[("supported", "@namespace")] += 1
+                    continue
+                if keyword not in {"charset", "import"}:
+                    namespaces_allowed = False
                 if keyword == "import":
                     dispositions[("deferred", "@import")] += 1
                     parsed_import = (
@@ -903,6 +1017,7 @@ def _extract_stylesheet(
                         ),
                         active_for_screen=nested_applies,
                         allow_imports=False,
+                        allow_namespaces=False,
                     )
                 elif keyword in {"supports", "layer"}:
                     dispositions[("deferred", f"@{keyword}")] += 1
@@ -923,23 +1038,45 @@ def _extract_stylesheet(
             if rule.type != "qualified-rule":
                 continue
             imports_allowed = False
+            namespaces_allowed = False
             qualified_rule_count += 1
             declarations, declaration_dispositions = _parse_declarations(
                 rule.content, _legacy_v8=_legacy_v8
             )
-            if not active_for_screen:
+            if not active_for_screen or not namespace_scope_valid:
                 record_with_category(
                     declaration_dispositions,
-                    category="non_screen",
+                    category="non_screen" if not active_for_screen else "deferred",
                 )
                 continue
             for category, property_name, count in declaration_dispositions:
                 dispositions[(category, property_name)] += count
             if declarations:
+                selectors = (
+                    _selector_groups(rule.prelude)
+                    if _legacy_v8
+                    else _namespace_safe_selector_groups(rule.prelude, namespace_scope)
+                )
+                if selectors is None:
+                    dispositions[("invalid", "<selector>")] += 1
+                    continue
+                if not _legacy_v8 and namespace_scope:
+                    if len(selectors) > _MAX_NAMESPACE_SELECTOR_GROUPS or any(
+                        len(selector) > _MAX_SELECTOR_LENGTH for selector in selectors
+                    ):
+                        dispositions[("deferred", "<selector-limit>")] += 1
+                        continue
+                    if any(
+                        _compile_selector(selector, namespaces=namespace_scope) is None
+                        for selector in selectors
+                    ):
+                        dispositions[("invalid", "<selector>")] += 1
+                        continue
                 result.append(
                     _StyleRule(
-                        selectors=_selector_groups(rule.prelude),
+                        selectors=selectors,
                         declarations=declarations,
+                        namespaces=namespace_scope,
                     )
                 )
 
@@ -1293,13 +1430,78 @@ def _selector_groups(prelude: Iterable[Any]) -> tuple[str, ...]:
     return tuple(groups)
 
 
+def _namespace_safe_selector_groups(
+    prelude: Iterable[Any], namespaces: _NamespaceBindings
+) -> tuple[str, ...] | None:
+    """Validate namespace prefixes before splitting a non-forgiving rule list.
+
+    SoupSieve treats an undeclared prefix as a nonmatch, not a syntax error.
+    Only :is()/:where() have forgiving lists: remove their invalid arms from
+    BOTH matching and specificity, leaving all other lists all-or-nothing.
+    """
+    bindings = dict(namespaces)
+
+    def rewrite(tokens: Iterable[Any]) -> list[Any] | None:
+        values = list(tokens)
+        result = []
+        for index, token in enumerate(values):
+            if (
+                token.type == "ident"
+                and index + 1 < len(values)
+                and values[index + 1].type == "literal"
+                and values[index + 1].value == "|"
+                and token.value not in bindings
+            ):
+                return None
+            if token.type == "function":
+                replacement = copy(token)
+                if token.lower_name in {"is", "where"}:
+                    groups: list[list[Any]] = [[]]
+                    for argument in token.arguments:
+                        if argument.type == "literal" and argument.value == ",":
+                            groups.append([])
+                        else:
+                            groups[-1].append(argument)
+                    arguments = []
+                    for group in groups:
+                        valid = rewrite(group)
+                        if valid is None:
+                            continue
+                        if arguments:
+                            arguments.append(tinycss2.ast.LiteralToken(0, 0, ","))
+                        arguments.extend(valid)
+                else:
+                    arguments = rewrite(token.arguments)
+                    if arguments is None:
+                        return None
+                replacement.arguments = arguments
+                result.append(replacement)
+            elif token.type in {"() block", "[] block", "{} block"}:
+                content = rewrite(token.content)
+                if content is None:
+                    return None
+                replacement = copy(token)
+                replacement.content = content
+                result.append(replacement)
+            else:
+                result.append(token)
+        return result
+
+    rewritten = rewrite(prelude)
+    return _selector_groups(rewritten) if rewritten is not None else None
+
+
 @lru_cache(maxsize=4096)
 def _compile_selector(
-    selector: str, *, _legacy_v8: bool = False
+    selector: str,
+    *,
+    namespaces: _NamespaceBindings = (),
+    _legacy_v8: bool = False,
 ) -> tuple[Any, tuple[int, int, int]] | None:
+    namespace_map = dict(namespaces) if not _legacy_v8 else None
     try:
         try:
-            compiled = soupsieve.compile(selector)
+            compiled = soupsieve.compile(selector, namespaces=namespace_map)
         except soupsieve.SelectorSyntaxError:
             if _legacy_v8:
                 raise
@@ -1318,7 +1520,9 @@ def _compile_selector(
                         normalize_whitespace(token.content)
 
             normalize_whitespace(tokens)
-            compiled = soupsieve.compile(tinycss2.serialize(tokens))
+            compiled = soupsieve.compile(
+                tinycss2.serialize(tokens), namespaces=namespace_map
+            )
         return compiled, _selector_specificity(compiled, _legacy_v8=_legacy_v8)
     except _SELECTOR_ERRORS:
         return None
