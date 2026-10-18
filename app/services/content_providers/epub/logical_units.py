@@ -19,6 +19,7 @@ from app.models.content.content_schemas import BlockType, ContentBlock
 from app.services.content.core.content_catalog_service import get_article_progress_unit
 from app.services.content_providers.epub.types import EpubPackage, EpubTocItem
 from app.services.content_providers.epub.scratch import EpubScratch
+from app.services.content_providers.epub.rich_content import sentence_anchor_text
 from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION
 
 StructuredBlockExtractor = Callable[[BeautifulSoup, str], List[ContentBlock]]
@@ -196,7 +197,7 @@ def sentence_anchor_digest(blocks: List[ContentBlock]) -> str:
         if block.type != BlockType.PARAGRAPH:
             continue
         for sentence in block.sentences or []:
-            encoded = str(sentence).strip().encode("utf-8")
+            encoded = sentence_anchor_text(str(sentence)).encode("utf-8")
             digest.update(len(encoded).to_bytes(8, "big"))
             digest.update(encoded)
     return digest.hexdigest()
@@ -501,6 +502,10 @@ class _LogicalUnitPlanner:
         recovered_range = self._recover_navigation_toc_range(
             articles, package, selected
         )
+        if recovered_range is None:
+            recovered_range = self._recover_mixed_navigation_toc_range(
+                articles, package, selected
+            )
         if recovered_range is not None:
             selected = recovered_range
         report = self._build_parse_report(selected, package)
@@ -524,7 +529,11 @@ class _LogicalUnitPlanner:
         return logical_articles, report
 
     def _build_toc_spine_candidate(
-        self, articles: List[Dict[str, Any]], package: Optional[EpubPackage]
+        self,
+        articles: List[Dict[str, Any]],
+        package: Optional[EpubPackage],
+        *,
+        recover_navigation_suffixes: bool = False,
     ) -> Optional[Dict[str, Any]]:
         """Merge Calibre continuation files into official TOC-sized units."""
         if package is None or not package.toc:
@@ -562,6 +571,7 @@ class _LogicalUnitPlanner:
             return None
 
         units: list[Dict[str, Any]] = []
+        recovered_suffix_documents = 0
         for position, (start_index, toc_item, fragment) in enumerate(anchors):
             end_index = (
                 anchors[position + 1][0]
@@ -569,13 +579,72 @@ class _LogicalUnitPlanner:
                 else len(articles)
             )
             source_articles = articles[start_index:end_index]
-            if source_articles:
-                units.append(
-                    self._merge_article_units(source_articles, toc_item, fragment)
+            if not source_articles:
+                continue
+            merged = self._merge_article_units(source_articles, toc_item, fragment)
+            if (
+                recover_navigation_suffixes
+                and not fragment
+                and len(source_articles) > 1
+                and self._is_front_matter_unit(merged)
+                and self._is_navigation_toc_section(
+                    self._article_blocks(source_articles[0]),
+                    0,
+                    len(self._article_blocks(source_articles[0])),
+                    toc_item.title,
                 )
+            ):
+                # A generated CONTENTS label describes the first navigation
+                # page, not every untargeted continuation before the next TOC
+                # start. Recover the COMPLETE contiguous suffix, including its
+                # images/headings, only inside collapsed-navigation recovery.
+                suffix = source_articles[1:]
+                title = self._navigation_suffix_title(suffix)
+                if title is not None:
+                    merged = self._merge_article_units(
+                        suffix, replace(toc_item, title=title), None
+                    )
+                    recovered_suffix_documents += len(suffix)
+            units.append(merged)
         if len(units) < 2:
             return None
-        return self._make_candidate("toc_spine_range", units, package)
+        return self._make_candidate(
+            "toc_spine_range",
+            units,
+            package,
+            extra_metrics={
+                "recovered_navigation_suffix_document_count": recovered_suffix_documents
+            }
+            if recover_navigation_suffixes
+            else None,
+        )
+
+    def _navigation_suffix_title(self, articles: List[Dict[str, Any]]) -> Optional[str]:
+        title = None
+        for article in articles:
+            blocks = self._article_blocks(article)
+            if article.get("is_toc") or self._is_navigation_toc_section(
+                blocks, 0, len(blocks), str(article.get("title") or "")
+            ):
+                return None
+            if title is not None:
+                continue
+            for block in blocks:
+                if block.type not in {BlockType.HEADING, BlockType.PARAGRAPH} or any(
+                    span.kind == "link" for span in block.inline_spans
+                ):
+                    continue
+                text = " ".join(str(block.text or "").split())
+                if (
+                    text
+                    and len(text) <= 120
+                    and not self._is_generated_title(text)
+                    and not self._is_filename_like_title(text)
+                    and not self._is_navigation_title(text)
+                ):
+                    title = text
+                    break
+        return title
 
     def _preserve_complete_heading_partition(
         self,
@@ -755,10 +824,18 @@ class _LogicalUnitPlanner:
         if not suppressed:
             return None
         recovered = self._build_toc_spine_candidate(
-            articles, replace(package, toc=filtered)
+            articles,
+            replace(package, toc=filtered),
+            recover_navigation_suffixes=True,
         )
         if recovered is None:
             return None
+        recovered_suffix_documents = int(
+            (recovered.get("metrics") or {}).get(
+                "recovered_navigation_suffix_document_count"
+            )
+            or 0
+        )
         units = list(recovered["units"])
         old_paths = {
             str(span.get("document_path") or "")
@@ -941,6 +1018,9 @@ class _LogicalUnitPlanner:
             {*recovered.get("warnings", []), "navigation_toc_range_recovered"}
         )
         recovered_metrics["suppressed_navigation_fragment_count"] = suppressed
+        recovered_metrics["recovered_navigation_suffix_document_count"] = (
+            recovered_suffix_documents
+        )
         recovered_metrics["preserved_heading_unit_count"] = preserved
         recovered_metrics["preserved_navigation_document_count"] = len(
             preserved_navigation_paths
@@ -950,6 +1030,392 @@ class _LogicalUnitPlanner:
         )
         recovered_metrics["preserved_navigation_continuation_document_count"] = (
             preserved_continuation_documents
+        )
+        return recovered
+
+    def _locate_retained_heading_owners(
+        self,
+        articles: List[Dict[str, Any]],
+        offsets: List[int],
+        units: List[Dict[str, Any]],
+    ) -> Optional[List[tuple[int, int, Dict[str, Any]]]]:
+        paths = {
+            str(article.get("document_path") or ""): index
+            for index, article in enumerate(articles)
+        }
+        retained = []
+        for unit in units:
+            spans = unit.get("document_spans") or ()
+            path = str(unit.get("document_path") or "")
+            if (
+                len(spans) != 1
+                or path not in paths
+                or spans[0].get("document_path") != path
+            ):
+                return None
+            index = paths[path]
+            blocks = self._article_blocks(articles[index])
+            owned = self._article_blocks(unit)
+            prefix = self._recovery_sentence_prefix(blocks)
+            span = spans[0]
+            start = int(span.get("physical_start") or 0)
+            end = int(span.get("physical_end") or 0)
+            count = self.get_block_sentence_count(unit)
+            if (
+                not owned
+                or count <= 0
+                or end - start != count
+                or int(span.get("logical_start") or 0) != 0
+                or int(span.get("logical_end") or 0) != count
+                or span.get("sentence_anchor_digest")
+                != self._sentence_anchor_digest(owned)
+            ):
+                return None
+            matches = [
+                begin
+                for begin in range(len(blocks))
+                if begin + len(owned) <= len(blocks)
+                and prefix[begin] == start
+                and prefix[begin + len(owned)] == end
+                and all(
+                    blocks[begin + offset] == block
+                    for offset, block in enumerate(owned)
+                )
+            ]
+            if len(matches) != 1:
+                return None
+            begin = offsets[index] + matches[0]
+            retained.append((begin, begin + len(owned), unit))
+        retained.sort(key=lambda value: value[0])
+        if any(first[1] > second[0] for first, second in zip(retained, retained[1:])):
+            return None
+        return retained
+
+    @staticmethod
+    def _recovery_sentence_prefix(blocks: Sequence[ContentBlock]) -> List[int]:
+        prefix = [0]
+        for block in blocks:
+            prefix.append(
+                prefix[-1]
+                + (
+                    len(block.sentences or ())
+                    if block.type == BlockType.PARAGRAPH
+                    else 0
+                )
+            )
+        return prefix
+
+    def _recovery_interval_pieces(
+        self,
+        articles: List[Dict[str, Any]],
+        offsets: List[int],
+        begin: int,
+        end: int,
+    ) -> List[Dict[str, Any]]:
+        pieces = []
+        for index, article in enumerate(articles):
+            if offsets[index + 1] <= begin or offsets[index] >= end:
+                continue
+            blocks = self._article_blocks(article)
+            start = max(begin - offsets[index], 0)
+            stop = min(end - offsets[index], len(blocks))
+            prefix = self._recovery_sentence_prefix(blocks)
+            piece = self._build_segment_article(
+                article=article,
+                segment_blocks=blocks[start:stop],
+                title=str(article.get("title") or ""),
+                href=str(article.get("document_path") or ""),
+                start_fragment=None,
+                end_fragment=None,
+                split_strategy="toc_spine_range",
+                sentence_start=prefix[start],
+                physical_sentence_count=prefix[-1],
+                for_merge=True,
+            )
+            if piece is not None:
+                pieces.append(piece)
+        return pieces
+
+    def _recover_mixed_navigation_toc_range(
+        self,
+        articles: List[Dict[str, Any]],
+        package: Optional[EpubPackage],
+        selected: Dict[str, Any],
+    ) -> Optional[Dict[str, Any]]:
+        """Recover a collapsed mixed TOC with exact, nonoverlapping block owners.
+
+        Unlike the ordinary range factory, genuine fragment boundaries remain.
+        Old heading owners are located by complete canonical blocks and physical
+        bounds, never by repeated numeric titles. Small complements are joined
+        to a contiguous neighbor without relaxing catalog admission; each old
+        owner retains its own sentence-digest span inside any resulting unit.
+        """
+        metrics = selected.get("metrics") or {}
+        if (
+            package is None
+            or not package.toc
+            or selected.get("strategy") != "heading_fallback"
+            or float(metrics.get("document_coverage_ratio") or 0) >= 0.5
+            or float(metrics.get("sentence_coverage_ratio") or 0) >= 0.5
+        ):
+            return None
+        paths = [str(article.get("document_path") or "") for article in articles]
+        identities = [
+            posixpath.normpath(unquote(path).replace("\\", "/").split("#", 1)[0])
+            .lstrip("./")
+            .casefold()
+            for path in paths
+        ]
+        if not all(paths) or not all(identities) or len(set(identities)) != len(paths):
+            return None
+        aliases: dict[str, set[int]] = {}
+        offsets = [0]
+        for index, article in enumerate(articles):
+            offsets.append(offsets[-1] + len(self._article_blocks(article)))
+            for alias in toc_path_aliases(paths[index], package):
+                aliases.setdefault(alias, set()).add(index)
+        resolved = []
+        whole = set()
+        for item in self._iter_toc_items(list(package.toc)):
+            path, fragment = self._split_toc_href(item.href)
+            if not path and not fragment:
+                continue
+            normalized = posixpath.normpath(str(path or "").replace("\\", "/"))
+            indexes = aliases.get(normalized, set())
+            if len(indexes) != 1:
+                spine_targets = [
+                    spine_item
+                    for spine_item in package.spine
+                    if normalized
+                    in toc_path_aliases(spine_item.normalized_path, package)
+                ]
+                if (
+                    not indexes
+                    and not fragment
+                    and spine_targets
+                    and all(not spine_item.linear for spine_item in spine_targets)
+                ):
+                    # An explicitly non-linear whole-document navigation target
+                    # is outside the retained Reading spine, not a lost boundary.
+                    # Missing linear targets and all unresolved fragments refuse.
+                    continue
+                return None
+            index = next(iter(indexes))
+            resolved.append((item, index, fragment))
+            if not fragment:
+                whole.add(index)
+        fragment_positions = {}
+        for _, index, fragment in resolved:
+            if not fragment:
+                continue
+            if index not in whole:
+                return None
+            blocks = self._article_blocks(articles[index])
+            matches = [
+                position
+                for position, block in enumerate(blocks)
+                if block.source_fragment in {fragment, unquote(fragment)}
+            ]
+            if len(matches) != 1:
+                return None
+            fragment_positions[(index, fragment)] = matches[0]
+        boundaries = {}
+        suppressed = genuine = 0
+        for item, index, fragment in resolved:
+            start = fragment_positions[(index, fragment)] if fragment else 0
+            if fragment:
+                blocks = self._article_blocks(articles[index])
+                following = [
+                    value
+                    for (target, _), value in fragment_positions.items()
+                    if target == index and value > start
+                ]
+                end = min(following, default=len(blocks))
+                if self._is_navigation_toc_section(blocks, start, end, item.title):
+                    suppressed += 1
+                    continue
+                genuine += 1
+            position = offsets[index] + start
+            previous = boundaries.get(position)
+            if previous is not None and previous[1] != index:
+                # Empty physical targets must not alias a later body boundary.
+                return None
+            if previous is None or fragment:
+                boundaries[position] = (item, index, fragment)
+        if not suppressed or not genuine or len(boundaries) < 2:
+            return None
+        owners = self._locate_retained_heading_owners(
+            articles, offsets, list(selected.get("units") or ())
+        )
+        if not owners:
+            return None
+        groups = []
+        used_owners = 0
+        ordered = sorted(boundaries.items())
+        for ordinal, (begin, (item, _, fragment)) in enumerate(ordered):
+            end = ordered[ordinal + 1][0] if ordinal + 1 < len(ordered) else offsets[-1]
+            cursor = begin
+            for old_begin, old_end, old in owners:
+                if old_end <= begin or old_begin >= end:
+                    continue
+                if old_begin < begin or old_end > end:
+                    return None
+                if cursor < old_begin:
+                    groups.append(
+                        {
+                            "begin": cursor,
+                            "end": old_begin,
+                            "pieces": self._recovery_interval_pieces(
+                                articles, offsets, cursor, old_begin
+                            ),
+                            "item": item,
+                            "fragment": fragment,
+                            "old": [],
+                        }
+                    )
+                groups.append(
+                    {
+                        "begin": old_begin,
+                        "end": old_end,
+                        "pieces": [old],
+                        "item": replace(item, title=str(old.get("title") or "")),
+                        "fragment": old.get("start_fragment"),
+                        "old": [old],
+                    }
+                )
+                used_owners += 1
+                cursor = old_end
+            if cursor < end:
+                groups.append(
+                    {
+                        "begin": cursor,
+                        "end": end,
+                        "pieces": self._recovery_interval_pieces(
+                            articles, offsets, cursor, end
+                        ),
+                        "item": item,
+                        "fragment": fragment,
+                        "old": [],
+                    }
+                )
+        if used_owners != len(owners):
+            return None
+        retained_groups = []
+        recovered_suffix_documents = 0
+        for group in groups:
+            pieces = group["pieces"]
+            if not pieces:
+                continue
+            unit = self._merge_article_units(pieces, group["item"], group["fragment"])
+            if not group["old"] and self._is_front_matter_unit(unit):
+                first = pieces[0]
+                first_blocks = self._article_blocks(first)
+                if (
+                    len(pieces) > 1
+                    and self._is_navigation_toc_section(
+                        first_blocks, 0, len(first_blocks), group["item"].title
+                    )
+                    and (title := self._navigation_suffix_title(pieces[1:])) is not None
+                ):
+                    # Drop only the positively proven leading navigation page;
+                    # keep every subsequent body/image block before the next start.
+                    group["begin"] += len(first_blocks)
+                    group["pieces"] = pieces[1:]
+                    group["item"] = replace(group["item"], title=title)
+                    group["fragment"] = None
+                    recovered_suffix_documents += len(pieces) - 1
+                else:
+                    continue
+            retained_groups.append(group)
+        index = 0
+        while index < len(retained_groups):
+            group = retained_groups[index]
+            count = sum(
+                self.get_block_sentence_count(piece) for piece in group["pieces"]
+            )
+            has_pages = any(
+                piece.get("content_profile") in {"image_pages", "fixed_layout"}
+                for piece in group["pieces"]
+            )
+            if count >= 3 or has_pages:
+                index += 1
+                continue
+            before = retained_groups[index - 1] if index else None
+            after = (
+                retained_groups[index + 1] if index + 1 < len(retained_groups) else None
+            )
+            neighbor = (
+                before
+                if before is not None
+                and before["end"] == group["begin"]
+                and len(before["old"]) + len(group["old"]) <= 1
+                else after
+                if after is not None
+                and group["end"] == after["begin"]
+                and len(after["old"]) + len(group["old"]) <= 1
+                else None
+            )
+            if neighbor is None:
+                # Keep ordinary short-unit policy; never fabricate an image
+                # profile or throw away a complement to make recovery succeed.
+                return None
+            if neighbor is before:
+                neighbor["pieces"].extend(group["pieces"])
+                neighbor["end"] = group["end"]
+            else:
+                neighbor["pieces"] = group["pieces"] + neighbor["pieces"]
+                neighbor["begin"] = group["begin"]
+            neighbor["old"].extend(group["old"])
+            retained_groups.pop(index)
+            index = max(index - 1, 0)
+        units = []
+        for group in retained_groups:
+            pieces = group["pieces"]
+            unit = self._merge_article_units(pieces, group["item"], group["fragment"])
+            for old in group["old"]:
+                if unit.get("progress_unit") != old.get("progress_unit"):
+                    return None
+                unit["title"] = old["title"]
+                if old.get("heading_title") is not None:
+                    unit["heading_title"] = old["heading_title"]
+                old_span = old["document_spans"][0]
+                matches = [
+                    span
+                    for span in unit["document_spans"]
+                    if all(
+                        span.get(field) == old_span.get(field)
+                        for field in (
+                            "document_path",
+                            "physical_start",
+                            "physical_end",
+                            "sentence_anchor_digest",
+                        )
+                    )
+                ]
+                if len(matches) != 1:
+                    return None
+            units.append(unit)
+        recovered = self._make_candidate("toc_spine_range", units, package)
+        recovered_metrics = recovered.get("metrics") or {}
+        if (
+            int(recovered_metrics.get("useful_unit_count") or 0) < 3
+            or float(recovered_metrics.get("document_coverage_ratio") or 0) < 0.9
+            or float(recovered_metrics.get("sentence_coverage_ratio") or 0) < 0.9
+            or float(recovered_metrics.get("sentence_overflow_ratio") or 0) > 0.05
+            or set(recovered.get("warnings") or ()).intersection(
+                {"weak_toc", "collapsed_units"}
+            )
+            or len(recovered["units"]) != len(units)
+        ):
+            return None
+        recovered["warnings"] = sorted(
+            {*recovered.get("warnings", []), "mixed_navigation_toc_range_recovered"}
+        )
+        recovered_metrics.update(
+            suppressed_navigation_fragment_count=suppressed,
+            retained_genuine_fragment_count=genuine,
+            preserved_heading_unit_count=len(owners),
+            recovered_navigation_suffix_document_count=recovered_suffix_documents,
         )
         return recovered
 
@@ -1829,13 +2295,17 @@ class _LogicalUnitPlanner:
         physical_sentence_count: int,
         heading_title: Optional[str] = None,
         toc_href: Optional[str] = None,
+        for_merge: bool = False,
     ) -> Optional[Dict[str, Any]]:
         sentence_count = sum(
             len(block.sentences or [])
             for block in segment_blocks
             if block.type == BlockType.PARAGRAPH
         )
-        if sentence_count < 3:
+        # Short physical pieces are private merge inputs, never standalone
+        # admitted chapters. The finished recovery units and catalog retain
+        # their existing three-sentence/image-page admission rules.
+        if sentence_count < 3 and not for_merge:
             return None
 
         image_count = sum(
@@ -1857,7 +2327,7 @@ class _LogicalUnitPlanner:
         content_profile = self._classify_content_profile(
             sentence_count=sentence_count,
             image_count=image_count,
-            fixed_layout=False,
+            fixed_layout=for_merge and article.get("content_profile") == "fixed_layout",
         )
         document_spans = [
             {

@@ -48,6 +48,7 @@ from app.services.content_providers.epub.rich_content import (
     RichSentenceSpan,
     SourceDisposition,
     SourceTextRange,
+    sentence_anchor_text,
 )
 
 
@@ -167,7 +168,12 @@ _INLINE_SEMANTICS = {
 _CLOSING_PUNCTUATION = "\"'’”)]}»」』】）》〕〗〙〛"
 _NEXT_WORD_RE = re.compile(rf"[{re.escape(_CLOSING_PUNCTUATION)}“‘\s(\[{{]*([\w’'-]+)")
 _SENTENCE_BOUNDARY_RE = re.compile(
-    rf"(?P<ascii_terminal>[.!?]+[{re.escape(_CLOSING_PUNCTUATION)}]*)\s+"
+    # Match a complete dot run even without a following boundary. Requiring
+    # trailing whitespace here would backtrack into ". . ." at end-of-text
+    # and manufacture a final "." sentence (or repeatedly rescan a long run).
+    rf"(?P<ellipsis_terminal>\.(?:\s*\.)+"
+    rf"[{re.escape(_CLOSING_PUNCTUATION)}]*)\s*"
+    rf"|(?P<ascii_terminal>[.!?]+[{re.escape(_CLOSING_PUNCTUATION)}]*)\s+"
     rf"|(?P<cjk_terminal>[。！？]+[{re.escape(_CLOSING_PUNCTUATION)}]*)\s*"
 )
 _TITLE_ABBREVIATIONS = {
@@ -367,15 +373,31 @@ def split_sentence_spans(text: str) -> tuple[RichSentenceSpan, ...]:
     start = 0
     for match in _SENTENCE_BOUNDARY_RE.finditer(text):
         is_cjk_boundary = match.group("cjk_terminal") is not None
-        terminal_group = "cjk_terminal" if is_cjk_boundary else "ascii_terminal"
+        is_ellipsis = match.group("ellipsis_terminal") is not None
+        terminal_group = (
+            "cjk_terminal"
+            if is_cjk_boundary
+            else "ellipsis_terminal"
+            if is_ellipsis
+            else "ascii_terminal"
+        )
         terminal_end = match.end(terminal_group)
         next_start = match.end()
+        if is_ellipsis and next_start == terminal_end and next_start < len(text):
+            # "wait...and" is not a whitespace-delimited ASCII boundary.
+            continue
         before = text[start:terminal_end]
         if not is_cjk_boundary and _is_protected_boundary(
             before, text, start=next_start
         ):
             continue
-        spans.append(RichSentenceSpan(start=start, end=terminal_end))
+        # NBSP is authored layout, including at sentence/paragraph edges.
+        # Keep its complete separator run in the preceding sentence so both
+        # native and Web sentence renderers receive the real codepoints.
+        span_end = (
+            next_start if "\u00a0" in text[terminal_end:next_start] else terminal_end
+        )
+        spans.append(RichSentenceSpan(start=start, end=span_end))
         start = next_start
     spans.append(RichSentenceSpan(start=start, end=len(text)))
     return tuple(span for span in spans if span.end > span.start)
@@ -407,11 +429,18 @@ def _is_street_suffix_boundary(before: str, after: str, *, start: int) -> bool:
     words = re.findall(r"[\w]+(?:[’'-][\w]+)*", after[start : start + 160])
     if not words or words[0][0].isdigit():
         return False
-    # A possessive surname such as "St. Pierre’s left hand" does not prove a
-    # new subject/predicate; "left" here is not the past-tense clause verb.
-    if words[0].casefold().endswith(("'s", "’s")):
-        return False
     lower = [word.casefold() for word in words]
+    # Do not mistake "Pierre’s left hand" for a new predicate. A possessive
+    # can nevertheless start a real following clause: "Main St. John's car
+    # arrived". Require a separate lowercase noun and an immediate clause verb;
+    # calendar/Saint-name prefixes above remain protected.
+    if lower[0].endswith(("'s", "’s")):
+        return bool(
+            len(words) >= 3
+            and words[1][0].islower()
+            and lower[1] not in _ST_CLAUSE_VERBS
+            and lower[2] in _ST_CLAUSE_VERBS
+        )
     if lower[0] in _SENTENCE_STARTERS:
         return True
     # A diary can omit its subject ("Went home", "Finished reading").
@@ -454,7 +483,18 @@ def _is_protected_boundary(before: str, after: str, *, start: int = 0) -> bool:
     terminal = before.rstrip(_CLOSING_PUNCTUATION)
     if terminal.endswith(("!", "?")):
         return False
-    if terminal.endswith("..."):
+    # Inspect only the terminal run. An unanchored repeated-dot regex would
+    # rescan a long decorative run quadratically when prose follows it.
+    cursor = len(terminal)
+    terminal_dots = 0
+    while cursor:
+        char = terminal[cursor - 1]
+        if char == ".":
+            terminal_dots += 1
+        elif not char.isspace():
+            break
+        cursor -= 1
+    if terminal_dots >= 2:
         return bool(next_word and next_word[0].islower())
     if next_word and next_word[0].islower():
         return True
@@ -849,24 +889,27 @@ def parse_epub_document(
         css_semantics=css_semantics,
         scratch=scratch,
     )
-    source_visible_text = normalize_text(
-        _raw_visible_text(
-            root,
-            include_image_alt=False,
-            css_semantics=css_semantics,
+    if not any(block.get("text") for block in raw_blocks):
+        # Only a fallback needs the whole-body string/map. Do not allocate a
+        # second document-sized boundary map for an already projected document.
+        source_visible_text = _normalize_current_body_text(
+            _raw_visible_text(
+                root,
+                include_image_alt=False,
+                css_semantics=css_semantics,
+            )
         )
-    )
-    if source_visible_text and not any(block.get("text") for block in raw_blocks):
-        raw_blocks.append(
-            {
-                "kind": "body",
-                "text": source_visible_text,
-                "source_path": "body",
-                "inline_spans": (),
-                "sentence_spans": split_sentence_spans(source_visible_text),
-                "source_fragment": None,
-            }
-        )
+        if source_visible_text:
+            raw_blocks.append(
+                {
+                    "kind": "body",
+                    "text": source_visible_text,
+                    "source_path": "body",
+                    "inline_spans": (),
+                    "sentence_spans": split_sentence_spans(source_visible_text),
+                    "source_fragment": None,
+                }
+            )
     blocks = _assign_source_ranges(
         raw_blocks, document_path=document_path, scratch=scratch
     )
@@ -874,26 +917,29 @@ def parse_epub_document(
     document_text = scratch.joined_text(text_parts) if scratch else " ".join(text_parts)
     sentences = (sentence for block in blocks for sentence in block.sentences)
     current_sentences = scratch.sequence(sentences) if scratch else tuple(sentences)
+    comparable = (sentence_anchor_text(sentence) for sentence in current_sentences)
+    current_anchor_text = scratch.sequence(comparable) if scratch else tuple(comparable)
     previous_count = len(previous_sentences)
-    if previous_count == len(current_sentences) and all(
-        old == new for old, new in zip(previous_sentences, current_sentences)
+    if previous_count == len(current_anchor_text) and all(
+        old == new for old, new in zip(previous_sentences, current_anchor_text)
     ):
-        # Ordered text equality, not just visibility/count equality, proves the
-        # positional identity of duplicate as well as unique sentences.
+        # Ordered text equality under v8's whitespace policy, not just count or
+        # visibility equality, proves positional identity even with duplicates.
+        # Actual current body/sentence strings keep the authored NBSPs.
         pairs = ((index, index) for index in range(previous_count))
         previous_anchor_pairs = scratch.sequence(pairs) if scratch else tuple(pairs)
     else:
         previous_anchor_pairs = _ordered_unique_sentence_pairs(
-            previous_sentences, current_sentences, scratch=scratch
+            previous_sentences, current_anchor_text, scratch=scratch
         )
     if previous_count and len(previous_anchor_pairs) < previous_count:
         warnings.append("v8_sentence_map_partial")
     warnings.extend(f"duplicate_fragment:{value}" for value in duplicate_fragments)
     heading_title = next(
         (
-            block.text
+            normalize_text(block.text)
             for block in blocks
-            if block.heading_level is not None and block.text
+            if block.heading_level is not None and normalize_text(block.text)
         ),
         None,
     )
@@ -1358,15 +1404,25 @@ def _duplicate_fragments(root: Tag) -> tuple[str, ...]:
     return tuple(sorted(value for value, count in counts.items() if count > 1))
 
 
-def _normalize_raw_with_map(raw: str) -> tuple[str, Sequence[int]]:
-    return _text_with_map(raw, preserve=False)
+def _normalize_raw_with_map(
+    raw: str, *, _legacy_v8: bool = False
+) -> tuple[str, Sequence[int]]:
+    return _text_with_map(raw, preserve=False, _legacy_v8=_legacy_v8)
 
 
-def _preserve_raw_with_map(raw: str) -> tuple[str, Sequence[int]]:
-    return _text_with_map(raw, preserve=True)
+def _preserve_raw_with_map(
+    raw: str, *, _legacy_v8: bool = False
+) -> tuple[str, Sequence[int]]:
+    return _text_with_map(raw, preserve=True, _legacy_v8=_legacy_v8)
 
 
-def _text_with_map(raw: str, *, preserve: bool) -> tuple[str, Sequence[int]]:
+def _normalize_current_body_text(raw: str) -> str:
+    return _normalize_raw_with_map(unicodedata.normalize("NFC", raw))[0]
+
+
+def _text_with_map(
+    raw: str, *, preserve: bool, _legacy_v8: bool = False
+) -> tuple[str, Sequence[int]]:
     # A legal XHTML entry fits in uint32 offsets. Python int/string lists cost
     # tens of bytes per character and can OOM on one otherwise simple paragraph.
     boundaries = array("I", [0]) * (len(raw) + 1)
@@ -1378,13 +1434,17 @@ def _text_with_map(raw: str, *, preserve: bool) -> tuple[str, Sequence[int]]:
         if char == "\u00ad":
             boundaries[index + 1] = length
             continue
-        char = " " if char == "\u00a0" else char
+        # NBSP is authored non-collapsible content in HTML, not an ordinary
+        # space. Preserve every codepoint and its boundary-map advance. Frozen
+        # v8 replay retains the previous replacement/collapse policy.
+        if _legacy_v8 and char == "\u00a0":
+            char = " "
         if preserve and char == "\r":
             if index + 1 < len(raw) and raw[index + 1] == "\n":
                 boundaries[index + 1] = length
                 continue
             char = "\n"
-        elif not preserve and char.isspace():
+        elif not preserve and char.isspace() and char != "\u00a0":
             char = " " if length and last != " " else ""
         if char:
             output.write(char)
@@ -1393,7 +1453,7 @@ def _text_with_map(raw: str, *, preserve: bool) -> tuple[str, Sequence[int]]:
         boundaries[index + 1] = length
     text = output.getvalue()
     if not preserve:
-        text = text.rstrip()
+        text = text.rstrip() if _legacy_v8 else text.rstrip(" ")
         for index in range(len(boundaries) - 1, -1, -1):
             if boundaries[index] <= len(text):
                 break
@@ -1409,6 +1469,7 @@ def _inline_content(
     preserve_whitespace: bool = False,
     css_semantics: CssSemanticResult | None = None,
     content_nodes: Iterable[Any] | None = None,
+    _legacy_v8: bool = False,
 ) -> tuple[str, tuple[RichInlineSpan, ...]]:
     resolved_css = css_semantics or CssSemanticResult.empty()
     raw_parts: list[str] = []
@@ -1508,9 +1569,9 @@ def _inline_content(
     raw = "".join(raw_parts)
     raw_parts.clear()
     text, boundaries = (
-        _preserve_raw_with_map(raw)
+        _preserve_raw_with_map(raw, _legacy_v8=_legacy_v8)
         if preserve_whitespace
-        else _normalize_raw_with_map(raw)
+        else _normalize_raw_with_map(raw, _legacy_v8=_legacy_v8)
     )
     spans: list[RichInlineSpan] = []
     for kind, raw_start, raw_end, attributes in raw_spans:
@@ -1552,7 +1613,7 @@ def _tag_fragment(tag: Tag) -> str | None:
     return None
 
 
-def _extract_fragment(tag: Tag) -> str | None:
+def _extract_fragment(tag: Tag, *, _legacy_v8: bool = False) -> str | None:
     current: Tag | None = tag
     while current is not None:
         fragment = _tag_fragment(current)
@@ -1575,7 +1636,9 @@ def _extract_fragment(tag: Tag) -> str | None:
     sibling = tag.previous_sibling
     while sibling is not None:
         if isinstance(sibling, NavigableString):
-            if _is_body_text_node(sibling) and str(sibling).strip():
+            if _is_body_text_node(sibling) and (
+                str(sibling).strip() or (not _legacy_v8 and "\u00a0" in str(sibling))
+            ):
                 break
             sibling = sibling.previous_sibling
             continue
@@ -1583,7 +1646,10 @@ def _extract_fragment(tag: Tag) -> str | None:
             sibling = sibling.previous_sibling
             continue
         fragment = _tag_fragment(sibling)
-        if fragment and not normalize_text(_raw_visible_text(sibling)):
+        visible = _raw_visible_text(sibling)
+        if fragment and not (
+            normalize_text(visible) or (not _legacy_v8 and "\u00a0" in visible)
+        ):
             return fragment
         break
     return None
@@ -1672,9 +1738,13 @@ def _first_projected_text_order(
     *,
     dom_order: dict[int, int],
     skip_nested_blocks: bool,
+    _legacy_v8: bool = False,
 ) -> int:
     for descendant in tag.descendants:
-        if not _is_body_text_node(descendant) or not normalize_text(descendant):
+        if not _is_body_text_node(descendant) or not (
+            normalize_text(descendant)
+            or (not _legacy_v8 and "\u00a0" in str(descendant))
+        ):
             continue
         current = descendant.parent
         excluded = False
@@ -1734,7 +1804,7 @@ def _orphan_inline_runs(
                 yield from flush()
             run_owner = owner
             pending.append(node)
-            meaningful = meaningful or bool(str(node).strip())
+            meaningful = meaningful or bool(str(node).strip()) or "\u00a0" in str(node)
             return
         if (
             not isinstance(node, Tag)
@@ -1836,10 +1906,12 @@ def _extract_rich_blocks(
                         ),
                         "inline_spans": (),
                         "sentence_spans": (),
-                        "source_fragment": _extract_fragment(tag),
+                        "source_fragment": _extract_fragment(
+                            tag, _legacy_v8=_legacy_v8
+                        ),
                         "resource": resource,
                         "alt": str(tag.get("alt") or ""),
-                        "caption": _find_caption(tag),
+                        "caption": _find_caption(tag, _legacy_v8=_legacy_v8),
                         "_dom_order": dom_order.get(node_identity(tag), 0),
                     }
                 )
@@ -1854,7 +1926,7 @@ def _extract_rich_blocks(
                     "source_path": tag_paths.get(node_identity(tag), "body/unknown"),
                     "inline_spans": (),
                     "sentence_spans": (),
-                    "source_fragment": _extract_fragment(tag),
+                    "source_fragment": _extract_fragment(tag, _legacy_v8=_legacy_v8),
                     "_dom_order": dom_order.get(node_identity(tag), 0),
                 }
             )
@@ -1887,6 +1959,7 @@ def _extract_rich_blocks(
             skip_nested_blocks=is_leaf and has_nested_leaf,
             preserve_whitespace=preserve_whitespace,
             css_semantics=resolved_css,
+            _legacy_v8=_legacy_v8,
         )
         if not text:
             continue
@@ -1913,7 +1986,7 @@ def _extract_rich_blocks(
                 "inline_spans": inline_spans,
                 "sentence_spans": sentence_spans,
                 "heading_level": heading_level,
-                "source_fragment": _extract_fragment(tag),
+                "source_fragment": _extract_fragment(tag, _legacy_v8=_legacy_v8),
                 "list_kind": list_kind,
                 "list_level": list_level,
                 "list_index": list_index,
@@ -1923,6 +1996,7 @@ def _extract_rich_blocks(
                     tag,
                     dom_order=dom_order,
                     skip_nested_blocks=is_leaf and has_nested_leaf,
+                    _legacy_v8=_legacy_v8,
                 ),
             }
         )
@@ -1998,17 +2072,18 @@ def _assign_source_ranges(
     return blocks if scratch else tuple(blocks)
 
 
-def _find_caption(image: Tag) -> str | None:
+def _find_caption(image: Tag, *, _legacy_v8: bool = False) -> str | None:
+    normalize = normalize_text if _legacy_v8 else _normalize_current_body_text
     figure = image.find_parent("figure")
     if figure is not None:
         caption = figure.find("figcaption")
         if caption is not None:
-            text = normalize_text(_raw_visible_text(caption))
+            text = normalize(_raw_visible_text(caption))
             if text:
                 return text
     sibling = image.find_next_sibling()
     if isinstance(sibling, Tag) and _local_tag_name(sibling) in {"p", "span", "div"}:
-        text = normalize_text(_raw_visible_text(sibling))
+        text = normalize(_raw_visible_text(sibling))
         if 0 < len(text) < 200:
             return text
     return None

@@ -11,6 +11,17 @@ from app.services.content_providers.epub.scratch import DiskText
 EPUB_RICH_DOCUMENT_SCHEMA_VERSION = 5
 
 
+def sentence_anchor_text(value: str) -> str:
+    """Keep pre-v21 sentence identity while restoring authored NBSP layout.
+
+    Only NBSP-bearing text needs the previous collapsible-space projection.
+    Do not fold case, punctuation or Unicode composition, or rewrite body text.
+    """
+    if "\u00a0" in value:
+        return " ".join(value.replace("\u00a0", " ").split())
+    return value.strip()
+
+
 @dataclass(frozen=True)
 class SourceTextRange:
     """Half-open range in one document's normalized retained-text stream."""

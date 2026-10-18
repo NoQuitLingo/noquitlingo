@@ -4,6 +4,9 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from app.models.orm import ContentSource, LibraryEntry, SourceItem, SourceItemUnit
 from app.services.content.index import content_index_query_service
+from app.services.content.reading.epub_unit_migration import (
+    EPUB_REFERENCE_MIGRATION_POLICY_VERSION,
+)
 from app.services.content.subscription import source_subscription_service
 from tests.helpers.session_factories import borrowed_session_factory
 
@@ -89,7 +92,7 @@ async def test_resolve_current_epub_migration_blocker_is_terminal(db_session):
             "source_format": "epub",
             "index_status": "migration_blocked",
             "index_error": "EPUB reference migration cannot commit",
-            "epub_reference_migration_policy_version": 3,
+            "epub_reference_migration_policy_version": EPUB_REFERENCE_MIGRATION_POLICY_VERSION,
         },
     )
     db_session.add(item)

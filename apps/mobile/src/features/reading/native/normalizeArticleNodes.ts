@@ -7,7 +7,13 @@ import { formatReadingMetaLine } from "../readingHeader";
 import { buildNativeBlockSentenceInlineSpans } from "./inlineSemantics";
 
 const normalizeSentences = (sentences?: string[]): string[] =>
-  (sentences || []).map((sentence) => sentence.trim()).filter(Boolean);
+  (sentences || [])
+    // NBSP-bearing sentences include their authored separator run. Trimming
+    // even a neighboring ASCII space changes that run and its inline offsets.
+    .map((sentence) =>
+      sentence.includes("\u00a0") ? sentence : sentence.trim(),
+    )
+    .filter(Boolean);
 
 const PARAGRAPH_SENTENCES_PER_NODE = 2;
 

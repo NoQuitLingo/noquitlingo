@@ -953,7 +953,10 @@ async def test_index_reading_content_quarantines_unsafe_preartifact_migration(
     assert item.detail_json["epub_unit_model_version"] == 5
     assert item.detail_json["epub_index_schema_version"] == 2
     assert "epub_artifact_schema_version" not in item.detail_json
-    assert item.detail_json["epub_reference_migration_policy_version"] == 3
+    assert (
+        item.detail_json["epub_reference_migration_policy_version"]
+        == EPUB_REFERENCE_MIGRATION_POLICY_VERSION
+    )
     assert "unmapped_review_items=1" in item.detail_json["index_error"]
     assert unit is not None
     assert unit.source_id == old_source_id

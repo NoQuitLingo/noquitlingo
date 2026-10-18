@@ -621,7 +621,8 @@ const ReadingVirtualizedRenderer = forwardRef<
               unclearInfo={unclearSentenceMap[sentenceIndex]}
               compactSpacing={Boolean(node.listKind)}
               inlineSpans={node.sentenceInlineSpans[sentenceOffset]}
-            />{" "}
+            />
+            {/\s$/u.test(sentence) ? null : " "}
           </span>
         );
       });

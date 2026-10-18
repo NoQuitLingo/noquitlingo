@@ -319,7 +319,8 @@ function TextContentRendererComponent({
                       unclearInfo={unclearSentenceMap[globalIdx]}
                       compactSpacing={Boolean(block.list_kind)}
                       inlineSpans={getSentenceInlineSpans(block, sentIdx)}
-                    />{" "}
+                    />
+                    {/\s$/u.test(sentence) ? null : " "}
                   </span>
                 );
               },

@@ -34,8 +34,10 @@ EPUB_UNIT_ALIAS_DETAIL_KEY = "epub_unit_aliases"
 # Version 1 required complete exact sentence correspondence. Version 2 permits
 # explicit proportional fallback inside a uniquely matched logical unit while
 # retaining exact mappings wherever they exist. Version 3 brings user-authored
-# note locators into the same fail-closed migration transaction.
-EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 3
+# note locators into the same fail-closed migration transaction. Version 4 also
+# admits an independently unique, exact preserved sentence span when recovery
+# adds previously unselected content elsewhere in the same physical document.
+EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 4
 # Retained aliases may traverse every older generation, including unversioned
 # v1 ids. Keep a finite budget that does not strand a valid chain at v10+.
 _EPUB_UNIT_ALIAS_MAX_HOPS = max(8, EPUB_UNIT_MODEL_VERSION)
@@ -377,6 +379,56 @@ def _document_anchor_layout_is_stable(
     return digest_signature(old_spans) == digest_signature(new_spans)
 
 
+def _preserved_digest_span_target(
+    old_span: Mapping[str, Any],
+    old_document_spans: Sequence[Mapping[str, Any]],
+    new_document_spans: Sequence[tuple[dict[str, Any], dict[str, Any]]],
+) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """Match an entire retained owner, not an inferred physical overlap.
+
+    Whole-document coverage may legitimately grow after selection recovery.
+    The exact length-prefixed sentence digest must identify one complete span
+    on BOTH sides of this document. Repeated passages, malformed/nonlinear
+    spans and overlapping target owners never gain this shortcut.
+    """
+
+    def identity(span: Mapping[str, Any]) -> tuple[str, int] | None:
+        digest = str(span.get("sentence_anchor_digest") or "")
+        count = int(span["physical_end"]) - int(span["physical_start"])
+        if (
+            len(digest) != 64
+            or any(character not in "0123456789abcdef" for character in digest)
+            or count <= 0
+            or int(span["physical_start"]) < 0
+            or int(span["logical_start"]) < 0
+            or int(span["logical_end"]) - int(span["logical_start"]) != count
+        ):
+            return None
+        return digest, count
+
+    key = identity(old_span)
+    if key is None or sum(identity(span) == key for span in old_document_spans) != 1:
+        return None
+    matches = [
+        (unit, span)
+        for unit, span in new_document_spans
+        if unit.get("progress_unit") == "sentence" and identity(span) == key
+    ]
+    if len(matches) != 1:
+        return None
+    target, target_span = matches[0]
+    if int(target_span["logical_end"]) > int(target.get("progress_total") or 0):
+        return None
+    for other_unit, other_span in new_document_spans:
+        if other_span is target_span and other_unit is target:
+            continue
+        if max(
+            int(target_span["physical_start"]), int(other_span["physical_start"])
+        ) < min(int(target_span["physical_end"]), int(other_span["physical_end"])):
+            return None
+    return target, target_span
+
+
 def _previous_model_segments(
     *,
     old_span: Mapping[str, Any],
@@ -707,6 +759,34 @@ def build_epub_unit_alias_payload(
             old_path = str(old_span["document_path"])
             old_physical_start = int(old_span["physical_start"])
             old_physical_end = int(old_span["physical_end"])
+            preserved = (
+                _preserved_digest_span_target(
+                    old_span,
+                    old_by_document[old_path],
+                    new_by_document.get(old_path, []),
+                )
+                if old_path not in stable_documents
+                else None
+            )
+            if preserved is not None:
+                target, target_span = preserved
+                old_start = int(old_span["logical_start"])
+                old_end = min(old_total, int(old_span["logical_end"]))
+                if old_start < old_end:
+                    segment = _segment(
+                        old_start=old_start,
+                        old_end=old_end,
+                        target=target,
+                        new_start=int(target_span["logical_start"]),
+                        reason="preserved_sentence_anchor_digest",
+                    )
+                    segment["document_path"] = target_span["raw_document_path"]
+                    segment["href"] = target_span["raw_document_path"]
+                    segment["physical_sentence_start"] = int(
+                        target_span["physical_start"]
+                    ) - int(target_span["logical_start"])
+                    segments.append(segment)
+                continue
             for target, target_span in new_by_document.get(old_path, []):
                 if str(target.get("progress_unit") or "") != "sentence":
                     continue

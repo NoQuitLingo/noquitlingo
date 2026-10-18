@@ -126,7 +126,12 @@ export function getNodeIndexForFragment(
 const MAX_SENTENCES_PER_PARAGRAPH_NODE = 3;
 
 const normalizeSentences = (sentences?: string[]): string[] =>
-  (sentences || []).map((sentence) => sentence.trim()).filter(Boolean);
+  (sentences || [])
+    // Keep complete authored separator runs on NBSP-bearing sentences.
+    .map((sentence) =>
+      sentence.includes("\u00a0") ? sentence : sentence.trim(),
+    )
+    .filter(Boolean);
 
 export function normalizeReadingNodes(
   blocks: ContentBlock[] = [],

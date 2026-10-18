@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 
-EPUB_UNIT_MODEL_VERSION = 20
+EPUB_UNIT_MODEL_VERSION = 21
 EPUB_INDEX_SCHEMA_VERSION = 5
 _EPUB_UNIT_MARKER_RE = re.compile(r"^(?P<item_id>.+)@u(?P<version>[1-9]\d*)$")
 _EPUB_ARTIFACT_HASH_RE = re.compile(r"^[0-9a-f]{16}$")
