@@ -11938,6 +11938,8 @@ export interface components {
         /** ReadingReviewProgressRequest */
         ReadingReviewProgressRequest: {
             progress: components["schemas"]["ReadingReviewProgress"];
+            /** Unit Source Id */
+            unit_source_id?: string | null;
         };
         /** ReadingReviewProgressResponse */
         ReadingReviewProgressResponse: {

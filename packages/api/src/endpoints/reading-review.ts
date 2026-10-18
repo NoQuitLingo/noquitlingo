@@ -109,7 +109,11 @@ export const readingReviewApi = {
     );
   },
 
-  async saveProgress(sessionId: string | number, sentenceIndex: number | null) {
+  async saveProgress(
+    sessionId: string | number,
+    sentenceIndex: number | null,
+    unitSourceId?: string,
+  ) {
     const local = getLocalLearningAccess();
     if (local)
       return local.session("reading", sessionId, {
@@ -119,7 +123,10 @@ export const readingReviewApi = {
       });
     return apiPut(
       `/api/reading-review/sessions/${encodeURIComponent(String(sessionId))}/progress`,
-      { progress: { sentence_index: sentenceIndex } },
+      {
+        progress: { sentence_index: sentenceIndex },
+        ...(unitSourceId ? { unit_source_id: unitSourceId } : {}),
+      },
     );
   },
 

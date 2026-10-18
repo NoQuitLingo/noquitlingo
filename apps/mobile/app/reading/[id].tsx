@@ -1698,14 +1698,15 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     if (
       !isContentReviewMode ||
       reviewSessionId === null ||
-      reviewResumeSentenceIndex !== null
+      reviewResumeSentenceIndex !== null ||
+      !articleSourceId
     ) {
       return;
     }
     const progressSentenceIndex = reviewHighlightCursor ?? visibleSentenceIndex;
     const timeoutId = setTimeout(() => {
       void readingReviewApi
-        .saveProgress(reviewSessionId, progressSentenceIndex)
+        .saveProgress(reviewSessionId, progressSentenceIndex, articleSourceId)
         .catch((error) => {
           reportMobileActionFailure(error, {
             operation: "reading_review.progress.save",
@@ -1720,6 +1721,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     reviewResumeSentenceIndex,
     reviewSessionId,
     visibleSentenceIndex,
+    articleSourceId,
   ]);
 
   useEffect(() => {

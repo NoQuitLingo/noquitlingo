@@ -2377,7 +2377,8 @@ const ScopedReadingMode = () => {
     if (
       !isContentReviewMode ||
       reviewSessionId === null ||
-      reviewResumeSentenceIndex !== null
+      reviewResumeSentenceIndex !== null ||
+      !selectedArticleId
     ) {
       return;
     }
@@ -2394,6 +2395,7 @@ const ScopedReadingMode = () => {
         reviewSessionId,
         sentenceIndex,
         runtimeSettings,
+        selectedArticleId,
       ).catch((error) => {
         reportWebActionFailure(error, {
           operation: "reading_review.progress.save",
@@ -2409,6 +2411,7 @@ const ScopedReadingMode = () => {
     reviewResumeSentenceIndex,
     reviewSessionId,
     runtimeSettings,
+    selectedArticleId,
   ]);
 
   const playTtsAudio = useCallback(

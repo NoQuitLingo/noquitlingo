@@ -77,9 +77,10 @@ export async function saveReadingReviewProgress(
   sessionId: ReadingReviewEntityId,
   sentenceIndex: number | null,
   settings?: DesktopSettingsSnapshot | null,
+  unitSourceId?: string,
 ) {
   void settings;
-  return readingReviewApi.saveProgress(sessionId, sentenceIndex);
+  return readingReviewApi.saveProgress(sessionId, sentenceIndex, unitSourceId);
 }
 
 export async function completeReadingReviewSession(

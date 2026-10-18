@@ -583,6 +583,7 @@ async def _apply(db, user_id, request, snapshot):
                 user_id=user_id,
                 session_id=session_id,
                 sentence_index=command.sentence_index,
+                expected_unit_source_id=snapshot.data["item"]["unit_source_id"],
                 commit=False,
             )
         elif kind == "reading.complete":

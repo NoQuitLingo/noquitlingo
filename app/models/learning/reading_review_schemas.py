@@ -6,6 +6,9 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+READING_REVIEW_PROGRESS_SOURCE_REQUIRED = "progress_source_id_required"
+
+
 class ReadingReviewItemResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -65,6 +68,9 @@ class ReadingReviewProgress(BaseModel):
 
 class ReadingReviewProgressRequest(BaseModel):
     progress: ReadingReviewProgress
+    # Required by the service after a coordinate migration; optional for older
+    # unmigrated enrollments so their existing clients remain compatible.
+    unit_source_id: str | None = Field(default=None, min_length=1)
 
 
 class ReadingReviewProgressResponse(BaseModel):

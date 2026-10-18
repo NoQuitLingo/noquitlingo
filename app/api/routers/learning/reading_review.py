@@ -138,7 +138,11 @@ async def start_reading_review_session(
     except reading_review_service.ReadingReviewItemNotFoundError as exc:
         await db.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except (ScheduleInactiveError, ScheduleNotDueError) as exc:
+    except (
+        ScheduleInactiveError,
+        ScheduleNotDueError,
+        reading_review_service.ReadingReviewSourceChangedError,
+    ) as exc:
         await db.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception:
@@ -186,7 +190,10 @@ async def record_reading_review_signal(
     except reading_review_service.ReadingReviewSessionNotFoundError as exc:
         await db.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except reading_review_service.ReadingReviewSessionCompletedError as exc:
+    except (
+        reading_review_service.ReadingReviewSessionCompletedError,
+        reading_review_service.ReadingReviewSourceChangedError,
+    ) as exc:
         await db.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
@@ -214,6 +221,7 @@ async def update_reading_review_progress(
             user_id=user_id,
             session_id=session_id,
             sentence_index=req.progress.sentence_index,
+            expected_unit_source_id=req.unit_source_id,
             commit=False,
         )
         assert session.progress_updated_at is not None
@@ -235,7 +243,10 @@ async def update_reading_review_progress(
     except reading_review_service.ReadingReviewSessionNotFoundError as exc:
         await db.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except reading_review_service.ReadingReviewSessionCompletedError as exc:
+    except (
+        reading_review_service.ReadingReviewSessionCompletedError,
+        reading_review_service.ReadingReviewSourceChangedError,
+    ) as exc:
         await db.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception:
@@ -273,7 +284,11 @@ async def complete_reading_review_session(
     except reading_review_service.ReadingReviewSessionNotFoundError as exc:
         await db.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except (ScheduleInactiveError, ScheduleNotDueError) as exc:
+    except (
+        ScheduleInactiveError,
+        ScheduleNotDueError,
+        reading_review_service.ReadingReviewSourceChangedError,
+    ) as exc:
         await db.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception:

@@ -453,9 +453,12 @@ vi.mock("../../utils/readingReviewAdapter", async (original) => ({
   saveReadingReviewProgress: (
     sessionId: number | string,
     index: number | null,
+    _settings?: unknown,
+    unitSourceId?: string,
   ) =>
     apiAuthMocks.apiPut(`/api/reading-review/sessions/${sessionId}/progress`, {
       progress: { sentence_index: index },
+      ...(unitSourceId ? { unit_source_id: unitSourceId } : {}),
     }),
   completeReadingReviewSession: (sessionId: number | string) =>
     apiAuthMocks.apiPost(
@@ -2491,7 +2494,10 @@ describe("ReadingMode behavior", () => {
       () => {
         expect(apiAuthMocks.apiPut).toHaveBeenCalledWith(
           "/api/reading-review/sessions/42/progress",
-          { progress: { sentence_index: 1 } },
+          {
+            progress: { sentence_index: 1 },
+            unit_source_id: "epub:book-one:0",
+          },
         );
       },
       { timeout: 1500 },
@@ -2569,7 +2575,10 @@ describe("ReadingMode behavior", () => {
       () => {
         expect(apiAuthMocks.apiPut).toHaveBeenCalledWith(
           "/api/reading-review/sessions/42/progress",
-          { progress: { sentence_index: 7 } },
+          {
+            progress: { sentence_index: 7 },
+            unit_source_id: "epub:book-one:0",
+          },
         );
       },
       { timeout: 1500 },

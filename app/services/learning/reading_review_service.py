@@ -12,6 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.db.upsert import with_for_update_if_supported
+from app.models.learning.reading_review_schemas import (
+    READING_REVIEW_PROGRESS_SOURCE_REQUIRED,
+)
 from app.models.orm import (
     ReadingReviewEvidence,
     ReadingReviewItem,
@@ -22,6 +25,7 @@ from app.models.orm import (
     SourceItemUnit,
     UserMasteredLexicalItem,
 )
+from app.services.content.core.content_publication_guard import lock_content_publication
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
     build_shelf_cover_resource,
@@ -54,6 +58,10 @@ class ReadingReviewSessionNotFoundError(ValueError):
 
 
 class ReadingReviewSessionCompletedError(ValueError):
+    pass
+
+
+class ReadingReviewSourceChangedError(ValueError):
     pass
 
 
@@ -164,10 +172,11 @@ async def _reading_unit(
     *,
     source_type: str,
     unit_source_id: str,
+    lock_publication: bool = False,
 ) -> tuple[SourceItemUnit, SourceItem] | None:
     if source_type not in _READING_SOURCE_TYPES:
         return None
-    result = await db.execute(
+    statement = (
         select(SourceItemUnit, SourceItem)
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .where(
@@ -183,7 +192,47 @@ async def _reading_unit(
             SourceItem.status == "active",
         )
     )
-    return result.one_or_none()
+    row = (await db.execute(statement)).one_or_none()
+    if row is not None and lock_publication:
+        # Publication and every live Review writer take the book fence before
+        # Schedule/Session/Evidence locks. Re-read after waiting: an old unit may
+        # have been retired while this request was acquiring the fence.
+        if await lock_content_publication(db, row[1].id) is None:
+            return None
+        row = (
+            await db.execute(statement.execution_options(populate_existing=True))
+        ).one_or_none()
+    return row
+
+
+async def lock_reading_review_query_source(
+    db: AsyncSession, *, source_type: str, unit_source_id: str
+) -> bool:
+    """Fence/admit Reading BEFORE vocabulary locks; a miss stays ineligible."""
+    return (
+        await _reading_unit(
+            db,
+            source_type=source_type,
+            unit_source_id=unit_source_id.strip(),
+            lock_publication=True,
+        )
+        is not None
+    )
+
+
+async def _lock_item_publication(db: AsyncSession, item: ReadingReviewItem) -> None:
+    old_source_id = item.unit_source_id
+    unit = await _reading_unit(
+        db,
+        source_type=item.source_type,
+        unit_source_id=old_source_id,
+        lock_publication=True,
+    )
+    if unit is None:
+        raise ReadingReviewSourceChangedError("Reading source changed; reopen Review")
+    await db.refresh(item)
+    if item.unit_source_id != old_source_id:
+        raise ReadingReviewSourceChangedError("Reading source changed; reopen Review")
 
 
 def _cover_metadata(source_item: SourceItem, *, sentence_total: int) -> dict[str, Any]:
@@ -209,6 +258,7 @@ async def _item_for_user(
     *,
     user_id: str,
     item_id: int,
+    lock_publication: bool = False,
 ) -> ReadingReviewItem:
     item = await db.scalar(
         select(ReadingReviewItem).where(
@@ -218,6 +268,8 @@ async def _item_for_user(
     )
     if item is None:
         raise ReadingReviewItemNotFoundError("Reading Review item not found")
+    if lock_publication:
+        await _lock_item_publication(db, item)
     return item
 
 
@@ -316,6 +368,7 @@ async def record_ordinary_reading_query(
         db,
         source_type=source_type,
         unit_source_id=unit_source_id,
+        lock_publication=True,
     )
     if unit_row is None:
         return None
@@ -472,7 +525,9 @@ async def start_reading_review_session(
     commit: bool = True,
 ) -> ReadingSessionStart:
     started_at = _aware_utc(started_at or utc_now())
-    item = await _item_for_user(db, user_id=user_id, item_id=item_id)
+    item = await _item_for_user(
+        db, user_id=user_id, item_id=item_id, lock_publication=True
+    )
     schedule = await lock_schedule(db, item.schedule_id)
     require_due_schedule(schedule, now=started_at)
     review_targets = await _review_targets(
@@ -548,15 +603,24 @@ async def _session_for_user(
             ReadingReviewItem.user_id == user_id,
         )
     )
+    row = (
+        await db.execute(statement.execution_options(populate_existing=True))
+    ).one_or_none()
+    if row is None:
+        raise ReadingReviewSessionNotFoundError("Reading Review session not found")
     if lock:
+        # Completed responses are immutable history and remain replayable even
+        # after their source is retired. Live writers must first pin publication.
+        if row[0].status != "completed":
+            await _lock_item_publication(db, row[1])
         statement = with_for_update_if_supported(
             statement,
             db,
             of=ReadingReviewSession,
         ).execution_options(populate_existing=True)
-    row = (await db.execute(statement)).one_or_none()
-    if row is None:
-        raise ReadingReviewSessionNotFoundError("Reading Review session not found")
+        row = (await db.execute(statement)).one_or_none()
+        if row is None:
+            raise ReadingReviewSessionNotFoundError("Reading Review session not found")
     return row
 
 
@@ -676,11 +740,12 @@ async def update_reading_review_progress(
     user_id: str,
     session_id: int,
     sentence_index: int | None,
+    expected_unit_source_id: str | None = None,
     updated_at: datetime | None = None,
     commit: bool = True,
 ) -> ReadingReviewSession:
     updated_at = _aware_utc(updated_at or utc_now())
-    session, _item = await _session_for_user(
+    session, item = await _session_for_user(
         db,
         user_id=user_id,
         session_id=session_id,
@@ -690,6 +755,12 @@ async def update_reading_review_progress(
         raise ReadingReviewSessionCompletedError(
             "Reading Review session is already completed"
         )
+    expected = expected_unit_source_id.strip() if expected_unit_source_id else None
+    if (expected is not None and expected != item.unit_source_id) or (
+        (item.metadata_json or {}).get(READING_REVIEW_PROGRESS_SOURCE_REQUIRED)
+        and expected != item.unit_source_id
+    ):
+        raise ReadingReviewSourceChangedError("Reading source changed; reopen Review")
     session.progress_state = {
         "sentence_index": (
             max(0, int(sentence_index)) if sentence_index is not None else None
@@ -742,6 +813,8 @@ async def complete_reading_review_session(
         session_id=session_id,
         lock=False,
     )
+    if unlocked_session.status != "completed":
+        await _lock_item_publication(db, item)
     schedule = await lock_schedule(db, item.schedule_id)
     session, item = await _session_for_user(
         db,

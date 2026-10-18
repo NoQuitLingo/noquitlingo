@@ -21,6 +21,10 @@ from app.models.orm import (
 from app.services.content.reading.content_note_locator_migration import (
     migrate_epub_content_note_locators,
 )
+from app.services.content.reading.reading_review_locator_migration import (
+    ReadingReviewLocatorMigrationError,
+    plan_reading_review_locators,
+)
 from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION, parse_source_id
 from app.services.learning.progress_cursor_service import (
     build_sentence_progress_locator,
@@ -37,11 +41,21 @@ EPUB_UNIT_ALIAS_DETAIL_KEY = "epub_unit_aliases"
 # note locators into the same fail-closed migration transaction. Version 4 also
 # admits an independently unique, exact preserved sentence span when recovery
 # adds previously unselected content elsewhere in the same physical document.
-EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 4
+# Version 5 migrates live Reading Review evidence/session coordinates and keys
+# with exact-only ownership, preserving completed history and deduplication.
+EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 5
 # Retained aliases may traverse every older generation, including unversioned
 # v1 ids. Keep a finite budget that does not strand a valid chain at v10+.
 _EPUB_UNIT_ALIAS_MAX_HOPS = max(8, EPUB_UNIT_MODEL_VERSION)
 _EPUB_REVIEW_PROBLEM_LOG_LIMIT = 50
+_EXACT_SENTENCE_SEGMENT_REASONS = frozenset(
+    {
+        "physical_sentence_range",
+        "preserved_sentence_anchor_digest",
+        "previous_sentence_anchor_pairs",
+        "previous_sentence_anchor_map",
+    }
+)
 _LOCATOR_FIELDS = (
     "document_path",
     "href",
@@ -988,6 +1002,7 @@ def _resolve_epub_unit_alias_hop(
     anchor_index: int | None = None,
     *,
     strict_anchor: bool = False,
+    require_exact: bool = False,
 ) -> ResolvedEpubUnitAlias | None:
     segments = [
         segment
@@ -997,6 +1012,12 @@ def _resolve_epub_unit_alias_hop(
         and int(segment.get("old_end") or 0) > int(segment.get("old_start") or 0)
     ]
     if not segments:
+        return None
+    if require_exact and (
+        not isinstance(anchor_index, int)
+        or isinstance(anchor_index, bool)
+        or not 0 <= anchor_index < int(alias.get("old_total") or 0)
+    ):
         return None
 
     if anchor_index is None:
@@ -1023,9 +1044,11 @@ def _resolve_epub_unit_alias_hop(
             if int(segment["old_start"]) <= requested_anchor < int(segment["old_end"])
         ]
         if containing:
+            if require_exact and len(containing) != 1:
+                return None
             selected = containing[0]
             effective_old_anchor = requested_anchor
-        elif strict_anchor:
+        elif strict_anchor or require_exact:
             return None
         else:
             selected = min(
@@ -1042,6 +1065,20 @@ def _resolve_epub_unit_alias_hop(
 
     new_total = max(int(selected.get("new_total") or 0), 0)
     if new_total <= 0:
+        return None
+    if require_exact and (
+        # Canonical exact-offset producers omit mapping_mode. Their reason is
+        # the proof contract; stable-locator/title fallback is not such proof.
+        selected.get("mapping_mode", "exact") != "exact"
+        or selected.get("reason") not in _EXACT_SENTENCE_SEGMENT_REASONS
+        or int(selected["old_start"]) < 0
+        or int(selected["old_end"]) > int(alias.get("old_total") or 0)
+        or int(selected.get("new_start") or 0) < 0
+        or int(selected.get("new_start") or 0)
+        + int(selected["old_end"])
+        - int(selected["old_start"])
+        > new_total
+    ):
         return None
     if selected.get("mapping_mode") == "proportional":
         mapping_old_start = int(selected.get("mapping_old_start") or 0)
@@ -1089,7 +1126,9 @@ def resolve_epub_unit_alias(
     anchor_index: int | None = None,
     *,
     strict_anchor: bool = False,
+    require_exact: bool = False,
 ) -> ResolvedEpubUnitAlias | None:
+    """Resolve retained aliases; exact mode also rejects ambiguous/scaled hops."""
     if not isinstance(payload, Mapping):
         return None
     if int(payload.get("schema_version") or 0) != EPUB_UNIT_ALIAS_SCHEMA_VERSION:
@@ -1117,6 +1156,7 @@ def resolve_epub_unit_alias(
             alias,
             current_anchor_index,
             strict_anchor=strict_anchor,
+            require_exact=require_exact,
         )
         if resolved is None:
             return None
@@ -1250,6 +1290,10 @@ async def _migrate_epub_review_records(
     migration_run_id: str,
     target_sentence_texts: Mapping[str, Sequence[str]] | None = None,
 ) -> EpubUnitReferenceMigrationStats:
+    # Local import avoids the content-query/learning service import cycle. This
+    # is the pure canonical key builder, never enrollment or event replay.
+    from app.services.learning.reading_review_service import build_reading_evidence_key
+
     aliases = dict(alias_payload.get("aliases") or {})
     old_source_ids = sorted(
         set(aliases) | set(alias_payload.get("unmapped_source_ids") or [])
@@ -1427,6 +1471,7 @@ async def _migrate_epub_review_records(
     conflicted_reading_review_items = 0
     unmapped_reading_review_items = 0
     resolved_reading_review_groups: dict[tuple[str, str], list[ReadingReviewItem]] = {}
+    reading_review_targets: dict[int, ResolvedEpubUnitAlias] = {}
     for row in reading_review_rows:
         resolved = resolve_epub_unit_alias(alias_payload, row.unit_source_id)
         if resolved is None:
@@ -1441,6 +1486,7 @@ async def _migrate_epub_review_records(
             continue
         reading_review_key = (row.user_id, resolved.source_id)
         resolved_reading_review_groups.setdefault(reading_review_key, []).append(row)
+        reading_review_targets[row.id] = resolved
 
     for reading_review_key, legacy_rows in resolved_reading_review_groups.items():
         existing = reading_review_by_key.get(reading_review_key)
@@ -1458,6 +1504,33 @@ async def _migrate_epub_review_records(
                     reason="target_unit_source_conflict",
                 )
                 continue
+            try:
+                locator_plan = await plan_reading_review_locators(
+                    db,
+                    item=row,
+                    target_source_id=reading_review_key[1],
+                    target_total=reading_review_targets[row.id].total,
+                    resolve_exact=lambda source_id, index: resolve_epub_unit_alias(
+                        alias_payload,
+                        source_id,
+                        index,
+                        strict_anchor=True,
+                        require_exact=True,
+                    ),
+                    build_key=build_reading_evidence_key,
+                )
+            except ReadingReviewLocatorMigrationError as exc:
+                unmapped_reading_review_items += 1
+                log_problem(
+                    entity_type="reading_review_item",
+                    entity_id=row.id,
+                    user_id=row.user_id,
+                    old_source_id=old_source_id,
+                    target_source_id=reading_review_key[1],
+                    reason=str(exc),
+                )
+                continue
+            locator_plan.apply(row)
             row.unit_source_id = reading_review_key[1]
             reading_review_by_key[reading_review_key] = row
             existing = row
@@ -1773,7 +1846,7 @@ async def migrate_epub_unit_references_or_raise(
     *,
     target_sentence_texts: Mapping[str, Sequence[str]] | None = None,
 ) -> EpubUnitReferenceMigrationStats:
-    """Migrate persisted EPUB references and reject every unsafe mapping."""
+    """Migrate references inside the caller's transaction/book publication fence."""
 
     migration_run_id = uuid4().hex
     progress = await _migrate_epub_progress_records(db, alias_payload)
