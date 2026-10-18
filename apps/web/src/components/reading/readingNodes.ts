@@ -124,12 +124,14 @@ export function getNodeIndexForFragment(
 }
 
 const MAX_SENTENCES_PER_PARAGRAPH_NODE = 3;
+const AUTHORED_SPACING_RE =
+  /[\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/u;
 
 const normalizeSentences = (sentences?: string[]): string[] =>
   (sentences || [])
-    // Keep complete authored separator runs on NBSP-bearing sentences.
+    // Keep complete authored separator runs containing non-ASCII spaces.
     .map((sentence) =>
-      sentence.includes("\u00a0") ? sentence : sentence.trim(),
+      AUTHORED_SPACING_RE.test(sentence) ? sentence : sentence.trim(),
     )
     .filter(Boolean);
 

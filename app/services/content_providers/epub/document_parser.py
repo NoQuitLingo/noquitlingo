@@ -48,6 +48,7 @@ from app.services.content_providers.epub.rich_content import (
     RichSentenceSpan,
     SourceDisposition,
     SourceTextRange,
+    has_authored_spacing,
     sentence_anchor_text,
 )
 
@@ -391,11 +392,13 @@ def split_sentence_spans(text: str) -> tuple[RichSentenceSpan, ...]:
             before, text, start=next_start
         ):
             continue
-        # NBSP is authored layout, including at sentence/paragraph edges.
-        # Keep its complete separator run in the preceding sentence so both
+        # Non-ASCII spaces are authored layout, including at sentence/paragraph
+        # edges. Keep the complete separator run in the preceding sentence so
         # native and Web sentence renderers receive the real codepoints.
         span_end = (
-            next_start if "\u00a0" in text[terminal_end:next_start] else terminal_end
+            next_start
+            if has_authored_spacing(text[terminal_end:next_start])
+            else terminal_end
         )
         spans.append(RichSentenceSpan(start=start, end=span_end))
         start = next_start
@@ -495,6 +498,23 @@ def _is_protected_boundary(before: str, after: str, *, start: int = 0) -> bool:
             break
         cursor -= 1
     if terminal_dots >= 2:
+        if (
+            terminal_dots == 2
+            and next_word
+            and next_word[0].isupper()
+            and next_word.endswith(("'s", "’s"))
+            and next_word.casefold() not in _SENTENCE_STARTERS
+        ):
+            # Scanned books can duplicate the final initial's period. Keep a
+            # titled multi-initial chain before a possessive surname together;
+            # an ordinary uppercase connective ("However,") is not this case.
+            initials = re.search(
+                r"(?:^|\s)(?P<title>[A-Za-z]+)\.\s+"
+                r"(?:[A-Z]\.\s+)+[A-Z]\.\.$",
+                terminal[-160:],
+            )
+            if initials and initials["title"].casefold() in _TITLE_ABBREVIATIONS:
+                return True
         return bool(next_word and next_word[0].islower())
     if next_word and next_word[0].islower():
         return True
@@ -925,7 +945,7 @@ def parse_epub_document(
     ):
         # Ordered text equality under v8's whitespace policy, not just count or
         # visibility equality, proves positional identity even with duplicates.
-        # Actual current body/sentence strings keep the authored NBSPs.
+        # Actual current body/sentence strings keep the authored spacing.
         pairs = ((index, index) for index in range(previous_count))
         previous_anchor_pairs = scratch.sequence(pairs) if scratch else tuple(pairs)
     else:
@@ -1416,8 +1436,23 @@ def _preserve_raw_with_map(
     return _text_with_map(raw, preserve=True, _legacy_v8=_legacy_v8)
 
 
+def _normalize_body_unicode(raw: str) -> str:
+    # NFC canonically rewrites EN/EM QUAD to EN/EM SPACE. Preserve those authored
+    # spacing codepoints while keeping the established composition of prose.
+    if "\u2000" not in raw and "\u2001" not in raw:
+        return unicodedata.normalize("NFC", raw)
+    output = io.StringIO()
+    start = 0
+    for match in re.finditer("[\u2000\u2001]", raw):
+        output.write(unicodedata.normalize("NFC", raw[start : match.start()]))
+        output.write(match.group())
+        start = match.end()
+    output.write(unicodedata.normalize("NFC", raw[start:]))
+    return output.getvalue()
+
+
 def _normalize_current_body_text(raw: str) -> str:
-    return _normalize_raw_with_map(unicodedata.normalize("NFC", raw))[0]
+    return _normalize_raw_with_map(_normalize_body_unicode(raw))[0]
 
 
 def _text_with_map(
@@ -1434,9 +1469,9 @@ def _text_with_map(
         if char == "\u00ad":
             boundaries[index + 1] = length
             continue
-        # NBSP is authored non-collapsible content in HTML, not an ordinary
-        # space. Preserve every codepoint and its boundary-map advance. Frozen
-        # v8 replay retains the previous replacement/collapse policy.
+        # Non-ASCII spaces are authored content, not collapsible HTML layout.
+        # Preserve every codepoint and its boundary-map advance. Frozen v8
+        # replay retains the previous replacement/collapse policy.
         if _legacy_v8 and char == "\u00a0":
             char = " "
         if preserve and char == "\r":
@@ -1444,7 +1479,7 @@ def _text_with_map(
                 boundaries[index + 1] = length
                 continue
             char = "\n"
-        elif not preserve and char.isspace() and char != "\u00a0":
+        elif not preserve and char.isspace() and (_legacy_v8 or char.isascii()):
             char = " " if length and last != " " else ""
         if char:
             output.write(char)
@@ -1494,7 +1529,11 @@ def _inline_content(
 
     def append(value: str, *, semantic_kinds: Iterable[str] = ()) -> None:
         nonlocal raw_length
-        normalized = unicodedata.normalize("NFC", value)
+        normalized = (
+            unicodedata.normalize("NFC", value)
+            if _legacy_v8
+            else _normalize_body_unicode(value)
+        )
         start = raw_length
         raw_parts.append(normalized)
         raw_length += len(normalized)
@@ -1637,7 +1676,8 @@ def _extract_fragment(tag: Tag, *, _legacy_v8: bool = False) -> str | None:
     while sibling is not None:
         if isinstance(sibling, NavigableString):
             if _is_body_text_node(sibling) and (
-                str(sibling).strip() or (not _legacy_v8 and "\u00a0" in str(sibling))
+                str(sibling).strip()
+                or (not _legacy_v8 and has_authored_spacing(str(sibling)))
             ):
                 break
             sibling = sibling.previous_sibling
@@ -1648,7 +1688,8 @@ def _extract_fragment(tag: Tag, *, _legacy_v8: bool = False) -> str | None:
         fragment = _tag_fragment(sibling)
         visible = _raw_visible_text(sibling)
         if fragment and not (
-            normalize_text(visible) or (not _legacy_v8 and "\u00a0" in visible)
+            normalize_text(visible)
+            or (not _legacy_v8 and has_authored_spacing(visible))
         ):
             return fragment
         break
@@ -1743,7 +1784,7 @@ def _first_projected_text_order(
     for descendant in tag.descendants:
         if not _is_body_text_node(descendant) or not (
             normalize_text(descendant)
-            or (not _legacy_v8 and "\u00a0" in str(descendant))
+            or (not _legacy_v8 and has_authored_spacing(str(descendant)))
         ):
             continue
         current = descendant.parent
@@ -1804,7 +1845,9 @@ def _orphan_inline_runs(
                 yield from flush()
             run_owner = owner
             pending.append(node)
-            meaningful = meaningful or bool(str(node).strip()) or "\u00a0" in str(node)
+            meaningful = (
+                meaningful or bool(str(node).strip()) or has_authored_spacing(str(node))
+            )
             return
         if (
             not isinstance(node, Tag)

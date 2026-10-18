@@ -6,12 +6,15 @@ import type {
 import { formatReadingMetaLine } from "../readingHeader";
 import { buildNativeBlockSentenceInlineSpans } from "./inlineSemantics";
 
+const AUTHORED_SPACING_RE =
+  /[\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/u;
+
 const normalizeSentences = (sentences?: string[]): string[] =>
   (sentences || [])
-    // NBSP-bearing sentences include their authored separator run. Trimming
-    // even a neighboring ASCII space changes that run and its inline offsets.
+    // Non-ASCII spaces include their authored separator run. Trimming even a
+    // neighboring ASCII space changes that run and its inline offsets.
     .map((sentence) =>
-      sentence.includes("\u00a0") ? sentence : sentence.trim(),
+      AUTHORED_SPACING_RE.test(sentence) ? sentence : sentence.trim(),
     )
     .filter(Boolean);
 
