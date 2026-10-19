@@ -374,7 +374,13 @@ async function fulfillPassivePreparationRoute(route: Route, url: URL) {
   return false;
 }
 
-export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
+/** Non-default settings must survive the account-preference refresh, not only
+ * the legacy user_settings bootstrap used by some navigation fixtures. */
+export async function fulfillCommonAuthenticatedRoute(
+  route: Route,
+  url: URL,
+  preferences: Record<string, unknown> = {},
+) {
   const method = route.request().method();
   const allowedMethods: Record<string, string[]> = {
     "/api/auth/me": ["GET"],
@@ -468,7 +474,7 @@ export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
       await fulfillJson(route, {
         schema_version: 1,
         revision: Number(body.base_revision || 0) + 1,
-        preferences: body.changes || {},
+        preferences: { ...preferences, ...body.changes },
         field_updated_at: {},
         updated_at: null,
       });
@@ -478,7 +484,7 @@ export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     await fulfillJson(route, {
       schema_version: 1,
       revision: 0,
-      preferences: {},
+      preferences,
       field_updated_at: {},
       updated_at: null,
     });

@@ -220,6 +220,7 @@ async function mockPerformanceApis(page: Page) {
 }
 
 async function mockSettingsApis(page: Page) {
+  const wordbookLifetimeId = "61010000-0000-4000-8000-000000000001";
   await installAuthenticatedSession(page);
   await installStrictApiMock(page, "critical settings", async (route, url) => {
     switch (url.pathname) {
@@ -228,6 +229,7 @@ async function mockSettingsApis(page: Page) {
           items: [
             {
               id: 6101,
+              lifetime_id: wordbookLifetimeId,
               name: "Core Review Words",
               is_active: true,
               word_count: 3,
@@ -241,10 +243,14 @@ async function mockSettingsApis(page: Page) {
         return true;
       case "/api/settings/wordbooks/6101/entries":
         expect(route.request().method()).toBe("GET");
+        expect(url.searchParams.get("book_lifetime_id")).toBe(
+          wordbookLifetimeId,
+        );
         expect(url.searchParams.get("offset")).toBe("0");
         expect(url.searchParams.get("limit")).toBe("200");
         await fulfillJson(route, {
           book_id: 6101,
+          book_lifetime_id: wordbookLifetimeId,
           revision: "critical-wordbook:1",
           words: ["context", "phrase", "review"],
           phrases: [],

@@ -106,7 +106,12 @@ test("Comic persists disconnected navigation, resumes after reload, then reconci
         await route.fulfill({ json: { status: "ok" } });
         return true;
       }
-      if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+      if (
+        await fulfillCommonAuthenticatedRoute(route, url, {
+          betaFeaturesEnabled: true,
+        })
+      )
+        return true;
       return fulfillNavBootstrapRoute(route, url);
     },
   );

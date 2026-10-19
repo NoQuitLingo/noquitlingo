@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import basicSsl from "@vitejs/plugin-basic-ssl";
 import { VitePWA } from "vite-plugin-pwa";
 import { tokens } from "@lumoralingo/ui-tokens/generated/ts";
+import { pdfRuntimeAssetsPlugin } from "./scripts/pdf-runtime-assets.mjs";
 
 function resolveTokenColor(tokenPath) {
   const token = tokens.find((entry) => entry.path.join(".") === tokenPath);
@@ -172,7 +173,11 @@ function resolveManualChunk(moduleId) {
 }
 
 // https://vitejs.dev/config/
-const plugins = [react(), localizedPwaManifestPlugin()];
+const plugins = [
+  react(),
+  localizedPwaManifestPlugin(),
+  pdfRuntimeAssetsPlugin(),
+];
 // Only enable SSL if explicitly requested via HTTPS=true
 // Default is HTTP
 const useHttps = process.env.HTTPS === "true";

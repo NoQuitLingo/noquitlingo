@@ -4,6 +4,7 @@ import {
   PDFJS_CANVAS_MAX_AREA_BYTES,
   PDFJS_MAX_IMAGE_PIXELS,
   PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE,
+  PDFJS_WASM_URL,
   destroyPdfDocument,
   loadPdfDocument,
 } from "./pdfDocumentLoader";
@@ -69,6 +70,7 @@ describe("loadPdfDocument", () => {
       httpHeaders: { Authorization: "Bearer token-123" },
       disableStream: true,
       disableAutoFetch: true,
+      wasmUrl: PDFJS_WASM_URL,
       maxImageSize: PDFJS_MAX_IMAGE_PIXELS,
       canvasMaxAreaInBytes: PDFJS_CANVAS_MAX_AREA_BYTES,
     });
@@ -103,6 +105,7 @@ describe("loadPdfDocument", () => {
       disableAutoFetch: true,
       lumoraVerifiedFlatPageTree: { pageCount: 12 },
       rangeChunkSize: PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE,
+      wasmUrl: PDFJS_WASM_URL,
       maxImageSize: PDFJS_MAX_IMAGE_PIXELS,
       canvasMaxAreaInBytes: PDFJS_CANVAS_MAX_AREA_BYTES,
     });

@@ -10,6 +10,11 @@ import {
 
 import { verifyPdfHierarchicalPageTreePatch } from "./verify-pdf-hierarchical-page-tree-patch.mjs";
 import { verifyPdfHeadProbePatch } from "./verify-pdf-head-probe-patch.mjs";
+import {
+  installedPdfRuntimeDirectory,
+  pdfImageDecoderFiles,
+  pdfRuntimeAssetPrefix,
+} from "./pdf-runtime-assets.mjs";
 
 const unresolvedWorkerSpecifier = "pdfjs-dist/build/pdf.worker.mjs";
 const assetsDirectory = fileURLToPath(
@@ -110,6 +115,27 @@ if (
   );
 }
 
+// A bundled worker alone is insufficient for scanned PDFs: missing codecs can
+// resolve image objects to null and still fulfill a completely white canvas.
+for (const name of pdfImageDecoderFiles) {
+  try {
+    const bundled = await readFile(
+      new URL(`../dist/${pdfRuntimeAssetPrefix}${name}`, import.meta.url),
+    );
+    const installed = await readFile(
+      path.join(installedPdfRuntimeDirectory, name),
+    );
+    if (!bundled.equals(installed)) {
+      violations.push(
+        `PDF decoder ${name} differs from the installed PDF.js version`,
+      );
+    }
+  } catch {
+    violations.push(
+      `missing bundled PDF decoder ${pdfRuntimeAssetPrefix}${name}`,
+    );
+  }
+}
 const compatibilityWorkerNames = moduleAssetNames.filter((name) =>
   /^pdfWorkerCompat-.+\.(?:js|mjs)$/.test(name),
 );

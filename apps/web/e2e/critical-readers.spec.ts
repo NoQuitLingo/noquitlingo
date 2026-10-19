@@ -488,7 +488,12 @@ async function mockComicApis(page: Page) {
 
   await installAuthenticatedSession(page);
   await installStrictApiMock(page, "critical comic", async (route, url) => {
-    if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    if (
+      await fulfillCommonAuthenticatedRoute(route, url, {
+        betaFeaturesEnabled: true,
+      })
+    )
+      return true;
     if (await fulfillDictionaryRoute(route, url)) return true;
 
     switch (url.pathname) {

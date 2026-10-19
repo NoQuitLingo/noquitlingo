@@ -177,7 +177,12 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
       await route.fulfill({ json: { status: "ok" } });
       return true;
     }
-    if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    if (
+      await fulfillCommonAuthenticatedRoute(route, url, {
+        betaFeaturesEnabled: true,
+      })
+    )
+      return true;
     return fulfillNavBootstrapRoute(route, url);
   });
   const currentPage = (position: string) =>

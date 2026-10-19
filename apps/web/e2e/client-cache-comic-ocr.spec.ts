@@ -131,7 +131,12 @@ for (const mismatch of ["source", "page", "revision"]) {
           });
           return true;
         }
-        if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+        if (
+          await fulfillCommonAuthenticatedRoute(route, url, {
+            betaFeaturesEnabled: true,
+          })
+        )
+          return true;
         return fulfillNavBootstrapRoute(route, url);
       },
     );
@@ -272,7 +277,12 @@ test("Comic restores completed OCR after restart before HTTP, then withdraws a d
         }
         return true;
       }
-      if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+      if (
+        await fulfillCommonAuthenticatedRoute(route, url, {
+          betaFeaturesEnabled: true,
+        })
+      )
+        return true;
       return fulfillNavBootstrapRoute(route, url);
     },
   );

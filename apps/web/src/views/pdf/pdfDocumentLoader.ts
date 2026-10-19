@@ -1,4 +1,5 @@
 import * as pdfjsLib from "pdfjs-dist";
+import { version as pdfjsVersion } from "pdfjs-dist/package.json";
 import pdfWorkerUrl from "./pdfWorkerCompat.mjs?worker&url";
 
 import { authService } from "@lumoralingo/api";
@@ -24,6 +25,9 @@ let workerConfigured = false;
 export const PDFJS_MAX_IMAGE_PIXELS = 20_000_000;
 export const PDFJS_CANVAS_MAX_AREA_BYTES = 80_000_000;
 export const PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE = 16 * 1024;
+// Same-origin public decoder code, never the authenticated document/backend URL.
+// PDF.js also needs this base for its non-WASM fallback module imports.
+export const PDFJS_WASM_URL = `${import.meta.env.BASE_URL}pdfjs/${pdfjsVersion}/wasm/`;
 
 type PromiseWithResolvers<T> = {
   promise: Promise<T>;
@@ -392,6 +396,7 @@ export const loadPdfDocument = async (
       ...(options.mobileWebView && verifiedFlatPageTree
         ? { rangeChunkSize: PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE }
         : {}),
+      wasmUrl: PDFJS_WASM_URL,
       maxImageSize: PDFJS_MAX_IMAGE_PIXELS,
       canvasMaxAreaInBytes: PDFJS_CANVAS_MAX_AREA_BYTES,
     });
