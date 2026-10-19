@@ -43,6 +43,7 @@ import {
   type ActivityResourceRef,
 } from "@lumoralingo/shared/current-activity";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import {
@@ -821,6 +822,7 @@ export function BooksLibraryScreen({
         (candidate) => candidate.item_db_id === item.item_db_id,
       );
       if (!currentItem) return;
+      playMobileHaptic("selection");
       setMenuItemId(null);
       publishSession({
         id: ++nextSessionId.current,

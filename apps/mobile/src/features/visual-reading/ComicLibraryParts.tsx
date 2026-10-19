@@ -13,6 +13,7 @@ import {
 import { CachedCoverImage } from "../../components/CachedCoverImage";
 import { MobileLibraryCoverPlaceholder } from "../../components/library/MobileLibraryCoverPlaceholder";
 import { StyledPressable } from "../../components/ui/StyledPressable";
+import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import {
@@ -175,7 +176,10 @@ export function ComicLibraryCard({
         accessibilityRole="button"
         accessibilityState={{ disabled: !canOpen }}
         disabled={!canOpen}
-        onPress={() => onOpen(item)}
+        onPress={() => {
+          playMobileHaptic("selection");
+          onOpen(item);
+        }}
         style={({ pressed }) => [
           styles.cover,
           !canOpen ? styles.coverDisabled : null,

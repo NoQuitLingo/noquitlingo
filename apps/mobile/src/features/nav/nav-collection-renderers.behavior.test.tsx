@@ -4,12 +4,14 @@ import { act, fireEvent, screen } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
 import NavScreen from "./screens/NavScreen";
+import { HomeCollectionRail } from "./components/HomeCollectionRail";
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   refetch: vi.fn(),
   refetchQueries: vi.fn(),
   startAudiobookListening: vi.fn(),
+  playMobileHaptic: vi.fn(),
   admission: { scope: "account-a", epoch: 1 },
 }));
 
@@ -86,6 +88,9 @@ vi.mock("../../services/AudiobookPlaybackService", () => ({
 vi.mock("../../components/ui/nativeNotice", () => ({
   showNativeNotice: vi.fn(),
 }));
+vi.mock("../../lib/mobileHaptics", () => ({
+  playMobileHaptic: mocks.playMobileHaptic,
+}));
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => ({
     getAdmission: () => mocks.admission,
@@ -135,22 +140,24 @@ vi.mock("./stackedContinueCard", () => ({
 vi.mock("./components/HomeCollectionRail", async () => {
   const { TouchableOpacity, View } = await import("react-native");
   return {
-    HomeCollectionRail: ({
-      onOpenSource,
-      sources,
-    }: {
-      onOpenSource: (source: { id: string }) => void;
-      sources: Array<{ id: string }>;
-    }) => (
-      <View>
-        {sources.map((source) => (
-          <TouchableOpacity
-            key={source.id}
-            testID={`home-preview-${source.id}`}
-            onPress={() => onOpenSource(source)}
-          />
-        ))}
-      </View>
+    HomeCollectionRail: vi.fn(
+      ({
+        onOpenSource,
+        sources,
+      }: {
+        onOpenSource: (source: { id: string }) => void;
+        sources: Array<{ id: string }>;
+      }) => (
+        <View>
+          {sources.map((source) => (
+            <TouchableOpacity
+              key={source.id}
+              testID={`home-preview-${source.id}`}
+              onPress={() => onOpenSource(source)}
+            />
+          ))}
+        </View>
+      ),
     ),
   };
 });
@@ -243,11 +250,33 @@ describe("mobile Home Library routing", () => {
     ["audiobook", "/(tabs)/library?category=audiobooks"],
     ["podcast", "/podcast"],
     ["visual-reading", "/(tabs)/library?category=comics"],
-  ] as const)("opens the %s header in its domain hub", async (id, path) => {
-    await renderHome();
-    fireEvent.press(screen.getByTestId(`mobile-home-collection-header-${id}`));
-    expect(mocks.push).toHaveBeenLastCalledWith(path);
-  });
+  ] as const)(
+    "opens the %s hub with one haptic per header tap or committed rail pull",
+    async (id, path) => {
+      await renderHome();
+      expect(mocks.playMobileHaptic).not.toHaveBeenCalled();
+      fireEvent.press(
+        screen.getByTestId(`mobile-home-collection-header-${id}`),
+      );
+      expect(mocks.push).toHaveBeenLastCalledWith(path);
+      expect(mocks.playMobileHaptic).toHaveBeenCalledExactlyOnceWith(
+        "selection",
+      );
+
+      // The native rail dispatches this callback only after a committed edge pull.
+      const railProps = vi
+        .mocked(HomeCollectionRail)
+        .mock.calls.find(([props]) => props.collectionId === id)?.[0];
+      expect(railProps).toBeDefined();
+      mocks.push.mockClear();
+      mocks.playMobileHaptic.mockClear();
+      act(() => railProps!.onEnterCollection(id));
+      expect(mocks.push).toHaveBeenCalledExactlyOnceWith(path);
+      expect(mocks.playMobileHaptic).toHaveBeenCalledExactlyOnceWith(
+        "selection",
+      );
+    },
+  );
 
   it.each([
     ["epub:book-one", "/(tabs)/library"],

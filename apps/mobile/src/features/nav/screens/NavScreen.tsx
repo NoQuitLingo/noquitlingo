@@ -36,6 +36,7 @@ import {
 } from "../../../components/nav/NavCards";
 import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { audiobookPlaybackService } from "../../../services/AudiobookPlaybackService";
 import { startAudiobookListening } from "../../audiobook/startAudiobookListening";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
@@ -485,6 +486,7 @@ function NavDashboard() {
     (collectionId: CollectionId) => {
       if (collectionId === "reading")
         markStartupPhase("books-navigation-press", false);
+      playMobileHaptic("selection");
       openPath(COLLECTION_HUB_PATHS[collectionId], "collection_card");
       deferNavSideEffect(() => {
         trackEvent({

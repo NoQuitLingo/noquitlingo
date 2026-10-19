@@ -5,6 +5,11 @@ import { ReduceMotion, withTiming } from "react-native-reanimated";
 import { motionTokens } from "../../styles/tokens";
 import { ComicLibraryCard } from "./ComicLibraryParts";
 
+const mockHaptic = jest.fn();
+jest.mock("../../lib/mobileHaptics", () => ({
+  playMobileHaptic: (...args: unknown[]) => mockHaptic(...args),
+}));
+
 jest.mock("../../components/CachedCoverImage", () => ({
   CachedCoverImage: require("expo-image").Image,
 }));
@@ -62,8 +67,11 @@ it("reveals only the comic artwork after display while metadata and controls rem
   fireEvent.press(ocr, { stopPropagation: jest.fn() });
   expect(onStartOcrJob).toHaveBeenCalledWith(comic);
   expect(onOpen).not.toHaveBeenCalled();
+  expect(mockHaptic).not.toHaveBeenCalled();
   fireEvent.press(screen.getByLabelText("First Comic"));
   expect(onOpen).toHaveBeenCalledWith(comic);
+  expect(mockHaptic).toHaveBeenCalledTimes(1);
+  expect(mockHaptic).toHaveBeenCalledWith("selection");
 
   fireEvent(image, "display");
   expectLibraryFade();

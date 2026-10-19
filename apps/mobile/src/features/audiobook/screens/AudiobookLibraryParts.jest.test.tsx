@@ -11,6 +11,11 @@ import { ReduceMotion, withTiming } from "react-native-reanimated";
 import type { AudiobookLibraryItem } from "@lumoralingo/api";
 import { motionTokens } from "../../../styles/tokens";
 
+const mockHaptic = jest.fn();
+jest.mock("../../../lib/mobileHaptics", () => ({
+  playMobileHaptic: (...args: unknown[]) => mockHaptic(...args),
+}));
+
 jest.mock("lucide-react-native", () => {
   const ReactRuntime = jest.requireActual<typeof import("react")>("react");
   const Icon = (props: Record<string, unknown>) =>
@@ -203,8 +208,9 @@ describe("AudiobookLibraryContent", () => {
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });
 
-  it("uses cover for play/pause and metadata to open Now Playing", () => {
+  it("uses cover for play/pause with a haptic and metadata to open Now Playing", () => {
     const { onOpenBook, onPlayBook } = renderLibrary();
+    expect(mockHaptic).not.toHaveBeenCalled();
 
     fireEvent.press(
       screen.getByRole("button", {
@@ -212,6 +218,8 @@ describe("AudiobookLibraryContent", () => {
       }),
     );
     expect(onPlayBook).toHaveBeenCalledWith(book);
+    expect(mockHaptic).toHaveBeenCalledTimes(1);
+    expect(mockHaptic).toHaveBeenCalledWith("selection");
 
     fireEvent.press(
       screen.getByRole("button", {
@@ -219,6 +227,7 @@ describe("AudiobookLibraryContent", () => {
       }),
     );
     expect(onOpenBook).toHaveBeenCalledWith(book);
+    expect(mockHaptic).toHaveBeenCalledTimes(1);
   });
 
   it("renders a cached cover with neutral track and transcript metadata", () => {

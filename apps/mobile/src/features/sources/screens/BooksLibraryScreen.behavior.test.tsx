@@ -74,6 +74,10 @@ const cacheFixture = vi.hoisted(() => ({
   request: vi.fn(),
   nowOffset: 0,
 }));
+vi.mock("../../../lib/mobileHaptics", () => ({
+  playMobileHaptic: (...args: unknown[]) =>
+    sourcesScreenMocks.playMobileHaptic(...args),
+}));
 vi.mock("../../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => cacheFixture.cache,
 }));
@@ -126,6 +130,7 @@ const sourcesScreenMocks = vi.hoisted(() => ({
   legendListScrollState: { scroll: 0 },
   legendListScrollToOffset: vi.fn(),
   openItem: vi.fn(),
+  playMobileHaptic: vi.fn(),
   removeLibraryEntry: vi.fn(),
   runtimeEpoch: 0,
   applyLibraryCollectionAI: vi.fn(),
@@ -686,6 +691,7 @@ describe("BooksLibraryScreen", () => {
     sourcesScreenMocks.isTokenExpired.mockReset();
     sourcesScreenMocks.isTokenExpired.mockResolvedValue(false);
     sourcesScreenMocks.push.mockReset();
+    sourcesScreenMocks.playMobileHaptic.mockReset();
     sourcesScreenMocks.replace.mockReset();
     sourcesScreenMocks.getLocalSourceLibrary.mockReset();
     sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue(localLibrary);
@@ -1147,7 +1153,11 @@ describe("BooksLibraryScreen", () => {
     expect(screen.queryByText("Comic One")).toBeNull();
     expect(screen.queryByText("Audio One")).toBeNull();
 
+    expect(sourcesScreenMocks.playMobileHaptic).not.toHaveBeenCalled();
     await openBookDetails("PDF One");
+    expect(sourcesScreenMocks.playMobileHaptic).toHaveBeenCalledExactlyOnceWith(
+      "selection",
+    );
     expect(screen.queryByLabelText("Close")).toBeNull();
     expect(screen.getByTestId("book-mode-overlay")).toBeTruthy();
     expect(screen.queryByText("Sentence Study")).toBeNull();
@@ -1162,6 +1172,10 @@ describe("BooksLibraryScreen", () => {
     expect(screen.queryByTestId("book-mode-overlay")).toBeNull();
 
     await openBookDetails("Book One");
+    expect(sourcesScreenMocks.playMobileHaptic).toHaveBeenCalledTimes(2);
+    expect(sourcesScreenMocks.playMobileHaptic).toHaveBeenLastCalledWith(
+      "selection",
+    );
     expect(screen.getByText("Sentence Study")).toBeTruthy();
     fireEvent.press(screen.getByText("Reading"));
     await act(async () => {
@@ -1386,12 +1400,14 @@ describe("BooksLibraryScreen", () => {
       expect(sourcesScreenMocks.removeLibraryEntry).toHaveBeenCalledTimes(1),
     );
 
+    sourcesScreenMocks.playMobileHaptic.mockClear();
     fireEvent.press(
       screen.getByLabelText("Open PDF One details", {
         includeHiddenElements: true,
       }),
     );
     expect(screen.queryByTestId("book-mode-overlay")).toBeNull();
+    expect(sourcesScreenMocks.playMobileHaptic).not.toHaveBeenCalled();
     await act(async () => finishRemoval({}));
     expect(screen.queryByText("Remove from your library?")).toBeNull();
     await openBookDetails("PDF One");

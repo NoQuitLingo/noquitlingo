@@ -28,6 +28,7 @@ import { MobileLibraryGridSkeleton } from "../../../components/library/MobileLib
 import { CoverArtworkSkeleton } from "../../../components/library/CoverArtworkSkeleton";
 import { MobileLibraryToolbar } from "../../../components/library/MobileLibraryToolbar";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { resolveSourceListCoverUrl } from "../../sources/sourceCoverUrl";
 import { motionTokens, rgbaToken } from "../../../styles/tokens";
 import {
@@ -379,7 +380,10 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
           )}
           accessibilityRole="button"
           disabled={isResolving}
-          onPress={onPlay}
+          onPress={() => {
+            playMobileHaptic("selection");
+            onPlay();
+          }}
           style={({ pressed }) => [
             styles.coverButton,
             isPlaying ? styles.activeCover : null,
