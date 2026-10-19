@@ -2,6 +2,7 @@ import { View, type StyleProp, type ViewStyle } from "react-native";
 
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { useThemedStyles } from "../../theme/mobileThemeContext";
+import { CoverArtworkSkeleton } from "./CoverArtworkSkeleton";
 
 /** Shared two-column loading geometry for every mobile Library category. */
 export function MobileLibraryCoverSkeleton({
@@ -16,9 +17,7 @@ export function MobileLibraryCoverSkeleton({
       importantForAccessibility="no-hide-descendants"
       style={[styles.cover, style]}
     >
-      <View style={styles.coverLine} />
-      <View style={[styles.coverLine, styles.shortLine]} />
-      <View style={styles.coverFootnote} />
+      <CoverArtworkSkeleton />
     </View>
   );
 }
@@ -101,29 +100,9 @@ const skeletonStyles = createThemedStyles(({ colors }) => ({
   },
   cover: {
     aspectRatio: 2 / 3,
-    backgroundColor: colors.surface.raised,
-    borderColor: colors.border.subtle,
     borderRadius: 14,
-    borderWidth: 1,
-    gap: 8,
-    justifyContent: "center",
-    padding: 16,
+    overflow: "hidden",
     width: "100%",
-  },
-  coverFootnote: {
-    backgroundColor: colors.surface.subtle,
-    borderRadius: 4,
-    bottom: 20,
-    height: 6,
-    position: "absolute",
-    start: 16,
-    width: "30%",
-  },
-  coverLine: {
-    backgroundColor: colors.surface.subtle,
-    borderRadius: 4,
-    height: 8,
-    width: "72%",
   },
   metadata: {
     marginTop: 12,

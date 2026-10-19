@@ -152,7 +152,6 @@ function PodcastArtworkImageContent({
       {revealOnDisplay ? (
         <MobileLibraryCoverPlaceholder
           ready={!imageUri || displayState !== "loading"}
-          square
           testID="podcast-artwork-placeholder"
         />
       ) : null}

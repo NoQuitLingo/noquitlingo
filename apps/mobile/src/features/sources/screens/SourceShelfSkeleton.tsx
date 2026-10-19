@@ -1,11 +1,11 @@
 import {
   MobileLibraryCardSkeleton,
-  MobileLibraryCoverSkeleton,
   MobileLibraryGridSkeletonRow,
 } from "../../../components/library/MobileLibraryGridSkeleton";
+import { CoverArtworkSkeleton } from "../../../components/library/CoverArtworkSkeleton";
 
 /** Compatibility names retained for the Books shelf card/image lifecycle. */
-export const SourceShelfSkeletonCover = MobileLibraryCoverSkeleton;
+export const SourceShelfSkeletonCover = CoverArtworkSkeleton;
 export const SourceShelfSkeletonCard = MobileLibraryCardSkeleton;
 
 /** Loading rows live in the same LegendList layer as resolved rows. */

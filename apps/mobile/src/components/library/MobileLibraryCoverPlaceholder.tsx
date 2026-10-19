@@ -10,18 +10,14 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { motionTokens } from "../../styles/tokens";
-import { MobileLibraryCoverSkeleton } from "./MobileLibraryGridSkeleton";
-
-const squareCoverStyle = { aspectRatio: 1 };
+import { CoverArtworkSkeleton } from "./CoverArtworkSkeleton";
 
 /** Keep this inside the artwork plane, below badges and outside metadata. */
 export function MobileLibraryCoverPlaceholder({
   ready,
-  square = false,
   testID = "mobile-library-cover-placeholder",
 }: {
   ready: boolean;
-  square?: boolean;
   testID?: string;
 }) {
   const opacity = useSharedValue(1);
@@ -53,9 +49,7 @@ export function MobileLibraryCoverPlaceholder({
       style={[StyleSheet.absoluteFill, animatedStyle]}
       testID={testID}
     >
-      <MobileLibraryCoverSkeleton
-        style={square ? squareCoverStyle : undefined}
-      />
+      <CoverArtworkSkeleton />
     </Animated.View>
   );
 }

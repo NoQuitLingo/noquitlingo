@@ -19,6 +19,7 @@ import {
   ToastProvider,
   useToast,
 } from "../../components/ui";
+import { CoverRevealPlaceholder } from "../../components/ui/CoverRevealPlaceholder";
 import {
   coverOverlayActionButtonBaseClass,
   coverOverlayActionButtonClass,
@@ -193,6 +194,43 @@ export const BusyDestructiveConfirmation: Story = {
       confirmDisabled
     />
   ),
+};
+
+function ArtworkLoadingPreview() {
+  return (
+    <StorySection
+      title="Artwork loading"
+      description="The shared image-only placeholder adapts to square, portrait, and compact covers without covering metadata."
+    >
+      <div className="flex flex-wrap items-end gap-4">
+        {[
+          { label: "Square", width: 160, height: 160 },
+          { label: "Portrait", width: 112, height: 168 },
+          { label: "Compact", width: 56, height: 56 },
+        ].map(({ label, width, height }) => (
+          <div key={label} className="space-y-2">
+            <div
+              className="relative overflow-hidden rounded-xl"
+              style={{ width, height }}
+            >
+              <CoverRevealPlaceholder />
+            </div>
+            <p className="text-xs text-text-muted">{label}</p>
+          </div>
+        ))}
+      </div>
+    </StorySection>
+  );
+}
+
+export const ArtworkLoadingLight: Story = {
+  parameters: { theme: "light" },
+  render: () => <ArtworkLoadingPreview />,
+};
+
+export const ArtworkLoadingDark: Story = {
+  parameters: { theme: "dark" },
+  render: () => <ArtworkLoadingPreview />,
 };
 
 export const CardsAndOverlays: Story = {

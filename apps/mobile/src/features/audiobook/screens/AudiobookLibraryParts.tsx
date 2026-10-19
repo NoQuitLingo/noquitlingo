@@ -24,10 +24,8 @@ import { CachedCoverImage } from "../../../components/CachedCoverImage";
 import { GeneratedCover } from "../../../components/GeneratedCover";
 import { LibraryCategoryNav } from "../../../components/library/LibraryCategoryNav";
 import { LibraryCoverMenu } from "../../../components/library/LibraryCoverMenu";
-import {
-  MobileLibraryCoverSkeleton,
-  MobileLibraryGridSkeleton,
-} from "../../../components/library/MobileLibraryGridSkeleton";
+import { MobileLibraryGridSkeleton } from "../../../components/library/MobileLibraryGridSkeleton";
+import { CoverArtworkSkeleton } from "../../../components/library/CoverArtworkSkeleton";
 import { MobileLibraryToolbar } from "../../../components/library/MobileLibraryToolbar";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { resolveSourceListCoverUrl } from "../../sources/sourceCoverUrl";
@@ -310,7 +308,7 @@ function AudiobookLibraryCover({
         style={[StyleSheet.absoluteFill, placeholderStyle]}
         testID="audiobook-cover-placeholder"
       >
-        <MobileLibraryCoverSkeleton />
+        <CoverArtworkSkeleton />
       </Animated.View>
     </View>
   );

@@ -5,6 +5,7 @@ export const Defs = View;
 export const Ellipse = View;
 export const G = View;
 export const Line = View;
+export const LinearGradient = View;
 export const Path = View;
 export const Polygon = View;
 export const Polyline = View;
