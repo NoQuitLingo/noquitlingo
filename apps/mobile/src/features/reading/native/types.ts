@@ -57,6 +57,7 @@ export interface NativeImageNode extends NativeReadingNodeBase {
   imagePath: string;
   alt?: string;
   caption?: string;
+  semanticRole?: string;
 }
 
 export type NativeReadingNode =

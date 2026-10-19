@@ -65,7 +65,7 @@ def project_rich_block(block: RichBlock) -> ContentBlock:
             alt=block.alt,
             caption=block.caption,
             source_fragment=block.source_fragment,
-            semantic_role="image",
+            semantic_role=block.semantic_role or "image",
             white_space=block.white_space,
         )
     if block.kind == "horizontal_rule":

@@ -301,6 +301,16 @@ const ReaderView = ({
     () => getAdjacentNavigableEpubTocItems(tocItems, article.id),
     [article.id, tocItems],
   );
+  // A recovered canvas is one source-bound PAGE, including its own durable
+  // bookmark. Crossing its physical edge must hand off the document owner,
+  // rather than append a sibling under the entry page's bookmark writer.
+  const isPhysicalImagePage =
+    isPageReader &&
+    blocksForDisplay.some(
+      (block) =>
+        block.type === "image" &&
+        block.semantic_role === "fixed_layout_background",
+    );
   const currentPageSection = useMemo<PageReadingLoadedSection>(
     () => ({
       sourceId: article.id,
@@ -325,10 +335,13 @@ const ReaderView = ({
     previous: previousCachedSection,
     next: nextCachedSection,
     loadAdjacent,
+    navigationFailed,
+    retryNavigation,
   } = useReadingPageSections({
     root: currentPageSection,
     toc: tocItems,
     enabled: isPageReader,
+    physicalNavigation: isPhysicalImagePage,
     onExpiryChange: onPageSectionsExpiryChange,
   });
 
@@ -1296,48 +1309,74 @@ const ReaderView = ({
           }
         >
           {isPageReader ? (
-            <PageReadingRenderer
-              articleId={article.id}
-              title={article.title}
-              filename={article.metadata?.filename}
-              documentRevision={documentRevision}
-              imageDeliveryUrls={imageDeliveryUrls}
-              blocks={blocksForDisplay}
-              sections={pageSections}
-              initialPageIndex={resumePageIndex ?? undefined}
-              trackerRef={trackerRef}
-              onInitialPositionReady={notifyInitialPositionReady}
-              previousSection={
-                previousPageSection
-                  ? {
-                      title: previousPageSection.item.title,
-                      sourceId: previousPageSection.sourceId,
-                    }
-                  : null
-              }
-              nextSection={
-                nextPageSection
-                  ? {
-                      title: nextPageSection.item.title,
-                      sourceId: nextPageSection.sourceId,
-                    }
-                  : null
-              }
-              previousLoadedSection={
-                previousPageSection
-                  ? pageSectionCache[previousPageSection.sourceId] || null
-                  : null
-              }
-              nextLoadedSection={
-                nextPageSection
-                  ? pageSectionCache[nextPageSection.sourceId] || null
-                  : null
-              }
-              onLoadPreviousSection={() => loadAdjacentPageSection("previous")}
-              onLoadNextSection={() => loadAdjacentPageSection("next")}
-              onNavigateToSection={handleNavigateToSourceId}
-              onImageClick={onImageClick}
-            />
+            <>
+              {navigationFailed && (
+                <div
+                  role="status"
+                  data-testid="page-navigation-error"
+                  className="mx-auto mb-4 flex max-w-3xl items-center justify-center gap-3 px-4 text-sm text-secondary"
+                >
+                  <span>{t("reading:feedback.sectionUnavailable")}</span>
+                  <button
+                    type="button"
+                    className="font-medium text-primary underline underline-offset-4"
+                    onClick={() => void retryNavigation()}
+                  >
+                    {t("reading:actions.tryAgain")}
+                  </button>
+                </div>
+              )}
+              <PageReadingRenderer
+                articleId={article.id}
+                title={article.title}
+                filename={article.metadata?.filename}
+                documentRevision={documentRevision}
+                imageDeliveryUrls={imageDeliveryUrls}
+                blocks={blocksForDisplay}
+                sections={pageSections}
+                initialPageIndex={resumePageIndex ?? undefined}
+                trackerRef={trackerRef}
+                onInitialPositionReady={notifyInitialPositionReady}
+                previousSection={
+                  previousPageSection
+                    ? {
+                        title: previousPageSection.item.title,
+                        sourceId: previousPageSection.sourceId,
+                      }
+                    : null
+                }
+                nextSection={
+                  nextPageSection
+                    ? {
+                        title: nextPageSection.item.title,
+                        sourceId: nextPageSection.sourceId,
+                      }
+                    : null
+                }
+                previousLoadedSection={
+                  previousPageSection
+                    ? pageSectionCache[previousPageSection.sourceId] || null
+                    : null
+                }
+                nextLoadedSection={
+                  nextPageSection
+                    ? pageSectionCache[nextPageSection.sourceId] || null
+                    : null
+                }
+                onLoadPreviousSection={
+                  isPhysicalImagePage
+                    ? undefined
+                    : () => loadAdjacentPageSection("previous")
+                }
+                onLoadNextSection={
+                  isPhysicalImagePage
+                    ? undefined
+                    : () => loadAdjacentPageSection("next")
+                }
+                onNavigateToSection={handleNavigateToSourceId}
+                onImageClick={onImageClick}
+              />
+            </>
           ) : useVirtualRenderer ? (
             <ReadingVirtualizedRenderer
               key={article.id}

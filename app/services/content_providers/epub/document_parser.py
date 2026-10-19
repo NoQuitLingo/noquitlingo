@@ -34,6 +34,7 @@ from app.services.content_providers.epub.disk_dom import (
     prepare_xhtml_entities,
 )
 from app.services.content_providers.epub.asset_service import resolve_document_href
+from app.services.content_providers.epub.fixed_layout_images import FixedLayoutImages
 from app.services.content_providers.epub.css_semantics import (
     CssSemanticResult,
     StylesheetLoader,
@@ -789,6 +790,9 @@ def _compaction_invariants(
                     _resource_value(tag, document_path=document_path),
                 ),
             )
+        background = resolved_css.background_images_by_tag.get(node_identity(tag))
+        if background is not None:
+            observe(resources, (name, "background-image", background))
     return _CompactionInvariants(
         visible_text_sha256=hashlib.sha256(visible_text.encode("utf-8")).hexdigest(),
         visible_text_length=len(visible_text),
@@ -890,6 +894,7 @@ def parse_epub_document(
     stylesheet_loader: StylesheetLoader | None = None,
     previous_stylesheet_loader: StylesheetLoader | None = None,
     stylesheet_document_path: str | None = None,
+    fixed_layout_images: FixedLayoutImages | None = None,
     scratch: EpubScratch | None = None,
 ) -> RichDocument:
     """Parse one physical EPUB document through the canonical parser interface."""
@@ -911,6 +916,7 @@ def parse_epub_document(
         soup,
         document_path=stylesheet_document_path or document_path,
         stylesheet_loader=stylesheet_loader,
+        fixed_layout_images=fixed_layout_images,
     )
 
     duplicate_fragments = _duplicate_fragments(root)
@@ -1357,6 +1363,19 @@ def _document_events(
                 )
             )
             return
+        background = resolved_css.background_images_by_tag.get(node_identity(node))
+        if background is not None:
+            semantic_counts["image"] += 1
+            resources.add(background)
+            dispositions.append(
+                SourceDisposition(
+                    source_path=path,
+                    tag=name,
+                    disposition="retained",
+                    reason="fixed_layout_background",
+                )
+            )
+            emit("RESOURCE", path, semantic="image", resource=background)
         parent = node.parent if isinstance(node.parent, Tag) else None
         css_kinds = resolved_css.semantics_for(node) - resolved_css.semantics_for(
             parent
@@ -1965,6 +1984,29 @@ def _extract_rich_blocks(
             )
         ):
             continue
+        background = (
+            resolved_css.background_images_by_tag.get(node_identity(tag))
+            if not _legacy_v8
+            else None
+        )
+        if background is not None:
+            result.append(
+                {
+                    "kind": "image",
+                    "text": "",
+                    "source_path": tag_paths.get(node_identity(tag), "body/unknown"),
+                    "inline_spans": (),
+                    "sentence_spans": (),
+                    "source_fragment": _extract_fragment(tag),
+                    "resource": background,
+                    "alt": "",
+                    "caption": None,
+                    "semantic_role": "fixed_layout_background",
+                    "_dom_order": dom_order.get(node_identity(tag), 0),
+                }
+            )
+            # Do not claim/skip the container: its live overlay prose still
+            # follows the exact ordinary block/sentence ownership path.
         # Presentation blocks retain their own source identity even when a
         # fallback text block owns an ancestor subtree. Otherwise a wrapper's
         # visible text (including mixed text/image layouts) can suppress the

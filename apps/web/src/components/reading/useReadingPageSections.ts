@@ -3,7 +3,9 @@ import { authService } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   getAdjacentNavigableEpubTocItems,
+  readReadingState,
   type EpubTocItem,
+  type NavigableEpubTocNeighbor,
 } from "@lumoralingo/shared";
 import {
   CacheReadError,
@@ -21,6 +23,11 @@ import { removeLeadingDuplicateTitleHeading } from "./titleDedup";
 
 type Direction = "previous" | "next";
 type Section = PageReadingLoadedSection;
+type Navigation = {
+  previous: NavigableEpubTocNeighbor | null;
+  next: NavigableEpubTocNeighbor | null;
+};
+const EMPTY_NAVIGATION: Navigation = { previous: null, next: null };
 interface Owner {
   root: Section;
   controller: AbortController;
@@ -29,6 +36,10 @@ interface Owner {
   cached: Record<string, Section>;
   expiry: Map<string, number>;
   pending: Map<string, Promise<Section | null>>;
+  physicalNavigation: boolean;
+  navigation: Map<string, Navigation>;
+  pendingNavigation: Map<string, Promise<boolean>>;
+  failedNavigation: Set<string>;
 }
 interface Snapshot {
   owner: Owner;
@@ -43,11 +54,13 @@ export function useReadingPageSections({
   root,
   toc,
   enabled,
+  physicalNavigation = false,
   onExpiryChange,
 }: {
   root: Section;
   toc: EpubTocItem[];
   enabled: boolean;
+  physicalNavigation?: boolean;
   onExpiryChange?: (expiresAt: number | null) => void;
 }) {
   const cache = getWebClientCache();
@@ -63,6 +76,83 @@ export function useReadingPageSections({
       );
     },
     [onExpiryChange],
+  );
+  const loadNavigation = useCallback(
+    (owner: Owner, sourceId: string): Promise<boolean> => {
+      if (!owner.isCurrent()) return Promise.resolve(false);
+      if (!owner.physicalNavigation || owner.navigation.has(sourceId))
+        return Promise.resolve(true);
+      const pending = owner.pendingNavigation.get(sourceId);
+      if (pending) return pending;
+      const work = readReadingState(
+        async (path, init) => {
+          if (!owner.isCurrent()) throw new CacheReadError("obsolete");
+          const response = await authFetch(path, init);
+          if (!owner.isCurrent()) throw new CacheReadError("obsolete");
+          return response;
+        },
+        { sourceId },
+        owner.controller.signal,
+      )
+        .then((state) => {
+          if (!owner.isCurrent()) return false;
+          if (
+            state.id !== sourceId ||
+            state.core_revision !== owner.root.documentRevision
+          )
+            throw new CacheReadError("unavailable");
+          const neighbor = (
+            value: { source_id: string; title: string } | null | undefined,
+          ): NavigableEpubTocNeighbor | null =>
+            value
+              ? {
+                  sourceId: value.source_id,
+                  item: {
+                    id: value.source_id,
+                    source_id: value.source_id,
+                    title: value.title,
+                  },
+                }
+              : null;
+          const navigation = state.reader_bootstrap.navigation;
+          // Keep only the bounded indexed neighbors, not account learning data.
+          // A sparse publisher TOC must not skip a physical image PAGE.
+          owner.navigation.set(sourceId, {
+            previous: neighbor(navigation.previous),
+            next: neighbor(navigation.next),
+          });
+          owner.failedNavigation.delete(sourceId);
+          publish(owner);
+          return true;
+        })
+        .catch((error: unknown) => {
+          if (!owner.isCurrent()) return false;
+          if (
+            error instanceof CacheReadError &&
+            (error.code === "unauthorized" ||
+              error.code === "forbidden" ||
+              error.code === "not-found")
+          ) {
+            const scope = cache.getScope();
+            owner.controller.abort();
+            setSnapshot(null);
+            onExpiryChange?.(Date.now());
+            if (scope)
+              void cache.invalidateScope(scope, ["reading-core"], error.code);
+            return false;
+          }
+          owner.failedNavigation.add(sourceId);
+          publish(owner);
+          reportWebActionFailure(error, {
+            operation: "reading.image_section.navigation",
+          });
+          return false;
+        })
+        .finally(() => owner.pendingNavigation.delete(sourceId));
+      owner.pendingNavigation.set(sourceId, work);
+      return work;
+    },
+    [cache, onExpiryChange, publish],
   );
   useEffect(() => {
     if (!enabled || !root.documentRevision) return;
@@ -83,9 +173,14 @@ export function useReadingPageSections({
       cached: { [root.sourceId]: root },
       expiry: new Map(),
       pending: new Map(),
+      physicalNavigation,
+      navigation: new Map(),
+      pendingNavigation: new Map(),
+      failedNavigation: new Set(),
     };
     ownerRef.current = owner;
     publish(owner);
+    if (physicalNavigation) void loadNavigation(owner, root.sourceId);
     const unsubscribe = cache.subscribe((change) => {
       if (
         cache.getScope() !== scope ||
@@ -104,7 +199,16 @@ export function useReadingPageSections({
       if (ownerRef.current === owner) ownerRef.current = null;
       onExpiryChange?.(null);
     };
-  }, [cache, enabled, locale, onExpiryChange, publish, root]);
+  }, [
+    cache,
+    enabled,
+    loadNavigation,
+    locale,
+    onExpiryChange,
+    physicalNavigation,
+    publish,
+    root,
+  ]);
 
   const load = useCallback(
     (owner: Owner, sourceId: string): Promise<Section | null> => {
@@ -189,14 +293,14 @@ export function useReadingPageSections({
       ? snapshot
       : null;
   const sections = current?.sections ?? [root];
-  const previous = getAdjacentNavigableEpubTocItems(
-    toc,
-    sections[0]?.sourceId,
-  ).previous;
-  const next = getAdjacentNavigableEpubTocItems(
-    toc,
-    sections[sections.length - 1]?.sourceId,
-  ).next;
+  const previousSource = sections[0]?.sourceId ?? root.sourceId;
+  const nextSource = sections[sections.length - 1]?.sourceId ?? root.sourceId;
+  const previous = physicalNavigation
+    ? (current?.owner.navigation.get(previousSource)?.previous ?? null)
+    : getAdjacentNavigableEpubTocItems(toc, previousSource).previous;
+  const next = physicalNavigation
+    ? (current?.owner.navigation.get(nextSource)?.next ?? null)
+    : getAdjacentNavigableEpubTocItems(toc, nextSource).next;
   const previousId = previous?.sourceId;
   const nextId = next?.sourceId;
   useEffect(() => {
@@ -215,14 +319,24 @@ export function useReadingPageSections({
         direction === "previous"
           ? owner.sections[0]
           : owner.sections[owner.sections.length - 1];
-      const neighbor = getAdjacentNavigableEpubTocItems(toc, edge?.sourceId)[
-        direction
-      ];
+      const edgeSource = edge?.sourceId ?? root.sourceId;
+      if (owner.physicalNavigation && !owner.navigation.has(edgeSource)) {
+        const loaded = await loadNavigation(owner, edgeSource);
+        if (!owner.isCurrent()) return "obsolete" as const;
+        if (!loaded) return "unavailable" as const;
+      }
+      const navigation = owner.physicalNavigation
+        ? (owner.navigation.get(edgeSource) ?? EMPTY_NAVIGATION)
+        : getAdjacentNavigableEpubTocItems(toc, edgeSource);
+      const neighbor = navigation[direction];
       if (!neighbor) return "ready" as const;
       const section = await load(owner, neighbor.sourceId);
       if (!owner.isCurrent()) return "obsolete" as const;
+      if (!section) return "unavailable" as const;
+      const navigationReady = await loadNavigation(owner, section.sourceId);
+      if (!owner.isCurrent()) return "obsolete" as const;
       if (
-        !section ||
+        !navigationReady ||
         (owner.expiry.get(neighbor.sourceId) ?? Infinity) <= Date.now()
       )
         return "unavailable" as const;
@@ -235,13 +349,24 @@ export function useReadingPageSections({
       }
       return "ready" as const;
     },
-    [load, publish, root, toc],
+    [load, loadNavigation, publish, root, toc],
   );
+  const retryNavigation = useCallback(async () => {
+    const owner = ownerRef.current;
+    if (!owner || owner.root !== root || !owner.isCurrent()) return;
+    // Only explicit retry, only failed root/edge reads; no polling or TOC guess.
+    for (const sourceId of [...owner.failedNavigation]) {
+      await loadNavigation(owner, sourceId);
+      if (!owner.isCurrent()) return;
+    }
+  }, [loadNavigation, root]);
   return {
     sections,
     cached: current?.cached ?? {},
     previous,
     next,
     loadAdjacent,
+    navigationFailed: Boolean(current?.owner.failedNavigation.size),
+    retryNavigation,
   };
 }

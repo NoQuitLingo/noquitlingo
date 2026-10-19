@@ -42,6 +42,7 @@ import type {
 } from "../utils/readingBookmarkController";
 import { withReadingBookmarkAnchor } from "../utils/readingBookmarkController";
 import { rememberActiveReading } from "../localData/features/reading";
+import { isSentenceStudyCapableBundle } from "../utils/sentenceStudyCapabilities";
 import {
   prepareLearningContent,
   prepareReadingReviewContent,
@@ -162,7 +163,7 @@ export function useReadingContentReadModel({
   useEffect(() => {
     if (active && scope && core.data) {
       void rememberActiveReading(core.data, scope).catch(() => undefined);
-      if (reviewItemId == null)
+      if (reviewItemId == null && isSentenceStudyCapableBundle(core.data))
         void prepareLearningContent(
           core.data.id,
           String(

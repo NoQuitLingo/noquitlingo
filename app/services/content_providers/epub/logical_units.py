@@ -481,6 +481,19 @@ class _LogicalUnitPlanner:
                     )
                     candidates.append(candidate)
         if not candidates:
+            pages = self._recover_fixed_layout_pages(
+                articles,
+                package,
+                {
+                    "strategy": "spine_fallback",
+                    "units": [],
+                    "metrics": {},
+                    "warnings": [],
+                },
+            )
+            if pages.get("units"):
+                candidates.append(pages)
+        if not candidates:
             report = self._build_parse_report(
                 {
                     "strategy": "none",
@@ -515,6 +528,7 @@ class _LogicalUnitPlanner:
             )
         if recovered_range is not None:
             selected = recovered_range
+        selected = self._recover_fixed_layout_pages(articles, package, selected)
         report = self._build_parse_report(selected, package)
         if report.get("quality_status") == "failed":
             return [], report
@@ -534,6 +548,151 @@ class _LogicalUnitPlanner:
                 article["progress_unit"] = get_article_progress_unit("mixed")
             article["unit_model_version"] = EPUB_UNIT_MODEL_VERSION
         return logical_articles, report
+
+    def _recover_fixed_layout_pages(
+        self,
+        articles: List[Dict[str, Any]],
+        package: Optional[EpubPackage],
+        selected: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Retain proven physical page art without changing admitted owners.
+
+        Run after ordinary ranking. A page is not a prefix of its neighbor:
+        retain each missing, explicitly pre-paginated canvas as its own unit.
+        Partial/multi-document or repeated ownership is deliberately excluded.
+        """
+        if package is None or (package.layout or "").strip().lower() != "pre-paginated":
+            return selected
+        physical: Dict[str, Dict[str, Any]] = {}
+        for article in articles:
+            path = str(article.get("document_path") or "")
+            if not path or path in physical:
+                return selected
+            physical[path] = article
+        identities = [
+            posixpath.normpath(unquote(path).replace("\\", "/").split("#", 1)[0])
+            .lstrip("./")
+            .casefold()
+            for path in physical
+        ]
+        if not all(identities) or len(set(identities)) != len(physical):
+            # Persisted aliases normalize escapes/case; raw ZIP uniqueness is
+            # insufficient if a recovered page would collide with an old owner.
+            return selected
+        qualified = {
+            path: article
+            for path, article in physical.items()
+            if article.get("content_profile") == "fixed_layout"
+            and article.get("progress_unit") == "page"
+            and len(
+                images := [
+                    block
+                    for block in self._article_blocks(article)
+                    if block.type == BlockType.IMAGE
+                ]
+            )
+            == 1
+            and images[0].semantic_role == "fixed_layout_background"
+        }
+        if not qualified:
+            return selected
+        units = list(selected.get("units") or [])
+        owned: set[str] = set()
+        for unit in units:
+            spans = unit.get("document_spans") or []
+            path = str(unit.get("document_path") or "")
+            source = physical.get(path)
+            if source is None or path in owned or len(spans) != 1:
+                return selected
+            count = self.get_block_sentence_count(source)
+            span = spans[0]
+            if (
+                not isinstance(span, dict)
+                or span.get("document_path") != path
+                or span.get("physical_start") != 0
+                or span.get("physical_end") != count
+                or span.get("logical_start") != 0
+                or span.get("logical_end") != count
+                or unit.get("content_profile") != "fixed_layout"
+                or unit.get("progress_unit") != "page"
+            ):
+                return selected
+            blocks, source_blocks = (
+                self._article_blocks(unit),
+                self._article_blocks(source),
+            )
+            if len(blocks) != len(source_blocks) or any(
+                left != right for left, right in zip(blocks, source_blocks)
+            ):
+                return selected
+            owned.add(path)
+        missing = [article for path, article in qualified.items() if path not in owned]
+        if not missing:
+            return selected
+        units = [
+            {**unit, "title": self._select_visible_unit_title(unit, index)}
+            for index, unit in enumerate(units)
+        ]
+        for article in missing:
+            unit = self._build_spine_unit(article)
+            # This is presentation-page admission, not generated prose/title
+            # recovery. Keep the exact original title as provenance and give an
+            # otherwise filtered canvas a truthful page label, never a sentence.
+            if (
+                unit.get("is_toc")
+                or self._is_front_matter_unit(unit)
+                or self._is_filename_like_title(str(unit.get("title") or ""))
+            ):
+                unit.setdefault("source_file_title", unit.get("title"))
+                unit["title"] = f"Page {int(article.get('spine_index') or 0) + 1}"
+            unit["is_toc"] = False
+            units.append(unit)
+        positions = {path: index for index, path in enumerate(physical)}
+        units.sort(key=lambda unit: positions[str(unit["document_path"])])
+        covered = {str(unit["document_path"]) for unit in units}
+        # Extend the reading universe only after ranking; source-proven page
+        # admission must not change which old candidate won the competition.
+        self._eligible_document_paths = (self._eligible_document_paths or set()) | set(
+            qualified
+        )
+        self._eligible_sentence_count = sum(
+            self.get_block_sentence_count(article)
+            for path, article in physical.items()
+            if path in self._eligible_document_paths
+        )
+        previous_metrics = dict(selected.get("metrics") or {})
+        complete = covered == set(physical)
+        metrics = self._candidate_metrics(
+            units,
+            package=package,
+            raw_filename_title_count=0
+            if complete
+            else int(previous_metrics.get("filename_title_count") or 0),
+            dropped_generated_units=0
+            if complete
+            else int(previous_metrics.get("dropped_generated_unit_count") or 0),
+        )
+        metrics = {
+            **previous_metrics,
+            **metrics,
+            "recovered_fixed_layout_page_count": len(missing),
+        }
+        strategy = str(selected.get("strategy") or "spine_fallback")
+        old_derived = set(self._candidate_warnings(strategy, previous_metrics, package))
+        warnings = (
+            (set(selected.get("warnings") or []) - old_derived)
+            | set(self._candidate_warnings(strategy, metrics, package))
+            | {"fixed_layout_pages_recovered"}
+        )
+        candidate = {
+            **selected,
+            "strategy": strategy,
+            "units": units,
+            "metrics": metrics,
+            "warnings": sorted(warnings),
+        }
+        candidate["score"] = self._score_toc_candidate(candidate)
+        return candidate
 
     def _prefer_reachable_navigation_suffixes(
         self,

@@ -21,6 +21,7 @@ import {
 } from "./readingMaterial";
 import { readingPreparationCandidates } from "./reading";
 import { readingCoreResource } from "../../clientCache/resources/readingCore";
+import { isSentenceStudyCapableBundle } from "../../utils/sentenceStudyCapabilities";
 import { canonicalizeLexicalText } from "../../utils/lexicalIdentity";
 import { localInputDigest, newLocalEvidenceId } from "../identity";
 import {
@@ -1324,6 +1325,32 @@ export function registerLearning(
               context,
               `learning:prepare:${subjectId("study", sourceId)}`,
               async () => {
+                if (content) {
+                  if (content.cache.getScope() !== context.scope)
+                    throw new LocalDataError("retired");
+                  const core = await content.cache.read(
+                    readingCoreResource(content.request, {
+                      sourceId,
+                      locale: "en-US",
+                      includeSentences: false,
+                      delivery: content.delivery,
+                    }),
+                    { signal: context.signal },
+                  );
+                  if (
+                    context.signal.aborted ||
+                    content.cache.getScope() !== context.scope
+                  )
+                    throw new LocalDataError("retired");
+                  if (
+                    core.data.id !== sourceId ||
+                    learningContentRevision(core.data) !== revision
+                  )
+                    throw new LocalDataError("conflict");
+                  // A retained Reading neighbor is not necessarily a Study
+                  // subject. PAGEs can carry live text without sentence learning.
+                  if (!isSentenceStudyCapableBundle(core.data)) return;
+                }
                 await runtime.synchronize(
                   learningSubjectResource("study", sourceId),
                   true,

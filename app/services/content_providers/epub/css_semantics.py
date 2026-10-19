@@ -5,7 +5,7 @@ import re
 from collections import Counter
 from copy import copy
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from itertools import chain
 from types import MappingProxyType
@@ -18,6 +18,15 @@ import tinycss2
 from bs4 import BeautifulSoup, Tag
 
 from app.services.content_providers.epub.asset_service import resolve_document_href
+from app.services.content_providers.epub.fixed_layout_images import (
+    BackgroundURL,
+    BoundBackground,
+    FixedLayoutImages,
+    fixed_layout_ancestor_safe,
+    fixed_layout_declarations,
+    fixed_layout_overlay_safe,
+    qualified_fixed_layout_image,
+)
 from app.services.content_providers.epub.rich_content import CssPropertyDisposition
 
 
@@ -172,12 +181,18 @@ class CssSemanticResult:
     visibility_hidden_tag_ids: frozenset[int]
     protected_tag_ids: frozenset[int]
     property_dispositions: tuple[CssPropertyDisposition, ...]
+    background_images_by_tag: Mapping[int, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(
             self,
             "semantic_kinds_by_tag",
             MappingProxyType(dict(self.semantic_kinds_by_tag)),
+        )
+        object.__setattr__(
+            self,
+            "background_images_by_tag",
+            MappingProxyType(dict(self.background_images_by_tag)),
         )
 
     @classmethod
@@ -256,16 +271,20 @@ def resolve_css_semantics(
     *,
     document_path: str,
     stylesheet_loader: StylesheetLoader | None = None,
+    fixed_layout_images: FixedLayoutImages | None = None,
     _legacy_v8: bool = False,
 ) -> CssSemanticResult:
     """Resolve the bounded cross-platform author-CSS contract for one document."""
 
+    if _legacy_v8:
+        fixed_layout_images = None
     dispositions: Counter[tuple[str, str]] = Counter()
     stylesheets = _document_stylesheets(
         soup,
         document_path=document_path,
         stylesheet_loader=stylesheet_loader,
         dispositions=dispositions,
+        fixed_layout=fixed_layout_images is not None,
         _legacy_v8=_legacy_v8,
     )
     selectors: list[_MatchedSelector] = []
@@ -276,9 +295,12 @@ def resolve_css_semantics(
         stylesheet_loader=stylesheet_loader,
         dispositions=dispositions,
         legacy_v8=_legacy_v8,
+        fixed_layout_images=fixed_layout_images,
     ):
         for selector in rule.selectors:
             if not selector or len(selector) > _MAX_SELECTOR_LENGTH:
+                if fixed_layout_images is not None:
+                    dispositions[("deferred", "@fixed-layout-selector-limit")] += 1
                 continue
             source_order += 1
             selectors.append(
@@ -355,8 +377,18 @@ def resolve_css_semantics(
         if not style:
             continue
         declarations, declaration_dispositions = _parse_declarations(
-            style, _legacy_v8=_legacy_v8
+            style, _legacy_v8=_legacy_v8, fixed_layout=fixed_layout_images is not None
         )
+        if fixed_layout_images is not None:
+            declarations = tuple(
+                replace(
+                    item,
+                    value=fixed_layout_images.bind(
+                        item.value, stylesheet_path=document_path
+                    ),
+                )
+                for item in declarations
+            )
         for category, property_name, count in declaration_dispositions:
             dispositions[(category, property_name)] += count
         if declarations:
@@ -423,6 +455,8 @@ def resolve_css_semantics(
         if len(potential_tags) >= _MAX_MATCHED_TAGS:
             break
 
+    if fixed_layout_images is not None and len(potential_tags) >= _MAX_MATCHED_TAGS:
+        dispositions[("deferred", "@fixed-layout-match-limit")] += 1
     if not potential_tags:
         return _result_with_dispositions(dispositions=dispositions)
 
@@ -517,6 +551,18 @@ def resolve_css_semantics(
     display_none_tag_ids: set[int] = set()
     visibility_hidden_tag_ids: set[int] = set()
     protected_tag_ids: set[int] = set()
+    background_images_by_tag: dict[int, str] = {}
+    image_css_complete = fixed_layout_images is not None and not any(
+        count > 0
+        and (
+            category == "invalid"
+            or (
+                category in {"deferred", "unsupported_reported"}
+                and name.startswith(("@", "<"))
+            )
+        )
+        for (category, name), count in dispositions.items()
+    )
     semantic_sets: dict[tuple[str, ...], frozenset[str]] = {}
 
     def walk(
@@ -529,8 +575,19 @@ def resolve_css_semantics(
         parent_vertical_semantic: str | None = None,
         parent_semantics: frozenset[str] = frozenset(),
         parent_display_none: bool = False,
+        parent_paint_safe: bool = True,
     ) -> None:
         specified = cascaded.get(node_identity(tag), {})
+        paint_values = (
+            {name: value.value for name, value in specified.items()}
+            if fixed_layout_images is not None
+            else {}
+        )
+        paint_safe = (
+            parent_paint_safe and fixed_layout_ancestor_safe(paint_values)
+            if fixed_layout_images is not None
+            else True
+        )
         font_style = _computed_font_style(
             specified.get("font-style"), parent_font_style
         )
@@ -591,6 +648,24 @@ def resolve_css_semantics(
         ):
             protected_tag_ids.add(node_identity(tag))
 
+        if (
+            fixed_layout_images is not None
+            and image_css_complete
+            and not display_none
+            and visibility == "visible"
+            and tag.namespace in {None, "http://www.w3.org/1999/xhtml"}
+        ):
+            paint_values["background-image"] = fixed_layout_images.measure(
+                paint_values.get("background-image")
+            )
+            image = qualified_fixed_layout_image(
+                paint_values,
+                ancestors_paint_safe=parent_paint_safe,
+                tag_name=str(tag.name or "").casefold(),
+            )
+            if image is not None:
+                background_images_by_tag[node_identity(tag)] = image.resource
+
         if display_none:
             for descendant in iter_tags(tag):
                 display_none_tag_ids.add(node_identity(descendant))
@@ -606,9 +681,56 @@ def resolve_css_semantics(
                     parent_vertical_semantic=vertical_semantic,
                     parent_semantics=frozen_semantics,
                     parent_display_none=display_none,
+                    parent_paint_safe=paint_safe,
                 )
 
     walk(root)
+    # A single physical page is the only supported paint ownership. Do not
+    # turn layers or existing foreground illustrations into extra PAGE totals.
+    if len(background_images_by_tag) != 1:
+        background_images_by_tag.clear()
+    else:
+        for tag in iter_tags(soup):
+            identity = node_identity(tag)
+            if str(tag.name or "").rsplit(":", 1)[-1].casefold() in {
+                "img",
+                "image",
+                "svg",
+                "object",
+                "canvas",
+                "video",
+                "iframe",
+            }:
+                background_images_by_tag.clear()
+                break
+            if identity not in background_images_by_tag:
+                continue
+            parent = tag.parent
+            if (
+                not isinstance(parent, Tag)
+                or str(parent.name or "").rsplit(":", 1)[-1].casefold() != "body"
+                or sum(isinstance(child, Tag) for child in parent.children) != 1
+            ):
+                # No general stacking-context/occlusion implementation: only
+                # the sole direct body canvas has complete page ownership.
+                background_images_by_tag.clear()
+                break
+            if any(
+                node_identity(child) != identity
+                and node_identity(child) not in display_none_tag_ids
+                and node_identity(child) not in visibility_hidden_tag_ids
+                and not fixed_layout_overlay_safe(
+                    {
+                        name: item.value
+                        for name, item in cascaded.get(node_identity(child), {}).items()
+                    },
+                    tag_name=str(child.name or "").rsplit(":", 1)[-1].casefold(),
+                )
+                for child in iter_tags(tag)
+            ):
+                background_images_by_tag.clear()
+                break
+    protected_tag_ids.update(background_images_by_tag)
     return _result_with_dispositions(
         semantics=semantic_kinds_by_tag,
         display_none=display_none_tag_ids,
@@ -616,6 +738,7 @@ def resolve_css_semantics(
         protected=protected_tag_ids,
         dispositions=dispositions,
         matched_supported_tags=matched_supported_tags,
+        background_images=background_images_by_tag,
     )
 
 
@@ -627,6 +750,7 @@ def _result_with_dispositions(
     protected: Iterable[int] = (),
     dispositions: Counter[tuple[str, str]] | None = None,
     matched_supported_tags: Mapping[str, set[int]] | None = None,
+    background_images: Mapping[int, str] | None = None,
 ) -> CssSemanticResult:
     disposition_rows = []
     for (category, property_name), count in sorted((dispositions or {}).items()):
@@ -655,6 +779,7 @@ def _result_with_dispositions(
         visibility_hidden_tag_ids=frozenset(visibility_hidden),
         protected_tag_ids=frozenset(protected),
         property_dispositions=tuple(disposition_rows),
+        background_images_by_tag=background_images or {},
     )
 
 
@@ -674,6 +799,7 @@ def _document_stylesheets(
     document_path: str,
     stylesheet_loader: StylesheetLoader | None,
     dispositions: Counter[tuple[str, str]],
+    fixed_layout: bool = False,
     _legacy_v8: bool = False,
 ) -> list[_StylesheetInput]:
     result: list[_StylesheetInput] = []
@@ -690,7 +816,10 @@ def _document_stylesheets(
                 ("unsupported_reported", f"@stylesheet-mime:{declared_type}")
             ] += 1
             continue
-        applies_to_screen = _screen_media_applies(str(stylesheet.get("media") or ""))
+        media = str(stylesheet.get("media") or "")
+        applies_to_screen = _screen_media_applies(media)
+        if fixed_layout and not _fixed_layout_media_known(media):
+            dispositions[("deferred", "@fixed-layout-media")] += 1
         if name == "style":
             # HTML5 recovery can use ordinary NavigableString children here,
             # which BeautifulSoup's default style-string filter excludes.
@@ -705,6 +834,8 @@ def _document_stylesheets(
                         resource_path=document_path,
                     )
                 )
+            elif fixed_layout:
+                dispositions[("deferred", "@fixed-layout-stylesheet-limit")] += 1
             continue
         relations = {
             str(value).lower()
@@ -718,6 +849,8 @@ def _document_stylesheets(
             continue
         href = str(stylesheet.get("href") or "").strip()
         if not href or stylesheet_loader is None:
+            if fixed_layout:
+                dispositions[("deferred", "@fixed-layout-stylesheet-unavailable")] += 1
             continue
         try:
             if _legacy_v8:
@@ -730,7 +863,11 @@ def _document_stylesheets(
             )
             content = stylesheet_loader(resource_path)
         except (FileNotFoundError, KeyError, OSError, ValueError):
+            if fixed_layout:
+                dispositions[("deferred", "@fixed-layout-stylesheet-unavailable")] += 1
             continue
+        if fixed_layout and (content is None or len(content) > _MAX_STYLESHEET_BYTES):
+            dispositions[("deferred", "@fixed-layout-stylesheet-unavailable")] += 1
         if content and len(content) <= _MAX_STYLESHEET_BYTES:
             result.append(
                 _StylesheetInput(
@@ -749,6 +886,7 @@ def _expanded_stylesheet_rules(
     stylesheet_loader: StylesheetLoader | None,
     dispositions: Counter[tuple[str, str]],
     legacy_v8: bool,
+    fixed_layout_images: FixedLayoutImages | None = None,
 ) -> Iterable[_StyleRule]:
     """Expand local imports at their cascade position under separate new-work limits."""
     imported_count = imported_bytes = imported_rules = 0
@@ -756,10 +894,16 @@ def _expanded_stylesheet_rules(
     def parse(source: _StylesheetInput) -> _ParsedStylesheet:
         if isinstance(source.content, bytes):
             return _parse_stylesheet_bytes(
-                source.content, source.applies_to_screen, _legacy_v8=legacy_v8
+                source.content,
+                source.applies_to_screen,
+                _legacy_v8=legacy_v8,
+                fixed_layout=fixed_layout_images is not None,
             )
         return _parse_stylesheet_text(
-            source.content, source.applies_to_screen, _legacy_v8=legacy_v8
+            source.content,
+            source.applies_to_screen,
+            _legacy_v8=legacy_v8,
+            fixed_layout=fixed_layout_images is not None,
         )
 
     def walk(
@@ -773,7 +917,25 @@ def _expanded_stylesheet_rules(
             dispositions[(category, property_name)] += count
         for rule in parsed.rules:
             if isinstance(rule, _StyleRule):
-                yield rule
+                if fixed_layout_images is not None:
+                    # Cached stylesheet syntax has no per-book URL base. Bind
+                    # only in this expansion frame, including nested imports.
+                    yield replace(
+                        rule,
+                        declarations=tuple(
+                            replace(
+                                item,
+                                value=fixed_layout_images.bind(
+                                    item.value,
+                                    stylesheet_path=source.resource_path
+                                    or document_path,
+                                ),
+                            )
+                            for item in rule.declarations
+                        ),
+                    )
+                else:
+                    yield rule
                 continue
             if legacy_v8 or stylesheet_loader is None:
                 continue
@@ -828,6 +990,7 @@ def _parse_stylesheet_bytes(
     applies_to_screen: bool,
     *,
     _legacy_v8: bool = False,
+    fixed_layout: bool = False,
 ) -> _ParsedStylesheet:
     rules, _encoding = tinycss2.parse_stylesheet_bytes(
         content,
@@ -835,7 +998,10 @@ def _parse_stylesheet_bytes(
         skip_whitespace=True,
     )
     return _extract_stylesheet(
-        rules, applies_to_screen=applies_to_screen, _legacy_v8=_legacy_v8
+        rules,
+        applies_to_screen=applies_to_screen,
+        _legacy_v8=_legacy_v8,
+        fixed_layout=fixed_layout,
     )
 
 
@@ -845,6 +1011,7 @@ def _parse_stylesheet_text(
     applies_to_screen: bool,
     *,
     _legacy_v8: bool = False,
+    fixed_layout: bool = False,
 ) -> _ParsedStylesheet:
     return _extract_stylesheet(
         tinycss2.parse_stylesheet(
@@ -854,7 +1021,14 @@ def _parse_stylesheet_text(
         ),
         applies_to_screen=applies_to_screen,
         _legacy_v8=_legacy_v8,
+        fixed_layout=fixed_layout,
     )
+
+
+def _fixed_layout_media_known(media: str) -> bool:
+    # Layout media queries need the actual page viewport, not the canonical
+    # prose viewport used by the existing semantic resolver.
+    return media.strip().lower() in {"", "all", "screen", "print"}
 
 
 def _simple_import(prelude: Iterable[Any]) -> tuple[str, str] | None:
@@ -915,6 +1089,7 @@ def _extract_stylesheet(
     *,
     applies_to_screen: bool,
     _legacy_v8: bool = False,
+    fixed_layout: bool = False,
 ) -> _ParsedStylesheet:
     result: list[_StyleRule | _ImportRule] = []
     dispositions: Counter[tuple[str, str]] = Counter()
@@ -949,7 +1124,7 @@ def _extract_stylesheet(
                 dispositions[("invalid", "<rule>")] += 1
             elif nested.type == "qualified-rule":
                 _declarations, declaration_dispositions = _parse_declarations(
-                    nested.content, _legacy_v8=_legacy_v8
+                    nested.content, _legacy_v8=_legacy_v8, fixed_layout=fixed_layout
                 )
                 record_with_category(
                     declaration_dispositions,
@@ -970,6 +1145,8 @@ def _extract_stylesheet(
         namespaces_allowed = allow_namespaces
         for rule in nested_rules:
             if qualified_rule_count >= _MAX_QUALIFIED_RULES:
+                if fixed_layout:
+                    dispositions[("deferred", "@fixed-layout-rule-limit")] += 1
                 return
             if rule.type == "error":
                 dispositions[("invalid", "<rule>")] += 1
@@ -1007,6 +1184,8 @@ def _extract_stylesheet(
                     )
                     if parsed_import is not None:
                         href, media = parsed_import
+                        if fixed_layout and not _fixed_layout_media_known(media):
+                            dispositions[("deferred", "@fixed-layout-media")] += 1
                         result.append(
                             _ImportRule(
                                 href, active_for_screen and _screen_media_applies(media)
@@ -1016,9 +1195,10 @@ def _extract_stylesheet(
                 if keyword not in {"charset", "layer"} or rule.content is not None:
                     imports_allowed = False
                 if keyword == "media" and rule.content is not None:
-                    nested_applies = active_for_screen and _screen_media_applies(
-                        tinycss2.serialize(rule.prelude)
-                    )
+                    media = tinycss2.serialize(rule.prelude)
+                    if fixed_layout and not _fixed_layout_media_known(media):
+                        dispositions[("deferred", "@fixed-layout-media")] += 1
+                    nested_applies = active_for_screen and _screen_media_applies(media)
                     walk(
                         tinycss2.parse_rule_list(
                             rule.content,
@@ -1051,7 +1231,7 @@ def _extract_stylesheet(
             namespaces_allowed = False
             qualified_rule_count += 1
             declarations, declaration_dispositions = _parse_declarations(
-                rule.content, _legacy_v8=_legacy_v8
+                rule.content, _legacy_v8=_legacy_v8, fixed_layout=fixed_layout
             )
             if not active_for_screen or not namespace_scope_valid:
                 record_with_category(
@@ -1104,6 +1284,7 @@ def _parse_declarations(
     content: Any,
     *,
     _legacy_v8: bool = False,
+    fixed_layout: bool = False,
 ) -> tuple[tuple[_Declaration, ...], tuple[tuple[str, str, int], ...]]:
     parsed = tinycss2.parse_declaration_list(
         content,
@@ -1132,6 +1313,30 @@ def _parse_declarations(
             )
         )
         categories = _disposition_categories(property_name, value, normalized)
+        if fixed_layout and not _legacy_v8:
+            proof = fixed_layout_declarations(property_name, declaration.value)
+            if proof is not None:
+                normalized += tuple(
+                    _Declaration(name, item, bool(declaration.important))
+                    for name, item in proof
+                )
+                if property_name == "background-image":
+                    categories = (
+                        frozenset({"supported"})
+                        if all(
+                            isinstance(item, BackgroundURL)
+                            or item is None
+                            or item == "initial"
+                            for _name, item in proof
+                        )
+                        else frozenset({"unsupported_reported"})
+                    )
+                elif categories & {"unsupported_reported", "deferred"} and all(
+                    item in {0.0, "safe", "initial"} for _name, item in proof
+                ):
+                    # These no-op/zero values are now explicitly consumed by
+                    # the page-paint proof, rather than silently ignored.
+                    categories = frozenset({"supported"})
         for category in categories:
             dispositions[(category, property_name)] += 1
         for candidate in normalized:
@@ -1298,6 +1503,8 @@ def _disposition_categories(
 
 def _is_positive(declaration: _Declaration) -> bool:
     value = declaration.value
+    if declaration.property_name == "background-image":
+        return isinstance(value, BoundBackground)
     if declaration.property_name == "font-style":
         return isinstance(value, str) and (
             value == "italic" or value.startswith("oblique")
@@ -1331,7 +1538,11 @@ def _add_potential_tag(
             return
     if any(
         declaration.property_name
-        in (_INHERITED_PROPERTIES | _PROPAGATED_PROPERTIES | {"display"})
+        in (
+            _INHERITED_PROPERTIES
+            | _PROPAGATED_PROPERTIES
+            | {"display", "background-image"}
+        )
         for declaration in declarations
         if _is_positive(declaration)
     ):

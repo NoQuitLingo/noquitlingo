@@ -168,6 +168,7 @@ export const normalizeArticleNodes = (
         imagePath: block.image_path || "",
         alt: block.alt,
         caption: block.caption,
+        semanticRole: block.semantic_role,
       });
       return;
     }

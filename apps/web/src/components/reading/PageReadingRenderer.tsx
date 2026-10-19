@@ -10,8 +10,10 @@ import {
 import type { CSSProperties, RefObject } from "react";
 import { ImageOff, RotateCcw } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { ReadingWordWiseContext } from "@lumoralingo/shared";
 
 import type { ContentBlock, ReadingTrackerRef } from "../content/types";
+import { TextContentRenderer } from "../content/renderers/TextContentRenderer";
 import {
   buildContentImageUrl,
   isOriginalImageDeliverySource,
@@ -67,7 +69,10 @@ interface PageImageEntry {
   block: ContentBlock;
   sectionDenseIndex: number;
   globalDenseIndex: number;
+  flowBlocks?: ContentBlock[];
 }
+
+const pageFlowRenderer = new TextContentRenderer();
 
 export interface PageReadingRendererHandle {
   jumpToPage: (pageIndex: number) => void;
@@ -385,14 +390,23 @@ const PageReadingRenderer = forwardRef<
   );
   const imageEntries = useMemo<PageImageEntry[]>(() => {
     let globalDenseIndex = 0;
-    return readingSections.flatMap((section) =>
-      getImageBlocks(section.blocks).map((block, sectionDenseIndex) => ({
+    return readingSections.flatMap((section) => {
+      const images = getImageBlocks(section.blocks);
+      // This source-proven canvas owns one physical PAGE. Its live text is
+      // readable flow, not a guessed absolute-positioned facsimile or extra page.
+      const flowBlocks =
+        images.length === 1 &&
+        images[0].semantic_role === "fixed_layout_background"
+          ? section.blocks.filter((block) => block.type !== "image")
+          : undefined;
+      return images.map((block, sectionDenseIndex) => ({
         section,
         block,
         sectionDenseIndex,
         globalDenseIndex: globalDenseIndex++,
-      })),
-    );
+        flowBlocks,
+      }));
+    });
   }, [readingSections]);
   const imageBlocks = useMemo(
     () => imageEntries.map((entry) => entry.block),
@@ -434,7 +448,13 @@ const PageReadingRenderer = forwardRef<
       const target = articleRef.current?.querySelector<HTMLElement>(
         `[data-page-dense-index="${nextIndex}"]`,
       );
-      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const imageTarget = target?.querySelector<HTMLElement>(
+        "[data-page-image-content]",
+      );
+      (imageTarget ?? target)?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
     },
     [publishPageAnchor, totalPages],
   );
@@ -547,7 +567,13 @@ const PageReadingRenderer = forwardRef<
       const target = articleRef.current?.querySelector<HTMLElement>(
         `[data-page-dense-index="${targetDenseIndex}"]`,
       );
-      target?.scrollIntoView({ behavior: "auto", block: "center" });
+      const imageTarget = target?.querySelector<HTMLElement>(
+        "[data-page-image-content]",
+      );
+      (imageTarget ?? target)?.scrollIntoView({
+        behavior: "auto",
+        block: "center",
+      });
     });
     const cleanupRestore = scheduleRestoreSuppressionRelease(
       trackerRef,
@@ -854,20 +880,26 @@ const PageReadingRenderer = forwardRef<
                         data-anchor-id={block.anchor_id}
                         className="mx-auto w-full max-w-4xl rounded-2xl border border-border/70 bg-surface-card/85 p-2 shadow-[0_20px_80px_-50px_rgb(var(--color-action-primary-bg-rgb)/0.5)] md:p-3"
                       >
-                        <RecoverablePageImage
-                          src={src}
-                          alt={
-                            block.alt ||
-                            t("reading:pageReader.pageAlt", {
-                              page: formatter.formatNumber(pageIndex + 1),
-                            })
+                        <div
+                          data-page-image-content={
+                            entry.flowBlocks?.length ? "" : undefined
                           }
-                          pageIndex={pageIndex}
-                          aspectRatio={getImageAspectRatio(block)}
-                          eager={entry.globalDenseIndex < 2}
-                          caption={block.caption}
-                          onOpen={onImageClick}
-                        />
+                        >
+                          <RecoverablePageImage
+                            src={src}
+                            alt={
+                              block.alt ||
+                              t("reading:pageReader.pageAlt", {
+                                page: formatter.formatNumber(pageIndex + 1),
+                              })
+                            }
+                            pageIndex={pageIndex}
+                            aspectRatio={getImageAspectRatio(block)}
+                            eager={entry.globalDenseIndex < 2}
+                            caption={block.caption}
+                            onOpen={onImageClick}
+                          />
+                        </div>
                         {(block.caption || block.page_index !== undefined) && (
                           <figcaption className="flex flex-wrap items-center justify-between gap-2 px-2 py-2 text-[10px] font-mono uppercase tracking-wider text-text-muted">
                             <span>
@@ -877,6 +909,31 @@ const PageReadingRenderer = forwardRef<
                             </span>
                             {block.caption && <span>{block.caption}</span>}
                           </figcaption>
+                        )}
+                        {Boolean(entry.flowBlocks?.length) && (
+                          <ReadingWordWiseContext.Provider value={null}>
+                            <div
+                              data-testid="page-reading-flow"
+                              className="px-3 py-4 font-serif text-lg leading-8 text-text-primary md:px-6"
+                              dir="ltr"
+                            >
+                              {pageFlowRenderer.render({
+                                bundle: {
+                                  id: section.sourceId,
+                                  source_type: "epub",
+                                  title: section.title,
+                                  blocks: entry.flowBlocks || [],
+                                },
+                                visibleCount: entry.flowBlocks?.reduce(
+                                  (count, flow) =>
+                                    count + (flow.sentences?.length || 0),
+                                  0,
+                                ),
+                                showHighlights: false,
+                                interactiveLookupScope: "highlighted",
+                              })}
+                            </div>
+                          </ReadingWordWiseContext.Provider>
                         )}
                       </figure>
                     );

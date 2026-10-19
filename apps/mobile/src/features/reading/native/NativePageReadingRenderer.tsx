@@ -13,18 +13,25 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { ReadingWordWiseContext } from "@lumoralingo/shared";
 import { isOriginalImageDeliveryCandidate } from "@lumoralingo/shared/client-cache";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { rgbaToken } from "../../../styles";
 import { LegendList, type LegendListRef } from "./LegendListAdapter";
 import { NativeImageBlock } from "./NativeImageBlock";
+import { NativeParagraphBlock } from "./NativeParagraphBlock";
+import { getNativeInlineSemanticStyle } from "./NativeSentence";
+import { buildNativeInlineTextRuns } from "./inlineSemantics";
 import { ReadingContinuationFooter } from "./ReadingContinuation";
 import type {
   NativeArticleHeaderNode,
   NativeImageNode,
   NativeReadingNode,
 } from "./types";
-import { useThemedStyles } from "../../../theme/mobileThemeContext";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 
 type EmptyPageNode = {
@@ -50,11 +57,17 @@ type NativePageReadingSection = {
   nodes: NativeReadingNode[];
 };
 
+type PageFlowNode = Exclude<
+  NativeReadingNode,
+  NativeImageNode | NativeArticleHeaderNode
+>;
+
 type SectionImageNode = NativeImageNode & {
   sectionSourceId: string;
   sectionTitle: string;
   sectionDenseIndex: number;
   sectionPageCount: number;
+  flowNodes?: PageFlowNode[];
 };
 
 type SectionHeaderNode = NativeArticleHeaderNode & {
@@ -250,6 +263,7 @@ export const NativePageReadingRenderer = forwardRef<
   ref,
 ) {
   const { t } = useI18n();
+  const { colors, themeId } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const listRef = useRef<LegendListRef>(null);
   const lastVisiblePageKeyRef = useRef<string | null>(null);
@@ -282,13 +296,21 @@ export const NativePageReadingRenderer = forwardRef<
     ],
     [nodes, sourceId],
   );
-  const imagePages = useMemo(
+  const imagePages = useMemo<SectionImageNode[]>(
     () =>
       readingSections.flatMap((section) => {
         const sectionImages = section.nodes.filter(
           (node): node is NativeImageNode =>
             node.kind === "image" && Boolean(node.imagePath),
         );
+        const flowNodes =
+          sectionImages.length === 1 &&
+          sectionImages[0].semanticRole === "fixed_layout_background"
+            ? section.nodes.filter(
+                (node): node is PageFlowNode =>
+                  node.kind !== "image" && node.kind !== "article-header",
+              )
+            : undefined;
         return sectionImages.map((node, sectionDenseIndex) => ({
           ...node,
           nodeId: `${section.sourceId}:${node.nodeId}`,
@@ -296,6 +318,7 @@ export const NativePageReadingRenderer = forwardRef<
           sectionTitle: section.title,
           sectionDenseIndex,
           sectionPageCount: sectionImages.length,
+          flowNodes,
         }));
       }),
     [readingSections],
@@ -905,6 +928,100 @@ export const NativePageReadingRenderer = forwardRef<
             resolveMissingDimensions={false}
             onPressImage={onImagePress}
           />
+          {Boolean(item.flowNodes?.length) && (
+            <ReadingWordWiseContext.Provider value={null}>
+              <View style={{ paddingVertical: 8 }} testID="page-reading-flow">
+                {item.flowNodes?.map((node) => {
+                  if (node.kind === "paragraph") {
+                    return (
+                      <NativeParagraphBlock
+                        key={node.nodeId}
+                        node={node}
+                        lightweight
+                        showHighlights={false}
+                        interactiveLookupScope="highlighted"
+                      />
+                    );
+                  }
+                  if (node.kind === "horizontal-rule") {
+                    return (
+                      <View
+                        key={node.nodeId}
+                        style={{
+                          height: StyleSheet.hairlineWidth,
+                          backgroundColor: colors.border.default,
+                          marginHorizontal: 20,
+                          marginVertical: 16,
+                        }}
+                      />
+                    );
+                  }
+                  const nonSentence = node.kind === "non-sentence";
+                  const preformatted =
+                    nonSentence &&
+                    (node.whiteSpace === "pre" ||
+                      node.semanticRole === "preformatted");
+                  const quote =
+                    nonSentence && node.semanticRole === "blockquote";
+                  // Source overlay text remains readable flow after its image;
+                  // no guessed absolute positioning, learning or new PAGE item.
+                  return (
+                    <View
+                      key={node.nodeId}
+                      style={{
+                        marginHorizontal: 20,
+                        marginVertical: 8,
+                        borderLeftWidth: quote ? 3 : 0,
+                        borderLeftColor: colors.border.default,
+                        paddingHorizontal: preformatted ? 12 : 0,
+                        paddingVertical: preformatted ? 10 : 0,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color:
+                            node.kind === "subtitle"
+                              ? colors.text.secondary
+                              : colors.text.primary,
+                          fontFamily: preformatted
+                            ? "monospace"
+                            : "Merriweather",
+                          fontSize: preformatted
+                            ? 14
+                            : node.kind === "heading"
+                              ? 26
+                              : 18,
+                          lineHeight: preformatted ? 22 : 34,
+                          fontWeight: node.kind === "heading" ? "700" : "400",
+                          fontStyle:
+                            node.kind === "subtitle" || quote
+                              ? "italic"
+                              : "normal",
+                          writingDirection: "ltr",
+                        }}
+                      >
+                        {buildNativeInlineTextRuns(
+                          node.text,
+                          node.inlineSpans,
+                          node.nodeId,
+                        ).map((run) => (
+                          <Text
+                            key={run.key}
+                            style={getNativeInlineSemanticStyle(
+                              run.inlineSemantics,
+                              themeId,
+                            )}
+                          >
+                            {run.hardBreak ? "\n" : run.text}
+                          </Text>
+                        ))}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </ReadingWordWiseContext.Provider>
+          )}
         </View>
       );
     },
@@ -913,6 +1030,7 @@ export const NativePageReadingRenderer = forwardRef<
       documentRevision,
       imageDeliveryUrls,
       baseUrl,
+      colors,
       continuationStatus,
       nextSection,
       onImagePress,
@@ -923,6 +1041,7 @@ export const NativePageReadingRenderer = forwardRef<
       sourceId,
       t,
       themedStyles,
+      themeId,
     ],
   );
 

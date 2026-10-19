@@ -5,6 +5,7 @@ import hashlib
 import posixpath
 from collections import Counter
 from pathlib import Path
+from io import BytesIO
 from collections.abc import Callable, Sequence
 from typing import Any, Mapping
 
@@ -21,6 +22,7 @@ from app.services.content_providers.epub.document_parser import (
     parse_epub_document,
 )
 from app.services.content_providers.epub.document_spool import EpubDocumentSpool
+from app.services.content_providers.epub.fixed_layout_images import FixedLayoutImages
 from app.services.content_providers.epub.logical_units import (
     classify_content_profile,
     is_generated_title,
@@ -52,7 +54,7 @@ from app.services.core.source_id import (
 # controls semantic output and must change whenever normalization, provenance,
 # rich-tree, or compatibility projection semantics change.
 EPUB_ARTIFACT_SCHEMA_VERSION = 4
-EPUB_PARSER_SCHEMA_VERSION = 24
+EPUB_PARSER_SCHEMA_VERSION = 25
 
 
 def compute_source_sha256(path: str | Path) -> str:
@@ -355,6 +357,37 @@ def _parse_documents(
     )
     seen_paths: set[str] = set()
     stylesheet_cache: dict[str, bytes | None] = {}
+    page_images = None
+    if (package.layout or "").strip().lower() == "pre-paginated":
+        path_counts = Counter(
+            resource.normalized_path for resource in package.manifest.values()
+        )
+        page_resources = {
+            resource.normalized_path
+            for resource in package.manifest.values()
+            if path_counts[resource.normalized_path] == 1
+            and str(resource.media_type or "").split(";", 1)[0].strip().lower()
+            in {"image/jpeg", "image/png", "image/webp"}
+        }
+
+        def image_dimensions(resource_path: str) -> tuple[int, int] | None:
+            from PIL import Image
+
+            try:
+                # The normal archive reader retains its path/CRC/entry bounds.
+                # Pillow reads header geometry only; no pixel decode or retained
+                # byte/image cache is introduced beside the current DOM.
+                content = read_resource(package.epub_path, resource_path)
+                with Image.open(BytesIO(content)) as image:
+                    if image.format not in {"JPEG", "PNG", "WEBP"} or getattr(
+                        image, "is_animated", False
+                    ):
+                        return None
+                    return image.size
+            except (OSError, ValueError, Image.DecompressionBombError):
+                return None
+
+        page_images = FixedLayoutImages(page_resources, image_dimensions)
 
     def load_stylesheet(
         resource_path: str,
@@ -433,6 +466,7 @@ def _parse_documents(
                     ),
                     stylesheet_document_path=spine_item.normalized_path,
                     previous_stylesheet_loader=load_previous_stylesheet,
+                    fixed_layout_images=page_images,
                     scratch=documents.scratch
                     if isinstance(documents, EpubDocumentSpool)
                     else None,

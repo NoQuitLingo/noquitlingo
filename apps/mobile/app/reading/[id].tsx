@@ -1102,7 +1102,17 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       articleSourceId,
     );
     const navigation = article?.reader_bootstrap?.navigation;
-    if (!navigation) return fallback;
+    if (!navigation) {
+      // A sparse publisher TOC is not a physical PAGE sequence. Until the
+      // existing indexed bootstrap arrives, do not skip a background page.
+      return article?.blocks?.some(
+        (block) =>
+          block.type === "image" &&
+          block.semantic_role === "fixed_layout_background",
+      )
+        ? { previous: null, next: null }
+        : fallback;
+    }
     const toNeighbor = (
       item: { source_id: string; title: string } | null | undefined,
     ) =>
@@ -1120,7 +1130,12 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       previous: toNeighbor(navigation.previous),
       next: toNeighbor(navigation.next),
     };
-  }, [article?.reader_bootstrap?.navigation, articleSourceId, tocItems]);
+  }, [
+    article?.blocks,
+    article?.reader_bootstrap?.navigation,
+    articleSourceId,
+    tocItems,
+  ]);
 
   const loadTocUnits = useCallback(
     async (options: { append?: boolean } = {}) => {

@@ -24,6 +24,7 @@ import {
   type ReadingBookmarkController,
 } from "./readingBookmarkController";
 import { rememberActiveReading } from "../localData/features/reading";
+import { isSentenceStudyCapableBundle } from "./sentenceStudyCapabilities";
 import {
   combineReadingCoreState,
   readReadingState,
@@ -160,10 +161,11 @@ export async function loadReadingContent({
         if (!state.ready || state.localFailure)
           throw new CacheReadError("unavailable");
         void rememberActiveReading(result.data, scope).catch(() => undefined);
-        void prepareLearningContent(
-          result.data.id,
-          learningContentRevision(result.data),
-        ).catch(() => undefined);
+        if (isSentenceStudyCapableBundle(result.data))
+          void prepareLearningContent(
+            result.data.id,
+            learningContentRevision(result.data),
+          ).catch(() => undefined);
         // Only a stale disk restore (or explicit refresh of a disk hit) still
         // needs validation. Cold acquisition already validated this identity;
         // rereading it can race its fresh disk snapshot and fetch it twice.
