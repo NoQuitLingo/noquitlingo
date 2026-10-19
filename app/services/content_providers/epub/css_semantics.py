@@ -34,6 +34,7 @@ _MAX_CACHED_CASCADE_SELECTORS = 4096
 _MAX_NAMESPACE_BINDINGS = 64
 _MAX_NAMESPACE_SELECTOR_GROUPS = 2048
 _SVG_NAMESPACE = "http://www.w3.org/2000/svg"
+_MATHML_NAMESPACE = "http://www.w3.org/1998/Math/MathML"
 _NamespaceBindings = tuple[tuple[str, str], ...]
 _SelectorKey = tuple[str, _NamespaceBindings]
 _SUPPORTED_SEMANTIC_KINDS = frozenset(
@@ -533,9 +534,18 @@ def resolve_css_semantics(
         font_style = _computed_font_style(
             specified.get("font-style"), parent_font_style
         )
-        font_weight = _computed_font_weight(
-            specified.get("font-weight"), parent_font_weight
-        )
+        weight_value = specified.get("font-weight")
+        font_weight = _computed_font_weight(weight_value, parent_font_weight)
+        if (
+            not _legacy_v8
+            and weight_value is None
+            and tag.namespace == _MATHML_NAMESPACE
+            and str(tag.name).rsplit(":", 1)[-1].rsplit("}", 1)[-1].casefold() == "math"
+        ):
+            # MathML's root has a normal-weight UA default rather than
+            # inheriting a bold prose ancestor. Explicit author declarations
+            # (including inherit/unset) still use the ordinary cascade above.
+            font_weight = 400
         visibility = _computed_visibility(
             specified.get("visibility"), parent_visibility
         )
