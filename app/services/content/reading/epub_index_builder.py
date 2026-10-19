@@ -41,6 +41,10 @@ def _project_epub_unit_index_entries(
     include_migration_texts: bool = True,
 ) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
+    if not articles:
+        # A parsed but empty artifact is an invalid candidate, not a missing
+        # provider file. Keep its identity/parse report for the import boundary.
+        return entries
     for article in _build_valid_epub_articles(
         provider,
         filename,
