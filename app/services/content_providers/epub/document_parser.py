@@ -498,6 +498,40 @@ def _is_protected_boundary(before: str, after: str, *, start: int = 0) -> bool:
             break
         cursor -= 1
     if terminal_dots >= 2:
+        if terminal_dots == 2 and next_word and next_word[0].isupper():
+            # A duplicated abbreviation period can still introduce a gloss.
+            # Require an explicit delimiter; do not protect every double-dot
+            # abbreviation or mistake a genuine ellipsis for this case.
+            if re.search(r"[(,—]\s*(?i:i\.e)\.\.$", terminal[-160:]):
+                return True
+            # Require a complete appositive case name AND its continuing
+            # judgment clause. A nearby mention of a case, or a Roman act /
+            # chapter reference, is not independent evidence of named parties.
+            if (
+                next_word.casefold()
+                not in _SENTENCE_STARTERS
+                | {
+                    "however",
+                    "instead",
+                    "nevertheless",
+                    "nonetheless",
+                    "otherwise",
+                    "therefore",
+                }
+                and re.search(
+                    r"\b(?i:celebrated|landmark|leading|reported|legal)\s+case\s*,\s+"
+                    r"(?!(?i:chapter|section|appendix|book|volume|part|article|act|scene)\b)"
+                    r"[A-Z][\w’'-]*\s+v\.\.$",
+                    terminal[-160:],
+                )
+                and next_word_match
+                and re.match(
+                    r",\s+[A-Z][\w’'-]*(?:\s+[a-z]+ly)?\s+"
+                    r"(?:held|ruled|upheld|decided)\b",
+                    after[next_word_match.end() : next_word_match.end() + 160],
+                )
+            ):
+                return True
         if (
             terminal_dots == 2
             and next_word

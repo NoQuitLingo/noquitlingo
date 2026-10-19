@@ -35,6 +35,7 @@ from app.services.content_providers.epub.fragment_index import CanonicalFragment
 from app.services.content_providers.epub.span_json import EncodedJson, JsonWriter
 from app.services.content_providers.epub_provider import EpubLoadResult, EpubProvider
 from app.services.core.managed_storage import StorageError
+from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION
 
 REVISION = "a" * 64
 SOURCE = "epub:book@u8:0"
@@ -59,7 +60,7 @@ def chapter():
 
 
 def context(article):
-    descriptor = article_descriptor(article, unit_model_version=8)
+    descriptor = article_descriptor(article, unit_model_version=EPUB_UNIT_MODEL_VERSION)
     # Published descriptors are strict integers; article binding retains Python
     # numeric equality when a canonical fragment spells the same value as float.
     descriptor["unit_model_version"] = int(descriptor["unit_model_version"])
@@ -102,6 +103,8 @@ def project(
     ordinary_overlays=None,
 ):
     directory, package = context(article)
+    version = int(article.get("unit_model_version") or EPUB_UNIT_MODEL_VERSION)
+    source_id = f"epub:book@u{version}:0"
     if overrides:
         directory.update(overrides.get("directory", {}))
         package.update(overrides.get("package", {}))
@@ -142,7 +145,7 @@ def project(
             filename="book.epub",
             chapter_index=0,
             artifact_key=REVISION,
-            source_id=SOURCE,
+            source_id=source_id,
             requested_source_id=REQUESTED,
             core=core,
             output=writers[0],
@@ -159,7 +162,7 @@ def project(
                 *indexes,
                 chapter_index=0,
                 artifact_key=REVISION,
-                source_id=SOURCE,
+                source_id=source_id,
                 classification_sentence_count=count,
             )
             == facts
@@ -206,7 +209,7 @@ def project(
         return result
 
     assert json.loads(encoded, object_pairs_hook=unique_object) == expected
-    assert facts.source_id == SOURCE
+    assert facts.source_id == source_id
     assert facts.core_revision == REVISION
     assert facts.sentence_count == expected["sentence_count"]
     assert not list(tmp_path.glob("*.sqlite"))
