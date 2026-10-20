@@ -33,6 +33,10 @@ import {
 } from "../../../components/ui/nativeNotice";
 import { message } from "@lumoralingo/i18n";
 import {
+  subscribeLibraryReadTrace,
+  type LibraryViewObservation,
+} from "../../diagnostics/libraryReadTrace";
+import {
   resetBooksLibraryScreenShelfSession as resetSourcesScreenShelfSession,
   setBooksLibraryScreenShelfSessionForTest as setSourcesScreenShelfSessionForTest,
   BooksLibraryScreen as SourcesScreen,
@@ -2443,50 +2447,68 @@ describe("BooksLibraryScreen", () => {
   });
 
   it("restores eligible books before remote validations finish after the SQLite connection and Query runtime restart", async () => {
-    const first = renderWithProviders(<SourcesScreen hideBack />);
-    await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
-    first.unmount();
-    cacheFixture.queries.dispose();
-    cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
-    cacheFixture.nowOffset = 61_000;
-    await reopenBooksBusiness();
-    const pending: Array<(response: Response) => void> = [];
-    cacheFixture.request
-      .mockReset()
-      .mockImplementation(
-        () => new Promise<Response>((done) => pending.push(done)),
+    const views: LibraryViewObservation[] = [];
+    const stopTrace = subscribeLibraryReadTrace((event) => {
+      if (event.kind === "view") views.push(event.value);
+    });
+    try {
+      const first = renderWithProviders(<SourcesScreen hideBack />);
+      await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
+      first.unmount();
+      cacheFixture.queries.dispose();
+      cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
+      cacheFixture.nowOffset = 61_000;
+      await reopenBooksBusiness();
+      const pending: Array<(response: Response) => void> = [];
+      cacheFixture.request
+        .mockReset()
+        .mockImplementation(
+          () => new Promise<Response>((done) => pending.push(done)),
+        );
+
+      expect(
+        (
+          await (
+            await business.runtime.context()
+          ).query({ collection: "library-items", ids: ["101"], limit: 1 })
+        ).records,
+      ).toHaveLength(1);
+      business.runtime.setAvailable(true);
+      await renderSourcesScreen();
+      expect(screen.getByText("Book One")).toBeTruthy();
+      await waitFor(() => expect(pending).toHaveLength(3));
+      expect(screen.queryAllByRole("progressbar")).toHaveLength(0);
+
+      await act(async () => {
+        pending.forEach((done) => done(new Response(null, { status: 403 })));
+      });
+      expect(screen.queryByText("Book One")).toBeNull();
+      expect(screen.getByLabelText("Try again")).toBeTruthy();
+      expect(screen.queryByText("No books yet")).toBeNull();
+      expect(screen.queryByText(/Add an EPUB or PDF/)).toBeNull();
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 500));
+      });
+      expect(cacheFixture.request).toHaveBeenCalledTimes(3);
+
+      installLibraryFixtureTransport();
+      await act(async () => {
+        fireEvent.press(screen.getByLabelText("Try again"));
+      });
+      expect(screen.getByText("Book One")).toBeTruthy();
+      expect(views).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ focused: true, cacheBanner: true }),
+        ]),
       );
-
-    expect(
-      (
-        await (
-          await business.runtime.context()
-        ).query({ collection: "library-items", ids: ["101"], limit: 1 })
-      ).records,
-    ).toHaveLength(1);
-    business.runtime.setAvailable(true);
-    await renderSourcesScreen();
-    expect(screen.getByText("Book One")).toBeTruthy();
-    await waitFor(() => expect(pending).toHaveLength(3));
-    expect(screen.queryAllByRole("progressbar")).toHaveLength(0);
-
-    await act(async () => {
-      pending.forEach((done) => done(new Response(null, { status: 403 })));
-    });
-    expect(screen.queryByText("Book One")).toBeNull();
-    expect(screen.getByLabelText("Try again")).toBeTruthy();
-    expect(screen.queryByText("No books yet")).toBeNull();
-    expect(screen.queryByText(/Add an EPUB or PDF/)).toBeNull();
-    await act(async () => {
-      await new Promise((done) => setTimeout(done, 500));
-    });
-    expect(cacheFixture.request).toHaveBeenCalledTimes(3);
-
-    installLibraryFixtureTransport();
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText("Try again"));
-    });
-    expect(screen.getByText("Book One")).toBeTruthy();
+      expect(views.at(-1)).toMatchObject({
+        cacheBanner: false,
+        hasDirectory: true,
+        hasPage: true,
+      });
+    } finally {
+      stopTrace();
+    }
   });
 
   it("keeps Retry hidden when a shelf miss settles before its directory and recovers in the background", async () => {

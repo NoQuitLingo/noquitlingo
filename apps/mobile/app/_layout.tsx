@@ -66,6 +66,7 @@ import { startMobileQueryLifecycle } from "../src/lib/queryLifecycle";
 import { getMobileClientCache } from "../src/lib/mobileClientCache";
 import { bindClientReadQueryCache } from "@lumoralingo/shared";
 import { bindMobileClientReadDiagnostics } from "../src/features/diagnostics/clientReadDiagnostics";
+import { bindMobileLibraryReadDiagnostics } from "../src/features/diagnostics/libraryReadDiagnostics";
 import { bindMobileClientReadStorageProbe } from "../src/features/diagnostics/clientReadStorageProbe";
 import { motionTokens } from "../src/styles/tokens";
 import { settingsTransition } from "../src/navigation/settingsTransition";
@@ -169,6 +170,10 @@ function RootContent() {
   );
   useEffect(
     () => bindMobileClientReadDiagnostics(queryClient, getMobileClientCache()),
+    [],
+  );
+  useEffect(
+    () => bindMobileLibraryReadDiagnostics(queryClient, getMobileClientCache()),
     [],
   );
   useEffect(

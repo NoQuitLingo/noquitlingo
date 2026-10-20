@@ -32,6 +32,17 @@ For obsolete reads, `trigger` admits only fixed failure stages (`cancelled`,
 `UNKNOWN`. These identify the failing boundary, not a unique cause or an HTTP
 status. No arbitrary error properties or messages are uploaded.
 
+Library's local-first reads have a separate failure-only `library_local_data`
+observer. It keeps bounded in-memory context for local query readiness, refresh
+status, and slow/failed native business-database operations. A committed, focused
+Books error banner starts an upload; recovery, blur, account change, teardown, or
+15 seconds ends it. At most three captures start per account/root lifetime. Reads
+and refreshes are never retried by diagnostics. Query keys, resource/account IDs,
+SQL, payloads and native exception messages are not uploaded. `storage-not-started`
+means native work was not admitted; use its elapsed time and queued/running counts
+to distinguish a queue wait from immediate rejection rather than assuming timeout.
+This observer complements, not replaces, the older cache-envelope observer.
+
 The Preview root also runs one synthetic `client_cache_storage` contract probe
 after an account cache scope is admitted. It opens only an independent OP-SQLite
 connection with `location: ':memory:'` through `mobileSqliteDriver.ts`, never an

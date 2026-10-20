@@ -90,6 +90,7 @@ import {
   type BookCoverRegistry,
 } from "../components/bookCoverAnchor";
 import { markStartupPhase } from "../../diagnostics/startupTimeline";
+import { observeLibraryView } from "../../diagnostics/libraryReadTrace";
 
 const LOCAL_LIBRARY_PAGE_SIZE = 36;
 const BOOKS_LIBRARY_SOURCE_ID = "builtin:reading:local";
@@ -1029,6 +1030,32 @@ export function BooksLibraryScreen({
           ),
         }).messageDescriptor
       : null;
+  const hasCacheBanner = message === null && cacheMessage !== null;
+  const hasActionBanner = message !== null;
+  useEffect(() => {
+    observeLibraryView({
+      scope: accountScopeKey,
+      focused: isSourceScreenFocused && activeInLibraryPager,
+      loading,
+      refreshing: library.data.isRefreshing,
+      hasDirectory: library.data.hasDirectory,
+      hasPage: library.data.hasPage,
+      cacheBanner: hasCacheBanner,
+      actionBanner: hasActionBanner,
+      failure: cacheFailure,
+    });
+  }, [
+    accountScopeKey,
+    isSourceScreenFocused,
+    activeInLibraryPager,
+    loading,
+    library.data.isRefreshing,
+    library.data.hasDirectory,
+    library.data.hasPage,
+    hasCacheBanner,
+    hasActionBanner,
+    cacheFailure,
+  ]);
   const retryCachedRead = () => {
     setMessage(null);
     void library.actions.retry();
