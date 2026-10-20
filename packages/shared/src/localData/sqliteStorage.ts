@@ -192,8 +192,14 @@ export async function createSqliteLocalDataStorage(
         );
       }
       values.push(query.limit + 1);
+      // ID batches must seek the composite primary key, not scan an ordering
+      // index across the entire collection looking for an extra sentinel row.
+      // Keep normal ordered pages on their existing planner-selected indexes.
+      const index = query.ids
+        ? " INDEXED BY sqlite_autoindex_local_records_1"
+        : "";
       const rows = await database.all<StoredRecord>(
-        `SELECT * FROM local_records WHERE ${conditions.join(" AND ")} ORDER BY order_key, id_key LIMIT ?`,
+        `SELECT * FROM local_records${index} WHERE ${conditions.join(" AND ")} ORDER BY order_key, id_key LIMIT ?`,
         values,
       );
       const records = rows.slice(0, query.limit).map(decode);

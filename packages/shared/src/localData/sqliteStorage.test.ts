@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { createSqliteLocalDataStorage } from "./sqliteStorage";
 import { createCacheScope } from "../clientCache/identity";
@@ -34,7 +34,7 @@ function open() {
       }
     },
   };
-  return { db, storage: createSqliteLocalDataStorage(driver) };
+  return { db, driver, storage: createSqliteLocalDataStorage(driver) };
 }
 const scope = createCacheScope("https://example.test", "saved-account-a");
 const record = (id: string, text = id): LocalRecord => ({
@@ -71,6 +71,105 @@ describe("durable local record contract", () => {
     } while (after);
     expect(seen).toEqual(rows.map((row) => row.id));
   });
+  it("looks up a full ID batch by entity key instead of scanning the ordered collection", async () => {
+    const { db, driver, storage: opening } = open();
+    const storage = await opening;
+    const generation = await storage.admit(scope);
+    const ids = Array.from(
+      { length: 200 },
+      (_, i) => `selected:${String(i).padStart(3, "0")}`,
+    );
+    for (const prefix of ["unrelated:", "selected:"])
+      await storage.apply(scope, generation, {
+        origin: "remote",
+        upserts: Array.from({ length: 200 }, (_, i) =>
+          record(`${prefix}${String(i).padStart(3, "0")}`),
+        ),
+      });
+    const read = vi.spyOn(driver, "all");
+    try {
+      const result = await storage.query(scope, {
+        collection: "notes",
+        ids: [...ids].reverse(),
+        limit: 200,
+      });
+      expect(result.records.map((row) => row.id)).toEqual(ids);
+      expect(result.next).toBeNull();
+      const [sql, values] = read.mock.calls[0];
+      const plan = db
+        .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+        .all(...(values ?? []));
+      // A bounded ID lookup is the performance contract: a scope/collection-only
+      // ordering scan visits every unrelated row to look for the sentinel.
+      expect(
+        plan.some((row) =>
+          String(row.detail).includes("(scope=? AND collection=? AND id=?)"),
+        ),
+      ).toBe(true);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("preserves ID-query filters, UTF-16 keyset order and account isolation", async () => {
+    const storage = await open().storage;
+    const generation = await storage.admit(scope);
+    const saved = (
+      id: string,
+      order: string,
+      parent = "book",
+      text = "saved",
+    ) => ({ ...record(id, text), order, parent });
+    await storage.apply(scope, generation, {
+      origin: "remote",
+      upserts: [
+        saved("beta", "a"),
+        saved("zeta", "a"),
+        saved("supplementary", "\ud83d\ude00"),
+        saved("bmp", "\ue000"),
+        saved("wrong-parent", "a", "elsewhere"),
+        saved("wrong-search", "a", "book", "hidden"),
+        { ...saved("wrong-collection", "a"), collection: "library-items" },
+      ],
+    });
+    const other = createCacheScope("https://example.test", "saved-account-b");
+    await storage.apply(other, await storage.admit(other), {
+      origin: "remote",
+      upserts: [saved("foreign", "a")],
+    });
+    const query = {
+      collection: "notes" as const,
+      parent: "book",
+      search: "SAVED",
+      limit: 2,
+      ids: [
+        "bmp",
+        "zeta",
+        "supplementary",
+        "beta",
+        "beta",
+        "missing",
+        "foreign",
+        "wrong-parent",
+        "wrong-search",
+        "wrong-collection",
+      ],
+    };
+    const first = await storage.query(scope, query);
+    expect(first.records.map((row) => row.id)).toEqual(["beta", "zeta"]);
+    expect(first.next).toEqual({ order: "a", id: "zeta" });
+    const second = await storage.query(scope, { ...query, after: first.next! });
+    expect(second.records.map((row) => row.id)).toEqual([
+      "supplementary",
+      "bmp",
+    ]);
+    expect(second.next).toBeNull();
+    expect(await storage.query(scope, { ...query, ids: [] })).toEqual({
+      records: [],
+      next: null,
+    });
+  });
+
   it("rejects a retired account generation without advancing its checkpoint", async () => {
     const storage = await open().storage;
     const before = await storage.admit(scope);

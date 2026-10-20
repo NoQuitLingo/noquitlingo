@@ -86,8 +86,12 @@ unrelated entities can still replay. A new account admission retires cooldown
 state, not the durable pending operations.
 
 Local pagination uses deterministic order plus entity ID. Both SQLite and
-IndexedDB compare the same UTF-16 ordering. Remote batches upsert known entities;
-absence from an offset page is never a deletion. Domain code must supply explicit
+IndexedDB compare the same UTF-16 ordering. Explicit-ID SQLite queries use the
+existing composite primary key, then sort only the selected rows. An ordering-index
+scan can inspect the entire collection when the limit includes a sentinel beyond
+the requested IDs, blocking unrelated foreground reads. Full ordered-page queries
+retain their ordering indexes; filters, cursors and account scope stay unchanged.
+Remote batches upsert known entities; absence from an offset page is never a deletion. Domain code must supply explicit
 tombstones or a validated complete snapshot before retiring membership.
 
 ## Retained representations
