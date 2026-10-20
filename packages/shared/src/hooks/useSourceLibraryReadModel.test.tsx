@@ -10,6 +10,7 @@ import { sourceLibraryStateResource } from "../clientCache/resources/sourceLibra
 import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
 import { useSourceLibraryReadModel } from "./useSourceLibraryReadModel";
 import { createHookLocalDataFixture } from "./testing/localDataFixture";
+import { projectedRecord } from "../localData/records";
 import {
   libraryDirectoryLocalResource,
   libraryPageLocalResource,
@@ -140,6 +141,91 @@ afterEach(async () => {
 });
 
 describe("source library content and short-lived state model", () => {
+  it("ignores unrelated preparation commits while observing directory publication", async () => {
+    await warm();
+    local.runtime.setAvailable(false);
+    await mount();
+    const context = await local.runtime.context();
+    const query = vi.spyOn(local.storage, "query");
+    const checkpoint = vi.spyOn(local.storage, "checkpoint");
+
+    await act(async () => {
+      await context.commit({
+        origin: "remote",
+        upserts: [
+          projectedRecord("open-targets", "prepared-chapter", {}),
+          projectedRecord(
+            "library-items",
+            "library:comic-shelf:v1:staged:item",
+            {},
+          ),
+          projectedRecord(
+            "library-memberships",
+            "library:comic-shelf:v1:staged:member:0",
+            {},
+          ),
+        ],
+        checkpoint: {
+          id: "podcast:prepare-feeds",
+          recipe: 1,
+          cursor: null,
+          coverage: "partial",
+          snapshot: null,
+          synchronizedAt: Date.now(),
+        },
+      });
+      await context.commit({
+        origin: "remote",
+        checkpoint: {
+          id: "library:thumbnails",
+          recipe: 1,
+          cursor: null,
+          coverage: "partial",
+          snapshot: null,
+          synchronizedAt: Date.now(),
+        },
+      });
+    });
+    await flush();
+    expect(query).not.toHaveBeenCalled();
+    expect(checkpoint).not.toHaveBeenCalled();
+    expect(model.data.sources[0].items[0].title).toBe("Book");
+    expect(model.data.failure).toBeNull();
+
+    await act(async () => {
+      await context.commit({
+        origin: "remote",
+        upserts: [
+          projectedRecord(
+            "library-items",
+            "1",
+            library("Updated").sources[0].items[0],
+          ),
+        ],
+      });
+    });
+    await flush();
+    expect(model.data.sources[0].items[0].title).toBe("Updated");
+
+    await act(async () => {
+      await context.commit({
+        origin: "remote",
+        checkpoint: {
+          id: "library:directory",
+          recipe: 1,
+          cursor: { ids: [] },
+          coverage: "complete",
+          snapshot: null,
+          synchronizedAt: Date.now(),
+        },
+      });
+    });
+    await flush();
+    expect(model.data.sources).toEqual([]);
+    expect(model.data.isLoading).toBe(false);
+    expect(model.data.failure).toBeNull();
+  });
+
   it("publishes the explicit page before directory/state without inventing collections", async () => {
     const waiting: ((response: Response) => void)[] = [];
     request.mockImplementation(async (path) => {
@@ -296,6 +382,50 @@ describe("source library content and short-lived state model", () => {
     expect(model.data.stateFailure).toMatchObject({ code: "unavailable" });
     expect(model.data.isLoading).toBe(false);
   });
+
+  it.each(["directory", "shelf"])(
+    "waits for the pending %s before reporting a local miss, then permits recovery",
+    async (pending) => {
+      let release!: (response: Response) => void;
+      const response = new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+      request.mockImplementation(async (path) => {
+        const params = new URL(path, "https://backend.test").searchParams;
+        const kind = params.has("source_id")
+          ? "shelf"
+          : params.get("items_limit") === "0"
+            ? "directory"
+            : "state";
+        if (kind === pending) return response;
+        if (kind !== "state") throw new TypeError("offline");
+        return Response.json(library());
+      });
+      try {
+        await mount();
+        expect(model.data.hasDirectory).toBe(false);
+        expect(model.data.hasPage).toBe(false);
+        expect(model.data.isLoading).toBe(true);
+        expect(model.data.failure).toBeNull();
+
+        release(new Response(null, { status: 503 }));
+        await flush();
+        expect(model.data.isLoading).toBe(false);
+        expect(model.data.failure).toMatchObject({ code: "unavailable" });
+
+        request.mockImplementation(async () => Response.json(library()));
+        await act(async () => {
+          await model.actions.retry();
+        });
+        await flush();
+        expect(model.data.sources[0].items[0].title).toBe("Book");
+        expect(model.data.failure).toBeNull();
+      } finally {
+        release(new Response(null, { status: 503 }));
+        await flush();
+      }
+    },
+  );
 
   it("keeps the selected shelf loading when directory metadata restores before its page after failed revalidation", async () => {
     await warm();

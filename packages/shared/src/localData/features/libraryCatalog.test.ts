@@ -6,7 +6,8 @@ import { authService, publishApiMutation } from "@lumoralingo/api";
 import { ClientReadCache } from "../../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../../clientCache/memoryStorage";
 import { createCacheScope } from "../../clientCache/identity";
-import type { PreparationRecipe } from "../contracts";
+import type { LocalBatch, PreparationRecipe } from "../contracts";
+import { localBatchChanges, localChangeAffectsResource } from "../changes";
 import { bindLocalDataRuntime } from "../runtime";
 import { projectedRecord } from "../records";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
@@ -149,6 +150,116 @@ const offsets = (request: ReturnType<typeof audiobookTransport>) =>
   );
 
 describe("dedicated SQL media shelves", () => {
+  it.each([
+    audiobookShelfLocalResource,
+    comicShelfLocalResource,
+    comicDisplayStateLocalResource,
+  ])(
+    "observes publication and access markers, not background staging (%#)",
+    (createResource) => {
+      const resource = createResource(vi.fn());
+      const observes = (batch: LocalBatch) => {
+        const change = {
+          scope,
+          generation: 1,
+          kind: "commit" as const,
+          collections: [
+            ...new Set(
+              [...(batch.upserts ?? []), ...(batch.removals ?? [])].map(
+                (row) => row.collection,
+              ),
+            ),
+          ],
+          ...localBatchChanges(batch),
+        };
+        return (
+          localChangeAffectsResource(resource, change) &&
+          resource.shouldReread?.(change) !== false
+        );
+      };
+      const checkpoint = (id: string): LocalBatch => ({
+        origin: "remote",
+        checkpoint: {
+          id,
+          recipe: 1,
+          cursor: null,
+          coverage: "complete",
+          snapshot: "published",
+          synchronizedAt: 1,
+        },
+      });
+      expect(observes(checkpoint("podcast:prepare-feeds"))).toBe(false);
+      expect(observes(checkpoint(resource.id))).toBe(true);
+      expect(
+        observes({
+          origin: "remote",
+          upserts: [projectedRecord("library-items", "1", { title: "Book" })],
+        }),
+      ).toBe(false);
+      expect(
+        observes({
+          origin: "remote",
+          upserts: [
+            projectedRecord(
+              "library-items",
+              `${resource.id}:new-run:item:key`,
+              {},
+            ),
+            projectedRecord(
+              "library-memberships",
+              `${resource.id}:new-run:member:0`,
+              {},
+            ),
+          ],
+        }),
+      ).toBe(false);
+      expect(
+        observes({
+          origin: "remote",
+          removals: [
+            {
+              collection: "library-items",
+              id: `${resource.id}:old-run:item:key`,
+            },
+          ],
+        }),
+      ).toBe(false);
+      for (const marker of ["admission", "removed:key"]) {
+        expect(
+          observes({
+            origin: "remote",
+            upserts: [
+              projectedRecord(
+                "library-memberships",
+                `${resource.id}:${marker}`,
+                {},
+              ),
+            ],
+          }),
+        ).toBe(true);
+        expect(
+          observes({
+            origin: "remote",
+            removals: [
+              {
+                collection: "library-memberships",
+                id: `${resource.id}:${marker}`,
+              },
+            ],
+          }),
+        ).toBe(true);
+      }
+      expect(
+        resource.shouldReread?.({
+          scope,
+          generation: 1,
+          kind: "commit",
+          collections: ["library-items"],
+        }),
+      ).toBe(true);
+    },
+  );
+
   it("stores >200 audiobook cards through successive short pages, preserving richer semantics after SQL close/reopen and NEW cache", async () => {
     const items = Array.from({ length: 205 }, (_, index) => book(index));
     const request = audiobookTransport(items, [2, 50, 50, 50, 50, 3]);

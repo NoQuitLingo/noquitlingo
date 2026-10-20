@@ -255,13 +255,19 @@ export function useSourceLibraryReadModel({
     currentRequest,
   ]);
   const retryPages = pageError ? loadMore : page.refresh;
-  const localFailure =
-    directory.failure ?? (selectedSourceAbsent ? null : page.failure);
   // A failed revalidation cannot attest that saved content is unavailable
-  // while either initial local read is still pending. Denials and local read
-  // errors retain their immediate recovery/withdrawal semantics.
+  // while either initial read is still pending. A settled local miss also
+  // synthesizes a failure; it is not a storage error and must wait for its
+  // sibling read. Denials and genuine local read errors remain immediate.
   const restoring =
     directory.isLoading || (!selectedSourceAbsent && page.isLoading);
+  const localFailure =
+    (!restoring || directory.persistence === "failed"
+      ? directory.failure
+      : null) ??
+    (!selectedSourceAbsent && (!restoring || page.persistence === "failed")
+      ? page.failure
+      : null);
   const failure =
     (denied
       ? restricts(state.error)

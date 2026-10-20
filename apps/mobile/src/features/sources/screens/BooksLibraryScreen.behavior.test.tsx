@@ -2489,6 +2489,55 @@ describe("BooksLibraryScreen", () => {
     expect(screen.getByText("Book One")).toBeTruthy();
   });
 
+  it("keeps Retry hidden when a shelf miss settles before its directory and recovers in the background", async () => {
+    let releaseDirectory!: () => void;
+    const pendingDirectory = new Promise<void>((resolve) => {
+      releaseDirectory = resolve;
+    });
+    const request = cacheFixture.request.getMockImplementation()!;
+    cacheFixture.request.mockImplementation(async (path: string) => {
+      const params = new URL(path, "https://fixture.test").searchParams;
+      if (params.has("source_id"))
+        throw new TypeError("Network request failed");
+      if (params.get("items_limit") === "0") await pendingDirectory;
+      return request(path);
+    });
+    try {
+      await renderSourcesScreen();
+      await waitFor(() =>
+        expect(
+          business.runtime.refreshState(
+            JSON.stringify(["library", "builtin:reading:local", null]),
+          ),
+        ).toBe("failed"),
+      );
+      expect(screen.queryByLabelText("Try again")).toBeNull();
+      expect(screen.queryByText(/We couldn't load/)).toBeNull();
+      expect(screen.queryByText("No books yet")).toBeNull();
+      expect(
+        screen.getAllByLabelText("Loading shelf items…").length,
+      ).toBeGreaterThan(0);
+
+      cacheFixture.request.mockImplementation(request);
+      await act(async () => {
+        releaseDirectory();
+        business.runtime.requestRefresh(["library"]);
+        await business.runtime.synchronize(
+          libraryPageLocalResource(cacheFixture.request, {
+            sourceId: "builtin:reading:local",
+            locale: "en-US",
+            limit: 36,
+          }),
+        );
+      });
+      await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
+      expect(screen.getByLabelText("All collections, 2 items")).toBeTruthy();
+      expect(screen.queryByLabelText("Try again")).toBeNull();
+    } finally {
+      releaseDirectory();
+    }
+  });
+
   it("does not flash Retry when startup revalidation fails before saved books finish restoring", async () => {
     const first = renderWithProviders(<SourcesScreen hideBack />);
     await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());

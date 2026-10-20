@@ -46,7 +46,6 @@ const collections = [
   "library-sources",
   "library-items",
   "library-memberships",
-  "open-targets",
 ] as const;
 const collectionId = (sourceId: string, collectionKey?: string | null) =>
   JSON.stringify(["library", sourceId, collectionKey ?? null]);
@@ -127,7 +126,8 @@ export function libraryDirectoryLocalResource(
   return {
     feature: "library",
     id: directoryId,
-    collections,
+    collections: ["library-sources"],
+    checkpoints: [directoryId],
     async read(context) {
       const checkpoint = await context.checkpoint(directoryId);
       if (!checkpoint) return { complete: false };
@@ -311,11 +311,27 @@ export function libraryPageLocalResource(
   },
 ): LocalResource<LocalLibraryPage> {
   const id = collectionId(options.sourceId, options.collectionKey);
+  const checkpoints = [id, directoryId, "library:removals"];
+  let itemIds: Set<string> | undefined;
   return {
     feature: "library",
     id,
     queryKey: JSON.stringify([id, options.limit, options.search ?? ""]),
     collections,
+    checkpoints,
+    recordIds: { "library-sources": [options.sourceId] },
+    shouldReread: (change) =>
+      change.records === undefined ||
+      Boolean(change.checkpoints?.some((key) => checkpoints.includes(key))) ||
+      change.records.some(
+        (row) =>
+          (row.collection === "library-sources" &&
+            row.id === options.sourceId) ||
+          (row.collection === "library-memberships" &&
+            (row.id.startsWith(`${id}:`) || row.id.startsWith("removed:"))) ||
+          (row.collection === "library-items" &&
+            (itemIds === undefined || itemIds.has(row.id))),
+      ),
     async read(context) {
       const source = await readRecord(
         context,
@@ -373,6 +389,8 @@ export function libraryPageLocalResource(
           row.value,
         ]),
       );
+      // Item-only changes affect this window; new membership is observed above.
+      itemIds = new Set(ids);
       return {
         data: {
           source: source

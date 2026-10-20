@@ -509,6 +509,18 @@ function shelfResource<T>(
     feature: "library",
     id: shelf.id,
     collections,
+    checkpoints: [shelf.id],
+    // Staged candidates and old-run cleanup cannot change the admitted shelf.
+    // Publication, authoritative denial and explicit removal still reach it.
+    shouldReread: (change) =>
+      change.records === undefined ||
+      Boolean(change.checkpoints?.includes(shelf.id)) ||
+      change.records.some(
+        (row) =>
+          row.collection === "library-memberships" &&
+          (row.id === admissionId(shelf.id) ||
+            row.id.startsWith(`${shelf.id}:removed:`)),
+      ),
     read: (context) => readShelf(context, shelf),
     async synchronize(context) {
       let first = true;

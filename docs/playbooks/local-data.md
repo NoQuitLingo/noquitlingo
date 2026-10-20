@@ -163,8 +163,12 @@ and the `checkpoints` used by their local read (an empty list means none). Compo
 readers must extend these declarations when they add dependencies. Missing record
 metadata, including journal/receipt changes, retains conservative notification
 behavior. Own checkpoint publication and admission/restriction changes must remain
-observable. Status notifications retain the existing hook behavior; narrowing
-those render-only updates is separate from filtering committed-data rereads.
+observable. Library directory/page readers declare their own checkpoint and source
+record dependencies; unrelated preparation checkpoints and open-target updates must
+not reread shelves. Dedicated Audiobook/Comic shelves observe their publication
+checkpoint and admission/removal markers, not candidate staging or old-run cleanup.
+Status notifications retain the existing hook behavior; narrowing those render-only
+updates is separate from filtering committed-data rereads.
 
 ## Catalog and Reading owners
 
