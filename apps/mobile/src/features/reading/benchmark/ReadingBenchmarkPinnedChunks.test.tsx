@@ -17,6 +17,13 @@ const paragraphBlockMock = vi.hoisted(() => ({
   render: vi.fn(),
 }));
 
+vi.mock("expo-router", () => ({
+  useNavigation: () => ({
+    isFocused: () => true,
+    addListener: () => () => {},
+  }),
+}));
+
 vi.mock("../native/NativeParagraphBlock", async () => {
   const React = await import("react");
 

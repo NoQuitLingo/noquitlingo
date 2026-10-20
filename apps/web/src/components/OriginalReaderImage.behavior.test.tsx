@@ -224,10 +224,13 @@ async function intersect(image: Element) {
   await act(async () => fixture.intersections.get(image)?.());
 }
 async function localImage(alt = "Original") {
-  const image = screen.getByAltText(alt) as HTMLImageElement;
-  await intersect(image);
-  await waitFor(() => expect(image.getAttribute("src")).toMatch(/^blob:/));
-  return image;
+  await intersect(screen.getByAltText(alt));
+  return waitFor(() => {
+    // The display owner can replace the node when its admitted URI changes.
+    const image = screen.getByAltText(alt) as HTMLImageElement;
+    expect(image.getAttribute("src")).toMatch(/^blob:/);
+    return image;
+  });
 }
 function load(image: HTMLImageElement, width = 1200, height = 1800) {
   Object.defineProperties(image, {
@@ -451,7 +454,7 @@ it.each(["account", "foreground", "pagehide"] as const)(
         fireEvent(document, new Event("visibilitychange"));
       } else fireEvent(window, new Event("pagehide"));
     });
-    expect(image).not.toHaveAttribute("src");
+    expect(screen.getByAltText("Original")).not.toHaveAttribute("src");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(revoked).toContain(uri);
     if (kind === "foreground") {

@@ -48,6 +48,13 @@ const performanceMarkMocks = vi.hoisted(() => ({
   measureMobilePerformance: vi.fn(),
 }));
 
+vi.mock("expo-router", () => ({
+  useNavigation: () => ({
+    isFocused: () => true,
+    addListener: () => () => {},
+  }),
+}));
+
 vi.mock("../../../utils/mobilePerformanceMarks", () => performanceMarkMocks);
 
 vi.mock("react-native", async () => {

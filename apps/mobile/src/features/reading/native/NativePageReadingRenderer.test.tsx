@@ -15,6 +15,13 @@ const { mockImageGetSize, mockImagePrefetch } = vi.hoisted(() => ({
   mockImagePrefetch: vi.fn(),
 }));
 
+vi.mock("expo-router", () => ({
+  useNavigation: () => ({
+    isFocused: () => true,
+    addListener: () => () => {},
+  }),
+}));
+
 vi.mock("react-native", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-native")>();
   const React = await import("react");
