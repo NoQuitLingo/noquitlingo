@@ -637,9 +637,14 @@ function NavDashboard() {
     (continueQuery.isLoading || continueQuery.isRefreshing);
   const continueError =
     !continueQuery.value && !continueLoading ? continueQuery.error : null;
+  // A settled Continue miss cannot fail the dashboard while its saved source
+  // summary is still restoring. Either admitted section can end global loading.
   const loading =
-    continueLoading && !sourceSummary && !sourceSummaryQuery.error;
-  const error = !sourceSummary ? continueError : null;
+    !continueQuery.value &&
+    !sourceSummary &&
+    !sourceSummaryQuery.error &&
+    (continueLoading || sourceSummaryQuery.isLoading);
+  const error = !sourceSummary && !loading ? continueError : null;
   const hasReadingMetadata =
     collectionCounts.reading > 0 && homePreviewSources.reading.length > 0;
   useEffect(() => {

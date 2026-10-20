@@ -92,6 +92,14 @@ export function voiceHistoryResource(
     feature: "voice-practice",
     id: `voice:${channel}`,
     collections: ["voice-history"],
+    checkpoints: [],
+    shouldReread: (change) =>
+      change.records === undefined ||
+      change.records.some(
+        (row) =>
+          row.collection === "voice-history" &&
+          row.id.startsWith(`${channel}:`),
+      ),
     async read(context) {
       const page = await context.query({
         collection: "voice-history",

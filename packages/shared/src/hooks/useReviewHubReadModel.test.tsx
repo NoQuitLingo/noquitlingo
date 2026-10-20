@@ -229,6 +229,48 @@ describe("review landing-page cache", () => {
     expect(model.data.sync?.pendingSyncCount).toBe(3);
   });
 
+  it("defers a live failure until the saved Podcast preview restores, even when another mode is ready", async () => {
+    await mount();
+    await unmount();
+    queries.client.clear();
+    local.runtime.setAvailable(false);
+    request.mockRejectedValue(new TypeError("offline"));
+    const podcastId = podcastReviewHubResource(request, "en-US").id;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const query = local.storage.query.bind(local.storage);
+    vi.spyOn(local.storage, "query").mockImplementation(
+      async (scope, options) => {
+        if (options.ids?.includes(podcastId)) await held;
+        return query(scope, options);
+      },
+    );
+    try {
+      await mount();
+      expect(model.data.sentence).toBeDefined();
+      expect(model.data.podcast).toBeUndefined();
+      expect(model.data.loading).toBe(false);
+      const live = queries.client
+        .getQueryCache()
+        .getAll()
+        .find((entry) => entry.queryKey[0] === "review-hub-live-sync");
+      expect(live?.state.status).toBe("error");
+      expect(model.data.errors.podcast).toBeNull();
+      await act(async () => release());
+      await flush();
+      expect(model.data.podcast?.items[0]?.title).toBe("Saved clip");
+      expect(model.data.savedPreview).toBe(true);
+      // A settled live failure remains available as partial-sync feedback;
+      // hiding the premature error does not turn failed sync into success.
+      expect(model.data.errors.podcast).toBeTruthy();
+      expect(model.data.complete).toBe(false);
+    } finally {
+      release();
+    }
+  });
+
   it("uses a live pending-to-complete transition to refresh the preview, then stops polling", async () => {
     pending = 2;
     await mount();

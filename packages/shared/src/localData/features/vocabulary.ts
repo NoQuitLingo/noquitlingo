@@ -152,6 +152,13 @@ export function wordbooksLocalResource(): LocalResource<{
     id: booksId,
     feature: "vocabulary",
     collections: ["wordbooks"],
+    checkpoints: [booksId],
+    shouldReread: (change) =>
+      change.records === undefined ||
+      Boolean(change.checkpoints?.includes(booksId)) ||
+      change.records.some(
+        (row) => row.collection === "wordbooks" && row.id.startsWith("book:"),
+      ),
     async read(context) {
       const rows = await all(context, "wordbooks", "books"),
         checkpoint = await context.checkpoint(booksId);
@@ -234,6 +241,7 @@ async function savedBookEntries(
 }
 async function activeEntries(
   context: LocalReadContext,
+  checkpoints?: string[],
 ): Promise<HighlightEntries | undefined> {
   const list = await wordbooksLocalResource().read(context);
   if (!list.data || !list.complete) return;
@@ -241,6 +249,9 @@ async function activeEntries(
     phrases = new Set<string>();
   for (const book of list.data.items) {
     if (!book.is_active) continue;
+    // Register before awaiting the read: publication during restoration must
+    // schedule a fresh pass, including the first complete empty entry set.
+    checkpoints?.push(`wordbook:active:${book.id}:${book.lifetime_id}`);
     const saved = await savedBookEntries(context, book);
     if (!saved) return;
     saved.words.forEach((word) => words.add(word));
@@ -332,10 +343,20 @@ async function removePages(
   }
 }
 export function highlightsLocalResource(): LocalResource<HighlightStateResponse> {
+  const checkpoints = [highlightsId, booksId];
   return {
     id: highlightsId,
     feature: "vocabulary",
     collections: ["vocabulary", "wordbooks"],
+    checkpoints,
+    shouldReread: (change) =>
+      change.records === undefined ||
+      Boolean(change.checkpoints?.some((id) => checkpoints.includes(id))) ||
+      change.records.some(
+        (row) =>
+          (row.collection === "vocabulary" && row.id.startsWith("mastery:")) ||
+          (row.collection === "wordbooks" && row.id.startsWith("book:")),
+      ),
     async read(context) {
       const marker = await context.checkpoint(highlightsId);
       const overrides = await all(context, "vocabulary", "mastery");
@@ -368,7 +389,10 @@ export function highlightsLocalResource(): LocalResource<HighlightStateResponse>
         if (value.mastered) set.add(value.canonical_text);
         else set.delete(value.canonical_text);
       }
-      const wordbook = await activeEntries(context);
+      // Immutable highlight/entry pages are staged privately. Only publication,
+      // book metadata or mastery edits can change the displayed projection.
+      checkpoints.splice(2);
+      const wordbook = await activeEntries(context, checkpoints);
       if (wordbook) groups.wordbook = wordbook;
       for (const field of ["words", "phrases"] as const) {
         const mastered = mastery.get(field) ?? new Set(groups.mastered[field]);

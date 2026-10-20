@@ -12,7 +12,9 @@ import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
+  navigationSummaryResource,
 } from "@lumoralingo/shared/client-cache";
+import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
@@ -99,6 +101,68 @@ afterEach(async () => {
   fixture.dispose();
   mockCache.dispose();
   jest.restoreAllMocks();
+});
+
+it("waits for the saved summary before promoting a Continue miss to a dashboard error", async () => {
+  fixture.runtime.setAvailable(false);
+  mockRequest.mockResolvedValue(
+    Response.json({
+      schema_version: "1",
+      collections: {
+        reading: { count: 1, previews: [] },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    }),
+  );
+  const summary = snapshotLocalResource(
+    "navigation",
+    navigationSummaryResource(mockRequest, {
+      locale: "en-US",
+      previewLimit: 12,
+    }),
+  );
+  await summary.synchronize(await fixture.runtime.context());
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const query = fixture.storage.query.bind(fixture.storage);
+  jest
+    .spyOn(fixture.storage, "query")
+    .mockImplementation(async (scope, options) => {
+      if (options.ids?.includes(summary.id)) await held;
+      return query(scope, options);
+    });
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <NavScreen />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => {
+      const continued = client
+        .getQueryCache()
+        .getAll()
+        .find((entry) =>
+          String(entry.queryKey.at(-1)).includes("navigation-continue-v1"),
+        );
+      expect(continued?.state.status).toBe("success");
+      expect(continued?.state.fetchStatus).toBe("idle");
+      expect(continued?.state.data).toMatchObject({ complete: false });
+    });
+    expect(screen.queryByText("Try again")).toBeNull();
+    expect(screen.queryByTestId("mobile-home-continue-error")).toBeNull();
+    act(() => release());
+    // The unavailable Continue section has its own recovery; the restored
+    // summary no longer gets replaced by a whole-dashboard error.
+    expect(
+      await screen.findByTestId("mobile-home-continue-error"),
+    ).toBeVisible();
+  } finally {
+    release();
+  }
 });
 
 it("settles a failed explicit Home Retry through the existing notice", async () => {

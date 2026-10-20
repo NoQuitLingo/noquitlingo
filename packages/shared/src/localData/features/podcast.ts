@@ -206,14 +206,28 @@ export async function synchronizePodcastSubscriptions(
 export function podcastSubscriptionsLocalResource(
   request: NavigationRequest,
 ): LocalResource<CachedPodcastFeed[]> {
+  let feedIds: Set<string> | undefined;
   return {
     feature: "podcast",
     id: subscriptionCheckpoint,
-    collections,
+    collections: ["podcast-feeds"],
+    checkpoints: [subscriptionCheckpoint],
+    shouldReread: (change) =>
+      change.records === undefined ||
+      Boolean(change.checkpoints?.includes(subscriptionCheckpoint)) ||
+      change.records.some(
+        (row) =>
+          row.collection === "podcast-feeds" &&
+          (feedIds === undefined || feedIds.has(row.id)),
+      ),
     async read(context) {
       const checkpoint = await context.checkpoint(subscriptionCheckpoint);
-      if (!checkpoint) return { complete: false };
+      if (!checkpoint) {
+        feedIds = new Set();
+        return { complete: false };
+      }
       const ids = (checkpoint.cursor as { ids: string[] }).ids;
+      feedIds = new Set(ids);
       const rows = new Map(
         (await readRecords(context, "podcast-feeds", ids)).map((row) => [
           row.id,
@@ -349,11 +363,28 @@ export function podcastFeedLocalResource(
   )
     throw new LocalDataError("invalid-data");
   const checkpointId = feedCheckpoint(feedId, query, filter);
+  const checkpoints = [checkpointId, feedCheckpoint(feedId)];
+  const parent = membershipParent(feedId, query, filter);
   return {
     feature: "podcast",
     id: checkpointId,
     queryKey: `${checkpointId}:${limit}`,
     collections,
+    checkpoints,
+    recordIds: { "podcast-feeds": [String(feedId)] },
+    shouldReread: (change) =>
+      change.records === undefined ||
+      Boolean(change.checkpoints?.some((id) => checkpoints.includes(id))) ||
+      change.records.some(
+        (row) =>
+          (row.collection === "podcast-feeds" && row.id === String(feedId)) ||
+          // Episode IDs do not encode their feed. Keep row-only additions and
+          // removals observable, including items outside the current window.
+          row.collection === "podcast-episodes" ||
+          (filter !== "all" &&
+            row.collection === "podcast-memberships" &&
+            row.id.startsWith(`${parent}:`)),
+      ),
     async read(context) {
       const feed = await readRecord(context, "podcast-feeds", String(feedId));
       const checkpoint = await context.checkpoint(checkpointId);
@@ -600,7 +631,9 @@ export function podcastEpisodeLocalResource(
   return {
     feature: "podcast",
     id: `podcast:episode:${episodeId}`,
-    collections,
+    collections: ["podcast-episodes"],
+    checkpoints: [],
+    recordIds: { "podcast-episodes": [String(episodeId)] },
     async read(context) {
       const row = await readRecord(
         context,

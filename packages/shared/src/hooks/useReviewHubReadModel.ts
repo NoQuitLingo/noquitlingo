@@ -250,10 +250,19 @@ export function useReviewHubReadModel({
   const hasData = Boolean(
     sentenceValue || readingValue || (podcastEnabled && podcastValue),
   );
+  // Live inventory is independent of saved preview restoration. A fast network
+  // failure cannot declare the selected mode unavailable before its local read.
+  // Authoritative denials and genuine local read failures remain observable.
+  const liveDenied =
+    live.error instanceof CacheReadError &&
+    ["unauthorized", "forbidden", "not-found"].includes(live.error.code);
   const errors = {
     sentence: sentence.data.error,
     reading: reading.data.error,
-    podcast: podcastEnabled ? podcast.data.error || live.error : null,
+    podcast: podcastEnabled
+      ? podcast.data.error ||
+        (!podcast.data.isLoading || liveDenied ? live.error : null)
+      : null,
   };
   const error = errors.sentence || errors.reading || errors.podcast || null;
   return {
