@@ -34,7 +34,12 @@ function open() {
       }
     },
   };
-  return { db, driver, storage: createSqliteLocalDataStorage(driver) };
+  return {
+    db,
+    driver,
+    connection,
+    storage: createSqliteLocalDataStorage(driver),
+  };
 }
 const scope = createCacheScope("https://example.test", "saved-account-a");
 const record = (id: string, text = id): LocalRecord => ({
@@ -47,30 +52,51 @@ const record = (id: string, text = id): LocalRecord => ({
   value: { text },
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const db of databases.splice(0)) db.close();
 });
 
 describe("durable local record contract", () => {
-  it("keeps later locally stored pages without a remote refresh or three-page limit", async () => {
-    const storage = await open().storage;
-    const generation = await storage.admit(scope);
-    const rows = Array.from({ length: 180 }, (_, i) =>
-      record(String(i).padStart(3, "0")),
-    );
-    await storage.apply(scope, generation, { origin: "remote", upserts: rows });
-    const seen: string[] = [];
-    let after;
-    do {
-      const page = await storage.query(scope, {
-        collection: "notes",
-        limit: 36,
-        after,
+  it.each([undefined, "book"])(
+    "seeks later pages with tied order values (parent %s)",
+    async (parent) => {
+      const { db, driver, storage: opening } = open();
+      const storage = await opening;
+      const generation = await storage.admit(scope);
+      const rows = Array.from({ length: 180 }, (_, i) => ({
+        ...record(String(i).padStart(3, "0")),
+        order: String(Math.floor(i / 3)).padStart(3, "0"),
+      }));
+      await storage.apply(scope, generation, {
+        origin: "remote",
+        upserts: rows,
       });
-      seen.push(...page.records.map((row) => row.id));
-      after = page.next ?? undefined;
-    } while (after);
-    expect(seen).toEqual(rows.map((row) => row.id));
-  });
+      const read = vi.spyOn(driver, "all");
+      const seen: string[] = [];
+      let after;
+      do {
+        const page = await storage.query(scope, {
+          collection: "notes",
+          parent,
+          limit: 35,
+          after,
+        });
+        seen.push(...page.records.map((row) => row.id));
+        after = page.next ?? undefined;
+      } while (after);
+      expect(seen).toEqual(rows.map((row) => row.id));
+      for (const [sql, values] of read.mock.calls.slice(1)) {
+        const plan = db
+          .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+          .all(...(values ?? []));
+        expect(
+          plan.some((row) =>
+            String(row.detail).includes("(order_key,id_key)>(?,?)"),
+          ),
+        ).toBe(true);
+      }
+    },
+  );
   it("looks up a full ID batch by entity key instead of scanning the ordered collection", async () => {
     const { db, driver, storage: opening } = open();
     const storage = await opening;
@@ -193,9 +219,10 @@ describe("durable local record contract", () => {
       (await storage.query(scope, { collection: "notes", limit: 10 })).records,
     ).toEqual([]);
   });
-  it("a late receipt preserves a newer edit and the remaining pending intent", async () => {
-    const storage = await open().storage,
-      generation = await storage.admit(scope);
+  it("targets receipts by entity while preserving newer edits and other accounts", async () => {
+    const { db, connection, storage: opening } = open();
+    const storage = await opening;
+    const generation = await storage.admit(scope);
     const command = (id: string, text: string) => ({
       id,
       command: "notes.update",
@@ -214,7 +241,20 @@ describe("durable local record contract", () => {
       upserts: [record("a", "second")],
       operation: command("two", "second"),
     });
+    const other = createCacheScope("https://example.test", "other-account");
+    await storage.apply(other, await storage.admit(other), {
+      origin: "local",
+      upserts: [record("a", "foreign")],
+      operation: command("one", "foreign"),
+    });
     if (first.status !== "committed") throw new Error("Missing commit");
+    expect(
+      await storage.apply(scope, generation, {
+        origin: "remote",
+        receipt: { id: "one", sequence: first.sequence + 1 },
+      }),
+    ).toEqual({ status: "obsolete" });
+    const writes = vi.spyOn(connection, "run");
     await storage.apply(scope, generation, {
       origin: "remote",
       receipt: { id: "one", sequence: first.sequence },
@@ -222,12 +262,88 @@ describe("durable local record contract", () => {
     });
     expect(
       (await storage.query(scope, { collection: "notes", limit: 10 }))
-        .records[0].value,
-    ).toEqual({ text: "second" });
-    expect((await storage.operations(scope, 10)).map((row) => row.id)).toEqual([
-      "two",
-    ]);
+        .records[0],
+    ).toMatchObject({
+      value: { text: "second" },
+      pendingOperation: "two",
+    });
+    const remaining = await storage.operations(scope, 10);
+    expect(remaining.map((row) => row.id)).toEqual(["two"]);
+    await storage.apply(scope, generation, {
+      origin: "remote",
+      receipt: { id: "two", sequence: remaining[0].sequence },
+    });
+    expect(
+      (await storage.query(scope, { collection: "notes", limit: 10 }))
+        .records[0],
+    ).toMatchObject({
+      value: { text: "second" },
+      pendingOperation: null,
+    });
+    expect(
+      (await storage.query(other, { collection: "notes", limit: 10 }))
+        .records[0],
+    ).toMatchObject({
+      value: { text: "foreign" },
+      pendingOperation: "one",
+    });
+    expect(await storage.operations(scope, 10)).toEqual([]);
+    const [sql, values] = writes.mock.calls.find(([sql]) =>
+      sql.startsWith("UPDATE local_records SET pending"),
+    )!;
+    const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...(values ?? []));
+    expect(
+      plan.some((row) =>
+        String(row.detail).includes("(scope=? AND collection=? AND id=?)"),
+      ),
+    ).toBe(true);
   });
+  it("adds the replay blocker index to existing v2 data without replacing pending work", async () => {
+    const { db, driver, storage: opening } = open();
+    const storage = await opening;
+    const generation = await storage.admit(scope);
+    for (let i = 0; i < 50; i++)
+      await storage.apply(scope, generation, {
+        origin: "local",
+        upserts: [record("same", `edit:${i}`)],
+        operation: {
+          id: `op:${i}`,
+          command: "notes.update",
+          collection: "notes",
+          entityId: "same",
+          payload: { edit: i },
+          basis: null,
+        },
+      });
+    await storage.quarantine(scope, "op:25", "conflict");
+    // This is the unchanged v2 schema before the additive index existed.
+    db.exec("DROP INDEX local_operations_blocked");
+    const reopened = await createSqliteLocalDataStorage(driver);
+    expect(await reopened.generation(scope)).toBe(generation);
+    expect(
+      (await reopened.query(scope, { collection: "notes", limit: 1 }))
+        .records[0],
+    ).toMatchObject({ value: { text: "edit:49" }, pendingOperation: "op:49" });
+    const read = vi.spyOn(driver, "all");
+    expect(
+      (await reopened.operations(scope, 100)).map((row) => row.id),
+    ).toEqual(Array.from({ length: 25 }, (_, i) => `op:${i}`));
+    const [sql, values] = read.mock.calls[0];
+    const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...(values ?? []));
+    expect(
+      plan.some(
+        (row) =>
+          String(row.detail).includes("local_operations_blocked") &&
+          String(row.detail).includes("sequence<?"),
+      ),
+    ).toBe(true);
+    expect(
+      db
+        .prepare("SELECT count(*) AS n FROM local_operations WHERE scope = ?")
+        .get(scope)?.n,
+    ).toBe(50);
+  });
+
   it("protects pending entities by collection across bulk upserts and removals", async () => {
     const storage = await open().storage;
     const generation = await storage.admit(scope);

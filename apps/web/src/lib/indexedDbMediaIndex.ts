@@ -153,9 +153,12 @@ export async function createIndexedDbMediaIndex(): Promise<
         const current = await generation(tx, scope);
         tx.objectStore("scopes").put({ scope, generation: current + 1 });
         const store = tx.objectStore("entries");
+        if (key !== undefined) {
+          store.delete([scope, key]);
+          return;
+        }
         for (const row of await rows(tx))
-          if (row.scope === scope && (key === undefined || row.key === key))
-            store.delete([row.scope, row.key]);
+          if (row.scope === scope) store.delete([row.scope, row.key]);
       }),
     references: (now) =>
       transaction(async (tx) => {

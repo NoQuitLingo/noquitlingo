@@ -36,27 +36,40 @@ function request<T>(value: IDBRequest<T>): Promise<T> {
 export async function createIndexedDbLocalDataStorage(
   factory: IDBFactory = indexedDB,
 ): Promise<LocalDataStorage> {
-  const opening = factory.open("lumoralingo-client-data", 1);
-  opening.onupgradeneeded = () => {
+  const opening = factory.open("lumoralingo-client-data", 2);
+  opening.onupgradeneeded = (event) => {
     const db = opening.result;
-    db.createObjectStore("scopes", { keyPath: "scope" });
-    const records = db.createObjectStore("records", {
-      keyPath: ["scope", "collection", "id"],
-    });
-    records.createIndex("ordered", ["scope", "collection", "order", "id"]);
-    records.createIndex("parent", [
-      "scope",
-      "collection",
-      "parent",
-      "order",
-      "id",
-    ]);
-    db.createObjectStore("checkpoints", { keyPath: ["scope", "id"] });
-    const operations = db.createObjectStore("operations", {
-      keyPath: ["scope", "id"],
-    });
-    operations.createIndex("pending", ["scope", "state", "sequence"]);
-    operations.createIndex("entity", ["scope", "collection", "entityId"]);
+    if (event.oldVersion < 1) {
+      db.createObjectStore("scopes", { keyPath: "scope" });
+      const records = db.createObjectStore("records", {
+        keyPath: ["scope", "collection", "id"],
+      });
+      records.createIndex("ordered", ["scope", "collection", "order", "id"]);
+      records.createIndex("parent", [
+        "scope",
+        "collection",
+        "parent",
+        "order",
+        "id",
+      ]);
+      db.createObjectStore("checkpoints", { keyPath: ["scope", "id"] });
+      const operations = db.createObjectStore("operations", {
+        keyPath: ["scope", "id"],
+      });
+      operations.createIndex("pending", ["scope", "state", "sequence"]);
+      operations.createIndex("entity", ["scope", "collection", "entityId"]);
+    }
+    // IndexedDB populates the additive index from existing v1 journal rows.
+    // Records, checkpoints, generations and pending intent remain untouched.
+    opening
+      .transaction!.objectStore("operations")
+      .createIndex("entity-state", [
+        "scope",
+        "collection",
+        "entityId",
+        "state",
+        "sequence",
+      ]);
   };
   const db = await request(opening);
   db.onversionchange = () => db.close();
@@ -458,6 +471,8 @@ export async function createIndexedDbLocalDataStorage(
         const owner = tx.objectStore("operations");
         return new Promise<LocalOperation[]>((resolve, reject) => {
           const found: LocalOperation[] = [];
+          const blockers = owner.index("entity-state");
+          const firstBlocked = new Map<string, number>();
           const cursor = owner
             .index("pending")
             .openCursor(
@@ -476,29 +491,53 @@ export async function createIndexedDbLocalDataStorage(
             }
             const { scope: _scope, ...operation } =
               current.value as Scoped<LocalOperation>;
-            const related = owner
-              .index("entity")
-              .getAll(
-                IDBKeyRange.only([
-                  scope,
-                  operation.collection,
-                  operation.entityId,
-                ]),
-              );
-            related.onerror = () =>
-              reject(new LocalDataError("storage-unavailable"));
-            related.onsuccess = () => {
-              if (
-                !(related.result as LocalOperation[]).some(
-                  (item) =>
-                    item.state !== "pending" &&
-                    item.sequence < operation.sequence,
-                )
-              )
-                found.push(operation);
+            const entity = JSON.stringify([
+              operation.collection,
+              operation.entityId,
+            ]);
+            const next = (blockedAt: number) => {
+              if (blockedAt >= operation.sequence) found.push(operation);
               if (found.length >= count) resolve(found);
               else current.continue();
             };
+            const cached = firstBlocked.get(entity);
+            if (cached !== undefined) {
+              next(cached);
+              return;
+            }
+            // At most two key reads per entity in this transaction, never its
+            // full operation history or payloads. Earlier pending edits remain
+            // replayable even if a later edit is quarantined.
+            void Promise.all(
+              ["conflict", "restricted"].map((state) => {
+                const key = [
+                  scope,
+                  operation.collection,
+                  operation.entityId,
+                  state,
+                ];
+                return request(
+                  blockers.openKeyCursor(
+                    IDBKeyRange.bound(
+                      [...key, 0],
+                      [...key, Number.MAX_SAFE_INTEGER],
+                    ),
+                  ),
+                );
+              }),
+            )
+              .then((cursors) => {
+                const blockedAt = Math.min(
+                  ...cursors.map((cursor) =>
+                    cursor
+                      ? Number((cursor.key as IDBValidKey[])[4])
+                      : Infinity,
+                  ),
+                );
+                firstBlocked.set(entity, blockedAt);
+                next(blockedAt);
+              })
+              .catch(reject);
           };
         });
       });

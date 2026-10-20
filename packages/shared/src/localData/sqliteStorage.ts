@@ -124,6 +124,11 @@ export async function createSqliteLocalDataStorage(
     await tx.run(
       "CREATE INDEX IF NOT EXISTS local_operations_entity ON local_operations(scope, collection, entity_id)",
     );
+    // Only quarantines can block replay. Do not rescan an entity's pending
+    // history for each candidate; this additive index also upgrades v2 stores.
+    await tx.run(
+      "CREATE INDEX IF NOT EXISTS local_operations_blocked ON local_operations(scope, collection, entity_id, sequence) WHERE state != 'pending'",
+    );
     const columns = await tx.all<{ name: string }>(
       "PRAGMA table_info(local_scopes)",
     );
@@ -184,9 +189,8 @@ export async function createSqliteLocalDataStorage(
         values.push(query.search);
       }
       if (query.after) {
-        conditions.push("(order_key > ? OR (order_key = ? AND id_key > ?))");
+        conditions.push("(order_key, id_key) > (?, ?)");
         values.push(
-          localOrderKey(query.after.order),
           localOrderKey(query.after.order),
           localOrderKey(query.after.id),
         );
@@ -227,12 +231,17 @@ export async function createSqliteLocalDataStorage(
         const state = await scopeState(tx, scope);
         if (state.erased || !state.generation || state.generation !== expected)
           return { status: "obsolete" as const };
+        let receipt:
+          { collection: LocalCollection; entity_id: string } | undefined;
         if (batch.receipt) {
-          const [pending] = await tx.all(
-            "SELECT id FROM local_operations WHERE scope = ? AND id = ? AND sequence = ?",
+          [receipt] = await tx.all<{
+            collection: LocalCollection;
+            entity_id: string;
+          }>(
+            "SELECT collection, entity_id FROM local_operations WHERE scope = ? AND id = ? AND sequence = ?",
             [scope, batch.receipt.id, batch.receipt.sequence],
           );
-          if (!pending) return { status: "obsolete" as const };
+          if (!receipt) return { status: "obsolete" as const };
         }
         if (batch.ifRecord) {
           const [record] = await tx.all<{ revision: string | null }>(
@@ -270,14 +279,16 @@ export async function createSqliteLocalDataStorage(
             };
           }
         }
-        if (batch.receipt) {
+        if (batch.receipt && receipt) {
           await tx.run(
             "DELETE FROM local_operations WHERE scope = ? AND id = ? AND sequence = ?",
             [scope, batch.receipt.id, batch.receipt.sequence],
           );
+          // The validated receipt owns one entity. A newer local edit keeps its
+          // different pending marker even when this earlier operation retires.
           await tx.run(
-            "UPDATE local_records SET pending = NULL WHERE scope = ? AND pending = ? AND NOT EXISTS (SELECT 1 FROM local_operations WHERE scope = ? AND id = ?)",
-            [scope, batch.receipt.id, scope, batch.receipt.id],
+            "UPDATE local_records SET pending = NULL WHERE scope = ? AND collection = ? AND id = ? AND pending = ?",
+            [scope, receipt.collection, receipt.entity_id, batch.receipt.id],
           );
         }
         const sequence = state.sequence + 1;

@@ -342,6 +342,11 @@ rejections and timed-out authoritative withdrawals still fail closed. Waiting
 readers retain the same bounded deadline, generations, and admission fences.
 Do not clear healthy media files merely to recover a late successful commit.
 
+Single-key browser media invalidation deletes the scoped compound key directly,
+without enumerating the media index. It still advances the account generation to
+fence older writers, including when that key is absent. Whole-scope invalidation
+retains its separate enumeration and must preserve other accounts.
+
 File and index publication must be atomic. Repair removes orphaned index rows,
 orphaned files, and abandoned temporary files without crossing the owned root.
 If an indexed file is missing or reclaimed by the OS, refetch it; a `304` without

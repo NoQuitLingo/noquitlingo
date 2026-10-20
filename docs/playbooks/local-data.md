@@ -70,7 +70,13 @@ queue-admission deadline is independent of transaction completion.
 Local mutations and their operation intent also commit atomically. Operations use
 stable retry identities and monotonic local sequences. Acknowledgment retires only its exact operation
 and sequence; newer pending edits protect their local projection from ingestion.
-Conflicts/restrictions preserve pending payloads without replaying them.
+Conflicts/restrictions preserve pending payloads without replaying them. SQLite
+acknowledgement clears only the validated operation's exact entity and matching
+pending marker, never an account-wide record scan. Replay blocker lookup uses a
+partial SQLite index of quarantined operations; IndexedDB v2 adds an
+entity/state/sequence index without replacing records or journal entries. Its
+replay selection caches the earliest blocker per entity only for that read
+transaction, preserving sequence order and conflict/restriction boundaries.
 
 Each replay command execution has a 15-second whole-operation deadline, even if
 transport ignores abort. Its child context fences local reads and commits before
@@ -90,7 +96,8 @@ IndexedDB compare the same UTF-16 ordering. Explicit-ID SQLite queries use the
 existing composite primary key, then sort only the selected rows. An ordering-index
 scan can inspect the entire collection when the limit includes a sentinel beyond
 the requested IDs, blocking unrelated foreground reads. Full ordered-page queries
-retain their ordering indexes; filters, cursors and account scope stay unchanged.
+retain their ordering indexes and seek composite `(order_key, id_key)` cursor
+ranges rather than rescanning earlier pages. Filters and account scope stay unchanged.
 Remote batches upsert known entities; absence from an offset page is never a deletion. Domain code must supply explicit
 tombstones or a validated complete snapshot before retiring membership.
 

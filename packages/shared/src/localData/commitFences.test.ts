@@ -89,6 +89,71 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
     expect(await storage.operations(scope, 10)).toEqual([]);
     expect(await storage.checkpoint(scope, "edits")).toBeNull();
   });
+  it(`${adapter}: limits ordered replay without crossing quarantine, entity or account boundaries`, async () => {
+    const { storage, generation } = await fixture();
+    const enqueue = async (
+      id: string,
+      entityId: string,
+      collection: "notes" | "study-results" = "notes",
+    ) => {
+      const result = await storage.apply(scope, generation, {
+        origin: "local",
+        operation: {
+          id,
+          command: "notes.update",
+          collection,
+          entityId,
+          payload: { id },
+          basis: null,
+        },
+      });
+      if (result.status !== "committed") throw new Error("Missing operation");
+      return { id, sequence: result.sequence };
+    };
+    await enqueue("a-before", "a");
+    const conflict = await enqueue("a-conflict", "a");
+    await enqueue("a-after", "a");
+    await enqueue("b-before", "b");
+    await enqueue("b-restricted", "b");
+    await enqueue("b-after", "b");
+    await enqueue("other-collection", "a", "study-results");
+    await enqueue("unrelated", "z");
+    await storage.quarantine(scope, "a-conflict", "conflict");
+    await storage.quarantine(scope, "b-restricted", "restricted");
+    const other = createCacheScope("https://commit-fences.test", "other");
+    await storage.apply(other, await storage.admit(other), {
+      origin: "local",
+      operation: {
+        id: "foreign",
+        command: "notes.update",
+        collection: "notes",
+        entityId: "z",
+        payload: {},
+        basis: null,
+      },
+    });
+    await storage.quarantine(other, "foreign", "conflict");
+    expect((await storage.operations(scope, 2)).map((row) => row.id)).toEqual([
+      "a-before",
+      "b-before",
+    ]);
+    expect((await storage.operations(scope, 10)).map((row) => row.id)).toEqual([
+      "a-before",
+      "b-before",
+      "other-collection",
+      "unrelated",
+    ]);
+    await storage.apply(scope, generation, {
+      origin: "remote",
+      receipt: conflict,
+    });
+    expect((await storage.operations(scope, 3)).map((row) => row.id)).toEqual([
+      "a-before",
+      "a-after",
+      "b-before",
+    ]);
+  });
+
   it(`${adapter}: duplicate receipts cannot restore old checkpoints or projections`, async () => {
     const { storage, generation } = await fixture();
     await storage.apply(scope, generation, {

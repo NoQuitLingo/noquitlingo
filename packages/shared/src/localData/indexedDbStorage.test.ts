@@ -11,6 +11,7 @@ import type {
   LocalChange,
   LocalCheckpoint,
   LocalCollection,
+  LocalOperation,
   NewLocalOperation,
 } from "./contracts";
 import { createIndexedDbLocalDataStorage } from "./indexedDbStorage";
@@ -82,6 +83,111 @@ it("bounds exact-ID reads to unique requested keys while preserving filters and 
   });
   expect(reads).toHaveBeenCalledTimes(10);
   expect(cursors).not.toHaveBeenCalled();
+});
+
+it("upgrades v1 without losing records or intent and reads each entity's blocker keys once", async () => {
+  vi.stubGlobal("BroadcastChannel", undefined);
+  vi.stubGlobal("IDBKeyRange", IDBKeyRange);
+  const factory = new IDBFactory();
+  const legacy = await new Promise<IDBDatabase>((resolve, reject) => {
+    const opening = factory.open("lumoralingo-client-data", 1);
+    opening.onerror = () => reject(opening.error);
+    opening.onsuccess = () => resolve(opening.result);
+    opening.onupgradeneeded = () => {
+      const db = opening.result;
+      db.createObjectStore("scopes", { keyPath: "scope" }).put({
+        scope,
+        generation: 7,
+        sequence: 50,
+      });
+      const records = db.createObjectStore("records", {
+        keyPath: ["scope", "collection", "id"],
+      });
+      records.createIndex("ordered", ["scope", "collection", "order", "id"]);
+      records.createIndex("parent", [
+        "scope",
+        "collection",
+        "parent",
+        "order",
+        "id",
+      ]);
+      records.put({
+        ...projectedRecord("notes", "same", { text: "saved v1" }),
+        scope,
+        pendingOperation: "op:49",
+      });
+      db.createObjectStore("checkpoints", { keyPath: ["scope", "id"] }).put({
+        scope,
+        id: "saved",
+        recipe: 1,
+        coverage: "complete",
+        snapshot: "v1",
+        cursor: null,
+        synchronizedAt: 1,
+      });
+      const operations = db.createObjectStore("operations", {
+        keyPath: ["scope", "id"],
+      });
+      operations.createIndex("pending", ["scope", "state", "sequence"]);
+      operations.createIndex("entity", ["scope", "collection", "entityId"]);
+      for (let i = 0; i < 50; i++) {
+        const operation: LocalOperation = {
+          id: `op:${i}`,
+          command: "notes.update",
+          collection: "notes",
+          entityId: "same",
+          payload: { edit: i },
+          basis: null,
+          sequence: i + 1,
+          state: i === 25 ? "conflict" : i === 40 ? "restricted" : "pending",
+        };
+        operations.put({ ...operation, scope });
+      }
+    };
+  });
+  cleanup.push(() => legacy.close());
+  legacy.onversionchange = () => legacy.close();
+  const open = factory.open.bind(factory);
+  let database!: IDBDatabase;
+  vi.spyOn(factory, "open").mockImplementation((name, version) => {
+    const opening = open(name, version);
+    opening.addEventListener("success", () => {
+      database = opening.result;
+    });
+    return opening;
+  });
+  const storage = await createIndexedDbLocalDataStorage(factory);
+  cleanup.push(() => database.close());
+  expect(database.version).toBe(2);
+  expect(await storage.generation(scope)).toBe(7);
+  const histories = vi.spyOn(IDBIndex.prototype, "getAll");
+  const keys = vi.spyOn(IDBIndex.prototype, "openKeyCursor");
+  expect((await storage.operations(scope, 100)).map((row) => row.id)).toEqual(
+    Array.from({ length: 25 }, (_, i) => `op:${i}`),
+  );
+  expect(histories).not.toHaveBeenCalled();
+  expect(keys).toHaveBeenCalledTimes(2);
+  expect(
+    (
+      await storage.query(scope, {
+        collection: "notes",
+        ids: ["same"],
+        limit: 1,
+      })
+    ).records[0],
+  ).toMatchObject({ value: { text: "saved v1" }, pendingOperation: "op:49" });
+  expect(await storage.checkpoint(scope, "saved")).toMatchObject({
+    snapshot: "v1",
+    coverage: "complete",
+  });
+  const tx = database.transaction("operations", "readonly");
+  const count = tx.objectStore("operations").count();
+  expect(
+    await new Promise<number>((resolve, reject) => {
+      count.onsuccess = () => resolve(count.result);
+      count.onerror = () => reject(count.error);
+    }),
+  ).toBe(50);
 });
 
 async function fixture() {
