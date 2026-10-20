@@ -129,6 +129,57 @@ describe("durable local record contract", () => {
       "two",
     ]);
   });
+  it("protects pending entities by collection across bulk upserts and removals", async () => {
+    const storage = await open().storage;
+    const generation = await storage.admit(scope);
+    for (const id of ["shared", "held-removal"]) {
+      await storage.apply(scope, generation, {
+        origin: "local",
+        upserts: [record(id, "offline edit")],
+        operation: {
+          id: `edit-${id}`,
+          command: "notes.update",
+          collection: "notes",
+          entityId: id,
+          payload: { text: "offline edit" },
+          basis: "1",
+        },
+      });
+    }
+    await storage.quarantine(scope, "edit-shared", "conflict");
+    await storage.apply(scope, generation, {
+      origin: "remote",
+      upserts: [{ ...record("held-removal"), collection: "library-items" }],
+    });
+    await storage.apply(scope, generation, {
+      origin: "remote",
+      upserts: [
+        record("shared", "server edit"),
+        { ...record("shared", "updated book"), collection: "library-items" },
+        ...Array.from({ length: 198 }, (_, index) => record(`remote-${index}`)),
+      ],
+      removals: [
+        { collection: "notes", id: "held-removal" },
+        { collection: "library-items", id: "held-removal" },
+      ],
+    });
+    const notes = await storage.query(scope, {
+      collection: "notes",
+      limit: 200,
+    });
+    expect(notes.records).toHaveLength(200);
+    expect(
+      notes.records
+        .filter((row) => ["shared", "held-removal"].includes(row.id))
+        .map((row) => row.value),
+    ).toEqual([{ text: "offline edit" }, { text: "offline edit" }]);
+    expect(
+      (
+        await storage.query(scope, { collection: "library-items", limit: 200 })
+      ).records.map((row) => ({ id: row.id, value: row.value })),
+    ).toEqual([{ id: "shared", value: { text: "updated book" } }]);
+  });
+
   it("rolls back metadata and checkpoint together when storage rejects a batch", async () => {
     const { db, storage: opening } = open(),
       storage = await opening;
@@ -139,7 +190,9 @@ describe("durable local record contract", () => {
     await expect(
       storage.apply(scope, generation, {
         origin: "remote",
-        upserts: [record("a")],
+        upserts: Array.from({ length: 200 }, (_, index) =>
+          record(`row-${index}`),
+        ),
         checkpoint: {
           id: "notes",
           recipe: 1,

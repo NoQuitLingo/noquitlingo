@@ -24,6 +24,19 @@ import { localBatchChanges } from "./changes";
 
 const APPLICATION_ID = 0x4c4c4441; // LLDA: never shares the disposable LLCH schema.
 const VERSION = 2;
+// Eleven bindings per record; stay below older SQLite's 999-variable limit.
+const UPSERT_ROWS = 80;
+function idsByCollection(
+  rows: readonly Pick<LocalRecord, "collection" | "id">[],
+) {
+  const groups = new Map<LocalCollection, Set<string>>();
+  for (const row of rows) {
+    let ids = groups.get(row.collection);
+    if (!ids) groups.set(row.collection, (ids = new Set()));
+    ids.add(row.id);
+  }
+  return groups;
+}
 /** Match IndexedDB's UTF-16 string ordering, including non-BMP entity IDs. */
 export function localOrderKey(value: string): string {
   let key = "";
@@ -263,31 +276,38 @@ export async function createSqliteLocalDataStorage(
         }
         const sequence = state.sequence + 1;
         const collections = new Set<LocalCollection>();
-        const protectedEntity = async (
-          collection: LocalCollection,
-          id: string,
-        ) =>
-          batch.origin === "remote" &&
-          (
-            await tx.all(
-              "SELECT id FROM local_operations WHERE scope = ? AND collection = ? AND entity_id = ? LIMIT 1",
-              [scope, collection, id],
-            )
-          ).length > 0;
-        for (const row of batch.upserts ?? []) {
-          if (await protectedEntity(row.collection, row.id)) continue;
-          const pending =
-            batch.operation?.collection === row.collection &&
-            batch.operation.entityId === row.id
-              ? batch.operation.id
-              : (row.pendingOperation ?? null);
+        // Reads share Mobile's native executor with this entire transaction.
+        // Check pending intent once per collection, after retiring the receipt,
+        // instead of holding the slot for two native round trips per entity.
+        // A validated batch has at most 200 upserts + 200 removals (<999 binds).
+        const protectedIds = new Map<LocalCollection, Set<string>>();
+        if (batch.origin === "remote") {
+          for (const [collection, ids] of idsByCollection([
+            ...(batch.upserts ?? []),
+            ...(batch.removals ?? []),
+          ])) {
+            const rows = await tx.all<{ entity_id: string }>(
+              `SELECT DISTINCT entity_id FROM local_operations WHERE scope = ? AND collection = ? AND entity_id IN (${[...ids].map(() => "?").join(",")})`,
+              [scope, collection, ...ids],
+            );
+            protectedIds.set(
+              collection,
+              new Set(rows.map((row) => row.entity_id)),
+            );
+          }
+        }
+        const writable = (row: Pick<LocalRecord, "collection" | "id">) =>
+          !protectedIds.get(row.collection)?.has(row.id);
+        const upserts = (batch.upserts ?? []).filter(writable);
+        for (let offset = 0; offset < upserts.length; offset += UPSERT_ROWS) {
+          const rows = upserts.slice(offset, offset + UPSERT_ROWS);
           await tx.run(
             `INSERT INTO local_records(scope, collection, id, parent, ordering, order_key, id_key, search, revision, payload, pending)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES ${rows.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(",")}
             ON CONFLICT(scope, collection, id) DO UPDATE SET parent = excluded.parent, ordering = excluded.ordering,
             order_key = excluded.order_key, id_key = excluded.id_key, search = excluded.search,
             revision = excluded.revision, payload = excluded.payload, pending = excluded.pending`,
-            [
+            rows.flatMap((row) => [
               scope,
               row.collection,
               row.id,
@@ -298,18 +318,22 @@ export async function createSqliteLocalDataStorage(
               row.search,
               row.revision,
               JSON.stringify(row.value),
-              pending,
-            ],
+              batch.operation?.collection === row.collection &&
+              batch.operation.entityId === row.id
+                ? batch.operation.id
+                : (row.pendingOperation ?? null),
+            ]),
           );
-          collections.add(row.collection);
+          for (const row of rows) collections.add(row.collection);
         }
-        for (const row of batch.removals ?? []) {
-          if (await protectedEntity(row.collection, row.id)) continue;
+        for (const [collection, ids] of idsByCollection(
+          (batch.removals ?? []).filter(writable),
+        )) {
           await tx.run(
-            "DELETE FROM local_records WHERE scope = ? AND collection = ? AND id = ?",
-            [scope, row.collection, row.id],
+            `DELETE FROM local_records WHERE scope = ? AND collection = ? AND id IN (${[...ids].map(() => "?").join(",")})`,
+            [scope, collection, ...ids],
           );
-          collections.add(row.collection);
+          collections.add(collection);
         }
         if (batch.operation) {
           const operation: LocalOperation = {

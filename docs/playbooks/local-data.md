@@ -62,9 +62,13 @@ The delivery coverage table is in
 - Existing Reading/page bookmarks, audio downloads and progress outboxes retain
   their owners. Register/delegate them instead of copying their pending work.
 
-Records and their checkpoint commit in one transaction. Local mutations and their
-operation intent also commit atomically. Operations use stable retry identities
-and monotonic local sequences. Acknowledgment retires only its exact operation
+Records and their checkpoint commit in one transaction. SQLite ingestion batches
+pending-entity checks and removals by collection, and upserts in parameter-bounded
+statements inside that same transaction. Do not expand bulk ingestion into one
+native round trip per row: the Mobile executor also serves foreground reads, whose
+queue-admission deadline is independent of transaction completion.
+Local mutations and their operation intent also commit atomically. Operations use
+stable retry identities and monotonic local sequences. Acknowledgment retires only its exact operation
 and sequence; newer pending edits protect their local projection from ingestion.
 Conflicts/restrictions preserve pending payloads without replaying them.
 

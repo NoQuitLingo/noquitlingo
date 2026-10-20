@@ -3,10 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CLIENT_CACHE_LIMITS,
   createCacheKey,
+  createCacheScope,
   createSqliteCacheStorage,
   createSqliteMediaIndex,
 } from "@lumoralingo/shared/client-cache";
 import { openMobileSqlite } from "./mobileSqliteDriver";
+import {
+  createSqliteLocalDataStorage,
+  type LocalRecord,
+} from "@lumoralingo/shared/local-data";
 
 const fixture = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("@op-engineering/op-sqlite", () => ({ open: fixture.open }));
@@ -186,6 +191,60 @@ describe("OP SQLite native driver", () => {
     const reopened = await reloaded(location);
     expect(fixture.open).toHaveBeenCalledTimes(2);
     await reopened.close();
+  });
+
+  it("lets a saved-data read reach SQLite before its queue deadline during bulk ingestion", async () => {
+    const lease = await openMobileSqlite({ memory: true });
+    const storage = await createSqliteLocalDataStorage(lease.database);
+    const scope = createCacheScope("https://fixture.test", "saved-account");
+    const generation = await storage.admit(scope);
+    const records = (prefix: string): LocalRecord[] =>
+      Array.from({ length: 200 }, (_, index) => ({
+        collection: "library-items",
+        id: `${prefix}-${index}`,
+        parent: "books",
+        order: String(index).padStart(3, "0"),
+        search: "",
+        revision: "1",
+        value: { index },
+      }));
+    const old = records("old");
+    await storage.apply(scope, generation, { origin: "remote", upserts: old });
+    const native = nativeDatabases[0];
+    const execute = native.execute.getMockImplementation()!;
+    vi.useFakeTimers();
+    // Model native round-trip latency, not a slow SQL query or a longer test
+    // timeout. The real executor retains its unchanged two-second admission cap.
+    native.execute.mockImplementation(async (sql, values = []) => {
+      if (values.length > 999) throw new Error("too many SQL variables");
+      await new Promise<void>((resolve) => setTimeout(resolve, 10));
+      return execute(sql, values);
+    });
+    const write = storage.apply(scope, generation, {
+      origin: "remote",
+      upserts: records("new"),
+      removals: old.map(({ collection, id }) => ({ collection, id })),
+    });
+    const read = storage.query(scope, {
+      collection: "library-items",
+      limit: 200,
+    });
+    const ready = vi.fn(),
+      failed = vi.fn();
+    void read.then(ready, failed);
+    try {
+      await vi.advanceTimersByTimeAsync(1900);
+      expect(failed).not.toHaveBeenCalled();
+      expect(ready).toHaveBeenCalledOnce();
+      expect((await read).records.map((row) => row.id)).toEqual(
+        Array.from({ length: 200 }, (_, index) => `new-${index}`),
+      );
+      expect((await write).status).toBe("committed");
+    } finally {
+      await vi.runAllTimersAsync();
+      await Promise.allSettled([write, read]);
+      await lease.close();
+    }
   });
 
   it("opens independent memory probes instead of files or pooled connections", async () => {
