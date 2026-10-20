@@ -6,6 +6,7 @@ import {
   createCacheScope,
   createSqliteCacheStorage,
   createSqliteMediaIndex,
+  type CacheDomain,
 } from "@lumoralingo/shared/client-cache";
 import { openMobileSqlite } from "./mobileSqliteDriver";
 import {
@@ -246,6 +247,118 @@ describe("OP SQLite native driver", () => {
       await lease.close();
     }
   });
+
+  it.each(["eviction", "refresh"] as const)(
+    "lets a saved response read start before its deadline during bulk %s",
+    async (mode) => {
+      const lease = await openMobileSqlite({ memory: true });
+      const storage = await createSqliteCacheStorage(lease.database);
+      const native = nativeDatabases[0];
+      const scope = createCacheScope(
+        "https://fixture.test",
+        "response-account",
+      );
+      const domains: CacheDomain[] =
+        mode === "refresh"
+          ? [
+              "navigation",
+              "reading-core",
+              "player-core",
+              "visual-content",
+              "ocr-result",
+              "user-state-preview",
+            ]
+          : (Object.keys(CLIENT_CACHE_LIMITS.domains) as CacheDomain[]);
+      const keyFor = (domain: CacheDomain, id: string) =>
+        createCacheKey({ domain, representation: "test-v1", id });
+      const etag = `"${"a".repeat(64)}"`;
+      const retention = JSON.stringify({
+        kind: "revision",
+        key: "fixture/chapter",
+        revision: "r1",
+        etag,
+      });
+      // Populate a bounded fixture directly; measure maintenance, not seeding.
+      const insert = native.raw.prepare(
+        "INSERT INTO cache_entries(scope,key,domain,representation,schema,payload,bytes,validatedAt,accessedAt,retainUntil,etag,retention) VALUES (?,?,?,'test-v1',1,'{}',2,100,100,1000,?,?)",
+      );
+      for (const domain of domains) {
+        for (let i = 0; i < CLIENT_CACHE_LIMITS.domains[domain].maxEntries; i++)
+          insert.run(
+            scope,
+            keyFor(domain, `row-${i}`),
+            domain,
+            etag,
+            mode === "refresh" && i % 2 === 0 ? retention : null,
+          );
+      }
+      const execute = native.execute.getMockImplementation()!;
+      vi.useFakeTimers();
+      // Explicitly modeled native latency, with the real admission deadline.
+      native.execute.mockImplementation(async (sql, values = []) => {
+        if (values.length > 999) throw new Error("too many SQL variables");
+        await new Promise<void>((resolve) => setTimeout(resolve, 10));
+        return execute(sql, values);
+      });
+      const freshKey = keyFor("dictionary", "fresh");
+      const maintenance =
+        mode === "refresh"
+          ? storage.invalidate(scope, domains, undefined, "refresh")
+          : storage.commit(
+              {
+                schema: 1,
+                scope,
+                key: freshKey,
+                domain: "dictionary",
+                representation: "test-v1",
+                payload: "{}",
+                bytes: 2,
+                validatedAt: 2000,
+                accessedAt: 2000,
+                retainUntil: 10_000,
+              },
+              0,
+              CLIENT_CACHE_LIMITS,
+              2000,
+            );
+      const read = storage.read(
+        scope,
+        mode === "refresh" ? keyFor("reading-core", "row-0") : freshKey,
+        2000,
+      );
+      const settled = Promise.allSettled([maintenance, read]);
+      const ready = vi.fn(),
+        failed = vi.fn();
+      void read.then(ready, failed);
+      try {
+        await vi.advanceTimersByTimeAsync(2100);
+        expect(failed).not.toHaveBeenCalled();
+        expect(ready).toHaveBeenCalledOnce();
+        expect((await read).entry?.payload).toBe("{}");
+        expect((await read).entry?.needsRevalidation).toBe(
+          mode === "refresh" ? true : undefined,
+        );
+        expect(
+          (await settled).every((result) => result.status === "fulfilled"),
+        ).toBe(true);
+        expect(
+          native.raw
+            .prepare(
+              "SELECT COUNT(*) AS entries, SUM(needsRevalidation) AS marked FROM cache_entries",
+            )
+            .get(),
+        ).toEqual(
+          mode === "refresh"
+            ? { entries: 260, marked: 260 }
+            : { entries: 1, marked: 0 },
+        );
+      } finally {
+        await vi.runAllTimersAsync();
+        await settled;
+        await lease.close();
+      }
+    },
+  );
 
   it("opens independent memory probes instead of files or pooled connections", async () => {
     const first = await openMobileSqlite({ memory: true }),

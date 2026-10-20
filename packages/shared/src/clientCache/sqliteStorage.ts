@@ -26,6 +26,31 @@ export interface CacheSqlDatabase extends CacheSqlConnection {
   ): Promise<T>;
 }
 
+type EntryIdentity = Pick<CacheEntry, "scope" | "key">;
+// Two bindings per composite identity, below SQLite's older 999-variable cap.
+const MAINTENANCE_BATCH_SIZE = 400;
+
+async function mutateEntries(
+  connection: CacheSqlConnection,
+  entries: readonly EntryIdentity[],
+  statement:
+    | "DELETE FROM cache_entries"
+    | "UPDATE cache_entries SET needsRevalidation = 1",
+): Promise<void> {
+  for (
+    let offset = 0;
+    offset < entries.length;
+    offset += MAINTENANCE_BATCH_SIZE
+  ) {
+    const batch = entries.slice(offset, offset + MAINTENANCE_BATCH_SIZE);
+    // Match pairs, not independent IN lists that could touch another account.
+    await connection.run(
+      `${statement} WHERE (scope, key) IN (VALUES ${batch.map(() => "(?, ?)").join(",")})`,
+      batch.flatMap(({ scope, key }) => [scope, key]),
+    );
+  }
+}
+
 type CacheSqlEntry = Omit<CacheEntry, "needsRevalidation"> & {
   needsRevalidation: number;
 };
@@ -314,15 +339,10 @@ export async function createSqliteCacheStorage(
           limits,
           now,
         );
-        let retained = true;
-        for (const row of evictions) {
-          await connection.run(
-            "DELETE FROM cache_entries WHERE scope = ? AND key = ?",
-            [row.scope, row.key],
-          );
-          if (row.scope === entry.scope && row.key === entry.key)
-            retained = false;
-        }
+        await mutateEntries(connection, evictions, "DELETE FROM cache_entries");
+        const retained = !evictions.some(
+          (row) => row.scope === entry.scope && row.key === entry.key,
+        );
         return {
           status: retained ? "stored" : "rejected",
           evicted: evictions.length + removedPages,
@@ -355,14 +375,24 @@ export async function createSqliteCacheStorage(
                 "SELECT key, retention, etag FROM cache_entries WHERE scope = ? AND domain = ?",
                 [scope, domain],
               );
+              const retained: EntryIdentity[] = [];
+              const removed: EntryIdentity[] = [];
               for (const row of rows) {
-                await connection.run(
-                  hasRevisionRetention(restoreRetention(row))
-                    ? "UPDATE cache_entries SET needsRevalidation = 1 WHERE scope = ? AND key = ?"
-                    : "DELETE FROM cache_entries WHERE scope = ? AND key = ?",
-                  [scope, row.key],
-                );
+                const target = hasRevisionRetention(restoreRetention(row))
+                  ? retained
+                  : removed;
+                target.push({ scope, key: row.key });
               }
+              await mutateEntries(
+                connection,
+                removed,
+                "DELETE FROM cache_entries",
+              );
+              await mutateEntries(
+                connection,
+                retained,
+                "UPDATE cache_entries SET needsRevalidation = 1",
+              );
             } else {
               await connection.run(
                 "DELETE FROM cache_entries WHERE scope = ? AND domain = ?",

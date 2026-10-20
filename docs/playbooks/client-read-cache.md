@@ -439,7 +439,14 @@ though file deletion remains a separate user action. See
 
 Storage operations are short and atomic. Do not perform network, large-file,
 provider, or CPU work inside a database transaction. Generations survive clearing
-an empty scope so delayed writers remain fenced.
+an empty scope so delayed writers remain fenced. SQLite eviction and refresh
+maintenance batch row mutations with bounded parameters (400 scope/key pairs,
+800 bindings per statement), rather than awaiting a native call for every row.
+Keep exact composite identities, generation updates and all chunks in the same
+transaction. Refresh still validates retention metadata in JavaScript before
+separating deletion from revalidation marking; it never reads chapter payloads
+or extends their lifetime. Do not compensate for long maintenance with larger
+read deadlines or overlapping transactions.
 
 Mobile starts JSON and cover storage preparation when its cache runtime is first
 created, alongside authentication/bootstrap. Native module loading, schema checks

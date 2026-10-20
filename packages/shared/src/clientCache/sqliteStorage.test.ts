@@ -788,6 +788,64 @@ describe("real SQLite client cache storage", () => {
     expect((await storage.usage()).entries).toBe(1);
   });
 
+  it("evicts exact scope/key pairs without deleting their cross-account counterparts", async () => {
+    const { driver, sqlite } = open();
+    const storage = await createSqliteCacheStorage(driver);
+    for (const scope of ["account-a", "account-b"]) {
+      for (const key of ["left", "right"]) {
+        const expired = (scope === "account-a") === (key === "left");
+        await storage.commit(
+          entry({ scope, key, retainUntil: expired ? 10_000 : 30_000 }),
+          0,
+          CLIENT_CACHE_LIMITS,
+          100,
+        );
+      }
+    }
+    expect(
+      await storage.commit(
+        entry({ key: "fresh", retainUntil: 30_000 }),
+        0,
+        CLIENT_CACHE_LIMITS,
+        15_000,
+      ),
+    ).toEqual({ status: "stored", evicted: 2 });
+    expect(
+      sqlite
+        .prepare("SELECT scope, key FROM cache_entries ORDER BY scope, key")
+        .all(),
+    ).toEqual([
+      { scope: "account-a", key: "fresh" },
+      { scope: "account-a", key: "right" },
+      { scope: "account-b", key: "left" },
+    ]);
+  });
+
+  it("rolls back earlier eviction batches and the new response if a later batch fails", async () => {
+    const { driver, sqlite } = open();
+    const storage = await createSqliteCacheStorage(driver);
+    const insert = sqlite.prepare(
+      "INSERT INTO cache_entries(scope,key,domain,representation,schema,payload,bytes,validatedAt,accessedAt,retainUntil) VALUES ('account-a',?,'navigation','summary-v1',1,'{}',2,100,100,1000)",
+    );
+    for (let i = 0; i < 600; i++)
+      insert.run(`old-${String(i).padStart(3, "0")}`);
+    sqlite.exec(
+      "CREATE TRIGGER interrupt_eviction BEFORE DELETE ON cache_entries WHEN OLD.key = 'old-599' BEGIN SELECT RAISE(ABORT, 'eviction interrupted'); END",
+    );
+    await expect(
+      storage.commit(entry(), 0, CLIENT_CACHE_LIMITS, 2000),
+    ).rejects.toThrow("eviction interrupted");
+    expect(
+      sqlite.prepare("SELECT COUNT(*) AS count FROM cache_entries").get(),
+    ).toEqual({ count: 600 });
+    expect(
+      sqlite
+        .prepare("SELECT key FROM cache_entries WHERE key = 'resource'")
+        .all(),
+    ).toEqual([]);
+    expect(sqlite.prepare("SELECT * FROM cache_scopes").all()).toEqual([]);
+  });
+
   it("rebuilds only owned read data and preserves old-writer tombstones", async () => {
     const { driver, sqlite } = open();
     let storage = await createSqliteCacheStorage(driver);
