@@ -4,10 +4,20 @@ import {
   type CacheSqlConnection,
   type CacheSqlDatabase,
   type CacheSqlValue,
-  type CachePersistenceObservation,
+  type CacheStorageOperation,
 } from "@lumoralingo/shared/client-cache";
+import {
+  createNativeSqliteTrace,
+  type MobileSqliteObservation,
+  type NativeSqliteWork,
+} from "./mobileSqliteProfile";
 
 type Executor = ReturnType<typeof createStorageDeadline>;
+type NativeExecutor = <T>(
+  kind: NativeSqliteWork,
+  work: () => Promise<T>,
+  signal?: AbortSignal,
+) => CacheStorageOperation<T>;
 type NativeDatabase = Pick<DB, "execute" | "close">;
 type Location =
   | {
@@ -21,6 +31,7 @@ type Owner = {
   leases: number;
   pending: Set<Promise<unknown>>;
   closeFailed: boolean;
+  activeTrace?: ReturnType<typeof createNativeSqliteTrace>;
 };
 
 // OP does not pool connections for us. Both the connection and its executor
@@ -58,22 +69,55 @@ function ownerFor(location: Location): Owner {
  * failed initializer/probe retires only that lease, never another live owner. */
 export async function openMobileSqlite(
   location: Location,
-  observe?: (event: CachePersistenceObservation) => void,
+  observe?: (event: MobileSqliteObservation) => void,
+  detailed = false,
 ): Promise<{ database: CacheSqlDatabase; close: () => Promise<void> }> {
   const owner = ownerFor(location);
   owner.leases++;
   let retired = false;
   let closing: Promise<void> | undefined;
-  const schedule: Executor = (work, onLate, signal, observer) => {
+  const schedule: NativeExecutor = (kind, work, signal) => {
     const operation = ++diagnosticSequence;
     const started = Date.now();
-    const result = owner.execute(work, onLate, signal, (phase) => {
-      observer?.(phase);
+    const trace =
+      detailed && observe
+        ? createNativeSqliteTrace(operation, kind)
+        : undefined;
+    const result = owner.execute(work, undefined, signal, (phase) => {
+      if (phase === "started") {
+        trace?.start();
+        owner.activeTrace = trace;
+      }
+      const blocker =
+        trace && phase === "not-started" && owner.activeTrace !== trace
+          ? owner.activeTrace
+          : undefined;
+      // The successor may already have started before this completion report.
+      if (
+        owner.activeTrace === trace &&
+        [
+          "completed",
+          "failed",
+          "late-completed",
+          "late-failed",
+          "not-started",
+        ].includes(phase)
+      )
+        owner.activeTrace = undefined;
       observe?.({
         operation,
         family: "json-storage",
         phase: `native-${phase}`,
         elapsedMs: Math.max(0, Date.now() - started),
+        ...(trace ? { profile: trace.snapshot() } : {}),
+        ...(blocker
+          ? {
+              blocker: {
+                operation: blocker.operation,
+                profile: blocker.snapshot(),
+              },
+            }
+          : {}),
       });
     });
     owner.pending.add(result.completion);
@@ -83,16 +127,15 @@ export async function openMobileSqlite(
     );
     return result;
   };
-  const execute: Executor = (work, onLate, signal, observer) =>
+  const execute: NativeExecutor = (kind, work, signal) =>
     schedule(
+      kind,
       async () => {
         if (retired || owner.closeFailed)
           throw new Error("Client cache unavailable");
         return work();
       },
-      onLate,
       signal,
-      observer,
     );
   const close = (): Promise<void> => {
     if (closing) return closing;
@@ -105,7 +148,7 @@ export async function openMobileSqlite(
       await Promise.allSettled([...owner.pending]);
       if (owner.leases !== 0 || !owner.database) return;
       const database = owner.database;
-      await schedule(async () => {
+      await schedule("close", async () => {
         if (owner.leases !== 0 || owner.database !== database) return;
         try {
           database.close();
@@ -122,7 +165,7 @@ export async function openMobileSqlite(
   };
 
   try {
-    const native = await execute(async () => {
+    const native = await execute("open", async () => {
       if (!owner.database) {
         // Old native shells without OP can still use the online fallback.
         const { open } = await import("@op-engineering/op-sqlite");
@@ -134,25 +177,55 @@ export async function openMobileSqlite(
       }
       return owner.database;
     });
+    const statement = (sql: string, values: readonly CacheSqlValue[]) => {
+      const trace = owner.activeTrace;
+      if (!trace) return native.execute(sql, [...values]);
+      const finish = trace.statement(sql, values);
+      // Observation cannot replace a native result or failure, even if a
+      // malformed diagnostic result shape cannot be counted.
+      const record = (rows?: unknown) => {
+        try {
+          finish(rows);
+        } catch {
+          /* Diagnostics never own SQL. */
+        }
+      };
+      try {
+        return native.execute(sql, [...values]).then(
+          (result) => {
+            record(result.rows);
+            return result;
+          },
+          (error: unknown) => {
+            record();
+            throw error;
+          },
+        );
+      } catch (error) {
+        record();
+        throw error;
+      }
+    };
     const connection: CacheSqlConnection = {
       async run(sql, values = []) {
-        await native.execute(sql, [...values]);
+        await statement(sql, values);
       },
       async all<T>(sql: string, values: readonly CacheSqlValue[] = []) {
         // execute materializes ordinary JS rows. Do not leak lazy HostObjects
         // into shared validators, equality checks or serialization.
-        return (await native.execute(sql, [...values])).rows as T[];
+        return (await statement(sql, values)).rows as T[];
       },
     };
     const database: CacheSqlDatabase = {
-      run: (sql, values) => execute(() => connection.run(sql, values)),
+      run: (sql, values) => execute("run", () => connection.run(sql, values)),
       all: <T>(sql: string, values?: readonly CacheSqlValue[]) =>
-        execute(() => connection.all<T>(sql, values)),
+        execute("all", () => connection.all<T>(sql, values)),
       transaction<T>(
         work: (tx: CacheSqlConnection) => Promise<T>,
         signal?: AbortSignal,
       ): Promise<T> {
         return execute(
+          "transaction",
           async () => {
             // OP's transaction helper uses synchronous BEGIN/COMMIT. Retain
             // our existing executor and asynchronous statement path instead.
@@ -166,7 +239,6 @@ export async function openMobileSqlite(
               throw error;
             }
           },
-          undefined,
           signal,
         );
       },

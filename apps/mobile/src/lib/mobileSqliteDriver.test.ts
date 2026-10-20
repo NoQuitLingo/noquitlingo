@@ -9,6 +9,7 @@ import {
   type CacheDomain,
 } from "@lumoralingo/shared/client-cache";
 import { openMobileSqlite } from "./mobileSqliteDriver";
+import type { MobileSqliteObservation } from "./mobileSqliteProfile";
 import {
   createSqliteLocalDataStorage,
   type LocalRecord,
@@ -522,12 +523,125 @@ describe("OP SQLite native driver", () => {
     expect(fixture.open).toHaveBeenCalledOnce();
   });
 
+  it("attributes a queued timeout to its running statement and separates queue time from execution", async () => {
+    const events: MobileSqliteObservation[] = [];
+    const lease = await openMobileSqlite(
+      { memory: true },
+      (event) => events.push(event),
+      true,
+    );
+    const native = nativeDatabases[0];
+    native.raw.exec(
+      "CREATE TABLE local_records(scope TEXT, collection TEXT, payload TEXT)",
+    );
+    const insert = native.raw.prepare(
+      "INSERT INTO local_records VALUES (?,?,?)",
+    );
+    insert.run("private-scope", "library-items", "secret-one");
+    insert.run("private-scope", "library-items", "secret-two");
+    const entered = deferred(),
+      held = deferred();
+    const execute = native.execute.getMockImplementation()!;
+    native.execute.mockImplementation(async (sql, values) => {
+      if (sql.startsWith("SELECT payload FROM local_records")) {
+        entered.resolve();
+        await held.promise;
+      }
+      return execute(sql, values);
+    });
+    vi.useFakeTimers();
+    const running = lease.database.transaction((tx) =>
+      tx.all(
+        "SELECT payload FROM local_records WHERE scope = ? AND collection = ?",
+        ["private-scope", "library-items"],
+      ),
+    );
+    await entered.promise;
+    const queued = lease.database.all("SELECT 1 AS timed_out");
+    const rejected = expect(queued).rejects.toMatchObject({
+      name: "CacheStorageNotStartedError",
+    });
+    let following: Promise<unknown> | undefined;
+    try {
+      await vi.advanceTimersByTimeAsync(2000);
+      await rejected;
+      const timeout = events.find(
+        (event) => event.phase === "native-not-started",
+      )!;
+      expect(timeout.profile).toMatchObject({
+        work: "all",
+        queueMs: 2000,
+        executionMs: 0,
+        statements: 0,
+      });
+      expect(timeout.blocker?.profile).toMatchObject({
+        work: "transaction",
+        queueMs: 0,
+        executionMs: 2000,
+        statements: 2,
+        statementAwaitMs: 2000,
+        activeStatement: "records-read.library",
+        activeStatementMs: 2000,
+      });
+      following = lease.database.all("SELECT 7 AS answer");
+      await vi.advanceTimersByTimeAsync(500);
+      held.resolve();
+      expect(await running).toEqual([
+        { payload: "secret-one" },
+        { payload: "secret-two" },
+      ]);
+      expect(await following).toEqual([{ answer: 7 }]);
+      const completed = events.find(
+        (event) =>
+          event.phase === "native-completed" &&
+          event.operation === timeout.blocker?.operation,
+      )!;
+      expect(completed.profile).toMatchObject({
+        work: "transaction",
+        queueMs: 0,
+        executionMs: 2500,
+        statements: 3,
+        statementAwaitMs: 2500,
+        slowestStatement: "records-read.library",
+        slowestStatementMs: 2500,
+        maxBindings: 2,
+        maxResultRows: 2,
+        resultChars: 20,
+      });
+      expect(events.at(-1)?.profile).toMatchObject({
+        work: "all",
+        queueMs: 500,
+        executionMs: 0,
+        statements: 1,
+      });
+      const encoded = JSON.stringify(events);
+      for (const secret of [
+        "private-scope",
+        "secret-one",
+        "secret-two",
+        "SELECT",
+        "local_records",
+        "library-items",
+      ])
+        expect(encoded).not.toContain(secret);
+    } finally {
+      held.resolve();
+      await vi.runAllTimersAsync();
+      await Promise.allSettled([running, queued, following]);
+      await lease.close();
+    }
+  });
+
   it("contains observer failures and emits only fixed numeric/state observations", async () => {
     const observations: unknown[] = [];
-    const lease = await openMobileSqlite(location, (event) => {
-      observations.push(event);
-      throw new Error("observer");
-    });
+    const lease = await openMobileSqlite(
+      location,
+      (event) => {
+        observations.push(event);
+        throw new Error("observer");
+      },
+      true,
+    );
     expect(
       await lease.database.all("SELECT ? AS value", ["private-content"]),
     ).toEqual([{ value: "private-content" }]);

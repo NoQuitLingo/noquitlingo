@@ -17,14 +17,14 @@ export function openMobileLocalData(): Promise<LocalDataStorage> {
     if (url.protocol !== "file:" || url.hostname || url.search || url.hash)
       throw new Error("Local data unavailable");
     await files.makeDirectoryAsync(root, { intermediates: true });
+    const diagnostics = process.env.EXPO_PUBLIC_PREVIEW_DIAGNOSTICS === "true";
     const lease = await openMobileSqlite(
       {
         directory: decodeURIComponent(url.pathname).replace(/\/$/, ""),
         name: "client-data.sqlite",
       },
-      process.env.EXPO_PUBLIC_PREVIEW_DIAGNOSTICS === "true"
-        ? observeLibraryStorage
-        : undefined,
+      diagnostics ? observeLibraryStorage : undefined,
+      diagnostics,
     );
     try {
       await lease.database.run("PRAGMA busy_timeout = 5000");

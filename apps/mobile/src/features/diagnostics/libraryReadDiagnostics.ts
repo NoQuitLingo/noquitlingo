@@ -19,6 +19,7 @@ import {
   type PreviewDiagnosticsHandle,
 } from "./previewDiagnostics";
 import { subscribeLibraryReadTrace } from "./libraryReadTrace";
+import type { NativeSqliteProfile } from "../../lib/mobileSqliteProfile";
 
 const MAX_HISTORY = 40;
 const MAX_CAPTURES = 3;
@@ -55,6 +56,30 @@ const errorKind = (error: unknown): string => {
     return "cancelled";
   return "UNKNOWN";
 };
+
+function profileInput(
+  profile?: NativeSqliteProfile,
+): PreviewDiagnosticEventInput {
+  if (!profile) return {};
+  return {
+    dimensions: {
+      source_type: profile.work,
+      trigger: profile.activeStatement,
+      outcome: profile.slowestStatement,
+    },
+    measurements: {
+      queue_ms: profile.queueMs,
+      execution_ms: profile.executionMs,
+      statement_count: profile.statements,
+      statement_await_ms: profile.statementAwaitMs,
+      active_statement_ms: profile.activeStatementMs,
+      slowest_statement_ms: profile.slowestStatementMs,
+      max_bindings: profile.maxBindings,
+      max_result_rows: profile.maxResultRows,
+      result_chars: profile.resultChars,
+    },
+  };
+}
 
 /** Decode only the local-query identity protocol. Never emit the decoded ID,
  * collection, search string, scope, query hash, or any payload field. */
@@ -279,15 +304,37 @@ export function bindMobileLibraryReadDiagnostics(
         const slow =
           (phase === "native-completed" || phase === "native-late-completed") &&
           value.elapsedMs >= 250;
-        if (failed || slow)
+        if (failed || slow) {
+          const details = profileInput(value.profile);
           remember("local.storage", {
             elapsedMs: value.elapsedMs,
             dimensions: {
+              ...details.dimensions,
               phase,
               error_kind: failed ? "storage-failure" : "none",
             },
-            measurements: { operation_sequence: value.operation, ...before },
+            measurements: {
+              ...details.measurements,
+              operation_sequence: value.operation,
+              ...before,
+            },
           });
+        }
+        if (failed && value.blocker) {
+          const { operation, profile } = value.blocker;
+          const details = profileInput(profile);
+          remember("local.blocker", {
+            ...details,
+            elapsedMs: profile.queueMs + profile.executionMs,
+            dimensions: { ...details.dimensions, phase: "native-running" },
+            measurements: {
+              ...details.measurements,
+              operation_sequence: operation,
+              waiting_operation: value.operation,
+              ...before,
+            },
+          });
+        }
         return;
       }
       const view = event.value;

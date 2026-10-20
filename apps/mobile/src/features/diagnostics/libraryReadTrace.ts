@@ -1,4 +1,4 @@
-import type { CachePersistenceObservation } from "@lumoralingo/shared/client-cache";
+import type { MobileSqliteObservation } from "../../lib/mobileSqliteProfile";
 
 export type LibraryViewObservation = {
   scope: string | null;
@@ -14,7 +14,7 @@ export type LibraryViewObservation = {
 
 type LibraryObservation =
   | { kind: "view"; value: LibraryViewObservation }
-  | { kind: "storage"; value: CachePersistenceObservation };
+  | { kind: "storage"; value: MobileSqliteObservation };
 const listeners = new Set<(event: LibraryObservation) => void>();
 
 // Dependency-free producer seam: native initialization must not import the
@@ -29,7 +29,7 @@ function publish(event: LibraryObservation) {
   }
 }
 
-export function observeLibraryStorage(value: CachePersistenceObservation) {
+export function observeLibraryStorage(value: MobileSqliteObservation) {
   if (listeners.size) publish({ kind: "storage", value });
 }
 

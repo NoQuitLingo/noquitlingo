@@ -214,6 +214,71 @@ describe("Preview Library local-read trace", () => {
       expect(evidence()).not.toContain(privateValue);
   });
 
+  it("captures the running blocker before it completes, with only tags and counters", () => {
+    stop = bindMobileLibraryReadDiagnostics(client, cache);
+    observeLibraryStorage({
+      operation: 119,
+      family: "json-storage",
+      phase: "native-started",
+      elapsedMs: 0,
+    });
+    observeLibraryStorage({
+      operation: 149,
+      family: "json-storage",
+      phase: "native-queued",
+      elapsedMs: 0,
+    });
+    observeLibraryStorage({
+      operation: 149,
+      family: "json-storage",
+      phase: "native-not-started",
+      elapsedMs: 2000,
+      blocker: {
+        operation: 119,
+        profile: {
+          work: "transaction",
+          queueMs: 300,
+          executionMs: 2200,
+          statements: 4,
+          statementAwaitMs: 2150,
+          activeStatement: "commit",
+          activeStatementMs: 2100,
+          slowestStatement: "records-write.statistics",
+          slowestStatementMs: 50,
+          maxBindings: 880,
+          maxResultRows: 1,
+          resultChars: 0,
+        },
+      },
+    });
+    view();
+    expect(fixture.handles[0].record).toHaveBeenCalledWith(
+      "local.blocker",
+      expect.objectContaining({
+        elapsedMs: 2500,
+        dimensions: {
+          phase: "native-running",
+          source_type: "transaction",
+          trigger: "commit",
+          outcome: "records-write.statistics",
+        },
+        measurements: expect.objectContaining({
+          operation_sequence: 119,
+          waiting_operation: 149,
+          queue_ms: 300,
+          execution_ms: 2200,
+          statement_count: 4,
+          statement_await_ms: 2150,
+          active_statement_ms: 2100,
+          slowest_statement_ms: 50,
+          max_bindings: 880,
+          max_result_rows: 1,
+          result_chars: 0,
+        }),
+      }),
+    );
+  });
+
   it("distinguishes a successful empty read from a thrown storage error and ignores arbitrary errors and keys", async () => {
     stop = bindMobileLibraryReadDiagnostics(client, cache);
     await client.fetchQuery({

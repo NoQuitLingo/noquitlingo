@@ -41,7 +41,17 @@ and refreshes are never retried by diagnostics. Query keys, resource/account IDs
 SQL, payloads and native exception messages are not uploaded. `storage-not-started`
 means native work was not admitted; use its elapsed time and queued/running counts
 to distinguish a queue wait from immediate rejection rather than assuming timeout.
-This observer complements, not replaces, the older cache-envelope observer.
+Detailed Preview native observations also separate queue wait from admitted
+execution and statement-await time. Slow/failed operations carry a fixed work
+kind, statement count, largest result row count, payload character count, and the
+slowest statement's fixed category/domain. A never-started read snapshots its
+currently running blocker as `local.blocker`, including any in-flight statement.
+`source_type` identifies native work kind; `trigger` is the current statement tag
+and `outcome` the slowest tag. Tags are allowlisted categories, never SQL or bound
+values. Statement-await time includes JS delivery/scheduling; it is not a native
+SQLite engine CPU measurement. These observations do not change admission,
+deadlines, transaction ownership, or recovery. This observer complements, not
+replaces, the older cache-envelope observer.
 
 The Preview root also runs one synthetic `client_cache_storage` contract probe
 after an account cache scope is admitted. It opens only an independent OP-SQLite
