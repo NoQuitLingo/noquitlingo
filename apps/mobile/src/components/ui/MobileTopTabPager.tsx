@@ -10,27 +10,26 @@ import {
 } from "react";
 import {
   AccessibilityInfo,
-  Animated,
   I18nManager,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
+  type ViewStyle,
 } from "react-native";
-import {
+import { GestureDetector } from "react-native-gesture-handler";
+import Animated, {
   scrollTo,
   useAnimatedReaction,
   useAnimatedRef,
-  useScrollOffset,
-  useSharedValue,
+  useAnimatedStyle,
+  type SharedValue,
 } from "react-native-reanimated";
 import type { LucideIcon } from "lucide-react-native";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
+import { useMobileTopTabMotion } from "./useMobileTopTabMotion";
 
 export type MobileTopTab = {
   key: string;
@@ -38,11 +37,6 @@ export type MobileTopTab = {
   Icon: LucideIcon;
 };
 type Tab = MobileTopTab;
-type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
-type Motion =
-  | { kind: "idle" }
-  | { kind: "dragging" | "settling"; startedAt: number }
-  | { kind: "command"; target: number };
 
 // Tab measurements/scroll geometry must not rebuild the page's list tree.
 const PageBody = memo(function PageBody({
@@ -55,37 +49,24 @@ const PageBody = memo(function PageBody({
   return <>{renderPage(tab)}</>;
 });
 
-// Paint follows native scroll position, not the later settled React selection.
 // Keep text/SVG colors static and animate their primary-color overlays together.
 // Native-driven Text color can remain at its mount value on iOS; view opacity
-// follows the native scroll without per-frame JS updates or delayed React state.
+// follows UI-thread motion without per-frame JS updates or delayed React state.
 const TabLabel = memo(function TabLabel({
   tab: { key, label, Icon },
   index,
-  pageWidth,
-  scrollX,
+  position,
   testIDPrefix,
 }: {
   tab: Tab;
   index: number;
-  pageWidth: number;
-  scrollX: Animated.Value;
+  position: SharedValue<number>;
   testIDPrefix: string;
 }) {
   const { colors } = useMobileTheme();
-  const weight = useMemo(
-    () =>
-      scrollX.interpolate({
-        inputRange: [
-          (index - 1) * pageWidth,
-          index * pageWidth,
-          (index + 1) * pageWidth,
-        ],
-        outputRange: [0, 1, 0],
-        extrapolate: "clamp",
-      }),
-    [index, pageWidth, scrollX],
-  );
+  const highlightStyle = useAnimatedStyle(() => ({
+    opacity: Math.max(0, 1 - Math.abs(position.value - index)),
+  }));
   return (
     <>
       <View
@@ -96,7 +77,7 @@ const TabLabel = memo(function TabLabel({
         <Icon size={14} color={colors.text.muted} />
         <Animated.View
           testID={`${testIDPrefix}-tab-${key}-highlight`}
-          style={[StyleSheet.absoluteFill, { opacity: weight }]}
+          style={[StyleSheet.absoluteFill, highlightStyle]}
         >
           <Icon size={14} color={colors.text.primary} />
         </Animated.View>
@@ -113,7 +94,7 @@ const TabLabel = memo(function TabLabel({
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={[StyleSheet.absoluteFill, { opacity: weight }]}
+          style={[StyleSheet.absoluteFill, highlightStyle]}
         >
           <Text style={[styles.label, { color: colors.text.primary }]}>
             {label}
@@ -124,7 +105,43 @@ const TabLabel = memo(function TabLabel({
   );
 });
 
-/** Native scroll owns gestures; only taps/external navigation issue scroll commands. */
+function TabIndicator({
+  layouts,
+  position,
+  color,
+}: {
+  layouts: { x: number; width: number }[];
+  position: SharedValue<number>;
+  color: string;
+}) {
+  const animatedStyle = useAnimatedStyle<ViewStyle>(() => {
+    const page = Math.max(0, Math.min(layouts.length - 1, position.value));
+    const left = Math.floor(page);
+    const right = Math.min(left + 1, layouts.length - 1);
+    const fraction = page - left;
+    return {
+      transform: [
+        {
+          translateX:
+            layouts[left].x + (layouts[right].x - layouts[left].x) * fraction,
+        },
+        {
+          scaleX:
+            layouts[left].width +
+            (layouts[right].width - layouts[left].width) * fraction,
+        },
+      ] as const,
+    };
+  });
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.indicator, { backgroundColor: color }, animatedStyle]}
+    />
+  );
+}
+
+/** Dragging and spring settling share one UI-thread position. */
 export function MobileTopTabPager({
   tabs,
   activeTab,
@@ -180,52 +197,40 @@ export function MobileTopTabPager({
       mountedTabs.current.add(tab.key);
     }
   });
-  const pager = useAnimatedRef<ScrollView>();
   const tabBar = useAnimatedRef<ScrollView>();
-  const nativeOffset = useSharedValue(selectedIndex * width);
-  useScrollOffset(pager, nativeOffset);
-  const scrollX = useRef(new Animated.Value(selectedIndex * width)).current;
-  const initialOffset = useRef({ x: selectedIndex * width, y: 0 }).current;
-  const requestedIndex = useRef(selectedIndex);
-  const motion = useRef<Motion>({ kind: "idle" });
-  const previousWidth = useRef(width);
   const lastNavigationRequest = useRef(navigationRequest);
-  const latest = useRef({ activeTab, onTabChange, physicalTabs });
+  const reportedTab = useRef(activeTab);
+  const latest = useRef({ onTabChange, physicalTabs });
   useLayoutEffect(() => {
-    latest.current = { activeTab, onTabChange, physicalTabs };
-  }, [activeTab, onTabChange, physicalTabs]);
-
-  const requestPage = useCallback(
-    (index: number, animate: boolean) => {
-      requestedIndex.current = index;
-      const animated = animate && !reducedMotion;
-      // Set ownership BEFORE dispatch: late settle events cannot publish another tab.
-      motion.current = animated
-        ? { kind: "command", target: index }
-        : { kind: "idle" };
-      pager.current?.scrollTo({ x: index * width, animated });
-      if (!animated) scrollX.setValue(index * width);
-    },
-    [width, reducedMotion, scrollX, pager],
-  );
+    latest.current = { onTabChange, physicalTabs };
+  }, [onTabChange, physicalTabs]);
+  const handleSettled = useCallback((index: number) => {
+    const tab = latest.current.physicalTabs[index]?.key;
+    // React may still show A after native has already completed A→B→A.
+    if (tab && tab !== reportedTab.current) {
+      reportedTab.current = tab;
+      latest.current.onTabChange(tab);
+    }
+  }, []);
+  const { position, requestPage, gesture, animatedStyle } =
+    useMobileTopTabMotion({
+      initialIndex: selectedIndex,
+      width,
+      pageCount: physicalTabs.length,
+      reducedMotion,
+      onSettled: handleSettled,
+    });
 
   const tabKeys = physicalTabs.map((tab) => tab.key).join("|");
   const previousTabKeys = useRef(tabKeys);
   useLayoutEffect(() => {
     if (previousTabKeys.current === tabKeys) return;
     previousTabKeys.current = tabKeys;
-    // Adding/removing a feature can change physical indices, especially in RTL.
-    // Keep retained pages mounted, but retire any motion in the old geometry.
+    // Feature changes alter physical indices, especially in RTL. Retain shelves,
+    // but retire any motion in the old geometry.
+    reportedTab.current = physicalTabs[selectedIndex]?.key ?? activeTab;
     requestPage(selectedIndex, false);
-  }, [tabKeys, selectedIndex, requestPage]);
-
-  useEffect(() => {
-    const resized = previousWidth.current !== width;
-    previousWidth.current = width;
-    // Selected props acknowledge native motion; they are NEVER scroll commands.
-    // A delayed React commit must not pull a newer gesture back to an older page.
-    if (resized) requestPage(requestedIndex.current, false);
-  }, [width, requestPage]);
+  }, [tabKeys, selectedIndex, requestPage, physicalTabs, activeTab]);
 
   useEffect(() => {
     if (lastNavigationRequest.current === navigationRequest) return;
@@ -234,42 +239,14 @@ export function MobileTopTabPager({
     const index = physicalTabs.findIndex(
       (tab) => tab.key === navigationRequest.tab,
     );
-    if (index >= 0) requestPage(index, true);
+    if (index >= 0) {
+      reportedTab.current = navigationRequest.tab;
+      requestPage(index, true);
+    }
   }, [navigationRequest, physicalTabs, requestPage]);
 
-  const settle = useCallback(
-    (event: ScrollEvent) => {
-      const owner = motion.current;
-      if (owner.kind === "idle" || owner.kind === "dragging") return;
-      const offset = event.nativeEvent.contentOffset.x;
-      const index = Math.max(
-        0,
-        Math.min(
-          latest.current.physicalTabs.length - 1,
-          Math.round(offset / width),
-        ),
-      );
-      // Do not round an interrupted, mid-page scroll into a new selection.
-      if (Math.abs(offset - index * width) > 2) return;
-      if (owner.kind === "command") {
-        if (owner.target === index) motion.current = { kind: "idle" };
-        return;
-      }
-      if (event.timeStamp && event.timeStamp < owner.startedAt) return;
-      motion.current = { kind: "idle" };
-      const previousIndex = requestedIndex.current;
-      requestedIndex.current = index;
-      const tab = latest.current.physicalTabs[index]?.key;
-      // React can still show A while native has already settled A→B→A.
-      // Comparing against that stale prop would drop the return-to-A update.
-      if (tab && index !== previousIndex) latest.current.onTabChange(tab);
-    },
-    [width],
-  );
-
   const layouts = physicalTabs.map((tab) => tabLayouts[tab.key]);
-  const indicatorReady = width > 0 && layouts.every(Boolean);
-  const inputRange = physicalTabs.map((_, index) => index * width);
+  const indicatorReady = physicalTabs.length > 0 && layouts.every(Boolean);
   const tabCenters = useMemo(
     () =>
       physicalTabs.map((tab) => {
@@ -278,26 +255,22 @@ export function MobileTopTabPager({
       }),
     [physicalTabs, tabLayouts],
   );
-  // Center from the native offset, not a JS momentum callback or React effect.
   // Cold page mounting must not leave the moving highlight outside the strip.
   useAnimatedReaction(
     () => {
       if (
-        !width ||
         !tabViewportWidth ||
         !tabContentWidth ||
+        !tabCenters.length ||
         tabCenters.some((center) => center === null)
       )
         return null;
-      const position = Math.max(
-        0,
-        Math.min(tabCenters.length - 1, nativeOffset.value / width),
-      );
-      const left = Math.floor(position);
+      const page = Math.max(0, Math.min(tabCenters.length - 1, position.value));
+      const left = Math.floor(page);
       const right = Math.min(left + 1, tabCenters.length - 1);
       const center =
         tabCenters[left]! +
-        (tabCenters[right]! - tabCenters[left]!) * (position - left);
+        (tabCenters[right]! - tabCenters[left]!) * (page - left);
       return Math.max(
         0,
         Math.min(
@@ -310,13 +283,6 @@ export function MobileTopTabPager({
       if (offset !== null && offset !== previous)
         scrollTo(tabBar, offset, 0, false);
     },
-  );
-  const scrollEvent = useMemo(
-    () =>
-      Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
-        useNativeDriver: true,
-      }),
-    [scrollX],
   );
 
   return (
@@ -355,9 +321,9 @@ export function MobileTopTabPager({
                 })
               }
               onPress={() => {
+                reportedTab.current = key;
                 requestPage(index, true);
-                // Even a tap on the committed tab must cancel an uncommitted
-                // selection from an earlier swipe/tap.
+                // A tap on the committed tab also cancels an uncommitted swipe.
                 onTabChange(key);
               }}
               style={[
@@ -368,38 +334,17 @@ export function MobileTopTabPager({
               <TabLabel
                 tab={tab}
                 index={index}
-                pageWidth={width}
-                scrollX={scrollX}
+                position={position}
                 testIDPrefix={testIDPrefix}
               />
             </Pressable>
           );
         })}
         {indicatorReady ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.indicator,
-              {
-                backgroundColor: colors.action.primaryBg,
-                transform: [
-                  {
-                    translateX: scrollX.interpolate({
-                      inputRange,
-                      outputRange: layouts.map((layout) => layout.x),
-                      extrapolate: "clamp",
-                    }),
-                  },
-                  {
-                    scaleX: scrollX.interpolate({
-                      inputRange,
-                      outputRange: layouts.map((layout) => layout.width),
-                      extrapolate: "clamp",
-                    }),
-                  },
-                ],
-              },
-            ]}
+          <TabIndicator
+            layouts={layouts}
+            position={position}
+            color={colors.action.primaryBg}
           />
         ) : null}
       </ScrollView>
@@ -411,58 +356,34 @@ export function MobileTopTabPager({
             setWidth(event.nativeEvent.layout.width);
         }}
       >
-        <Animated.ScrollView
-          ref={pager}
-          testID={`${testIDPrefix}-tab-pager`}
-          horizontal
-          pagingEnabled
-          // Keep native distance/velocity qualification, with inertia between
-          // "fast" and "normal" so deliberate short swipes need less force.
-          decelerationRate={Platform.OS === "ios" ? 0.996 : 0.975}
-          nestedScrollEnabled
-          directionalLockEnabled
-          bounces={false}
-          showsHorizontalScrollIndicator={false}
-          removeClippedSubviews={false}
-          keyboardShouldPersistTaps="handled"
-          contentOffset={initialOffset}
-          style={styles.pager}
-          contentContainerStyle={styles.pages}
-          scrollEventThrottle={16}
-          onScroll={scrollEvent}
-          onScrollBeginDrag={(event) => {
-            motion.current = {
-              kind: "dragging",
-              startedAt: event.timeStamp ?? 0,
-            };
-          }}
-          onScrollEndDrag={(event) => {
-            const owner = motion.current;
-            if (owner.kind !== "dragging") return;
-            motion.current = { kind: "settling", startedAt: owner.startedAt };
-            // A stationary release exactly on a page may have no momentum callback.
-            if (event.nativeEvent.velocity?.x === 0) settle(event);
-          }}
-          onMomentumScrollEnd={settle}
-        >
-          {physicalTabs.map((tab) => (
-            <View
-              key={tab.key}
-              testID={`${testIDPrefix}-tab-page-${tab.key}`}
-              collapsable={false}
-              style={[styles.page, { width, direction: rtl ? "rtl" : "ltr" }]}
-              accessibilityElementsHidden={tab.key !== activeTab}
-              importantForAccessibility={
-                tab.key === activeTab ? "auto" : "no-hide-descendants"
-              }
-              pointerEvents={tab.key === activeTab ? "auto" : "none"}
-            >
-              {mountedTabs.current.has(tab.key) ? (
-                <PageBody tab={tab.key} renderPage={renderPage} />
-              ) : null}
-            </View>
-          ))}
-        </Animated.ScrollView>
+        <GestureDetector gesture={gesture}>
+          <Animated.View
+            testID={`${testIDPrefix}-tab-pager`}
+            style={[
+              styles.pages,
+              { width: width * physicalTabs.length },
+              animatedStyle,
+            ]}
+          >
+            {physicalTabs.map((tab) => (
+              <View
+                key={tab.key}
+                testID={`${testIDPrefix}-tab-page-${tab.key}`}
+                collapsable={false}
+                style={[styles.page, { width, direction: rtl ? "rtl" : "ltr" }]}
+                accessibilityElementsHidden={tab.key !== activeTab}
+                importantForAccessibility={
+                  tab.key === activeTab ? "auto" : "no-hide-descendants"
+                }
+                pointerEvents={tab.key === activeTab ? "auto" : "none"}
+              >
+                {mountedTabs.current.has(tab.key) ? (
+                  <PageBody tab={tab.key} renderPage={renderPage} />
+                ) : null}
+              </View>
+            ))}
+          </Animated.View>
+        </GestureDetector>
       </View>
     </View>
   );
@@ -490,7 +411,6 @@ const styles = StyleSheet.create({
     transformOrigin: "left center",
   },
   viewport: { flex: 1, overflow: "hidden" },
-  pager: { flex: 1, direction: "ltr" },
-  pages: { flexDirection: "row", direction: "ltr" },
+  pages: { flex: 1, flexDirection: "row", direction: "ltr" },
   page: { height: "100%", flexShrink: 0 },
 });

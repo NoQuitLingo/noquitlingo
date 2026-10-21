@@ -1,0 +1,196 @@
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { Gesture } from "react-native-gesture-handler";
+import {
+  cancelAnimation,
+  runOnUI,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+
+const SPRING = {
+  damping: 32,
+  stiffness: 300,
+  mass: 1,
+  overshootClamping: true,
+};
+const SWIPE_FRACTION = 0.3;
+const FLING_VELOCITY = 400;
+
+/** One UI-thread position owns dragging, spring settling, and tab chrome.
+ * React acknowledges completed swipes; it never drives motion back to a stale tab. */
+export function useMobileTopTabMotion({
+  initialIndex,
+  width,
+  pageCount,
+  reducedMotion,
+  onSettled,
+}: {
+  initialIndex: number;
+  width: number;
+  pageCount: number;
+  reducedMotion: boolean;
+  onSettled: (index: number) => void;
+}) {
+  const position = useSharedValue(initialIndex);
+  const target = useSharedValue(initialIndex);
+  const generation = useSharedValue(0);
+  const intent = useSharedValue(0);
+  const dragging = useSharedValue(false);
+  const dragOrigin = useSharedValue(initialIndex);
+  const notify = useSharedValue(false);
+  const latest = useRef(onSettled);
+  const mounted = useRef(true);
+  const requestedIntent = useRef(0);
+  useLayoutEffect(() => {
+    latest.current = onSettled;
+  }, [onSettled]);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      runOnUI(() => {
+        "worklet";
+        generation.value += 1;
+        cancelAnimation(position);
+      })();
+    };
+  }, [generation, position]);
+
+  const acknowledge = useCallback(
+    (index: number, version: number, request: number) => {
+      if (
+        mounted.current &&
+        version === generation.value &&
+        request === requestedIntent.current
+      )
+        latest.current(index);
+    },
+    [generation],
+  );
+  const settle = useCallback(
+    (index: number, velocity = 0, animated = true) => {
+      "worklet";
+      target.value = index;
+      const version = generation.value;
+      const request = intent.value;
+      const publish = notify.value;
+      if (!animated || reducedMotion) {
+        position.value = index;
+        if (publish) scheduleOnRN(acknowledge, index, version, request);
+        return;
+      }
+      position.value = withSpring(
+        index,
+        { ...SPRING, velocity },
+        (finished) => {
+          if (finished && publish && version === generation.value)
+            scheduleOnRN(acknowledge, index, version, request);
+        },
+      );
+    },
+    [acknowledge, generation, intent, notify, position, reducedMotion, target],
+  );
+  const requestPage = useCallback(
+    (index: number, animated: boolean) => {
+      const request = ++requestedIntent.current;
+      runOnUI(() => {
+        "worklet";
+        generation.value += 1;
+        intent.value = request;
+        dragging.value = false;
+        notify.value = false;
+        cancelAnimation(position);
+        settle(index, 0, animated);
+      })();
+    },
+    [dragging, generation, intent, notify, position, settle],
+  );
+
+  const previousWidth = useRef(width);
+  useLayoutEffect(() => {
+    if (previousWidth.current === width) return;
+    previousWidth.current = width;
+    runOnUI(() => {
+      "worklet";
+      generation.value += 1;
+      dragging.value = false;
+      cancelAnimation(position);
+      // Preserve an unacknowledged native destination through rotation/resizing.
+      settle(target.value, 0, false);
+    })();
+  }, [dragging, generation, position, settle, target, width]);
+
+  const gesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-10, 10])
+        .failOffsetY([-10, 10])
+        .maxPointers(1)
+        .enabled(pageCount > 1 && width > 0)
+        .onStart(() => {
+          generation.value += 1;
+          cancelAnimation(position);
+          dragOrigin.value = position.value;
+          target.value = Math.round(position.value);
+          notify.value = true;
+          dragging.value = true;
+        })
+        .onUpdate((event) => {
+          if (!dragging.value) return;
+          position.value = Math.max(
+            0,
+            Math.min(
+              pageCount - 1,
+              dragOrigin.value - event.translationX / width,
+            ),
+          );
+        })
+        .onEnd((event) => {
+          if (!dragging.value) return;
+          dragging.value = false;
+          const distance = position.value - dragOrigin.value;
+          const velocity = -event.velocityX;
+          const origin = Math.round(dragOrigin.value);
+          // Resolve a fling from the release position, not just its sign relative
+          // to the original page. Reversing a partial drag should return to that
+          // page rather than skip all the way across it to its other neighbor.
+          const destination =
+            Math.abs(velocity) >= FLING_VELOCITY
+              ? velocity > 0
+                ? Math.floor(position.value) + 1
+                : Math.ceil(position.value) - 1
+              : origin +
+                (Math.abs(distance) >= SWIPE_FRACTION
+                  ? Math.sign(distance)
+                  : 0);
+          const index = Math.max(
+            0,
+            origin - 1,
+            Math.min(pageCount - 1, origin + 1, destination),
+          );
+          settle(index, velocity / width);
+        })
+        .onFinalize(() => {
+          if (!dragging.value) return;
+          dragging.value = false;
+          settle(target.value);
+        }),
+    [
+      dragOrigin,
+      dragging,
+      generation,
+      notify,
+      pageCount,
+      position,
+      settle,
+      target,
+      width,
+    ],
+  );
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -position.value * width }],
+  }));
+  return { position, requestPage, gesture, animatedStyle };
+}

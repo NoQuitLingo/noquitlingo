@@ -1,5 +1,5 @@
 import React from "react";
-import { I18nManager, ScrollView, Text } from "react-native";
+import { I18nManager, Text } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { renderWithProviders as render } from "../test/renderWithProviders";
 import { useSettingsStore } from "@lumoralingo/store";
@@ -23,11 +23,19 @@ jest.mock("expo-router", () => ({
       `Redirect: ${href}`,
     ),
 }));
+jest.mock("react-native-gesture-handler", () =>
+  require("../test/reactNativeGestureHandlerMock"),
+);
 jest.mock("react-native-reanimated", () => ({
   ...require("react-native-reanimated/mock"),
   useAnimatedRef: () => require("react").useRef(null),
-  useScrollOffset: jest.fn(),
+  useSharedValue: (value: unknown) =>
+    require("react").useRef({ value }).current,
+  useAnimatedStyle: (factory: () => unknown) => ({
+    __animatedStyleFactory: factory,
+  }),
   useAnimatedReaction: jest.fn(),
+  runOnUI: (fn: unknown) => fn,
 }));
 jest.mock("../features/sources/screens/BooksLibraryScreen", () => ({
   BooksLibraryScreen: () => {
@@ -95,7 +103,6 @@ it.each([false, true])(
   async (rtl) => {
     const originalRtl = I18nManager.isRTL;
     I18nManager.isRTL = rtl;
-    const scroll = jest.spyOn(ScrollView.prototype, "scrollTo");
     try {
       useSettingsStore.setState({ betaFeaturesEnabled: true });
       render(<LibraryTabRoute />);
@@ -104,7 +111,6 @@ it.each([false, true])(
       });
       fireEvent.press(screen.getByRole("tab", { name: "Comics (Beta)" }));
       expect(screen.getByText("Comics shelf")).toBeTruthy();
-      scroll.mockClear();
       await act(async () => {
         useSettingsStore.getState().setBetaFeaturesEnabled(false);
       });
@@ -115,10 +121,12 @@ it.each([false, true])(
       expect(mockUnmount).toHaveBeenCalledWith("comics");
       expect(mockUnmount).not.toHaveBeenCalledWith("books");
       expect(mockUnmount).not.toHaveBeenCalledWith("audiobooks");
-      expect(scroll).toHaveBeenCalledWith({
-        x: rtl ? 360 : 0,
-        animated: false,
-      });
+      const pageStyle = screen
+        .getByTestId("library-tab-pager")
+        .props.style.at(-1);
+      expect(
+        pageStyle.__animatedStyleFactory().transform[0].translateX,
+      ).toBeCloseTo(rtl ? -360 : 0);
       await act(async () => {
         useSettingsStore.getState().setBetaFeaturesEnabled(true);
       });

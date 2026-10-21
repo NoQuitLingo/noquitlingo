@@ -1,31 +1,54 @@
 import React, { useState } from "react";
 import {
-  Animated,
+  AccessibilityInfo,
   I18nManager,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
 } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { withSpring } from "react-native-reanimated";
+import * as Worklets from "react-native-worklets";
 import { Library } from "lucide-react-native";
 import { PodcastTabPager } from "./PodcastTabPager";
 import type { PodcastTopTab } from "./podcastHomeHelpers";
 
 jest.mock("lucide-react-native", () => ({ Library: () => null }));
+jest.mock("react-native-gesture-handler", () =>
+  require("../../test/reactNativeGestureHandlerMock"),
+);
 
-let mockNativeOffset: { value: number };
+let mockPosition: { value: number } | undefined;
 const mockNativeReaction = jest.fn();
+const mockRN: Array<() => void> = [];
+const mockSprings: Array<(finished: boolean) => void> = [];
 jest.mock("react-native-reanimated", () => {
   const React = require("react");
   return {
     ...require("react-native-reanimated/mock"),
     useAnimatedRef: () => React.useRef(null),
-    useSharedValue: (value: number) => React.useRef({ value }).current,
-    useScrollOffset: (_ref: unknown, offset: { value: number }) =>
-      (mockNativeOffset = offset),
+    useSharedValue: (value: number) => {
+      const ref = React.useRef({ value });
+      mockPosition ??= ref.current;
+      return ref.current;
+    },
+    useAnimatedStyle: (factory: () => unknown) => ({
+      __animatedStyleFactory: factory,
+    }),
     useAnimatedReaction: (...args: unknown[]) => mockNativeReaction(...args),
+    cancelAnimation: jest.fn(),
+    runOnUI: (fn: unknown) => fn,
+    withSpring: jest.fn(
+      (
+        target: number,
+        _config: unknown,
+        complete: (finished: boolean) => void,
+      ) => {
+        mockSprings.push(complete);
+        return target;
+      },
+    ),
     scrollTo: (
       ref: { current: ScrollView },
       x: number,
@@ -34,10 +57,6 @@ jest.mock("react-native-reanimated", () => {
     ) => ref.current?.scrollTo({ x, y, animated }),
   };
 });
-function runNativeTabStripReaction() {
-  const [prepare, react] = mockNativeReaction.mock.calls.at(-1)!;
-  act(() => react(prepare(), null));
-}
 
 const keys: PodcastTopTab[] = [
   "library",
@@ -49,17 +68,23 @@ const keys: PodcastTopTab[] = [
 const tabs = keys.map((key) => ({ key, label: key, Icon: Library }));
 const commands: Array<{ id?: string; x?: number; animated?: boolean }> = [];
 beforeEach(() => {
+  mockPosition = undefined;
+  mockRN.length = 0;
+  mockSprings.length = 0;
   commands.length = 0;
-  mockNativeReaction.mockClear();
+  jest.clearAllMocks();
+  jest
+    .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
+    .mockResolvedValue(false);
+  jest.spyOn(Worklets, "scheduleOnRN").mockImplementation((fn, ...args) => {
+    mockRN.push(() => fn(...args));
+  });
   jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(function (
     this: ScrollView,
     options,
   ) {
-    if (typeof options === "object") {
+    if (typeof options === "object")
       commands.push({ id: this.props.testID, ...options });
-      if (this.props.testID === "podcast-tab-pager")
-        mockNativeOffset.value = options.x ?? 0;
-    }
   });
 });
 afterEach(async () => {
@@ -94,62 +119,109 @@ function layoutPager() {
   });
   commands.length = 0;
 }
-function scrollEvent(
-  name: string,
-  index: number,
-  timeStamp = 0,
-  velocity?: number,
-) {
-  fireEvent(screen.getByTestId("podcast-tab-pager"), name, {
-    timeStamp,
-    nativeEvent: {
-      contentOffset: { x: index * 360 },
-      ...(velocity == null ? {} : { velocity: { x: velocity } }),
-    },
+function pan() {
+  return screen.getByTestId("podcast-tab-pager").props.gesture.__handlers as {
+    onStart: () => void;
+    onUpdate: (event: { translationX: number }) => void;
+    onEnd: (event: { velocityX: number }) => void;
+    onFinalize: () => void;
+  };
+}
+function releaseTo(index: number, velocityX = 0) {
+  const gesture = pan();
+  const translationX = (mockPosition!.value - index) * 360;
+  act(() => {
+    gesture.onStart();
+    gesture.onUpdate({ translationX });
+    gesture.onEnd({ velocityX });
+    gesture.onFinalize();
   });
 }
-function swipeTo(index: number, timeStamp = 10) {
-  scrollEvent("scrollBeginDrag", index, timeStamp);
-  scrollEvent("scrollEndDrag", index, timeStamp + 1);
-  scrollEvent("momentumScrollEnd", index, timeStamp + 2);
+function flushRN() {
+  act(() => {
+    while (mockRN.length) mockRN.shift()!();
+  });
+}
+function finish(index = mockSprings.length - 1) {
+  act(() => mockSprings[index](true));
+  flushRN();
+}
+function swipeTo(index: number) {
+  releaseTo(index);
+  finish();
 }
 const selected = (tab: string) =>
   expect(screen.getByRole("tab", { name: tab })).toBeSelected();
 
 it("keeps translated tab labels in their natural casing", () => {
   render(<Hub />);
-
   const label = screen.getByTestId("podcast-tab-library-label");
   expect(StyleSheet.flatten(label.props.style).textTransform).toBeUndefined();
   expect(label).toHaveTextContent("library");
 });
 
-it("keeps native swipe qualification with inertia between fast and normal", () => {
+it("carries release velocity from finger tracking into one spring, without waiting for React", () => {
   render(<Hub />);
   layoutPager();
-  const pager = screen.getByTestId("podcast-tab-pager");
-  expect(pager).toHaveProp("pagingEnabled", true);
-  // Interval snapping commits even tiny directional flings; retain native paging.
-  expect(pager.props.snapToInterval).toBeUndefined();
-  expect(pager.props.decelerationRate).toBeGreaterThan(
-    Platform.OS === "ios" ? 0.99 : 0.9,
+  const gesture = pan();
+  act(() => {
+    gesture.onStart();
+    gesture.onUpdate({ translationX: -72 });
+  });
+  expect(mockPosition!.value).toBeCloseTo(0.2);
+  selected("library");
+  act(() => {
+    gesture.onEnd({ velocityX: -720 });
+    gesture.onFinalize();
+  });
+  expect(withSpring).toHaveBeenLastCalledWith(
+    1,
+    expect.objectContaining({ velocity: 2, overshootClamping: true }),
+    expect.any(Function),
   );
-  expect(pager.props.decelerationRate).toBeLessThan(
-    Platform.OS === "ios" ? 0.998 : 0.985,
-  );
+  selected("library");
+  finish();
+  selected("search");
+  expect(withSpring).toHaveBeenCalledTimes(1); // No acknowledgment animation.
+  expect(commands).toEqual([]);
 });
 
-it("publishes native swipe selection without issuing a second scroll command", () => {
+it("accepts deliberate short drags and flicks, but returns tiny movements and cancellations", () => {
+  render(<Hub />);
+  layoutPager();
+  releaseTo(0.4);
+  finish();
+  selected("search");
+  releaseTo(1.05, -600);
+  finish();
+  selected("downloads");
+  releaseTo(2.08);
+  finish();
+  selected("downloads");
+  const gesture = pan();
+  act(() => {
+    gesture.onStart();
+    gesture.onUpdate({ translationX: -180 });
+    gesture.onFinalize();
+  });
+  finish();
+  selected("downloads");
+  fireEvent.press(screen.getByRole("tab", { name: "library" }));
+  releaseTo(-0.4, 600);
+  finish();
+  selected("library");
+  expect(mockPosition!.value).toBe(0);
+});
+
+it("retains drafts while hidden and selects tap targets immediately", () => {
   render(<Hub />);
   layoutPager();
   fireEvent.changeText(screen.getByLabelText("library draft"), "retained");
   swipeTo(1);
   selected("search");
-  expect(
-    commands.filter((command) => command.id === "podcast-tab-pager"),
-  ).toEqual([]);
   expect(screen.queryByLabelText("library draft")).toBeNull();
   fireEvent.press(screen.getByRole("tab", { name: "playlists" }));
+  selected("playlists");
   expect(screen.getByLabelText("playlists draft")).toBeTruthy();
   fireEvent.press(screen.getByRole("tab", { name: "library" }));
   expect(screen.getByLabelText("library draft")).toHaveProp(
@@ -159,12 +231,11 @@ it("publishes native swipe selection without issuing a second scroll command", (
 });
 
 it.each([false, true])(
-  "drives label and icon highlights from native scroll before JS selection settles (RTL=%s)",
+  "drives static-color label/icon overlays from UI motion before React selection (RTL=%s)",
   (rtl) => {
     const original = I18nManager.isRTL;
     I18nManager.isRTL = rtl;
     try {
-      const events = jest.spyOn(Animated, "event");
       const onTabChange = jest.fn();
       render(
         <PodcastTabPager
@@ -175,36 +246,22 @@ it.each([false, true])(
         />,
       );
       layoutPager();
-      const [mapping, options] = events.mock.calls.at(-1)!;
-      expect(options).toEqual({ useNativeDriver: true }); // No per-frame JS listener.
-      const scrollX = (
-        mapping[0] as { nativeEvent: { contentOffset: { x: Animated.Value } } }
-      ).nativeEvent.contentOffset.x;
       const highlightFor = (tab: string, part = "") =>
-        screen
-          .UNSAFE_getAllByType(Animated.View)
-          .find(
-            (node) =>
-              node.props.testID === `podcast-tab-${tab}-${part}highlight`,
-          )!;
+        screen.getByTestId(`podcast-tab-${tab}-${part}highlight`, {
+          includeHiddenElements: true,
+        });
       const opacityFor = (tab: string) => {
-        const icon = StyleSheet.flatten(highlightFor(tab).props.style).opacity;
-        const label = StyleSheet.flatten(
-          highlightFor(tab, "label-").props.style,
-        ).opacity;
-        expect(label).toBe(icon); // One native node paints both overlays.
-        return label.__getValue();
+        const icon = highlightFor(tab).props.style[1];
+        const label = highlightFor(tab, "label-").props.style[1];
+        expect(label).toBe(icon);
+        return label.__animatedStyleFactory().opacity;
       };
-      // Static text colors avoid the iOS native Text color-update boundary.
-      // This graph contract needs real native screenshot coverage as well.
       const label = screen.getByTestId("podcast-tab-library-label");
       const muted = StyleSheet.flatten(label.props.style).color;
       const highlight = highlightFor("library", "label-");
       const primary = StyleSheet.flatten(
         highlight.findByType(Text).props.style,
       ).color;
-      expect(typeof muted).toBe("string");
-      expect(typeof primary).toBe("string");
       expect(primary).not.toBe(muted);
       expect(highlight.props.accessibilityElementsHidden).toBe(true);
       expect(highlight.props.importantForAccessibility).toBe(
@@ -212,26 +269,24 @@ it.each([false, true])(
       );
       expect(highlight.props.pointerEvents).toBe("none");
       expect(opacityFor("library")).toBe(1);
-      expect(opacityFor("search")).toBe(0);
-      // React deliberately remains "library" while native passes through halfway.
-      act(() => scrollX.setValue((rtl ? 3.5 : 0.5) * 360));
-      expect(opacityFor("search")).toBe(0.5);
+      act(() => {
+        mockPosition!.value = rtl ? 3.5 : 0.5;
+      });
       expect(opacityFor("library")).toBe(0.5);
-      act(() => scrollX.setValue((rtl ? 3 : 1) * 360));
+      expect(opacityFor("search")).toBe(0.5);
+      act(() => {
+        mockPosition!.value = rtl ? 3 : 1;
+      });
       expect(opacityFor("search")).toBe(1);
       expect(opacityFor("library")).toBe(0);
       expect(onTabChange).not.toHaveBeenCalled();
-      expect(screen.getByTestId("podcast-tab-pager")).toHaveProp(
-        "pagingEnabled",
-        true,
-      );
     } finally {
       I18nManager.isRTL = original;
     }
   },
 );
 
-it("publishes a rapid A-to-B-to-A return even before React commits B", () => {
+it("publishes A-to-B-to-A even before React commits B", () => {
   const onTabChange = jest.fn();
   render(
     <PodcastTabPager
@@ -242,18 +297,15 @@ it("publishes a rapid A-to-B-to-A return even before React commits B", () => {
     />,
   );
   layoutPager();
-  swipeTo(1, 10);
-  swipeTo(0, 20);
+  swipeTo(1);
+  swipeTo(0);
   expect(onTabChange.mock.calls.map(([tab]) => tab)).toEqual([
     "search",
     "library",
   ]);
-  expect(
-    commands.filter((command) => command.id === "podcast-tab-pager"),
-  ).toEqual([]);
 });
 
-it("does not turn delayed selection acknowledgments into backward native commands", () => {
+it("does not turn delayed selection acknowledgments into backward motion", () => {
   const onTabChange = jest.fn();
   const props = {
     tabs,
@@ -262,20 +314,11 @@ it("does not turn delayed selection acknowledgments into backward native command
   };
   const view = render(<PodcastTabPager {...props} activeTab="downloads" />);
   layoutPager();
-  swipeTo(3, 10);
-  swipeTo(4, 20);
-  // Parent commits the older selection while native is already at Playlists.
+  swipeTo(3);
+  swipeTo(4);
   view.rerender(<PodcastTabPager {...props} activeTab="favorites" />);
-  expect(
-    commands.filter((command) => command.id === "podcast-tab-pager"),
-  ).toEqual([]);
   view.rerender(<PodcastTabPager {...props} activeTab="playlists" />);
-  expect(onTabChange.mock.calls.map(([tab]) => tab)).toEqual([
-    "favorites",
-    "playlists",
-  ]);
-  selected("playlists");
-  // Only a new explicit navigation request may command a different page.
+  expect(withSpring).toHaveBeenCalledTimes(2);
   const navigationRequest = { tab: "library" as const };
   view.rerender(
     <PodcastTabPager
@@ -284,9 +327,8 @@ it("does not turn delayed selection acknowledgments into backward native command
       navigationRequest={navigationRequest}
     />,
   );
-  expect(
-    commands.filter((command) => command.id === "podcast-tab-pager"),
-  ).toEqual([{ id: "podcast-tab-pager", x: 0, animated: true }]);
+  expect(withSpring).toHaveBeenCalledTimes(3);
+  expect(mockPosition!.value).toBe(0);
   view.rerender(
     <PodcastTabPager
       {...props}
@@ -294,110 +336,77 @@ it("does not turn delayed selection acknowledgments into backward native command
       navigationRequest={navigationRequest}
     />,
   );
-  expect(
-    commands.filter((command) => command.id === "podcast-tab-pager"),
-  ).toHaveLength(1);
+  expect(withSpring).toHaveBeenCalledTimes(3);
 });
 
-it("allows a tap on the committed tab to cancel an uncommitted target", () => {
-  const onTabChange = jest.fn();
-  render(
-    <PodcastTabPager
-      tabs={tabs}
-      activeTab="library"
-      onTabChange={onTabChange}
-      renderPage={(key) => <Page tab={key} />}
-    />,
-  );
+it("starts interrupted swipes at the painted position and rejects obsolete completions", () => {
+  render(<Hub />);
   layoutPager();
-  fireEvent.press(screen.getByRole("tab", { name: "playlists" }));
+  releaseTo(1);
+  mockPosition!.value = 0.4;
+  const gesture = pan();
+  act(() => {
+    gesture.onStart();
+    gesture.onUpdate({ translationX: 36 });
+  });
+  expect(mockPosition!.value).toBeCloseTo(0.3);
+  finish(0);
+  selected("library");
+  act(() => gesture.onEnd({ velocityX: 600 }));
+  finish();
+  selected("library");
+});
+
+it("returns to the current page when a fling reverses a partial drag, without skipping backward", () => {
+  render(<Hub initial="downloads" />);
+  layoutPager();
+  const gesture = pan();
+  act(() => {
+    gesture.onStart();
+    gesture.onUpdate({ translationX: -288 });
+    gesture.onEnd({ velocityX: 720 });
+    gesture.onFinalize();
+  });
+  finish();
+  selected("downloads");
+  expect(withSpring).toHaveBeenLastCalledWith(
+    2,
+    expect.objectContaining({ velocity: -2 }),
+    expect.any(Function),
+  );
+});
+
+it("lets a tap on the committed tab defeat queued acknowledgments and active drags", () => {
+  render(<Hub />);
+  layoutPager();
+  releaseTo(1);
+  act(() => mockSprings[0](true)); // Completion is queued on RN, not delivered yet.
+  const gesture = pan();
+  act(() => gesture.onStart());
   fireEvent.press(screen.getByRole("tab", { name: "library" }));
-  expect(onTabChange.mock.calls.map(([tab]) => tab)).toEqual([
-    "playlists",
-    "library",
-  ]);
-  scrollEvent("momentumScrollEnd", 4);
-  expect(onTabChange).toHaveBeenCalledTimes(2);
+  act(() => gesture.onEnd({ velocityX: -1000 }));
+  flushRN();
+  finish();
+  selected("library");
+  expect(mockPosition!.value).toBe(0);
+  expect(withSpring).toHaveBeenCalledTimes(2);
 });
 
-it("does not bounce Playlists back to Favorites after duplicate or interrupted settle events", () => {
-  render(<Hub initial="downloads" />);
-  layoutPager();
-  swipeTo(3, 10);
-  selected("favorites");
-  scrollEvent("scrollBeginDrag", 3, 20);
-  scrollEvent("momentumScrollEnd", 3, 15); // delayed completion of the prior swipe
-  scrollEvent("scrollEndDrag", 4, 21);
-  scrollEvent("momentumScrollEnd", 3, 19); // predates the new gesture
-  scrollEvent("momentumScrollEnd", 4, 22);
-  selected("playlists");
-  scrollEvent("momentumScrollEnd", 3, 23); // duplicate with no current motion owner
-  selected("playlists");
-  expect(
-    commands.filter((command) => command.id === "podcast-tab-pager"),
-  ).toEqual([]);
-});
-
-it("accepts only the latest tab-tap target while a programmatic scroll is settling", () => {
+it("preserves an unacknowledged native destination through resize", () => {
   render(<Hub />);
   layoutPager();
-  fireEvent.press(screen.getByRole("tab", { name: "favorites" }));
-  fireEvent.press(screen.getByRole("tab", { name: "playlists" }));
-  scrollEvent("momentumScrollEnd", 3);
-  selected("playlists");
-  scrollEvent("momentumScrollEnd", 4);
-  scrollEvent("momentumScrollEnd", 3);
-  selected("playlists");
-  expect(
-    commands
-      .filter((command) => command.id === "podcast-tab-pager")
-      .map((command) => command.x),
-  ).toEqual([1080, 1440]);
+  releaseTo(1);
+  fireEvent(screen.getByTestId("podcast-tab-viewport"), "layout", {
+    nativeEvent: { layout: { width: 480 } },
+  });
+  flushRN();
+  finish(0);
+  selected("search");
+  expect(mockPosition!.value).toBe(1);
 });
 
-it("handles releases without momentum and ignores off-page/out-of-range settle events", () => {
-  render(<Hub initial="downloads" />);
-  layoutPager();
-  scrollEvent("scrollBeginDrag", 2);
-  scrollEvent("scrollEndDrag", 3, 0, 0);
-  selected("favorites");
-  swipeTo(3.4);
-  selected("favorites");
-  swipeTo(20);
-  selected("favorites");
-});
-
-it("scrolls Favorites into view after late native content measurement, including resize", () => {
+it("centers the strip on UI position after late measurements and resize", () => {
   render(<Hub />);
-  const strip = screen.getByTestId("podcast-tab-strip");
-  fireEvent.press(screen.getByRole("tab", { name: "favorites" }));
-  fireEvent(strip, "layout", { nativeEvent: { layout: { width: 300 } } });
-  keys.forEach((key, index) =>
-    fireEvent(screen.getByTestId(`podcast-tab-${key}`), "layout", {
-      nativeEvent: { layout: { x: index * 100, width: 100 } },
-    }),
-  );
-  expect(
-    commands.filter((command) => command.id === "podcast-tab-strip"),
-  ).toEqual([]);
-  fireEvent(strip, "contentSizeChange", 500, 44);
-  runNativeTabStripReaction();
-  expect(commands.at(-1)).toMatchObject({ id: "podcast-tab-strip", x: 200 });
-  fireEvent(strip, "layout", { nativeEvent: { layout: { width: 200 } } });
-  runNativeTabStripReaction();
-  expect(commands.at(-1)).toMatchObject({ id: "podcast-tab-strip", x: 250 });
-});
-
-it("keeps the target tab in view on the UI thread while React selection is delayed", () => {
-  const onTabChange = jest.fn();
-  render(
-    <PodcastTabPager
-      tabs={tabs}
-      activeTab="library"
-      onTabChange={onTabChange}
-      renderPage={(key) => <Page tab={key} />}
-    />,
-  );
   layoutPager();
   const strip = screen.getByTestId("podcast-tab-strip");
   fireEvent(strip, "layout", { nativeEvent: { layout: { width: 300 } } });
@@ -406,22 +415,26 @@ it("keeps the target tab in view on the UI thread while React selection is delay
       nativeEvent: { layout: { x: index * 100, width: 100 } },
     }),
   );
-  mockNativeOffset.value = 4 * 360;
-  runNativeTabStripReaction();
-  expect(
-    commands.filter((command) => command.id === "podcast-tab-strip"),
-  ).toEqual([]);
+  mockPosition!.value = 3;
+  const runReaction = () => {
+    const [prepare, react] = mockNativeReaction.mock.calls.at(-1)!;
+    act(() => react(prepare(), null));
+  };
+  runReaction();
+  expect(commands).toEqual([]);
   fireEvent(strip, "contentSizeChange", 500, 44);
-  runNativeTabStripReaction();
+  runReaction();
   expect(commands.at(-1)).toMatchObject({
     id: "podcast-tab-strip",
     x: 200,
     animated: false,
   });
-  expect(onTabChange).not.toHaveBeenCalled();
+  fireEvent(strip, "layout", { nativeEvent: { layout: { width: 200 } } });
+  runReaction();
+  expect(commands.at(-1)).toMatchObject({ id: "podcast-tab-strip", x: 250 });
 });
 
-it("does not rerender list bodies for each tab-bar measurement", () => {
+it("does not rerender page bodies for tab-bar measurements", () => {
   const renderPage = jest.fn((key: PodcastTopTab) => <Page tab={key} />);
   render(
     <PodcastTabPager
@@ -451,4 +464,19 @@ it("maps physical swipe pages to logical tabs in RTL", () => {
   } finally {
     I18nManager.isRTL = original;
   }
+});
+
+it("honors reduced motion for both swipes and tab presses", async () => {
+  jest
+    .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
+    .mockResolvedValue(true);
+  render(<Hub />);
+  layoutPager();
+  await act(async () => {});
+  releaseTo(1);
+  flushRN();
+  selected("search");
+  fireEvent.press(screen.getByRole("tab", { name: "library" }));
+  selected("library");
+  expect(withSpring).not.toHaveBeenCalled();
 });

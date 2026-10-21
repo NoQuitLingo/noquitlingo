@@ -19,27 +19,11 @@ vi.mock("react-native", async () => {
   const { createReactNativeMock } =
     await import("../test/reactNativeTestingMocks");
   const base = createReactNativeMock(ReactModule);
-  class PagerAnimatedValue extends base.Animated.Value {
-    interpolate(config: unknown) {
-      return {
-        ...super.interpolate(config),
-        interpolate: (next: unknown) => super.interpolate(next),
-      };
-    }
-  }
   return {
     ...base,
     AccessibilityInfo: {
       addEventListener: () => ({ remove: () => undefined }),
       isReduceMotionEnabled: async () => false,
-    },
-    Animated: {
-      ...base.Animated,
-      ScrollView: base.ScrollView,
-      Text: base.Text,
-      Value: PagerAnimatedValue,
-      View: base.View,
-      event: () => () => undefined,
     },
   };
 });
@@ -49,8 +33,6 @@ vi.mock("react-native-reanimated", async () => ({
   scrollTo: () => undefined,
   useAnimatedReaction: () => undefined,
   useAnimatedRef: () => ({ current: null }),
-  useScrollOffset: () => undefined,
-  useSharedValue: (value: number) => ({ value }),
 }));
 
 vi.mock("expo-router", () => ({
@@ -164,17 +146,12 @@ describe("Library tab route", () => {
     });
     const pager = screen.getByTestId("library-tab-pager");
 
-    fireEvent(pager, "scrollBeginDrag", {
-      nativeEvent: { contentOffset: { x: 0 } },
-      timeStamp: 10,
-    });
-    fireEvent(pager, "scrollEndDrag", {
-      nativeEvent: { contentOffset: { x: 360 }, velocity: { x: 1 } },
-      timeStamp: 11,
-    });
-    fireEvent(pager, "momentumScrollEnd", {
-      nativeEvent: { contentOffset: { x: 360 } },
-      timeStamp: 12,
+    const gesture = pager.props.gesture.__handlers;
+    act(() => {
+      gesture.onStart();
+      gesture.onUpdate({ translationX: -144 });
+      gesture.onEnd({ velocityX: -600 });
+      gesture.onFinalize();
     });
 
     expect(getPage("audiobooks").props.pointerEvents).toBe("auto");
