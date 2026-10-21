@@ -1266,58 +1266,103 @@ describe("DictionaryModal usages", () => {
     jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
   });
 
-  it("shows saved definitions while logging is pending and reads history only after it settles", async () => {
-    jest.useFakeTimers();
-    const inspectorData = {
-      found: true,
-      sources: [
-        {
-          sourceId: "free_ecdict",
-          displayName: "Dictionary",
-          found: true,
-          entries: [
-            {
-              headword: "tenacious",
-              senses: [{ definition: "Saved meaning" }],
-            },
-          ],
-        },
-      ],
-    };
-    try {
-      const { rerender } = render(
-        <DictionaryModal
-          {...contextualModalProps}
-          inspectorData={inspectorData}
-          isInspecting
-        />,
+  it.each([false, true])(
+    "keeps History pending through logging, delay and acquisition (saved=%s)",
+    async (saved) => {
+      jest.useFakeTimers();
+      const inspectorData = {
+        found: true,
+        sources: [
+          {
+            sourceId: "free_ecdict",
+            displayName: "Dictionary",
+            found: true,
+            entries: [
+              {
+                headword: "tenacious",
+                senses: [{ definition: "Saved meaning" }],
+              },
+            ],
+          },
+        ],
+      };
+      let complete!: (
+        items: Awaited<ReturnType<typeof vocabularyApi.getContexts>>,
+      ) => void;
+      jest.mocked(vocabularyApi.getContexts).mockReturnValueOnce(
+        new Promise((resolve) => {
+          complete = resolve;
+        }),
       );
-      expect(screen.getByText("Saved meaning")).toBeTruthy();
-      await act(async () => {
-        jest.advanceTimersByTime(1_000);
-      });
-      expect(vocabularyApi.getContexts).not.toHaveBeenCalled();
-      expect(vocabularyApi.getUsages).not.toHaveBeenCalled();
-      rerender(
-        <DictionaryModal
-          {...contextualModalProps}
-          inspectorData={inspectorData}
-          isInspecting={false}
-        />,
-      );
-      await act(async () => {
-        jest.advanceTimersByTime(450);
-      });
-      expect(vocabularyApi.getContexts).toHaveBeenCalledTimes(1);
-      expect(vocabularyApi.getContexts).toHaveBeenCalledWith("tenacious", {
-        limit: 30,
-      });
-      expect(vocabularyApi.getUsages).toHaveBeenCalledTimes(1);
-      expect(screen.queryByRole("tab", { name: /usages/i })).toBeNull();
-    } finally {
-      jest.useRealTimers();
-    }
-  });
+      try {
+        const { rerender } = render(
+          <DictionaryModal
+            {...contextualModalProps}
+            inspectorData={inspectorData}
+            isInspecting
+          />,
+        );
+        expect(screen.getByText("Saved meaning")).toBeTruthy();
+        fireEvent.press(screen.getByRole("tab", { name: "History (0)" }));
+        expect(screen.getByText("Loading lookup history…")).toBeVisible();
+        expect(screen.queryByText(/^No history yet\./)).toBeNull();
+        await act(async () => {
+          jest.advanceTimersByTime(1_000);
+        });
+        expect(vocabularyApi.getContexts).not.toHaveBeenCalled();
+        expect(vocabularyApi.getUsages).not.toHaveBeenCalled();
+        expect(screen.getByText("Loading lookup history…")).toBeVisible();
+        rerender(
+          <DictionaryModal
+            {...contextualModalProps}
+            inspectorData={inspectorData}
+            isInspecting={false}
+          />,
+        );
+        await act(async () => {
+          jest.advanceTimersByTime(449);
+        });
+        expect(vocabularyApi.getContexts).not.toHaveBeenCalled();
+        expect(screen.getByText("Loading lookup history…")).toBeVisible();
+        expect(screen.queryByText(/^No history yet\./)).toBeNull();
+        await act(async () => {
+          jest.advanceTimersByTime(1);
+        });
+        expect(vocabularyApi.getContexts).toHaveBeenCalledTimes(1);
+        expect(vocabularyApi.getContexts).toHaveBeenCalledWith("tenacious", {
+          limit: 30,
+        });
+        expect(screen.getByText("Loading lookup history…")).toBeVisible();
+        await act(async () =>
+          complete(
+            saved
+              ? [
+                  {
+                    id: 1,
+                    word: "tenacious",
+                    context_sentence: "A tenacious learner kept going.",
+                    source_type: "epub",
+                    source_title: "Saved history",
+                    created_at: "2026-09-01T00:00:00Z",
+                  },
+                ]
+              : [],
+          ),
+        );
+        expect(screen.queryByText("Loading lookup history…")).toBeNull();
+        if (saved) {
+          expect(screen.getByText("Saved history")).toBeVisible();
+          expect(screen.queryByText(/^No history yet\./)).toBeNull();
+        } else {
+          expect(screen.getByText(/^No history yet\./)).toBeVisible();
+        }
+        expect(vocabularyApi.getUsages).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole("tab", { name: /usages/i })).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
 
   it("discovers usages in the background with current-book scope and shows the tab only when populated", async () => {
     jest.mocked(vocabularyApi.getUsages).mockResolvedValueOnce([

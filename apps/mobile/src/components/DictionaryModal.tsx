@@ -1216,8 +1216,12 @@ function DictionaryModalContent({
   const localOnly = inspectorData?.lookupPolicy === "local-only";
   const [history, setHistory] = useState<VocabularyContextItem[]>([]);
   const [usages, setUsages] = useState<VocabularyContextItem[]>([]);
-  const [isHistoryLoading, setIsHistoryLoading] = useState(false);
-  const [isUsagesLoading, setIsUsagesLoading] = useState(false);
+  const [isHistoryLoading, setIsHistoryLoading] = useState(() =>
+    Boolean(visible && selectedWord && !localOnly),
+  );
+  const [isUsagesLoading, setIsUsagesLoading] = useState(() =>
+    Boolean(visible && selectedWord && !localOnly),
+  );
   const showUsagesTab = !localOnly && usages.length > 0;
   const [dictionaryScrollOffsets] = useState(() => new Map<string, number>());
   const dictionaryTabs = useMemo<DictionaryDisplayTab[]>(() => {
@@ -1504,17 +1508,16 @@ function DictionaryModalContent({
     let cancelled = false;
     setHistory([]);
     setUsages([]);
-    setIsHistoryLoading(false);
-    setIsUsagesLoading(false);
+    // Inspection/logging and the deliberate delay are part of acquisition too.
+    // Keep selectable History pending until its actual read settles.
+    setIsHistoryLoading(true);
+    setIsUsagesLoading(true);
 
     // Cached definitions are visible already; don't race the lookup log write.
     if (isInspecting) return;
 
     const timerId = setTimeout(() => {
       if (cancelled) return;
-
-      setIsHistoryLoading(true);
-      setIsUsagesLoading(true);
 
       vocabularyApi
         .getContexts(selectedWord, { limit: 30 })
