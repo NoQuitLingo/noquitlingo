@@ -1013,49 +1013,50 @@ export function AudioPlayerUI({
     state.activeSegmentIndex,
   ]);
 
-  const centerPlayingSegment = useCallback(
-    (stabilize: boolean) => {
+  const centerSegment = useCallback(
+    (segmentIndex: number, stabilize: boolean) => {
       cancelActiveSegmentStabilizerRef.current?.();
       cancelActiveSegmentStabilizerRef.current = null;
-      if (
-        state.activeSegmentIndex < 0 ||
-        state.activeSegmentIndex >= segments.length
-      ) {
+      if (segmentIndex < 0 || segmentIndex >= segments.length) {
         return;
       }
-      scrollActiveSegmentIntoView(
-        virtuosoRef.current,
-        state.activeSegmentIndex,
-      );
+      scrollActiveSegmentIntoView(virtuosoRef.current, segmentIndex);
       if (!stabilize) return;
       cancelActiveSegmentStabilizerRef.current = stabilizeActiveSegmentCenter({
         isCentered: () =>
           isActiveSegmentCenteredInScroller(
             transcriptScrollerRef.current,
-            state.activeSegmentIndex,
+            segmentIndex,
           ),
         scroll: () =>
-          scrollActiveSegmentIntoView(
-            virtuosoRef.current,
-            state.activeSegmentIndex,
-          ),
+          scrollActiveSegmentIntoView(virtuosoRef.current, segmentIndex),
         requestFrame: (callback) => window.requestAnimationFrame(callback),
         cancelFrame: (handle) => window.cancelAnimationFrame(handle),
       });
     },
-    [segments.length, state.activeSegmentIndex],
+    [segments.length],
+  );
+
+  const followSegment = useCallback(
+    (segmentIndex: number) => {
+      // Explicit sentence playback exits manual browsing, including a replay
+      // where the active index does not change to trigger the follow effect.
+      followingTranscriptRef.current = true;
+      centerSegment(segmentIndex, true);
+    },
+    [centerSegment],
   );
 
   const returnToPlayingSegment = useCallback(() => {
-    followingTranscriptRef.current = true;
-    centerPlayingSegment(true);
-  }, [centerPlayingSegment]);
+    followSegment(state.activeSegmentIndex);
+  }, [followSegment, state.activeSegmentIndex]);
 
   useEffect(() => {
     const previousActiveSegmentIndex = previousActiveSegmentIndexRef.current;
     previousActiveSegmentIndexRef.current = state.activeSegmentIndex;
     if (followingTranscriptRef.current) {
-      centerPlayingSegment(
+      centerSegment(
+        state.activeSegmentIndex,
         shouldStabilizeActiveSegmentCenter(
           previousActiveSegmentIndex,
           state.activeSegmentIndex,
@@ -1066,7 +1067,7 @@ export function AudioPlayerUI({
       cancelActiveSegmentStabilizerRef.current?.();
       cancelActiveSegmentStabilizerRef.current = null;
     };
-  }, [bundle?.id, centerPlayingSegment, state.activeSegmentIndex]);
+  }, [bundle?.id, centerSegment, state.activeSegmentIndex]);
 
   useEffect(() => {
     onVisibleSegmentRangeChange?.(visibleRange);
@@ -1119,12 +1120,23 @@ export function AudioPlayerUI({
   // Playback ticks replace the actions object. Rows need a stable interaction
   // delegate, not new props on every speed/position update. Publish only committed
   // state so clicks still use the latest player and replay authority.
-  const segmentInteractionRef = useRef({ actions, reportReplay, state });
+  const segmentInteractionRef = useRef({
+    actions,
+    followSegment,
+    reportReplay,
+    state,
+  });
   useLayoutEffect(() => {
-    segmentInteractionRef.current = { actions, reportReplay, state };
-  }, [actions, reportReplay, state]);
+    segmentInteractionRef.current = {
+      actions,
+      followSegment,
+      reportReplay,
+      state,
+    };
+  }, [actions, followSegment, reportReplay, state]);
   const handleSegmentClick = useCallback((index: number) => {
     const current = segmentInteractionRef.current;
+    current.followSegment(index);
     if (index === current.state.activeSegmentIndex) {
       current.reportReplay(index, "button", "active_segment");
       current.actions.seekToSegment(index);
@@ -1155,6 +1167,7 @@ export function AudioPlayerUI({
       }
     }
 
+    followSegment(target);
     actions.seekToSegment(target);
     reportReplay(target, "button", "previous_segment");
     if (!state.isPlaying) {
@@ -1162,6 +1175,7 @@ export function AudioPlayerUI({
     }
   }, [
     actions,
+    followSegment,
     reportReplay,
     segments,
     state.activeSegmentIndex,
@@ -1187,11 +1201,18 @@ export function AudioPlayerUI({
       }
     }
 
+    followSegment(target);
     actions.seekToSegment(target);
     if (!state.isPlaying) {
       actions.play();
     }
-  }, [actions, segments, state.activeSegmentIndex, state.isPlaying]);
+  }, [
+    actions,
+    followSegment,
+    segments,
+    state.activeSegmentIndex,
+    state.isPlaying,
+  ]);
 
   const handleSeek = useCallback(
     (time: number) => {

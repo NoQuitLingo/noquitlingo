@@ -142,7 +142,7 @@ describe("Podcast intensive transcript interactions", () => {
 
   it("allows word and nested collocation lookup in revealed rows without changing playback", () => {
     const onWordClick = vi.fn();
-    render(
+    const { rerender } = render(
       <AudioPlayerUI
         {...props}
         state={{ ...state, currentTime: 15, activeSegmentIndex: 1 }}
@@ -158,6 +158,8 @@ describe("Podcast intensive transcript interactions", () => {
       />,
     );
 
+    fireEvent.wheel(screen.getByTestId("transcript-scroller"), { deltaY: 100 });
+    scrollToIndex.mockClear();
     fireEvent.click(row(0));
     const text = row(0).querySelector<HTMLElement>(
       "[data-audio-segment-text]",
@@ -183,6 +185,13 @@ describe("Podcast intensive transcript interactions", () => {
     );
     expect(actions.seekToSegment).not.toHaveBeenCalled();
     expect(actions.play).not.toHaveBeenCalled();
+    rerender(
+      <AudioPlayerUI
+        {...props}
+        state={{ ...state, currentTime: 25, activeSegmentIndex: 2 }}
+      />,
+    );
+    expect(scrollToIndex).not.toHaveBeenCalled();
   });
 
   it("lets keyboard users reveal a masked sentence", () => {
@@ -214,8 +223,73 @@ describe("Podcast intensive transcript interactions", () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each([
+    { name: "playing a selected sentence", activeIndex: 0, isPlaying: false },
+    { name: "replaying the current sentence", activeIndex: 1, isPlaying: true },
+    { name: "previous sentence", activeIndex: 2, isPlaying: true },
+    { name: "next sentence", activeIndex: 0, isPlaying: true },
+  ])(
+    "centers the target and resumes following after manual scrolling and $name",
+    ({ name, activeIndex, isPlaying }) => {
+      const { rerender } = render(
+        <AudioPlayerUI
+          {...props}
+          transcriptVisibility="show"
+          state={{ ...state, activeSegmentIndex: activeIndex, isPlaying }}
+        />,
+      );
+      fireEvent.wheel(screen.getByTestId("transcript-scroller"), {
+        deltaY: 100,
+      });
+      scrollToIndex.mockClear();
+
+      if (name === "previous sentence" || name === "next sentence") {
+        fireEvent.click(
+          screen.getByRole("button", {
+            name:
+              name === "previous sentence"
+                ? "Previous sentence"
+                : "Next sentence",
+          }),
+        );
+      } else {
+        fireEvent.click(row(1));
+      }
+      expect(actions.seekToSegment).toHaveBeenCalledExactlyOnceWith(1);
+      expect(scrollToIndex).toHaveBeenCalledWith({
+        index: 1,
+        align: "center",
+        behavior: "auto",
+      });
+      if (!isPlaying || activeIndex === 1) {
+        expect(actions.play).toHaveBeenCalledOnce();
+      }
+
+      rerender(
+        <AudioPlayerUI
+          {...props}
+          transcriptVisibility="show"
+          state={{ ...state, currentTime: 15, activeSegmentIndex: 1 }}
+        />,
+      );
+      scrollToIndex.mockClear();
+      rerender(
+        <AudioPlayerUI
+          {...props}
+          transcriptVisibility="show"
+          state={{ ...state, currentTime: 25, activeSegmentIndex: 2 }}
+        />,
+      );
+      expect(scrollToIndex).toHaveBeenCalledWith({
+        index: 2,
+        align: "center",
+        behavior: "auto",
+      });
+    },
+  );
+
   it.each(["wheel", "touch", "keyboard", "scrollbar"])(
-    "stops following after %s scrolling and resumes only with Back to playing sentence",
+    "stops following after %s scrolling and resumes with Back to playing sentence",
     (gesture) => {
       const { rerender } = render(<AudioPlayerUI {...props} />);
       const scroller = screen.getByTestId("transcript-scroller");

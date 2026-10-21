@@ -1461,28 +1461,36 @@ export default function UnifiedPlayerRoute() {
     if (transcriptBrowsingActiveRef.current) endTranscriptBrowse();
   }, [endTranscriptBrowse]);
 
-  const returnToPlayingTranscript = useEventCallback(() => {
-    const index = transcriptAutoScrollIndex ?? visualActiveSegmentIndex;
-    if (index === null) return;
-    const segment = adjustedSegments[index];
-    if (!segment) return;
+  const followTranscriptSegment = useEventCallback((segmentId: string) => {
+    const index = adjustedSegmentIds.indexOf(segmentId);
+    if (index < 0) return;
     clearPendingTranscriptAutoScroll();
     clearPendingTranscriptCollocationWindow();
+    // Explicit sentence playback takes ownership back from manual browsing,
+    // even when replaying the active sentence would not change its ID.
     transcriptBrowsingActiveRef.current = false;
     transcriptFollowingPlaybackRef.current = true;
     transcriptUserScrollSuppressUntilRef.current = 0;
-    setSelectedSegmentId(null);
     pendingTranscriptAutoScrollRef.current = {
-      segmentId: segment.id,
+      segmentId,
       index,
       retriedAfterFailure: false,
     };
-    lastTranscriptAutoScrolledSegmentIdRef.current = segment.id;
+    lastTranscriptAutoScrolledSegmentIdRef.current = segmentId;
     transcriptListRef.current?.scrollToIndex({
       index,
       animated: true,
       viewPosition: 0.35,
     });
+  });
+
+  const returnToPlayingTranscript = useEventCallback(() => {
+    const index = transcriptAutoScrollIndex ?? visualActiveSegmentIndex;
+    if (index === null) return;
+    const segment = adjustedSegments[index];
+    if (!segment) return;
+    setSelectedSegmentId(null);
+    followTranscriptSegment(segment.id);
   });
 
   useEffect(() => {
@@ -1990,6 +1998,7 @@ export default function UnifiedPlayerRoute() {
         return;
       }
 
+      followTranscriptSegment(segment.id);
       const totalLoops = getMobileReplayTotalPlays(unclearMarkAutoReplayCount);
       if (transcriptVisibility === "show") {
         setSelectedSegmentId(segment.id);
@@ -2046,6 +2055,7 @@ export default function UnifiedPlayerRoute() {
     [
       contentId,
       normalizedSourceType,
+      followTranscriptSegment,
       hasAudioPlayer,
       mediaActivityResource,
       openAudiobookPlayer,
@@ -2561,9 +2571,7 @@ export default function UnifiedPlayerRoute() {
         return;
       }
 
-      clearPendingTranscriptAutoScroll();
-      clearPendingTranscriptCollocationWindow();
-      transcriptBrowsingActiveRef.current = false;
+      followTranscriptSegment(segment.id);
       setSelectedSegmentId(segment.id);
       if (transcriptManualSeekFrameRef.current !== null) {
         cancelAnimationFrame(transcriptManualSeekFrameRef.current);
@@ -2574,8 +2582,7 @@ export default function UnifiedPlayerRoute() {
       });
     },
     [
-      clearPendingTranscriptAutoScroll,
-      clearPendingTranscriptCollocationWindow,
+      followTranscriptSegment,
       replayRevealedSegmentIds,
       seekWithActivity,
       transcriptVisibility,
@@ -3742,6 +3749,7 @@ export default function UnifiedPlayerRoute() {
                   (segment) => segment.segmentIndex === item.sentenceIndex,
                 );
                 if (!target) return;
+                followTranscriptSegment(target.id);
                 setSelectedSegmentId(target.id);
                 void seekWithActivity(
                   target.startTime,
@@ -3755,6 +3763,7 @@ export default function UnifiedPlayerRoute() {
                 )
               }
               onFocusBookmark={(item) => {
+                followTranscriptSegment(item.id);
                 setSelectedSegmentId(item.id);
                 void seekWithActivity(
                   item.startTime,
