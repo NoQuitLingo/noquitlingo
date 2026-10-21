@@ -566,8 +566,8 @@ describe("DictionaryExplanationSection layout", () => {
 });
 
 describe("DictionaryTabBar layout", () => {
-  it("keeps usages and history controls separate from many dictionary sources", () => {
-    render(
+  it("hides empty usages while keeping dictionary sources and history visible", () => {
+    const view = render(
       <DictionaryTabBar
         selectedWord="history"
         dictionaryTabs={[
@@ -591,43 +591,55 @@ describe("DictionaryTabBar layout", () => {
       />,
     );
 
+    expect(
+      StyleSheet.flatten(view.UNSAFE_getByType(ScrollView).props.style),
+    ).toMatchObject({
+      borderEndWidth: StyleSheet.hairlineWidth,
+      borderEndColor: colorTokensByTheme.light.border.subtle,
+    });
     expect(screen.getAllByText("free_ecdict").length).toBeGreaterThan(0);
     expect(screen.getByText("local_collins")).toBeTruthy();
-    expect(screen.getByText("Usages (0)")).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: /usages/i })).toBeNull();
     expect(screen.getByText("History (0)")).toBeTruthy();
   });
 
-  it("shares the tab bar evenly when exactly one dictionary has results", () => {
-    const { UNSAFE_queryAllByType, UNSAFE_getAllByType } = render(
-      <DictionaryTabBar
-        selectedWord="tenacious"
-        dictionaryTabs={[
-          {
-            key: "source:free_ecdict",
-            label: "Free ECDICT",
-            entries: [{}],
-          },
-        ]}
-        effectiveTab="source:free_ecdict"
-        usagesCount={2}
-        historyCount={1}
-        onTabChange={jest.fn()}
-      />,
-    );
+  it.each([0, 2])(
+    "shares the tab bar evenly with one dictionary and %i usages",
+    (usagesCount) => {
+      const { UNSAFE_queryAllByType, UNSAFE_getAllByType } = render(
+        <DictionaryTabBar
+          selectedWord="tenacious"
+          dictionaryTabs={[
+            {
+              key: "source:free_ecdict",
+              label: "Free ECDICT",
+              entries: [{}],
+            },
+          ]}
+          effectiveTab="source:free_ecdict"
+          usagesCount={usagesCount}
+          historyCount={1}
+          onTabChange={jest.fn()}
+        />,
+      );
 
-    expect(UNSAFE_queryAllByType(ScrollView)).toHaveLength(0);
+      expect(UNSAFE_queryAllByType(ScrollView)).toHaveLength(0);
 
-    const tabs = UNSAFE_getAllByType(TouchableOpacity);
-    expect(tabs).toHaveLength(3);
-    tabs.forEach((tab) => {
-      expect(StyleSheet.flatten(tab.props.style)).toMatchObject({
-        flex: 1,
-        minWidth: 0,
+      const tabs = UNSAFE_getAllByType(TouchableOpacity);
+      expect(tabs).toHaveLength(usagesCount > 0 ? 3 : 2);
+      expect(StyleSheet.flatten(tabs[0].props.style)).toMatchObject({
+        borderEndWidth: StyleSheet.hairlineWidth,
       });
-    });
-  });
+      tabs.forEach((tab) => {
+        expect(StyleSheet.flatten(tab.props.style)).toMatchObject({
+          flex: 1,
+          minWidth: 0,
+        });
+      });
+    },
+  );
 
-  it("splits the tab bar between usages and history when every dictionary misses", () => {
+  it("gives history the full tab bar when every dictionary misses and usages are empty", () => {
     const { UNSAFE_queryAllByType, UNSAFE_getAllByType } = render(
       <DictionaryTabBar
         selectedWord="dysmorphia"
@@ -642,8 +654,12 @@ describe("DictionaryTabBar layout", () => {
     expect(UNSAFE_queryAllByType(ScrollView)).toHaveLength(0);
 
     const utilityTabs = UNSAFE_getAllByType(TouchableOpacity);
-    expect(utilityTabs).toHaveLength(2);
+    expect(utilityTabs).toHaveLength(1);
+    expect(screen.queryByRole("tab", { name: /usages/i })).toBeNull();
     utilityTabs.forEach((tab) => {
+      expect(
+        StyleSheet.flatten(tab.props.style).borderEndWidth,
+      ).toBeUndefined();
       expect(StyleSheet.flatten(tab.props.style)).toMatchObject({
         flex: 1,
         minWidth: 0,
@@ -1281,6 +1297,7 @@ describe("DictionaryModal usages", () => {
         jest.advanceTimersByTime(1_000);
       });
       expect(vocabularyApi.getContexts).not.toHaveBeenCalled();
+      expect(vocabularyApi.getUsages).not.toHaveBeenCalled();
       rerender(
         <DictionaryModal
           {...contextualModalProps}
@@ -1295,12 +1312,24 @@ describe("DictionaryModal usages", () => {
       expect(vocabularyApi.getContexts).toHaveBeenCalledWith("tenacious", {
         limit: 30,
       });
+      expect(vocabularyApi.getUsages).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("tab", { name: /usages/i })).toBeNull();
     } finally {
       jest.useRealTimers();
     }
   });
 
-  it("loads usages only after opening the usages tab with current-book scope", async () => {
+  it("discovers usages in the background with current-book scope and shows the tab only when populated", async () => {
+    jest.mocked(vocabularyApi.getUsages).mockResolvedValueOnce([
+      {
+        id: 1,
+        word: "tenacious",
+        created_at: "2026-07-14T12:00:00Z",
+        source_type: "epub",
+        source_title: "Usage book",
+        context_sentence: "A tenacious learner kept going.",
+      },
+    ]);
     render(
       <DictionaryModal
         visible={true}
@@ -1342,19 +1371,17 @@ describe("DictionaryModal usages", () => {
       />,
     );
 
-    expect(vocabularyApi.getUsages).not.toHaveBeenCalled();
-
-    fireEvent.press(screen.getByText("Usages (0)"));
-
-    await waitFor(() => {
-      expect(vocabularyApi.getUsages).toHaveBeenCalledWith("tenacious", {
-        limit: 10,
-        excludeSentence: "She remained tenacious during practice.",
-        sourceType: "epub",
-        sourceId: "epub:book-a@u2:3",
-        scope: "current_book",
-      });
+    expect(screen.queryByRole("tab", { name: /usages/i })).toBeNull();
+    const usagesTab = await screen.findByRole("tab", { name: "Usages (1)" });
+    expect(vocabularyApi.getUsages).toHaveBeenCalledWith("tenacious", {
+      limit: 10,
+      excludeSentence: "She remained tenacious during practice.",
+      sourceType: "epub",
+      sourceId: "epub:book-a@u2:3",
+      scope: "current_book",
     });
+    fireEvent.press(usagesTab);
+    expect(screen.getByText("Usage book")).toBeVisible();
   });
 
   it("reports activity for interactions inside the dictionary modal", () => {

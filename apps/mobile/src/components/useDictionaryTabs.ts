@@ -7,7 +7,6 @@ export function useDictionaryTabs(validTabs: string[]) {
   const [state, setState] = useState(() => ({
     active: validTabs[0],
     retained: [validTabs[0]],
-    requestedUsages: false,
   }));
   const active = validTabs.includes(state.active) ? state.active : validTabs[0];
   const retained = useMemo(
@@ -36,7 +35,6 @@ export function useDictionaryTabs(validTabs: string[]) {
         retained: [...current.retained.filter((key) => key !== tab), tab].slice(
           -MAX_RETAINED_TABS,
         ),
-        requestedUsages: current.requestedUsages || tab === "USAGES",
       }));
     },
     [validTabs],
@@ -44,7 +42,6 @@ export function useDictionaryTabs(validTabs: string[]) {
   return {
     activeTab: active,
     retainedTabs: retained,
-    hasRequestedUsages: state.requestedUsages,
     selectTab: select,
   };
 }

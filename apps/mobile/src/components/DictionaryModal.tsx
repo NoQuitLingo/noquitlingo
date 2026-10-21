@@ -170,6 +170,13 @@ const dictionaryTabStyles = StyleSheet.create({
   },
 });
 
+const dictionaryTabDividerStyles = createThemedStyles(({ colors }) => ({
+  sourceBoundary: {
+    borderEndWidth: StyleSheet.hairlineWidth,
+    borderEndColor: colors.border.subtle,
+  },
+}));
+
 interface DictionaryDisplayTab {
   key: string;
   label: string;
@@ -703,6 +710,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
 }) {
   const { t, formatter } = useI18n();
   const { nativeWindFallbacks } = useMobileTheme();
+  const themedTabDividerStyles = useThemedStyles(dictionaryTabDividerStyles);
   const sourceTabsRef = useRef<ScrollView>(null);
   const sourceTabPositions = useRef(new Map<string, number>());
   const sourceTabViewport = useRef(0);
@@ -785,6 +793,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
         effectiveTab === tab.key
           ? nativeWindFallbacks.primaryBottomBorder
           : nativeWindFallbacks.borderBottomTransparent,
+        balanced && themedTabDividerStyles.sourceBoundary,
       ]}
     >
       <Text
@@ -819,7 +828,10 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
             ref={sourceTabsRef}
             horizontal
             showsHorizontalScrollIndicator={false}
-            style={dictionaryTabStyles.sourceTabs}
+            style={[
+              dictionaryTabStyles.sourceTabs,
+              themedTabDividerStyles.sourceBoundary,
+            ]}
             contentContainerStyle={dictionaryTabStyles.sourceTabsContent}
             onLayout={(event) => {
               sourceTabViewport.current = event.nativeEvent.layout.width;
@@ -840,38 +852,38 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
         ) : singleDictionaryTab ? (
           renderSourceTab(singleDictionaryTab, singleDictionaryTab.key, true)
         ) : null}
-        <TouchableOpacity
-          accessibilityRole="tab"
-          disabled={localOnly}
-          accessibilityState={{
-            selected: effectiveTab === "USAGES",
-            disabled: localOnly,
-          }}
-          onPress={() => onTabChange("USAGES")}
-          className={`py-3 px-2 ${
-            effectiveTab === "USAGES"
-              ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
-              : ""
-          }`}
-          style={[
-            utilityTabStyle,
-            effectiveTab === "USAGES"
-              ? nativeWindFallbacks.primaryBottomBorder
-              : nativeWindFallbacks.borderBottomTransparent,
-          ]}
-        >
-          <Text
-            className={`text-center text-[10px] font-bold uppercase tracking-wider ${
+        {!localOnly && usagesCount > 0 ? (
+          <TouchableOpacity
+            accessibilityRole="tab"
+            accessibilityState={{
+              selected: effectiveTab === "USAGES",
+            }}
+            onPress={() => onTabChange("USAGES")}
+            className={`py-3 px-2 ${
               effectiveTab === "USAGES"
-                ? "text-action-primary-bg"
-                : "text-text-muted"
+                ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
+                : ""
             }`}
+            style={[
+              utilityTabStyle,
+              effectiveTab === "USAGES"
+                ? nativeWindFallbacks.primaryBottomBorder
+                : nativeWindFallbacks.borderBottomTransparent,
+            ]}
           >
-            {t("dictionary:tabs.usages", {
-              formattedCount: formatter.formatNumber(usagesCount),
-            })}
-          </Text>
-        </TouchableOpacity>
+            <Text
+              className={`text-center text-[10px] font-bold uppercase tracking-wider ${
+                effectiveTab === "USAGES"
+                  ? "text-action-primary-bg"
+                  : "text-text-muted"
+              }`}
+            >
+              {t("dictionary:tabs.usages", {
+                formattedCount: formatter.formatNumber(usagesCount),
+              })}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
         <TouchableOpacity
           accessibilityRole="tab"
           disabled={localOnly}
@@ -1202,6 +1214,11 @@ function DictionaryModalContent({
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const localOnly = inspectorData?.lookupPolicy === "local-only";
+  const [history, setHistory] = useState<VocabularyContextItem[]>([]);
+  const [usages, setUsages] = useState<VocabularyContextItem[]>([]);
+  const [isHistoryLoading, setIsHistoryLoading] = useState(false);
+  const [isUsagesLoading, setIsUsagesLoading] = useState(false);
+  const showUsagesTab = !localOnly && usages.length > 0;
   const [dictionaryScrollOffsets] = useState(() => new Map<string, number>());
   const dictionaryTabs = useMemo<DictionaryDisplayTab[]>(() => {
     return (inspectorData?.sources || [])
@@ -1244,15 +1261,14 @@ function DictionaryModalContent({
             )
             .map((tab) => tab.key)
         : ["source:dictionary"]),
-      "USAGES",
+      ...(showUsagesTab ? ["USAGES"] : []),
       "HISTORY",
     ],
-    [dictionaryTabs, inspectorData?.preferredSourceId],
+    [dictionaryTabs, inspectorData?.preferredSourceId, showUsagesTab],
   );
   const {
     activeTab: effectiveTab,
     retainedTabs,
-    hasRequestedUsages,
     selectTab,
   } = useDictionaryTabs(validTabs);
   const activeDictionarySource = dictionaryTabs.find(
@@ -1310,10 +1326,6 @@ function DictionaryModalContent({
       hideSubscription.remove();
     };
   }, [visible]);
-  const [history, setHistory] = useState<VocabularyContextItem[]>([]);
-  const [usages, setUsages] = useState<VocabularyContextItem[]>([]);
-  const [isHistoryLoading, setIsHistoryLoading] = useState(false);
-  const [isUsagesLoading, setIsUsagesLoading] = useState(false);
 
   const scrollToTop = useCallback(() => {
     scrollViewRef.current?.scrollTo({ y: 0, animated: true });
@@ -1491,7 +1503,9 @@ function DictionaryModalContent({
 
     let cancelled = false;
     setHistory([]);
+    setUsages([]);
     setIsHistoryLoading(false);
+    setIsUsagesLoading(false);
 
     // Cached definitions are visible already; don't race the lookup log write.
     if (isInspecting) return;
@@ -1500,6 +1514,7 @@ function DictionaryModalContent({
       if (cancelled) return;
 
       setIsHistoryLoading(true);
+      setIsUsagesLoading(true);
 
       vocabularyApi
         .getContexts(selectedWord, { limit: 30 })
@@ -1517,6 +1532,36 @@ function DictionaryModalContent({
         .finally(() => {
           if (!cancelled) setIsHistoryLoading(false);
         });
+
+      const usageScopeOptions =
+        lookupSourceMeta?.sourceType === "epub" && lookupSourceMeta.sourceId
+          ? {
+              sourceType: "epub",
+              sourceId: lookupSourceMeta.sourceId,
+              scope: "current_book" as const,
+            }
+          : {};
+
+      vocabularyApi
+        .getUsages(selectedWord, {
+          limit: 10,
+          excludeSentence: currentSentenceContext || undefined,
+          ...usageScopeOptions,
+        })
+        .then((items) => {
+          if (!cancelled && Array.isArray(items)) {
+            setUsages(items as VocabularyContextItem[]);
+          }
+        })
+        .catch((error) => {
+          reportMobileActionFailure(error, {
+            operation: "dictionary.word_usages.load",
+            severity: "warning",
+          });
+        })
+        .finally(() => {
+          if (!cancelled) setIsUsagesLoading(false);
+        });
     }, SECONDARY_LOOKUP_DELAY_MS);
 
     return () => {
@@ -1526,6 +1571,8 @@ function DictionaryModalContent({
   }, [
     currentSentenceContext,
     lookupSourceKey,
+    lookupSourceMeta?.sourceId,
+    lookupSourceMeta?.sourceType,
     selectedWord,
     visible,
     isInspecting,
@@ -1536,57 +1583,6 @@ function DictionaryModalContent({
     () => groupVocabularyUsagesBySource(usages),
     [usages],
   );
-
-  useEffect(() => {
-    // Once requested, finish this lookup's read even when another tab is active.
-    // Tab selection is presentation, not the request lifetime.
-    if (localOnly || !visible || !selectedWord || !hasRequestedUsages) return;
-
-    let cancelled = false;
-    const usageScopeOptions =
-      lookupSourceMeta?.sourceType === "epub" && lookupSourceMeta.sourceId
-        ? {
-            sourceType: "epub",
-            sourceId: lookupSourceMeta.sourceId,
-            scope: "current_book" as const,
-          }
-        : {};
-
-    setIsUsagesLoading(true);
-    vocabularyApi
-      .getUsages(selectedWord, {
-        limit: 10,
-        excludeSentence: currentSentenceContext || undefined,
-        ...usageScopeOptions,
-      })
-      .then((items) => {
-        if (!cancelled && Array.isArray(items)) {
-          setUsages(items as VocabularyContextItem[]);
-        }
-      })
-      .catch((error) => {
-        reportMobileActionFailure(error, {
-          operation: "dictionary.word_usages.load",
-          severity: "warning",
-        });
-      })
-      .finally(() => {
-        if (!cancelled) setIsUsagesLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    currentSentenceContext,
-    hasRequestedUsages,
-    lookupSourceKey,
-    lookupSourceMeta?.sourceId,
-    lookupSourceMeta?.sourceType,
-    selectedWord,
-    visible,
-    localOnly,
-  ]);
 
   const hasInspectorData = Boolean(inspectorData);
   const explanationContent = (

@@ -259,7 +259,6 @@ const WordInspector = ({
   const conversationHandleRef =
     useRef<ContextualLookupConversationHandle>(null);
   const backgroundFetchKeyRef = useRef<string | null>(null);
-  const usageFetchKeyRef = useRef<string | null>(null);
   const latestConversationUserMessageId = conversation?.data.messages
     .slice()
     .reverse()
@@ -341,6 +340,7 @@ const WordInspector = ({
   const [usages, setUsages] = useState<HistoryItem[]>([]);
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   const [isUsagesLoading, setIsUsagesLoading] = useState(false);
+  const showUsagesTab = !localOnly && usages.length > 0;
   const [now] = useState(() => Date.now());
   const lookupSourceKey = `${lookupSourceMeta?.sourceType || ""}::${lookupSourceMeta?.sourceId || ""}`;
 
@@ -468,10 +468,15 @@ const WordInspector = ({
   // Update tab when data changes (but only if current tab is invalid)
   const effectiveTab = useMemo(() => {
     if (activeTab === "HISTORY") return "HISTORY";
-    if (activeTab === "USAGES") return "USAGES";
+    if (activeTab === "USAGES" && showUsagesTab) return "USAGES";
     if (dictionaryTabs.some((tab) => tab.key === activeTab)) return activeTab;
     return defaultTab;
-  }, [activeTab, dictionaryTabs, defaultTab]);
+  }, [activeTab, dictionaryTabs, defaultTab, showUsagesTab]);
+  useEffect(() => {
+    if (activeTab === "USAGES" && !showUsagesTab) {
+      setActiveTab(defaultTab as ActiveTab);
+    }
+  }, [activeTab, defaultTab, showUsagesTab]);
   const activeDictionarySource = dictionaryTabs.find(
     (tab) => tab.key === effectiveTab,
   )?.payload;
@@ -494,7 +499,6 @@ const WordInspector = ({
 
   useEffect(() => {
     backgroundFetchKeyRef.current = null;
-    usageFetchKeyRef.current = null;
     setHistory([]);
     setUsages([]);
     setIsHistoryLoading(false);
@@ -524,6 +528,7 @@ const WordInspector = ({
       }
 
       setIsHistoryLoading(true);
+      setIsUsagesLoading(true);
 
       getWordContexts(selectedWord, { limit: 30 })
         .then((res) => {
@@ -542,6 +547,37 @@ const WordInspector = ({
             setIsHistoryLoading(false);
           }
         });
+
+      const usageScopeOptions =
+        lookupSourceMeta?.sourceType === "epub" && lookupSourceMeta.sourceId
+          ? {
+              sourceType: "epub",
+              sourceId: lookupSourceMeta.sourceId,
+              scope: "current_book" as const,
+            }
+          : {};
+
+      getWordUsages(selectedWord, {
+        limit: 10,
+        excludeSentence: currentSentenceContext || undefined,
+        ...usageScopeOptions,
+      })
+        .then((res) => {
+          if (!cancelled && Array.isArray(res)) {
+            setUsages(res as HistoryItem[]);
+          }
+        })
+        .catch((error) => {
+          reportWebActionFailure(error, {
+            operation: "dictionary.word_usages.load",
+            severity: "warning",
+          });
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setIsUsagesLoading(false);
+          }
+        });
     });
 
     return () => {
@@ -554,65 +590,10 @@ const WordInspector = ({
     selectedWord,
     currentSentenceContext,
     lookupSourceKey,
-    isInspecting,
-    hasInspectorData,
-    localOnly,
-  ]);
-
-  useEffect(() => {
-    if (localOnly || effectiveTab !== "USAGES" || !selectedWord) {
-      return;
-    }
-
-    const fetchKey = `${selectedWord}::${currentSentenceContext || ""}::${lookupSourceKey}`;
-    if (usageFetchKeyRef.current === fetchKey) {
-      return;
-    }
-    usageFetchKeyRef.current = fetchKey;
-
-    let cancelled = false;
-    const usageScopeOptions =
-      lookupSourceMeta?.sourceType === "epub" && lookupSourceMeta.sourceId
-        ? {
-            sourceType: "epub",
-            sourceId: lookupSourceMeta.sourceId,
-            scope: "current_book" as const,
-          }
-        : {};
-
-    setIsUsagesLoading(true);
-    getWordUsages(selectedWord, {
-      limit: 10,
-      excludeSentence: currentSentenceContext || undefined,
-      ...usageScopeOptions,
-    })
-      .then((res) => {
-        if (!cancelled && Array.isArray(res)) {
-          setUsages(res as HistoryItem[]);
-        }
-      })
-      .catch((error) => {
-        reportWebActionFailure(error, {
-          operation: "dictionary.word_usages.load",
-          severity: "warning",
-        });
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsUsagesLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    effectiveTab,
-    selectedWord,
-    currentSentenceContext,
-    lookupSourceKey,
     lookupSourceMeta?.sourceType,
     lookupSourceMeta?.sourceId,
+    isInspecting,
+    hasInspectorData,
     localOnly,
   ]);
 
@@ -833,7 +814,7 @@ const WordInspector = ({
                 <div className="shrink-0 z-10 sticky top-0 bg-surface-canvas/95 px-4 pt-2 backdrop-blur-xl md:bg-surface-canvas md:backdrop-blur-none">
                   <div className="flex items-stretch gap-2">
                     {hasDictionaryTabs ? (
-                      <div className="reading-dictionary-tab-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain pb-1">
+                      <div className="reading-dictionary-tab-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain border-e border-border-subtle pb-1">
                         {orderedDictionaryTabs.map((tab) => (
                           <button
                             key={tab.key}
@@ -855,19 +836,22 @@ const WordInspector = ({
                     <div
                       className={`flex gap-2 ${hasDictionaryTabs ? "flex-none" : "flex-1"}`}
                     >
-                      <button
-                        disabled={localOnly}
-                        onClick={() => selectTab("USAGES")}
-                        className={`${hasDictionaryTabs ? "min-w-[5.75rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
-                          effectiveTab === "USAGES"
-                            ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
-                            : "text-text-muted border-transparent hover:bg-surface-raisedHover hover:text-text-primary"
-                        }`}
-                      >
-                        {t("dictionary:tabs.usages", {
-                          formattedCount: formatter.formatNumber(usages.length),
-                        })}
-                      </button>
+                      {showUsagesTab ? (
+                        <button
+                          onClick={() => selectTab("USAGES")}
+                          className={`${hasDictionaryTabs ? "min-w-[5.75rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
+                            effectiveTab === "USAGES"
+                              ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
+                              : "text-text-muted border-transparent hover:bg-surface-raisedHover hover:text-text-primary"
+                          }`}
+                        >
+                          {t("dictionary:tabs.usages", {
+                            formattedCount: formatter.formatNumber(
+                              usages.length,
+                            ),
+                          })}
+                        </button>
+                      ) : null}
                       <button
                         disabled={localOnly}
                         onClick={() => selectTab("HISTORY")}

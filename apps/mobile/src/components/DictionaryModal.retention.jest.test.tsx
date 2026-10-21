@@ -319,8 +319,11 @@ it("finishes an in-flight usages read while another tab is visible, without dupl
     }),
   );
   render(<DictionaryModal {...props} />);
-  fireEvent.press(screen.getByText("Usages (0)"));
-  selectSource(1);
+  await act(async () => {
+    jest.advanceTimersByTime(450);
+  });
+  expect(screen.queryByRole("tab", { name: /usages/i })).toBeNull();
+  selectSource(2);
   await act(async () =>
     resolve([
       {
@@ -334,6 +337,9 @@ it("finishes an in-flight usages read while another tab is visible, without dupl
   expect(screen.queryByText("Usage book")).toBeNull();
   fireEvent.press(screen.getByText("Usages (1)"));
   expect(screen.getByText("Usage book")).toBeVisible();
+  selectSource(2);
+  fireEvent.press(screen.getByText("Usages (1)"));
+  expect(screen.getByText("Usage book")).toBeVisible();
   expect(vocabularyApi.getUsages).toHaveBeenCalledTimes(1);
 });
 
@@ -345,10 +351,15 @@ it("rejects old lookup responses after an account transition", async () => {
     }),
   );
   render(<DictionaryModal {...props} />);
-  fireEvent.press(screen.getByText("Usages (0)"));
+  await act(async () => {
+    jest.advanceTimersByTime(450);
+  });
   act(() => {
     mockAdmission = { scope: "account-b", epoch: 1 };
     mockListeners.forEach((listener) => listener());
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(450);
   });
   await act(async () =>
     resolve([
@@ -360,9 +371,7 @@ it("rejects old lookup responses after an account transition", async () => {
       },
     ]),
   );
-  await act(async () => {
-    fireEvent.press(screen.getByText("Usages (0)"));
-  });
+  expect(screen.queryByRole("tab", { name: /usages/i })).toBeNull();
   expect(
     screen.queryByText("Old private book", { includeHiddenElements: true }),
   ).toBeNull();
