@@ -411,6 +411,47 @@ def test_disk_legacy_alignment_matches_in_memory_with_duplicates_and_gaps():
         assert tuple(actual) == expected
 
 
+@pytest.mark.parametrize("word", ["a.", "A."])
+def test_frozen_boundary_checks_do_not_replay_full_prefix(monkeypatch, word):
+    from app.services.content_providers.epub import legacy_v8
+
+    text = " ".join([word] * 256)
+    before_characters = 0
+    original = legacy_v8._is_protected_boundary
+
+    def counted(before, after, *, start):
+        nonlocal before_characters
+        before_characters += len(before)
+        return original(before, after, start=start)
+
+    monkeypatch.setattr(legacy_v8, "_is_protected_boundary", counted)
+    spans = legacy_v8.split_sentence_spans_v8(text)
+    assert [(span.start, span.end) for span in spans] == [(0, len(text))]
+    # A lowercase continuation or initial chain must not repeatedly copy and
+    # search its entire growing sentence prefix.
+    assert before_characters <= 2 * len(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("éDr. Smith arrived.", ["éDr.", "Smith arrived."]),
+        ("終。Dr. Smith arrived.", ["終。", "Dr. Smith arrived."]),
+        (
+            "We waited on " + "A" * 200 + " St. John arrived.",
+            ["We waited on " + "A" * 200 + " St.", "John arrived."],
+        ),
+    ],
+)
+def test_frozen_boundary_window_preserves_slice_start_and_street_context(
+    text, expected
+):
+    from app.services.content_providers.epub.legacy_v8 import split_sentence_spans_v8
+
+    spans = split_sentence_spans_v8(text)
+    assert [text[span.start : span.end] for span in spans] == expected
+
+
 def test_scratch_sequences_preserve_slices_sorting_and_unicode_text():
     scratch = EpubScratch()
     values = scratch.sequence([{"order": 2}, {"order": 0}, {"order": 1}])

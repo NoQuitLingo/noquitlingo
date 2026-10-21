@@ -79,13 +79,41 @@ def split_sentence_spans_v8(text: str) -> tuple[RichSentenceSpan, ...]:
         terminal_end = match.end(terminal_group)
         next_start = match.end()
         if not is_cjk_boundary and _is_protected_boundary(
-            normalized[start:terminal_end], normalized, start=next_start
+            _boundary_before_context(
+                normalized, sentence_start=start, terminal_end=terminal_end
+            ),
+            normalized,
+            start=next_start,
         ):
             continue
         spans.append(RichSentenceSpan(start=start, end=terminal_end))
         start = next_start
     spans.append(RichSentenceSpan(start=start, end=len(normalized)))
     return tuple(span for span in spans if span.end > span.start)
+
+
+def _boundary_before_context(
+    text: str, *, sentence_start: int, terminal_end: int
+) -> str:
+    """Keep the exact frozen decision context, not a fixed-size text window.
+
+    Only called for normalized ASCII-terminal matches from the splitter.
+    The final letters/dots run and one real predecessor preserve abbreviation
+    eligibility, including the virtual start of the current sentence slice.
+    St. alone needs its full preposition/street context; never truncate that.
+    """
+    end = terminal_end
+    while end > sentence_start and text[end - 1] in _CLOSING_PUNCTUATION:
+        end -= 1
+    token_start = end
+    while token_start > sentence_start:
+        char = text[token_start - 1]
+        if char != "." and not ("A" <= char <= "Z" or "a" <= char <= "z"):
+            break
+        token_start -= 1
+    if end - token_start == 3 and text[token_start:end].lower() == "st.":
+        return text[sentence_start:terminal_end]
+    return text[max(sentence_start, token_start - 1) : terminal_end]
 
 
 def _is_protected_boundary(before: str, after: str, *, start: int) -> bool:
