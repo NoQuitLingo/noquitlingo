@@ -31,7 +31,6 @@ import {
   statisticsReceiptPage,
   prepareStatistics,
 } from "../../test/statisticsFixture";
-import { getWebI18nRuntime } from "../../i18n/webI18n";
 let business: WebLocalFixture;
 
 import PerformanceReportPage from "./PerformanceReport";
@@ -382,6 +381,18 @@ describe("PerformanceReport loading", () => {
     );
 
     expect(await screen.findByText("1h 30m")).toBeVisible();
+    const day = screen.getByRole("button", { name: "Day" });
+    const week = screen.getByRole("button", { name: "Week" });
+    expect(day).toHaveAttribute("aria-pressed", "true");
+    expect(week).toHaveAttribute("aria-pressed", "false");
+    expect(day).toHaveClass("border-b-2", "text-sm", "font-semibold");
+    for (const retiredStyle of [
+      "bg-action-primary-bg",
+      "font-mono",
+      "shadow-accent",
+    ]) {
+      expect(day).not.toHaveClass(retiredStyle);
+    }
 
     const checkpoint = business.storage.checkpoint.bind(business.storage);
     const reads = vi
@@ -390,7 +401,11 @@ describe("PerformanceReport loading", () => {
         await weekStudyTimeRequest.promise;
         return checkpoint(scope, id);
       });
-    await user.click(screen.getByRole("button", { name: "Week" }));
+    await user.click(week);
+    expect(week).toHaveAttribute("aria-pressed", "true");
+    expect(week).toHaveClass("border-action-primary-bg");
+    expect(day).toHaveAttribute("aria-pressed", "false");
+    expect(day).toHaveClass("border-transparent");
 
     expect(
       screen.queryByRole("status", { name: "Loading statistics dashboard" }),
@@ -409,34 +424,27 @@ describe("PerformanceReport loading", () => {
     expect(await screen.findByText("1h 30m")).toBeVisible();
   });
 
-  it("retains committed metrics and reports a safe failed manual refresh", async () => {
+  it("updates committed metrics from background publication without a manual refresh control", async () => {
     apiMocks.apiGet.mockImplementation(async (url: string) =>
       url.includes("/receipts") ? statisticsReceiptPage(url) : profileData,
     );
     await prepareStatistics(business);
+    business.runtime.setAvailable(false);
     render(
       <MemoryRouter>
         <PerformanceReport />
       </MemoryRouter>,
     );
     expect(await screen.findByText("1h 30m")).toBeVisible();
-    apiMocks.apiPost.mockRejectedValue(
-      new Error("POST https://private.example/snapshots?token=secret failed"),
+    expect(
+      screen.queryByRole("button", { name: "Refresh learning insights" }),
+    ).not.toBeInTheDocument();
+    apiMocks.apiPost.mockImplementation(async () =>
+      statisticsSnapshot({ minutes: 120 }),
     );
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: "Refresh learning insights" }));
-    expect(
-      await screen.findByText(
-        getWebI18nRuntime().t("common:refreshFailures.statistics"),
-      ),
-    ).toBeVisible();
-    expect(screen.getByText("1h 30m")).toBeVisible();
+    await act(async () => prepareStatistics(business));
+    expect(await screen.findByText("2h")).toBeVisible();
     expect(screen.getByText("1.3K")).toBeVisible();
-    expect(screen.queryByText(/private\.example|token=secret/)).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Refresh learning insights" }),
-    ).toBeEnabled();
   });
 
   it("does not insert a warning or make summary claims when only the profile is available", async () => {
@@ -456,10 +464,9 @@ describe("PerformanceReport loading", () => {
     expect(
       screen.getByRole("button", { name: "Export Learning Trends" }),
     ).toBeDisabled();
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: "Refresh learning insights" }));
-    expect(await screen.findByRole("status")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Refresh learning insights" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("80%")).toBeVisible();
     expect(screen.queryByText("private snapshot failure")).toBeNull();
   });
@@ -528,5 +535,18 @@ describe("PerformanceReport loading", () => {
     ).toBeVisible();
     expect(screen.queryByText("DATA_FETCH_ERROR")).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Refresh learning insights" }),
+    ).not.toBeInTheDocument();
+
+    apiMocks.apiPost.mockImplementation(async () => statisticsSnapshot());
+    apiMocks.apiGet.mockImplementation(async (url: string) =>
+      url.includes("/receipts") ? statisticsReceiptPage(url) : profileData,
+    );
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("1h 30m")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 });

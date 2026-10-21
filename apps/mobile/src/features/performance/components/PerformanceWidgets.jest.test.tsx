@@ -156,14 +156,13 @@ describe("PerformanceWidgets", () => {
       />,
     );
 
-    expect(screen.getAllByLabelText(/^Hide /)).toHaveLength(8);
-    expect(screen.getAllByText("Review").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Review")).toHaveLength(1);
     expect(screen.queryByText("Sentence Review")).toBeNull();
     expect(screen.queryByText("Article Review")).toBeNull();
   });
 
-  it("hides a study type when its legend item is pressed", () => {
-    const view = render(
+  it("omits the colored-block legend but retains activity labels with times", () => {
+    render(
       <DailyTrendChart
         dailyData={[
           {
@@ -181,22 +180,28 @@ describe("PerformanceWidgets", () => {
       />,
     );
 
-    const readingSegment = view.UNSAFE_getByProps({
-      testID: "daily-trend-segment-reading",
-    });
-    const segmentStack = view.UNSAFE_getByProps({
-      testID: "daily-trend-segment-stack",
-    });
-    expect(readingSegment.props.style.height).toBe("33.33333333333333%");
-    expect(segmentStack.props.style.justifyContent).toBe("flex-end");
-
-    fireEvent.press(screen.getByLabelText("Hide Reading"));
-
-    expect(readingSegment.props.style.height).toBe("0%");
-    expect(
-      screen.getByLabelText("Show Reading").props.accessibilityState,
-    ).toEqual({ selected: true });
+    expect(screen.queryAllByLabelText(/^(Hide|Show) /)).toHaveLength(0);
+    for (const label of [
+      "Reading",
+      "Sentence",
+      "Visual",
+      "YouTube",
+      "Voice",
+      "Review",
+      "Podcast Normal",
+      "Podcast Intensive",
+    ]) {
+      expect(screen.getAllByText(label)).toHaveLength(1);
+    }
+    expect(screen.getByText("5m")).toBeTruthy();
+    expect(screen.getByText("3m")).toBeTruthy();
     expect(screen.getByText("TOTAL 15m")).toBeTruthy();
+    expect(screen.getByTestId("daily-trend-segment-reading")).toHaveStyle({
+      height: "33.33333333333333%",
+    });
+    expect(screen.getByTestId("daily-trend-segment-stack")).toHaveStyle({
+      justifyContent: "flex-end",
+    });
   });
 
   it("reserves normal layout space for the maximum label above a full-height bar", () => {

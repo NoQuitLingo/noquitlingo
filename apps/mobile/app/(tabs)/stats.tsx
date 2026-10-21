@@ -1,5 +1,6 @@
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -25,7 +26,6 @@ import {
   Clock,
   Download,
   FileText,
-  RefreshCw,
   Target,
 } from "lucide-react-native";
 import {
@@ -89,11 +89,24 @@ const styles = createThemedStyles(({ colors }) => ({
     borderWidth: 1,
     borderColor: colors.border.subtle,
   },
-  controlSurface: {
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
+  granularitySelector: { flexDirection: "row" },
+  granularityTab: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    borderBottomWidth: 2,
+    borderBottomColor: "transparent",
   },
+  granularityTabSelected: {
+    borderBottomColor: colors.action.primaryBg,
+  },
+  granularityLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.text.muted,
+  },
+  granularityLabelSelected: { color: colors.text.primary },
   trendLoadingContainer: {
     minHeight: 244,
     alignItems: "center",
@@ -244,7 +257,7 @@ export default function StatsScreen() {
       }
 
       // Background work can retire during an account/window transition.
-      // Explicit gestures own notices; focus must not leak that rejection.
+      // Explicit retries own notices; focus must not leak that rejection.
       void Promise.all([refetch(), fetchStudyDetails()]).catch(() => undefined);
     }, [fetchStudyDetails, refetch]),
   );
@@ -371,37 +384,38 @@ export default function StatsScreen() {
         <View className="mb-8">
           <View className="flex-row items-center justify-between">
             <View
-              className="flex-row rounded-xl bg-surface-raised p-1"
               testID="stats-granularity-selector"
-              style={themedStyles.controlSurface}
+              style={themedStyles.granularitySelector}
             >
               {PERFORMANCE_GRANULARITY_OPTIONS.map((option) => (
-                <TouchableOpacity
+                <Pressable
                   key={option.value}
+                  accessibilityRole="tab"
+                  accessibilityState={{
+                    selected: granularity === option.value,
+                  }}
                   onPress={() => setGranularity(option.value)}
                   testID={`stats-granularity-${option.value}`}
-                  className={`px-4 py-2 rounded-lg ${granularity === option.value ? "bg-action-primary-bg" : "bg-transparent"}`}
+                  style={[
+                    themedStyles.granularityTab,
+                    granularity === option.value
+                      ? themedStyles.granularityTabSelected
+                      : undefined,
+                  ]}
                 >
                   <Text
-                    className={`text-xs font-mono font-bold ${granularity === option.value ? "text-text-inverse" : "text-text-muted"}`}
+                    style={[
+                      themedStyles.granularityLabel,
+                      granularity === option.value
+                        ? themedStyles.granularityLabelSelected
+                        : undefined,
+                    ]}
                   >
                     {t(GRANULARITY_LABEL_KEYS[option.value])}
                   </Text>
-                </TouchableOpacity>
+                </Pressable>
               ))}
             </View>
-
-            <TouchableOpacity
-              className="w-9 h-9 rounded-lg bg-surface-card border border-border-default items-center justify-center"
-              style={nativeWindFallbacks.borderDefault}
-              accessibilityLabel={t("learning:performance.actions.refresh")}
-              disabled={manualRefresh.refreshing}
-              onPress={() => {
-                void manualRefresh.refresh();
-              }}
-            >
-              <RefreshCw size={15} color={colors.text.muted} />
-            </TouchableOpacity>
           </View>
 
           {(globalThis as { __DEV__?: boolean }).__DEV__ ? (

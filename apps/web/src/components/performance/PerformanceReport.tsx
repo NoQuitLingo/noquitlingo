@@ -8,7 +8,6 @@ import {
   AlertTriangle,
   Target,
   Download,
-  RefreshCw,
 } from "lucide-react";
 import {
   assertReadRefreshSucceeded,
@@ -205,31 +204,24 @@ const PerformanceReport = () => {
           }}
         />
 
-        <div className="relative z-10 mx-auto max-w-7xl p-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:p-5 sm:pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
+        <div className="relative z-10 mx-auto max-w-7xl p-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:p-5 sm:pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:px-12 md:pt-4 md:pb-12">
           {/* Header */}
           <header className="mb-3 flex flex-col justify-between gap-4 sm:mb-4 sm:gap-6">
             {/* Date Range Selector */}
-            <div className="flex items-center justify-end gap-4">
-              <button
-                type="button"
-                aria-label={t("learning:performance.actions.refresh")}
-                disabled={refreshing}
-                onClick={() => void manualRefresh()}
-                className="rounded-lg p-3 text-text-muted hover:text-text-primary disabled:opacity-50"
-              >
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <div className="flex rounded-xl border border-border-default bg-surface-raised p-1 backdrop-blur-sm">
+            <div className="flex items-center justify-between gap-4">
+              <div className="no-scrollbar flex min-w-0 items-center gap-0.5 overflow-x-auto sm:gap-1">
                 {PERFORMANCE_GRANULARITY_OPTIONS.map((option) => (
                   <button
                     key={option.value}
+                    type="button"
+                    aria-pressed={granularity === option.value}
                     onClick={() => {
                       setGranularity(option.value);
                     }}
-                    className={`px-4 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
+                    className={`inline-flex shrink-0 items-center whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-focus-ring/50 sm:px-4 sm:py-3 ${
                       granularity === option.value
-                        ? "bg-action-primary-bg text-text-inverse shadow-accent"
-                        : "text-text-muted hover:bg-surface-cardHover hover:text-text-primary"
+                        ? "border-action-primary-bg text-action-primary-bg"
+                        : "rounded-t-lg border-transparent text-text-muted hover:text-text-primary hover:bg-surface-cardHover"
                     }`}
                   >
                     {t(GRANULARITY_LABEL_KEYS[option.value])}
@@ -255,7 +247,8 @@ const PerformanceReport = () => {
                 </div>
                 <button
                   type="button"
-                  className="mt-4 rounded-lg bg-action-primary-bg px-4 py-2 text-sm font-semibold text-action-primary-fg"
+                  className="mt-4 rounded-lg bg-action-primary-bg px-4 py-2 text-sm font-semibold text-action-primary-fg disabled:opacity-50"
+                  disabled={refreshing}
                   onClick={() => void manualRefresh()}
                 >
                   {t("learning:performance.actions.retry")}

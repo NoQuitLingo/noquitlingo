@@ -441,43 +441,6 @@ export const SectionCard = ({
   );
 };
 
-const StudySeriesLegendItem = memo(function StudySeriesLegendItem({
-  seriesKey,
-  labelKey,
-  color,
-  hidden,
-  onToggle,
-}: {
-  seriesKey: StudyTimeSeriesKey;
-  labelKey: MessageKey;
-  color: string;
-  hidden: boolean;
-  onToggle: (key: StudyTimeSeriesKey) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <TouchableOpacity
-      className="flex-row items-center gap-1.5"
-      onPress={() => onToggle(seriesKey)}
-      activeOpacity={0.75}
-      accessibilityRole="button"
-      accessibilityLabel={t(
-        hidden
-          ? "learning:performance.chart.showSeries"
-          : "learning:performance.chart.hideSeries",
-        { series: t(labelKey) },
-      )}
-      accessibilityState={{ selected: hidden }}
-      style={{ opacity: hidden ? 0.45 : 1 }}
-    >
-      <View className="w-3 h-3 rounded-sm" style={{ backgroundColor: color }} />
-      <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wide">
-        {t(labelKey)}
-      </Text>
-    </TouchableOpacity>
-  );
-});
-
 export const DailyTrendChart = memo(function DailyTrendChart({
   dailyData,
   rangeKey,
@@ -498,9 +461,8 @@ export const DailyTrendChart = memo(function DailyTrendChart({
   const [interaction, setInteraction] = useState(() => ({
     rangeKey,
     selectedBarIndex: null as number | null,
-    hiddenSeries: new Set<StudyTimeSeriesKey>(),
   }));
-  const { selectedBarIndex, hiddenSeries } = interaction;
+  const { selectedBarIndex } = interaction;
   const [containerWidth, setContainerWidth] = useState(0);
   useLayoutEffect(() => {
     if (initialAlignmentRef.current.rangeKey === rangeKey) return;
@@ -517,24 +479,12 @@ export const DailyTrendChart = memo(function DailyTrendChart({
       ),
     [dailyData],
   );
-  const toggleSeries = useCallback((key: StudyTimeSeriesKey) => {
-    setInteraction((current) => {
-      const next = new Set(current.hiddenSeries);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
-      return { ...current, hiddenSeries: next };
-    });
-  }, []);
   // Restart this render before constructing children, not after committing old
   // interaction state against a new range. The native tree remains mounted.
   if (interaction.rangeKey !== rangeKey) {
     setInteraction({
       rangeKey,
       selectedBarIndex: null,
-      hiddenSeries: new Set(),
     });
     return null;
   }
@@ -675,9 +625,7 @@ export const DailyTrendChart = memo(function DailyTrendChart({
                         key={series.key}
                         testID={`daily-trend-segment-${series.key}`}
                         style={{
-                          height: hiddenSeries.has(series.key)
-                            ? "0%"
-                            : `${(series.getSeconds(d) / safeTotal) * 100}%`,
+                          height: `${(series.getSeconds(d) / safeTotal) * 100}%`,
                           backgroundColor: series.color,
                         }}
                       />
@@ -706,40 +654,22 @@ export const DailyTrendChart = memo(function DailyTrendChart({
             </Text>
           </View>
           <View className="flex-row flex-wrap justify-between">
-            {studyTimeSeries
-              .filter((series) => !hiddenSeries.has(series.key))
-              .map((series) => (
-                <View
-                  key={series.key}
-                  className="w-[48%] flex-row items-center justify-between mb-1"
-                >
-                  <Text className="text-[11px]" style={{ color: series.color }}>
-                    {t(series.labelKey)}
-                  </Text>
-                  <Text className="text-[11px]" style={{ color: series.color }}>
-                    {formatStudyDuration(
-                      formatter,
-                      series.getSeconds(activeDay),
-                    )}
-                  </Text>
-                </View>
-              ))}
+            {studyTimeSeries.map((series) => (
+              <View
+                key={series.key}
+                className="w-[48%] flex-row items-center justify-between mb-1"
+              >
+                <Text className="text-[11px]" style={{ color: series.color }}>
+                  {t(series.labelKey)}
+                </Text>
+                <Text className="text-[11px]" style={{ color: series.color }}>
+                  {formatStudyDuration(formatter, series.getSeconds(activeDay))}
+                </Text>
+              </View>
+            ))}
           </View>
         </View>
       ) : null}
-
-      <View className="mt-3 flex-row flex-wrap gap-3">
-        {studyTimeSeries.map((legend) => (
-          <StudySeriesLegendItem
-            key={legend.key}
-            seriesKey={legend.key}
-            labelKey={legend.labelKey}
-            color={legend.color}
-            hidden={hiddenSeries.has(legend.key)}
-            onToggle={toggleSeries}
-          />
-        ))}
-      </View>
     </View>
   );
 });

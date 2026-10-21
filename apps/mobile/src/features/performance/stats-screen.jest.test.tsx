@@ -173,6 +173,14 @@ function realSummary() {
     jest.requireActual("@lumoralingo/shared").usePerformanceStats,
   );
 }
+async function returnToStats() {
+  // These cases leave focus callbacks manual: enter once, then return.
+  const effect = mockFocusEffects.at(-1)!;
+  effect();
+  await act(async () => {
+    effect();
+  });
+}
 function resource(granularity: "day" | "week" | "month" = "day") {
   return statisticsLocalResource({
     timezone: statisticsZone(),
@@ -496,17 +504,17 @@ describe("StatsScreen", () => {
     jest
       .mocked(apiGet)
       .mockRejectedValue(new Error("private backend diagnostic"));
-    fireEvent.press(screen.getByLabelText("Refresh learning insights"));
+    const snapshotRequests = jest.mocked(apiPost).mock.calls.length;
+    await returnToStats();
     await waitFor(() =>
-      expect(mockShowRefreshNotice).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "common:refreshFailures.statistics" }),
-      ),
+      expect(apiPost).toHaveBeenCalledTimes(snapshotRequests + 1),
     );
+    expect(mockShowRefreshNotice).not.toHaveBeenCalled();
     expect(screen.getByText("2h")).toBeTruthy();
     expect(screen.getByText(currentLabel())).toBeTruthy();
     expect(screen.queryByText("private backend diagnostic")).toBeNull();
   });
-  it("one refresh gesture replaces an expired pending snapshot while keeping the published report visible", async () => {
+  it("replaces an expired pending snapshot on return focus while keeping the published report visible", async () => {
     realSummary();
     await seed();
     fixture.runtime.setAvailable(true);
@@ -551,7 +559,7 @@ describe("StatsScreen", () => {
       return statisticsReceiptPage(String(path)) as never;
     });
     fixture.runtime.setAvailable(true);
-    fireEvent.press(screen.getByLabelText("Refresh learning insights"));
+    await returnToStats();
     try {
       await act(async () => {
         await entered;
@@ -563,8 +571,8 @@ describe("StatsScreen", () => {
       await screen.findByText("2h");
       await waitFor(() =>
         expect(
-          screen.getByLabelText("Refresh learning insights"),
-        ).not.toBeDisabled(),
+          fixture.runtime.refreshState(`statistics:active:${statisticsZone()}`),
+        ).toBe("idle"),
       );
       expect(apiPost).toHaveBeenCalledTimes(1);
       expect(mockShowRefreshNotice).not.toHaveBeenCalled();
@@ -591,8 +599,12 @@ describe("StatsScreen", () => {
     expect(screen.getAllByText("—")).toHaveLength(3);
     expect(screen.getByLabelText("Export Learning Trends")).toBeDisabled();
     expect(mockShowRefreshNotice).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText("Refresh learning insights"));
-    await waitFor(() => expect(mockShowRefreshNotice).toHaveBeenCalledTimes(1));
+    const snapshotRequests = jest.mocked(apiPost).mock.calls.length;
+    await returnToStats();
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledTimes(snapshotRequests + 1),
+    );
+    expect(mockShowRefreshNotice).not.toHaveBeenCalled();
     expect(screen.getByText("80%")).toBeTruthy();
     expect(screen.queryByText("private snapshot failure")).toBeNull();
   });
@@ -603,15 +615,36 @@ describe("StatsScreen", () => {
     jest.mocked(apiPost).mockRejectedValue(new Error("private unavailable"));
     jest.mocked(apiGet).mockRejectedValue(new Error("private unavailable"));
     render(<StatsScreen />);
-    expect(
-      await screen.findByRole("button", { name: "Try again" }),
-    ).toBeTruthy();
+    const retry = await screen.findByRole("button", { name: "Try again" });
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByTestId("stats-kpi-strip")).toBeNull();
     expect(screen.queryByText("Learning Trends")).toBeNull();
     expect(screen.queryByText(/Your summary is still available/)).toBeNull();
     expect(screen.queryByText("private unavailable")).toBeNull();
     expect(mockShowRefreshNotice).not.toHaveBeenCalled();
+    let release!: (value: unknown) => void;
+    jest
+      .mocked(apiPost)
+      .mockClear()
+      .mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }) as never,
+      );
+    jest
+      .mocked(apiGet)
+      .mockImplementation(async (path) =>
+        path === "/api/sentence-study/profile"
+          ? (profile as never)
+          : (statisticsReceiptPage(String(path)) as never),
+      );
+    fireEvent.press(retry);
+    fireEvent.press(retry);
+    await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1));
+    await act(async () => release(statisticsSnapshot()));
+    await screen.findByText("1h 30m");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("reserves safe-area padding on the first render while body skeletons load", () => {
@@ -641,6 +674,7 @@ describe("StatsScreen", () => {
     (globalThis as { __DEV__?: boolean }).__DEV__ = false;
     const view = render(<StatsScreen />);
     const day = screen.getByTestId("stats-granularity-day");
+    expect(screen.queryByLabelText("Refresh learning insights")).toBeNull();
     const scroll = view.UNSAFE_getByType(ScrollView);
     expect(screen.getByTestId("stats-loading-skeleton")).toBeTruthy();
     expect(screen.queryByText("42m")).toBeNull();
@@ -651,13 +685,37 @@ describe("StatsScreen", () => {
     expect(view.UNSAFE_getByType(ScrollView)).toBe(scroll);
     expect(screen.queryByTestId("stats-loading-skeleton")).toBeNull();
     expect(screen.getByText("42m")).toBeTruthy();
+    expect(screen.queryByLabelText("Refresh learning insights")).toBeNull();
   });
 
-  it("renders day week month granularity controls in the loaded state", () => {
+  it("uses flat underline tabs for day week month and updates the selected range", () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     render(<StatsScreen />);
-    for (const label of ["Day", "Week", "Month"])
-      expect(screen.getByText(label)).toBeTruthy();
+    const day = screen.getByRole("tab", { name: "Day" });
+    const week = screen.getByRole("tab", { name: "Week" });
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+    expect(screen.getByRole("tab", { name: "Month" })).not.toBeSelected();
+    expect(day).toBeSelected();
+    expect(week).not.toBeSelected();
+    expect(day).toHaveStyle({
+      minHeight: 44,
+      paddingHorizontal: 12,
+      borderBottomWidth: 2,
+    });
+    expect(StyleSheet.flatten(day.props.style)).not.toHaveProperty(
+      "backgroundColor",
+    );
+    expect(screen.getByText("Day")).toHaveStyle({
+      fontSize: 12,
+      fontWeight: "700",
+    });
+    fireEvent.press(week);
+    expect(week).toBeSelected();
+    expect(day).not.toBeSelected();
+    expect(day).toHaveStyle({ borderBottomColor: "transparent" });
+    expect(StyleSheet.flatten(week.props.style).borderBottomColor).not.toBe(
+      "transparent",
+    );
     for (const label of ["7D", "30D", "90D"])
       expect(screen.queryByText(label)).toBeNull();
   });
@@ -726,7 +784,7 @@ describe("StatsScreen", () => {
       await refresh;
     });
   });
-  it("keeps the shell usable after a totals failure without false zeroes or raw errors", () => {
+  it("keeps the shell usable after a totals failure and revalidates on return focus", async () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     const view = render(<StatsScreen />);
     mockUsePerformanceStats.mockReturnValue({
@@ -742,7 +800,7 @@ describe("StatsScreen", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getAllByText("—")).toHaveLength(3);
     expect(screen.getByText("80%")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Refresh learning insights"));
+    await returnToStats();
     expect(mockRefetch).toHaveBeenCalledTimes(1);
   });
   it("selects the latest trend bar after switching from Week back to committed Day data", async () => {
@@ -1026,7 +1084,7 @@ describe("StatsScreen", () => {
     expect(screen.getByText("Oct 2026")).toBeTruthy();
     expect(screen.queryByText("Oct 5 – Oct 11, 2026")).toBeNull();
   });
-  it("reuses pending snapshot preparation when refresh is pressed repeatedly", async () => {
+  it("reuses pending snapshot preparation across repeated return-focus updates", async () => {
     await seed();
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     fixture.runtime.setAvailable(true);
@@ -1036,12 +1094,16 @@ describe("StatsScreen", () => {
       .mocked(apiPost)
       .mockClear()
       .mockImplementation(() => new Promise(() => undefined));
-    fireEvent.press(screen.getByLabelText("Refresh learning insights"));
-    fireEvent.press(screen.getByLabelText("Refresh learning insights"));
+    const effect = mockFocusEffects.at(-1)!;
+    effect();
+    await act(async () => {
+      effect();
+      effect();
+    });
     await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1));
-    expect(mockRefetch).toHaveBeenCalledTimes(1);
+    expect(mockRefetch).toHaveBeenCalledTimes(2);
   });
-  it("keeps usable summary data quiet and retries missing details through the existing refresh action", async () => {
+  it("keeps usable summary data quiet and restores missing details after automatic publication", async () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     const query = jest
       .spyOn(fixture.storage, "checkpoint")
@@ -1056,7 +1118,6 @@ describe("StatsScreen", () => {
     await act(async () => {
       await seed();
     });
-    fireEvent.press(screen.getByLabelText("Refresh learning insights"));
     await screen.findByText(currentLabel());
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(apiPost).toHaveBeenCalledTimes(1);
