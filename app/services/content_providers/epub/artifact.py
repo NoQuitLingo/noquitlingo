@@ -4,12 +4,29 @@ import copy
 import hashlib
 import posixpath
 from collections import Counter
+from contextlib import ExitStack
 from pathlib import Path
 from io import BytesIO
 from collections.abc import Callable, Sequence
 from typing import Any, Mapping
 
 from app.models.content.content_schemas import BlockType, ContentBlock
+from app.services.content.core.zip_members import (
+    ZipMemberArchive,
+    ZipMemberError,
+    ZipMemberLimits,
+)
+from app.services.content_providers.epub.math_images import (
+    MathImages,
+    MathImageRefusal,
+    MATH_IMAGE_MEDIA_TYPES,
+)
+from app.services.content_providers.epub.package_reader import (
+    MAX_EPUB_ENTRY_COUNT,
+    MAX_EPUB_ENTRY_BYTES,
+    MAX_EPUB_EXPANDED_BYTES,
+    MAX_EPUB_COMPRESSION_RATIO,
+)
 from app.services.content.core.content_catalog_service import get_article_progress_unit
 from app.services.content_providers.epub.artifact_codec import (
     build_artifact_fingerprint as _build_artifact_fingerprint,
@@ -54,7 +71,7 @@ from app.services.core.source_id import (
 # controls semantic output and must change whenever normalization, provenance,
 # rich-tree, or compatibility projection semantics change.
 EPUB_ARTIFACT_SCHEMA_VERSION = 4
-EPUB_PARSER_SCHEMA_VERSION = 25
+EPUB_PARSER_SCHEMA_VERSION = 26
 
 
 def compute_source_sha256(path: str | Path) -> str:
@@ -425,63 +442,120 @@ def _parse_documents(
     def load_previous_stylesheet(resource_path: str) -> bytes | None:
         return load_stylesheet(resource_path, require_manifest=True)
 
-    for spine_index, spine_item in enumerate(package.spine):
-        if not spine_item.linear or spine_item.normalized_path in seen_paths:
-            continue
-        if not _is_html_media_type(spine_item.media_type, spine_item.normalized_path):
-            continue
-        seen_paths.add(spine_item.normalized_path)
-        document_path = _package_document_path(package, spine_item.normalized_path)
-        resource = package.manifest.get(
-            spine_item.item_id
-        ) or package.resources_by_path.get(spine_item.normalized_path)
-        if resource is None:
-            documents.append(
-                failed_document(
-                    document_path=document_path,
-                    spine_index=spine_index,
-                    linear=True,
-                    error=KeyError(f"missing manifest resource {spine_item.item_id}"),
+    # Alternative images must be inspected from the same immutable archive
+    # that delivery will serve, not a potentially transformed chapter callback.
+    image_stack = ExitStack()
+    image_archive = None
+    archive_error = None
+    archive_missing = False
+    resource_counts = Counter(
+        item.normalized_path for item in package.manifest.values()
+    )
+    math_resources = {
+        item.normalized_path: str(item.media_type or "")
+        .split(";", 1)[0]
+        .strip()
+        .lower()
+        for item in package.manifest.values()
+        if resource_counts[item.normalized_path] == 1
+        and str(item.media_type or "").split(";", 1)[0].strip().lower()
+        in MATH_IMAGE_MEDIA_TYPES
+    }
+
+    def load_math_image(path: str, max_bytes: int) -> bytes | None:
+        nonlocal image_archive, archive_error, archive_missing
+        if archive_missing:
+            raise MathImageRefusal("image_inspection_unavailable")
+        if archive_error is not None:
+            raise ZipMemberError(archive_error)
+        if image_archive is None:
+            try:
+                image_archive = image_stack.enter_context(
+                    ZipMemberArchive(
+                        Path(package.epub_path),
+                        limits=ZipMemberLimits(
+                            MAX_EPUB_ENTRY_COUNT,
+                            MAX_EPUB_ENTRY_BYTES,
+                            MAX_EPUB_EXPANDED_BYTES,
+                            MAX_EPUB_COMPRESSION_RATIO,
+                        ),
+                    )
                 )
-            )
-            continue
-        try:
-            content = read_resource(package.epub_path, resource.normalized_path)
-            if len(content) >= EPUB_DISK_DOM_THRESHOLD_BYTES and not isinstance(
-                documents, EpubDocumentSpool
+            except FileNotFoundError:
+                archive_missing = True
+                raise MathImageRefusal("image_inspection_unavailable") from None
+            except ZipMemberError as exc:
+                # Retain a safe code, not a traceback holding an earlier DOM.
+                archive_error = exc.code
+                raise
+        return image_archive.read_bounded(path, max_bytes=max_bytes)
+
+    math_images = MathImages(math_resources, load_math_image)
+    try:
+        for spine_index, spine_item in enumerate(package.spine):
+            if not spine_item.linear or spine_item.normalized_path in seen_paths:
+                continue
+            if not _is_html_media_type(
+                spine_item.media_type, spine_item.normalized_path
             ):
-                previous_documents = documents
-                documents = EpubDocumentSpool()
-                for previous in previous_documents:
-                    documents.append(previous)
-                del previous_documents
-            documents.append(
-                parse_epub_document(
-                    content,
-                    document_path=document_path,
-                    spine_index=spine_index,
-                    linear=True,
-                    stylesheet_loader=lambda path: load_stylesheet(
-                        path, zip_rooted=True
-                    ),
-                    stylesheet_document_path=spine_item.normalized_path,
-                    previous_stylesheet_loader=load_previous_stylesheet,
-                    fixed_layout_images=page_images,
-                    scratch=documents.scratch
-                    if isinstance(documents, EpubDocumentSpool)
-                    else None,
+                continue
+            seen_paths.add(spine_item.normalized_path)
+            document_path = _package_document_path(package, spine_item.normalized_path)
+            resource = package.manifest.get(
+                spine_item.item_id
+            ) or package.resources_by_path.get(spine_item.normalized_path)
+            if resource is None:
+                documents.append(
+                    failed_document(
+                        document_path=document_path,
+                        spine_index=spine_index,
+                        linear=True,
+                        error=KeyError(
+                            f"missing manifest resource {spine_item.item_id}"
+                        ),
+                    )
                 )
-            )
-        except Exception as exc:
-            documents.append(
-                failed_document(
-                    document_path=document_path,
-                    spine_index=spine_index,
-                    linear=True,
-                    error=exc,
+                continue
+            try:
+                content = read_resource(package.epub_path, resource.normalized_path)
+                if len(content) >= EPUB_DISK_DOM_THRESHOLD_BYTES and not isinstance(
+                    documents, EpubDocumentSpool
+                ):
+                    previous_documents = documents
+                    documents = EpubDocumentSpool()
+                    for previous in previous_documents:
+                        documents.append(previous)
+                    del previous_documents
+                documents.append(
+                    parse_epub_document(
+                        content,
+                        document_path=document_path,
+                        spine_index=spine_index,
+                        linear=True,
+                        stylesheet_loader=lambda path: load_stylesheet(
+                            path, zip_rooted=True
+                        ),
+                        stylesheet_document_path=spine_item.normalized_path,
+                        previous_stylesheet_loader=load_previous_stylesheet,
+                        fixed_layout_images=page_images,
+                        math_images=math_images,
+                        scratch=documents.scratch
+                        if isinstance(documents, EpubDocumentSpool)
+                        else None,
+                    )
                 )
-            )
-    return documents
+            except Exception as exc:
+                documents.append(
+                    failed_document(
+                        document_path=document_path,
+                        spine_index=spine_index,
+                        linear=True,
+                        error=exc,
+                    )
+                )
+        return documents
+    finally:
+        image_stack.close()
 
 
 def _document_article(

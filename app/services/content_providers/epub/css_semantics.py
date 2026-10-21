@@ -42,8 +42,17 @@ _MAX_IMPORTED_BYTES = 16 * 1024 * 1024
 _MAX_CACHED_CASCADE_SELECTORS = 4096
 _MAX_NAMESPACE_BINDINGS = 64
 _MAX_NAMESPACE_SELECTOR_GROUPS = 2048
+_MAX_MATH_IMAGE_SELECTORS = 1024
+_MAX_MATH_IMAGE_MATCHES = 16_384
 _SVG_NAMESPACE = "http://www.w3.org/2000/svg"
 _MATHML_NAMESPACE = "http://www.w3.org/1998/Math/MathML"
+_MATHVARIANT_ELEMENTS = frozenset({"mi", "mn", "mo", "ms", "mstyle", "mtext"})
+_MATHVARIANT_AXES = {
+    "normal": ("normal", 400),
+    "italic": ("italic", 400),
+    "bold": ("normal", 700),
+    "bold-italic": ("italic", 700),
+}
 _NamespaceBindings = tuple[tuple[str, str], ...]
 _SelectorKey = tuple[str, _NamespaceBindings]
 _SUPPORTED_SEMANTIC_KINDS = frozenset(
@@ -182,6 +191,7 @@ class CssSemanticResult:
     protected_tag_ids: frozenset[int]
     property_dispositions: tuple[CssPropertyDisposition, ...]
     background_images_by_tag: Mapping[int, str] = field(default_factory=dict)
+    image_barrier_tag_ids: frozenset[int] = frozenset()
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -224,6 +234,7 @@ class _StylesheetInput:
     content: str | bytes
     applies_to_screen: bool
     resource_path: str = ""
+    image_screen_possible: bool = True
 
 
 @dataclass(frozen=True)
@@ -239,17 +250,40 @@ class _Declaration:
     important: bool
 
 
+def _mathvariant_presentation_declarations(tag: Tag) -> tuple[_Declaration, ...]:
+    """Map four explicit MathML variants, not token defaults or math layout."""
+    if (
+        tag.namespace != _MATHML_NAMESPACE
+        or str(tag.name or "").rsplit(":", 1)[-1].rsplit("}", 1)[-1]
+        not in _MATHVARIANT_ELEMENTS
+    ):
+        return ()
+    variant = tag.get("mathvariant")
+    axes = _MATHVARIANT_AXES.get(variant) if isinstance(variant, str) else None
+    if axes is None:
+        return ()
+    style, weight = axes
+    # Both axes matter: bold resets inherited italic, and normal resets both.
+    # Author CSS overrides these zero-specificity, non-important hints.
+    return (
+        _Declaration("font-style", style, False),
+        _Declaration("font-weight", weight, False),
+    )
+
+
 @dataclass(frozen=True)
 class _StyleRule:
     selectors: tuple[str, ...]
     declarations: tuple[_Declaration, ...]
     namespaces: _NamespaceBindings = ()
+    math_image_barrier: bool = False
 
 
 @dataclass(frozen=True)
 class _ImportRule:
     href: str
     applies_to_screen: bool
+    image_screen_possible: bool = False
 
 
 @dataclass(frozen=True)
@@ -264,6 +298,7 @@ class _MatchedSelector:
     declarations: tuple[_Declaration, ...]
     order: int
     namespaces: _NamespaceBindings = ()
+    math_image_barrier: bool = False
 
 
 def resolve_css_semantics(
@@ -273,11 +308,26 @@ def resolve_css_semantics(
     stylesheet_loader: StylesheetLoader | None = None,
     fixed_layout_images: FixedLayoutImages | None = None,
     _legacy_v8: bool = False,
+    math_image_safety: bool = False,
 ) -> CssSemanticResult:
     """Resolve the bounded cross-platform author-CSS contract for one document."""
 
     if _legacy_v8:
         fixed_layout_images = None
+        math_image_safety = False
+    image_barriers: set[int] = set()
+    # XML acceptance does not guarantee that a found html/body is the root.
+    # The actual soup/document is an ancestor even for accepted odd XML trees.
+    image_document_id = node_identity(soup) if math_image_safety else 0
+    image_proof_abandoned = False
+    barrier_selector_count = 0
+
+    def abandon_image_proof() -> None:
+        nonlocal image_proof_abandoned
+        image_proof_abandoned = True
+        image_barriers.clear()
+        image_barriers.add(image_document_id)
+
     dispositions: Counter[tuple[str, str]] = Counter()
     stylesheets = _document_stylesheets(
         soup,
@@ -286,6 +336,7 @@ def resolve_css_semantics(
         dispositions=dispositions,
         fixed_layout=fixed_layout_images is not None,
         _legacy_v8=_legacy_v8,
+        on_unproven_image=abandon_image_proof if math_image_safety else None,
     )
     selectors: list[_MatchedSelector] = []
     source_order = 0
@@ -296,24 +347,39 @@ def resolve_css_semantics(
         dispositions=dispositions,
         legacy_v8=_legacy_v8,
         fixed_layout_images=fixed_layout_images,
+        math_image_safety=math_image_safety,
     ):
         for selector in rule.selectors:
+            barrier = rule.math_image_barrier and not image_proof_abandoned
+            if barrier:
+                barrier_selector_count += 1
+                if barrier_selector_count > _MAX_MATH_IMAGE_SELECTORS:
+                    abandon_image_proof()
+                    barrier = False
+            if not rule.declarations and not barrier:
+                continue
             if not selector or len(selector) > _MAX_SELECTOR_LENGTH:
-                if fixed_layout_images is not None:
+                if barrier:
+                    abandon_image_proof()
+                if fixed_layout_images is not None and rule.declarations:
                     dispositions[("deferred", "@fixed-layout-selector-limit")] += 1
                 continue
-            source_order += 1
+            if rule.declarations:
+                source_order += 1
             selectors.append(
                 _MatchedSelector(
                     selector=selector,
                     declarations=rule.declarations,
                     order=source_order,
                     namespaces=rule.namespaces,
+                    math_image_barrier=barrier,
                 )
             )
 
     invalid_selector_indexes: set[int] = set()
     for index, item in enumerate(selectors):
+        if not item.declarations and image_proof_abandoned:
+            continue
         if (
             _compile_selector(
                 item.selector, namespaces=item.namespaces, _legacy_v8=_legacy_v8
@@ -322,6 +388,8 @@ def resolve_css_semantics(
         ):
             continue
         invalid_selector_indexes.add(index)
+        if item.math_image_barrier:
+            abandon_image_proof()
         for property_name in {
             declaration.property_name for declaration in item.declarations
         }:
@@ -329,6 +397,7 @@ def resolve_css_semantics(
 
     inline_declarations: list[tuple[Tag, tuple[_Declaration, ...]]] = []
     presentation_declarations: list[tuple[Tag, tuple[_Declaration, ...]]] = []
+    mathvariant_tag_ids: set[int] = set()
     tag_names: set[str] = set()
     class_names: set[str] = set()
     ids: set[str] = set()
@@ -343,6 +412,19 @@ def resolve_css_semantics(
         class_names.update(str(value).casefold() for value in classes)
         if tag.get("id") is not None:
             ids.add(str(tag.get("id")).casefold())
+        if (
+            not _legacy_v8
+            and tag.namespace == _MATHML_NAMESPACE
+            and tag.has_attr("mathvariant")
+        ):
+            hints = _mathvariant_presentation_declarations(tag)
+            category = "supported" if hints else "unsupported_reported"
+            # Attribute values never become unbounded diagnostic property names.
+            # This is an attribute, not an unknown CSS at-rule that can obscure paint.
+            dispositions[(category, "mathvariant")] += 1
+            if hints:
+                presentation_declarations.append((tag, hints))
+                mathvariant_tag_ids.add(node_identity(tag))
         if not _legacy_v8 and tag.namespace == _SVG_NAMESPACE:
             weight = str(tag.get("font-weight") or "").strip(" \t\r\n\f").lower()
             if weight:
@@ -379,6 +461,14 @@ def resolve_css_semantics(
         declarations, declaration_dispositions = _parse_declarations(
             style, _legacy_v8=_legacy_v8, fixed_layout=fixed_layout_images is not None
         )
+        if (
+            math_image_safety
+            and not image_proof_abandoned
+            and _math_image_barrier(style)
+        ):
+            image_barriers.add(node_identity(tag))
+            if len(image_barriers) >= _MAX_MATH_IMAGE_MATCHES:
+                abandon_image_proof()
         if fixed_layout_images is not None:
             declarations = tuple(
                 replace(
@@ -395,15 +485,23 @@ def resolve_css_semantics(
             inline_declarations.append((tag, declarations))
 
     if not selectors and not inline_declarations and not presentation_declarations:
-        return _result_with_dispositions(dispositions=dispositions)
+        return _result_with_dispositions(
+            dispositions=dispositions, image_barriers=image_barriers
+        )
 
     potential_tags: dict[int, Tag] = {}
     positive_matches: dict[
         _SelectorKey, tuple[Any, tuple[int, int, int], tuple[Tag, ...]]
     ] = {}
+    barrier_matched_selectors: set[_SelectorKey] = set()
     for index, item in enumerate(selectors):
-        if index in invalid_selector_indexes or not any(
-            _is_positive(declaration) for declaration in item.declarations
+        positive = any(_is_positive(value) for value in item.declarations)
+        barrier = item.math_image_barrier and not image_proof_abandoned
+        if index in invalid_selector_indexes or not (positive or barrier):
+            continue
+        if (
+            not positive
+            and (item.selector, item.namespaces) in barrier_matched_selectors
         ):
             continue
         compiled_data = _compile_selector(
@@ -421,7 +519,12 @@ def resolve_css_semantics(
                 matches = (
                     tuple(
                         tag
-                        for tag in compiled.select(soup, limit=_MAX_MATCHED_TAGS)
+                        for tag in compiled.select(
+                            soup,
+                            limit=_MAX_MATCHED_TAGS
+                            if positive
+                            else _MAX_MATH_IMAGE_MATCHES,
+                        )
                         if isinstance(tag, Tag)
                     )
                     if _selector_subject_is_present(
@@ -430,15 +533,29 @@ def resolve_css_semantics(
                     else ()
                 )
             except _SELECTOR_ERRORS:
-                for property_name in {
-                    declaration.property_name for declaration in item.declarations
-                }:
-                    dispositions[("invalid", property_name)] += 1
+                if barrier:
+                    abandon_image_proof()
+                if positive:
+                    for property_name in {
+                        declaration.property_name for declaration in item.declarations
+                    }:
+                        dispositions[("invalid", property_name)] += 1
                 continue
             # The DOM is immutable during this resolution. Repeated imports
             # retain every cascade/declaration occurrence, but an identical
             # selector only needs one bounded full-tree match.
-            positive_matches[selector_key] = (compiled, specificity, matches)
+            if positive:
+                positive_matches[selector_key] = (compiled, specificity, matches)
+        if barrier:
+            barrier_matched_selectors.add(selector_key)
+            if len(matches) >= _MAX_MATH_IMAGE_MATCHES:
+                abandon_image_proof()
+            else:
+                image_barriers.update(node_identity(tag) for tag in matches)
+                if len(image_barriers) >= _MAX_MATH_IMAGE_MATCHES:
+                    abandon_image_proof()
+        if not positive:
+            continue
         if not matches:
             for property_name in {
                 declaration.property_name for declaration in item.declarations
@@ -458,26 +575,31 @@ def resolve_css_semantics(
     if fixed_layout_images is not None and len(potential_tags) >= _MAX_MATCHED_TAGS:
         dispositions[("deferred", "@fixed-layout-match-limit")] += 1
     if not potential_tags:
-        return _result_with_dispositions(dispositions=dispositions)
+        return _result_with_dispositions(
+            dispositions=dispositions,
+            matched_supported_tags={"mathvariant": mathvariant_tag_ids},
+            image_barriers=image_barriers,
+        )
 
     cascaded: dict[int, dict[str, _CascadeValue]] = {}
-    matched_supported_tags: dict[str, set[int]] = {}
+    matched_supported_tags: dict[str, set[int]] = {"mathvariant": mathvariant_tag_ids}
     cascade_matches: dict[
         _SelectorKey, tuple[Any, tuple[int, int, int], tuple[Tag, ...]]
     ] = {}
-    # SVG presentation attributes have zero specificity and precede every
-    # author rule, including universal selectors; they are never !important.
+    # SVG and explicit MathML presentation attributes have zero specificity
+    # and precede every author rule, including universal selectors; never !important.
     for tag, declarations in presentation_declarations:
         if node_identity(tag) not in potential_tags:
             continue
         for declaration in declarations:
             _apply_cascade(cascaded, tag, declaration, (0, 0, 0, 0, 0, -1))
-            matched_supported_tags.setdefault(declaration.property_name, set()).add(
-                node_identity(tag)
-            )
+            if node_identity(tag) not in mathvariant_tag_ids:
+                matched_supported_tags.setdefault(declaration.property_name, set()).add(
+                    node_identity(tag)
+                )
     cached_cascade_tag_refs = 0
     for index, item in enumerate(selectors):
-        if index in invalid_selector_indexes:
+        if index in invalid_selector_indexes or not item.declarations:
             continue
         selector_key = (item.selector, item.namespaces)
         cached = (
@@ -739,6 +861,7 @@ def resolve_css_semantics(
         dispositions=dispositions,
         matched_supported_tags=matched_supported_tags,
         background_images=background_images_by_tag,
+        image_barriers=image_barriers,
     )
 
 
@@ -751,7 +874,9 @@ def _result_with_dispositions(
     dispositions: Counter[tuple[str, str]] | None = None,
     matched_supported_tags: Mapping[str, set[int]] | None = None,
     background_images: Mapping[int, str] | None = None,
+    image_barriers: Iterable[int] = (),
 ) -> CssSemanticResult:
+    image_barriers = frozenset(image_barriers)
     disposition_rows = []
     for (category, property_name), count in sorted((dispositions or {}).items()):
         if count <= 0:
@@ -777,13 +902,16 @@ def _result_with_dispositions(
         semantic_kinds_by_tag=semantics or {},
         display_none_tag_ids=frozenset(display_none),
         visibility_hidden_tag_ids=frozenset(visibility_hidden),
-        protected_tag_ids=frozenset(protected),
+        protected_tag_ids=frozenset(protected) | frozenset(image_barriers),
         property_dispositions=tuple(disposition_rows),
         background_images_by_tag=background_images or {},
+        image_barrier_tag_ids=frozenset(image_barriers),
     )
 
 
 def _matched_property_aliases(property_name: str, *, category: str) -> tuple[str, ...]:
+    if property_name == "mathvariant":
+        return (property_name,) if category == "supported" else ()
     if property_name == "all" and category == "supported":
         return tuple(sorted(_SUPPORTED_CASCADE_PROPERTIES))
     if property_name == "font":
@@ -801,6 +929,7 @@ def _document_stylesheets(
     dispositions: Counter[tuple[str, str]],
     fixed_layout: bool = False,
     _legacy_v8: bool = False,
+    on_unproven_image: Callable[[], None] | None = None,
 ) -> list[_StylesheetInput]:
     result: list[_StylesheetInput] = []
     for stylesheet in soup.find_all(["link", "style"]):
@@ -815,9 +944,28 @@ def _document_stylesheets(
             dispositions[
                 ("unsupported_reported", f"@stylesheet-mime:{declared_type}")
             ] += 1
+            relation_value = stylesheet.get("rel") or ()
+            relations = {
+                str(value).lower()
+                for value in (
+                    relation_value
+                    if isinstance(relation_value, list)
+                    else str(relation_value).split()
+                )
+            }
+            if (
+                on_unproven_image is not None
+                and (name == "style" or "stylesheet" in relations)
+                and "alternate" not in relations
+                and str(stylesheet.get("media") or "").strip().lower() != "print"
+            ):
+                on_unproven_image()
             continue
         media = str(stylesheet.get("media") or "")
         applies_to_screen = _screen_media_applies(media)
+        # Only unconditional print is excluded from this optional screen proof.
+        # Other conditions can change independently of the canonical viewport.
+        image_screen_possible = media.strip().lower() != "print"
         if fixed_layout and not _fixed_layout_media_known(media):
             dispositions[("deferred", "@fixed-layout-media")] += 1
         if name == "style":
@@ -832,10 +980,14 @@ def _document_stylesheets(
                         content=content,
                         applies_to_screen=applies_to_screen,
                         resource_path=document_path,
+                        image_screen_possible=image_screen_possible,
                     )
                 )
-            elif fixed_layout:
-                dispositions[("deferred", "@fixed-layout-stylesheet-limit")] += 1
+            else:
+                if fixed_layout:
+                    dispositions[("deferred", "@fixed-layout-stylesheet-limit")] += 1
+                if on_unproven_image is not None and image_screen_possible:
+                    on_unproven_image()
             continue
         relations = {
             str(value).lower()
@@ -851,6 +1003,8 @@ def _document_stylesheets(
         if not href or stylesheet_loader is None:
             if fixed_layout:
                 dispositions[("deferred", "@fixed-layout-stylesheet-unavailable")] += 1
+            if on_unproven_image is not None and image_screen_possible:
+                on_unproven_image()
             continue
         try:
             if _legacy_v8:
@@ -865,15 +1019,21 @@ def _document_stylesheets(
         except (FileNotFoundError, KeyError, OSError, ValueError):
             if fixed_layout:
                 dispositions[("deferred", "@fixed-layout-stylesheet-unavailable")] += 1
+            if on_unproven_image is not None and image_screen_possible:
+                on_unproven_image()
             continue
-        if fixed_layout and (content is None or len(content) > _MAX_STYLESHEET_BYTES):
-            dispositions[("deferred", "@fixed-layout-stylesheet-unavailable")] += 1
+        if content is None or len(content) > _MAX_STYLESHEET_BYTES:
+            if fixed_layout:
+                dispositions[("deferred", "@fixed-layout-stylesheet-unavailable")] += 1
+            if on_unproven_image is not None and image_screen_possible:
+                on_unproven_image()
         if content and len(content) <= _MAX_STYLESHEET_BYTES:
             result.append(
                 _StylesheetInput(
                     content=content,
                     applies_to_screen=applies_to_screen,
                     resource_path=resource_path,
+                    image_screen_possible=image_screen_possible,
                 )
             )
     return result
@@ -887,6 +1047,7 @@ def _expanded_stylesheet_rules(
     dispositions: Counter[tuple[str, str]],
     legacy_v8: bool,
     fixed_layout_images: FixedLayoutImages | None = None,
+    math_image_safety: bool = False,
 ) -> Iterable[_StyleRule]:
     """Expand local imports at their cascade position under separate new-work limits."""
     imported_count = imported_bytes = imported_rules = 0
@@ -898,12 +1059,14 @@ def _expanded_stylesheet_rules(
                 source.applies_to_screen,
                 _legacy_v8=legacy_v8,
                 fixed_layout=fixed_layout_images is not None,
+                math_image_safety=math_image_safety and source.image_screen_possible,
             )
         return _parse_stylesheet_text(
             source.content,
             source.applies_to_screen,
             _legacy_v8=legacy_v8,
             fixed_layout=fixed_layout_images is not None,
+            math_image_safety=math_image_safety and source.image_screen_possible,
         )
 
     def walk(
@@ -938,12 +1101,16 @@ def _expanded_stylesheet_rules(
                     yield rule
                 continue
             if legacy_v8 or stylesheet_loader is None:
+                if math_image_safety and rule.image_screen_possible:
+                    yield _StyleRule(("",), (), math_image_barrier=True)
                 continue
             if (
                 depth >= _MAX_IMPORT_DEPTH
                 or imported_count >= _MAX_IMPORTED_STYLESHEETS
             ):
                 dispositions[("deferred", "@import-limits")] += 1
+                if math_image_safety and rule.image_screen_possible:
+                    yield _StyleRule(("",), (), math_image_barrier=True)
                 continue
             try:
                 resource = resolve_document_href(
@@ -951,6 +1118,8 @@ def _expanded_stylesheet_rules(
                 )
                 if resource in ancestors:
                     dispositions[("deferred", "@import-cycle")] += 1
+                    if math_image_safety and rule.image_screen_possible:
+                        yield _StyleRule(("",), (), math_image_barrier=True)
                     continue
                 imported_count += 1
                 content = stylesheet_loader(resource)
@@ -958,18 +1127,29 @@ def _expanded_stylesheet_rules(
                 content = None
             if content is None:
                 dispositions[("deferred", "@import-unavailable")] += 1
+                if math_image_safety and rule.image_screen_possible:
+                    yield _StyleRule(("",), (), math_image_barrier=True)
                 continue
             if (
                 len(content) > _MAX_STYLESHEET_BYTES
                 or imported_bytes + len(content) > _MAX_IMPORTED_BYTES
             ):
                 dispositions[("deferred", "@import-limits")] += 1
+                if math_image_safety and rule.image_screen_possible:
+                    yield _StyleRule(("",), (), math_image_barrier=True)
                 continue
-            child = _StylesheetInput(content, rule.applies_to_screen, resource)
+            child = _StylesheetInput(
+                content, rule.applies_to_screen, resource, rule.image_screen_possible
+            )
             child_parsed = parse(child)
-            own_rules = sum(isinstance(item, _StyleRule) for item in child_parsed.rules)
+            own_rules = sum(
+                isinstance(item, _StyleRule) and bool(item.declarations)
+                for item in child_parsed.rules
+            )
             if imported_rules + own_rules > _MAX_QUALIFIED_RULES:
                 dispositions[("deferred", "@import-limits")] += 1
+                if math_image_safety and rule.image_screen_possible:
+                    yield _StyleRule(("",), (), math_image_barrier=True)
                 continue
             imported_bytes += len(content)
             imported_rules += own_rules
@@ -991,6 +1171,7 @@ def _parse_stylesheet_bytes(
     *,
     _legacy_v8: bool = False,
     fixed_layout: bool = False,
+    math_image_safety: bool = False,
 ) -> _ParsedStylesheet:
     rules, _encoding = tinycss2.parse_stylesheet_bytes(
         content,
@@ -1002,6 +1183,7 @@ def _parse_stylesheet_bytes(
         applies_to_screen=applies_to_screen,
         _legacy_v8=_legacy_v8,
         fixed_layout=fixed_layout,
+        math_image_safety=math_image_safety,
     )
 
 
@@ -1012,6 +1194,7 @@ def _parse_stylesheet_text(
     *,
     _legacy_v8: bool = False,
     fixed_layout: bool = False,
+    math_image_safety: bool = False,
 ) -> _ParsedStylesheet:
     return _extract_stylesheet(
         tinycss2.parse_stylesheet(
@@ -1022,6 +1205,7 @@ def _parse_stylesheet_text(
         applies_to_screen=applies_to_screen,
         _legacy_v8=_legacy_v8,
         fixed_layout=fixed_layout,
+        math_image_safety=math_image_safety,
     )
 
 
@@ -1090,6 +1274,7 @@ def _extract_stylesheet(
     applies_to_screen: bool,
     _legacy_v8: bool = False,
     fixed_layout: bool = False,
+    math_image_safety: bool = False,
 ) -> _ParsedStylesheet:
     result: list[_StyleRule | _ImportRule] = []
     dispositions: Counter[tuple[str, str]] = Counter()
@@ -1137,6 +1322,7 @@ def _extract_stylesheet(
         nested_rules: Iterable[Any],
         *,
         active_for_screen: bool,
+        active_for_images: bool,
         allow_imports: bool = True,
         allow_namespaces: bool = True,
     ) -> None:
@@ -1147,9 +1333,13 @@ def _extract_stylesheet(
             if qualified_rule_count >= _MAX_QUALIFIED_RULES:
                 if fixed_layout:
                     dispositions[("deferred", "@fixed-layout-rule-limit")] += 1
+                if active_for_images:
+                    result.append(_StyleRule(("",), (), math_image_barrier=True))
                 return
             if rule.type == "error":
                 dispositions[("invalid", "<rule>")] += 1
+                if active_for_images:
+                    result.append(_StyleRule(("",), (), math_image_barrier=True))
                 continue
             if rule.type == "at-rule":
                 keyword = str(rule.lower_at_keyword or "")
@@ -1162,12 +1352,20 @@ def _extract_stylesheet(
                     )
                     if declaration is None:
                         dispositions[("invalid", "@namespace")] += 1
+                        if active_for_images:
+                            result.append(
+                                _StyleRule(("",), (), math_image_barrier=True)
+                            )
                     elif (
                         declaration[0] not in namespace_bindings
                         and len(namespace_bindings) >= _MAX_NAMESPACE_BINDINGS
                     ):
                         dispositions[("deferred", "@namespace-limits")] += 1
                         namespace_scope_valid = False
+                        if active_for_images:
+                            result.append(
+                                _StyleRule(("",), (), math_image_barrier=True)
+                            )
                     else:
                         namespace_bindings[declaration[0]] = declaration[1]
                         namespace_scope = tuple(sorted(namespace_bindings.items()))
@@ -1188,9 +1386,13 @@ def _extract_stylesheet(
                             dispositions[("deferred", "@fixed-layout-media")] += 1
                         result.append(
                             _ImportRule(
-                                href, active_for_screen and _screen_media_applies(media)
+                                href,
+                                active_for_screen and _screen_media_applies(media),
+                                active_for_images and media.strip().lower() != "print",
                             )
                         )
+                    elif active_for_images:
+                        result.append(_StyleRule(("",), (), math_image_barrier=True))
                     continue
                 if keyword not in {"charset", "layer"} or rule.content is not None:
                     imports_allowed = False
@@ -1206,11 +1408,16 @@ def _extract_stylesheet(
                             skip_whitespace=True,
                         ),
                         active_for_screen=nested_applies,
+                        active_for_images=(
+                            active_for_images and media.strip().lower() != "print"
+                        ),
                         allow_imports=False,
                         allow_namespaces=False,
                     )
                 elif keyword in {"supports", "layer"}:
                     dispositions[("deferred", f"@{keyword}")] += 1
+                    if active_for_images:
+                        result.append(_StyleRule(("",), (), math_image_barrier=True))
                     if rule.content is not None:
                         record_deferred_nested_rules(rule.content)
                 elif keyword in {
@@ -1224,6 +1431,8 @@ def _extract_stylesheet(
                     dispositions[("reader_owned", f"@{keyword}")] += 1
                 else:
                     dispositions[("unsupported_reported", f"@{keyword}")] += 1
+                    if active_for_images and keyword != "charset":
+                        result.append(_StyleRule(("",), (), math_image_barrier=True))
                 continue
             if rule.type != "qualified-rule":
                 continue
@@ -1233,44 +1442,68 @@ def _extract_stylesheet(
             declarations, declaration_dispositions = _parse_declarations(
                 rule.content, _legacy_v8=_legacy_v8, fixed_layout=fixed_layout
             )
+            barrier = active_for_images and _math_image_barrier(rule.content)
             if not active_for_screen or not namespace_scope_valid:
                 record_with_category(
                     declaration_dispositions,
                     category="non_screen" if not active_for_screen else "deferred",
                 )
-                continue
-            for category, property_name, count in declaration_dispositions:
-                dispositions[(category, property_name)] += count
-            if declarations:
+                if not namespace_scope_valid or not barrier:
+                    continue
+                # Potentially active conditional paint still needs matching,
+                # without entering the canonical semantic cascade/diagnostics.
+                declarations = ()
+            else:
+                for category, property_name, count in declaration_dispositions:
+                    dispositions[(category, property_name)] += count
+            if declarations or barrier:
                 selectors = (
                     _selector_groups(rule.prelude)
                     if _legacy_v8
                     else _namespace_safe_selector_groups(rule.prelude, namespace_scope)
                 )
                 if selectors is None:
-                    dispositions[("invalid", "<selector>")] += 1
+                    if declarations:
+                        dispositions[("invalid", "<selector>")] += 1
+                    if barrier:
+                        result.append(_StyleRule(("",), (), math_image_barrier=True))
                     continue
                 if not _legacy_v8 and namespace_scope:
                     if len(selectors) > _MAX_NAMESPACE_SELECTOR_GROUPS or any(
                         len(selector) > _MAX_SELECTOR_LENGTH for selector in selectors
                     ):
-                        dispositions[("deferred", "<selector-limit>")] += 1
+                        if declarations:
+                            dispositions[("deferred", "<selector-limit>")] += 1
+                        if barrier:
+                            result.append(
+                                _StyleRule(("",), (), math_image_barrier=True)
+                            )
                         continue
                     if any(
                         _compile_selector(selector, namespaces=namespace_scope) is None
                         for selector in selectors
                     ):
-                        dispositions[("invalid", "<selector>")] += 1
+                        if declarations:
+                            dispositions[("invalid", "<selector>")] += 1
+                        if barrier:
+                            result.append(
+                                _StyleRule(("",), (), math_image_barrier=True)
+                            )
                         continue
                 result.append(
                     _StyleRule(
                         selectors=selectors,
                         declarations=declarations,
                         namespaces=namespace_scope,
+                        math_image_barrier=barrier,
                     )
                 )
 
-    walk(rules, active_for_screen=applies_to_screen)
+    walk(
+        rules,
+        active_for_screen=applies_to_screen,
+        active_for_images=math_image_safety,
+    )
     return _ParsedStylesheet(
         rules=tuple(result),
         dispositions=tuple(
@@ -1278,6 +1511,69 @@ def _extract_stylesheet(
             for (category, property_name), count in sorted(dispositions.items())
         ),
     )
+
+
+def _math_image_barrier(content: Any) -> bool:
+    """Matched conservative paint hazards, never rendering declarations.
+
+    A non-neutral occurrence stays a barrier even if another might cancel it.
+    This optional proof does not change the semantic cascade or its diagnostics.
+    """
+    for declaration in tinycss2.parse_declaration_list(
+        content, skip_comments=True, skip_whitespace=True
+    ):
+        if declaration.type == "error":
+            return True
+        if declaration.type != "declaration":
+            if getattr(declaration, "content", None) is not None:
+                return True
+            continue
+        name = declaration.lower_name
+        value = re.sub(
+            r"\s+", " ", tinycss2.serialize(declaration.value).strip().lower()
+        )
+        if name in {"display", "visibility"}:
+            # Value comments survive parse_declaration_list(skip_comments=True).
+            # The existing semantic normalizer cannot prove these declarations;
+            # do not interpret its missing hiding flag as proof of visibility.
+            if (
+                any(
+                    token.type in {"function", "comment", "error"}
+                    for token in declaration.value
+                )
+                or (name == "display" and value == "none")
+                or (name == "visibility" and value in {"hidden", "collapse"})
+            ):
+                return True
+            continue
+        if name == "all":
+            return True
+        family = (
+            name.removeprefix("-webkit-")
+            .removeprefix("-moz-")
+            .removeprefix("-ms-")
+            .removeprefix("-o-")
+        )
+        if family == "opacity":
+            if value not in {"1", "1.0", "100%", "initial", "unset", "inherit"}:
+                return True
+        elif family in {"overflow", "overflow-x", "overflow-y", "content-visibility"}:
+            if value not in {"visible", "initial", "unset", "inherit"}:
+                return True
+        elif family in {
+            "filter",
+            "backdrop-filter",
+            "clip",
+            "clip-path",
+            "transform",
+            "translate",
+            "rotate",
+            "scale",
+            "perspective",
+        } or family.startswith(("mask", "animation", "transition")):
+            if value not in {"none", "initial", "unset", "inherit"}:
+                return True
+    return False
 
 
 def _parse_declarations(

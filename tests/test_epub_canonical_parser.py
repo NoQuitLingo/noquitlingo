@@ -754,6 +754,62 @@ def test_parser_retains_fragment_spans_in_structural_semantic_contexts():
     assert _block(document, "first\n  second").white_space == "pre"
 
 
+@pytest.mark.parametrize(
+    "markup, strong, fragment",
+    [
+        ("<p>Kept source text.</p>", False, None),
+        ('<p><span id="verse">Kept source text.</span></p>', False, "verse"),
+        (
+            "<style>span { font-weight: 700; }</style>"
+            "<p><span>Kept source text.</span></p>",
+            True,
+            None,
+        ),
+    ],
+    ids=["plain", "identity-span", "css-protected-span"],
+)
+def test_parser_skips_only_current_noop_compaction(
+    monkeypatch, markup, strong, fragment
+):
+    original_extract = parser_module._extract_v8_sentence_stream
+    original_compact = parser_module._compact_neutral_spans
+    replaying_legacy = False
+    legacy_compactions = 0
+
+    def tracked_extract(*args, **kwargs):
+        nonlocal replaying_legacy
+        assert not replaying_legacy
+        replaying_legacy = True
+        try:
+            return original_extract(*args, **kwargs)
+        finally:
+            replaying_legacy = False
+
+    def legacy_only_compact(root, *, protected_tag_ids=frozenset()):
+        nonlocal legacy_compactions
+        assert replaying_legacy, "current no-op compaction must not run"
+        legacy_compactions += 1
+        return original_compact(root, protected_tag_ids=protected_tag_ids)
+
+    def unexpected_invariants(*args, **kwargs):
+        raise AssertionError("a skipped mutation needs no invariant traversal")
+
+    monkeypatch.setattr(parser_module, "_extract_v8_sentence_stream", tracked_extract)
+    monkeypatch.setattr(parser_module, "_compact_neutral_spans", legacy_only_compact)
+    monkeypatch.setattr(parser_module, "_compaction_invariants", unexpected_invariants)
+
+    document = _parse(markup)
+
+    assert legacy_compactions == 1
+    assert document.text == "Kept source text."
+    assert document.previous_sentence_count == 1
+    assert document.previous_sentence_anchor_pairs == ((0, 0),)
+    assert document.blocks[0].source_fragment == fragment
+    assert (
+        any(span.kind == "strong" for span in document.blocks[0].inline_spans) is strong
+    )
+
+
 def test_parser_captures_v8_evidence_before_current_tree(monkeypatch):
     calls: list[str] = []
     original_extract = parser_module._extract_v8_sentence_stream

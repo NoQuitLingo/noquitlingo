@@ -42,6 +42,39 @@ _PARAGRAPH_KINDS = {
 }
 
 
+def _math_image_fields(block: RichBlock) -> dict:
+    if block.kind != "math" or not block.resource:
+        return {}
+    roots = [
+        span
+        for span in block.inline_spans
+        if span.kind == "math" and span.start == 0 and span.end == len(block.text)
+    ]
+    if len(roots) != 1:
+        return {}
+    values = [
+        roots[0].attributes.get(key, "")
+        for key in ("source_image_width", "source_image_height")
+    ]
+    if any(
+        not value.isascii() or not value.isdigit() or len(value) > 5 for value in values
+    ):
+        return {}
+    width, height = map(int, values)
+    if not (
+        0 < width <= 65535
+        and 0 < height <= 65535
+        and width * height <= 16 * 1024 * 1024
+    ):
+        return {}
+    return {
+        "image_path": block.resource,
+        "image_width": width,
+        "image_height": height,
+        "alt": block.alt,
+    }
+
+
 def project_rich_block(block: RichBlock) -> ContentBlock:
     """Project one canonical block without reparsing or dropping semantics."""
 
@@ -102,6 +135,7 @@ def project_rich_block(block: RichBlock) -> ContentBlock:
             or (block.kind if block.kind not in {"p", "li"} else None)
         ),
         white_space=block.white_space,
+        **_math_image_fields(block),
     )
 
 

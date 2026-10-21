@@ -9,7 +9,7 @@ import pytest
 
 from app.services.content.core.bundle_projection import build_core_bundle_payload
 from app.services.content.core.reading_cache_projection import project_reading_core
-from app.services.content_providers.epub import core_projection
+from app.services.content_providers.epub import core_projection, toc_metadata
 from app.services.content_providers.epub.article_metadata import (
     EPUB_BUNDLE_METADATA_FIELDS,
 )
@@ -26,6 +26,7 @@ from app.services.content_providers.epub_provider import (
     EpubLoadResult,
     EpubProvider,
 )
+from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION
 
 
 REVISION = "a" * 64
@@ -74,6 +75,10 @@ def _forbidden(*args, **kwargs):
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case["id"])
 def test_decoded_article_and_descriptor_toc_match_frozen_core(case, monkeypatch):
+    # These immutable vectors characterize the v8 default epoch, including
+    # explicit nulls. Live defaults have a separate current-version test below.
+    monkeypatch.setattr(core_projection, "EPUB_UNIT_MODEL_VERSION", 8)
+    monkeypatch.setattr(toc_metadata, "EPUB_UNIT_MODEL_VERSION", 8)
     # Navigation comes from descriptors + decoded package, not from another
     # projected chapter or the expected output. Goldens remain unchanged.
     admission = case["admission"]
@@ -168,10 +173,10 @@ def test_blocks_are_deep_copied_and_inputs_are_not_mutated():
 @pytest.mark.parametrize(
     ("fields", "marker"),
     [
-        ({}, "@u8"),
-        ({"unit_model_version": None}, "@u8"),
-        ({"unit_model_version": 0}, "@u8"),
-        ({"unit_model_version": ""}, "@u8"),
+        ({}, f"@u{EPUB_UNIT_MODEL_VERSION}"),
+        ({"unit_model_version": None}, f"@u{EPUB_UNIT_MODEL_VERSION}"),
+        ({"unit_model_version": 0}, f"@u{EPUB_UNIT_MODEL_VERSION}"),
+        ({"unit_model_version": ""}, f"@u{EPUB_UNIT_MODEL_VERSION}"),
         ({"unit_model_version": 1}, ""),
         ({"unit_model_version": 7}, "@u7"),
     ],
@@ -378,7 +383,7 @@ def test_provider_retains_identity_and_revision_precedence(
     bundle = provider._bundle_from_load_result(
         load, file_ref="file-alias", requested_filename="request.epub", chapter_index=0
     )
-    assert bundle.id == f"epub:{identity_source}-book@u8:0"
+    assert bundle.id == f"epub:{identity_source}-book@u{EPUB_UNIT_MODEL_VERSION}:0"
     assert bundle.metadata["filename"] == "loaded.epub"
     assert bundle.metadata["artifact_key"] == (
         "b" * 64 if artifact is not None else REVISION

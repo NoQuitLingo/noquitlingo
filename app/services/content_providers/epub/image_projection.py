@@ -50,13 +50,29 @@ def project_image_alias_urls(manifest, *, item_id):
     return {path: urls[key] for path, key in aliases.items() if urls[key] is not None}
 
 
+def _math_companion(block):
+    width, height = block.image_width, block.image_height
+    return (
+        block.type.value == "paragraph"
+        and block.semantic_role == "math"
+        and bool(block.image_path)
+        and type(width) is int
+        and type(height) is int
+        and 0 < width <= 65535
+        and 0 < height <= 65535
+        and width * height <= 16 * 1024 * 1024
+    )
+
+
 def project_image_urls(manifest, blocks, *, item_id):
     """Small-reader projection; its caller already owns all decoded models."""
     aliases = image_aliases(manifest.images, manifest.opf_dir)
     images = {image.key: image for image in manifest.images}
     result = {}
     for block in blocks:
-        if block.type.value != "image" or block.image_path in result:
+        if (
+            block.type.value != "image" and not _math_companion(block)
+        ) or block.image_path in result:
             continue
         key = aliases.get(block.image_path)
         if key is not None:
@@ -84,6 +100,31 @@ def _bounded_path(index, span):
                 return None
             parts.append(chunk)
     return "".join(parts)
+
+
+def _span_math_companion(article, block):
+    role = article.field(block, "semantic_role")
+    if (
+        role is None
+        or role.size != 6
+        or b"".join(article.raw_chunks(role)) != b'"math"'
+    ):
+        return False
+    dimensions = []
+    for key in ("image_width", "image_height"):
+        value = article.field(block, key)
+        if value is None or value.kind != "number" or not 1 <= value.size <= 5:
+            return False
+        raw = b"".join(article.raw_chunks(value))
+        if not raw.isdigit():
+            return False
+        dimensions.append(int(raw))
+    width, height = dimensions
+    return (
+        0 < width <= 65535
+        and 0 < height <= 65535
+        and width * height <= 16 * 1024 * 1024
+    )
 
 
 def project_image_url_spans(directory, manifest, article, *, item_id):
@@ -126,11 +167,18 @@ def project_image_url_spans(directory, manifest, article, *, item_id):
             with closing(article.children(blocks)) as entries:
                 for block in entries:
                     kind = article.field(block, "type")
-                    if (
-                        kind is None
-                        or kind.size != 7
-                        or b"".join(article.raw_chunks(kind)) != b'"image"'
-                    ):
+                    if kind is None:
+                        continue
+                    image = (
+                        kind.size == 7
+                        and b"".join(article.raw_chunks(kind)) == b'"image"'
+                    )
+                    math_image = (
+                        kind.size == 11
+                        and b"".join(article.raw_chunks(kind)) == b'"paragraph"'
+                        and _span_math_companion(article, block)
+                    )
+                    if not (image or math_image):
                         continue
                     path = article.field(block, "image_path")
                     if path is None or path.kind != "string":

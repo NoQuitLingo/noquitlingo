@@ -10,7 +10,7 @@ import warnings as warnings_module
 from bisect import bisect_left, bisect_right
 from itertools import chain
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from typing import Any
@@ -35,6 +35,7 @@ from app.services.content_providers.epub.disk_dom import (
 )
 from app.services.content_providers.epub.asset_service import resolve_document_href
 from app.services.content_providers.epub.fixed_layout_images import FixedLayoutImages
+from app.services.content_providers.epub.math_images import MathImage, MathImages
 from app.services.content_providers.epub.css_semantics import (
     CssSemanticResult,
     StylesheetLoader,
@@ -715,6 +716,19 @@ def _disk_ordered_unique_sentence_pairs(previous, current, scratch):
     return pairs
 
 
+def _is_compactable_neutral_span(
+    tag: Tag, *, protected_tag_ids: frozenset[int]
+) -> bool:
+    """Read-only predicate shared by the no-op probe and actual mutator."""
+    return (
+        _local_tag_name(tag) == "span"
+        and node_identity(tag) not in protected_tag_ids
+        and {str(key).lower() for key in tag.attrs} <= _TRANSPARENT_SPAN_ATTRIBUTES
+        and not any(isinstance(child, Tag) for child in tag.children)
+        and tag.parent is not None
+    )
+
+
 def _compact_neutral_spans(
     root: Tag, *, protected_tag_ids: frozenset[int] = frozenset()
 ) -> int:
@@ -724,13 +738,7 @@ def _compact_neutral_spans(
     for tag in iter_tags(root, reverse=True):
         # Children have already been compacted. A transparent subtree is now
         # text-only; no whole-chapter tag map or candidate list is necessary.
-        if (
-            _local_tag_name(tag) == "span"
-            and node_identity(tag) not in protected_tag_ids
-            and {str(key).lower() for key in tag.attrs} <= _TRANSPARENT_SPAN_ATTRIBUTES
-            and not any(isinstance(child, Tag) for child in tag.children)
-            and tag.parent is not None
-        ):
+        if _is_compactable_neutral_span(tag, protected_tag_ids=protected_tag_ids):
             tag.unwrap()
             compacted += 1
     if compacted:
@@ -895,6 +903,7 @@ def parse_epub_document(
     previous_stylesheet_loader: StylesheetLoader | None = None,
     stylesheet_document_path: str | None = None,
     fixed_layout_images: FixedLayoutImages | None = None,
+    math_images: MathImages | None = None,
     scratch: EpubScratch | None = None,
 ) -> RichDocument:
     """Parse one physical EPUB document through the canonical parser interface."""
@@ -902,128 +911,192 @@ def parse_epub_document(
     large_document = len(content) >= EPUB_DISK_DOM_THRESHOLD_BYTES
     if large_document and scratch is None:
         scratch = EpubScratch()
-    previous_sentences = _extract_v8_sentence_stream(
-        content,
-        document_path=document_path,
-        stylesheet_loader=previous_stylesheet_loader or stylesheet_loader,
-        scratch=scratch,
-    )
-    soup, parser_mode, warnings = _parse_markup(content, disk_backed=large_document)
-    title_tag = soup.find("title")
-    document_title = normalize_text(title_tag.get_text(" ") if title_tag else "")
-    root = soup.find("body") or soup
-    css_semantics = resolve_css_semantics(
-        soup,
-        document_path=stylesheet_document_path or document_path,
-        stylesheet_loader=stylesheet_loader,
-        fixed_layout_images=fixed_layout_images,
-    )
+    # Only parser-private intermediate collections use this short-lived store.
+    # Final blocks/text/events/dispositions/anchor pairs remain in the caller's
+    # store; no lazy article/slice can own a collection from this temporary one.
+    temporary_scratch = EpubScratch() if scratch is not None else None
+    try:
+        previous_sentences = _extract_v8_sentence_stream(
+            content,
+            document_path=document_path,
+            stylesheet_loader=previous_stylesheet_loader or stylesheet_loader,
+            scratch=temporary_scratch,
+        )
+        soup, parser_mode, warnings = _parse_markup(content, disk_backed=large_document)
+        title_tag = soup.find("title")
+        document_title = normalize_text(title_tag.get_text(" ") if title_tag else "")
+        root = soup.find("body") or soup
+        math_image_safety = (
+            math_images is not None
+            and soup.find("math", attrs={"altimg": True}) is not None
+        )
+        css_semantics = resolve_css_semantics(
+            soup,
+            document_path=stylesheet_document_path or document_path,
+            stylesheet_loader=stylesheet_loader,
+            fixed_layout_images=fixed_layout_images,
+            math_image_safety=math_image_safety,
+        )
 
-    duplicate_fragments = _duplicate_fragments(root)
-    before_compaction = _compaction_invariants(
-        root,
-        document_path=document_path,
-        css_semantics=css_semantics,
-    )
-    _compact_neutral_spans(root, protected_tag_ids=css_semantics.protected_tag_ids)
-    after_compaction = _compaction_invariants(
-        root,
-        document_path=document_path,
-        css_semantics=css_semantics,
-    )
-    _assert_compaction_invariants(before_compaction, after_compaction)
-    del before_compaction, after_compaction
+        math_image_warnings: Counter[str] = Counter()
+        math_markup_safe = (
+            parser_mode == "xhtml" and soup.find("base", href=True) is None
+        )
+        # CSS carries its own optional image-proof barriers, including a
+        # document-root barrier for unresolved screen-possible stylesheets.
+        # Semantic diagnostics alone cannot establish image applicability:
+        # e.g. an unavailable unconditional-print import remains diagnostic.
 
-    tag_paths = _build_tag_paths(root)
-    semantic_counts, resources, events, dispositions = _document_events(
-        root,
-        document_path=document_path,
-        tag_paths=tag_paths,
-        css_semantics=css_semantics,
-        scratch=scratch,
-    )
-    raw_blocks = _extract_rich_blocks(
-        root,
-        document_path=document_path,
-        tag_paths=tag_paths,
-        css_semantics=css_semantics,
-        scratch=scratch,
-    )
-    if not any(block.get("text") for block in raw_blocks):
-        # Only a fallback needs the whole-body string/map. Do not allocate a
-        # second document-sized boundary map for an already projected document.
-        source_visible_text = _normalize_current_body_text(
-            _raw_visible_text(
+        def resolve_math_image(tag: Tag, complete: bool) -> MathImage | None:
+            assert math_images is not None
+            image, reason = _qualified_math_image(
+                tag,
+                complete=complete,
+                markup_safe=math_markup_safe,
+                css_semantics=css_semantics,
+                images=math_images,
+                archive_document_path=stylesheet_document_path or document_path,
+            )
+            if reason is not None:
+                math_image_warnings[reason] += 1
+            return image
+
+        duplicate_fragments = _duplicate_fragments(root)
+        # No eligible leaf means the original bottom-up mutator cannot make
+        # its first change. Skip the mutator itself and its two invariant scans,
+        # not an invariant for a performed mutation. A possible change keeps the
+        # original complete before/mutate/after/assert sequence unchanged.
+        if any(
+            _is_compactable_neutral_span(
+                tag, protected_tag_ids=css_semantics.protected_tag_ids
+            )
+            for tag in iter_tags(root)
+        ):
+            before_compaction = _compaction_invariants(
                 root,
-                include_image_alt=False,
+                document_path=document_path,
                 css_semantics=css_semantics,
             )
-        )
-        if source_visible_text:
-            raw_blocks.append(
-                {
-                    "kind": "body",
-                    "text": source_visible_text,
-                    "source_path": "body",
-                    "inline_spans": (),
-                    "sentence_spans": split_sentence_spans(source_visible_text),
-                    "source_fragment": None,
-                }
+            _compact_neutral_spans(
+                root, protected_tag_ids=css_semantics.protected_tag_ids
             )
-    blocks = _assign_source_ranges(
-        raw_blocks, document_path=document_path, scratch=scratch
-    )
-    text_parts = (block.text for block in blocks if block.text)
-    document_text = scratch.joined_text(text_parts) if scratch else " ".join(text_parts)
-    sentences = (sentence for block in blocks for sentence in block.sentences)
-    current_sentences = scratch.sequence(sentences) if scratch else tuple(sentences)
-    comparable = (sentence_anchor_text(sentence) for sentence in current_sentences)
-    current_anchor_text = scratch.sequence(comparable) if scratch else tuple(comparable)
-    previous_count = len(previous_sentences)
-    if previous_count == len(current_anchor_text) and all(
-        old == new for old, new in zip(previous_sentences, current_anchor_text)
-    ):
-        # Ordered text equality under v8's whitespace policy, not just count or
-        # visibility equality, proves positional identity even with duplicates.
-        # Actual current body/sentence strings keep the authored spacing.
-        pairs = ((index, index) for index in range(previous_count))
-        previous_anchor_pairs = scratch.sequence(pairs) if scratch else tuple(pairs)
-    else:
-        previous_anchor_pairs = _ordered_unique_sentence_pairs(
-            previous_sentences, current_anchor_text, scratch=scratch
+            after_compaction = _compaction_invariants(
+                root,
+                document_path=document_path,
+                css_semantics=css_semantics,
+            )
+            _assert_compaction_invariants(before_compaction, after_compaction)
+            del before_compaction, after_compaction
+
+        tag_paths = _build_tag_paths(root)
+        semantic_counts, resources, events, dispositions = _document_events(
+            root,
+            document_path=document_path,
+            tag_paths=tag_paths,
+            css_semantics=css_semantics,
+            scratch=scratch,
         )
-    if previous_count and len(previous_anchor_pairs) < previous_count:
-        warnings.append("v8_sentence_map_partial")
-    warnings.extend(f"duplicate_fragment:{value}" for value in duplicate_fragments)
-    heading_title = next(
-        (
-            normalize_text(block.text)
-            for block in blocks
-            if block.heading_level is not None and normalize_text(block.text)
-        ),
-        None,
-    )
-    title = heading_title or document_title or None
-    dispose_dom(soup)
-    return RichDocument(
-        document_path=document_path,
-        spine_index=spine_index,
-        linear=linear,
-        parser_mode=parser_mode,
-        status="parsed",
-        title=title,
-        text=document_text,
-        blocks=blocks,
-        events=events if scratch else tuple(events),
-        dispositions=dispositions if scratch else tuple(dispositions),
-        semantic_counts=dict(sorted(semantic_counts.items())),
-        resources=tuple(sorted(resources)),
-        css_property_dispositions=css_semantics.property_dispositions,
-        warnings=tuple(warnings),
-        previous_unit_model_version=_PREVIOUS_UNIT_MODEL_VERSION,
-        previous_sentence_count=previous_count,
-        previous_sentence_anchor_pairs=previous_anchor_pairs,
-    )
+        raw_blocks = _extract_rich_blocks(
+            root,
+            document_path=document_path,
+            tag_paths=tag_paths,
+            css_semantics=css_semantics,
+            scratch=temporary_scratch,
+            math_image_resolver=resolve_math_image if math_images is not None else None,
+        )
+        if not any(block.get("text") for block in raw_blocks):
+            # Only a fallback needs the whole-body string/map. Do not allocate a
+            # second document-sized boundary map for an already projected document.
+            source_visible_text = _normalize_current_body_text(
+                _raw_visible_text(
+                    root,
+                    include_image_alt=False,
+                    css_semantics=css_semantics,
+                )
+            )
+            if source_visible_text:
+                raw_blocks.append(
+                    {
+                        "kind": "body",
+                        "text": source_visible_text,
+                        "source_path": "body",
+                        "inline_spans": (),
+                        "sentence_spans": split_sentence_spans(source_visible_text),
+                        "source_fragment": None,
+                    }
+                )
+        blocks = _assign_source_ranges(
+            raw_blocks, document_path=document_path, scratch=scratch
+        )
+        text_parts = (block.text for block in blocks if block.text)
+        document_text = (
+            scratch.joined_text(text_parts) if scratch else " ".join(text_parts)
+        )
+        sentences = (sentence for block in blocks for sentence in block.sentences)
+        current_sentences = (
+            temporary_scratch.sequence(sentences)
+            if temporary_scratch is not None
+            else tuple(sentences)
+        )
+        comparable = (sentence_anchor_text(sentence) for sentence in current_sentences)
+        current_anchor_text = (
+            temporary_scratch.sequence(comparable)
+            if temporary_scratch is not None
+            else tuple(comparable)
+        )
+        previous_count = len(previous_sentences)
+        if previous_count == len(current_anchor_text) and all(
+            old == new for old, new in zip(previous_sentences, current_anchor_text)
+        ):
+            # Ordered text equality under v8's whitespace policy, not just count or
+            # visibility equality, proves positional identity even with duplicates.
+            # Actual current body/sentence strings keep the authored spacing.
+            pairs = ((index, index) for index in range(previous_count))
+            previous_anchor_pairs = scratch.sequence(pairs) if scratch else tuple(pairs)
+        else:
+            previous_anchor_pairs = _ordered_unique_sentence_pairs(
+                previous_sentences, current_anchor_text, scratch=scratch
+            )
+        if previous_count and len(previous_anchor_pairs) < previous_count:
+            warnings.append("v8_sentence_map_partial")
+        warnings.extend(
+            f"math_alternative_{reason}:{count}"
+            for reason, count in sorted(math_image_warnings.items())
+        )
+        warnings.extend(f"duplicate_fragment:{value}" for value in duplicate_fragments)
+        heading_title = next(
+            (
+                normalize_text(block.text)
+                for block in blocks
+                if block.heading_level is not None and normalize_text(block.text)
+            ),
+            None,
+        )
+        title = heading_title or document_title or None
+        dispose_dom(soup)
+        return RichDocument(
+            document_path=document_path,
+            spine_index=spine_index,
+            linear=linear,
+            parser_mode=parser_mode,
+            status="parsed",
+            title=title,
+            text=document_text,
+            blocks=blocks,
+            events=events if scratch else tuple(events),
+            dispositions=dispositions if scratch else tuple(dispositions),
+            semantic_counts=dict(sorted(semantic_counts.items())),
+            resources=tuple(sorted(resources)),
+            css_property_dispositions=css_semantics.property_dispositions,
+            warnings=tuple(warnings),
+            previous_unit_model_version=_PREVIOUS_UNIT_MODEL_VERSION,
+            previous_sentence_count=previous_count,
+            previous_sentence_anchor_pairs=previous_anchor_pairs,
+        )
+
+    finally:
+        if temporary_scratch is not None:
+            temporary_scratch.close()
 
 
 def failed_document(
@@ -1291,6 +1364,59 @@ def _resource_value(tag: Tag, *, document_path: str) -> str | None:
         except ValueError:
             return None
     return None
+
+
+def _qualified_math_image(
+    tag: Tag,
+    *,
+    complete: bool,
+    markup_safe: bool,
+    css_semantics: CssSemanticResult,
+    images: MathImages,
+    archive_document_path: str,
+) -> tuple[MathImage | None, str | None]:
+    href = tag.get("altimg")
+    if href is None:
+        return None, None
+    namespace = "http://www.w3.org/1998/Math/MathML"
+    exact_name = str(tag.name or "").rsplit(":", 1)[-1].rsplit("}", 1)[-1]
+    if tag.namespace != namespace or exact_name != "math" or not complete:
+        return None, "incomplete_owner"
+    if not markup_safe:
+        return None, "unproven_visibility"
+    for ancestor in chain((tag,), tag.parents):
+        if not isinstance(ancestor, Tag):
+            continue
+        if (
+            ancestor.has_attr("xml:base")
+            or _namespaced_attribute(
+                ancestor, "http://www.w3.org/XML/1998/namespace", "base"
+            )
+            is not None
+        ):
+            return None, "base_override"
+        if node_identity(ancestor) in css_semantics.image_barrier_tag_ids:
+            return None, "unproven_paint"
+        if (
+            ancestor is not tag
+            and ancestor.namespace == namespace
+            and _local_tag_name(ancestor) == "math"
+        ):
+            return None, "nested_math"
+    for child in chain((tag,), iter_tags(tag)):
+        if (
+            child.namespace != namespace
+            or _exclusion_reason(child)
+            or css_semantics.is_display_none(child)
+            or css_semantics.is_visibility_hidden(child)
+            or node_identity(child) in css_semantics.image_barrier_tag_ids
+        ):
+            return None, "partial_visibility"
+        if child is not tag and _local_tag_name(child) == "math":
+            return None, "nested_math"
+    if not isinstance(href, str):
+        return None, "unsafe_reference"
+    return images.bind(href, document_path=archive_document_path)
 
 
 def _document_events(
@@ -1944,6 +2070,7 @@ def _extract_rich_blocks(
     css_semantics: CssSemanticResult | None = None,
     scratch: EpubScratch | None = None,
     _legacy_v8: bool = False,
+    math_image_resolver: Callable[[Tag, bool], MathImage | None] | None = None,
 ) -> Sequence[dict[str, Any]]:
     split_sentences = split_sentence_spans_v8 if _legacy_v8 else split_sentence_spans
     resolved_css = css_semantics or CssSemanticResult.empty()
@@ -2097,12 +2224,51 @@ def _extract_rich_blocks(
             if heading_level is not None or preserve_whitespace
             else split_sentences(text)
         )
+        math_image = (
+            math_image_resolver(tag, not has_nested_leaf)
+            if name == "math" and math_image_resolver is not None and not _legacy_v8
+            else None
+        )
+        if math_image is not None:
+            roots = [
+                span
+                for span in inline_spans
+                if span.kind == "math" and span.start == 0 and span.end == len(text)
+            ]
+            if len(roots) != 1:
+                math_image = None
+            else:
+                # Existing generic root attributes carry derived geometry;
+                # authored altimg-width/height are never trusted as pixels.
+                inline_spans = tuple(
+                    RichInlineSpan(
+                        kind=span.kind,
+                        start=span.start,
+                        end=span.end,
+                        attributes={
+                            **span.attributes,
+                            "source_image_width": str(math_image.width),
+                            "source_image_height": str(math_image.height),
+                        },
+                    )
+                    if span is roots[0]
+                    else span
+                    for span in inline_spans
+                )
         result.append(
             {
                 "kind": name,
                 "text": text,
                 "source_path": tag_paths.get(node_identity(tag), "body/unknown"),
                 "inline_spans": inline_spans,
+                **(
+                    {
+                        "resource": math_image.resource,
+                        "alt": str(tag.get("alttext") or ""),
+                    }
+                    if math_image is not None
+                    else {}
+                ),
                 "sentence_spans": sentence_spans,
                 "heading_level": heading_level,
                 "source_fragment": _extract_fragment(tag, _legacy_v8=_legacy_v8),

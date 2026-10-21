@@ -37,6 +37,10 @@ class ZipMemberMissingError(ZipMemberError):
     """A safe exact name is absent, not corrupt or an unqualified codec."""
 
 
+class ZipMemberReadUnsupportedError(ZipMemberError):
+    """An optional bounded read cannot qualify this codec's output stream."""
+
+
 @dataclass(frozen=True)
 class ZipMemberLimits:
     max_entries: int
@@ -271,6 +275,44 @@ class ZipMemberArchive:
     def declared_size(self, name: str) -> int:
         """Bounded directory claim; bytes are not verified until qualify/prepare."""
         return self._info(name).file_size
+
+    def read_bounded(self, name: str, *, max_bytes: int) -> bytes | None:
+        """Read one small inspected member without extracting a second file.
+
+        None is an optional caller-budget refusal, never archive qualification.
+        Header, CRC and decoded-size failures remain errors. Only direct stored
+        and raw-deflate streams have this bounded output proof. Other codecs
+        retain their existing prepared-file path, not this optional read lane.
+        """
+        if (
+            isinstance(max_bytes, bool)
+            or not isinstance(max_bytes, int)
+            or max_bytes < 1
+        ):
+            raise ValueError("max_bytes must be a positive integer")
+        info = self._info(name)
+        if info.file_size > max_bytes:
+            return None
+        # ZipExtFile may decompress an alternate codec without an output bound
+        # and truncate it to the directory's claimed size. Do not use that as
+        # decoded-size/CRC proof, even for a supposedly small source image.
+        if self.qualify(name) is None:
+            raise ZipMemberReadUnsupportedError("content.member_read_unavailable")
+        assert self._zip is not None
+        try:
+            parts = []
+            size = 0
+            with self._zip.open(info) as source:
+                while chunk := source.read(min(_CHUNK, max_bytes - size + 1)):
+                    size += len(chunk)
+                    if size > max_bytes or size > info.file_size:
+                        raise ZipMemberError("content.invalid_member")
+                    parts.append(chunk)
+            if size != info.file_size:
+                raise ZipMemberError("content.invalid_member")
+            return b"".join(parts)
+        except (BadZipFile, NotImplementedError, UnicodeError, RuntimeError, EOFError):
+            raise ZipMemberError() from None
 
     def qualify(self, name: str) -> ZipMemberDelivery | None:
         """Verify a direct member, without eagerly extracting alternate codecs.

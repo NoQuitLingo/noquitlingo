@@ -58,7 +58,13 @@ def _project(case, *, context=None, **changes):
 
 
 @pytest.mark.parametrize("case", _CASES, ids=lambda case: case["id"])
-def test_context_projection_matches_frozen_ordinary_and_span_core(case):
+def test_context_projection_matches_frozen_ordinary_and_span_core(case, monkeypatch):
+    from app.services.content_providers.epub import core_projection, toc_metadata
+
+    # The portable frozen vectors explicitly retain their historical v8
+    # fallback, not whatever unit epoch the live producer currently declares.
+    monkeypatch.setattr(core_projection, "EPUB_UNIT_MODEL_VERSION", 8)
+    monkeypatch.setattr(toc_metadata, "EPUB_UNIT_MODEL_VERSION", 8)
     before = copy.deepcopy(case)
     context = _prepared(case)
     assert len(context.body) <= MAX_CONTEXT_BYTES
