@@ -176,8 +176,13 @@ page/image readers.
 - Web Ctrl/Command gestures share the same arbitration. Native adapters must
   distinguish duplicate responder callbacks from a second physical tap, retain
   scroll cancellation, and use one occurrence anchor for all phrase tokens.
-- Mastery updates the visible state only after persistence succeeds. Failure
-  retains the highlight and offers retry; lookup history is never deleted.
+- Native long-press opens word/collocation lookup even in Quick Highlight mode,
+  without disabling that mode or treating release as another tap. Keep physical
+  drag/scroll cancellation. A single action uses one haptic; successful double-tap
+  mastery uses two spaced, preference/owner-guarded confirmation pulses.
+- Mastery updates the visible state only after persistence succeeds. Clear manually
+  revealed WordWise hints in the captured chapter owner as well as token highlights.
+  Failure retains the highlight and offers retry; lookup history is never deleted.
 
 ### Ownership
 

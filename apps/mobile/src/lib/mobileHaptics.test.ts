@@ -136,6 +136,32 @@ describe("mobile haptics", () => {
     },
   );
 
+  it.each(["ios", "android"])(
+    "separates double confirmation into two guarded pulses on %s",
+    async (platform) => {
+      vi.useFakeTimers();
+      try {
+        mocks.platform.OS = platform;
+        mocks.platform.Version = 34;
+        let current = true;
+        playMobileHaptic("double-confirm", () => current);
+        await settle();
+        expect(outputCount()).toBe(1);
+        await vi.advanceTimersByTimeAsync(150);
+        expect(outputCount()).toBe(2);
+        playMobileHaptic("double-confirm", () => current);
+        await settle();
+        expect(outputCount()).toBe(3);
+        current = false;
+        await vi.advanceTimersByTimeAsync(150);
+        expect(outputCount()).toBe(3);
+      } finally {
+        vi.clearAllTimers();
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("keeps overlapping speech captures silent until each owner releases", async () => {
     const releaseFirst = suppressMobileHaptics();
     const releaseSecond = suppressMobileHaptics();

@@ -319,6 +319,17 @@ export function createReadingWordWise(client: WordWiseClient) {
         outcomes.delete(target.key);
       refresh();
     },
+    /** Mastery removes explicit reveals in this mounted source as well as
+     * rendered highlights. Keep cached meanings for a later intentional reveal. */
+    dismiss(term: string) {
+      const normalized = normalizeReadingLookupText(term);
+      let changed = false;
+      for (const [sentence, selected] of manual) {
+        if (selected.delete(normalized)) changed = true;
+        if (!selected.size) manual.delete(sentence);
+      }
+      if (changed) refresh();
+    },
     retry(key: string) {
       if (outcomes.get(key)?.status !== "error") return;
       outcomes.delete(key);

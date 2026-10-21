@@ -14,6 +14,7 @@ import {
   resolveReadingLookupText,
   type Collocation,
   type ContentInlineSpan,
+  type ReadingWordWiseController,
 } from "@lumoralingo/shared";
 import type { ThemeId } from "@lumoralingo/shared/theme";
 import { rgbaToken } from "../../../styles/tokens";
@@ -414,8 +415,14 @@ const scheduleMarkerHighlightBroadcast = (
   setTimeout(run, 0);
 };
 
-export const broadcastReadingMarkerHighlightRemoval = (lookupText: string) => {
+export const broadcastReadingMarkerHighlightRemoval = (
+  lookupText: string,
+  wordWise?: ReadingWordWiseController,
+) => {
   if (!lookupText) return;
+  // Clear the captured chapter owner synchronously; a deferred global token
+  // broadcast must not clear a newer chapter/account's manually revealed hints.
+  wordWise?.dismiss(lookupText);
   scheduleMarkerHighlightBroadcast({ kind: "remove", lookupText });
 };
 
@@ -599,8 +606,9 @@ export const NativeSentence = React.memo(function NativeSentence({
 }: NativeSentenceProps) {
   const { themeId } = useMobileTheme();
   const wordWise = React.useContext(ReadingWordWiseContext);
-  const markKnown = React.useContext(ReadingLexicalGestureContext);
-  const gesturesEnabled = Boolean(markKnown);
+  const readingGestures = React.useContext(ReadingLexicalGestureContext);
+  const markKnown = readingGestures?.markKnown;
+  const gesturesEnabled = Boolean(readingGestures);
   const lexicalGesture = React.useMemo(
     () => createReadingLexicalGesture(),
     // A sentence's pending gesture must not survive recycling or mode changes.
@@ -609,6 +617,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   );
   React.useEffect(() => () => lexicalGesture.cancel(), [lexicalGesture]);
   const pressSequenceRef = React.useRef(0);
+  const longPressedTokenRef = React.useRef<string | null>(null);
   const wordWiseGeometry = React.useMemo(createNativeWordWiseGeometry, [
     text,
     sentenceIndex,
@@ -816,7 +825,10 @@ export const NativeSentence = React.memo(function NativeSentence({
   );
 
   const handleLookupPress = React.useCallback(
-    (span: NativeSentenceTokenSpan) => {
+    (
+      span: NativeSentenceTokenSpan,
+      activation: "tap" | "long-press" = "tap",
+    ) => {
       const fallbackLookupText = resolveReadingLookupText(
         span.text,
         span.lookupText,
@@ -890,7 +902,9 @@ export const NativeSentence = React.memo(function NativeSentence({
           sinceLastScrollEventMs: touchState?.sinceLastScrollEventMs ?? null,
           eventTimeMs: handlerStartedAt,
         });
-        onWordPress?.(dictionaryQuery, text, sentenceIndex, span.keyWord);
+        const handler =
+          activation === "long-press" ? readingGestures?.lookup : onWordPress;
+        handler?.(dictionaryQuery, text, sentenceIndex, span.keyWord);
         const handlerEndedAt = getNow();
         onBenchmarkEvent?.({
           type: "lookup-handler-end",
@@ -906,7 +920,7 @@ export const NativeSentence = React.memo(function NativeSentence({
           eventTimeMs: handlerEndedAt,
         });
       };
-      if (!markKnown) {
+      if (activation === "long-press" || !markKnown) {
         single();
         return;
       }
@@ -932,6 +946,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       getScrollTouchState,
       onBenchmarkEvent,
       onWordPress,
+      readingGestures,
       resolveLookupText,
       sentenceIndex,
       text,
@@ -991,9 +1006,43 @@ export const NativeSentence = React.memo(function NativeSentence({
     [],
   );
 
+  const handleTokenLongPress = React.useCallback(
+    (span: NativeSentenceTokenSpan, event: GestureResponderEvent) => {
+      event.stopPropagation?.();
+      const pending = pendingTokenPressRef.current;
+      const now = getNow();
+      const state = getScrollTouchState?.() || null;
+      if (
+        !readingGestures?.lookup ||
+        pending?.spanKey !== span.key ||
+        Math.max(pending.maxMovePx, getTokenPressMovePx(pending, event)) >=
+          TOKEN_FALLBACK_CANCEL_MOVE_PX ||
+        getDragState(state) === "active" ||
+        hasScrollGestureSignalSince(state, pending.startedAt, now)
+      )
+        return;
+      lexicalGesture.cancel();
+      cancelPendingFallbackCommit();
+      pendingTokenPressRef.current = null;
+      // Keep consumption until the next physical press, not a short timestamp
+      // window: users may keep holding well after long-press lookup opens.
+      longPressedTokenRef.current = span.key;
+      setPressedToken(null);
+      handleLookupPress(span, "long-press");
+    },
+    [
+      cancelPendingFallbackCommit,
+      getScrollTouchState,
+      handleLookupPress,
+      lexicalGesture,
+      readingGestures,
+    ],
+  );
+
   const handleTokenPressIn = React.useCallback(
     (span: NativeSentenceTokenSpan, event: GestureResponderEvent) => {
       event.stopPropagation?.();
+      longPressedTokenRef.current = null;
       setPressedToken({ key: span.key, text, sentenceIndex });
       onLookupTouchStart?.();
       // A second physical tap may start before the scroll-safe fallback fires.
@@ -1382,7 +1431,10 @@ export const NativeSentence = React.memo(function NativeSentence({
           canPress
             ? (event?: GestureResponderEvent) => {
                 event?.stopPropagation?.();
-                if (shouldSuppressCanceledTokenPress(span)) {
+                if (
+                  longPressedTokenRef.current === span.key ||
+                  shouldSuppressCanceledTokenPress(span)
+                ) {
                   return;
                 }
                 if (pendingTokenPressRef.current?.spanKey === span.key) {
@@ -1393,6 +1445,12 @@ export const NativeSentence = React.memo(function NativeSentence({
                 }
                 commitLookupOnce(span);
               }
+            : undefined
+        }
+        onLongPress={
+          canPress && readingGestures?.lookup
+            ? (event: GestureResponderEvent) =>
+                handleTokenLongPress(span, event)
             : undefined
         }
         pressRetentionOffset={canPress ? tokenPressRetentionOffset : undefined}

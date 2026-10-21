@@ -2897,6 +2897,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       rendererSentenceIndex?: number,
       keyWord?: string,
       lookupOrigin?: LookupOrigin,
+      activation: "tap" | "long-press" = "tap",
     ) => {
       recordArticleReviewInteraction();
       const normalizedText = word.toLowerCase().trim();
@@ -2907,7 +2908,11 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       const normalizedSourceId = articleSourceId.trim();
 
       const tapMode = markerTapModeRef.current;
-      const shouldOpenDictionary = shouldOpenDictionaryForReadingTap(tapMode);
+      const shouldOpenDictionary = shouldOpenDictionaryForReadingTap({
+        ...tapMode,
+        activation,
+      });
+      if (!tapMode.isContentReviewMode) playMobileHaptic("selection");
 
       if (shouldOpenDictionary) {
         const contextStart = Math.max(0, sentenceIndex - 4);
@@ -3217,7 +3222,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     };
   }, [articleSourceId]);
   const handleMarkAsKnown = useCallback(
-    async (word: string) => {
+    async (word: string, haptic: "confirm" | "double-confirm" = "confirm") => {
       const lowerWord = word.toLowerCase().trim().replace(/\s+/g, " ");
       if (!lowerWord || masteryInFlight.current.has(lowerWord)) return;
       const runtimeCurrent = authService.captureRuntimeGuard();
@@ -3237,7 +3242,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       try {
         await lexicalMasteryApi.set({ text: word, mastered: true });
         if (!isCurrent()) return;
-        playMobileHaptic("confirm", isCurrent);
+        playMobileHaptic(haptic, isCurrent);
         locallyMasteredRef.current.add(lowerWord);
         startTransition(() => {
           setLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
@@ -3254,7 +3259,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         // the per-sentence localStudyWordSet (populated by tap broadcast) keeps the
         // highlight visible whenever knownWords loses the word (e.g., on a later
         // lookup-logs refresh).
-        broadcastReadingMarkerHighlightRemoval(lowerWord);
+        broadcastReadingMarkerHighlightRemoval(lowerWord, wordWise);
 
         explainer.recordLookupInteraction({
           type: "vocabulary_mastery_changed",
@@ -3277,7 +3282,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         setMasteryFailure({
           message: formatMessage(feedback.messageDescriptor),
           retry: () => {
-            if (isCurrent()) void handleMarkAsKnown(word);
+            if (isCurrent()) void handleMarkAsKnown(word, haptic);
           },
         });
       } finally {
@@ -3289,7 +3294,31 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       closeWordInspector,
       explainer.recordLookupInteraction,
       formatMessage,
+      wordWise,
     ],
+  );
+
+  const readingLexicalGestures = useMemo(
+    () => ({
+      markKnown: (word: string) => {
+        void handleMarkAsKnown(word, "double-confirm");
+      },
+      lookup: (
+        word: string,
+        sentence: string,
+        sentenceIndex: number,
+        keyWord?: string,
+      ) =>
+        handleWordClick(
+          word,
+          sentence,
+          sentenceIndex,
+          keyWord,
+          undefined,
+          "long-press",
+        ),
+    }),
+    [handleMarkAsKnown, handleWordClick],
   );
 
   const handleAddToReview = useCallback(
@@ -3780,7 +3809,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           value={
             isContentReviewMode || isPageReader || modalVisible
               ? null
-              : handleMarkAsKnown
+              : readingLexicalGestures
           }
         >
           <ReadingWordWiseContext.Provider

@@ -3,7 +3,7 @@ import { AppState, Platform } from "react-native";
 import { useSettingsStore } from "@lumoralingo/store";
 
 export type MobileHaptic =
-  "selection" | "confirm" | "complete" | "gesture" | "error";
+  "selection" | "confirm" | "double-confirm" | "complete" | "gesture" | "error";
 
 export const getMobileHapticsEnabled = () =>
   useSettingsStore.getState().mobileHapticsEnabled !== false;
@@ -48,6 +48,13 @@ export function playMobileHaptic(
         // The preference, foreground state or originating owner may have changed
         // while the module loaded. A resolved promise never guarantees output.
         if (!canPlay()) return;
+        if (cue === "double-confirm") {
+          // Begin spacing only once the native module is ready, otherwise a
+          // slow first import can collapse both pulses into the same frame.
+          playMobileHaptic("confirm", isCurrent);
+          setTimeout(() => playMobileHaptic("confirm", isCurrent), 110);
+          return;
+        }
         if (Platform.OS === "android") {
           const api = Number(Platform.Version);
           const effect =

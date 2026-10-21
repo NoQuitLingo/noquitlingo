@@ -180,6 +180,31 @@ describe("Reading WordWise owner", () => {
     expect(client).toHaveBeenCalledTimes(1);
   });
 
+  it("dismisses a mastered manual term across mounted sentences without hiding other hints or admitting late results", async () => {
+    const response = deferred<WordWiseResponse>();
+    const client = vi.fn<WordWiseClient>().mockReturnValue(response.promise);
+    const owner = createReadingWordWise(client);
+    const first = "A fragile box",
+      second = "The fragile vase";
+    owner.register(Symbol(), { sentence: first, terms: [], visible: true });
+    owner.register(Symbol(), { sentence: second, terms: [], visible: true });
+    owner.configure({ autoEnabled: false, active: true });
+    owner.reveal("fragile", first);
+    owner.reveal("box", first);
+    owner.reveal("fragile", second);
+    await vi.advanceTimersByTimeAsync(180);
+    owner.dismiss("Fragile");
+    response.resolve(responseFor(client.mock.calls[0][0]));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(owner.getSnapshot(first).map((hint) => hint.term)).toEqual(["box"]);
+    expect(owner.getSnapshot(second)).toEqual([]);
+    owner.reveal("fragile", second);
+    expect(owner.getSnapshot(second)[0].status).toBe("ready");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(client).toHaveBeenCalledTimes(1);
+    owner.configure({ autoEnabled: false, active: false });
+  });
+
   it("bounds batches and active requests, re-evaluating visibility before each batch", async () => {
     const first = deferred<WordWiseResponse>();
     const client = vi
