@@ -697,7 +697,9 @@ const LinksSection = memo(function LinksSection({
                 textClassName="text-text-secondary text-xs"
                 onLookupTerm={onLookupTerm}
               >
-                {link.relation ? `${labelText(link.relation)}: ` : ""}
+                {link.relation && link.relation !== "cross_reference"
+                  ? `${labelText(link.relation)}: `
+                  : ""}
                 {text}
               </LookupTermPressable>
             </View>

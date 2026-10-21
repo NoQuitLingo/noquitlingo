@@ -472,7 +472,7 @@ describe("DictionaryResults rendering", () => {
     });
   });
 
-  it("looks up cross-reference targets when pressed", () => {
+  it("shows cross-reference targets without a redundant prefix and looks them up when pressed", () => {
     const onLookupTerm = jest.fn();
 
     render(
@@ -497,6 +497,9 @@ describe("DictionaryResults rendering", () => {
         onLookupTerm={onLookupTerm}
       />,
     );
+
+    expect(screen.getByText("Cross References")).toBeTruthy();
+    expect(screen.getByText("bulk up")).toBeTruthy();
 
     fireEvent.press(screen.getByLabelText("Look up bulk up"));
 
@@ -710,9 +713,7 @@ describe("DictionaryResults rendering", () => {
     expect(screen.getByText("the humanities")).toBeTruthy();
     expect(screen.getByText("milk of human kindness")).toBeTruthy();
     expect(screen.getByText("Cross References")).toBeTruthy();
-    expect(
-      screen.getByText("plural of humanity", { exact: false }),
-    ).toBeTruthy();
+    expect(screen.getByText("form of: plural of humanity")).toBeTruthy();
     expect(screen.getByText("Forms")).toBeTruthy();
     expect(screen.getByText("(plural)")).toBeTruthy();
     expect(screen.queryByText("Humanities audio")).toBeNull();

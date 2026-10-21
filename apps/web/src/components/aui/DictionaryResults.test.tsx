@@ -70,7 +70,7 @@ describe("DictionaryResults", () => {
     });
   });
 
-  it("looks up cross-reference targets when clicked", () => {
+  it("shows cross-reference targets without a redundant prefix and looks them up when clicked", () => {
     const onLookupTerm = vi.fn();
 
     render(
@@ -96,7 +96,11 @@ describe("DictionaryResults", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Look up bulk up" }));
+    const reference = screen.getByRole("button", { name: "Look up bulk up" });
+    expect(screen.getByText("Cross References")).toBeTruthy();
+    expect(reference.textContent).toBe("bulk up");
+
+    fireEvent.click(reference);
 
     expect(onLookupTerm).toHaveBeenCalledWith("bulk up", {
       sourceTerm: "bulk",
@@ -601,7 +605,7 @@ describe("DictionaryResults", () => {
     expect(html).toContain("digital humanities");
     expect(html).toContain("the humanities");
     expect(html).toContain("milk of human kindness");
-    expect(html).toContain("plural of humanity");
+    expect(html).toContain("form of: plural of humanity");
     expect(html).toContain('aria-label="Play Audio"');
     expect(html).toContain('aria-label="Play humanities audio"');
     expect(html).toContain('aria-label="Play example audio"');

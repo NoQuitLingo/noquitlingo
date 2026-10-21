@@ -856,7 +856,9 @@ const LinksSection = ({
               className="rounded border border-border-subtle bg-surface-raised px-2 py-1 text-xs text-text-secondary"
               onLookupTerm={onLookupTerm}
             >
-              {link.relation ? `${labelText(link.relation)}: ` : ""}
+              {link.relation && link.relation !== "cross_reference"
+                ? `${labelText(link.relation)}: `
+                : ""}
               {text}
             </LookupTermButton>
           );
