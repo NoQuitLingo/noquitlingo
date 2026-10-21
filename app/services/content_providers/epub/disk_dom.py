@@ -53,6 +53,20 @@ def iter_tags(root: Tag, *, reverse: bool = False) -> Iterator[Tag]:
         yield from (node for node in root.descendants if isinstance(node, Tag))
 
 
+def iter_preorder_tag_parents(root: Tag) -> Iterator[tuple[Tag, int]] | None:
+    """Read-only preorder rows, or None when source order is not guaranteed."""
+    if not isinstance(root, _DiskTag) or not root._dom.preorder_intact:
+        return None
+    if (
+        root._dom.db.execute(
+            "SELECT 1 FROM nodes WHERE id=?", (root._node_id,)
+        ).fetchone()
+        is None
+    ):
+        return None
+    return root._dom.descendants(root, tags_only=True, with_parent_ids=True)
+
+
 def dispose_dom(root: Tag) -> None:
     """Retire a parsed tree before another migration-era tree is allocated."""
     if isinstance(root, _DiskTag):
@@ -192,7 +206,9 @@ class _Dom:
             return
         yield from self.descendants(root, tags_only=True, reverse=reverse)
 
-    def descendants(self, root, *, tags_only=False, reverse=False):
+    def descendants(
+        self, root, *, tags_only=False, reverse=False, with_parent_ids=False
+    ):
         # Node IDs are source/preorder ordinals. Compaction only removes spans
         # and reparents their children without changing source order.
         # CSS frequently visits individual subtrees. Bound the preorder range
@@ -213,11 +229,15 @@ class _Dom:
             else (root._node_id,)
         )
         kind_filter = " AND kind='tag'" if tags_only else ""
+        parent_column = ",parent" if with_parent_ids else ""
         for row in self.db.execute(
-            f"SELECT id,kind,name,attrs,text FROM nodes WHERE id>?{upper}{kind_filter} ORDER BY id {order}",
+            f"SELECT id{parent_column},kind,name,attrs,text FROM nodes WHERE id>?{upper}{kind_filter} ORDER BY id {order}",
             parameters,
         ):
-            yield self.node(row[0], row=row[1:])
+            if with_parent_ids:
+                yield self.node(row[0], row=row[2:]), row[1]
+            else:
+                yield self.node(row[0], row=row[1:])
 
 
 class _Relations:

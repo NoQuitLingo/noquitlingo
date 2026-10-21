@@ -28,6 +28,7 @@ from app.services.content_providers.epub.disk_dom import (
     _DiskTag,
     EPUB_DISK_DOM_THRESHOLD_BYTES,
     dispose_dom,
+    iter_preorder_tag_parents,
     iter_tags,
     node_identity,
     parse_disk_dom,
@@ -1287,6 +1288,24 @@ def _exclusion_reason(tag: Tag) -> str | None:
 
 def _build_tag_paths(root: Tag) -> dict[int, str]:
     paths: dict[int, str] = {node_identity(root): "body"}
+    rows = iter_preorder_tag_parents(root)
+    if rows is not None:
+        # Source-owned preorder lets one bounded SQL scan replace a child
+        # query per tag. Counters are retained only for active ancestors.
+        frames: list[tuple[int, Counter[str]]] = [(node_identity(root), Counter())]
+        with closing(rows):
+            for child, parent_id in rows:
+                while frames and frames[-1][0] != parent_id:
+                    frames.pop()
+                counts = frames[-1][1]
+                name = _local_tag_name(child) or "unknown"
+                counts[name] += 1
+                fragment = str(child.get("id") or child.get("xml:id") or "").strip()
+                suffix = f"#{fragment}" if fragment else f":{counts[name]}"
+                child_id = node_identity(child)
+                paths[child_id] = f"{paths[parent_id]}/{name}{suffix}"
+                frames.append((child_id, Counter()))
+        return paths
 
     def walk(parent: Tag) -> None:
         counts: Counter[str] = Counter()

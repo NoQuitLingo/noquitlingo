@@ -618,3 +618,68 @@ def test_unsorted_scratch_nested_ranges_preserve_canonical_bytes():
             ) == canonical_json_bytes(expected)
     finally:
         scratch.close()
+
+
+@pytest.mark.parametrize("disk_backed", [False, True])
+def test_tag_paths_preserve_sibling_counts_fragments_and_subtree_bounds(disk_backed):
+    from app.services.content_providers.epub.disk_dom import dispose_dom
+
+    markup = (
+        '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:x="urn:test"><body>'
+        '<div id="s"><p id="one">A.</p><aside><p xml:id="sub">B.</p></aside>'
+        '<P id="   " xml:id="ignored">C.</P><x:P>D.</x:P></div>'
+        "tail<!--boundary--><p>Outside.</p></body></html>"
+    ).encode()
+    soup, _, _ = document_parser._parse_markup(markup, disk_backed=disk_backed)
+    try:
+        root = soup.find("body")
+        assert list(document_parser._build_tag_paths(root).values()) == [
+            "body",
+            "body/div#s",
+            "body/div#s/p#one",
+            "body/div#s/aside:1",
+            "body/div#s/aside:1/p#sub",
+            "body/div#s/p:2",
+            "body/div#s/p:3",
+            "body/p:1",
+        ]
+        assert list(document_parser._build_tag_paths(root.find("div")).values()) == [
+            "body",
+            "body/p#one",
+            "body/aside:1",
+            "body/aside:1/p#sub",
+            "body/p:2",
+            "body/p:3",
+        ]
+    finally:
+        dispose_dom(soup)
+
+
+def test_disk_tag_paths_handle_unwrapped_roots_and_append_fallback():
+    from app.services.content_providers.epub.disk_dom import (
+        dispose_dom,
+        iter_preorder_tag_parents,
+    )
+
+    soup, _, _ = document_parser._parse_markup(
+        b"<html><body><span><p>A.</p></span><p>B.</p></body></html>",
+        disk_backed=True,
+    )
+    try:
+        root = soup.find("body")
+        deleted = root.find("span").unwrap()
+        rows = iter_preorder_tag_parents(root)
+        assert rows is not None
+        try:
+            assert len(list(rows)) == 2
+        finally:
+            rows.close()
+        assert iter_preorder_tag_parents(deleted) is None
+        assert list(document_parser._build_tag_paths(deleted).values()) == ["body"]
+        expected = ["body", "body/p:1", "body/p:2"]
+        assert list(document_parser._build_tag_paths(root).values()) == expected
+        root.find("p").append(" after parse")
+        assert iter_preorder_tag_parents(root) is None
+        assert list(document_parser._build_tag_paths(root).values()) == expected
+    finally:
+        dispose_dom(soup)
