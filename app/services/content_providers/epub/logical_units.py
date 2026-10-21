@@ -2733,6 +2733,18 @@ class _LogicalUnitPlanner:
             split_article["toc_href"] = toc_href
         return split_article
 
+    def _sentence_offsets_for_splits(self, blocks, starts):
+        """Count once; retain offsets only for the actual split boundaries."""
+        selected_starts = set(starts)
+        offsets = {}
+        total = 0
+        for block_index, block in enumerate(blocks):
+            if block_index in selected_starts:
+                offsets[block_index] = total
+            if block.type == BlockType.PARAGRAPH:
+                total += len(block.sentences or [])
+        return total, offsets
+
     def _split_article_by_headings(
         self, article: Dict[str, Any]
     ) -> List[Dict[str, Any]]:
@@ -2754,10 +2766,8 @@ class _LogicalUnitPlanner:
         if len(boundaries) < 2:
             return []
 
-        physical_sentence_count = sum(
-            len(block.sentences or [])
-            for block in blocks
-            if block.type == BlockType.PARAGRAPH
+        physical_sentence_count, sentence_offsets = self._sentence_offsets_for_splits(
+            blocks, (block_index for block_index, _ in boundaries)
         )
         split_articles: List[Dict[str, Any]] = []
         for boundary_index, (start_block, heading_block) in enumerate(boundaries):
@@ -2767,11 +2777,7 @@ class _LogicalUnitPlanner:
                 else len(blocks)
             )
             segment_blocks = blocks[start_block:end_block]
-            sentence_start = sum(
-                len(block.sentences or [])
-                for block in blocks[:start_block]
-                if block.type == BlockType.PARAGRAPH
-            )
+            sentence_start = sentence_offsets[start_block]
             heading_title = str(heading_block.text or "").strip()
             split_article = self._build_segment_article(
                 article=article,
@@ -2868,10 +2874,8 @@ class _LogicalUnitPlanner:
         ):
             return []
 
-        physical_sentence_count = sum(
-            len(block.sentences or [])
-            for block in blocks
-            if block.type == BlockType.PARAGRAPH
+        physical_sentence_count, sentence_offsets = self._sentence_offsets_for_splits(
+            blocks, (block_index for block_index, _, _ in candidates)
         )
         split_articles: List[Dict[str, Any]] = []
         for candidate_index, (start_block, fragment, toc_item) in enumerate(candidates):
@@ -2881,11 +2885,7 @@ class _LogicalUnitPlanner:
                 else len(blocks)
             )
             segment_blocks = blocks[start_block:end_block]
-            sentence_start = sum(
-                len(block.sentences or [])
-                for block in blocks[:start_block]
-                if block.type == BlockType.PARAGRAPH
-            )
+            sentence_start = sentence_offsets[start_block]
             end_fragment = (
                 candidates[candidate_index + 1][1]
                 if candidate_index + 1 < len(candidates)

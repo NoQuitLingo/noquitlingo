@@ -360,3 +360,24 @@ def test_access_scan_rejects_corruption(tmp_path, artifacts, damage):
     path.write_bytes(gzip.compress(encoded))
     with pytest.raises(EpubArtifactCodecError):
         scan_access_metadata(path, artifact.artifact_key)
+
+
+def test_unsorted_scratch_nested_ranges_preserve_canonical_bytes():
+    from app.services.content_providers.epub.artifact_codec import (
+        canonical_json_bytes,
+        iter_canonical_json_bytes,
+    )
+
+    scratch = EpubScratch()
+    values = [{"ordinal": i, "text": "Repeated. 漢字 α."} for i in range(32)]
+    try:
+        sequence = scratch.sequence(values)
+        for window in (slice(9, 24), slice(5, 5), slice(13, None), slice(3, 30, 2)):
+            selected = sequence[window][1:-1]
+            expected = values[window][1:-1]
+            assert list(selected) == expected
+            assert b"".join(
+                iter_canonical_json_bytes(selected)
+            ) == canonical_json_bytes(expected)
+    finally:
+        scratch.close()

@@ -83,6 +83,7 @@ class EpubScratch:
     def __init__(self) -> None:
         self.connection = open_scratch_database()
         self.lock = threading.RLock()
+        self._readers: set[sqlite3.Cursor] = set()
         self.connection.executescript("""
             PRAGMA journal_mode=OFF;
             PRAGMA synchronous=OFF;
@@ -110,11 +111,28 @@ class EpubScratch:
     def joined_text(self, parts: Iterable[str]) -> DiskText:
         return DiskText(self.sequence(parts), separator=" ")
 
+    def close(self) -> None:
+        """Drain owned readers before closing/unlinking their backing database.
+
+        A suspended iterator may survive in an exception traceback. Its finally
+        block observes deregistration rather than closing a cursor after its
+        database has already closed. Returned retained-store aliases are not
+        migrated or closed by a different temporary store.
+        """
+        with self.lock:
+            for cursor in tuple(self._readers):
+                cursor.close()
+                self._readers.remove(cursor)
+            self.connection.close()
+
     def __del__(self):
         connection = getattr(self, "connection", None)
         if connection is not None:
             try:
-                connection.close()
+                if hasattr(self, "_readers"):
+                    self.close()
+                else:
+                    connection.close()
             except Exception:
                 pass  # the enclosing worker workspace retains failed cleanup ownership
 
@@ -163,10 +181,23 @@ class DiskSequence(Sequence[T], Generic[T]):
             return
         order = "sort_key, ordinal" if self.sorted else "ordinal"
         with self.store.lock:
-            cursor = self.store.connection.execute(
-                f"SELECT payload FROM records WHERE collection=? ORDER BY {order} LIMIT ? OFFSET ?",
-                (self.collection, len(indexes), indexes.start),
-            )
+            if (
+                not self.sorted
+                and isinstance(indexes, range)
+                and 0 <= indexes.start <= indexes.stop <= self.length
+            ):
+                # Append-only unsorted ordinals are dense row ranks. Seek to the
+                # slice, rather than replaying its prefix for every unit/pass.
+                cursor = self.store.connection.execute(
+                    "SELECT payload FROM records WHERE collection=? AND ordinal>=? AND ordinal<? ORDER BY ordinal",
+                    (self.collection, indexes.start, indexes.stop),
+                )
+            else:
+                cursor = self.store.connection.execute(
+                    f"SELECT payload FROM records WHERE collection=? ORDER BY {order} LIMIT ? OFFSET ?",
+                    (self.collection, len(indexes), indexes.start),
+                )
+            self.store._readers.add(cursor)
         try:
             while True:
                 with self.store.lock:
@@ -175,7 +206,10 @@ class DiskSequence(Sequence[T], Generic[T]):
                     break
                 yield pickle.loads(row[0])
         finally:
-            cursor.close()
+            with self.store.lock:
+                if cursor in self.store._readers:
+                    cursor.close()
+                    self.store._readers.remove(cursor)
 
     @overload
     def __getitem__(self, index: int) -> T: ...
