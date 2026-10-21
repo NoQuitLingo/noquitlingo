@@ -452,6 +452,45 @@ def test_frozen_boundary_window_preserves_slice_start_and_street_context(
     assert [text[span.start : span.end] for span in spans] == expected
 
 
+@pytest.mark.parametrize("disk", [False, True])
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (
+            "<h1>Heading.</h1><ol><li>First sentence.</li>"
+            "<li>Second sentence.</li></ol><pre>Not an anchor.</pre>",
+            ["First sentence.", "Second sentence."],
+        ),
+        ("<h1>Heading.</h1><pre>Not an anchor.</pre>", []),
+        ("First sentence. Second sentence.", ["First sentence.", "Second sentence."]),
+    ],
+)
+def test_v8_stream_omits_unused_metadata_without_changing_fallback(
+    monkeypatch, disk, body, expected
+):
+    monkeypatch.setattr(
+        document_parser, "EPUB_DISK_DOM_THRESHOLD_BYTES", 0 if disk else 10**12
+    )
+
+    def unused(*args, **kwargs):
+        pytest.fail("v8 sentence projection must not derive unused block metadata")
+
+    monkeypatch.setattr(document_parser, "_build_tag_paths", unused)
+    monkeypatch.setattr(document_parser, "_list_metadata", unused)
+    content = ("<html><body>" + body + "</body></html>").encode()
+    assert (
+        list(
+            document_parser._extract_v8_sentence_stream(
+                content,
+                document_path="body.xhtml",
+                stylesheet_loader=None,
+                scratch=None,
+            )
+        )
+        == expected
+    )
+
+
 def test_scratch_sequences_preserve_slices_sorting_and_unicode_text():
     scratch = EpubScratch()
     values = scratch.sequence([{"order": 2}, {"order": 0}, {"order": 1}])

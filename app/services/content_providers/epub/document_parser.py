@@ -868,10 +868,11 @@ def _extract_v8_sentence_stream(
         raw_blocks = _extract_rich_blocks(
             root,
             document_path=document_path,
-            tag_paths=_build_tag_paths(root),
+            tag_paths={},
             css_semantics=css,
             scratch=legacy_scratch,
             _legacy_v8=True,
+            _sentence_stream_only=True,
         )
         if not any(block.get("text") for block in raw_blocks):
             text = normalize_text(
@@ -2071,8 +2072,11 @@ def _extract_rich_blocks(
     css_semantics: CssSemanticResult | None = None,
     scratch: EpubScratch | None = None,
     _legacy_v8: bool = False,
+    _sentence_stream_only: bool = False,
     math_image_resolver: Callable[[Tag, bool], MathImage | None] | None = None,
 ) -> Sequence[dict[str, Any]]:
+    if _sentence_stream_only and not _legacy_v8:
+        raise ValueError("sentence-only projection requires frozen v8 semantics")
     split_sentences = split_sentence_spans_v8 if _legacy_v8 else split_sentence_spans
     resolved_css = css_semantics or CssSemanticResult.empty()
     result = scratch.sequence() if scratch else []
@@ -2223,6 +2227,27 @@ def _extract_rich_blocks(
             if name.startswith("h") and len(name) == 2 and name[1].isdigit()
             else None
         )
+        if _sentence_stream_only:
+            # Only text truthiness, exact sentence slices and their original
+            # sort order survive the private v8 tree. Keep heading/pre text
+            # even with no spans, so it still suppresses body fallback.
+            result.append(
+                {
+                    "text": text,
+                    "sentence_spans": (
+                        ()
+                        if heading_level is not None or preserve_whitespace
+                        else split_sentences(text)
+                    ),
+                    "_dom_order": _first_projected_text_order(
+                        tag,
+                        dom_order=dom_order,
+                        skip_nested_blocks=is_leaf and has_nested_leaf,
+                        _legacy_v8=_legacy_v8,
+                    ),
+                }
+            )
+            continue
         list_kind, list_level, list_index = _list_metadata(tag)
         sentence_spans = (
             ()
