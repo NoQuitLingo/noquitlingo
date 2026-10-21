@@ -53,8 +53,11 @@ internal class DictionaryStore(private val context: Context) {
   private var initialized = false
   private var restoreError = false
   private var durableCatalog = catalog.toString()
-  private data class Preparation(val source: JSONObject, val work: Work)
+  private data class Preparation(val source: JSONObject, val work: Work, val recover: Boolean = false)
   private val preparations = ConcurrentHashMap<String, Preparation>()
+  // One automatic repair per failure episode. Only a successful original read
+  // rearms it; catalog notifications or a broken file must not create a loop.
+  private val recoveryAttempts = mutableSetOf<String>()
   // At most one entry per bounded catalog source is queued. Preparation belongs
   // to the device profile, not to the lifetime of the Settings screen/account.
   private val preparationExecutor = Executors.newSingleThreadExecutor()
@@ -163,6 +166,7 @@ internal class DictionaryStore(private val context: Context) {
   @Synchronized fun snapshot(): JSONObject {
     restore()
     if (restoreError) fail("read-failed")
+    if (schedulePreparations()) persist()
     val folders = JSONArray()
     rows("folders").forEach { f -> folders.put(JSONObject().apply { listOf("folderId", "label", "status", "lastScan").forEach { key -> if (f.has(key)) put(key, f.get(key)) } }) }
     val sources = JSONArray()
@@ -174,15 +178,18 @@ internal class DictionaryStore(private val context: Context) {
       .put("folders", folders).put("sources", sources).put("operation", operation)
   }
   /** Called with the catalog lock. No definition/media extraction, only the
-   * native source-bound key index. Errors stop until an explicit retry/refresh. */
+   * native source-bound key index. Recoverable errors get one automatic repair. */
   private fun schedulePreparations(): Boolean {
     if (!BuildConfig.LINKED_DICTIONARIES_ENABLED) return false
     var scheduled = false
     for (s in rows("sources").sortedBy { it.getInt("order") }) {
       val id = s.getString("installationId")
-      if (!s.getBoolean("enabled") || s.has("index") || s.optString("status") !in setOf("ready", "preparing") || preparations.containsKey(id)) continue
-      val preparation = Preparation(s, Work())
+      if (preparations.containsKey(id)) continue
+      val mode = dictionaryPreparationMode(s, id in recoveryAttempts) ?: continue
+      val recover = mode == DictionaryPreparationMode.RECOVER
+      val preparation = Preparation(s, Work(), recover)
       if (preparations.putIfAbsent(id, preparation) != null) continue
+      if (recover) recoveryAttempts.add(id)
       s.put("status", "preparing").remove("code"); scheduled = true
       preparationExecutor.execute { prepareIndex(id, preparation) }
     }
@@ -199,7 +206,7 @@ internal class DictionaryStore(private val context: Context) {
       val input = synchronized(this) {
         work.check()
         if (rows("sources").none { it === s } || !s.getBoolean("enabled")) fail("cancelled")
-        checkIdentity(s)
+        if (preparation.recover) revalidateSource(s, work) else checkIdentity(s)
         val indexRoot = File(area, "indexes/$id").apply { mkdirs() }
         destination = File(indexRoot, token() + ".index")
         Pair(JSONObject(s.getJSONObject("mdx").toString()), s.getString("revision"))
@@ -234,11 +241,31 @@ internal class DictionaryStore(private val context: Context) {
       destination?.delete()
       synchronized(this) {
         preparations.remove(id, preparation)
-        // Refresh can replace a source while its previous generation retires.
-        if ((rows("sources").none { it === s } || work.cancelled.get()) && schedulePreparations()) runCatching { persist() }
+        // Replaced/cancelled generations and a newly observed recoverable
+        // failure may need preparation. The per-source repair budget is finite.
+        if (schedulePreparations()) runCatching { persist() }
         runCatching { cleanDerivedFiles() }
       }
     }
+  }
+  /** Revalidate the existing read-only locator, not a wider folder grant.
+   * Refresh used to be the only way to replace stale MDX metadata; source retry
+   * failed against that same stale baseline before it could rebuild anything. */
+  private fun revalidateSource(s: JSONObject, work: Work) {
+    var info: JSONObject? = null
+    val saved = s.getJSONObject("mdx")
+    val checked = revalidateDictionaryFile(saved, { identity(it) }, {
+      info = native(it, JSONObject().put("operation", "check"), work).first
+    })
+    work.check()
+    if (checked.getString("identity") != saved.getString("identity")) {
+      s.put("mdx", checked).put("revision", digest(s.getString("revision") + token()))
+        .put("indexBytes", "0").remove("index")
+      s.put("contentBytes", (listOf(checked) + arrayRows(s.getJSONArray("mdds"))).sumOf { it.getString("size").toLong() }.toString())
+      retire()
+    }
+    s.put("title", dictionaryTitle(requireNotNull(info), s.getString("title")))
+    checkIdentity(s); work.check()
   }
   private fun open(record: JSONObject, work: Work? = null): ParcelFileDescriptor {
     val uri = Uri.parse(record.getString("uri"))
@@ -506,12 +533,22 @@ internal class DictionaryStore(private val context: Context) {
 
       ReadSnapshot(s, revision, JSONObject(s.getJSONObject("mdx").toString()), command)
     }
-    val result = native(captured.mdx, captured.command, work).first
+    val result = try { native(captured.mdx, captured.command, work).first }
+    catch (error: DictionaryFailure) {
+      synchronized(this) {
+        if (recoverableDictionaryFailure(error.code, !captured.command.isNull("index")) && rows("sources").any { it === captured.source } && captured.source.getString("revision") == captured.revision) {
+          captured.source.put("status", "error").put("code", error.code)
+          retire(); emit()
+        }
+      }
+      throw error
+    }
     return synchronized(this) {
       work.check()
       val s = source(r.getString("installationId")); val revision = captured.revision
       if (s !== captured.source || !s.getBoolean("enabled") || s.getString("status") != "ready" || s.getString("revision") != revision) fail("source-changed")
         checkIdentity(s, emptySet()); work.check(); if (revision != s.getString("revision")) fail("source-changed")
+        recoveryAttempts.remove(s.getString("installationId"))
         if (op == "document") return@synchronized JSONObject().put("installationId", s.getString("installationId")).put("revision", revision).put("documentId", r.getString("documentId")).put("headword", result.getString("headword")).put("text", result.getString("text")).put("stylesheets", JSONArray(s.getJSONArray("stylesheets").toString()))
         val response = JSONObject().put("source", JSONObject().put("origin", "device").put("installationId", s.getString("installationId"))).put("revision", revision).put("status", result.getString("status"))
         if (result.getString("status") == "found") {
@@ -539,7 +576,7 @@ internal class DictionaryStore(private val context: Context) {
       "unlink" -> {
         val f = folder(r.getString("folderId")); val tree = f.getString("tree")
         val removed = rows("sources").filter { it.getString("folderId") == f.getString("folderId") }
-        removed.forEach { preparations[it.getString("installationId")]?.work?.cancel() }
+        removed.forEach { preparations[it.getString("installationId")]?.work?.cancel(); recoveryAttempts.remove(it.getString("installationId")) }
         catalog.put("sources", JSONArray(rows("sources").filter { it !in removed })).put("folders", JSONArray(rows("folders").filter { it !== f }))
         retire(); persist()
         if (rows("folders").none { it.getString("tree") == tree }) {
@@ -565,7 +602,7 @@ internal class DictionaryStore(private val context: Context) {
         persist()
       }
       "rebuild" -> {
-        val s = source(r.getString("installationId")); preparations[s.getString("installationId")]?.work?.cancel(); checkIdentity(s); val revision = s.getString("revision")
+        val s = source(r.getString("installationId")); preparations[s.getString("installationId")]?.work?.cancel(); revalidateSource(s, work); val revision = s.getString("revision")
         val indexRoot = File(area, "indexes/${s.getString("installationId")}").apply { mkdirs() }
         val destination = File(indexRoot, token() + ".index")
         operation = JSONObject().put("requestId", r.getString("requestId")).put("phase", "preparing").put("partial", false); emit()

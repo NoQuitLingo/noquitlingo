@@ -67,6 +67,10 @@ final class DictionaryStore {
   private var restored = false
   private var restoreFailure = false
   private var operation: DictionaryJSON?
+  private let recoveryQueue = DispatchQueue(label: "lumoralingo.dictionary-recovery", qos: .utility)
+  private var recoveryWork: [String: DictionaryWork] = [:]
+  private var recoveryAttempts: Set<String> = []
+  private var buildingIndexes: Set<String> = []
   private let area: URL
   private let catalogURL: URL
   private let indexes: URL
@@ -155,7 +159,8 @@ final class DictionaryStore {
   }
   func snapshot() throws -> DictionaryJSON {
     try restore()
-    return locked {
+    return try locked {
+      try scheduleRecovery()
       var value: DictionaryJSON = ["supported": Self.available, "qualified": false,
         "folders": catalog.folders.map { f -> DictionaryJSON in
           var row: DictionaryJSON = ["folderId": f.id, "label": f.label, "status": f.status]
@@ -169,6 +174,30 @@ final class DictionaryStore {
           if let code = s.code { row["code"] = code }; return row
         }]
       if let op = operation { value["operation"] = op }; return value
+    }
+  }
+  /// Device-owned recovery is independent of a Settings screen or account. One
+  /// bounded repair per source episode; a successful lookup rearms the budget.
+  /// Catalog notifications must not repeatedly rebuild a permanently bad file.
+  private func scheduleRecovery() throws {
+    guard Self.available, recoveryWork.isEmpty,
+      let s = catalog.sources.sorted(by: { $0.order < $1.order }).first(where: {
+        $0.enabled && $0.status == "error" && !recoveryAttempts.contains($0.id) &&
+          (["source-changed", "read-failed"].contains($0.code ?? "") || ($0.index != nil && $0.code == "invalid-dictionary"))
+      }), let i = catalog.sources.firstIndex(where: { $0.id == s.id }), let work = try? DictionaryWork() else { return }
+    recoveryWork[s.id] = work; recoveryAttempts.insert(s.id)
+    catalog.sources[i].status = "preparing"; catalog.sources[i].code = nil
+    do { try persist() } catch { recoveryWork.removeValue(forKey: s.id); throw error }
+    recoveryQueue.async {
+      defer {
+        self.locked {
+          self.recoveryWork.removeValue(forKey: s.id)
+          try? self.scheduleRecovery()
+        }
+      }
+      // prepare records an authoritative failure; cancellation never releases
+      // the physical native work or security-scope lease before it returns.
+      try? self.prepare(s.id, requestID: dictionaryID(), work: work, recover: true, expectedRevision: s.revision)
     }
   }
   private func source(_ id: String) throws -> DictionarySource {
@@ -214,7 +243,7 @@ final class DictionaryStore {
   private func sourceProblem(_ source: DictionarySource, code: String) {
     guard ["missing", "permission-required", "source-changed", "read-failed", "invalid-dictionary", "unsupported"].contains(code) else { return }
     locked {
-      guard let i = catalog.sources.firstIndex(where: { $0.id == source.id && $0.revision == source.revision }) else { return }
+      guard let i = catalog.sources.firstIndex(where: { $0.id == source.id && $0.revision == source.revision && $0.status == source.status }) else { return }
       catalog.sources[i].status = ["missing", "permission-required", "unsupported"].contains(code) ? code : "error"
       catalog.sources[i].code = code; catalog.sources[i].revision = dictionaryID()
       retire(); try? persist()
@@ -295,6 +324,19 @@ final class DictionaryStore {
       throw error
     }
   }
+  private func revalidatedSource(_ s: DictionarySource, work: DictionaryWork) throws -> DictionarySource {
+    var checked = s
+    try withFolder(s.folderID) { root in
+      try readFile(root, s.mdx.path) { fd in
+        let before = try identity(fd, path: s.mdx.path)
+        let metadata = try work.run(fd: fd, command: ["operation": "check"]).0
+        guard try identity(fd, path: s.mdx.path).identity == before.identity else { throw DictionaryFailure("source-changed") }
+        try work.check(); checked.mdx = before
+        if let title = metadata["title"] as? String, !title.isEmpty { checked.title = String(title.prefix(256)) }
+      }
+    }
+    return checked
+  }
   private func reconcile(_ s: DictionarySource, work: DictionaryWork) throws {
     try work.check()
     let current = try source(s.id)
@@ -325,7 +367,11 @@ final class DictionaryStore {
     return try snapshot()
   }
   private func scan(_ folderID: String, requestID: String, work: DictionaryWork) throws {
-    let previous = locked { catalog.sources.filter { $0.folderID == folderID } }
+    let previous = locked {
+      let sources = catalog.sources.filter { $0.folderID == folderID }
+      for s in sources { recoveryWork[s.id]?.cancel() }
+      return sources
+    }
     locked { operation = ["requestId": requestID, "folderId": folderID, "phase": "scanning", "partial": false] }; emit()
     var files: [DictionaryFile] = []; var paths: [String] = []; var count = 0
     try withFolder(folderID) { root in
@@ -392,36 +438,58 @@ final class DictionaryStore {
     for s in replacements where s.enabled && s.status == "ready" && s.index == nil { try prepare(s.id, requestID: requestID, work: work) }
     cleanIndexes()
   }
-  private func prepare(_ id: String, requestID: String, work: DictionaryWork) throws {
+  private func prepare(_ id: String, requestID: String, work: DictionaryWork, recover: Bool = false, expectedRevision: String? = nil) throws {
     var s = try source(id)
     let name = dictionaryID() + ".index", destination = indexes.appendingPathComponent(name)
     var published = false
-    defer { if !published { try? FileManager.default.removeItem(at: destination) } }
+    defer {
+      _ = locked { buildingIndexes.remove(name) }
+      if !published && FileManager.default.fileExists(atPath: destination.path) { try? FileManager.default.removeItem(at: destination) }
+    }
     try locked {
-      guard let i = catalog.sources.firstIndex(where: { $0.id == id }) else { throw DictionaryFailure("missing") }
-      catalog.sources[i].status = "preparing"; operation = ["requestId": requestID, "phase": "preparing", "partial": false]; try persist()
+      try work.check()
+      guard let i = catalog.sources.firstIndex(where: { $0.id == id }), catalog.sources[i].revision == s.revision else { throw DictionaryFailure("source-changed") }
+      if let revision = expectedRevision { guard s.enabled, s.revision == revision else { throw DictionaryFailure("cancelled") } }
+      if let previous = recoveryWork[id], previous !== work { previous.cancel() }
+      // A new generation fences late reads/older builders without overwriting
+      // independent theme/order/enabled changes when its index is published.
+      s.revision = dictionaryID(); s.status = "preparing"; s.code = nil
+      catalog.sources[i].revision = s.revision; catalog.sources[i].status = "preparing"; catalog.sources[i].code = nil
+      buildingIndexes.insert(name)
+      retire(); operation = ["requestId": requestID, "phase": "preparing", "partial": false]; try persist()
     }
     do {
+      if recover { s = try revalidatedSource(s, work: work) }
       let report = try native(s, record: s.mdx, command: ["operation": "build-index", "destination": destination.path], work: work).0
       guard let bytes = report["bytes"] as? NSNumber, bytes.uint64Value <= 512 * 1024 * 1024 else { throw DictionaryFailure("limit-exceeded") }
       try locked {
         try work.check()
-        guard let i = catalog.sources.firstIndex(where: { $0.id == id }), catalog.sources[i].revision == s.revision else { throw DictionaryFailure("source-changed") }
+        guard let i = catalog.sources.firstIndex(where: { $0.id == id }), catalog.sources[i].revision == s.revision, catalog.sources[i].enabled == s.enabled else { throw DictionaryFailure("source-changed") }
         let total = catalog.sources.filter { $0.id != id }.reduce(UInt64(0)) { $0 + $1.indexBytes } + bytes.uint64Value
         guard total <= 2 * 1024 * 1024 * 1024 else { throw DictionaryFailure("limit-exceeded") }
-        s.index = name; s.indexBytes = bytes.uint64Value; s.status = "ready"; s.code = nil
-        catalog.sources[i] = s; operation?["phase"] = "complete"; try persist(); published = true
+        catalog.sources[i].mdx = s.mdx; catalog.sources[i].title = s.title
+        catalog.sources[i].index = name; catalog.sources[i].indexBytes = bytes.uint64Value
+        catalog.sources[i].status = "ready"; catalog.sources[i].code = nil
+        operation?["phase"] = "complete"; try persist(); published = true
       }
       cleanIndexes()
     } catch {
-      try? locked { if let i = catalog.sources.firstIndex(where: { $0.id == id }), catalog.sources[i].revision == s.revision { catalog.sources[i].status = "error"; catalog.sources[i].code = dictionaryError(error); try persist() } }
+      try? locked {
+        if let i = catalog.sources.firstIndex(where: { $0.id == id }), catalog.sources[i].revision == s.revision {
+          let code = dictionaryError(error)
+          catalog.sources[i].status = ["missing", "permission-required", "unsupported"].contains(code) ? code : "error"
+          catalog.sources[i].code = code == "cancelled" ? "read-failed" : code; try persist()
+        }
+      }
       throw error
     }
   }
   private func cleanIndexes() {
-    let active = locked { Set(catalog.sources.compactMap(\.index)) }
-    guard let children = try? FileManager.default.contentsOfDirectory(at: indexes, includingPropertiesForKeys: nil) else { return }
-    for url in children where url.lastPathComponent.hasSuffix(".index") && !active.contains(url.lastPathComponent) { try? FileManager.default.removeItem(at: url) }
+    locked {
+      let active = Set(catalog.sources.compactMap(\.index)).union(buildingIndexes)
+      guard let children = try? FileManager.default.contentsOfDirectory(at: indexes, includingPropertiesForKeys: nil) else { return }
+      for url in children where url.lastPathComponent.hasSuffix(".index") && !active.contains(url.lastPathComponent) { try? FileManager.default.removeItem(at: url) }
+    }
   }
   func read(_ r: DictionaryJSON, work: DictionaryWork) throws -> DictionaryJSON {
     let s = try source(dictionaryString(r, "installationId"))
@@ -438,6 +506,7 @@ final class DictionaryStore {
     let result = try native(s, record: s.mdx, command: command, work: work).0
     return try locked {
       try reconcile(s, work: work)
+      recoveryAttempts.remove(s.id)
       if op == "document" { return ["installationId": s.id, "revision": s.revision, "documentId": r["documentId"]!, "headword": result["headword"] ?? "", "text": result["text"] ?? "", "stylesheets": stylesheets(s)] }
       var response: DictionaryJSON = ["source": ["origin": "device", "installationId": s.id], "revision": s.revision, "status": result["status"] ?? "not-found"]
       if result["status"] as? String == "found" {
@@ -506,7 +575,7 @@ final class DictionaryStore {
     if op == "lookup" || op == "document" { return try read(r, work: work) }
     if op == "retire" { retire(); return nil }
     if op == "refresh" { try scan(dictionaryString(r, "folderId"), requestID: dictionaryString(r, "requestId"), work: work); return try snapshot() }
-    if op == "rebuild" { try prepare(dictionaryString(r, "installationId"), requestID: dictionaryString(r, "requestId"), work: work); return try snapshot() }
+    if op == "rebuild" { try prepare(dictionaryString(r, "installationId"), requestID: dictionaryString(r, "requestId"), work: work, recover: true); return try snapshot() }
     if op == "resources-list" { return try resourceList(r, work: work) }
     if op == "resources-assign" {
       let s = try source(dictionaryString(r, "installationId")), assignments = try dictionaryAssignments(r["assignments"])
@@ -519,7 +588,9 @@ final class DictionaryStore {
     try locked {
       switch op {
       case "unlink":
-        let id = try dictionaryString(r, "folderId"); catalog.folders.removeAll { $0.id == id }; catalog.sources.removeAll { $0.folderID == id }; retire()
+        let id = try dictionaryString(r, "folderId")
+        for s in catalog.sources where s.folderID == id { recoveryWork[s.id]?.cancel(); recoveryAttempts.remove(s.id) }
+        catalog.folders.removeAll { $0.id == id }; catalog.sources.removeAll { $0.folderID == id }; retire()
       case "order":
         let ids = r["installationIds"] as? [String] ?? []
         guard Set(ids) == Set(catalog.sources.map(\.id)) else { throw DictionaryFailure("invalid-request") }
@@ -529,6 +600,7 @@ final class DictionaryStore {
         guard let i = catalog.sources.firstIndex(where: { $0.id == id }) else { throw DictionaryFailure("missing") }
         if op == "theme" { catalog.sources[i].theme = try dictionaryString(r, "themeMode") }
         else {
+          recoveryWork[id]?.cancel(); recoveryAttempts.remove(id)
           catalog.sources[i].enabled = r["enabled"] as? Bool ?? false; retire()
           if catalog.sources[i].enabled && catalog.sources[i].index == nil { prepareID = id }
         }

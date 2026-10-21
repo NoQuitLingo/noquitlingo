@@ -23,6 +23,57 @@ final class DictionaryTests: XCTestCase {
     let body = try XCTUnwrap(lookup["body"] as? DictionaryJSON)
     return try XCTUnwrap((body["documents"] as? [DictionaryJSON])?.first?["documentId"] as? String)
   }
+  private func waitUntilReady(_ store: DictionaryStore) throws -> DictionaryJSON {
+    let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      guard let catalog = try? store.snapshot(), let source = try? self.firstSource(catalog) else { return false }
+      return source["status"] as? String == "ready"
+    }, object: nil)
+    wait(for: [ready], timeout: 20)
+    return try firstSource(store.snapshot())
+  }
+  private func saveStaleIdentity(_ area: URL, enabled: Bool) throws {
+    let url = area.appendingPathComponent("catalog.json")
+    var catalog = try dictionaryObject(Data(contentsOf: url))
+    var sources = try XCTUnwrap(catalog["sources"] as? [DictionaryJSON])
+    var mdx = try XCTUnwrap(sources[0]["mdx"] as? DictionaryJSON)
+    mdx["identity"] = String(repeating: "0", count: 64)
+    sources[0]["mdx"] = mdx; sources[0]["status"] = "error"; sources[0]["code"] = "source-changed"; sources[0]["enabled"] = enabled
+    catalog["sources"] = sources
+    try dictionaryJSON(catalog).write(to: url, options: .atomic)
+  }
+  func testStaleIdentityRecoversOnSourceRetryAndAutomaticallyWithoutFolderRefresh() throws {
+    let root = try corpus(), area = FileManager.default.temporaryDirectory.appendingPathComponent("DictionaryState-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: area) }
+    let original = try Data(contentsOf: root.appendingPathComponent("example.mdx"))
+    let store = DictionaryStore(area: area), work = try DictionaryWork()
+    let source = try firstSource(store.link(root, reconnect: nil, requestID: "link", work: work)), id = try dictionaryString(source, "installationId")
+    _ = try store.request(["operation": "enabled", "installationId": id, "enabled": true], work: work)
+    _ = try store.request(["operation": "theme", "installationId": id, "themeMode": "dictionary"], work: work)
+    let configured = try firstSource(store.snapshot())
+    try saveStaleIdentity(area, enabled: true)
+    let retry = DictionaryStore(area: area)
+    guard (try? retry.request(["operation": "rebuild", "installationId": id, "requestId": "retry"], work: work)) != nil else {
+      let failed = try firstSource(retry.snapshot())
+      XCTFail("Source retry did not recover stale identity: \(failed["code"] as? String ?? "unknown")")
+      return
+    }
+    XCTAssertEqual(try lookup(retry, id: id, word: "apple", work: work)["status"] as? String, "found")
+
+    try saveStaleIdentity(area, enabled: true)
+    let automatic = DictionaryStore(area: area)
+    let recovered = try waitUntilReady(automatic)
+    XCTAssertEqual(try lookup(automatic, id: id, word: "apple", work: work)["status"] as? String, "found")
+    XCTAssertEqual(recovered["resourceGrantRevision"] as? String, configured["resourceGrantRevision"] as? String)
+    XCTAssertEqual(recovered["themeMode"] as? String, "dictionary")
+    XCTAssertEqual(recovered["enabled"] as? Bool, true)
+    XCTAssertEqual(recovered["order"] as? Int, configured["order"] as? Int)
+    XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("example.mdx")), original)
+
+    try saveStaleIdentity(area, enabled: false)
+    let disabled = try firstSource(DictionaryStore(area: area).snapshot())
+    XCTAssertEqual(disabled["enabled"] as? Bool, false)
+    XCTAssertEqual(disabled["status"] as? String, "error")
+  }
   func testNativeCatalogIndexResourceGrantsRestoreAndOriginals() throws {
     let root = try corpus(), area = FileManager.default.temporaryDirectory.appendingPathComponent("DictionaryState-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: area) }
@@ -71,7 +122,7 @@ final class DictionaryTests: XCTestCase {
     XCTAssertEqual(Set(try dictionaryObject(Data(contentsOf: catalogURL)).keys), Set(["version", "folders", "sources"]))
     XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("example.mdx").path))
   }
-  func testChangedSourcesAndCancellationAreRejected() throws {
+  func testChangedSourcesAreFencedThenRecoveredAndCancellationIsRejected() throws {
     let root = try corpus(), area = FileManager.default.temporaryDirectory.appendingPathComponent("DictionaryState-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: area) }
     let store = DictionaryStore(area: area), work = try DictionaryWork()
@@ -81,12 +132,46 @@ final class DictionaryTests: XCTestCase {
     XCTAssertThrowsError(try lookup(store, id: id, word: "apple", work: cancelled))
     let handle = try FileHandle(forWritingTo: root.appendingPathComponent("example.mdx")); try handle.seekToEnd(); try handle.write(contentsOf: Data([0])); try handle.close()
     XCTAssertThrowsError(try lookup(store, id: id, word: "apple", work: work)) { error in XCTAssertEqual(dictionaryError(error), "source-changed") }
-    XCTAssertEqual(try firstSource(store.snapshot())["status"] as? String, "error")
+    _ = try waitUntilReady(store)
+    XCTAssertEqual(try lookup(store, id: id, word: "apple", work: work)["status"] as? String, "found")
     // A missing linked folder must make the existing Reconnect control reachable.
     try FileManager.default.removeItem(at: root)
     let restarted = DictionaryStore(area: area)
     let folders = try XCTUnwrap(try restarted.snapshot()["folders"] as? [DictionaryJSON])
     XCTAssertNotEqual(folders.first?["status"] as? String, "ready")
+  }
+  func testCorruptIndexRecoversAndInvalidOriginalDoesNotCreateAnAutomaticRetryLoop() throws {
+    let root = try corpus(), area = FileManager.default.temporaryDirectory.appendingPathComponent("DictionaryState-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: area) }
+    let store = DictionaryStore(area: area), work = try DictionaryWork()
+    let source = try firstSource(store.link(root, reconnect: nil, requestID: "link", work: work)), id = try dictionaryString(source, "installationId")
+    _ = try store.request(["operation": "enabled", "installationId": id, "enabled": true], work: work)
+    let persisted = try dictionaryObject(Data(contentsOf: area.appendingPathComponent("catalog.json")))
+    let saved = try XCTUnwrap((persisted["sources"] as? [DictionaryJSON])?.first)
+    let index = area.appendingPathComponent("indexes").appendingPathComponent(try dictionaryString(saved, "index"))
+    var bytes = try Data(contentsOf: index); bytes[0] ^= 127
+    try bytes.write(to: index, options: .atomic)
+    XCTAssertThrowsError(try lookup(store, id: id, word: "apple", work: work))
+    _ = try waitUntilReady(store)
+    XCTAssertEqual(try lookup(store, id: id, word: "apple", work: work)["status"] as? String, "found")
+
+    let mdx = root.appendingPathComponent("example.mdx"), original = try Data(contentsOf: mdx)
+    try Data(repeating: 0, count: 32).write(to: mdx, options: .atomic)
+    XCTAssertThrowsError(try lookup(store, id: id, word: "apple", work: work))
+    let failed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      guard let catalog = try? store.snapshot(), let source = try? self.firstSource(catalog) else { return false }
+      return source["status"] as? String == "error"
+    }, object: nil)
+    wait(for: [failed], timeout: 20)
+    let revision = try dictionaryString(firstSource(store.snapshot()), "revision")
+    for _ in 0..<4 {
+      let source = try firstSource(store.snapshot())
+      XCTAssertEqual(source["status"] as? String, "error")
+      XCTAssertEqual(source["revision"] as? String, revision)
+    }
+    try original.write(to: mdx, options: .atomic)
+    _ = try store.request(["operation": "rebuild", "installationId": id, "requestId": "retry"], work: work)
+    XCTAssertEqual(try lookup(store, id: id, word: "apple", work: work)["status"] as? String, "found")
   }
   func testAutomaticResourceScopesArePublisherIndependent() throws {
     let bundles = ["First/Book.mdx", "First/publisher.css", "Second/Other.mdx"]
