@@ -25,6 +25,7 @@ from app.services.content_providers.epub.scratch import (
     open_scratch_database,
 )
 from app.services.content_providers.epub.disk_dom import (
+    _DiskTag,
     EPUB_DISK_DOM_THRESHOLD_BYTES,
     dispose_dom,
     iter_tags,
@@ -2079,16 +2080,20 @@ def _extract_rich_blocks(
         node_identity(node): index for index, node in enumerate(root.descendants)
     }
     contains_leaf: set[int] = set()
+    disk_tree = isinstance(root, _DiskTag)
+    _ancestor_views = ()
     for leaf in iter_tags(root):
-        if (
-            _local_tag_name(leaf) not in _LEAF_BLOCK_TAGS
-            or _exclusion_reason(leaf)
-            or _has_excluded_ancestor(leaf, root=root)
-            or _is_css_display_excluded(
-                leaf,
-                root=root,
-                css_semantics=resolved_css,
-            )
+        if _local_tag_name(leaf) not in _LEAF_BLOCK_TAGS or _exclusion_reason(leaf):
+            continue
+        # This pass is read-only. Retain only its current ancestor path so a
+        # weak disk-DOM wrapper need not be SQL/JSON-rebuilt for every check.
+        # No whole-tree strong cache, and no extra walk for in-memory trees.
+        if disk_tree:
+            _ancestor_views = tuple(leaf.parents)
+        if _has_excluded_ancestor(leaf, root=root) or _is_css_display_excluded(
+            leaf,
+            root=root,
+            css_semantics=resolved_css,
         ):
             continue
         for parent in leaf.parents:
@@ -2096,19 +2101,19 @@ def _extract_rich_blocks(
                 break
             contains_leaf.add(node_identity(parent))
 
+    _ancestor_views = ()
     claimed: set[int] = set()
     partial_owners: set[int] = set()
     for tag in iter_tags(root):
         name = _local_tag_name(tag)
-        if (
-            name in _IGNORED_TAGS
-            or _exclusion_reason(tag)
-            or _has_excluded_ancestor(tag, root=root)
-            or _is_css_display_excluded(
-                tag,
-                root=root,
-                css_semantics=resolved_css,
-            )
+        if name in _IGNORED_TAGS or _exclusion_reason(tag):
+            continue
+        if disk_tree:
+            _ancestor_views = tuple(tag.parents)
+        if _has_excluded_ancestor(tag, root=root) or _is_css_display_excluded(
+            tag,
+            root=root,
+            css_semantics=resolved_css,
         ):
             continue
         background = (
@@ -2285,6 +2290,7 @@ def _extract_rich_blocks(
                 ),
             }
         )
+    _ancestor_views = ()
     if _legacy_v8:
         result.sort(key=lambda payload: int(payload.get("_dom_order") or 0))
         return result

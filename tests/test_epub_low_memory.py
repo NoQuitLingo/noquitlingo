@@ -296,6 +296,70 @@ def test_disk_dom_parent_metadata_stays_bounded_and_retires_with_tree():
         dom.scratch.close()
 
 
+@pytest.mark.parametrize("legacy", [True, False])
+def test_disk_projection_reuses_only_current_ancestor_views(legacy):
+    import gc
+
+    from app.services.content_providers.epub.disk_dom import (
+        dispose_dom,
+        node_identity,
+        parse_xhtml_dom,
+    )
+
+    count = 16
+    soup = parse_xhtml_dom(
+        (
+            '<html xmlns="http://www.w3.org/1999/xhtml" id="outer"><body>'
+            + "<div>" * 3
+            + "<p><strong>A.</strong></p>" * count
+            + "</div>" * 3
+            + "</body></html>"
+        ).encode(),
+        from_encoding="utf-8",
+        disk_backed=True,
+    )
+    node_queries = 0
+
+    def count_node_queries(statement):
+        nonlocal node_queries
+        if "".join(statement.upper().split()).startswith(
+            "SELECTKIND,NAME,ATTRS,TEXTFROMNODESWHEREID="
+        ):
+            node_queries += 1
+
+    try:
+        root = soup.find("body")
+        wrapper_ids = [node_identity(tag) for tag in soup.find_all("div")]
+        paths = document_parser._build_tag_paths(root)
+        soup._dom.db.set_trace_callback(count_node_queries)
+        blocks = document_parser._extract_rich_blocks(
+            root,
+            document_path="body.xhtml",
+            tag_paths=paths,
+            _legacy_v8=legacy,
+        )
+        soup._dom.db.set_trace_callback(None)
+        assert len(blocks) == count
+        assert all(
+            block["text"] == "A."
+            and block["source_fragment"] == "outer"
+            and any(
+                span.kind == "strong" and span.start == 0 and span.end == 2
+                for span in block["inline_spans"]
+            )
+            for block in blocks
+        )
+        # Repeated predicates must not reload each ancestor's JSON per walk.
+        # Allow setup/ownership overhead without pinning an exact SQL count.
+        assert node_queries <= 4 * count + 16
+        gc.collect()
+        # Payloads and the returned function frame retain no ancestor wrappers.
+        assert all(soup._dom.cache.get(identity) is None for identity in wrapper_ids)
+    finally:
+        soup._dom.db.set_trace_callback(None)
+        dispose_dom(soup)
+
+
 def test_disk_dom_subtree_traversal_does_not_scan_following_chapters():
     from app.services.content_providers.epub.disk_dom import iter_tags
 
