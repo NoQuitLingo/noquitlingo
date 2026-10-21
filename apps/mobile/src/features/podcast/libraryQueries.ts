@@ -37,7 +37,9 @@ export function useMobileTrendingPodcasts(
   });
   return {
     trending: query.data ?? [],
-    isLoading: query.isLoading,
+    // An inactive neighbor can have no usable snapshot without fetching yet.
+    // Only an admitted result (including []) establishes an empty chart.
+    isLoading: query.data === undefined && !query.isError && !query.isPaused,
     isPaused: query.isPaused,
     hasError: query.isError && query.data === undefined,
     errorCode: null,
@@ -69,19 +71,28 @@ export function useMobilePodcastCategories(
 export function useMobilePodcastFavorites(
   limit = 200,
   offset = 0,
-  options: PodcastQueryScopeOptions = {},
+  options: PodcastQueryScopeOptions & { synchronize?: boolean } = {},
 ) {
   const query = usePodcastFavoritesReadModel(
     limit,
     offset,
     options.enabled !== false,
+    options.synchronize !== false,
   );
+  // A passive local miss is unknown, not empty or a failed acquisition. Keep
+  // the neighboring pane pending until selection/preparation can supply it;
+  // actual storage failures and admission restrictions still surface normally.
+  const awaitingPreparation =
+    options.synchronize === false &&
+    query.availability === "missing" &&
+    query.persistence !== "failed";
+  const failure = awaitingPreparation ? null : query.failure;
   return {
     items: query.data ?? [],
-    isLoading: query.isLoading,
+    isLoading: query.isLoading || awaitingPreparation,
     isPaused: false,
-    hasError: Boolean(query.failure) && query.data === undefined,
-    failure: query.failure,
+    hasError: Boolean(failure) && query.data === undefined,
+    failure,
     refetch: query.refresh,
   };
 }

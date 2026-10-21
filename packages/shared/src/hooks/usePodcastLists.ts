@@ -25,6 +25,7 @@ export function usePodcastFavoritesReadModel(
   limit = 200,
   offset = 0,
   enabled = true,
+  synchronize = true,
 ) {
   const resource = useMemo(
     () => podcastFavoritesLocalResource(limit, offset),
@@ -34,6 +35,7 @@ export function usePodcastFavoritesReadModel(
     runtime: requiredRuntime(),
     resource,
     enabled,
+    synchronize,
   });
 }
 export function usePodcastPlaylistsReadModel() {

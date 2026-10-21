@@ -374,9 +374,9 @@ export function PodcastHomeScreen() {
     refetch: refetchFavorites,
   } = usePodcastFavorites(200, 0, {
     ...podcastQueryOptions,
-    enabled:
-      podcastQueryOptions.enabled &&
-      (activeTab === "favorites" || activeTab === "downloads"),
+    // A swipe reveals retained pages before React acknowledges the selection.
+    // Keep admitted local data observed; only remote refresh follows the tab.
+    synchronize: activeTab === "favorites" || activeTab === "downloads",
   });
   const { subscribe, unsubscribe, addFavorite, removeFavorite, isSubscribing } =
     usePodcastMutations(podcastQueryOptions);
@@ -1997,11 +1997,25 @@ export function PodcastHomeScreen() {
               ) : null
             }
             ListEmptyComponent={
-              <View className="mt-10 items-center">
-                <Text className="text-text-muted text-sm">
-                  {t("podcast:downloads.emptyTitle")}
-                </Text>
-              </View>
+              !downloadScopeKey ? (
+                <View
+                  accessible
+                  accessibilityRole="progressbar"
+                  accessibilityLabel={t("podcast:downloads.loading")}
+                  className="mt-10 items-center"
+                >
+                  <ActivityIndicator color={colors.action.primaryBg} />
+                  <Text className="mt-3 text-text-muted text-sm">
+                    {t("podcast:downloads.loading")}
+                  </Text>
+                </View>
+              ) : (
+                <View className="mt-10 items-center">
+                  <Text className="text-text-muted text-sm">
+                    {t("podcast:downloads.emptyTitle")}
+                  </Text>
+                </View>
+              )
             }
             renderItem={({ item }) => {
               const isFavorite = favoriteEpisodeIdSet.has(item.episode.id);
@@ -2067,8 +2081,10 @@ export function PodcastHomeScreen() {
       ),
       [
         activeDownloads,
+        colors,
         currentPodcastEpisode,
         downloadCoverImageByEpisodeId,
+        downloadScopeKey,
         favoriteEpisodeIdSet,
         formatter,
         handleAddToPlaylist,

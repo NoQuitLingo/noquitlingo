@@ -329,6 +329,7 @@ beforeEach(async () => {
   });
   jest
     .mocked(podcastApi.getTrending)
+    .mockReset()
     .mockResolvedValue([
       { title: "Trending show", rss_url: "https://example.test/feed" },
     ] as never);
@@ -599,10 +600,118 @@ it("does not paint empty Favorites while committed metadata waits for local publ
   }
 });
 
-it("waits for Favorites to open before requesting its list", async () => {
+it.each([false, true])(
+  "keeps cold neighboring Search pending until its chart is known (empty=%s)",
+  async (empty) => {
+    mockParams.tab = "library";
+    mockSubscriptionsLoaded = true;
+    mockSubscriptionFeeds = [{ id: 7, title: "Saved library" }];
+    let complete!: (
+      value: Awaited<ReturnType<typeof podcastApi.getTrending>>,
+    ) => void;
+    jest.mocked(podcastApi.getTrending).mockReturnValueOnce(
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+    );
+    renderHome();
+    await screen.findByText("Saved library");
+    expect(podcastApi.getTrending).not.toHaveBeenCalled();
+    expect(podcastApi.getCategories).not.toHaveBeenCalled();
+    expect(
+      screen.getByLabelText("Searching podcasts", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("No podcasts found", { includeHiddenElements: true }),
+    ).toBeNull();
+
+    selectTab("search");
+    await waitFor(() =>
+      expect(podcastApi.getTrending).toHaveBeenCalledTimes(1),
+    );
+    expect(
+      screen.getByRole("progressbar", { name: "Searching podcasts" }),
+    ).toBeVisible();
+    expect(screen.queryByText("No podcasts found")).toBeNull();
+    await act(async () =>
+      complete(
+        empty
+          ? []
+          : ([
+              {
+                title: "Trending show",
+                rss_url: "https://example.test/feed",
+              },
+            ] as never),
+      ),
+    );
+    const settledText = empty ? "No podcasts found" : "Trending show";
+    expect(await screen.findByText(settledText)).toBeVisible();
+    selectTab("downloads");
+    expect(
+      screen.getByText(settledText, { includeHiddenElements: true }),
+    ).toBeTruthy();
+    selectTab("search");
+    expect(screen.getByText(settledText)).toBeVisible();
+    expect(podcastApi.getTrending).toHaveBeenCalledTimes(1);
+    await act(async () => {});
+  },
+);
+
+it("retains Favorites while Playlists is active and exposes them on the first return frame", async () => {
+  mockParams.tab = "favorites";
+  // Both lists refer to the same canonical episode; playlist enrichment must not
+  // rename that fixture while this test checks the Favorites display lifetime.
+  jest.mocked(podcastApi.getEpisodesBatch).mockResolvedValue([
+    {
+      episode: { id: 42, title: "Saved favorite" },
+      feed: { id: 7, title: "Saved show" },
+    },
+  ] as never);
   renderHome();
-  await screen.findByText("Trending show");
+  await screen.findByText("Saved favorite");
+  selectTab("playlists");
+  await screen.findByText("Learning mix");
+  await act(async () => {});
+  // A swipe reveals the neighboring page before React selects it. Its content
+  // must remain present during the entire inactive dwell, not reload on focus.
+  expect(
+    screen.getByText("Saved favorite", { includeHiddenElements: true }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByText("No favorite episodes yet", {
+      includeHiddenElements: true,
+    }),
+  ).toBeNull();
+  selectTab("favorites");
+  expect(screen.getByText("Saved favorite")).toBeVisible();
+  expect(screen.queryByText("No favorite episodes yet")).toBeNull();
+  await act(async () => {});
+  expect(podcastApi.getFavorites).toHaveBeenCalledTimes(1);
+});
+
+it("keeps unprepared neighboring Favorites pending without requesting its list until selected", async () => {
+  mockParams.tab = "playlists";
+  renderHome();
+  await screen.findByText("Learning mix");
   expect(podcastApi.getFavorites).not.toHaveBeenCalled();
+  expect(
+    screen.getByLabelText(/loading.*favorites/i, {
+      includeHiddenElements: true,
+    }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByText("No favorite episodes yet", {
+      includeHiddenElements: true,
+    }),
+  ).toBeNull();
+  expect(
+    screen.queryByText("Favorites unavailable", {
+      includeHiddenElements: true,
+    }),
+  ).toBeNull();
   selectTab("favorites");
   await screen.findByText("Saved favorite");
   expect(podcastApi.getFavorites).toHaveBeenCalledTimes(1);
@@ -907,6 +1016,56 @@ it("waits for account admission rather than claiming another empty library", asy
   await waitFor(() => expect(podcastApi.getFavorites).toHaveBeenCalled());
   expect(await screen.findByText("Saved favorite")).toBeTruthy();
 });
+
+it.each([false, true])(
+  "keeps Downloads pending until its account scope is admitted (saved=%s)",
+  async (saved) => {
+    mockParams.tab = "downloads";
+    mockScope = null;
+    mockDownloads.downloads = {
+      "other:100": {
+        scopeId: "other",
+        episode: { id: 100, title: "Private other account download" },
+        localPath: "file:///private-other.mp3",
+        downloadedAt: 1,
+        size: 1024,
+      },
+      ...(saved
+        ? {
+            "account-a:99": {
+              scopeId: "account-a",
+              episode: {
+                id: 99,
+                title: "Saved download",
+                duration_seconds: 600,
+              },
+              localPath: "file:///saved-download.mp3",
+              downloadedAt: 1,
+              size: 1024,
+            },
+          }
+        : {}),
+    };
+    const view = renderHome();
+    expect(
+      screen.getByRole("progressbar", { name: "Loading downloads…" }),
+    ).toBeVisible();
+    expect(screen.queryByText("No downloaded episodes")).toBeNull();
+    expect(screen.queryByText("Saved download")).toBeNull();
+    expect(screen.queryByText("Private other account download")).toBeNull();
+
+    mockScope = "account-a";
+    rerenderHome(view);
+    expect(
+      screen.getByText(saved ? "Saved download" : "No downloaded episodes"),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("progressbar", { name: "Loading downloads…" }),
+    ).toBeNull();
+    expect(screen.queryByText("Private other account download")).toBeNull();
+    await act(async () => {});
+  },
+);
 
 it("keeps scoped task actions and completed episodes in the same native downloads list", async () => {
   mockParams.tab = "downloads";
