@@ -1,3 +1,7 @@
+import {
+  getMathImageCompanion,
+  type MathImageCompanion,
+} from "@lumoralingo/shared";
 import type { ContentBlock, ContentInlineSpan } from "../content/types";
 import { getSentenceInlineSpans } from "../content/shared/richText";
 
@@ -51,6 +55,7 @@ export type ReadingNode =
       sentenceStartIndex: number;
       sentenceEndIndex: number;
       sentenceInlineSpans: ContentInlineSpan[][];
+      mathImage?: MathImageCompanion;
       semanticRole?: string;
       whiteSpace?: "normal" | "pre";
     }
@@ -63,6 +68,7 @@ export type ReadingNode =
       sourceFragment?: string;
       text: string;
       inlineSpans?: ContentInlineSpan[];
+      mathImage?: MathImageCompanion;
       semanticRole?: string;
       whiteSpace?: "normal" | "pre";
     }
@@ -145,6 +151,7 @@ export function normalizeReadingNodes(
   blocks.forEach((block, blockIndex) => {
     if (block.type === "paragraph" || block.type === "audio_segment") {
       const sentences = normalizeSentences(block.sentences);
+      const mathImage = getMathImageCompanion(block);
       if (!sentences.length) {
         if (block.text) {
           nodes.push({
@@ -156,6 +163,7 @@ export function normalizeReadingNodes(
             sourceFragment: block.source_fragment,
             text: block.text,
             inlineSpans: block.inline_spans,
+            ...(mathImage ? { mathImage } : {}),
             semanticRole: block.semantic_role,
             whiteSpace: block.white_space,
           });
@@ -193,6 +201,9 @@ export function normalizeReadingNodes(
           sentenceInlineSpans: chunk.map((_sentence, offset) =>
             getSentenceInlineSpans(block, localStart + offset),
           ),
+          ...(mathImage && localStart + chunk.length === sentences.length
+            ? { mathImage }
+            : {}),
           semanticRole: block.semantic_role,
           whiteSpace: block.white_space,
         });

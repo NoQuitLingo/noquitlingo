@@ -291,5 +291,9 @@
     "unavailableTitle": "暫時無法開啟書籍",
     "loadFailed": "無法載入這本書，請重試。",
     "refreshFailed": "無法更新閱讀資訊。你仍可繼續閱讀，請重試。"
+  },
+  "math": {
+    "sourceImage": "出版方公式圖",
+    "imageUnavailable": "公式圖暫時無法使用"
   }
 }

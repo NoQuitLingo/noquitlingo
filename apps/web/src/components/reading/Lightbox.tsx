@@ -8,6 +8,7 @@ interface LightboxProps {
   src: string;
   alt?: string;
   caption?: string;
+  formulaDimensions?: { width: number; height: number };
   onClose: () => void;
 }
 
@@ -18,6 +19,7 @@ const Lightbox = memo(function Lightbox({
   src,
   alt,
   caption,
+  formulaDimensions,
   onClose,
 }: LightboxProps) {
   const { t } = useI18n();
@@ -50,16 +52,45 @@ const Lightbox = memo(function Lightbox({
       </button>
 
       <div
-        className="max-w-[90vw] max-h-[90vh] flex flex-col items-center"
+        className={
+          formulaDimensions
+            ? "max-w-[90vw] max-h-[80vh] overflow-auto rounded bg-surface-publisherCanvas p-4"
+            : "max-w-[90vw] max-h-[90vh] flex flex-col items-center"
+        }
         onClick={(e: MouseEvent<HTMLDivElement>) => e.stopPropagation()}
+        dir={formulaDimensions ? "ltr" : undefined}
       >
         <img
           src={src}
           alt={alt || ""}
-          className="max-w-full max-h-[80vh] object-contain border border-border"
+          className={
+            formulaDimensions
+              ? "block object-contain"
+              : "max-w-full max-h-[80vh] object-contain border border-border"
+          }
+          style={
+            formulaDimensions
+              ? {
+                  width: Math.min(4096, formulaDimensions.width * 2),
+                  minWidth: "100%",
+                  maxWidth: "none",
+                  maxHeight: 4096,
+                  height: "auto",
+                  backgroundColor: "var(--color-surface-publisherCanvas)",
+                  filter: "none",
+                }
+              : undefined
+          }
         />
         {caption && (
-          <p className="mt-4 text-center text-text-secondary font-mono text-sm max-w-xl">
+          <p
+            dir={formulaDimensions ? "auto" : undefined}
+            className={
+              formulaDimensions
+                ? "mt-4 text-center text-text-publisherInk text-sm max-w-xl"
+                : "mt-4 text-center text-text-secondary font-mono text-sm max-w-xl"
+            }
+          >
             {caption}
           </p>
         )}

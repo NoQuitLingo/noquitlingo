@@ -291,5 +291,9 @@
     "unavailableTitle": "Buku tidak tersedia",
     "loadFailed": "Kami tidak dapat memuat buku ini. Coba lagi.",
     "refreshFailed": "Informasi membaca tidak dapat diperbarui. Anda dapat terus membaca. Coba lagi."
+  },
+  "math": {
+    "sourceImage": "Gambar rumus dari penerbit",
+    "imageUnavailable": "Gambar rumus tidak tersedia"
   }
 }

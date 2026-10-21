@@ -19,6 +19,7 @@ export function useWebCachedImage(
   enabled: boolean,
   version?: string | number,
   requestAdmission?: ImageRequestAdmission,
+  directSource = false,
 ) {
   const backend = resolveBackendOrigin();
   const originalCandidate = isOriginalImageDeliverySource(uri);
@@ -60,8 +61,24 @@ export function useWebCachedImage(
       window.removeEventListener("pageshow", show);
     };
   }, [originalCandidate]);
+  const cache = getWebMediaCache();
+  const [displayEpoch, setDisplayEpoch] = useState(0);
+  useLayoutEffect(
+    () =>
+      cache.subscribe((change) => {
+        // An ordinary formula asset has no raster key. Scope-wide withdrawal
+        // must retire its presentation even if A -> null -> A is React-batched.
+        if (
+          change.kind === "scope" ||
+          (change.scope === cache.getScope() && !change.key)
+        )
+          setDisplayEpoch((value) => value + 1);
+      }),
+    [cache],
+  );
+  const directAsset = directSource && !managedImage;
   const model = useMediaReadModel({
-    cache: getWebMediaCache(),
+    cache,
     identity: JSON.stringify([
       uri,
       backend,
@@ -70,10 +87,14 @@ export function useWebCachedImage(
     ]),
     // Negotiated images (including invalid attempts) never escape this owner.
     fallbackUri: managedImage ? null : uri,
-    warmKey: originalCandidate ? null : descriptor,
+    warmKey: directAsset || originalCandidate ? null : descriptor,
     enabled: enabled && (!originalCandidate || foreground.visible),
+    // A non-advertised formula can be SVG. Its scope-admitted browser URI must
+    // not first probe SVG through the raster-only storage/decoder transport.
     resource: () =>
-      createWebImageResource(uri, backend, version, requestAdmission),
+      directAsset
+        ? Promise.resolve(null)
+        : createWebImageResource(uri, backend, version, requestAdmission),
   });
   const currentModel = useRef(model);
   useLayoutEffect(() => {
@@ -102,5 +123,12 @@ export function useWebCachedImage(
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [enabled, managedImage, originalCandidate]);
-  return { ...model, managedCover, managedOriginal, managedImage };
+  return {
+    ...model,
+    admission: cache.getAdmission(),
+    displayEpoch,
+    managedCover,
+    managedOriginal,
+    managedImage,
+  };
 }

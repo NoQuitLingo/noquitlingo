@@ -16626,6 +16626,43 @@
     "source": "tokens/semantic/color.json"
   },
   {
+    "name": "color-surface-publisherCanvas",
+    "path": "color.surface.publisherCanvas",
+    "tokenPath": "color.surface.publisherCanvas",
+    "layer": "semantic",
+    "type": "color",
+    "canonicalValue": "{color.core.white}",
+    "value": "{color.core.white}",
+    "resolvedValue": "#ffffff",
+    "resolvedValues": {
+      "light": "#ffffff",
+      "dark": "#ffffff"
+    },
+    "webValue": "#ffffff",
+    "rnValue": "#ffffff",
+    "webValuesByTheme": {
+      "light": "#ffffff",
+      "dark": "#ffffff"
+    },
+    "rnValuesByTheme": {
+      "light": "#ffffff",
+      "dark": "#ffffff"
+    },
+    "webCssVar": "--color-surface-publisherCanvas",
+    "webRgbVar": "--color-surface-publisherCanvas-rgb",
+    "description": "Fixed light surface behind publisher-authored image ink; preserve in every app theme.",
+    "extensions": {},
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs",
+      "rn"
+    ],
+    "status": "active",
+    "source": "tokens/semantic/color.json"
+  },
+  {
     "name": "color-surface-gradient-start",
     "path": "color.surface.gradient.start",
     "tokenPath": "color.surface.gradient.start",
@@ -16701,6 +16738,43 @@
         }
       }
     },
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs",
+      "rn"
+    ],
+    "status": "active",
+    "source": "tokens/semantic/color.json"
+  },
+  {
+    "name": "color-text-publisherInk",
+    "path": "color.text.publisherInk",
+    "tokenPath": "color.text.publisherInk",
+    "layer": "semantic",
+    "type": "color",
+    "canonicalValue": "{color.neutral.925}",
+    "value": "{color.neutral.925}",
+    "resolvedValue": "#171717",
+    "resolvedValues": {
+      "light": "#171717",
+      "dark": "#171717"
+    },
+    "webValue": "#171717",
+    "rnValue": "#171717",
+    "webValuesByTheme": {
+      "light": "#171717",
+      "dark": "#171717"
+    },
+    "rnValuesByTheme": {
+      "light": "#171717",
+      "dark": "#171717"
+    },
+    "webCssVar": "--color-text-publisherInk",
+    "webRgbVar": "--color-text-publisherInk-rgb",
+    "description": "Readable UI feedback on the fixed light publisher-image surface, independent of app theme.",
+    "extensions": {},
     "generatedOutputs": [
       "css",
       "tailwind",

@@ -12695,6 +12695,33 @@ export const tokens = [
     extensions: {}
   },
   {
+    name: "color-surface-publisherCanvas",
+    path: [
+      "color",
+      "surface",
+      "publisherCanvas"
+    ],
+    type: "color",
+    value: "{color.core.white}",
+    resolvedValue: "#ffffff",
+    resolvedValues: {
+      light: "#ffffff",
+      dark: "#ffffff"
+    },
+    resolvedValuesByTarget: {
+      web: {
+        light: "#ffffff",
+        dark: "#ffffff"
+      },
+      rn: {
+        light: "#ffffff",
+        dark: "#ffffff"
+      }
+    },
+    description: "Fixed light surface behind publisher-authored image ink; preserve in every app theme.",
+    extensions: {}
+  },
+  {
     name: "color-surface-gradient-start",
     path: [
       "color",
@@ -12761,6 +12788,33 @@ export const tokens = [
         }
       }
     }
+  },
+  {
+    name: "color-text-publisherInk",
+    path: [
+      "color",
+      "text",
+      "publisherInk"
+    ],
+    type: "color",
+    value: "{color.neutral.925}",
+    resolvedValue: "#171717",
+    resolvedValues: {
+      light: "#171717",
+      dark: "#171717"
+    },
+    resolvedValuesByTarget: {
+      web: {
+        light: "#171717",
+        dark: "#171717"
+      },
+      rn: {
+        light: "#171717",
+        dark: "#171717"
+      }
+    },
+    description: "Readable UI feedback on the fixed light publisher-image surface, independent of app theme.",
+    extensions: {}
   },
   {
     name: "color-text-primary",

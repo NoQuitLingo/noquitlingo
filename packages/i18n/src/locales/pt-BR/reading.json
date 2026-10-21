@@ -309,5 +309,9 @@
     "unavailableTitle": "Livro indisponível",
     "loadFailed": "Não foi possível carregar este livro. Tente novamente.",
     "refreshFailed": "Não foi possível atualizar seus dados de leitura. Você pode continuar lendo. Tente novamente."
+  },
+  "math": {
+    "sourceImage": "Imagem da fórmula do editor",
+    "imageUnavailable": "Imagem da fórmula indisponível"
   }
 }

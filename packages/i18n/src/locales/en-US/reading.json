@@ -300,5 +300,9 @@
     "unavailableTitle": "Book unavailable",
     "loadFailed": "We couldn't load this book. Try again.",
     "refreshFailed": "We couldn't update your reading details. You can keep reading. Try again."
+  },
+  "math": {
+    "sourceImage": "Publisher’s formula image",
+    "imageUnavailable": "Formula image unavailable"
   }
 }

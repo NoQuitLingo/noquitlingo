@@ -13,7 +13,8 @@ export const colorTokensByTheme = {
       disabled: "#a1a1a1",
       inverse: "#fafafa",
       link: "#171717",
-      linkHover: "#0C0C0F"
+      linkHover: "#0C0C0F",
+      publisherInk: "#171717"
     },
     surface: {
       canvas: "#ffffff",
@@ -32,7 +33,8 @@ export const colorTokensByTheme = {
       glassHover: "#f5f5f5",
       inverse: "#0C0C0F",
       inverseRgb: "12, 12, 15",
-      mediaCanvas: "#050505"
+      mediaCanvas: "#050505",
+      publisherCanvas: "#ffffff"
     },
     border: {
       default: "#e5e5e5",
@@ -159,7 +161,8 @@ export const colorTokensByTheme = {
       disabled: "#737373",
       inverse: "#171717",
       link: "#e5e5e5",
-      linkHover: "#fafafa"
+      linkHover: "#fafafa",
+      publisherInk: "#171717"
     },
     surface: {
       canvas: "#0C0C0F",
@@ -178,7 +181,8 @@ export const colorTokensByTheme = {
       glassHover: "#262626",
       inverse: "#fafafa",
       inverseRgb: "250, 250, 250",
-      mediaCanvas: "#050505"
+      mediaCanvas: "#050505",
+      publisherCanvas: "#ffffff"
     },
     border: {
       default: "rgba(255, 255, 255, 0.1)",

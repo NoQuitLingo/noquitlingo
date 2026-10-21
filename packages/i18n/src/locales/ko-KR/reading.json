@@ -300,5 +300,9 @@
     "unavailableTitle": "책을 사용할 수 없음",
     "loadFailed": "이 책을 불러오지 못했습니다. 다시 시도하세요.",
     "refreshFailed": "읽기 정보를 업데이트하지 못했습니다. 계속 읽을 수 있습니다. 다시 시도해 주세요."
+  },
+  "math": {
+    "sourceImage": "출판사 제공 수식 이미지",
+    "imageUnavailable": "수식 이미지를 표시할 수 없습니다"
   }
 }

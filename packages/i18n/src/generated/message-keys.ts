@@ -3317,6 +3317,8 @@ export const MESSAGE_KEYS = [
   "reading:lookupTrigger.label",
   "reading:lookupTrigger.labelWithCount",
   "reading:lookupTrigger.loading",
+  "reading:math.imageUnavailable",
+  "reading:math.sourceImage",
   "reading:modeTitle",
   "reading:opening.label",
   "reading:opening.restoring",

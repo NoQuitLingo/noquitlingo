@@ -1,4 +1,8 @@
-import type { ArticleDetail, ContentInlineSpan } from "@lumoralingo/shared";
+import type {
+  ArticleDetail,
+  ContentInlineSpan,
+  MathImageCompanion,
+} from "@lumoralingo/shared";
 
 export type NativeReadingArticle = ArticleDetail;
 
@@ -33,6 +37,7 @@ export interface NativeParagraphNode extends NativeReadingNodeBase {
   paragraphChunkIndex?: number;
   paragraphChunkCount?: number;
   sentenceInlineSpans?: ContentInlineSpan[][];
+  mathImage?: MathImageCompanion;
   semanticRole?: string;
   whiteSpace?: "normal" | "pre";
 }
@@ -41,6 +46,7 @@ export interface NativeNonSentenceNode extends NativeReadingNodeBase {
   kind: "non-sentence";
   text: string;
   inlineSpans?: ContentInlineSpan[];
+  mathImage?: MathImageCompanion;
   semanticRole?: string;
   whiteSpace?: "normal" | "pre";
 }

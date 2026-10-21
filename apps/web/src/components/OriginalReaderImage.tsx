@@ -22,15 +22,16 @@ type ImageView = {
 type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "children"> & {
   src: string;
   caption?: string;
+  formulaDimensions?: { width: number; height: number };
   retryKey?: number;
   onImageClick?: (src: string, alt?: string, caption?: string) => void;
   children: (view: ImageView) => ReactNode;
 };
 
-/** Only advertised originals use the cache transport. Legacy/large assets keep
- * their native authorized URL behavior, without a speculative fetch first. */
+/** Advertised originals use the cache transport. Formula SVGs share its scoped
+ * display owner but keep the admitted legacy URL; they never enter raster storage. */
 export default function OriginalReaderImage(props: Props) {
-  return isOriginalImageDeliverySource(props.src) ? (
+  return isOriginalImageDeliverySource(props.src) || props.formulaDimensions ? (
     <ManagedImage key={props.src} {...props} />
   ) : (
     <LegacyImage key={props.src} {...props} />
@@ -42,6 +43,7 @@ function LegacyImage({
   alt,
   caption,
   onImageClick,
+  formulaDimensions: _formulaDimensions,
   children,
   retryKey = 0,
   onLoad,
@@ -90,6 +92,7 @@ function ManagedImage({
   src,
   alt,
   caption,
+  formulaDimensions,
   children,
   retryKey = 0,
   loading = "lazy",
@@ -101,10 +104,57 @@ function ManagedImage({
 }: Props) {
   const element = useRef<HTMLImageElement>(null);
   const [visible, setVisible] = useState(loading === "eager");
-  const [loadedUri, setLoadedUri] = useState<string | null>(null);
-  const [previewUri, setPreviewUri] = useState<string | null>(null);
-  const model = useWebCachedImage(src, visible);
-  const { uri, status } = model.data;
+  const [loadedIdentity, setLoadedIdentity] = useState<string | null>(null);
+  const [previewIdentity, setPreviewIdentity] = useState<string | null>(null);
+  const [failedOwner, setFailedOwner] = useState<string | null>(null);
+  const isFormula = !!formulaDimensions;
+  const model = useWebCachedImage(
+    src,
+    visible,
+    undefined,
+    undefined,
+    isFormula && !isOriginalImageDeliverySource(src),
+  );
+  const { uri: suppliedUri, status } = model.data;
+  const ownerIdentity = JSON.stringify(
+    isFormula
+      ? [model.admission, src, model.displayEpoch]
+      : [model.admission, src],
+  );
+  const blocked = isFormula && failedOwner === ownerIdentity;
+  const uri = blocked ? null : suppliedUri;
+  const displayKey = JSON.stringify([ownerIdentity, uri]);
+  const [lifetime, setLifetime] = useState({ key: displayKey, epoch: 0 });
+  let displayEpoch = lifetime.epoch;
+  if (isFormula && lifetime.key !== displayKey) {
+    // The same ordinary SVG URL can return after withdrawal. Its old load/error
+    // callbacks and preview must not become current merely because A equals A.
+    displayEpoch += 1;
+    setLifetime({ key: displayKey, epoch: displayEpoch });
+    setLoadedIdentity(null);
+    setPreviewIdentity(null);
+  }
+  const imageIdentity = isFormula
+    ? JSON.stringify([displayKey, displayEpoch])
+    : displayKey;
+  const currentIdentity = useRef(imageIdentity);
+  useLayoutEffect(() => {
+    currentIdentity.current = imageIdentity;
+    setPreviewIdentity(null);
+  }, [imageIdentity]);
+  useEffect(() => {
+    if (!isFormula) return;
+    const close = () => setPreviewIdentity(null);
+    const visibility = () => {
+      if (document.visibilityState === "hidden") close();
+    };
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", close);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", close);
+    };
+  }, [isFormula]);
   const actions = useRef(model.actions);
   useLayoutEffect(() => {
     actions.current = model.actions;
@@ -113,7 +163,8 @@ function ManagedImage({
   useEffect(() => {
     if (previousRetry.current === retryKey) return;
     previousRetry.current = retryKey;
-    setLoadedUri(null);
+    setFailedOwner(null);
+    setLoadedIdentity(null);
     void actions.current.retry();
   }, [retryKey]);
   useEffect(() => {
@@ -133,23 +184,26 @@ function ManagedImage({
     if (element.current) observer.observe(element.current);
     return () => observer.disconnect();
   }, [loading]);
-  const ready = !!uri && loadedUri === uri;
-  const unavailable = status === "denied" || status === "unavailable";
+  const ready = !!uri && loadedIdentity === imageIdentity;
+  const unavailable =
+    blocked || status === "denied" || status === "unavailable";
   return (
     <>
       {children({
         ready,
         unavailable,
         retry: () => {
-          setLoadedUri(null);
+          setFailedOwner(null);
+          setLoadedIdentity(null);
           void model.actions.retry();
         },
         open: () => {
-          if (ready) setPreviewUri(uri);
+          if (ready) setPreviewIdentity(imageIdentity);
         },
         image: (
           <img
             {...props}
+            key={imageIdentity}
             ref={element}
             src={uri ?? undefined}
             alt={alt}
@@ -161,30 +215,38 @@ function ManagedImage({
             onLoad={(event) => {
               if (
                 !uri ||
+                currentIdentity.current !== imageIdentity ||
                 event.currentTarget.getAttribute("src") !== uri ||
                 event.currentTarget.naturalWidth <= 0
               )
                 return;
-              setLoadedUri(uri);
+              setLoadedIdentity(imageIdentity);
               onLoad?.(event);
             }}
             onError={() => {
-              setLoadedUri(null);
+              if (!uri || currentIdentity.current !== imageIdentity) return;
+              if (isFormula) {
+                currentIdentity.current = "";
+                setFailedOwner(ownerIdentity);
+              }
+              setPreviewIdentity(null);
+              setLoadedIdentity(null);
               model.actions.failed();
               // Managed failure stays with this owner, never a parent probe/fallback.
             }}
           />
         ),
       })}
-      {previewUri &&
-        previewUri === uri &&
+      {previewIdentity &&
+        previewIdentity === imageIdentity &&
         ready &&
         createPortal(
           <Lightbox
             src={uri}
             alt={alt}
             caption={caption}
-            onClose={() => setPreviewUri(null)}
+            formulaDimensions={formulaDimensions}
+            onClose={() => setPreviewIdentity(null)}
           />,
           document.body,
         )}

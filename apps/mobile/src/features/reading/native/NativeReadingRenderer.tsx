@@ -21,6 +21,7 @@ import { rgbaToken } from "../../../styles";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
+import { NativeMathImageCompanion } from "./NativeMathImageCompanion";
 import {
   getNativeInlineSemanticStyle,
   type NativeInteractiveLookupScope,
@@ -1800,6 +1801,18 @@ const NativeReadingRendererBase = forwardRef<
           <View key={item.nodeId}>
             <NativeParagraphBlock
               node={item}
+              mathImageUrl={
+                item.mathImage
+                  ? buildReadingAssetUrl({
+                      baseUrl,
+                      sourceId,
+                      assetPath: item.mathImage.imagePath,
+                      accessToken,
+                      documentRevision,
+                      imageDeliveryUrls,
+                    })
+                  : undefined
+              }
               itemIndex={index}
               showHighlights={showHighlights}
               interactiveLookupScope={interactiveLookupScope}
@@ -1891,6 +1904,20 @@ const NativeReadingRendererBase = forwardRef<
                 </Text>
               ))}
             </Text>
+            {item.mathImage ? (
+              <NativeMathImageCompanion
+                companion={item.mathImage}
+                imageUrl={buildReadingAssetUrl({
+                  baseUrl,
+                  sourceId,
+                  assetPath: item.mathImage.imagePath,
+                  accessToken,
+                  documentRevision,
+                  imageDeliveryUrls,
+                })}
+                testID={`${item.nodeId}:math-image`}
+              />
+            ) : null}
           </View>
         );
       }

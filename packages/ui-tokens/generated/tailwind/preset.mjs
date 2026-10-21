@@ -16,6 +16,7 @@ const preset = {
           glassHover: "rgb(var(--color-surface-glassHover-rgb) / <alpha-value>)",
           inverse: "rgb(var(--color-surface-inverse-rgb) / <alpha-value>)",
           mediaCanvas: "rgb(var(--color-surface-mediaCanvas-rgb) / <alpha-value>)",
+          publisherCanvas: "rgb(var(--color-surface-publisherCanvas-rgb) / <alpha-value>)",
           gradient: {
             start: "var(--color-surface-gradient-start)",
             end: "var(--color-surface-gradient-end)"
@@ -28,7 +29,8 @@ const preset = {
           disabled: "rgb(var(--color-text-disabled-rgb) / <alpha-value>)",
           inverse: "rgb(var(--color-text-inverse-rgb) / <alpha-value>)",
           link: "rgb(var(--color-text-link-rgb) / <alpha-value>)",
-          linkHover: "rgb(var(--color-text-linkHover-rgb) / <alpha-value>)"
+          linkHover: "rgb(var(--color-text-linkHover-rgb) / <alpha-value>)",
+          publisherInk: "rgb(var(--color-text-publisherInk-rgb) / <alpha-value>)"
         },
         border: {
           DEFAULT: "color-mix(in srgb, var(--color-border-default) calc(<alpha-value> * 100%), transparent)",

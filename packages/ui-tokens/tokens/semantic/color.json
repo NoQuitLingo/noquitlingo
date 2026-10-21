@@ -126,6 +126,11 @@
         "$value": "{color.neutral.1000}",
         "$type": "color"
       },
+      "publisherCanvas": {
+        "$description": "Fixed light surface behind publisher-authored image ink; preserve in every app theme.",
+        "$value": "{color.core.white}",
+        "$type": "color"
+      },
       "gradient": {
         "start": {
           "$value": "{color.core.white}",
@@ -152,6 +157,11 @@
       }
     },
     "text": {
+      "publisherInk": {
+        "$description": "Readable UI feedback on the fixed light publisher-image surface, independent of app theme.",
+        "$value": "{color.neutral.925}",
+        "$type": "color"
+      },
       "primary": {
         "$value": "{color.neutral.990}",
         "$type": "color",

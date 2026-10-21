@@ -1,3 +1,4 @@
+import { getMathImageCompanion } from "@lumoralingo/shared";
 import type {
   NativeReadingArticle,
   NativeReadingNode,
@@ -75,6 +76,7 @@ export const normalizeArticleNodes = (
   article.blocks.forEach((block, blockIndex) => {
     if (block.type === "paragraph") {
       const sentences = normalizeSentences(block.sentences);
+      const mathImage = getMathImageCompanion(block);
       if (!sentences.length) {
         if (block.text) {
           nodes.push({
@@ -85,6 +87,7 @@ export const normalizeArticleNodes = (
             anchorId: block.anchor_id,
             text: block.text,
             inlineSpans: block.inline_spans,
+            ...(mathImage ? { mathImage } : {}),
             semanticRole: block.semantic_role,
             whiteSpace: block.white_space,
           });
@@ -127,6 +130,7 @@ export const normalizeArticleNodes = (
             (_sentence, offset) =>
               sentenceInlineSpans[chunkStart + offset] || [],
           ),
+          ...(mathImage && chunkIndex === chunkCount - 1 ? { mathImage } : {}),
           semanticRole: block.semantic_role,
           whiteSpace: block.white_space,
         });

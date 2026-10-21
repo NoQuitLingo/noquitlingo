@@ -19,6 +19,7 @@ import { SentenceBlock } from "../content/shared";
 import { renderInlineTextRange } from "../content/shared/richText";
 import { buildContentImageUrl } from "../../utils/mediaUrl";
 import MemoizedImage from "./MemoizedImage";
+import { MathImageCompanion } from "./MathImageCompanion";
 import { resolveReadingClickAction } from "./clickDelegation";
 import { scheduleRestoreSuppressionRelease } from "./restoreSuppression";
 import { getReaderSourceLabel } from "./readerSourceLabel";
@@ -529,6 +530,16 @@ const ReadingVirtualizedRenderer = forwardRef<
 
   const renderNode = useCallback(
     (node: ReadingNode) => {
+      const mathImage =
+        (node.kind === "paragraph" || node.kind === "non_sentence") &&
+        node.mathImage ? (
+          <MathImageCompanion
+            companion={node.mathImage}
+            sourceId={articleId}
+            documentRevision={documentRevision}
+            imageDeliveryUrls={imageDeliveryUrls}
+          />
+        ) : null;
       if (node.kind === "heading") {
         return (
           <div className={getHeadingClassName(node.level)}>
@@ -565,9 +576,12 @@ const ReadingVirtualizedRenderer = forwardRef<
         );
         if (node.whiteSpace === "pre" || node.semanticRole === "preformatted") {
           return (
-            <pre className="my-4 overflow-x-auto whitespace-pre-wrap rounded bg-surface-elevated p-4 font-mono text-sm leading-relaxed">
-              {content}
-            </pre>
+            <>
+              <pre className="my-4 overflow-x-auto whitespace-pre-wrap rounded bg-surface-elevated p-4 font-mono text-sm leading-relaxed">
+                {content}
+              </pre>
+              {mathImage}
+            </>
           );
         }
         if (node.semanticRole === "blockquote") {
@@ -577,7 +591,12 @@ const ReadingVirtualizedRenderer = forwardRef<
             </blockquote>
           );
         }
-        return <div className="mb-4">{content}</div>;
+        return (
+          <div className="mb-4">
+            {content}
+            {mathImage}
+          </div>
+        );
       }
 
       if (node.kind === "image") {
@@ -645,7 +664,10 @@ const ReadingVirtualizedRenderer = forwardRef<
             >
               {node.showListMarker ? marker : ""}
             </span>
-            <div className="min-w-0 flex-1">{sentenceContent}</div>
+            <div className="min-w-0 flex-1">
+              {sentenceContent}
+              {mathImage}
+            </div>
           </div>
         );
       }
@@ -660,6 +682,7 @@ const ReadingVirtualizedRenderer = forwardRef<
       return (
         <div className={paragraphClassName} onClick={handleClick}>
           {sentenceContent}
+          {mathImage}
         </div>
       );
     },

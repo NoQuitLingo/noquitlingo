@@ -310,6 +310,7 @@ function buildTailwindPresetObject(model, target) {
             glassHover: rgb("color.surface.glassHover"),
             inverse: rgb("color.surface.inverse"),
             mediaCanvas: rgb("color.surface.mediaCanvas"),
+            publisherCanvas: rgb("color.surface.publisherCanvas"),
             gradient: {
               start: raw("color.surface.gradient.start"),
               end: raw("color.surface.gradient.end"),
@@ -323,6 +324,7 @@ function buildTailwindPresetObject(model, target) {
             inverse: rgb("color.text.inverse"),
             link: rgb("color.text.link"),
             linkHover: rgb("color.text.linkHover"),
+            publisherInk: rgb("color.text.publisherInk"),
           },
           border: {
             DEFAULT: rgb("color.border.default"),
@@ -823,6 +825,7 @@ function buildRnTokenObject(model, themeId = model.defaultThemeId) {
         inverse: get("color.text.inverse"),
         link: get("color.text.link"),
         linkHover: get("color.text.linkHover"),
+        publisherInk: get("color.text.publisherInk"),
       },
       surface: {
         canvas: get("color.surface.canvas"),
@@ -842,6 +845,7 @@ function buildRnTokenObject(model, themeId = model.defaultThemeId) {
         inverse: get("color.surface.inverse"),
         inverseRgb: rgbComma("color.surface.inverse"),
         mediaCanvas: get("color.surface.mediaCanvas"),
+        publisherCanvas: get("color.surface.publisherCanvas"),
       },
       border: {
         default: get("color.border.default"),

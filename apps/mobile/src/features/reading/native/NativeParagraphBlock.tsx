@@ -11,6 +11,7 @@ import type {
   NativeSentenceTokenVariant,
   ReadingTouchState,
 } from "./types";
+import { NativeMathImageCompanion } from "./NativeMathImageCompanion";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import {
@@ -62,6 +63,7 @@ const styles = createThemedStyles(({ colors }) => ({
 
 interface NativeParagraphBlockProps {
   node: NativeParagraphNode;
+  mathImageUrl?: string;
   itemIndex?: number;
   showHighlights?: boolean;
   interactiveLookupScope?: NativeInteractiveLookupScope;
@@ -107,6 +109,7 @@ interface NativeParagraphBlockProps {
 
 export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   node,
+  mathImageUrl,
   itemIndex,
   showHighlights = true,
   interactiveLookupScope = "all",
@@ -333,6 +336,13 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
       ) : (
         sentenceContent
       )}
+      {node.mathImage && mathImageUrl ? (
+        <NativeMathImageCompanion
+          companion={node.mathImage}
+          imageUrl={mathImageUrl}
+          testID={`${node.nodeId}:math-image`}
+        />
+      ) : null}
     </View>
   );
 });

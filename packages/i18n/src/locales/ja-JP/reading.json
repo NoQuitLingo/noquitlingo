@@ -291,5 +291,9 @@
     "unavailableTitle": "本を利用できません",
     "loadFailed": "この本を読み込めませんでした。もう一度お試しください。",
     "refreshFailed": "読書情報を更新できませんでした。引き続き読めます。もう一度お試しください。"
+  },
+  "math": {
+    "sourceImage": "出版社の数式画像",
+    "imageUnavailable": "数式画像を表示できません"
   }
 }

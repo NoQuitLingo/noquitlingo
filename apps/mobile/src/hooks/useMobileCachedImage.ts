@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import { authService } from "@lumoralingo/api";
 import { useMediaReadModel } from "@lumoralingo/shared";
@@ -30,6 +30,20 @@ export function useMobileCachedImage(
     kind === "pages" && isManagedOriginalImageDeliveryUrl(uri, backend);
   // Even malformed/foreign delivery attempts must never reach a native URL sink.
   const managedImage = managedCover || isOriginalImageDeliveryCandidate(uri);
+  const [displayEpoch, setDisplayEpoch] = useState(0);
+  useLayoutEffect(
+    () =>
+      cache.subscribe((change) => {
+        // No raster resource key exists for an ordinary source SVG. Preserve a
+        // distinct display lifetime across a batched scope-wide invalidation.
+        if (
+          change.kind === "scope" ||
+          (change.scope === cache.getScope() && !change.key)
+        )
+          setDisplayEpoch((value) => value + 1);
+      }),
+    [cache],
+  );
   const model = useMediaReadModel({
     cache,
     identity: JSON.stringify([kind, uri, backend, version ?? null]),
@@ -67,6 +81,7 @@ export function useMobileCachedImage(
     ...model,
     scope: cache.getScope(),
     admission: cache.getAdmission(),
+    displayEpoch,
     managedCover,
     managedOriginal,
   };

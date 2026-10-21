@@ -2,6 +2,7 @@
 
 import React, { useRef, useEffect, useCallback } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { getMathImageCompanion } from "@lumoralingo/shared";
 import { Loader2 } from "lucide-react";
 import type {
   ContentRenderer,
@@ -16,6 +17,7 @@ import {
 import { sliceBlocksForVisibleCount } from "./textProgressive";
 import { buildContentImageUrl } from "../../../utils/mediaUrl";
 import { resolveReadingClickAction } from "../../reading/clickDelegation";
+import { MathImageCompanion } from "../../reading/MathImageCompanion";
 import type { Collocation } from "../types";
 
 type LegacySentenceItem = string | { text?: string };
@@ -252,6 +254,19 @@ function TextContentRendererComponent({
             const startIdx = globalSentenceIndex;
             const paragraphSentences = block.sentences || [];
             globalSentenceIndex += paragraphSentences.length;
+            const companion = getMathImageCompanion(block);
+            const mathImage = companion ? (
+              <MathImageCompanion
+                companion={companion}
+                sourceId={bundle.id}
+                documentRevision={
+                  typeof bundle.metadata?.artifact_key === "string"
+                    ? bundle.metadata.artifact_key
+                    : undefined
+                }
+                imageDeliveryUrls={bundle.metadata?.image_delivery_urls}
+              />
+            ) : null;
 
             if (!paragraphSentences.length) {
               const text = block.text || "";
@@ -268,12 +283,12 @@ function TextContentRendererComponent({
                 block.semantic_role === "preformatted"
               ) {
                 return (
-                  <pre
-                    key={`p-${blockIdx}`}
-                    className="my-4 overflow-x-auto whitespace-pre-wrap rounded bg-surface-elevated p-4 font-mono text-sm leading-relaxed"
-                  >
-                    {content}
-                  </pre>
+                  <React.Fragment key={`p-${blockIdx}`}>
+                    <pre className="my-4 overflow-x-auto whitespace-pre-wrap rounded bg-surface-elevated p-4 font-mono text-sm leading-relaxed">
+                      {content}
+                    </pre>
+                    {mathImage}
+                  </React.Fragment>
                 );
               }
               if (block.semantic_role === "blockquote") {
@@ -289,6 +304,7 @@ function TextContentRendererComponent({
               return (
                 <div key={`p-${blockIdx}`} className="mb-4">
                   {content}
+                  {mathImage}
                 </div>
               );
             }
@@ -346,7 +362,10 @@ function TextContentRendererComponent({
                   >
                     {marker}
                   </span>
-                  <div className="min-w-0 flex-1">{sentenceContent}</div>
+                  <div className="min-w-0 flex-1">
+                    {sentenceContent}
+                    {mathImage}
+                  </div>
                 </div>
               );
             }
@@ -361,6 +380,7 @@ function TextContentRendererComponent({
             return (
               <div key={`p-${blockIdx}`} className={paragraphClassName}>
                 {sentenceContent}
+                {mathImage}
               </div>
             );
           }

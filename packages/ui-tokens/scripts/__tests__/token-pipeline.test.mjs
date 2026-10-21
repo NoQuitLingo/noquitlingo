@@ -669,6 +669,21 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
     generatedFiles.get("tailwind/preset.cjs"),
     /rgb\(var\(--color-focus-ring-rgb\) \/ <alpha-value>\)/,
   );
+  for (const output of [
+    "tailwind/preset.cjs",
+    "tailwind/preset.mjs",
+    "nativewind/preset.cjs",
+    "nativewind/preset.mjs",
+  ]) {
+    assert.match(
+      generatedFiles.get(output),
+      /publisherCanvas: "rgb\(var\(--color-surface-publisherCanvas-rgb\) \/ <alpha-value>\)"/,
+    );
+    assert.match(
+      generatedFiles.get(output),
+      /publisherInk: "rgb\(var\(--color-text-publisherInk-rgb\) \/ <alpha-value>\)"/,
+    );
+  }
   assert.match(generatedFiles.get("tailwind/preset.mjs"), /export default/);
   assert.match(
     generatedFiles.get("tailwind/preset.d.ts"),
@@ -695,6 +710,8 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   assert.match(generatedFiles.get("rn/index.js"), /infoContainer/);
   assert.match(generatedFiles.get("rn/index.js"), /surface/);
   assert.match(generatedFiles.get("rn/index.js"), /mediaCanvas: "#050505"/);
+  assert.match(generatedFiles.get("rn/index.js"), /publisherCanvas: "#ffffff"/);
+  assert.match(generatedFiles.get("rn/index.js"), /publisherInk: "#171717"/);
   assert.match(
     generatedFiles.get("rn/shadows.js"),
     /mediaOverlay:\s*\{\s*shadowColor: "#000000",\s*shadowOpacity: 0\.24,\s*shadowRadius: 24,\s*shadowOffset:\s*\{\s*width: 0,\s*height: 12\s*\},\s*elevation: 3\s*\}/,

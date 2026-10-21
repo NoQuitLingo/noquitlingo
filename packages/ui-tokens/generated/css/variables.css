@@ -406,8 +406,10 @@
   --color-surface-glassHover: #f5f5f5;
   --color-surface-inverse: #0c0c0f;
   --color-surface-mediaCanvas: #050505;
+  --color-surface-publisherCanvas: #ffffff;
   --color-surface-gradient-start: #ffffff;
   --color-surface-gradient-end: #f5f5f5;
+  --color-text-publisherInk: #171717;
   --color-text-primary: #0c0c0f;
   --color-text-secondary: #737373;
   --color-text-muted: #737373;
@@ -978,8 +980,10 @@
   --color-surface-glassHover: #262626;
   --color-surface-inverse: #fafafa;
   --color-surface-mediaCanvas: #050505;
+  --color-surface-publisherCanvas: #ffffff;
   --color-surface-gradient-start: #0c0c0f;
   --color-surface-gradient-end: #171717;
+  --color-text-publisherInk: #171717;
   --color-text-primary: #fafafa;
   --color-text-secondary: #a1a1a1;
   --color-text-muted: #a1a1a1;

@@ -1,3 +1,4 @@
+import { getMathImageCompanion } from "@lumoralingo/shared";
 import type { ContentBlock } from "../types";
 
 export function sliceBlocksForVisibleCount(
@@ -36,6 +37,15 @@ export function sliceBlocksForVisibleCount(
       visibleBlocks.push({
         ...block,
         sentences: paragraphSentences.slice(0, visibleInParagraph),
+        // A publisher image belongs after the complete formula, not an early
+        // progressive prefix. Live text/ranges remain the original block's.
+        ...(visibleInParagraph < paragraphLength && getMathImageCompanion(block)
+          ? {
+              image_path: undefined,
+              image_width: undefined,
+              image_height: undefined,
+            }
+          : {}),
       });
       continue;
     }

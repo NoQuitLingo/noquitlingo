@@ -1,4 +1,5 @@
 import type { components } from "@lumoralingo/api";
+import { getMathImageCompanion } from "../../utils/mathImageCompanion";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import { chapterContentKey } from "../localRetention";
 import {
@@ -290,7 +291,10 @@ export function projectReadingCore(
         kind: "epub",
         revision,
         referencedPaths: result.blocks.flatMap((entry) =>
-          entry.type === "image" && entry.image_path ? [entry.image_path] : [],
+          (entry.type === "image" || getMathImageCompanion(entry)) &&
+          entry.image_path
+            ? [entry.image_path]
+            : [],
         ),
       },
     );

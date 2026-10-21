@@ -300,5 +300,9 @@
     "unavailableTitle": "Buch nicht verfügbar",
     "loadFailed": "Dieses Buch konnte nicht geladen werden. Versuchen Sie es erneut.",
     "refreshFailed": "Deine Leseinformationen konnten nicht aktualisiert werden. Du kannst weiterlesen. Versuche es erneut."
+  },
+  "math": {
+    "sourceImage": "Formelabbildung des Verlags",
+    "imageUnavailable": "Formelabbildung nicht verfügbar"
   }
 }

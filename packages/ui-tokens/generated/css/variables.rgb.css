@@ -369,8 +369,10 @@
   --color-surface-glassHover-rgb: 245 245 245;
   --color-surface-inverse-rgb: 12 12 15;
   --color-surface-mediaCanvas-rgb: 5 5 5;
+  --color-surface-publisherCanvas-rgb: 255 255 255;
   --color-surface-gradient-start-rgb: 255 255 255;
   --color-surface-gradient-end-rgb: 245 245 245;
+  --color-text-publisherInk-rgb: 23 23 23;
   --color-text-primary-rgb: 12 12 15;
   --color-text-secondary-rgb: 115 115 115;
   --color-text-muted-rgb: 115 115 115;
@@ -893,8 +895,10 @@
   --color-surface-glassHover-rgb: 38 38 38;
   --color-surface-inverse-rgb: 250 250 250;
   --color-surface-mediaCanvas-rgb: 5 5 5;
+  --color-surface-publisherCanvas-rgb: 255 255 255;
   --color-surface-gradient-start-rgb: 12 12 15;
   --color-surface-gradient-end-rgb: 23 23 23;
+  --color-text-publisherInk-rgb: 23 23 23;
   --color-text-primary-rgb: 250 250 250;
   --color-text-secondary-rgb: 161 161 161;
   --color-text-muted-rgb: 161 161 161;

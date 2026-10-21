@@ -291,5 +291,9 @@
     "unavailableTitle": "Sách không khả dụng",
     "loadFailed": "Chúng tôi không thể tải sách này. Hãy thử lại.",
     "refreshFailed": "Không thể cập nhật thông tin đọc. Bạn vẫn có thể tiếp tục đọc. Vui lòng thử lại."
+  },
+  "math": {
+    "sourceImage": "Hình công thức của nhà xuất bản",
+    "imageUnavailable": "Không thể hiển thị hình công thức"
   }
 }
