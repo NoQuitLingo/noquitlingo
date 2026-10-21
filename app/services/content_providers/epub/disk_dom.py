@@ -58,6 +58,7 @@ def dispose_dom(root: Tag) -> None:
     if isinstance(root, _DiskTag):
         dom = root._dom
         dom.child_indexes.clear()
+        dom._parent_ids.clear()
         dom.cache.clear()
         dom.scratch.connection.close()
     else:
@@ -80,6 +81,7 @@ class _Dom:
         """)
         self.cache = weakref.WeakValueDictionary()
         self.child_indexes = OrderedDict()
+        self._parent_ids = OrderedDict()
         self.preorder_intact = True
 
     def child_ids(self, parent):
@@ -115,6 +117,8 @@ class _Dom:
         prefix=None,
         namespaces=None,
     ) -> int:
+        # Inserts can reuse deleted row IDs, including a cached missing ID.
+        self._parent_ids.clear()
         values = attrs or {}
         if self.xml_mode and kind == "tag":
             # JSON keeps qualified spellings but erases NamespacedAttribute's
@@ -160,12 +164,18 @@ class _Dom:
         return node
 
     def relative(self, node_id, *, sibling=0):
-        row = self.db.execute(
-            "SELECT parent FROM nodes WHERE id=?", (node_id,)
-        ).fetchone()
-        if row is None or row[0] is None:
+        try:
+            parent = self._parent_ids.pop(node_id)
+        except KeyError:
+            row = self.db.execute(
+                "SELECT parent FROM nodes WHERE id=?", (node_id,)
+            ).fetchone()
+            parent = row[0] if row is not None else None
+        self._parent_ids[node_id] = parent
+        if len(self._parent_ids) > 4096:
+            self._parent_ids.popitem(last=False)
+        if parent is None:
             return None
-        parent = row[0]
         if not sibling:
             return self.node(parent)
         operator, order = ("<", "DESC") if sibling < 0 else (">", "ASC")
@@ -323,6 +333,7 @@ class _DiskTag(_Relations, Tag):
         parent = self.parent
         if parent is None:
             raise ValueError("cannot unwrap detached DOM node")
+        self._dom._parent_ids.clear()
         self._dom.db.execute(
             "UPDATE nodes SET parent=? WHERE parent=?", (parent._node_id, self._node_id)
         )
@@ -331,6 +342,7 @@ class _DiskTag(_Relations, Tag):
         return self
 
     def clear(self, decompose=False):
+        self._dom._parent_ids.clear()
         self._dom.db.execute(
             "WITH RECURSIVE subtree(id) AS (SELECT id FROM nodes WHERE parent=? UNION ALL SELECT n.id FROM nodes n JOIN subtree s ON n.parent=s.id) DELETE FROM nodes WHERE id IN subtree",
             (self._node_id,),
@@ -366,6 +378,7 @@ class _DiskTag(_Relations, Tag):
         for child in tag.children:
             if type(previous) is _DiskString and type(child) is _DiskString:
                 text = str(previous) + str(child)
+                tag._dom._parent_ids.clear()
                 tag._dom.db.execute(
                     "UPDATE nodes SET text=? WHERE id=?", (text, previous._node_id)
                 )

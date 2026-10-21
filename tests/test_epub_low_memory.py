@@ -203,6 +203,99 @@ def test_reference_ledger_materializes_worker_private_values(artifacts, monkeypa
     assert spilled == normal
 
 
+def test_disk_dom_repeated_ancestors_do_not_repeat_parent_queries():
+    from app.services.content_providers.epub.disk_dom import (
+        dispose_dom,
+        parse_disk_dom,
+    )
+
+    soup = parse_disk_dom(
+        (
+            "<html><body><div><div>" + "<p>A.</p>" * 16 + "</div></div></body></html>"
+        ).encode()
+    )
+    try:
+        paragraphs = soup.find_all("p")
+        statements = []
+        soup._dom.db.set_trace_callback(statements.append)
+        for _ in range(4):
+            for paragraph in paragraphs:
+                names = []
+                current = paragraph
+                while current is not None:
+                    names.append(current.name)
+                    current = current.parent
+                assert names == ["p", "div", "div", "body", "html", "[document]"]
+        parent_queries = [
+            sql
+            for sql in statements
+            if "".join(sql.upper().split()).startswith("SELECTPARENTFROMNODESWHEREID=")
+        ]
+        # Sixteen paragraphs + two wrappers + body/html/document, not one
+        # SELECT per step of every repeated ancestry walk.
+        assert len(parent_queries) <= 21
+    finally:
+        soup._dom.db.set_trace_callback(None)
+        dispose_dom(soup)
+
+
+def test_disk_dom_parent_metadata_survives_partial_unwrap_and_id_reuse(monkeypatch):
+    from app.services.content_providers.epub.disk_dom import (
+        dispose_dom,
+        node_identity,
+        parse_disk_dom,
+    )
+
+    soup = parse_disk_dom(
+        b'<html><body><div id="outer"><span id="wrapper">'
+        b'<b id="child">text</b></span></div></body></html>'
+    )
+    try:
+        outer = soup.find(id="outer")
+        wrapper = soup.find(id="wrapper")
+        child = soup.find(id="child")
+        text = child.contents[0]
+        assert child.parent is wrapper and text.parent is child
+        connection = soup._dom.db
+
+        class FailDelete:
+            def execute(self, sql, *args):
+                if sql == "DELETE FROM nodes WHERE id=?":
+                    raise RuntimeError("injected delete failure")
+                return connection.execute(sql, *args)
+
+        with monkeypatch.context() as change:
+            change.setattr(soup._dom, "db", FailDelete())
+            with pytest.raises(RuntimeError, match="injected delete failure"):
+                wrapper.unwrap()
+        # The UPDATE succeeded before DELETE failed: neither live proxy may
+        # keep the old parent, and the still-present wrapper is not detached.
+        assert child.parent is outer and wrapper.parent is outer
+        child.clear()
+        assert text.parent is None
+        replacement = child.append("replacement")
+        assert node_identity(replacement) == node_identity(text)
+        assert replacement.parent is child and text.parent is child
+    finally:
+        dispose_dom(soup)
+
+
+def test_disk_dom_parent_metadata_stays_bounded_and_retires_with_tree():
+    from app.services.content_providers.epub.disk_dom import _Dom, dispose_dom
+
+    dom = _Dom()
+    try:
+        parent = dom.add(None, "tag", "div")
+        children = [dom.add(parent, "text", text="x") for _ in range(4097)]
+        for child in children:
+            assert dom.relative(child)._node_id == parent
+        assert len(dom._parent_ids) <= 4096
+        dispose_dom(dom.node(parent))
+        assert not dom._parent_ids
+    finally:
+        dom.scratch.close()
+
+
 def test_disk_dom_subtree_traversal_does_not_scan_following_chapters():
     from app.services.content_providers.epub.disk_dom import iter_tags
 
