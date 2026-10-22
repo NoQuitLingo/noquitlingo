@@ -63,6 +63,8 @@ PreferenceKey = Literal[
     "podcastKeymapMode",
     "voiceId",
     "autoPronounce",
+    "lookupPronunciationSource",
+    "lookupPronunciationServerProvider",
     "markerModePrefetchExplanation",
     "readingWordWiseEnabled",
     "readingWordWiseIncludeUnhighlightedCollocations",
@@ -88,6 +90,8 @@ SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "podcastKeymapMode": "vim",
     "voiceId": "en-US-AndrewMultilingualNeural",
     "autoPronounce": True,
+    "lookupPronunciationSource": "client",
+    "lookupPronunciationServerProvider": "default",
     "markerModePrefetchExplanation": True,
     "readingWordWiseEnabled": False,
     "readingWordWiseIncludeUnhighlightedCollocations": False,
@@ -183,7 +187,16 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
             continue
         if key in LOCAL_ONLY_PREFERENCE_KEYS or key not in SYNCABLE_PREFERENCE_DEFAULTS:
             raise ValueError(f"Unsupported synced preference key: {key}")
-        if key == "theme":
+        if key in {"lookupPronunciationSource", "lookupPronunciationServerProvider"}:
+            allowed = (
+                {"client", "server"}
+                if key == "lookupPronunciationSource"
+                else {"default", "edge", "deepgram", "worker"}
+            )
+            if not isinstance(value, str) or value not in allowed:
+                raise ValueError(f"Invalid value for {key}")
+            normalized[key] = value
+        elif key == "theme":
             if value not in {"system", "light", "dark"}:
                 raise ValueError(f"Invalid value for {key}")
             normalized[key] = value

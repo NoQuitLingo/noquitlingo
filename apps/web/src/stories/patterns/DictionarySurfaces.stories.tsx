@@ -130,7 +130,6 @@ export const WordInspectorShellStates: Story = {
               inspectorData={null}
               isInspecting
               onClose={noop}
-              onPlayAudio={noop}
               onMarkAsKnown={noop}
               currentSentenceContext="The context makes the meaning clearer."
               contextExplanation=""
@@ -143,7 +142,6 @@ export const WordInspectorShellStates: Story = {
               inspectorData={null}
               isInspecting={false}
               onClose={noop}
-              onPlayAudio={noop}
               onMarkAsKnown={noop}
               currentSentenceContext="The researchers came up with a practical way to reduce noise."
               contextExplanation="**come up with** means to produce an idea, answer, or plan after thinking. In this sentence, it describes researchers proposing a useful method."

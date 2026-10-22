@@ -20,7 +20,8 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import { vocabularyApi } from "@lumoralingo/api";
+import { vocabularyApi, speechSynthesisApi } from "@lumoralingo/api";
+import * as Speech from "expo-speech";
 
 import {
   DictionaryModal,
@@ -91,7 +92,13 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }),
 }));
 
+jest.mock("expo-speech", () => ({
+  speak: jest.fn(),
+  stop: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock("@lumoralingo/api", () => ({
+  speechSynthesisApi: { synthesize: jest.fn() },
   vocabularyApi: {
     getContexts: jest.fn(),
     getUsages: jest.fn(),
@@ -133,7 +140,6 @@ const contextualModalProps = {
   onExplainStyle: jest.fn(),
   onGenerateImage: jest.fn(),
   onMarkAsKnown: jest.fn(),
-  onPlayAudio: jest.fn(),
   currentSentenceContext: "She remained tenacious during practice.",
 };
 
@@ -225,6 +231,33 @@ describe("DictionaryModal dictionary rendering", () => {
 });
 
 describe("DictionaryModal semantic interactions", () => {
+  it("pronounces the selected collocation locally rather than a normalized dictionary headword", async () => {
+    Object.defineProperty(require("react-native").AppState, "currentState", {
+      configurable: true,
+      writable: true,
+      value: "active",
+    });
+    jest.mocked(Speech.speak).mockClear();
+    const view = render(
+      <DictionaryModal
+        {...contextualModalProps}
+        selectedWord="take care"
+        inspectorData={{ word: "care", found: false }}
+      />,
+    );
+    fireEvent.press(
+      view.getByRole("button", { name: "Play pronunciation for take care" }),
+    );
+    await waitFor(() =>
+      expect(Speech.speak).toHaveBeenCalledWith(
+        "take care",
+        expect.objectContaining({ language: "en-US" }),
+      ),
+    );
+    expect(speechSynthesisApi.synthesize).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
   it("reports pronunciation before starting audio", () => {
     const onPlayAudio = jest.fn();
     const onPronunciationRequested = jest.fn();
@@ -1407,7 +1440,6 @@ describe("DictionaryModal usages", () => {
         onExplainStyle={jest.fn()}
         onGenerateImage={jest.fn()}
         onMarkAsKnown={jest.fn()}
-        onPlayAudio={jest.fn()}
         currentSentenceContext="She remained tenacious during practice."
         lookupSourceMeta={{
           sourceType: "epub",
@@ -1463,7 +1495,6 @@ describe("DictionaryModal usages", () => {
         onExplainStyle={jest.fn()}
         onGenerateImage={jest.fn()}
         onMarkAsKnown={jest.fn()}
-        onPlayAudio={jest.fn()}
         onUserActivity={onUserActivity}
         currentSentenceContext="She remained tenacious during practice."
       />,

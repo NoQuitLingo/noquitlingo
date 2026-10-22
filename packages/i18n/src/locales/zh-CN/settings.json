@@ -76,6 +76,19 @@
     "speechSpeed": "语音速度",
     "speedValue": "{{speed}} 倍"
   },
+  "lookupPronunciation": {
+    "sourceTitle": "查词发音",
+    "sourceDescription": "选择查词时单词和词组的发音方式，此设置会在设备间同步。",
+    "client": "在此设备上",
+    "server": "在服务器上",
+    "providerTitle": "服务器语音提供商",
+    "providerDescription": "此服务器提供的语音服务。所选服务会在设备间同步，凭据仅保存在服务器上。",
+    "chooseProvider": "请选择语音服务",
+    "providersLoadFailed": "无法加载此服务器的语音服务，请重试。",
+    "noProviders": "此服务器没有可用的语音服务。",
+    "providerUnavailable": "所选语音服务在此服务器上不可用，请选择可用的服务。",
+    "worker": "已配置的语音工作服务"
+  },
   "learning": {
     "sectionTitle": "学习与精听播放器",
     "markerPrefetch": "标记模式预取讲解",

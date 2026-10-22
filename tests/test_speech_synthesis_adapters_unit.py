@@ -26,6 +26,64 @@ from app.services.voice.speech_synthesis.providers.deepgram import (
 )
 
 
+@pytest.mark.asyncio
+async def test_provider_override_uses_its_own_default_voice(monkeypatch):
+    from app.config import Settings
+    from app.models.voice.speech_synthesis_schemas import SpeechSynthesisRequestBody
+    from app.services.voice.speech_synthesis.configured import (
+        create_speech_synthesis_service,
+    )
+
+    models = []
+
+    def handle(request):
+        models.append(request.url.params["model"])
+        return httpx.Response(
+            200, content=b"audio", headers={"content-type": "audio/mpeg"}
+        )
+
+    monkeypatch.setattr(
+        DeepgramSpeechSynthesisAdapter,
+        "_create_client",
+        lambda _self: httpx.AsyncClient(transport=httpx.MockTransport(handle)),
+    )
+    config = Settings(
+        _env_file=None,
+        SPEECH_SYNTHESIS_PROVIDER="edge",
+        SPEECH_SYNTHESIS_DEFAULT_VOICE_ID="en-US-AriaNeural",
+        SPEECH_SYNTHESIS_ENABLED_PROVIDERS=["deepgram"],
+        DEEPGRAM_API_KEY="test-key",
+    )
+    service = create_speech_synthesis_service(config)
+    try:
+        stream = await service.synthesize(
+            SpeechSynthesisRequestBody(text="hello").to_domain(),
+            provider_id="deepgram",
+        )
+        assert b"".join([chunk async for chunk in stream.chunks]) == b"audio"
+        await stream.aclose()
+        assert models == ["aura-asteria-en"]
+    finally:
+        await service.aclose()
+
+
+@pytest.mark.parametrize(
+    "value", ["edge,deepgram", '["edge","deepgram"]', ["edge", "deepgram"]]
+)
+def test_enabled_speech_provider_configuration_accepts_safe_ids_only(value):
+    from app.config import Settings
+    from pydantic import ValidationError
+
+    assert Settings(
+        _env_file=None, SPEECH_SYNTHESIS_ENABLED_PROVIDERS=value
+    ).SPEECH_SYNTHESIS_ENABLED_PROVIDERS == ["edge", "deepgram"]
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            SPEECH_SYNTHESIS_ENABLED_PROVIDERS="https://untrusted.example",
+        )
+
+
 class _TwoChunkStream(httpx.AsyncByteStream):
     async def __aiter__(self):
         yield b"deepgram-"

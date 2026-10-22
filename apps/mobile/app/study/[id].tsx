@@ -1236,7 +1236,6 @@ function ReadyStudyScreen({
         onGenerateImage={explainer.generateImage}
         onMarkAsKnown={handleMarkAsKnown}
         onAddToReview={handleAddToReview}
-        onPlayAudio={() => {}}
         onLookupInteraction={explainer.recordLookupInteraction}
         onLookupTerm={(term, origin) => openStudyLookup(term, term, origin)}
         currentSentenceContext={explainer.currentSentenceContext}

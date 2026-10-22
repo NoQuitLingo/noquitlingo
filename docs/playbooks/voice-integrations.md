@@ -17,16 +17,40 @@ reliably without it.
 
 | Capability            | Product boundary                         | Owner                                                  |
 | --------------------- | ---------------------------------------- | ------------------------------------------------------ |
+| Lookup pronunciation  | Synced client/server selection           | Web `WordInspector` / Mobile `DictionaryModal`         |
 | Complete-text TTS     | `POST /api/speech-synthesis`             | `app/services/voice/speech_synthesis/`                 |
 | Realtime conversation | `WS /api/voice/conversation/ws`          | `app/services/voice/realtime_conversation/`            |
 | Incremental TTS       | `WS /api/voice/synthesis/interactive/ws` | `app/services/voice/speech_synthesis/interactive/`     |
 | Realtime captions     | `WS /api/voice/captions/ws`              | `app/services/voice/realtime_caption/`                 |
 | Provider experiments  | Voice Lab only                           | `app/services/voice/voice_lab.py` and provider routers |
 
-Product clients call only authenticated LumoraLingo boundaries. They never
-choose an upstream endpoint, submit a provider key, or consume provider-private
-events. Provider selection is explicit on the backend and never silently falls
-back.
+For backend-generated speech, product clients call only authenticated
+LumoraLingo boundaries. They never choose an upstream endpoint, submit a provider
+key, or consume provider-private events. Backend provider selection is explicit
+and never silently falls back.
+
+Word/collocation lookup pronunciation has two account-synced preferences:
+`lookupPronunciationSource=client|server` (default `client`) and
+`lookupPronunciationServerProvider=default|edge|deepgram|worker` (default
+`default`). They affect lookup pronunciation, including auto-pronounce, only.
+Client mode uses browser platform speech on Web/Desktop and `expo-speech` on
+Mobile. Server mode uses the authenticated synthesis API with an optional safe
+provider ID; the legacy/unset `default` omits the override. Settings load the
+connection-local `GET /api/speech-synthesis/providers` metadata, show only enabled
+and locally configured providers, and display the actual backend default instead
+of a separate default option. Resolving that display does not write backend
+metadata into synced preferences. Preserve explicit unavailable selections and
+ask the user to choose a valid provider; never silently replace them.
+Changing the active pronunciation settings retires the current
+utterance/download. Neither mode falls back to the other. Prefer an available
+English device voice; voice quality and offline availability depend on the
+platform, and browser voices may be remote services. Preserve the local-only
+lookup policy rather than silently using a potentially remote platform voice.
+Replay, lookup replacement, close, unmount, and Mobile backgrounding retire the
+owned utterance and ignore stale callbacks. Do not switch sentence/paragraph
+playback, dictionary recordings, or Voice Lab to client speech as part of this
+lookup-only path. Adding `expo-speech` requires rebuilding the native client;
+physical iOS devices must not be in silent mode.
 
 ## Product Speech Synthesis
 
@@ -49,8 +73,21 @@ Stable rules:
 - `SPEECH_SYNTHESIS_PROVIDER` is `disabled`, `edge`, `deepgram`, or `worker`.
   When omitted, backend, standard Desktop sidecar, and Self-host use `edge`,
   which needs network access but no API key.
-- There is no `auto` provider and no fallback after a provider failure. Web must
-  not fall back to browser `SpeechSynthesis`.
+- Lookup requests may select only a safe `provider` ID (`edge`, `deepgram`, or
+  `worker`), never an endpoint or credential. The configured default provider is
+  always included in the allowlist. Additional choices require the operator allowlist
+  `SPEECH_SYNTHESIS_ENABLED_PROVIDERS` (comma-separated or JSON; empty by default).
+  A disabled backend cannot be bypassed by an override. Unavailable/unconfigured
+  choices fail explicitly; credentials and worker configuration remain local to
+  the server. The authenticated providers endpoint exposes only safe provider IDs
+  and the configured default. It filters missing Deepgram credentials and invalid
+  worker configuration, and returns no choices when globally disabled. This is
+  configuration discovery, not a live upstream availability/readiness probe.
+  Provider-specific default-voice overrides apply only to the configured default
+  provider, not to another selected engine.
+- There is no `auto` provider and no fallback after a provider failure.
+  Backend-generated TTS must not fall back to browser `SpeechSynthesis`; the
+  explicit lookup pronunciation source selection above is not a fallback.
 - Interactive text is limited to 2,000 characters by default. Keep service,
   worker, generated API, client settings, and tests aligned when changing it.
 - Preserve the adapter's real `Content-Type` and `X-Accel-Buffering: no`; never
@@ -70,6 +107,8 @@ Stable rules:
 ```env
 # Optional override; the default is edge.
 # SPEECH_SYNTHESIS_PROVIDER=deepgram
+# Optional additional providers users may explicitly choose for lookup speech.
+# SPEECH_SYNTHESIS_ENABLED_PROVIDERS=edge,deepgram,worker
 SPEECH_SYNTHESIS_MAX_TEXT_CHARS=2000
 SPEECH_SYNTHESIS_REQUEST_TIMEOUT_SECONDS=120
 SPEECH_SYNTHESIS_DEFAULT_VOICE_ID=

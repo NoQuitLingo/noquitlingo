@@ -1,3 +1,7 @@
+import type {
+  LookupPronunciationSource,
+  LookupPronunciationServerProvider,
+} from "@lumoralingo/shared";
 import type { UiLocalePreference } from "@lumoralingo/i18n";
 import type { ExplanationLocale } from "@lumoralingo/shared/language";
 import type { ThemePreference } from "@lumoralingo/shared/theme";
@@ -19,6 +23,8 @@ export interface SettingsState {
   setMobileHapticsEnabled: (enabled: boolean) => void;
   reminderTime: string;
   autoPronounce: boolean;
+  lookupPronunciationSource: LookupPronunciationSource;
+  lookupPronunciationServerProvider: LookupPronunciationServerProvider;
   markerModePrefetchExplanation: boolean;
   readingWordWiseEnabled: boolean;
   readingWordWiseIncludeUnhighlightedCollocations: boolean;
@@ -52,6 +58,10 @@ export interface SettingsState {
   setNotificationsEnabled: (enabled: boolean) => void;
   setReminderTime: (time: string) => void;
   setAutoPronounce: (enabled: boolean) => void;
+  setLookupPronunciationSource: (source: LookupPronunciationSource) => void;
+  setLookupPronunciationServerProvider: (
+    provider: LookupPronunciationServerProvider,
+  ) => void;
   setMarkerModePrefetchExplanation: (enabled: boolean) => void;
   setReadingWordWiseEnabled: (enabled: boolean) => void;
   setReadingWordWiseIncludeUnhighlightedCollocations: (

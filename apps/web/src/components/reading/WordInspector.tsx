@@ -43,6 +43,8 @@ import { StreamingMarkdown } from "./StreamingMarkdown";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { useProtectedGeneratedImageUrl } from "../../hooks/useProtectedGeneratedImageUrl";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
+import { useLookupPronunciation } from "../../hooks/useLookupPronunciation";
+import { useOptionalGlobalState } from "../../context/GlobalContext";
 
 type ActiveTab = string;
 
@@ -133,7 +135,8 @@ interface WordInspectorProps {
   isInspecting: boolean;
   onRetryDictionary?: () => void;
   onClose: () => void;
-  onPlayAudio: (word: string) => void;
+  autoPronounce?: boolean;
+  onPronunciationStarted?: (text: string, trigger: "explicit" | "auto") => void;
   onMarkAsKnown: (word: string) => void | Promise<void>;
   onAddToReview?: (word: string) => void | Promise<void>;
   onLookupInteraction?: (
@@ -217,7 +220,8 @@ const WordInspector = ({
   isInspecting,
   onRetryDictionary,
   onClose,
-  onPlayAudio,
+  autoPronounce = false,
+  onPronunciationStarted,
   onMarkAsKnown,
   onAddToReview,
   onLookupInteraction,
@@ -243,6 +247,7 @@ const WordInspector = ({
   conversation,
 }: WordInspectorProps) => {
   const { t, formatter } = useI18n();
+  const globalSettings = useOptionalGlobalState()?.state.settings;
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
   const localOnly = typedInspectorData?.lookupPolicy === "local-only";
   const [dictionaryScrollOffsets] = useState(() => new Map<string, number>());
@@ -343,6 +348,19 @@ const WordInspector = ({
   const showUsagesTab = !localOnly && usages.length > 0;
   const [now] = useState(() => Date.now());
   const lookupSourceKey = `${lookupSourceMeta?.sourceType || ""}::${lookupSourceMeta?.sourceId || ""}`;
+  const pronunciation = useLookupPronunciation({
+    text: selectedWord,
+    enabled: Boolean(selectedWord) && !localOnly,
+    scopeKey: JSON.stringify([
+      currentSentenceContext,
+      lookupSourceKey,
+      contextualLookupSessionKey,
+    ]),
+    autoPronounce,
+    onStarted: onPronunciationStarted,
+    source: globalSettings?.lookupPronunciationSource,
+    serverProvider: globalSettings?.lookupPronunciationServerProvider,
+  });
 
   const scrollContentToTop = useCallback(() => {
     const scroller = contentScrollRef.current;
@@ -649,9 +667,10 @@ const WordInspector = ({
               <button
                 onClick={() => {
                   onLookupInteraction?.({ type: "pronunciation_requested" });
-                  onPlayAudio(selectedWord);
+                  pronunciation.play();
                 }}
                 className="flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg transition-all hover:border-transparent hover:bg-action-primary-bg hover:text-text-inverse active:scale-95"
+                aria-busy={pronunciation.isPlaying}
                 aria-label={t("dictionary:actions.playPronunciationFor", {
                   term: selectedWord,
                 })}
@@ -669,6 +688,12 @@ const WordInspector = ({
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {pronunciation.failed && (
+          <p role="alert" className="px-5 py-2 text-sm text-status-error-fg">
+            {t("reading:feedback.audioUnavailableMessage")}
+          </p>
+        )}
 
         {/* Content - Using DictionaryResults */}
         <div

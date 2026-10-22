@@ -70,7 +70,6 @@ import {
   cacheDomainsForMutation,
   PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS,
 } from "@lumoralingo/shared/client-cache";
-import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import { mobilePageProgressStore } from "../../lib/mobilePageProgress";
 import {
   getMobileActionFailureFeedback,
@@ -211,15 +210,11 @@ function NativePdfReaderLifetime({
       ),
     [cache, runtimeGuard, session],
   );
-  const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
   const readerGenerationRef = useRef(0);
   const authRecoveryRef = useRef<Promise<string | null> | null>(null);
   const accessTokenRef = useRef<string | null>(null);
   const visualFallbackRequestedRef = useRef(false);
   const documentLoadStartedRef = useRef(false);
-  if (!ttsSessionRef.current) {
-    ttsSessionRef.current = new TtsPlaybackSession();
-  }
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [loadingToken, setLoadingToken] = useState(true);
   const [readerReady, setReaderReady] = useState(false);
@@ -344,7 +339,6 @@ function NativePdfReaderLifetime({
     const retire = () => {
       aliveRef.current = false;
       readerGenerationRef.current += 1;
-      void ttsSessionRef.current?.stop();
     };
     const retireScope = () => {
       retire();
@@ -444,12 +438,6 @@ function NativePdfReaderLifetime({
       }
     };
   }, [isCurrent, itemId, session]);
-
-  useEffect(() => {
-    return () => {
-      void ttsSessionRef.current?.stop();
-    };
-  }, []);
 
   const sendToReader = useCallback(
     (message: NativePdfReaderMessage) => {
@@ -711,29 +699,6 @@ function NativePdfReaderLifetime({
     session,
   ]);
 
-  const playDictionaryAudio = useCallback(
-    async (text: string) => {
-      if (!isCurrent()) return;
-      try {
-        await ttsSessionRef.current!.play(text);
-      } catch (audioError) {
-        if (!isCurrent()) return;
-        if (audioError instanceof Error && audioError.name === "AbortError") {
-          return;
-        }
-        reportMobileActionFailure(audioError, {
-          operation: "pdf.dictionary_audio.play",
-        });
-        showNativeNotice({
-          message: describeMessage("content:pdf.pronunciationFailed"),
-          tone: "warning",
-          dedupeKey: "pdf-dictionary-audio-failed",
-        });
-      }
-    },
-    [isCurrent],
-  );
-
   const markDictionaryTermKnown = useCallback(
     async (word: string) => {
       if (!isCurrent()) return;
@@ -976,7 +941,6 @@ function NativePdfReaderLifetime({
               buildNativePdfReaderScript({ type: "RETIRE" }, session),
             );
             webViewRef.current?.stopLoading();
-            void ttsSessionRef.current?.stop();
             onRestart();
           }}
           onShouldStartLoadWithRequest={(request) => {
@@ -1107,7 +1071,6 @@ function NativePdfReaderLifetime({
         onGenerateImage={generateImage}
         onMarkAsKnown={markDictionaryTermKnown}
         onAddToReview={addToReview}
-        onPlayAudio={playDictionaryAudio}
         onLookupInteraction={recordLookupInteraction}
         onLookupTerm={(term, origin) =>
           openPdfLookup(term, currentSentenceContext || term, pageIndex, origin)

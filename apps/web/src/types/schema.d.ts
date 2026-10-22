@@ -4808,6 +4808,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/speech-synthesis/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Speech Synthesis Providers */
+        get: operations["list_speech_synthesis_providers_api_speech_synthesis_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/speech-synthesis": {
         parameters: {
             query?: never;
@@ -12360,10 +12377,22 @@ export interface components {
             /** Target Duration Ms */
             target_duration_ms?: number | null;
         };
+        /**
+         * SpeechSynthesisProvidersResponse
+         * @description Safe configuration metadata, not an upstream health check.
+         */
+        SpeechSynthesisProvidersResponse: {
+            /** Default Provider */
+            default_provider: ("edge" | "deepgram" | "worker") | null;
+            /** Providers */
+            providers: ("edge" | "deepgram" | "worker")[];
+        };
         /** SpeechSynthesisRequestBody */
         SpeechSynthesisRequestBody: {
             /** Text */
             text: string;
+            /** Provider */
+            provider?: ("edge" | "deepgram" | "worker") | null;
             /** Language */
             language?: string | null;
             voice?: components["schemas"]["SpeechSynthesisVoice"];
@@ -23781,6 +23810,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_speech_synthesis_providers_api_speech_synthesis_providers_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechSynthesisProvidersResponse"];
                 };
             };
             /** @description Validation Error */

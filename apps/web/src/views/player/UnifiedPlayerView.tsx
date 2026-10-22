@@ -70,7 +70,6 @@ import {
   useSubtitleOffset,
 } from "./useSubtitleOffset";
 import { sortUnclearMarks } from "./unclearMarks";
-import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import {
   clampReplayCount,
   createReplayTask,
@@ -544,7 +543,6 @@ export default function UnifiedPlayerView() {
       contentId: scopedContentId,
     });
   const playerShellRef = useRef<HTMLDivElement | null>(null);
-  const inspectorAudioSessionRef = useRef(new TtsPlaybackSession());
   const focusReplayCueContextRef = useRef<AudioContext | null>(null);
   const focusReplayStartTimerRef = useRef<number | null>(null);
   const focusReplayStartTokenRef = useRef(0);
@@ -1700,21 +1698,6 @@ export default function UnifiedPlayerView() {
     queueAudiobookProgressSave,
   ]);
 
-  const handlePlayInspectorAudio = useCallback(
-    (text: string) => {
-      markPodcastInteraction();
-      if (!text) return;
-      inspectorAudioSessionRef.current!.play(text).catch((error) => {
-        if (error instanceof Error && error.name === "AbortError") return;
-        reportWebActionFailure(error, {
-          operation: "unified_player.pronunciation.play",
-          severity: "warning",
-        });
-      });
-    },
-    [markPodcastInteraction],
-  );
-
   // Handle word click
   const handleWordClick = useCallback(
     (
@@ -1727,10 +1710,6 @@ export default function UnifiedPlayerView() {
       markPodcastInteraction();
       const cleanWord = word.toLowerCase().trim();
       if (!cleanWord) return;
-
-      if (settings.autoPronounce && automaticLookupAudioAllowed) {
-        handlePlayInspectorAudio(cleanWord);
-      }
 
       const nextHighlights = applyLookupToStudyHighlights(
         cleanWord,
@@ -1848,16 +1827,11 @@ export default function UnifiedPlayerView() {
     [
       activityResourceId,
       activityResourceSourceId,
-      handlePlayInspectorAudio,
-      automaticLookupAudioAllowed,
       hookOpenLookup,
-      settings.autoPronounce,
       sourceType,
       segments,
       subtitleSyncedSegments,
-      bundle?.id,
       bundle?.title,
-      contentId,
       globalStudyWordSet,
       globalStudyPhraseSet,
       buildSourceId,
@@ -1869,13 +1843,6 @@ export default function UnifiedPlayerView() {
       trackPodcastControlNow,
     ],
   );
-
-  useEffect(() => {
-    const inspectorAudioSession = inspectorAudioSessionRef.current;
-    return () => {
-      inspectorAudioSession.stop();
-    };
-  }, []);
 
   const handleMarkWordAsKnown = useCallback(
     async (word: string) => {
@@ -3342,7 +3309,10 @@ export default function UnifiedPlayerView() {
             isInspecting={isInspecting}
             onRetryDictionary={retryDictionary}
             inspectorData={inspectorData}
-            onPlayAudio={handlePlayInspectorAudio}
+            autoPronounce={
+              settings.autoPronounce && automaticLookupAudioAllowed
+            }
+            onPronunciationStarted={markPodcastInteraction}
             onLookupInteraction={recordLookupInteraction}
             onMarkAsKnown={handleMarkWordAsKnown}
             onAddToReview={addToReview}

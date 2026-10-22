@@ -339,6 +339,39 @@ describe("mobile account preference synchronization", () => {
     });
   });
 
+  it("applies synced speech choices without echo and journals a later device edit", async () => {
+    const runtime = await createRuntime();
+    await runtime.initialize();
+    runtime.getPreferences.mockResolvedValue({
+      ...snapshot("en-US", 2),
+      preferences: {
+        lookupPronunciationSource: "server",
+        lookupPronunciationServerProvider: "deepgram",
+      },
+    });
+    runtime.emit("active");
+    await vi.waitFor(() =>
+      expect(runtime.store.getState().lookupPronunciationServerProvider).toBe(
+        "deepgram",
+      ),
+    );
+    expect(runtime.store.getState().lookupPronunciationSource).toBe("server");
+    expect(runtime.patchPreferences).not.toHaveBeenCalled();
+    runtime.patchPreferences.mockRejectedValue(new Error("offline"));
+    runtime.store.getState().setLookupPronunciationSource("client");
+    await vi.waitFor(() =>
+      expect(runtime.patchPreferences).toHaveBeenCalledTimes(1),
+    );
+    expect(
+      JSON.parse((await runtime.storage.getItem(runtime.pendingKey))!),
+    ).toMatchObject({
+      changes: { lookupPronunciationSource: { value: "client" } },
+    });
+    expect(runtime.store.getState().lookupPronunciationServerProvider).toBe(
+      "deepgram",
+    );
+  });
+
   it("retries a failed startup read on the next foreground event", async () => {
     const runtime = await createRuntime();
     runtime.getPreferences.mockRejectedValueOnce(new Error("offline"));

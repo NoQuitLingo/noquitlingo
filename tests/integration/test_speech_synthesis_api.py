@@ -9,6 +9,10 @@ from starlette.requests import ClientDisconnect
 from app.api.deps.auth import get_current_user_id
 from app.api.routers.voice_interfaces import speech_synthesis
 from app.app_factory import register_exception_handlers
+from app.config import Settings
+from app.services.voice.speech_synthesis.configured import (
+    create_speech_synthesis_service,
+)
 from app.services.voice.speech_synthesis.base import (
     SynthesisAudioInfo,
     SynthesisCapabilities,
@@ -131,6 +135,61 @@ class _DisconnectAdapter(_ApiAdapter):
             ),
             chunks=self._chunks,
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("default_provider", "enabled", "status", "error"),
+    [
+        ("edge", frozenset({"deepgram"}), 200, None),
+        ("edge", frozenset(), 503, "speech.synthesis.provider.not.configured"),
+        ("disabled", frozenset({"deepgram"}), 503, "speech.synthesis.disabled"),
+    ],
+)
+async def test_explicit_provider_is_allowlisted_and_does_not_change_server_default(
+    default_provider, enabled, status, error
+):
+    class DeepgramAdapter(_ApiAdapter):
+        provider_id = "deepgram"
+
+    app = FastAPI()
+    register_exception_handlers(app)
+    app.include_router(speech_synthesis.router)
+    service = SpeechSynthesisService(
+        provider_id=default_provider,
+        registry=SpeechSynthesisRegistry(
+            {
+                "edge": _ApiAdapter(),
+                "deepgram": DeepgramAdapter(),
+                "disabled": DisabledSpeechSynthesisAdapter(),
+            }
+        ),
+        max_text_chars=2000,
+        enabled_provider_ids=enabled,
+    )
+    app.dependency_overrides[get_current_user_id] = lambda: "user-1"
+    app.dependency_overrides[speech_synthesis.get_speech_synthesis_service] = lambda: (
+        service
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/api/speech-synthesis", json={"text": "take care", "provider": "deepgram"}
+        )
+        assert response.status_code == status
+        if error:
+            assert response.json()["error"] == error
+        else:
+            assert response.headers["x-lumora-synthesis-provider"] == "deepgram"
+            assert response.content == b"first-second"
+            default = await client.post("/api/speech-synthesis", json={"text": "hello"})
+            assert default.headers["x-lumora-synthesis-provider"] == "edge"
+        invalid = await client.post(
+            "/api/speech-synthesis",
+            json={"text": "hello", "provider": "https://untrusted.example"},
+        )
+        assert invalid.status_code == 422
 
 
 @pytest.mark.asyncio
@@ -427,6 +486,85 @@ async def test_post_speech_synthesis_forwards_retry_after_for_capacity():
     payload = response.json()
     assert payload["error"] == "speech.synthesis.capacity.exhausted"
     assert payload["retryable"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("default", "enabled", "key", "worker_url", "worker_key", "providers"),
+    [
+        (
+            "edge",
+            ["deepgram", "worker"],
+            "secret",
+            "not-a-url",
+            "private",
+            ["edge", "deepgram"],
+        ),
+        (
+            "deepgram",
+            ["edge"],
+            "secret",
+            "http://127.0.0.1:8021",
+            "",
+            ["deepgram", "edge"],
+        ),
+        ("edge", ["deepgram", "worker"], "", "https://private.worker", "", ["edge"]),
+        ("worker", [], "", "http://127.0.0.1:8021", "", ["worker"]),
+        ("edge", ["worker"], "", "http://[::1", "", ["edge"]),
+        ("edge", ["worker"], "", "http://localhost:99999", "", ["edge"]),
+        ("deepgram", [], "", "not-a-url", "", []),
+        (
+            "disabled",
+            ["edge", "deepgram", "worker"],
+            "secret",
+            "https://private.worker",
+            "private",
+            [],
+        ),
+    ],
+)
+async def test_provider_discovery_exposes_only_enabled_configured_ids(
+    default, enabled, key, worker_url, worker_key, providers
+):
+    service = create_speech_synthesis_service(
+        Settings(
+            _env_file=None,
+            SPEECH_SYNTHESIS_PROVIDER=default,
+            SPEECH_SYNTHESIS_ENABLED_PROVIDERS=enabled,
+            DEEPGRAM_API_KEY=key,
+            SPEECH_SYNTHESIS_WORKER_URL=worker_url,
+            SPEECH_SYNTHESIS_WORKER_API_KEY=worker_key,
+        )
+    )
+    app = FastAPI()
+    app.include_router(speech_synthesis.router)
+    app.dependency_overrides[get_current_user_id] = lambda: "user-1"
+    app.dependency_overrides[speech_synthesis.get_speech_synthesis_service] = lambda: (
+        service
+    )
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            response = await client.get("/api/speech-synthesis/providers")
+        assert response.status_code == 200
+        assert response.json() == {
+            "default_provider": None if default == "disabled" else default,
+            "providers": providers,
+        }
+    finally:
+        await service.aclose()
+
+
+@pytest.mark.asyncio
+async def test_provider_discovery_requires_authentication():
+    app = FastAPI()
+    app.include_router(speech_synthesis.router)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get("/api/speech-synthesis/providers")
+    assert response.status_code == 401
 
 
 @pytest.mark.asyncio

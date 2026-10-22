@@ -455,7 +455,6 @@ it("retains WordInspector's loading, image alt and generation fallback without a
       inspectorData={null}
       isInspecting={false}
       onClose={() => {}}
-      onPlayAudio={() => {}}
       onMarkAsKnown={() => {}}
       currentSentenceContext="Clarity matters."
       contextExplanation="A clear meaning."

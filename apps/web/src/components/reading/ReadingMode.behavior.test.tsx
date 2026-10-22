@@ -386,11 +386,15 @@ vi.mock("./WordInspector", () => ({
   default: (props: {
     onMarkAsKnown: (word: string) => void | Promise<void>;
     onUserActivity?: () => void;
+    autoPronounce?: boolean;
     showVocabularyActions?: boolean;
     selectedWord?: string | null;
     isWordKnown?: boolean;
   }) => (
     <div>
+      <span data-testid="lookup-auto-pronunciation">
+        {props.autoPronounce ? "enabled" : "disabled"}
+      </span>
       <span data-testid="word-inspector-mastery">
         {props.isWordKnown ? "known" : "learning"}
       </span>
@@ -732,7 +736,7 @@ describe("ReadingMode behavior", () => {
   });
 
   it.each([false, true])(
-    "respects the automatic cloud lookup audio fence (allowed: %s)",
+    "passes automatic lookup audio admission to the client speech owner (allowed: %s)",
     async (allowed) => {
       globalStateMocks.autoPronounce = true;
       sharedMocks.useWordExplainer.mockReturnValue({
@@ -764,7 +768,10 @@ describe("ReadingMode behavior", () => {
         await screen.findByRole("button", { name: /mark opaque/i }),
       );
       expect(sharedMocks.handleWordClick).toHaveBeenCalled();
-      expect(lookupAudioMocks.play).toHaveBeenCalledTimes(allowed ? 1 : 0);
+      expect(screen.getByTestId("lookup-auto-pronunciation")).toHaveTextContent(
+        allowed ? "enabled" : "disabled",
+      );
+      expect(lookupAudioMocks.play).not.toHaveBeenCalled();
     },
   );
 

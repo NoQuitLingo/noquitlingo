@@ -70,6 +70,21 @@ describe("ttsAudio", () => {
     expect(handle.objectUrl).toBe("blob:tts-audio");
   });
 
+  it("forwards an explicit lookup provider through the authenticated playback session", async () => {
+    synthesizeMock.mockResolvedValue(
+      new Response(new Blob(["audio"]), {
+        headers: { "Content-Type": "audio/mpeg" },
+      }),
+    );
+    const session = new TtsPlaybackSession();
+    await session.play("take care", undefined, { provider: "worker" });
+    expect(synthesizeMock).toHaveBeenCalledWith(
+      { text: "take care", provider: "worker" },
+      { signal: expect.any(AbortSignal) },
+    );
+    session.stop();
+  });
+
   it("propagates the shared stable API error without creating an object URL", async () => {
     synthesizeMock.mockRejectedValue(
       Object.assign(new Error("Worker capacity is exhausted"), {

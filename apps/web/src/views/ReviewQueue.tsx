@@ -291,7 +291,6 @@ const ReviewQueue = () => {
       if (!word || !currentItem) return;
       const persisted = await ensureForgotBeforeAnswerHelp("lookup");
       if (!persisted) return;
-      if (settings.autoPronounce) playAudio(word, "lookup_term", "auto");
       const resourceId = currentItem.source_id || String(currentItem.id);
       reviewActivity.lookupOpened({
         sourceId: "web:sentence-review",
@@ -319,13 +318,7 @@ const ReviewQueue = () => {
         lookupOrigin,
       });
     },
-    [
-      currentItem,
-      ensureForgotBeforeAnswerHelp,
-      openLookup,
-      playAudio,
-      settings.autoPronounce,
-    ],
+    [currentItem, ensureForgotBeforeAnswerHelp, openLookup],
   );
 
   const reviewActivityTitle = t("learning:sentenceReview.title");
@@ -448,7 +441,10 @@ const ReviewQueue = () => {
           isInspecting={isInspecting}
           onRetryDictionary={retryDictionary}
           onClose={closeInspector}
-          onPlayAudio={(text) => playAudio(text, "lookup_term", "explicit")}
+          autoPronounce={settings.autoPronounce}
+          onPronunciationStarted={(_text, trigger) =>
+            recordAudioPlayed("lookup_term", trigger)
+          }
           onLookupInteraction={recordLookupInteraction}
           onUserActivity={recordReviewInteraction}
           onMarkAsKnown={() => {}}

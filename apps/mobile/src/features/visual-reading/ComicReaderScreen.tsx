@@ -87,7 +87,6 @@ import { mobileRoutes } from "../../navigation/routes";
 import { rgbaToken } from "../../styles/tokens";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
-import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import {
   appendComicAssetRetryParam,
@@ -884,11 +883,6 @@ function VisualPageReaderScreen({
   const ocrControllersRef = useRef(new Map<string, AbortController>());
   const lastOcrRefreshRef = useRef("");
   const ocrResourceKeyRef = useRef("");
-  const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
-  if (!ttsSessionRef.current) {
-    ttsSessionRef.current = new TtsPlaybackSession();
-  }
-
   const pageCount = pages.length;
   const pagePosition = getComicPagePosition(currentPage, pageCount);
   const pageLabel = t("content:comic.pagePosition", {
@@ -1044,12 +1038,6 @@ function VisualPageReaderScreen({
   useEffect(() => {
     setActiveOcrRegion(null);
   }, [currentPage, readerMode]);
-
-  useEffect(() => {
-    return () => {
-      void ttsSessionRef.current?.stop();
-    };
-  }, []);
 
   useEffect(() => {
     NativeStatusBar?.setHidden?.(true, "fade");
@@ -1580,19 +1568,6 @@ function VisualPageReaderScreen({
     },
     [activeOcrRegion, highlightState.masteredWordSet, openVisualLookup],
   );
-
-  const playDictionaryAudio = useCallback(async (text: string) => {
-    try {
-      await ttsSessionRef.current!.play(text);
-    } catch (e) {
-      if (e instanceof Error && e.name === "AbortError") return;
-      showNativeNotice({
-        message: describeMessage("content:comic.pronunciationFailed"),
-        tone: "warning",
-        dedupeKey: "comic-dictionary-audio-failed",
-      });
-    }
-  }, []);
 
   const markDictionaryTermKnown = useCallback(
     async (word: string) => {
@@ -2757,7 +2732,6 @@ function VisualPageReaderScreen({
         onGenerateImage={generateImage}
         onMarkAsKnown={markDictionaryTermKnown}
         onAddToReview={addToReview}
-        onPlayAudio={playDictionaryAudio}
         onLookupInteraction={recordLookupInteraction}
         onLookupTerm={(term, origin) =>
           openVisualLookup(

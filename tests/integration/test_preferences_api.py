@@ -42,6 +42,8 @@ async def test_preferences_defaults(db_only_client, monkeypatch):
     assert data["preferences"]["theme"] == "system"
     assert data["preferences"]["uiLocalePreference"] == "system"
     assert data["preferences"]["autoPronounce"] is True
+    assert data["preferences"]["lookupPronunciationSource"] == "client"
+    assert data["preferences"]["lookupPronunciationServerProvider"] == "default"
     assert (
         data["preferences"]["readingWordWiseIncludeUnhighlightedCollocations"] is False
     )
@@ -67,6 +69,8 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
                 "uiLocalePreference": "ar-SA",
                 "explanationLocale": "th-TH",
                 "podcastSpeed": 1.25,
+                "lookupPronunciationSource": "server",
+                "lookupPronunciationServerProvider": "deepgram",
                 "collocationDisplayLevel": "full",
                 "contextualLookupMaxTurns": 7,
                 "learningLanguage": " EN ",
@@ -84,6 +88,18 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
     assert data["preferences"]["uiLocalePreference"] == "ar-SA"
     assert data["preferences"]["explanationLocale"] == "th-TH"
     assert data["preferences"]["podcastSpeed"] == 1.25
+    subsequent_client = await db_only_client.get(
+        "/api/settings/preferences", headers=headers
+    )
+    assert (
+        subsequent_client.json()["preferences"]["lookupPronunciationSource"] == "server"
+    )
+    assert (
+        subsequent_client.json()["preferences"]["lookupPronunciationServerProvider"]
+        == "deepgram"
+    )
+    assert data["field_updated_at"]["lookupPronunciationSource"]
+    assert data["field_updated_at"]["lookupPronunciationServerProvider"]
     assert data["preferences"]["collocationDisplayLevel"] == "full"
     assert data["preferences"]["contextualLookupMaxTurns"] == 7
     assert data["preferences"]["learningLanguage"] == "en"
@@ -159,6 +175,10 @@ async def test_preferences_reject_unknown_and_local_only_keys(
     [
         {"betaFeaturesEnabled": "true"},
         {"theme": "auto"},
+        {"lookupPronunciationSource": "auto"},
+        {"lookupPronunciationSource": ["server"]},
+        {"lookupPronunciationServerProvider": "https://untrusted.example"},
+        {"lookupPronunciationServerProvider": None},
         {"uiLocalePreference": "en-GB"},
         {"explanationLocale": "en-GB"},
         {"collocationDisplayLevel": "expert"},

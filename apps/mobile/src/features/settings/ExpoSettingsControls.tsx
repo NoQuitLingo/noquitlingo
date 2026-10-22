@@ -76,6 +76,7 @@ type ExpoSettingsSwitchProps = {
 
 type ExpoSettingsPickerProps<T extends PickerValue> = {
   accessibilityLabel?: string;
+  placeholder?: string;
   value: T;
   options: ExpoSettingsPickerOption<T>[];
   onValueChange: (value: T) => void;
@@ -447,6 +448,7 @@ export function ExpoSettingsSwitch({
 
 export function ExpoSettingsPicker<T extends PickerValue>({
   accessibilityLabel,
+  placeholder = "",
   value,
   options,
   onValueChange,
@@ -462,7 +464,7 @@ export function ExpoSettingsPicker<T extends PickerValue>({
     settingsPickerTextFieldColors,
   } = useThemedValue(nativeControlValuesByTheme);
   const selectedLabel =
-    options.find((option) => option.value === value)?.label ?? "";
+    options.find((option) => option.value === value)?.label ?? placeholder;
   const selectedLabelState = useNativeState(selectedLabel);
   const [expanded, setExpanded] = useState(false);
   const [androidPickerWidth, setAndroidPickerWidth] = useState(0);

@@ -28,6 +28,33 @@ function fixture() {
   journal.activate();
   return { values, storage, journal };
 }
+describe("lookup pronunciation preference synchronization", () => {
+  it("retains offline source/provider choices across restart without leaking them to another account", async () => {
+    const { journal, storage } = fixture();
+    await journal.update({
+      lookupPronunciationSource: "server",
+      lookupPronunciationServerProvider: "worker",
+    });
+    journal.retire();
+    const restarted = new PreferenceJournal({ ...storage }, account);
+    restarted.activate();
+    await restarted.hydrate();
+    expect(restarted.getSnapshot().preferences).toMatchObject({
+      lookupPronunciationSource: "server",
+      lookupPronunciationServerProvider: "worker",
+    });
+    const other = new PreferenceJournal(storage, { ...account, userId: "b" });
+    other.activate();
+    await other.hydrate();
+    expect(other.getSnapshot().preferences).toMatchObject({
+      lookupPronunciationSource: "client",
+      lookupPronunciationServerProvider: "default",
+    });
+    restarted.retire();
+    other.retire();
+  });
+});
+
 describe("Beta preference synchronization", () => {
   it("restores an offline toggle after restart without applying it to another account", async () => {
     const { journal, storage } = fixture();

@@ -76,6 +76,19 @@
     "speechSpeed": "Sprechgeschwindigkeit",
     "speedValue": "{{speed}}×"
   },
+  "lookupPronunciation": {
+    "sourceTitle": "Aussprache bei der Wortsuche",
+    "sourceDescription": "Wähle, wie nachgeschlagene Wörter und Wendungen gesprochen werden. Die Einstellung wird geräteübergreifend synchronisiert.",
+    "client": "Auf diesem Gerät",
+    "server": "Auf dem Server",
+    "providerTitle": "Sprachanbieter des Servers",
+    "providerDescription": "Auf diesem Server verfügbare Sprachanbieter. Deine Auswahl wird zwischen Geräten synchronisiert; Zugangsdaten bleiben auf dem Server.",
+    "chooseProvider": "Anbieter auswählen",
+    "providersLoadFailed": "Die Sprachanbieter dieses Servers konnten nicht geladen werden. Versuche es erneut.",
+    "noProviders": "Auf diesem Server sind keine Sprachanbieter verfügbar.",
+    "providerUnavailable": "Der ausgewählte Anbieter ist auf diesem Server nicht verfügbar. Wähle einen verfügbaren Anbieter.",
+    "worker": "Konfigurierter Sprachdienst"
+  },
   "learning": {
     "sectionTitle": "Lernen und Intensiv-Player",
     "markerPrefetch": "Erklärung im Markierungsmodus vorladen",

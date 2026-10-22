@@ -44,6 +44,7 @@ import {
 import Reanimated from "react-native-reanimated";
 import { useModalSheetMotion } from "./ui/useModalSheetMotion";
 import { vocabularyApi } from "@lumoralingo/api";
+import { useSettingsStore } from "@lumoralingo/store";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -77,6 +78,7 @@ import { rgbaToken } from "../styles/tokens";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
 import { createThemedStyles } from "../theme/mobileTheme";
+import { useLookupPronunciation } from "../hooks/useLookupPronunciation";
 
 type ActiveTab = string;
 
@@ -210,7 +212,8 @@ interface DictionaryModalProps {
   onMarkAsKnown: (word: string) => void;
   onAddToReview?: (word: string) => void;
   showVocabularyActions?: boolean;
-  onPlayAudio: (text: string) => void;
+  autoPronounce?: boolean;
+  onPronunciationStarted?: (text: string, trigger: "explicit" | "auto") => void;
   onLookupInteraction?: (
     detail: Extract<
       LookupObservationDetail,
@@ -440,13 +443,15 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
   isPlaying,
   onPlayAudio,
   onPronunciationRequested,
-  allowCloudAudio = true,
+  allowPronunciation = true,
+  pronunciationText = selectedWord,
 }: {
   selectedWord: string | null;
   isPlaying: boolean;
   onPlayAudio: (text: string) => void;
   onPronunciationRequested?: () => void;
-  allowCloudAudio?: boolean;
+  allowPronunciation?: boolean;
+  pronunciationText?: string | null;
 }) {
   const { t } = useI18n();
   const { nativeWindFallbacks, colors } = useMobileTheme();
@@ -473,11 +478,11 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
             {selectedWord || t("dictionary:status.lookingUp")}
           </Text>
         </View>
-        {selectedWord && allowCloudAudio && (
+        {selectedWord && allowPronunciation && (
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel={t("dictionary:actions.playPronunciationFor", {
-              term: selectedWord,
+              term: pronunciationText || selectedWord,
             })}
             accessibilityState={{ busy: isPlaying }}
             onPress={() => {
@@ -1198,7 +1203,8 @@ function DictionaryModalContent({
   onMarkAsKnown,
   onAddToReview,
   showVocabularyActions = true,
-  onPlayAudio,
+  autoPronounce = false,
+  onPronunciationStarted,
   onLookupInteraction,
   onLookupTerm,
   onUserActivity,
@@ -1214,6 +1220,12 @@ function DictionaryModalContent({
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const localOnly = inspectorData?.lookupPolicy === "local-only";
+  const lookupPronunciationSource = useSettingsStore(
+    (state) => state.lookupPronunciationSource,
+  );
+  const lookupPronunciationServerProvider = useSettingsStore(
+    (state) => state.lookupPronunciationServerProvider,
+  );
   const [history, setHistory] = useState<VocabularyContextItem[]>([]);
   const [usages, setUsages] = useState<VocabularyContextItem[]>([]);
   const [isHistoryLoading, setIsHistoryLoading] = useState(() =>
@@ -1282,7 +1294,6 @@ function DictionaryModalContent({
     visible &&
     activeDictionarySource?.body?.kind === "html" &&
     activeDictionarySource?.source?.origin === "device";
-  const [isPlaying, setIsPlaying] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
   const [contentHeight, setContentHeight] = useState(0);
   const [tabsHeight, setTabsHeight] = useState(0);
@@ -1437,6 +1448,15 @@ function DictionaryModalContent({
     });
     return `${baseToken}::${lookupSourceKey}`;
   }, [visible, selectedWord, currentSentenceContext, lookupSourceKey]);
+  const pronunciation = useLookupPronunciation({
+    text: selectedWord,
+    enabled: visible && !localOnly,
+    scopeKey: `${resetToken}::${contextualLookupSessionKey}`,
+    autoPronounce,
+    onStarted: onPronunciationStarted,
+    source: lookupPronunciationSource,
+    serverProvider: lookupPronunciationServerProvider,
+  });
 
   useEffect(() => {
     if (!visible) {
@@ -1697,13 +1717,23 @@ function DictionaryModalContent({
             </View>
             <DictionaryModalHeader
               selectedWord={inspectorData?.word || selectedWord}
-              allowCloudAudio={!localOnly}
-              isPlaying={isPlaying}
-              onPlayAudio={onPlayAudio}
+              pronunciationText={selectedWord}
+              allowPronunciation={!localOnly}
+              isPlaying={pronunciation.isPlaying}
+              onPlayAudio={() => pronunciation.play()}
               onPronunciationRequested={() =>
                 onLookupInteraction?.({ type: "pronunciation_requested" })
               }
             />
+            {pronunciation.failed && (
+              <Text
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+                className="px-4 py-2 text-sm text-status-error-fg"
+              >
+                {t("reading:feedback.audioUnavailableMessage")}
+              </Text>
+            )}
           </View>
         </GestureDetector>
 

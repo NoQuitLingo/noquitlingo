@@ -25,7 +25,6 @@ const base = {
   selectedWord: "us",
   isInspecting: false,
   onClose: vi.fn(),
-  onPlayAudio: vi.fn(),
   onMarkAsKnown: vi.fn(),
   onLookupTerm: vi.fn(),
   currentSentenceContext: "US and us.",
@@ -112,6 +111,17 @@ beforeEach(() => {
       .background,
   ).not.toBe("");
   vi.clearAllMocks();
+  vi.stubGlobal("speechSynthesis", {
+    getVoices: () => [],
+    speak: vi.fn(),
+    cancel: vi.fn(),
+  });
+  vi.stubGlobal(
+    "SpeechSynthesisUtterance",
+    class {
+      constructor(public text: string) {}
+    },
+  );
   window.lumoraDesktop = {
     localDictionaries: {
       available: true,
@@ -123,6 +133,7 @@ beforeEach(() => {
 afterEach(() => {
   styles.remove();
   delete window.lumoraDesktop;
+  vi.unstubAllGlobals();
 });
 describe("linked dictionary in existing Web inspector", () => {
   it("resolves semantic Web CSS themes without rereading a mounted definition", async () => {
@@ -257,7 +268,7 @@ describe("linked dictionary in existing Web inspector", () => {
     );
     expect(getWordContexts).not.toHaveBeenCalled();
     expect(getWordUsages).not.toHaveBeenCalled();
-    expect(base.onPlayAudio).not.toHaveBeenCalled();
+    expect(window.speechSynthesis.speak).not.toHaveBeenCalled();
     unmount();
   });
   it("keeps app pronunciation available for an active device dictionary tab", async () => {
@@ -274,7 +285,9 @@ describe("linked dictionary in existing Web inspector", () => {
     );
     await screen.findByTitle("Dictionary content");
     fireEvent.click(screen.getByLabelText("Play pronunciation for us"));
-    expect(base.onPlayAudio).toHaveBeenCalledWith("us");
+    expect(window.speechSynthesis.speak).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "us" }),
+    );
   });
   it("keeps the local pending tab ahead of a ready remote tab and offers source recovery", () => {
     render(

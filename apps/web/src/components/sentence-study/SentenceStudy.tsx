@@ -80,7 +80,6 @@ import {
   resolveWebActionFailure,
 } from "../../utils/actionFailureReporting";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
-import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import {
   resolveSentenceStudyInitialIndex,
   type SentenceStudyContentProgress,
@@ -354,7 +353,6 @@ const ScopedSentenceStudy = () => {
   const { addToast } = useToast();
 
   // Refs
-  const ttsSessionRef = useRef(new TtsPlaybackSession());
   const [studySessionId, setStudySessionId] = useState(
     createSentenceStudySessionId,
   );
@@ -1185,38 +1183,6 @@ const ScopedSentenceStudy = () => {
     };
   }, [currentIndex, view, flatSentences]);
 
-  const playAudio = useCallback(
-    (text: string) => {
-      if (!text) return;
-      ttsSessionRef.current!.play(text).catch((error) => {
-        if (error instanceof Error && error.name === "AbortError") return;
-        const feedback = resolveWebActionFailure(
-          error,
-          {
-            title: t("learning:sentenceStudy.errors.audioUnavailableTitle"),
-            message: t("learning:sentenceStudy.errors.audioUnavailableMessage"),
-            titleDescriptor: describeMessage(
-              "learning:sentenceStudy.errors.audioUnavailableTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "learning:sentenceStudy.errors.audioUnavailableMessage",
-            ),
-          },
-          { operation: "sentence_study.pronunciation.play" },
-        );
-        addToast(formatMessage(feedback.messageDescriptor), "error");
-      });
-    },
-    [addToast, formatMessage, t],
-  );
-
-  useEffect(() => {
-    const ttsSession = ttsSessionRef.current;
-    return () => {
-      ttsSession.stop();
-    };
-  }, []);
-
   async function startStudying(
     sourceId: string,
     options: {
@@ -1705,9 +1671,6 @@ const ScopedSentenceStudy = () => {
           return;
         }
 
-        if (settings.autoPronounce) {
-          playAudio(cleanWord);
-        }
         sentenceStudyActivity.lookupOpened({
           sourceId: "web:sentence-study",
           resource: {
@@ -1752,8 +1715,6 @@ const ScopedSentenceStudy = () => {
       currentArticle?.id,
       currentArticle?.title,
       currentArticle?.content_revision,
-      playAudio,
-      settings.autoPronounce,
       addToast,
       formatMessage,
       t,
@@ -2623,7 +2584,7 @@ const ScopedSentenceStudy = () => {
           isInspecting={isInspecting}
           onRetryDictionary={retryDictionary}
           onClose={closeInspector}
-          onPlayAudio={playAudio}
+          autoPronounce={settings.autoPronounce}
           onLookupInteraction={recordLookupInteraction}
           onMarkAsKnown={handleMarkAsKnown}
           onAddToReview={addToReview}

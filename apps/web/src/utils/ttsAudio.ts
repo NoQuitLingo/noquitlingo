@@ -70,6 +70,7 @@ export async function playAuthenticatedTts(
   previousHandle: TtsPlaybackHandle | null = null,
   playbackRate?: number,
   signal?: AbortSignal,
+  request: Omit<SpeechSynthesisRequest, "text"> = {},
 ): Promise<TtsPlaybackHandle> {
   const trimmedText = text.trim();
   if (!trimmedText) {
@@ -80,7 +81,7 @@ export async function playAuthenticatedTts(
 
   const audioBlob = await requestAuthenticatedTtsAudio(
     trimmedText,
-    {},
+    request,
     signal,
   );
   if (signal?.aborted) throw createAbortError();
@@ -130,7 +131,11 @@ export class TtsPlaybackSession {
   private controller: AbortController | null = null;
   private handle: TtsPlaybackHandle | null = null;
 
-  async play(text: string, playbackRate?: number): Promise<TtsPlaybackHandle> {
+  async play(
+    text: string,
+    playbackRate?: number,
+    request: Omit<SpeechSynthesisRequest, "text"> = {},
+  ): Promise<TtsPlaybackHandle> {
     this.stop();
     const generation = this.generation;
     const controller = new AbortController();
@@ -142,6 +147,7 @@ export class TtsPlaybackSession {
         null,
         playbackRate,
         controller.signal,
+        request,
       );
       if (this.generation !== generation || controller.signal.aborted) {
         stopAndReleaseTts(handle);

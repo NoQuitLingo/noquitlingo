@@ -21,6 +21,7 @@ export * from "./clientReadQueryLifecycle";
 export * from "./useSourceLibraryReadModel";
 export * from "./useNavigationReadModel";
 export * from "./useCacheAdmission";
+export * from "./useSpeechSynthesisProviders";
 export * from "./useLibraryCatalogReadModels";
 export * from "./useContentUploadSelection";
 export * from "./useLibraryCollectionsReadModel";

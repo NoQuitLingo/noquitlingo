@@ -22,6 +22,10 @@ import {
   DEFAULT_THEME_PREFERENCE,
   SYNCED_PREFERENCE_KEYS,
   isExplanationLocale,
+  isLookupPronunciationSource,
+  isLookupPronunciationServerProvider,
+  type LookupPronunciationSource,
+  type LookupPronunciationServerProvider,
   normalizeContextualLookupMaxTurns,
   normalizeExplanationLocale,
   normalizeThemePreference,
@@ -56,6 +60,8 @@ export interface GlobalSettings {
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
   autoPronounce: boolean;
+  lookupPronunciationSource: LookupPronunciationSource;
+  lookupPronunciationServerProvider: LookupPronunciationServerProvider;
   markerModePrefetchExplanation: boolean;
   readingWordWiseEnabled: boolean;
   readingWordWiseIncludeUnhighlightedCollocations: boolean;
@@ -102,6 +108,8 @@ export const DEFAULT_SETTINGS = {
   theme: DEFAULT_THEME_PREFERENCE,
   uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
   autoPronounce: true,
+  lookupPronunciationSource: "client" as const,
+  lookupPronunciationServerProvider: "default" as const,
   markerModePrefetchExplanation: true,
   readingWordWiseEnabled: false,
   readingWordWiseIncludeUnhighlightedCollocations: false,
@@ -278,6 +286,17 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
         ? {
             ...parsed,
             betaFeaturesEnabled: parsed.betaFeaturesEnabled === true,
+            lookupPronunciationSource: isLookupPronunciationSource(
+              parsed.lookupPronunciationSource,
+            )
+              ? parsed.lookupPronunciationSource
+              : "client",
+            lookupPronunciationServerProvider:
+              isLookupPronunciationServerProvider(
+                parsed.lookupPronunciationServerProvider,
+              )
+                ? parsed.lookupPronunciationServerProvider
+                : "default",
             theme: normalizeThemePreference(parsed.theme),
             uiLocalePreference: normalizeUiLocalePreference(
               parsed.uiLocalePreference,
@@ -657,8 +676,10 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
   );
 };
 
+export const useOptionalGlobalState = () => useContext(GlobalContext);
+
 export const useGlobalState = () => {
-  const context = useContext(GlobalContext);
+  const context = useOptionalGlobalState();
   if (!context) {
     throw new Error("useGlobalState must be used within a GlobalProvider");
   }

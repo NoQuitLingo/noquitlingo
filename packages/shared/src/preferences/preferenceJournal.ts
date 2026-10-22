@@ -148,6 +148,8 @@ export class PreferenceJournal {
       preferences: {
         // A newly selected account must not retain another account's Beta flag.
         betaFeaturesEnabled: false,
+        lookupPronunciationSource: "client",
+        lookupPronunciationServerProvider: "default",
         ...this.snapshot.preferences,
         ...Object.fromEntries(
           Object.entries(this.pending.changes).map(([key, row]) => [

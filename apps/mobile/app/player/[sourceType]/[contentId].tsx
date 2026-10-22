@@ -3829,7 +3829,6 @@ export default function UnifiedPlayerRoute() {
         onGenerateImage={generateImage}
         onMarkAsKnown={onMarkAsKnown}
         onAddToReview={onAddWordToReview}
-        onPlayAudio={() => {}}
         onLookupInteraction={recordLookupInteraction}
         onLookupTerm={(term, origin) =>
           handleContextualWordClick(

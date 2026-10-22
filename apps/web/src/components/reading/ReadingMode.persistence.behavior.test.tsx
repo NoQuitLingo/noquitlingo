@@ -130,8 +130,8 @@ vi.mock("./ReaderView", async () => {
     },
   };
 });
-vi.mock("../../context/GlobalContext", () => ({
-  useGlobalState: () => ({
+vi.mock("../../context/GlobalContext", () => {
+  const useSettingsContext = () => ({
     state: {
       settings: {
         activeWordbookWords: [],
@@ -141,8 +141,12 @@ vi.mock("../../context/GlobalContext", () => ({
       },
     },
     actions: { updateSetting: vi.fn() },
-  }),
-}));
+  });
+  return {
+    useGlobalState: useSettingsContext,
+    useOptionalGlobalState: useSettingsContext,
+  };
+});
 vi.mock("../../context/PodcastContext", () => ({
   usePodcast: () => ({ currentEpisode: null }),
 }));

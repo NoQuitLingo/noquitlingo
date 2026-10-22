@@ -71,6 +71,8 @@ import {
 } from "react";
 import {
   SUPPORTED_EXPLANATION_LOCALES,
+  LOOKUP_PRONUNCIATION_SOURCES,
+  useSpeechSynthesisProviders,
   getDefaultDictionarySourceIds,
   getServerHostLabel,
   normalizeDictionaryRuntimeState,
@@ -381,6 +383,7 @@ const Item = memo(function SettingsItem({
   onSwitch,
   pickerValue,
   pickerOptions,
+  pickerPlaceholder,
   onPickerChange,
   segmentedValue,
   segmentedOptions,
@@ -452,6 +455,7 @@ const Item = memo(function SettingsItem({
             accessibilityLabel={label}
             onValueChange={onPickerChange}
             options={pickerOptions}
+            placeholder={pickerPlaceholder}
             testID={controlTestID}
             value={pickerValue}
           />
@@ -629,6 +633,10 @@ function SettingsScreen({
     setMobileHapticsEnabled,
     reminderTime,
     autoPronounce,
+    lookupPronunciationSource = "client",
+    lookupPronunciationServerProvider = "default",
+    setLookupPronunciationSource,
+    setLookupPronunciationServerProvider,
     markerModePrefetchExplanation,
     readingWordWiseEnabled,
     readingWordWiseIncludeUnhighlightedCollocations,
@@ -663,6 +671,11 @@ function SettingsScreen({
     setEnabledDictionarySourceIds,
     setContextualLookupMaxTurns,
   } = useSettingsStore();
+  const speechProviders = useSpeechSynthesisProviders({
+    cache: getMobileClientCache(),
+    enabled: screen === "learning" && lookupPronunciationSource === "server",
+    savedProvider: lookupPronunciationServerProvider,
+  });
   const router = useRouter();
   const uiLocaleOptions: ExpoSettingsPickerOption<UiLocalePreference>[] = [
     { label: t("settings:language.options.system"), value: "system" },
@@ -1764,6 +1777,86 @@ function SettingsScreen({
     <>
       {renderHeader(t("settings:screen.groups.learning"))}
       <Section title={t("settings:learning.sectionTitle")}>
+        <Item
+          icon={Volume2}
+          label={t("settings:lookupPronunciation.sourceTitle")}
+          pickerValue={lookupPronunciationSource}
+          pickerOptions={LOOKUP_PRONUNCIATION_SOURCES.map((value) => ({
+            value,
+            label: t(
+              value === "client"
+                ? "settings:lookupPronunciation.client"
+                : "settings:lookupPronunciation.server",
+            ),
+          }))}
+          onPickerChange={setLookupPronunciationSource}
+        />
+        <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
+          {t("settings:lookupPronunciation.sourceDescription")}
+        </Text>
+        {lookupPronunciationSource === "server" && (
+          <>
+            {speechProviders.status === "ready" &&
+            speechProviders.providers.length > 0 ? (
+              <Item
+                icon={Cloud}
+                label={t("settings:lookupPronunciation.providerTitle")}
+                pickerValue={speechProviders.selectedProvider ?? ""}
+                pickerPlaceholder={t(
+                  "settings:lookupPronunciation.chooseProvider",
+                )}
+                pickerOptions={speechProviders.providers.map((value) => ({
+                  value,
+                  label:
+                    value === "worker"
+                      ? t("settings:lookupPronunciation.worker")
+                      : value === "edge"
+                        ? "Edge"
+                        : "Deepgram",
+                }))}
+                onPickerChange={(value: unknown) => {
+                  if (speechProviders.isSelectable(value))
+                    setLookupPronunciationServerProvider(value);
+                }}
+              />
+            ) : (
+              <View className="px-4 py-3 gap-2">
+                <Text className="text-text-primary font-medium">
+                  {t("settings:lookupPronunciation.providerTitle")}
+                </Text>
+                <Text
+                  className="text-text-muted text-sm"
+                  accessibilityLiveRegion="polite"
+                >
+                  {speechProviders.status === "loading"
+                    ? t("common:status.loading")
+                    : speechProviders.status === "error"
+                      ? t("settings:lookupPronunciation.providersLoadFailed")
+                      : t("settings:lookupPronunciation.noProviders")}
+                </Text>
+                {speechProviders.status === "error" && (
+                  <SettingsActionButton
+                    label={t("common:actions.retry")}
+                    onPress={speechProviders.retry}
+                    variant="secondary"
+                    size="sm"
+                  />
+                )}
+              </View>
+            )}
+            {speechProviders.unavailableSelection && (
+              <Text
+                className="text-text-muted text-xs leading-5 px-4 pt-2"
+                accessibilityLiveRegion="polite"
+              >
+                {t("settings:lookupPronunciation.providerUnavailable")}
+              </Text>
+            )}
+            <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
+              {t("settings:lookupPronunciation.providerDescription")}
+            </Text>
+          </>
+        )}
         <Item
           icon={Languages}
           label={t("settings:language.explanationTitle")}

@@ -48,7 +48,6 @@ describe("WordInspector render isolation", () => {
       },
       isInspecting: false,
       onClose: vi.fn(),
-      onPlayAudio: vi.fn(),
       onMarkAsKnown: vi.fn(),
       onLookupTerm: vi.fn(),
       currentSentenceContext: "Speculation mounted.",

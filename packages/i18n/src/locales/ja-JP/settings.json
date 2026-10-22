@@ -76,6 +76,19 @@
     "speechSpeed": "読み上げ速度",
     "speedValue": "{{speed}}倍"
   },
+  "lookupPronunciation": {
+    "sourceTitle": "単語検索の発音",
+    "sourceDescription": "検索した単語やフレーズの読み上げ方法を選びます。設定は端末間で同期されます。",
+    "client": "この端末で生成",
+    "server": "サーバーで生成",
+    "providerTitle": "サーバーの音声プロバイダー",
+    "providerDescription": "このサーバーで利用できる音声プロバイダーです。選択はデバイス間で同期され、認証情報はサーバーにのみ保存されます。",
+    "chooseProvider": "プロバイダーを選択",
+    "providersLoadFailed": "このサーバーの音声プロバイダーを読み込めませんでした。もう一度お試しください。",
+    "noProviders": "このサーバーには利用できる音声プロバイダーがありません。",
+    "providerUnavailable": "選択したプロバイダーはこのサーバーでは利用できません。利用可能なプロバイダーを選択してください。",
+    "worker": "設定済みのワーカー"
+  },
   "learning": {
     "sectionTitle": "学習と集中プレーヤー",
     "markerPrefetch": "マーカーモードで解説を先読み",

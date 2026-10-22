@@ -76,6 +76,19 @@
     "speechSpeed": "Speech Speed",
     "speedValue": "{{speed}}x"
   },
+  "lookupPronunciation": {
+    "sourceTitle": "Lookup pronunciation",
+    "sourceDescription": "Choose how lookup words and phrases are spoken. Synced across your devices.",
+    "client": "On this device",
+    "server": "On the server",
+    "providerTitle": "Server speech provider",
+    "providerDescription": "Providers available on this server. Your choice syncs across devices; credentials stay on the server.",
+    "chooseProvider": "Choose a provider",
+    "providersLoadFailed": "Couldn't load this server's speech providers. Try again.",
+    "noProviders": "No speech providers are available on this server.",
+    "providerUnavailable": "The selected provider isn't available on this server. Choose an available provider.",
+    "worker": "Configured worker"
+  },
   "learning": {
     "sectionTitle": "Learning & Intensive Player",
     "markerPrefetch": "Marker Mode Prefetch Explanation",

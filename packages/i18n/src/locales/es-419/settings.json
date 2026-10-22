@@ -76,6 +76,19 @@
     "speechSpeed": "Velocidad de voz",
     "speedValue": "{{speed}}x"
   },
+  "lookupPronunciation": {
+    "sourceTitle": "Pronunciación de consultas",
+    "sourceDescription": "Elige cómo se pronuncian las palabras y frases consultadas. Se sincroniza entre tus dispositivos.",
+    "client": "En este dispositivo",
+    "server": "En el servidor",
+    "providerTitle": "Proveedor de voz del servidor",
+    "providerDescription": "Proveedores de voz disponibles en este servidor. Tu elección se sincroniza entre dispositivos; las credenciales permanecen en el servidor.",
+    "chooseProvider": "Elige un proveedor",
+    "providersLoadFailed": "No se pudieron cargar los proveedores de voz de este servidor. Inténtalo de nuevo.",
+    "noProviders": "No hay proveedores de voz disponibles en este servidor.",
+    "providerUnavailable": "El proveedor seleccionado no está disponible en este servidor. Elige uno disponible.",
+    "worker": "Proceso de voz configurado"
+  },
   "learning": {
     "sectionTitle": "Aprendizaje y reproductor intensivo",
     "markerPrefetch": "Precargar explicación en modo Marcador",

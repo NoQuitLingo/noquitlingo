@@ -85,7 +85,6 @@ const props = {
   onExplainStyle: jest.fn(),
   onGenerateImage: jest.fn(),
   onMarkAsKnown: jest.fn(),
-  onPlayAudio: jest.fn(),
   currentSentenceContext: "A tenacious learner.",
 };
 const selectSource = (id: number) =>

@@ -76,6 +76,19 @@
     "speechSpeed": "Tốc độ Giọng nói",
     "speedValue": "{{speed}}×"
   },
+  "lookupPronunciation": {
+    "sourceTitle": "Phát âm khi tra cứu",
+    "sourceDescription": "Chọn cách phát âm từ và cụm từ được tra cứu. Cài đặt được đồng bộ giữa các thiết bị.",
+    "client": "Trên thiết bị này",
+    "server": "Trên máy chủ",
+    "providerTitle": "Nhà cung cấp giọng nói trên máy chủ",
+    "providerDescription": "Các nhà cung cấp giọng nói khả dụng trên máy chủ này. Lựa chọn được đồng bộ giữa các thiết bị; thông tin xác thực chỉ lưu trên máy chủ.",
+    "chooseProvider": "Chọn nhà cung cấp",
+    "providersLoadFailed": "Không thể tải các nhà cung cấp giọng nói của máy chủ này. Hãy thử lại.",
+    "noProviders": "Không có nhà cung cấp giọng nói nào khả dụng trên máy chủ này.",
+    "providerUnavailable": "Nhà cung cấp đã chọn không khả dụng trên máy chủ này. Hãy chọn một nhà cung cấp khả dụng.",
+    "worker": "Dịch vụ xử lý đã cấu hình"
+  },
   "learning": {
     "sectionTitle": "Học tập & Trình phát Chuyên sâu",
     "markerPrefetch": "Tải trước Giải thích ở Chế độ Đánh dấu",

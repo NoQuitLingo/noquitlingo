@@ -123,7 +123,6 @@ const props = {
   onExplainStyle: jest.fn(),
   onGenerateImage: jest.fn(),
   onMarkAsKnown: jest.fn(),
-  onPlayAudio: jest.fn(),
   onLookupTerm: jest.fn(),
   currentSentenceContext: "US and us.",
 };
@@ -277,7 +276,9 @@ it("requires trusted confirmation for exact-case entry navigation and preserves 
   });
   expect(vocabularyApi.getContexts).not.toHaveBeenCalled();
   expect(vocabularyApi.getUsages).not.toHaveBeenCalled();
-  expect(props.onPlayAudio).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole("button", { name: "Play pronunciation for us" }),
+  ).toBeNull();
   expect(mockRequest).not.toHaveBeenCalled();
 });
 it("keeps a ready entry usable when pronunciation reports an optional media failure", async () => {

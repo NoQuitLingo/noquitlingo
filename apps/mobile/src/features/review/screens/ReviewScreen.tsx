@@ -391,7 +391,9 @@ export default function ReviewScreen() {
         onMarkAsKnown={handleDictionaryMarkAsKnown}
         onAddToReview={handleDictionaryAddToReview}
         showVocabularyActions={false}
-        onPlayAudio={(text) => playAudio(text, "lookup_term", "explicit")}
+        onPronunciationStarted={(_text, trigger) =>
+          recordAudioPlayed("lookup_term", trigger)
+        }
         onLookupInteraction={recordLookupInteraction}
         onUserActivity={recordReviewInteraction}
         onLookupTerm={(term, origin) =>

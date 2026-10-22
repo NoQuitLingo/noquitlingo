@@ -466,9 +466,11 @@ describe("ReviewQueue dictionary lookup", () => {
     render(<ReviewQueue />);
 
     const props = mocks.wordInspector.mock.calls.at(-1)?.[0];
-    const onPlayAudio = props?.onPlayAudio as
-      ((text: string) => void) | undefined;
-    onPlayAudio?.("opaque");
+    const onPronunciationStarted = props?.onPronunciationStarted as
+      ((text: string, trigger: "explicit" | "auto") => void) | undefined;
+    expect(onPronunciationStarted).toBeTypeOf("function");
+    onPronunciationStarted?.("opaque", "explicit");
+    expect(mocks.play).not.toHaveBeenCalled();
 
     await waitFor(() => {
       expect(mocks.recordAudioPlayed).toHaveBeenCalledWith(

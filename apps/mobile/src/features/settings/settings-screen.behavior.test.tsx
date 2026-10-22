@@ -52,6 +52,7 @@ const settingsMocks = vi.hoisted(() => ({
   runtimeEpoch: 0,
   tokenListeners: new Set<(token: string | null) => void>(),
   getAccessToken: vi.fn(),
+  listSpeechProviders: vi.fn(),
   isTokenExpired: vi.fn(),
   refreshAccessToken: vi.fn(),
   getInfoAsync: vi.fn(),
@@ -82,6 +83,8 @@ const settingsMocks = vi.hoisted(() => ({
   setExplanationLocale: vi.fn(),
   setTtsRate: vi.fn(),
   setAutoPronounce: vi.fn(),
+  setLookupPronunciationSource: vi.fn(),
+  setLookupPronunciationServerProvider: vi.fn(),
   setReadingWordWiseIncludeUnhighlightedCollocations: vi.fn(),
   setEnabledDictionarySourceIds: vi.fn(),
   setContextualLookupMaxTurns: vi.fn(),
@@ -200,6 +203,8 @@ const storeMockState = vi.hoisted(() => ({
     reminderTime: "09:00",
     betaFeaturesEnabled: false,
     autoPronounce: false,
+    lookupPronunciationSource: "client" as "client" | "server",
+    lookupPronunciationServerProvider: "default",
     markerModePrefetchExplanation: false,
     readingWordWiseEnabled: false,
     readingWordWiseIncludeUnhighlightedCollocations: false,
@@ -797,6 +802,10 @@ vi.mock("@lumoralingo/api", async (original) => {
       throw new Error(`Unexpected settings acquisition: ${path}`);
     }),
     apiPost: settingsMocks.apiPost,
+    speechSynthesisApi: {
+      ...actual.speechSynthesisApi,
+      listProviders: settingsMocks.listSpeechProviders,
+    },
     authFetch: vi.fn(async (path: string) => {
       if (path !== "/api/dictionary/sources") {
         throw new Error(`Unexpected settings snapshot: ${path}`);
@@ -908,6 +917,28 @@ vi.mock("@lumoralingo/store", async () => {
     setAutoPronounce: (autoPronounce: boolean) => {
       settingsMocks.setAutoPronounce(autoPronounce);
       storeMockState.settings.autoPronounce = autoPronounce;
+      notifySettingsListeners();
+    },
+    setLookupPronunciationSource: (
+      lookupPronunciationSource: "client" | "server",
+    ) => {
+      settingsMocks.setLookupPronunciationSource(lookupPronunciationSource);
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        lookupPronunciationSource,
+      };
+      notifySettingsListeners();
+    },
+    setLookupPronunciationServerProvider: (
+      lookupPronunciationServerProvider: string,
+    ) => {
+      settingsMocks.setLookupPronunciationServerProvider(
+        lookupPronunciationServerProvider,
+      );
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        lookupPronunciationServerProvider,
+      };
       notifySettingsListeners();
     },
     setMarkerModePrefetchExplanation: vi.fn(),
@@ -1148,6 +1179,10 @@ describe("SettingsScreen saved accounts", () => {
     settingsMocks.tokenListeners.clear();
     settingsMocks.user = { email: "reader@test.com", avatar_url: null };
     settingsMocks.getAccessToken.mockReset().mockResolvedValue("avatar-token");
+    settingsMocks.listSpeechProviders.mockReset().mockResolvedValue({
+      default_provider: "edge",
+      providers: ["edge", "deepgram"],
+    });
     settingsMocks.isTokenExpired.mockReset().mockResolvedValue(false);
     settingsMocks.refreshAccessToken.mockReset().mockResolvedValue(undefined);
     settingsMocks.getInfoAsync
@@ -1185,6 +1220,8 @@ describe("SettingsScreen saved accounts", () => {
     storeMockState.settings.podcastSpeed = 1;
     storeMockState.settings.podcastKeymapMode = "default";
     storeMockState.settings.autoPronounce = false;
+    storeMockState.settings.lookupPronunciationSource = "client";
+    storeMockState.settings.lookupPronunciationServerProvider = "default";
     storeMockState.settings.readingWordWiseEnabled = false;
     storeMockState.settings.readingWordWiseIncludeUnhighlightedCollocations = false;
     storeMockState.settings.collocationDisplayLevel = "core";
@@ -2040,6 +2077,100 @@ describe("SettingsScreen saved accounts", () => {
 
     expect(settingsMocks.setUiLocalePreference).toHaveBeenCalledWith("zh-CN");
     expect(storeMockState.settings.uiLocalePreference).toBe("zh-CN");
+  });
+
+  it("resolves the backend default and changes only explicit synced choices", async () => {
+    const originalPlatform = Platform.OS;
+    Platform.OS = "ios";
+    try {
+      renderWithProviders(<LearningSettingsScreen />);
+      expect(screen.queryByText("Server speech provider")).toBeNull();
+      expect(settingsMocks.listSpeechProviders).not.toHaveBeenCalled();
+      fireEvent.press(await screen.findByText("On the server"));
+      expect(settingsMocks.setLookupPronunciationSource).toHaveBeenCalledWith(
+        "server",
+      );
+      await screen.findByText("Deepgram");
+      expect(
+        expoUiMockState.swiftUIPickerProps.findLast(
+          (props) => props.label === "Server speech provider",
+        )?.selection,
+      ).toBe("edge");
+      expect(screen.queryByText("Server default")).toBeNull();
+      expect(screen.queryByText("Configured worker")).toBeNull();
+      expect(
+        settingsMocks.setLookupPronunciationServerProvider,
+      ).not.toHaveBeenCalled();
+      fireEvent.press(screen.getByText("Deepgram"));
+      expect(
+        settingsMocks.setLookupPronunciationServerProvider,
+      ).toHaveBeenCalledWith("deepgram");
+    } finally {
+      Platform.OS = originalPlatform;
+    }
+  });
+
+  it("asks for a valid provider instead of replacing an unavailable synced choice", async () => {
+    const originalPlatform = Platform.OS;
+    Platform.OS = "ios";
+    storeMockState.settings.lookupPronunciationSource = "server";
+    storeMockState.settings.lookupPronunciationServerProvider = "worker";
+    settingsMocks.listSpeechProviders.mockResolvedValue({
+      default_provider: "edge",
+      providers: ["edge"],
+    });
+    try {
+      renderWithProviders(<LearningSettingsScreen />);
+      expect(
+        await screen.findByText(
+          "The selected provider isn\'t available on this server. Choose an available provider.",
+        ),
+      ).toBeTruthy();
+      // The SwiftUI menu mock renders options only; verify the native trigger label.
+      expect(expoUiMockState.swiftUIMenuProps).toContainEqual(
+        expect.objectContaining({
+          label: expect.objectContaining({
+            props: expect.objectContaining({ children: "Choose a provider" }),
+          }),
+        }),
+      );
+      expect(
+        settingsMocks.setLookupPronunciationServerProvider,
+      ).not.toHaveBeenCalled();
+      fireEvent.press(screen.getByText("Edge"));
+      expect(
+        settingsMocks.setLookupPronunciationServerProvider,
+      ).toHaveBeenCalledWith("edge");
+    } finally {
+      Platform.OS = originalPlatform;
+    }
+  });
+
+  it("allows retrying provider discovery without inventing a provider choice", async () => {
+    storeMockState.settings.lookupPronunciationSource = "server";
+    settingsMocks.listSpeechProviders.mockRejectedValueOnce(
+      new Error("private provider detail"),
+    );
+    settingsMocks.listSpeechProviders.mockResolvedValue({
+      default_provider: null,
+      providers: [],
+    });
+    renderWithProviders(<LearningSettingsScreen />);
+    expect(
+      await screen.findByText(
+        "Couldn\'t load this server\'s speech providers. Try again.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("private provider detail")).toBeNull();
+    fireEvent.press(screen.getByText("Try again"));
+    expect(
+      await screen.findByText(
+        "No speech providers are available on this server.",
+      ),
+    ).toBeTruthy();
+    expect(
+      settingsMocks.setLookupPronunciationServerProvider,
+    ).not.toHaveBeenCalled();
   });
 
   it("updates the explanation language independently", async () => {

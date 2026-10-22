@@ -78,6 +78,8 @@ const settingsMocks = vi.hoisted(() => ({
     uiLocalePreference: "system" as UiLocalePreference,
     explanationLocale: "en-US" as ExplanationLocale,
     autoPronounce: true,
+    lookupPronunciationSource: "client" as "client" | "server",
+    lookupPronunciationServerProvider: "default",
     readingWordWiseEnabled: false,
     readingWordWiseIncludeUnhighlightedCollocations: false,
     markerModePrefetchExplanation: false,
@@ -121,6 +123,7 @@ const settingsMocks = vi.hoisted(() => ({
   dictionaryCancelLocalImportJob: vi.fn(),
   dictionaryRetryLocalImportJob: vi.fn(),
   revalidateUserProfile: vi.fn(),
+  listSpeechProviders: vi.fn(),
 }));
 
 // Cache lifecycle/clearing has real-owner coverage in the dedicated panel tests.
@@ -343,6 +346,8 @@ describe("SettingsPage Storybook opener", () => {
       uiLocalePreference: "system",
       explanationLocale: "en-US",
       autoPronounce: true,
+      lookupPronunciationSource: "client",
+      lookupPronunciationServerProvider: "default",
       readingWordWiseEnabled: false,
       readingWordWiseIncludeUnhighlightedCollocations: false,
       markerModePrefetchExplanation: false,
@@ -388,6 +393,10 @@ describe("SettingsPage Storybook opener", () => {
     settingsMocks.dictionaryCancelLocalImportJob.mockReset();
     settingsMocks.dictionaryRetryLocalImportJob.mockReset();
     settingsMocks.revalidateUserProfile.mockReset();
+    settingsMocks.listSpeechProviders.mockReset().mockResolvedValue({
+      default_provider: "edge",
+      providers: ["edge", "deepgram"],
+    });
 
     settingsMocks.getWordbooks.mockResolvedValue({ items: [] });
     settingsMocks.getActiveWordbookEntries.mockResolvedValue({
@@ -431,6 +440,8 @@ describe("SettingsPage Storybook opener", () => {
     vi.spyOn(authService, "authFetch").mockImplementation(
       async (path, options) => {
         const url = new URL(path, "http://127.0.0.1:8000");
+        if (url.pathname === "/api/speech-synthesis/providers")
+          return businessJson(await settingsMocks.listSpeechProviders());
         if (url.pathname === "/api/dictionary/sources") {
           const response = await settingsMocks.dictionaryListSources();
           if (response instanceof Response) return response;
@@ -757,6 +768,90 @@ describe("SettingsPage Storybook opener", () => {
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
       "explanationLocale",
       "zh-CN",
+    );
+  });
+
+  it("saves lookup source independently and shows server providers only for server mode", async () => {
+    const user = userEvent.setup();
+    renderSettingsPage();
+    expect(screen.queryByText("Server speech provider")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "On the server" }));
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "lookupPronunciationSource",
+      "server",
+    );
+  });
+
+  it("selects the actual server default and offers only available providers", async () => {
+    settingsMocks.globalSettings.lookupPronunciationSource = "server";
+    const user = userEvent.setup();
+    renderSettingsPage();
+    await user.click(await screen.findByRole("button", { name: "Edge" }));
+    expect(screen.queryByText("Server default")).toBeNull();
+    expect(screen.queryByText("Configured worker")).toBeNull();
+    expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
+      "lookupPronunciationServerProvider",
+      expect.anything(),
+    );
+    await user.click(screen.getByRole("button", { name: "Deepgram" }));
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "lookupPronunciationServerProvider",
+      "deepgram",
+    );
+  });
+
+  it("requires a new explicit choice when a synced provider is unavailable", async () => {
+    settingsMocks.globalSettings.lookupPronunciationSource = "server";
+    settingsMocks.globalSettings.lookupPronunciationServerProvider = "worker";
+    settingsMocks.listSpeechProviders.mockResolvedValue({
+      default_provider: "edge",
+      providers: ["edge"],
+    });
+    const user = userEvent.setup();
+    renderSettingsPage();
+    expect(
+      await screen.findByText(
+        "The selected provider isn\'t available on this server. Choose an available provider.",
+      ),
+    ).toBeTruthy();
+    expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
+      "lookupPronunciationServerProvider",
+      expect.anything(),
+    );
+    await user.click(screen.getByRole("button", { name: "Choose a provider" }));
+    await user.click(screen.getByRole("button", { name: "Edge" }));
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "lookupPronunciationServerProvider",
+      "edge",
+    );
+  });
+
+  it("shows safe provider-load feedback with retry and an empty-server state", async () => {
+    settingsMocks.globalSettings.lookupPronunciationSource = "server";
+    settingsMocks.listSpeechProviders.mockRejectedValueOnce(
+      new Error("private provider detail"),
+    );
+    settingsMocks.listSpeechProviders.mockResolvedValue({
+      default_provider: null,
+      providers: [],
+    });
+    const user = userEvent.setup();
+    renderSettingsPage();
+    expect(
+      await screen.findByText(
+        "Couldn\'t load this server\'s speech providers. Try again.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("private provider detail")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByText(
+        "No speech providers are available on this server.",
+      ),
+    ).toBeTruthy();
+    expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
+      "lookupPronunciationServerProvider",
+      expect.anything(),
     );
   });
 

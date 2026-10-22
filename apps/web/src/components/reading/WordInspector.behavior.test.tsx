@@ -29,7 +29,6 @@ const baseProps = {
   inspectorData: { found: false },
   isInspecting: false,
   onClose: vi.fn(),
-  onPlayAudio: vi.fn(),
   onMarkAsKnown: vi.fn(),
   onAddToReview: vi.fn(),
   currentSentenceContext: "She remained tenacious during practice.",

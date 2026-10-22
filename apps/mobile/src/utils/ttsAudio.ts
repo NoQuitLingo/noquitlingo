@@ -134,6 +134,7 @@ export async function playAuthenticatedTts(
   previousSound: AudioPlayer | null,
   request: Omit<SpeechSynthesisRequest, "text"> = {},
   signal?: AbortSignal,
+  onEnded?: () => void,
 ): Promise<AudioPlayer> {
   const trimmed = text.trim();
   if (!trimmed) {
@@ -177,6 +178,7 @@ export async function playAuthenticatedTts(
       void stopTtsPlayback(sound).catch(() => {
         // ignore cleanup failures
       });
+      onEnded?.();
     },
   );
   try {
@@ -199,6 +201,7 @@ export class TtsPlaybackSession {
   async play(
     text: string,
     request: Omit<SpeechSynthesisRequest, "text"> = {},
+    onEnded?: () => void,
   ): Promise<AudioPlayer> {
     const generation = this.generation + 1;
     this.generation = generation;
@@ -218,6 +221,7 @@ export class TtsPlaybackSession {
         null,
         request,
         controller.signal,
+        onEnded,
       );
       if (this.generation !== generation || controller.signal.aborted) {
         await stopTtsPlayback(sound);

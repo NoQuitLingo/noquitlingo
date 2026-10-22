@@ -11,6 +11,16 @@ from app.services.voice.speech_synthesis.base import (
 )
 
 
+SpeechSynthesisProviderId = Literal["edge", "deepgram", "worker"]
+
+
+class SpeechSynthesisProvidersResponse(BaseModel):
+    """Safe configuration metadata, not an upstream health check."""
+
+    default_provider: SpeechSynthesisProviderId | None
+    providers: list[SpeechSynthesisProviderId]
+
+
 class SpeechSynthesisVoice(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -31,6 +41,7 @@ class SpeechSynthesisRequestBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str
+    provider: SpeechSynthesisProviderId | None = None
     language: str | None = None
     voice: SpeechSynthesisVoice = Field(default_factory=SpeechSynthesisVoice)
     controls: SpeechSynthesisControls = Field(default_factory=SpeechSynthesisControls)

@@ -55,7 +55,6 @@ import { navigateBackOr } from "../../utils/navigation";
 import WordInspector from "../../components/reading/WordInspector";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useHighlightState } from "../../hooks/useHighlightState";
-import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import { useActivitySource } from "../../utils/currentActivity";
 import { getActivityPlatform } from "../../currentActivity/platform";
 import {
@@ -757,7 +756,6 @@ function ComicReaderContent({
   const pageCountRef = useRef(0);
   const completedTrackedRef = useRef(false);
   const imageFailureTrackedRef = useRef<Set<number>>(new Set());
-  const ttsSessionRef = useRef(new TtsPlaybackSession());
   const ocrRequestSeqRef = useRef(0);
   const readerActiveRef = useRef(true);
 
@@ -941,11 +939,6 @@ function ComicReaderContent({
     },
     [currentPage, documentRevision, sourceId],
   );
-
-  useEffect(() => {
-    const session = ttsSessionRef.current;
-    return () => session.stop();
-  }, []);
 
   useEffect(() => {
     if (loading || pageCount <= 0) {
@@ -1682,19 +1675,6 @@ function ComicReaderContent({
     }
   }, [applyOcrResponse, documentRevision, handleDocumentFailure, sourceId]);
 
-  const playOcrTtsAudio = useCallback(async (text: string) => {
-    if (!text.trim()) return;
-    try {
-      await ttsSessionRef.current!.play(text);
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return;
-      reportWebActionFailure(error, {
-        operation: "comic.ocr.pronunciation.play",
-        severity: "warning",
-      });
-    }
-  }, []);
-
   const handleMarkOcrWordKnown = useCallback(
     async (word: string) => {
       const normalized = normalizeOcrStudyToken(word);
@@ -1797,7 +1777,6 @@ function ComicReaderContent({
         isInspecting={isInspecting}
         onRetryDictionary={retryDictionary}
         onClose={closeInspector}
-        onPlayAudio={playOcrTtsAudio}
         onLookupInteraction={recordLookupInteraction}
         onMarkAsKnown={handleMarkOcrWordKnown}
         onAddToReview={addToReview}

@@ -76,6 +76,19 @@
     "speechSpeed": "말하기 속도",
     "speedValue": "{{speed}}배"
   },
+  "lookupPronunciation": {
+    "sourceTitle": "단어 검색 발음",
+    "sourceDescription": "검색한 단어와 구절의 음성 생성 방식을 선택하세요. 설정은 기기 간에 동기화됩니다.",
+    "client": "이 기기에서",
+    "server": "서버에서",
+    "providerTitle": "서버 음성 제공업체",
+    "providerDescription": "이 서버에서 사용할 수 있는 음성 제공업체입니다. 선택은 기기 간에 동기화되며 인증 정보는 서버에만 저장됩니다.",
+    "chooseProvider": "제공업체 선택",
+    "providersLoadFailed": "이 서버의 음성 제공업체를 불러오지 못했습니다. 다시 시도하세요.",
+    "noProviders": "이 서버에서 사용할 수 있는 음성 제공업체가 없습니다.",
+    "providerUnavailable": "선택한 제공업체는 이 서버에서 사용할 수 없습니다. 사용 가능한 제공업체를 선택하세요.",
+    "worker": "설정된 워커"
+  },
   "learning": {
     "sectionTitle": "학습 및 집중 플레이어",
     "markerPrefetch": "마커 모드 설명 미리 가져오기",

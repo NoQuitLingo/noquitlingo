@@ -76,6 +76,19 @@
     "speechSpeed": "語音速度",
     "speedValue": "{{speed}} 倍"
   },
+  "lookupPronunciation": {
+    "sourceTitle": "查詞發音",
+    "sourceDescription": "選擇查詞時單字和詞組的發音方式，此設定會在裝置間同步。",
+    "client": "在此裝置上",
+    "server": "在伺服器上",
+    "providerTitle": "伺服器語音供應商",
+    "providerDescription": "此伺服器提供的語音服務。所選服務會在裝置間同步，憑證僅儲存在伺服器上。",
+    "chooseProvider": "請選擇語音服務",
+    "providersLoadFailed": "無法載入此伺服器的語音服務，請重試。",
+    "noProviders": "此伺服器沒有可用的語音服務。",
+    "providerUnavailable": "所選語音服務在此伺服器上無法使用，請選擇可用的服務。",
+    "worker": "已設定的語音工作服務"
+  },
   "learning": {
     "sectionTitle": "學習與精聽播放器",
     "markerPrefetch": "標記模式預取講解",

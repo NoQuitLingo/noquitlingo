@@ -358,6 +358,23 @@ class Settings(BaseSettings):
     # Edge preserves the zero-key, ready-to-use product behavior. Operators can
     # explicitly select Deepgram, a protocol-compatible worker, or disabled.
     SPEECH_SYNTHESIS_PROVIDER: str = "edge"
+    SPEECH_SYNTHESIS_ENABLED_PROVIDERS: Annotated[list[str], NoDecode] = []
+
+    @field_validator("SPEECH_SYNTHESIS_ENABLED_PROVIDERS", mode="before")
+    @classmethod
+    def parse_speech_synthesis_enabled_providers(cls, value):
+        return _parse_string_list(value)
+
+    @field_validator("SPEECH_SYNTHESIS_ENABLED_PROVIDERS")
+    @classmethod
+    def validate_speech_synthesis_enabled_providers(cls, providers):
+        providers = list(dict.fromkeys(item.strip().lower() for item in providers))
+        if any(item not in {"edge", "deepgram", "worker"} for item in providers):
+            raise ValueError(
+                "SPEECH_SYNTHESIS_ENABLED_PROVIDERS contains unsupported providers"
+            )
+        return providers
+
     SPEECH_SYNTHESIS_MAX_TEXT_CHARS: int = 2000
     SPEECH_SYNTHESIS_REQUEST_TIMEOUT_SECONDS: float = 120
     SPEECH_SYNTHESIS_DEFAULT_VOICE_ID: str = ""

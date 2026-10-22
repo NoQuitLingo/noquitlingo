@@ -15,6 +15,41 @@ describe("synced preference primitives", () => {
     expect(SYNCED_PREFERENCE_DEFAULTS.uiLocalePreference).toBe("system");
   });
 
+  it("syncs only explicit lookup pronunciation source and safe provider enums", () => {
+    expect(SYNCED_PREFERENCE_DEFAULTS.lookupPronunciationSource).toBe("client");
+    expect(SYNCED_PREFERENCE_DEFAULTS.lookupPronunciationServerProvider).toBe(
+      "default",
+    );
+    expect(
+      extractSyncableSettings({
+        lookupPronunciationSource: "server",
+        lookupPronunciationServerProvider: "deepgram",
+      }),
+    ).toEqual({
+      lookupPronunciationSource: "server",
+      lookupPronunciationServerProvider: "deepgram",
+    });
+    for (const value of ["default", "edge", "deepgram", "worker"]) {
+      expect(
+        normalizeSyncedPreferencePatch({
+          lookupPronunciationServerProvider: value,
+        }),
+      ).toEqual({ lookupPronunciationServerProvider: value });
+    }
+    for (const [key, values] of [
+      ["lookupPronunciationSource", ["auto", ["client"], null]],
+      [
+        "lookupPronunciationServerProvider",
+        ["https://untrusted.example", ["edge"], null],
+      ],
+    ] as const) {
+      for (const value of values)
+        expect(() =>
+          normalizeSyncedPreferencePatch({ [key]: value }),
+        ).toThrow();
+    }
+  });
+
   it("builds account and backend scoped keys", () => {
     expect(
       buildSyncedPreferencesStorageKey({

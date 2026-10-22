@@ -72,7 +72,6 @@ import {
 } from "../../src/features/reading/ReadingCacheBoundary";
 import { primeAuthenticatedSseHeaderFromToken } from "../../src/lib/sseAuthCache";
 import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
-import { TtsPlaybackSession } from "../../src/utils/ttsAudio";
 import {
   useRef,
   useState,
@@ -948,12 +947,6 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const [lightboxAltText, setLightboxAltText] = useState<string | null>(null);
   const [lightboxCaption, setLightboxCaption] = useState<string | null>(null);
 
-  // Audio Ref
-  const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
-  if (!ttsSessionRef.current) {
-    ttsSessionRef.current = new TtsPlaybackSession();
-  }
-
   const rendererRef = useRef<NativeReadingRendererHandle | null>(null);
   const pageRendererRef = useRef<NativePageReadingRendererHandle | null>(null);
   const isMountedRef = useRef(true);
@@ -1041,7 +1034,6 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   useEffect(() => {
     return () => {
       isMountedRef.current = false;
-      void ttsSessionRef.current?.stop();
       deferredMarkerHandlesRef.current.forEach((handle) => handle.cancel?.());
       deferredMarkerHandlesRef.current.clear();
       clearPendingReaderCollocationWindow();
@@ -2828,56 +2820,30 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     [isContentReviewMode, setTrackerContentSource, trackPageView],
   );
 
-  const playTtsAudio = useCallback(
-    async (
-      text: string,
-      target: "sentence" | "lookup_term" = "lookup_term",
-      trigger: "explicit" | "auto" = "explicit",
-    ) => {
-      if (!text) return;
+  const recordPronunciationStarted = useCallback(
+    (text: string, trigger: "explicit" | "auto") => {
       recordArticleReviewInteraction();
-      try {
-        await ttsSessionRef.current!.play(text);
-        if (
-          isContentReviewMode &&
-          reviewItemId !== null &&
-          reviewSessionId !== null &&
-          articleSourceId
-        ) {
-          reviewActivity.audioPlayed({
-            sourceId: "mobile:reading-review",
-            resource: {
-              type: "article",
-              id: articleSourceId,
-              title: article?.title,
-            },
-            reviewItemId: String(reviewItemId),
-            reviewMode: "reading",
-            reviewSessionId: String(reviewSessionId),
-            sequence: ++readingReviewContextSequenceRef.current,
-            target,
-            trigger,
-            sentence: text,
-          });
-        }
-      } catch (e) {
-        if (e instanceof Error && e.name === "AbortError") return;
-        reportMobileActionFailure(e, {
-          operation:
-            trigger === "explicit"
-              ? "reading.audio.play"
-              : "reading.audio.auto_play",
-          severity: trigger === "explicit" ? "error" : "warning",
+      if (
+        isContentReviewMode &&
+        reviewItemId !== null &&
+        reviewSessionId !== null &&
+        articleSourceId
+      ) {
+        reviewActivity.audioPlayed({
+          sourceId: "mobile:reading-review",
+          resource: {
+            type: "article",
+            id: articleSourceId,
+            title: article?.title,
+          },
+          reviewItemId: String(reviewItemId),
+          reviewMode: "reading",
+          reviewSessionId: String(reviewSessionId),
+          sequence: ++readingReviewContextSequenceRef.current,
+          target: "lookup_term",
+          trigger,
+          sentence: text,
         });
-        if (trigger === "explicit") {
-          showNativeNotice({
-            message: describeMessage(
-              "reading:feedback.audioUnavailableMessage",
-            ),
-            tone: "warning",
-            dedupeKey: "reading-tts-playback-failed",
-          });
-        }
       }
     },
     [
@@ -2973,10 +2939,6 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       });
       trackWordClick();
       lastKnownSentenceIndexRef.current = sentenceIndex;
-
-      if (autoPronounce && explainer.automaticLookupAudioAllowed) {
-        playTtsAudio(word, "lookup_term", "auto");
-      }
 
       const optimisticLookupInput = buildMarkerModeLookupInput({
         sourceId: normalizedSourceId,
@@ -3111,14 +3073,11 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       article?.source_type,
       article?.title,
       accessToken,
-      autoPronounce,
-      explainer.automaticLookupAudioAllowed,
       explainWordClick,
       id,
       markerModePrefetchExplanation,
       wordWise,
       lookupSourceTitle,
-      playTtsAudio,
       prefetchContextExplanation,
       resolveSentenceIndex,
       recordArticleReviewInteraction,
@@ -4157,7 +4116,8 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           onMarkAsKnown={handleMarkAsKnown}
           onAddToReview={handleAddToReview}
           showVocabularyActions={!isContentReviewMode}
-          onPlayAudio={(text) => playTtsAudio(text, "lookup_term", "explicit")}
+          autoPronounce={autoPronounce && explainer.automaticLookupAudioAllowed}
+          onPronunciationStarted={recordPronunciationStarted}
           onLookupInteraction={explainer.recordLookupInteraction}
           onLookupTerm={(term, origin) =>
             handleWordClick(

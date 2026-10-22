@@ -55,6 +55,11 @@ import { getWebClientCache } from "../lib/webClientCache";
 import { DeviceDictionarySettings } from "./settings/DeviceDictionarySettings";
 import {
   SUPPORTED_EXPLANATION_LOCALES,
+  LOOKUP_PRONUNCIATION_SOURCES,
+  useSpeechSynthesisProviders,
+  isLookupPronunciationSource,
+  type LookupPronunciationSource,
+  type LookupPronunciationServerProvider,
   getServerHostLabel,
   isExplanationLocale,
   isThemePreference,
@@ -295,6 +300,8 @@ interface WebSettings {
   uiLocalePreference: UiLocalePreference;
   explanationLocale: ExplanationLocale;
   autoPronounce: boolean;
+  lookupPronunciationSource?: LookupPronunciationSource;
+  lookupPronunciationServerProvider?: LookupPronunciationServerProvider;
   markerModePrefetchExplanation: boolean;
   readingWordWiseEnabled: boolean;
   readingWordWiseIncludeUnhighlightedCollocations: boolean;
@@ -1955,6 +1962,20 @@ const SettingsPage = () => {
     mobileSettingsGroup === "dictionaries";
   const showLearningRows =
     isDesktopSettingsLayout || mobileSettingsGroup === "learning";
+  const speechProviders = useSpeechSynthesisProviders({
+    cache: getWebClientCache(),
+    enabled:
+      showLearningRows && settings.lookupPronunciationSource === "server",
+    savedProvider: settings.lookupPronunciationServerProvider ?? "default",
+  });
+  const getSpeechProviderLabel = (value: string | number) =>
+    value === "edge"
+      ? "Edge"
+      : value === "deepgram"
+        ? "Deepgram"
+        : value === "worker"
+          ? t("settings:lookupPronunciation.worker")
+          : t("settings:lookupPronunciation.chooseProvider");
   const showWordbookRows =
     isDesktopSettingsLayout || mobileSettingsGroup === "wordbooks";
   const showDictionaryRows =
@@ -2324,6 +2345,101 @@ const SettingsPage = () => {
               >
                 {showLearningRows ? (
                   <>
+                    <SettingsRow
+                      title={t("settings:lookupPronunciation.sourceTitle")}
+                      description={t(
+                        "settings:lookupPronunciation.sourceDescription",
+                      )}
+                    >
+                      <Select
+                        options={[...LOOKUP_PRONUNCIATION_SOURCES]}
+                        value={settings.lookupPronunciationSource ?? "client"}
+                        getOptionLabel={(value) =>
+                          t(
+                            value === "client"
+                              ? "settings:lookupPronunciation.client"
+                              : "settings:lookupPronunciation.server",
+                          )
+                        }
+                        onChange={(value) => {
+                          if (isLookupPronunciationSource(value))
+                            updateSetting("lookupPronunciationSource", value);
+                        }}
+                      />
+                    </SettingsRow>
+                    {settings.lookupPronunciationSource === "server" && (
+                      <SettingsRow
+                        title={t("settings:lookupPronunciation.providerTitle")}
+                        description={t(
+                          "settings:lookupPronunciation.providerDescription",
+                        )}
+                      >
+                        <div className="flex w-full flex-col gap-2 md:w-[240px]">
+                          {speechProviders.status === "loading" && (
+                            <p
+                              role="status"
+                              className="text-sm text-text-muted"
+                            >
+                              {t("common:status.loading")}
+                            </p>
+                          )}
+                          {speechProviders.status === "error" && (
+                            <>
+                              <p
+                                role="status"
+                                className="text-sm text-text-muted"
+                              >
+                                {t(
+                                  "settings:lookupPronunciation.providersLoadFailed",
+                                )}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={speechProviders.retry}
+                                className="text-sm text-text-primary underline"
+                              >
+                                {t("common:actions.retry")}
+                              </button>
+                            </>
+                          )}
+                          {speechProviders.status === "ready" &&
+                            (speechProviders.providers.length ? (
+                              <>
+                                {speechProviders.unavailableSelection && (
+                                  <p
+                                    role="status"
+                                    className="text-sm text-text-muted"
+                                  >
+                                    {t(
+                                      "settings:lookupPronunciation.providerUnavailable",
+                                    )}
+                                  </p>
+                                )}
+                                <Select
+                                  mode="dropdown"
+                                  options={speechProviders.providers}
+                                  value={speechProviders.selectedProvider ?? ""}
+                                  getOptionLabel={getSpeechProviderLabel}
+                                  onChange={(value) => {
+                                    if (speechProviders.isSelectable(value))
+                                      updateSetting(
+                                        "lookupPronunciationServerProvider",
+                                        value,
+                                      );
+                                  }}
+                                />
+                              </>
+                            ) : (
+                              <p
+                                role="status"
+                                className="text-sm text-text-muted"
+                              >
+                                {t("settings:lookupPronunciation.noProviders")}
+                              </p>
+                            ))}
+                        </div>
+                      </SettingsRow>
+                    )}
                     <SettingsRow
                       title={t("settings:language.explanationTitle")}
                       description={t(

@@ -13,6 +13,35 @@ import {
 } from "../language/explanationLanguage";
 import { DEFAULT_THEME_PREFERENCE, isThemePreference } from "../theme";
 
+export const LOOKUP_PRONUNCIATION_SOURCES = ["client", "server"] as const;
+export type LookupPronunciationSource =
+  (typeof LOOKUP_PRONUNCIATION_SOURCES)[number];
+export const LOOKUP_PRONUNCIATION_SERVER_PROVIDERS = [
+  "default",
+  "edge",
+  "deepgram",
+  "worker",
+] as const;
+export type LookupPronunciationServerProvider =
+  (typeof LOOKUP_PRONUNCIATION_SERVER_PROVIDERS)[number];
+
+export function isLookupPronunciationSource(
+  value: unknown,
+): value is LookupPronunciationSource {
+  return (
+    typeof value === "string" &&
+    LOOKUP_PRONUNCIATION_SOURCES.some((item) => item === value)
+  );
+}
+export function isLookupPronunciationServerProvider(
+  value: unknown,
+): value is LookupPronunciationServerProvider {
+  return (
+    typeof value === "string" &&
+    LOOKUP_PRONUNCIATION_SERVER_PROVIDERS.some((item) => item === value)
+  );
+}
+
 export type SyncedPreferenceKey =
   | "betaFeaturesEnabled"
   | "theme"
@@ -23,6 +52,8 @@ export type SyncedPreferenceKey =
   | "podcastKeymapMode"
   | "voiceId"
   | "autoPronounce"
+  | "lookupPronunciationSource"
+  | "lookupPronunciationServerProvider"
   | "markerModePrefetchExplanation"
   | "readingWordWiseEnabled"
   | "readingWordWiseIncludeUnhighlightedCollocations"
@@ -52,6 +83,8 @@ export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
     podcastKeymapMode: "vim",
     voiceId: "en-US-AndrewMultilingualNeural",
     autoPronounce: true,
+    lookupPronunciationSource: "client",
+    lookupPronunciationServerProvider: "default",
     markerModePrefetchExplanation: true,
     readingWordWiseEnabled: false,
     readingWordWiseIncludeUnhighlightedCollocations: false,
@@ -134,7 +167,15 @@ export function normalizeSyncedPreferencePatch(input: Record<string, unknown>) {
     if (!syncedKeySet.has(key)) {
       throw new Error(`Unsupported synced preference key: ${key}`);
     }
-    if (key === "enabledDictionarySourceIds") {
+    if (key === "lookupPronunciationSource") {
+      if (!isLookupPronunciationSource(value))
+        throw new Error("Invalid lookupPronunciationSource");
+      result[key] = value;
+    } else if (key === "lookupPronunciationServerProvider") {
+      if (!isLookupPronunciationServerProvider(value))
+        throw new Error("Invalid lookupPronunciationServerProvider");
+      result[key] = value;
+    } else if (key === "enabledDictionarySourceIds") {
       result[key] = normalizeStringList(value);
     } else if (key === "contextualLookupMaxTurns") {
       if (

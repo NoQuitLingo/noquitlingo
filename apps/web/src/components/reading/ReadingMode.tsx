@@ -135,7 +135,6 @@ import { useReviewActivityTracker } from "../../hooks/useReviewActivityTracker";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { createCollocationFilterCache } from "./collocationFilterCache";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
-import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import { refreshReadingLibraryAfterExit } from "./libraryRefresh";
 import { requestReviewWorkspaceRefresh } from "../../views/reviewWorkspace/useReviewWorkspaceData";
 import {
@@ -422,9 +421,6 @@ const ScopedReadingMode = () => {
     [desktopRuntime?.settings],
   );
   const runtimeSettings = desktopRuntime?.settings ?? null;
-  const isDesktopLocalOnly =
-    Boolean(desktopRuntime?.isDesktop) &&
-    desktopRuntime?.desktopRuntimeMode === "local-only";
   const bootstrapTarget = useMemo(
     () => resolveReadingBootstrapTarget(location.search),
     [location.search],
@@ -796,9 +792,6 @@ const ScopedReadingMode = () => {
   const [activitySelectedLookup, setActivitySelectedLookup] = useState<
     LookupSelectionActivityState | undefined
   >(undefined);
-
-  // Audio
-  const ttsSessionRef = useRef(new TtsPlaybackSession());
 
   // Lightbox
   const [lightboxImage, setLightboxImage] = useState<LightboxImage | null>(
@@ -2133,7 +2126,6 @@ const ScopedReadingMode = () => {
   // StrictMode replays setup after cleanup with the same refs.
   useEffect(() => {
     isUnmountedRef.current = false;
-    const ttsSession = ttsSessionRef.current;
     return () => {
       isUnmountedRef.current = true;
       readAbortRef.current?.abort();
@@ -2145,7 +2137,6 @@ const ScopedReadingMode = () => {
         jumpRetryTimerRef.current = null;
       }
       cancelDeferredLookupLogHydration();
-      ttsSession.stop();
       void shutdownTracker();
     };
   }, [cancelDeferredLookupLogHydration, shutdownTracker]);
@@ -2414,80 +2405,38 @@ const ScopedReadingMode = () => {
     selectedArticleId,
   ]);
 
-  const playTtsAudio = useCallback(
-    async (
-      text: string,
-      target: "sentence" | "lookup_term" = "lookup_term",
-      trigger: "explicit" | "auto" = "explicit",
-    ) => {
-      if (!text) return;
-      if (isContentReviewMode) {
-        recordReviewInteraction();
-      }
-
-      try {
-        await ttsSessionRef.current!.play(text);
-        if (
-          isContentReviewMode &&
-          activeReviewItemId !== null &&
-          reviewSessionId !== null &&
-          selectedArticle?.id
-        ) {
-          reviewActivity.audioPlayed({
-            sourceId: "web:reading-review",
-            resource: {
-              type: "article",
-              id: selectedArticle.id,
-              title: selectedArticle.title,
-            },
-            reviewItemId: String(activeReviewItemId),
-            reviewMode: "reading",
-            reviewSessionId: String(reviewSessionId),
-            sequence: ++readingReviewContextSequenceRef.current,
-            target,
-            trigger,
-            sentence: text,
-          });
-        }
-      } catch (e) {
-        if (e instanceof Error && e.name === "AbortError") return;
-        if (e instanceof Error && e.name === "NotAllowedError") {
-          if (trigger === "explicit") {
-            addToast(t("reading:feedback.browserBlockedAudio"), "warning");
-          }
-          return;
-        }
-        if (trigger === "auto") {
-          reportWebActionFailure(e, {
-            operation: "reading.audio.auto_play",
-            severity: "warning",
-          });
-          return;
-        }
-        const feedback = resolveWebActionFailure(
-          e,
-          {
-            titleDescriptor: describeMessage(
-              "reading:feedback.audioUnavailableTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "reading:feedback.audioUnavailableMessage",
-            ),
+  const recordPronunciationStarted = useCallback(
+    (text: string, trigger: "explicit" | "auto") => {
+      if (!isContentReviewMode) return;
+      recordReviewInteraction();
+      if (
+        activeReviewItemId !== null &&
+        reviewSessionId !== null &&
+        selectedArticle?.id
+      ) {
+        reviewActivity.audioPlayed({
+          sourceId: "web:reading-review",
+          resource: {
+            type: "article",
+            id: selectedArticle.id,
+            title: selectedArticle.title,
           },
-          { operation: "reading.audio.play" },
-        );
-        addToast(formatMessage(feedback.messageDescriptor), "error");
+          reviewItemId: String(activeReviewItemId),
+          reviewMode: "reading",
+          reviewSessionId: String(reviewSessionId),
+          sequence: ++readingReviewContextSequenceRef.current,
+          target: "lookup_term",
+          trigger,
+          sentence: text,
+        });
       }
     },
     [
       activeReviewItemId,
-      addToast,
-      formatMessage,
       isContentReviewMode,
       recordReviewInteraction,
       reviewSessionId,
       selectedArticle,
-      t,
     ],
   );
 
@@ -2811,10 +2760,6 @@ const ScopedReadingMode = () => {
         return;
       }
 
-      if (settings.autoPronounce && automaticLookupAudioAllowed) {
-        playTtsAudio(word, "lookup_term", "auto");
-      }
-
       const articleSentences = collectArticleSentences(selectedArticle);
       const contextWindow = articleSentences
         .slice(Math.max(0, sentenceIndex - 4), sentenceIndex + 6)
@@ -2932,15 +2877,11 @@ const ScopedReadingMode = () => {
       collectArticleSentences,
       effectiveMarkerModeEnabled,
       formatMessage,
-      automaticLookupAudioAllowed,
       hookOpenLookup,
-      isDesktopLocalOnly,
       isContentReviewMode,
       lookupSourceTitle,
-      playTtsAudio,
       resolveSentenceIndex,
       selectedArticle,
-      settings.autoPronounce,
       settings.markerModePrefetchExplanation,
       wordWise,
       addToast,
@@ -3691,7 +3632,8 @@ const ScopedReadingMode = () => {
         isInspecting={isInspecting}
         onRetryDictionary={retryDictionary}
         onClose={closeInspector}
-        onPlayAudio={(text) => playTtsAudio(text, "lookup_term", "explicit")}
+        autoPronounce={settings.autoPronounce && automaticLookupAudioAllowed}
+        onPronunciationStarted={recordPronunciationStarted}
         onLookupInteraction={recordLookupInteraction}
         onMarkAsKnown={handleMarkAsKnown}
         onAddToReview={addToReview}

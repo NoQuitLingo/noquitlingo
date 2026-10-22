@@ -10,6 +10,10 @@ import {
   DEFAULT_THEME_PREFERENCE,
   normalizeThemePreference,
 } from "@lumoralingo/shared/theme";
+import {
+  isLookupPronunciationSource,
+  isLookupPronunciationServerProvider,
+} from "@lumoralingo/shared";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { zustandStorage } from "../../lib/storage";
@@ -64,6 +68,8 @@ export const useSettingsStore = create<SettingsState>()(
         set({ mobileHapticsEnabled: enabled !== false }),
       reminderTime: "20:00",
       autoPronounce: true,
+      lookupPronunciationSource: "client",
+      lookupPronunciationServerProvider: "default",
       markerModePrefetchExplanation: true,
       readingWordWiseEnabled: false,
       readingWordWiseIncludeUnhighlightedCollocations: false,
@@ -101,6 +107,11 @@ export const useSettingsStore = create<SettingsState>()(
         set({ notificationsEnabled }),
       setReminderTime: (reminderTime) => set({ reminderTime }),
       setAutoPronounce: (autoPronounce) => set({ autoPronounce }),
+      setLookupPronunciationSource: (lookupPronunciationSource) =>
+        set({ lookupPronunciationSource }),
+      setLookupPronunciationServerProvider: (
+        lookupPronunciationServerProvider,
+      ) => set({ lookupPronunciationServerProvider }),
       setMarkerModePrefetchExplanation: (markerModePrefetchExplanation) =>
         set({ markerModePrefetchExplanation }),
       setReadingWordWiseEnabled: (readingWordWiseEnabled) =>
@@ -162,6 +173,17 @@ export const useSettingsStore = create<SettingsState>()(
           enabledDictionarySourceSelectionExplicit:
             supportedPersisted.enabledDictionarySourceSelectionExplicit ===
             true,
+          lookupPronunciationSource: isLookupPronunciationSource(
+            supportedPersisted.lookupPronunciationSource,
+          )
+            ? supportedPersisted.lookupPronunciationSource
+            : "client",
+          lookupPronunciationServerProvider:
+            isLookupPronunciationServerProvider(
+              supportedPersisted.lookupPronunciationServerProvider,
+            )
+              ? supportedPersisted.lookupPronunciationServerProvider
+              : "default",
           theme: normalizeThemePreference(supportedPersisted.theme),
           uiLocalePreference: normalizeUiLocalePreference(
             supportedPersisted.uiLocalePreference,

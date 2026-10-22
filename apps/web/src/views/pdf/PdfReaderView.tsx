@@ -1739,7 +1739,6 @@ export default function PdfReaderView() {
         isInspecting={isInspecting}
         onRetryDictionary={retryDictionary}
         onClose={closeInspector}
-        onPlayAudio={() => undefined}
         onLookupInteraction={recordLookupInteraction}
         onLookupTerm={(term, origin) =>
           handlePdfTextLookup(
