@@ -6,6 +6,7 @@ heading splits, and spine fallback units.
 """
 
 import hashlib
+from itertools import chain
 import posixpath
 import re
 from collections.abc import Callable, Iterable, Sequence
@@ -529,6 +530,9 @@ class _LogicalUnitPlanner:
         if recovered_range is not None:
             selected = recovered_range
         selected = self._recover_fixed_layout_pages(articles, package, selected)
+        continued = self._recover_toc_continuations(articles, package, selected)
+        if continued is not None:
+            selected = continued
         report = self._build_parse_report(selected, package)
         if report.get("quality_status") == "failed":
             return [], report
@@ -1461,6 +1465,211 @@ class _LogicalUnitPlanner:
             if piece is not None:
                 pieces.append(piece)
         return pieces
+
+    def _recover_toc_continuations(
+        self,
+        articles: List[Dict[str, Any]],
+        package: Optional[EpubPackage],
+        selected: Dict[str, Any],
+    ) -> Optional[Dict[str, Any]]:
+        """Retain fragment owners while completing unheaded converter continuations."""
+        metrics = selected.get("metrics") or {}
+        old_units = list(selected.get("units") or ())
+        if (
+            package is None
+            or not package.toc
+            or selected.get("strategy") != "toc_fragment"
+            or len(old_units) < 2
+            or float(metrics.get("document_coverage_ratio") or 0) >= 1
+            or set(selected.get("warnings") or ()).intersection(
+                {"weak_toc", "collapsed_units", "low_fragment_match_rate"}
+            )
+        ):
+            return None
+        # Only a contiguous ordinary prose spine is in this seam. Navigation,
+        # artwork and generated-front-matter recovery keep their existing policy.
+        if any(
+            article.get("is_toc")
+            or self._is_front_matter_unit(article)
+            or article.get("content_profile") != "prose"
+            for article in articles
+        ):
+            return None
+        paths = [str(article.get("document_path") or "") for article in articles]
+        # Match migration identity, not merely ZIP member spelling. Distinct
+        # physical paths that migration collapses must not share a recovery.
+        identities = [
+            posixpath.normpath(unquote(path).replace("\\", "/").split("#", 1)[0])
+            .lstrip("./")
+            .casefold()
+            for path in paths
+        ]
+        indexes = [article.get("spine_index") for article in articles]
+        if (
+            not all(paths)
+            or not all(identities)
+            or len(set(identities)) != len(paths)
+            or any(not isinstance(i, int) for i in indexes)
+            or any(a >= b for a, b in zip(indexes, indexes[1:]))
+        ):
+            return None
+        selected_paths = {
+            span.get("document_path")
+            for unit in old_units
+            for span in unit.get("document_spans") or ()
+        }
+        missing = set(paths) - selected_paths
+        if not missing:
+            return None
+        targets = {}
+        for item in self._iter_toc_items(list(package.toc)):
+            path, fragment = self._split_toc_href(item.href)
+            for actual in paths:
+                if self._same_epub_path(path, actual, package):
+                    # The splitter tries the literal URI fragment, then one
+                    # decode. A source ID itself is never URI-decoded here.
+                    targets.setdefault(actual, set()).update(
+                        (fragment, unquote(fragment)) if fragment else (None,)
+                    )
+        # A genuinely targeted but unresolved document is a different problem.
+        if missing.intersection(targets):
+            return None
+        offsets = [0]
+        for article in articles:
+            offsets.append(offsets[-1] + len(self._article_blocks(article)))
+        owners = self._locate_retained_heading_owners(articles, offsets, old_units)
+        if (
+            not owners
+            or len(owners) != len(old_units)
+            or any(owner[2] is not unit for owner, unit in zip(owners, old_units))
+        ):
+            return None
+        if not any(
+            offsets[i] >= owners[0][0]
+            for i, path in enumerate(paths)
+            if path in missing
+        ):
+            return None
+        recovered_units = []
+        recovered_blocks = 0
+        for ordinal, (begin, end, old) in enumerate(owners):
+            stop = owners[ordinal + 1][0] if ordinal + 1 < len(owners) else offsets[-1]
+            if end == stop:
+                recovered_units.append(old)
+                continue
+            pieces = self._recovery_interval_pieces(articles, offsets, end, stop)
+            if not pieces:
+                return None
+            gap_count = sum(self.get_block_sentence_count(piece) for piece in pieces)
+            if gap_count:
+                # Do not absorb an omitted chapter or an unresolved author TOC
+                # boundary into its neighbor. Only unheaded continuation prose.
+                for piece in pieces:
+                    target_fragments = targets.get(
+                        str(piece.get("document_path") or ""), set()
+                    )
+                    if any(
+                        block.type == BlockType.HEADING
+                        or self._is_chapter_heading_candidate(str(block.text or ""))
+                        or (
+                            block.source_fragment
+                            and block.source_fragment in target_fragments
+                        )
+                        for block in self._article_blocks(piece)
+                    ):
+                        return None
+            unit = self._merge_article_units(
+                [old, *pieces],
+                EpubTocItem(
+                    id="",
+                    title=str(old.get("title") or ""),
+                    href=str(
+                        old.get("toc_href")
+                        or old.get("href")
+                        or old.get("document_path")
+                        or ""
+                    ),
+                ),
+                old.get("start_fragment"),
+            )
+            old_span = old["document_spans"][0]
+            matched = [
+                span
+                for span in unit["document_spans"]
+                if all(
+                    span.get(field) == old_span.get(field)
+                    for field in (
+                        "document_path",
+                        "physical_start",
+                        "physical_end",
+                        "sentence_anchor_digest",
+                        "logical_start",
+                        "logical_end",
+                    )
+                )
+            ]
+            if len(matched) != 1 or unit.get("progress_unit") != old.get(
+                "progress_unit"
+            ):
+                return None
+            if old.get("heading_title") is not None:
+                unit["heading_title"] = old["heading_title"]
+            recovered_units.append(unit)
+            recovered_blocks += stop - end
+        # Source-exact canonical tiling, not inferred sentence-total coverage.
+        expected = chain.from_iterable(
+            self._article_blocks(article)[max(0, owners[0][0] - offsets[i]) :]
+            for i, article in enumerate(articles)
+            if offsets[i + 1] > owners[0][0]
+        )
+        actual = chain.from_iterable(
+            self._article_blocks(unit) for unit in recovered_units
+        )
+        sentinel = object()
+        for left in actual:
+            right = next(expected, sentinel)
+            if right is sentinel or left != right:
+                return None
+        if next(expected, sentinel) is not sentinel:
+            return None
+        extra = {
+            key: metrics[key]
+            for key in (
+                "toc_fragment_count",
+                "matched_fragment_count",
+                "whole_document_toc_entry_count",
+                "fragment_match_rate",
+            )
+            if key in metrics
+        }
+        extra.update(
+            recovered_continuation_document_count=len(missing),
+            preserved_fragment_unit_count=len(old_units),
+            recovered_continuation_block_count=recovered_blocks,
+            unowned_leading_block_count=owners[0][0],
+            unowned_leading_sentence_count=sum(
+                len(block.sentences or ())
+                for i, article in enumerate(articles)
+                if offsets[i] < owners[0][0]
+                for block in self._article_blocks(article)[
+                    : max(0, owners[0][0] - offsets[i])
+                ]
+                if block.type == BlockType.PARAGRAPH
+            ),
+        )
+        result = self._make_candidate(
+            "toc_fragment", recovered_units, package, extra_metrics=extra
+        )
+        if (
+            len(result["units"]) != len(old_units)
+            or float(result["metrics"].get("document_coverage_ratio") or 0) != 1
+            or float(result["metrics"].get("sentence_overflow_ratio") or 0) > 0
+        ):
+            return None
+        result["warnings"] = sorted(
+            {*result["warnings"], "toc_continuations_recovered"}
+        )
+        return result
 
     def _recover_mixed_navigation_toc_range(
         self,

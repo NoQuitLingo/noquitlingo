@@ -160,3 +160,167 @@ def test_split_offsets_keep_rejected_prefix_and_nonparagraph_weights(strategy):
         assert list(blocks) == source_blocks
     finally:
         scratch.close()
+
+
+def _continuation_plan(scratch=None, *, short_target=False, migration_alias=False):
+    from app.services.content_providers.epub.artifact import _document_article
+    from app.services.content_providers.epub.types import EpubSpineItem
+
+    paths = [".a.xhtml", "a.xhtml"] if migration_alias else ["a.xhtml", "b.xhtml"]
+    package = EpubPackage(
+        epub_path="unused.epub",
+        opf_path="content.opf",
+        opf_dir="",
+        title="Novel",
+        layout=None,
+        manifest={},
+        resources_by_path={},
+        spine=[EpubSpineItem(path, path, path) for path in paths],
+        toc=[
+            EpubTocItem("one", "Chapter One", f"{paths[0]}#one"),
+            EpubTocItem("two", "Chapter Two", f"{paths[0]}#two"),
+        ],
+    )
+    markup = [
+        '<h1 id="one">Chapter One</h1><p>Alice arrived. She found Ben. They talked.</p>'
+        '<h1 id="two">Chapter Two</h1><p>Ben departed. Alice stayed. She waited.</p>',
+        "<p>Later Ben returned. They rejoiced. The story ended.</p>",
+    ]
+    if short_target:
+        fragment = "x%20y" if isinstance(short_target, str) else "aside"
+        uri_fragment = "x%2520y" if short_target == "encoded" else fragment
+        markup[0] += f'<p id="{fragment}">An aside.</p>'
+        package.toc.append(EpubTocItem("aside", "Aside", f"{paths[0]}#{uri_fragment}"))
+    articles = [
+        _document_article(
+            parse_epub_document(
+                f"<html><body>{body}</body></html>".encode(),
+                document_path=path,
+                spine_index=index,
+            ),
+            package=package,
+            toc_titles={},
+            physical_index=index,
+        )
+        for index, (path, body) in enumerate(zip(paths, markup))
+    ]
+    if scratch is not None:
+        for article in articles:
+            article["blocks"] = scratch.sequence(article["blocks"])
+    provider = EpubProvider()
+    planner = _LogicalUnitPlanner(
+        extract_structured_blocks=provider._extract_structured_blocks,
+        get_block_sentence_count=provider.get_block_sentence_count,
+        scratch=scratch,
+    )
+    planner._eligible_document_paths = set(paths)
+    planner._eligible_sentence_count = 10 if short_target else 9
+    selected = planner._build_toc_fragment_candidate(articles, package)
+    assert len(selected["units"]) == 2
+    return planner, articles, package, selected
+
+
+@pytest.mark.parametrize("disk_backed", [False, True])
+def test_fragment_continuation_keeps_old_owners_and_exact_physical_blocks(disk_backed):
+    from itertools import chain
+
+    scratch = EpubScratch() if disk_backed else None
+    try:
+        planner, articles, package, old = _continuation_plan(scratch)
+        expected = [block for article in articles for block in article["blocks"]]
+        recovered = planner._recover_toc_continuations(articles, package, old)
+        assert recovered is not None
+        assert [unit["title"] for unit in recovered["units"]] == [
+            "Chapter One",
+            "Chapter Two",
+        ]
+        assert (
+            list(chain.from_iterable(unit["blocks"] for unit in recovered["units"]))
+            == expected
+        )
+        assert [
+            planner.get_block_sentence_count(unit) for unit in recovered["units"]
+        ] == [3, 6]
+        for before, after in zip(old["units"], recovered["units"]):
+            assert list(after["blocks"])[: len(before["blocks"])] == list(
+                before["blocks"]
+            )
+            old_span = before["document_spans"][0]
+            assert (
+                sum(
+                    all(
+                        span.get(key) == old_span.get(key)
+                        for key in (
+                            "document_path",
+                            "physical_start",
+                            "physical_end",
+                            "sentence_anchor_digest",
+                            "logical_start",
+                            "logical_end",
+                        )
+                    )
+                    for span in after["document_spans"]
+                )
+                == 1
+            )
+        assert recovered["metrics"]["document_coverage_ratio"] == 1
+        assert recovered["metrics"]["total_sentence_count"] == 9
+        assert "toc_continuations_recovered" in recovered["warnings"]
+    finally:
+        if scratch is not None:
+            scratch.close()
+
+
+@pytest.mark.parametrize(
+    "unsafe",
+    [
+        "targeted",
+        "heading",
+        "paragraph_chapter",
+        "short_target",
+        "encoded_boundary",
+        "literal_percent_boundary",
+        "migration_path_alias",
+        "digest",
+        "owner_order",
+        "path_alias",
+        "navigation",
+    ],
+)
+def test_fragment_continuation_refuses_unsafe_source_or_ownership(unsafe):
+    from dataclasses import replace
+
+    target = {"encoded_boundary": "encoded", "literal_percent_boundary": "literal"}.get(
+        unsafe, unsafe == "short_target"
+    )
+    planner, articles, package, selected = _continuation_plan(
+        short_target=target, migration_alias=unsafe == "migration_path_alias"
+    )
+    if unsafe == "targeted":
+        package = replace(
+            package, toc=[*package.toc, EpubTocItem("tail", "Epilogue", "b.xhtml")]
+        )
+    elif unsafe in {"heading", "paragraph_chapter"}:
+        block = ContentBlock(
+            type=BlockType.HEADING if unsafe == "heading" else BlockType.PARAGRAPH,
+            text="Epilogue" if unsafe == "heading" else "CHAPTER THREE",
+        )
+        articles[1]["blocks"] = [block, *articles[1]["blocks"]]
+    elif unsafe == "digest":
+        selected["units"][0]["document_spans"][0]["sentence_anchor_digest"] = "0" * 64
+    elif unsafe == "owner_order":
+        selected["units"].reverse()
+    elif unsafe == "path_alias":
+        articles[1] = {**articles[1], "document_path": "A.XHTML"}
+    elif unsafe in {"short_target", "encoded_boundary", "literal_percent_boundary"}:
+        expected = "aside" if unsafe == "short_target" else "x%20y"
+        assert articles[0]["blocks"][-1].source_fragment == expected
+        assert len(articles[0]["blocks"][-1].sentences) == 1
+    elif unsafe == "migration_path_alias":
+        assert {article["document_path"] for article in articles} == {
+            ".a.xhtml",
+            "a.xhtml",
+        }
+    else:
+        articles[1]["is_toc"] = True
+    assert planner._recover_toc_continuations(articles, package, selected) is None
