@@ -391,9 +391,12 @@ def split_sentence_spans(text: str) -> tuple[RichSentenceSpan, ...]:
         if is_ellipsis and next_start == terminal_end and next_start < len(text):
             # "wait...and" is not a whitespace-delimited ASCII boundary.
             continue
-        before = text[start:terminal_end]
         if not is_cjk_boundary and _is_protected_boundary(
-            before, text, start=next_start
+            _current_boundary_before_context(
+                text, sentence_start=start, terminal_end=terminal_end
+            ),
+            text,
+            start=next_start,
         ):
             continue
         # Non-ASCII spaces are authored layout, including at sentence/paragraph
@@ -408,6 +411,42 @@ def split_sentence_spans(text: str) -> tuple[RichSentenceSpan, ...]:
         start = next_start
     spans.append(RichSentenceSpan(start=start, end=len(text)))
     return tuple(span for span in spans if span.end > span.start)
+
+
+def _current_boundary_before_context(
+    text: str, *, sentence_start: int, terminal_end: int
+) -> str:
+    """Sufficient current-policy context; street decisions keep the full prefix."""
+    end = terminal_end
+    while end > sentence_start and text[end - 1] in _CLOSING_PUNCTUATION:
+        end -= 1
+    if end > sentence_start and text[end - 1] in "!?":
+        return text[end - 1 : end]
+    cursor = end
+    dots = 0
+    while cursor > sentence_start:
+        char = text[cursor - 1]
+        if char == ".":
+            dots += 1
+            if dots == 3:
+                # Every >=3-dot branch depends only on the following word.
+                return "..."
+        elif not char.isspace():
+            break
+        cursor -= 1
+    token_start = end
+    while token_start > sentence_start:
+        char = text[token_start - 1]
+        if char != "." and not ("A" <= char <= "Z" or "a" <= char <= "z"):
+            break
+        token_start -= 1
+    if end - token_start == 3 and text[token_start:end].lower() == "st.":
+        return text[sentence_start:terminal_end]
+    # The current duplicate-period rules inspect terminal[-160:]. Retain that
+    # exact suffix, the complete abbreviation plus its real predecessor, and
+    # the entire <=2-dot suffix so truncation cannot reclassify its dot count.
+    context_start = max(sentence_start, min(end - 160, token_start - 1, cursor))
+    return text[context_start:terminal_end]
 
 
 def _is_street_suffix_boundary(before: str, after: str, *, start: int) -> bool:

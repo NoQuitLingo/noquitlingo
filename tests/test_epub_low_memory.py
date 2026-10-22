@@ -472,6 +472,25 @@ def test_disk_legacy_alignment_matches_in_memory_with_duplicates_and_gaps():
 
 
 @pytest.mark.parametrize("word", ["a.", "A."])
+def test_current_boundary_checks_do_not_replay_full_prefix(monkeypatch, word):
+    text = " ".join([word] * 512)
+    context_characters = 0
+    original = document_parser._is_protected_boundary
+
+    def counted(before, after, *, start):
+        nonlocal context_characters
+        context_characters += len(before)
+        return original(before, after, start=start)
+
+    monkeypatch.setattr(document_parser, "_is_protected_boundary", counted)
+    spans = document_parser.split_sentence_spans(text)
+    assert [(span.start, span.end) for span in spans] == [(0, len(text))]
+    # Keep the existing duplicate-period rules' 160-character suffix, not a
+    # fresh copy of the entire growing sentence at every protected initial.
+    assert context_characters <= 160 * 512
+
+
+@pytest.mark.parametrize("word", ["a.", "A."])
 def test_frozen_boundary_checks_do_not_replay_full_prefix(monkeypatch, word):
     from app.services.content_providers.epub import legacy_v8
 
