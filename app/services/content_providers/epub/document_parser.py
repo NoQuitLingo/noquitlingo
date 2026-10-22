@@ -1981,6 +1981,8 @@ def _first_projected_text_order(
     skip_nested_blocks: bool,
     _legacy_v8: bool = False,
 ) -> int:
+    disk_tree = isinstance(tag, _DiskTag)
+    _ancestor_views = ()
     for descendant in tag.descendants:
         if not _is_body_text_node(descendant) or not (
             normalize_text(descendant)
@@ -1989,7 +1991,10 @@ def _first_projected_text_order(
             continue
         current = descendant.parent
         excluded = False
+        next_ancestor_views = [] if disk_tree else None
         while isinstance(current, Tag) and current is not tag:
+            if next_ancestor_views is not None:
+                next_ancestor_views.append(current)
             name = _local_tag_name(current)
             if (
                 _exclusion_reason(current)
@@ -1999,6 +2004,10 @@ def _first_projected_text_order(
                 excluded = True
                 break
             current = current.parent
+        if next_ancestor_views is not None:
+            # Keep the previous path alive while constructing its successor.
+            # This read-only helper does not retain a whole tree or cross calls.
+            _ancestor_views = tuple(next_ancestor_views)
         if not excluded and current is tag:
             return dom_order.get(
                 node_identity(descendant), dom_order.get(node_identity(tag), 0)

@@ -360,6 +360,66 @@ def test_disk_projection_reuses_only_current_ancestor_views(legacy):
         dispose_dom(soup)
 
 
+@pytest.mark.parametrize(
+    ("legacy", "excluded_attribute"),
+    [(False, 'hidden="hidden"'), (True, 'aria-hidden="true"')],
+)
+def test_first_projected_text_reuses_and_releases_excluded_ancestor(
+    legacy, excluded_attribute
+):
+    import gc
+
+    from app.services.content_providers.epub.disk_dom import (
+        dispose_dom,
+        node_identity,
+        parse_disk_dom,
+    )
+
+    soup = parse_disk_dom(
+        (
+            '<html><body><p id="target"><span '
+            + excluded_attribute
+            + ">"
+            + "<em>Excluded.</em>" * 16
+            + "</span>Visible tail.</p></body></html>"
+        ).encode()
+    )
+    try:
+        target = soup.find(id="target")
+        orders = {
+            node_identity(node): index for index, node in enumerate(target.descendants)
+        }
+        shared_id = soup._dom.db.execute(
+            "SELECT id FROM nodes WHERE name='span'"
+        ).fetchone()[0]
+        materializations = 0
+
+        def count_materializations(statement):
+            nonlocal materializations
+            sql = "".join(statement.upper().split())
+            if sql.startswith("SELECTKIND,NAME,ATTRS,TEXTFROMNODES") and sql.endswith(
+                f"WHEREID={shared_id}"
+            ):
+                materializations += 1
+
+        soup._dom.db.set_trace_callback(count_materializations)
+        order = document_parser._first_projected_text_order(
+            target,
+            dom_order=orders,
+            skip_nested_blocks=True,
+            _legacy_v8=legacy,
+        )
+        soup._dom.db.set_trace_callback(None)
+        assert order == max(orders.values())  # Only the final text is visible.
+        # Do not decode the shared excluded ancestor again for every text leaf.
+        assert materializations <= 2
+        gc.collect()
+        assert soup._dom.cache.get(shared_id) is None
+    finally:
+        soup._dom.db.set_trace_callback(None)
+        dispose_dom(soup)
+
+
 def test_disk_dom_subtree_traversal_does_not_scan_following_chapters():
     from app.services.content_providers.epub.disk_dom import iter_tags
 
