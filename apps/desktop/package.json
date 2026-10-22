@@ -52,6 +52,7 @@
     "test:e2e:library-live": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/library-live-backend.e2e.mjs",
     "test:context-inspector-pointer": "node scripts/context-inspector-pointer.test.mjs && node scripts/ipc-security-guards.test.mjs && node scripts/renderer-polish-style.test.mjs",
     "test:e2e:context-inspector": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/context-inspector.e2e.mjs",
+    "test:e2e:reading-lookup": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/activity-journey-runner.mjs activity-journeys/reading-lookup-feedback.mjs",
     "test:e2e:podcast-intensive": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/podcast-intensive-analytics.e2e.mjs",
     "test:e2e:podcast-intensive:full": "pnpm run desktop:runtime:ensure && pnpm --filter @lumoralingo/web build && pnpm build && node scripts/podcast-intensive-full-player.e2e.mjs",
     "test:e2e:podcast-clip": "pnpm run desktop:runtime:ensure && pnpm --filter @lumoralingo/web build && pnpm build && node scripts/podcast-clip-v1.e2e.mjs",

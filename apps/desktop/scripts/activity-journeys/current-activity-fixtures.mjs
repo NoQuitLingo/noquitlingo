@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 
 export const currentActivityFixture = Object.freeze({
   user: {
     id: "desktop-activity-user",
     email: "activity-fixture@example.invalid",
     username: "activity-fixture",
+    avatar_url: null,
     role: "user",
     is_active: true,
     created_at: "2026-08-26T00:00:00.000Z",
@@ -18,6 +20,15 @@ export const currentActivityFixture = Object.freeze({
       "That phrase became useful context for review.",
       "A final sentence keeps the journey safely bounded.",
     ],
+    collocation: {
+      sentenceIndex: 1,
+      text: "useful context",
+      key_word: "context",
+      start_word_idx: 3,
+      end_word_idx: 4,
+      difficulty: 2,
+      confidence: 0.99,
+    },
   },
   review: {
     itemId: 7101,
@@ -54,6 +65,8 @@ export const currentActivityFixture = Object.freeze({
 });
 
 const FIXED_AT = "2026-08-26T00:00:00.000Z";
+const READING_REVISION = "a".repeat(64);
+const PROGRESS_VERSION = "b".repeat(64);
 const ONE_PIXEL_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
   "base64",
@@ -148,6 +161,8 @@ function fixtureReadingBundle() {
     metadata: {
       filename: "current-activity.epub",
       source_item_id: reading.itemId,
+      artifact_key: READING_REVISION,
+      document_revision: READING_REVISION,
       content_profile: "prose",
       progress_unit: "sentence",
       capabilities: { supports_sentence_study: true },
@@ -322,7 +337,46 @@ function fixtureReviewTransition(body, correction = false) {
   };
 }
 
-function commonResponse(method, url) {
+function fixturePerformanceSnapshot(timezone) {
+  const asOf = new Date();
+  const end = new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(
+    asOf,
+  );
+  const start = (days) =>
+    new Date(Date.parse(`${end}T12:00:00Z`) - (days - 1) * 86400000)
+      .toISOString()
+      .slice(0, 10);
+  return {
+    snapshot_id: "f585e846-620c-4977-889a-87de5a6c539d",
+    as_of: asOf.toISOString(),
+    timezone,
+    units: "seconds-review-milliseconds",
+    week_start: "monday",
+    content_date_semantics: "recorded-local-date",
+    event_date_semantics: "requested-timezone",
+    coverage_start: start(365),
+    coverage_end: end,
+    daily: [],
+    feed_rows: 0,
+    receipt_rows: 0,
+    windows: [30, 84, 365].map((days) => ({
+      days,
+      start_inclusive: start(days),
+      end_inclusive: end,
+      feed_start_inclusive: start(days),
+      boundary_through: start(days),
+      boundary_days: [],
+      sentence_review_ms: 0,
+      article_review_ms: 0,
+      totals: {
+        study_time: { total_minutes: 0, total_seconds: 0 },
+        reading_stats: { total_words: 0, articles_count: 0 },
+      },
+    })),
+  };
+}
+
+function commonResponse(method, url, body) {
   switch (url.pathname) {
     case "/api/auth/me":
       return json(currentActivityFixture.user);
@@ -337,6 +391,35 @@ function commonResponse(method, url) {
       });
     case "/api/logs":
       return empty();
+    case "/api/content/uploads/sessions":
+      return method === "GET" ? json({ items: [] }) : null;
+    case "/api/content/notes/sync":
+      return method === "GET" ? json({ items: [], next_id: null }) : null;
+    case "/api/performance/snapshots":
+      return method === "POST" && typeof requestBody(body).timezone === "string"
+        ? json(fixturePerformanceSnapshot(body.timezone))
+        : null;
+    case "/api/podcast-review/local/prepare/new":
+    case "/api/podcast-review/local/prepare/due":
+      return method === "GET"
+        ? json({
+            protocol_version: 1,
+            queue_kind: url.pathname.endsWith("/new") ? "new" : "due",
+            prepared_at: FIXED_AT,
+            session_id: null,
+            inventory: {
+              new_count: 0,
+              due_count: 0,
+              pending_sync_count: 0,
+              upload_failed_count: 0,
+            },
+            items: [],
+          })
+        : null;
+    case "/api/voice/captions/capability":
+      return method === "GET"
+        ? json({ enabled: false, mode: "streaming", max_seconds: 120 })
+        : null;
     case "/api/settings/wordbooks":
       return json({ items: [] });
     case "/api/settings/wordbooks/active-entries":
@@ -445,7 +528,21 @@ function commonResponse(method, url) {
   return null;
 }
 
-function readingResponse(method, url, body) {
+function fixtureReadingProgress(state) {
+  return (
+    state?.readingProgress ?? {
+      source_type: "epub",
+      source_id: currentActivityFixture.reading.sourceId,
+      document_revision: READING_REVISION,
+      progress_version: PROGRESS_VERSION,
+      anchor: { kind: "sentence", index: 0 },
+      updated_at: null,
+      is_completed: false,
+    }
+  );
+}
+
+function readingResponse(method, url, body, state) {
   const fixture = currentActivityFixture;
   switch (url.pathname) {
     case "/api/content/catalog/epub":
@@ -471,6 +568,124 @@ function readingResponse(method, url, body) {
           },
         ],
       });
+    case "/api/content/reading/core":
+    case "/api/content/reading/state": {
+      if (
+        method !== "GET" ||
+        url.searchParams.get("source_id") !== fixture.reading.sourceId
+      )
+        return null;
+      const bundle = fixtureReadingBundle();
+      const identity = {
+        requested_source_id: fixture.reading.sourceId,
+        id: bundle.id,
+        source_type: bundle.source_type,
+        core_revision: READING_REVISION,
+      };
+      if (url.pathname.endsWith("/state")) {
+        return {
+          ...json({
+            ...identity,
+            study_highlights: bundle.study_highlights,
+            unclear_sentences: bundle.unclear_sentences,
+            metadata: {},
+            reader_bootstrap: {
+              schema_version: 1,
+              navigation: { previous: null, next: null },
+              lookup: { count: 0, capped: false },
+              revisions: { core: READING_REVISION, study: "fixture:1" },
+            },
+          }),
+          headers: { "Cache-Control": "no-store" },
+        };
+      }
+      const includeSentences =
+        url.searchParams.get("include_sentences") === "true";
+      return {
+        ...json({
+          ...identity,
+          title: bundle.title,
+          full_text: bundle.full_text,
+          sentence_count: bundle.sentence_count,
+          blocks: bundle.blocks,
+          metadata: bundle.metadata,
+          ...(includeSentences
+            ? {
+                sentences: fixture.reading.sentences.map((text, index) => ({
+                  index,
+                  text,
+                })),
+              }
+            : {}),
+        }),
+        headers: {
+          "Cache-Control": "private, max-age=0",
+          "X-Lumora-Local-Retention": "v1",
+          "X-Lumora-Content-Key": `chapter-core/${encodeURIComponent(bundle.id)}/${includeSentences ? "core-sentences" : "core"}`,
+          "X-Lumora-Content-Revision": READING_REVISION,
+          ETag: `"reading-core-v1-${READING_REVISION}"`,
+        },
+      };
+    }
+    case "/api/content/progress/resolve": {
+      if (
+        method !== "GET" ||
+        url.searchParams.get("source_id") !== fixture.reading.sourceId ||
+        url.searchParams.get("anchor_kind") !== "sentence"
+      )
+        return null;
+      const index = Number(url.searchParams.get("anchor_index"));
+      if (
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index >= fixture.reading.sentences.length
+      )
+        return null;
+      return json({
+        requested_source_id: fixture.reading.sourceId,
+        source_type: "epub",
+        source_id: fixture.reading.sourceId,
+        document_revision: READING_REVISION,
+        content_version: READING_REVISION,
+        progress_version: fixtureReadingProgress(state).progress_version,
+        anchor: { kind: "sentence", index },
+        total: fixture.reading.sentences.length,
+        progress: fixtureReadingProgress(state),
+      });
+    }
+    case "/api/content/progress/replay": {
+      const value = requestBody(body);
+      if (
+        method !== "POST" ||
+        value.source_id !== fixture.reading.sourceId ||
+        value.anchor?.kind !== "sentence" ||
+        !Number.isInteger(value.anchor.index) ||
+        value.anchor.index < 0 ||
+        value.anchor.index >= fixture.reading.sentences.length ||
+        value.document_revision !== READING_REVISION ||
+        value.content_version !== READING_REVISION
+      )
+        return null;
+      const previous = fixtureReadingProgress(state);
+      if (
+        previous.anchor.index === value.anchor.index &&
+        (!value.is_completed || previous.is_completed)
+      )
+        return json(previous);
+      if (value.progress_version !== previous.progress_version)
+        return json({ detail: "progress_changed" }, 409);
+      const progress = {
+        ...previous,
+        anchor: value.anchor,
+        is_completed: previous.is_completed || value.is_completed === true,
+        progress_version: createHash("sha256")
+          .update(JSON.stringify(body))
+          .digest("hex"),
+        updated_at: FIXED_AT,
+      };
+      if (state) state.readingProgress = progress;
+      return json(progress);
+    }
     case "/api/content/bundle": {
       const sourceId = url.searchParams.get("source_id") || "";
       if (sourceId === fixture.reading.sourceId)
@@ -562,6 +777,8 @@ function readingResponse(method, url, body) {
       const sourceType =
         url.searchParams.get("source_type") ||
         String(requestBody(body).source_type || "epub");
+      if (method === "GET" && sourceId === fixture.reading.sourceId)
+        return json(fixtureReadingProgress(state));
       const anchor = requestBody(body).anchor || {
         kind: sourceType === "epub" ? "sentence" : "page",
         index: 0,
@@ -569,6 +786,8 @@ function readingResponse(method, url, body) {
       return json({
         source_type: sourceType,
         source_id: sourceId,
+        document_revision: READING_REVISION,
+        progress_version: PROGRESS_VERSION,
         anchor,
         updated_at: FIXED_AT,
         is_completed: false,
@@ -601,7 +820,16 @@ function readingResponse(method, url, body) {
           (Array.isArray(requestBody(body).sentences)
             ? requestBody(body).sentences
             : []
-          ).map((sentence) => [String(sentence), []]),
+          ).map((sentence) => {
+            const { sentenceIndex, ...collocation } =
+              fixture.reading.collocation;
+            return [
+              String(sentence),
+              sentence === fixture.reading.sentences[sentenceIndex]
+                ? [collocation]
+                : [],
+            ];
+          }),
         ),
       });
     case "/api/sentence-study/prefetch-collocations":
@@ -688,7 +916,114 @@ function readingResponse(method, url, body) {
 
 function reviewResponse(method, url, body) {
   const fixture = currentActivityFixture;
+  const preparation =
+    /^\/api\/learning\/local\/prepare\/(study|sentence|reading|podcast)\/([^/]+)$/.exec(
+      url.pathname,
+    );
+  if (preparation) {
+    if (method !== "GET") return null;
+    const domain = preparation[1];
+    const target = decodeURIComponent(preparation[2]);
+    let data;
+    if (domain === "study" && target === fixture.reading.sourceId) {
+      data = {
+        source_type: "epub",
+        progress: {
+          source_id: target,
+          studied_count: 0,
+          clear_count: 0,
+          unclear_count: 0,
+          current_index: 0,
+        },
+        studied_indexes: [],
+        studied_responses: {},
+        sentence_total: fixture.reading.sentences.length,
+        highlights: {
+          word_clicks: [],
+          phrase_clicks: [],
+          unclear_sentences: [],
+          studied_count: 0,
+          clear_count: 0,
+        },
+      };
+    } else if (domain === "sentence") {
+      const item = fixtureReviewQueue().items.find(
+        (item) => String(item.id) === target,
+      );
+      if (item) data = { eligible: true, item };
+    } else if (
+      domain === "reading" &&
+      target === String(fixture.review.readingItemId)
+    ) {
+      data = {
+        eligible: true,
+        item: {
+          id: fixture.review.readingItemId,
+          source_type: "epub",
+          unit_source_id: fixture.reading.sourceId,
+        },
+        progress: { sentence_index: 0 },
+        signals: [],
+        review_targets: [],
+        highlight_sentence_indexes: [0],
+      };
+    } else if (
+      domain === "podcast" &&
+      target === String(fixture.review.podcastItemId)
+    ) {
+      data = {
+        eligible: true,
+        item: {
+          id: fixture.review.podcastItemId,
+          content_scope_id: fixture.podcast.episodeId,
+          title: fixture.podcast.title,
+        },
+        signals: [],
+        progress_state: null,
+      };
+    }
+    return data
+      ? json({
+          protocol_version: 1,
+          domain,
+          target,
+          basis: `sha256:${PROGRESS_VERSION}`,
+          content_revision: READING_REVISION,
+          data,
+        })
+      : null;
+  }
   switch (url.pathname) {
+    case "/api/learning/local/evidence": {
+      const value = requestBody(body);
+      const lookup = value.command?.value;
+      if (
+        method !== "POST" ||
+        value.protocol_version !== 1 ||
+        value.domain !== "study" ||
+        value.target !== fixture.reading.sourceId ||
+        value.content_revision !== READING_REVISION ||
+        value.command?.type !== "reading.lookup" ||
+        typeof value.operation_id !== "string" ||
+        lookup?.source_id !== fixture.reading.sourceId ||
+        lookup.source_type !== "epub" ||
+        typeof lookup.word !== "string" ||
+        !Number.isInteger(lookup.sentence_index) ||
+        lookup.context_sentence !==
+          fixture.reading.sentences[lookup.sentence_index]
+      )
+        return null;
+      return json({
+        protocol_version: 1,
+        operation_id: value.operation_id,
+        domain: value.domain,
+        target: value.target,
+        content_revision: value.content_revision,
+        command_type: value.command.type,
+        basis: `sha256:${createHash("sha256").update(value.operation_id).digest("hex")}`,
+        result: {},
+      });
+    }
     case "/api/review/queue":
     case "/api/review/random":
       return json(fixtureReviewQueue());
@@ -836,6 +1171,15 @@ function mediaResponse(method, url, body) {
   const podcastPlayer = `/api/content/player/podcast/${fixture.podcast.episodeId}`;
   const audiobookPlayer = `/api/content/player/audiobook/${fixture.audiobook.id}`;
   switch (url.pathname) {
+    case "/api/content/audiobook/library":
+      return method === "GET"
+        ? json({
+            items: [],
+            total: 0,
+            limit: Number(url.searchParams.get("limit") || 50),
+            offset: Number(url.searchParams.get("offset") || 0),
+          })
+        : null;
     case "/api/content/audiobook/":
       return json([
         {
@@ -1184,12 +1528,13 @@ export function resolveCurrentActivityFixtureResponse({
   method = "GET",
   url,
   body,
+  state,
 }) {
   const parsedUrl = url instanceof URL ? url : new URL(url);
   const normalizedMethod = String(method).toUpperCase();
   return (
-    commonResponse(normalizedMethod, parsedUrl) ||
-    readingResponse(normalizedMethod, parsedUrl, body) ||
+    commonResponse(normalizedMethod, parsedUrl, body) ||
+    readingResponse(normalizedMethod, parsedUrl, body, state) ||
     reviewResponse(normalizedMethod, parsedUrl, body) ||
     mediaResponse(normalizedMethod, parsedUrl, body) ||
     visualResponse(normalizedMethod, parsedUrl, body) ||
@@ -1200,7 +1545,11 @@ export function resolveCurrentActivityFixtureResponse({
 
 async function fulfillFixtureRoute(route, descriptor) {
   if (descriptor.kind === "json") {
-    await route.fulfill({ status: descriptor.status, json: descriptor.body });
+    await route.fulfill({
+      status: descriptor.status,
+      headers: descriptor.headers,
+      json: descriptor.body,
+    });
     return;
   }
   if (descriptor.kind === "sse") {
@@ -1218,11 +1567,17 @@ async function fulfillFixtureRoute(route, descriptor) {
   });
 }
 
-function seedDeterministicAuthState() {
+function seedDeterministicAuthState(user) {
   const accountId = "desktop-activity-fixture";
   const tokenExpiry = Date.now() + 60 * 60 * 1000;
+  const encode = (value) =>
+    btoa(JSON.stringify(value))
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replace(/=+$/, "");
+  const accessToken = `${encode({ alg: "none", typ: "JWT" })}.${encode({ sub: user.id, exp: Math.floor(tokenExpiry / 1000) })}.fixture`;
   const timestamp = "2026-08-26T00:00:00.000Z";
-  window.localStorage.setItem("access_token", "desktop-activity-fixture-token");
+  window.localStorage.setItem("access_token", accessToken);
   window.localStorage.setItem("token_expiry", String(tokenExpiry));
   window.localStorage.setItem(
     "auth_account_registry_v1",
@@ -1232,7 +1587,7 @@ function seedDeterministicAuthState() {
       accounts: [
         {
           id: accountId,
-          email: "activity-fixture@local.invalid",
+          email: user.email,
           label: "Current Activity Fixture",
           backendBaseUrl: "http://127.0.0.1:8000",
           status: "active",
@@ -1242,7 +1597,7 @@ function seedDeterministicAuthState() {
       ],
       tokensByAccountId: {
         [accountId]: {
-          accessToken: "desktop-activity-fixture-token",
+          accessToken,
           tokenExpiry,
         },
       },
@@ -1252,8 +1607,11 @@ function seedDeterministicAuthState() {
 }
 
 async function installDeterministicBrowserState(page) {
-  await page.addInitScript(seedDeterministicAuthState);
-  await page.evaluate(seedDeterministicAuthState);
+  await page.addInitScript(
+    seedDeterministicAuthState,
+    currentActivityFixture.user,
+  );
+  await page.evaluate(seedDeterministicAuthState, currentActivityFixture.user);
   await page.addInitScript(() => {
     window.__LL_ACTIVITY_FIXTURE_CAPTION_FAILURE__ = false;
 
@@ -1508,6 +1866,7 @@ export async function installCurrentActivityJourneyFixtures(page) {
       method: request.method(),
       url,
       body,
+      state,
     });
     if (!descriptor) {
       state.unhandled.push(row);

@@ -28,12 +28,17 @@ export function createFixtureActivityScenario(definition) {
       await definition.prepare?.(journey);
     },
     async run(journey) {
+      let findings;
       try {
         await definition.run(journey);
       } finally {
-        for (const finding of fixtureUnhandledFindings(fixtureState)) {
-          journey.addFinding(finding);
-        }
+        findings = fixtureUnhandledFindings(fixtureState);
+        for (const finding of findings) journey.addFinding(finding);
+      }
+      if (definition.strictFixtures && findings.length > 0) {
+        throw new Error(
+          `Unhandled deterministic fixture API requests: ${findings.length}`,
+        );
       }
     },
   };
