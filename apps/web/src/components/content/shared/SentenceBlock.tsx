@@ -490,7 +490,7 @@ export const SentenceBlock = memo(function SentenceBlock({
             data-key-word={exposedLookupText ? keyWord : undefined}
             className={
               canLookup
-                ? "reading-word cursor-pointer hover:text-action-primary-bg hover:bg-action-primary-bg/10"
+                ? "reading-word cursor-pointer hover:text-action-primary-bg"
                 : undefined
             }
           >
@@ -675,7 +675,7 @@ export const SentenceBlock = memo(function SentenceBlock({
         // Studied phrases keep amber background and also preserve detected-collocation dashed cue.
         const phraseClassName = isStudiedPhrase
           ? `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm ${isEmphasizedStudyPhrase(collocationTextRaw) ? "study-highlight-emphasized" : ""} px-1 py-0.5 rounded text-text-primary`.trim()
-          : `${phraseCanLookup ? "reading-word cursor-pointer hover:bg-action-primary-bg/5 hover:text-text-primary" : ""} px-0.5 border-b-[1.5px] border-solid border-text-primary/70`.trim();
+          : `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} px-0.5 border-b-[1.5px] border-solid border-text-primary/70`.trim();
 
         result.push(
           <span
@@ -773,8 +773,7 @@ export const SentenceBlock = memo(function SentenceBlock({
           className +=
             "text-text-primary border-b-[1.5px] border-dotted border-action-primary-bg/70 bg-action-primary-bg/5 rounded-[2px]";
         } else if (canLookup) {
-          className +=
-            "hover:text-action-primary-bg hover:bg-action-primary-bg/10";
+          className += "hover:text-action-primary-bg";
         }
 
         result.push(

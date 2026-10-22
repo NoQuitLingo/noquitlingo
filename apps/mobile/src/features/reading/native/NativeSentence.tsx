@@ -139,9 +139,6 @@ const nativeSentenceThemeValuesByTheme = createThemedValues(({ colors }) => {
     },
     inlineCodeBackgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.08),
     linkColor: colors.action.primaryBg,
-    pressedTokenStyle: {
-      backgroundColor: rgbaToken(colors.learning.wordHighlightBgRgb, 0.4),
-    },
     sentenceTextStyle,
     studyPhraseHighlightStyle,
     studyWordHighlightStyle,
@@ -623,11 +620,6 @@ export const NativeSentence = React.memo(function NativeSentence({
     sentenceIndex,
   ]);
   const [wordWiseGap, setWordWiseGap] = React.useState(0);
-  const [pressedToken, setPressedToken] = React.useState<{
-    key: string;
-    text: string;
-    sentenceIndex: number;
-  } | null>(null);
   const themeValues = nativeSentenceThemeValuesByTheme[themeId];
   const [localStudyWordSet, setLocalStudyWordSet] = React.useState<Set<string>>(
     () => new Set(),
@@ -1027,7 +1019,6 @@ export const NativeSentence = React.memo(function NativeSentence({
       // Keep consumption until the next physical press, not a short timestamp
       // window: users may keep holding well after long-press lookup opens.
       longPressedTokenRef.current = span.key;
-      setPressedToken(null);
       handleLookupPress(span, "long-press");
     },
     [
@@ -1043,7 +1034,6 @@ export const NativeSentence = React.memo(function NativeSentence({
     (span: NativeSentenceTokenSpan, event: GestureResponderEvent) => {
       event.stopPropagation?.();
       longPressedTokenRef.current = null;
-      setPressedToken({ key: span.key, text, sentenceIndex });
       onLookupTouchStart?.();
       // A second physical tap may start before the scroll-safe fallback fires.
       // Settle that first completed tap before assigning the next press identity.
@@ -1085,13 +1075,11 @@ export const NativeSentence = React.memo(function NativeSentence({
       emitTapBenchmarkEvent,
       gesturesEnabled,
       onLookupTouchStart,
-      sentenceIndex,
-      text,
     ],
   );
 
-  // Raw touch events bubble to the token row even when scrolling takes over.
-  // Clear feedback before release, without adding a responder to every word.
+  // Raw touch events still track movement when scrolling takes over, so a drag
+  // returning to its starting point cannot accidentally open a lookup.
   const handleTokenTouchMove = React.useCallback(
     (event: GestureResponderEvent) => {
       const pending = pendingTokenPressRef.current;
@@ -1100,15 +1088,11 @@ export const NativeSentence = React.memo(function NativeSentence({
         pending.maxMovePx,
         getTokenPressMovePx(pending, event),
       );
-      if (pending.maxMovePx >= TOKEN_FALLBACK_CANCEL_MOVE_PX) {
-        setPressedToken(null);
-      }
     },
     [],
   );
 
   const handleTokenTouchCancel = React.useCallback(() => {
-    setPressedToken(null);
     const pending = pendingTokenPressRef.current;
     if (pending) {
       canceledTokenPressRef.current = {
@@ -1123,7 +1107,6 @@ export const NativeSentence = React.memo(function NativeSentence({
   const handleTokenPressOut = React.useCallback(
     (span: NativeSentenceTokenSpan, event: GestureResponderEvent) => {
       event.stopPropagation?.();
-      setPressedToken(null);
       const pending = pendingTokenPressRef.current;
       if (!pending || pending.spanKey !== span.key) {
         if (pending) {
@@ -1330,32 +1313,6 @@ export const NativeSentence = React.memo(function NativeSentence({
     [spans, useLookupScopedPlainText],
   );
 
-  // Paint only this occurrence, including the spaces of a multi-word target.
-  // Selection never changes token hosts, font metrics, or lookup arbitration.
-  const pressedKeys = React.useMemo(() => {
-    const keys = new Set<string>();
-    if (
-      pressedToken?.text !== text ||
-      pressedToken.sentenceIndex !== sentenceIndex
-    )
-      return keys;
-    const index = spans.findIndex((span) => span.key === pressedToken.key);
-    if (index < 0) return keys;
-    keys.add(spans[index].key);
-    const target = spans[index].lookupText;
-    if (target?.includes(" ")) {
-      for (let i = index - 1; i >= 0 && spans[i].lookupText === target; i--)
-        keys.add(spans[i].key);
-      for (
-        let i = index + 1;
-        i < spans.length && spans[i].lookupText === target;
-        i++
-      )
-        keys.add(spans[i].key);
-    }
-    return keys;
-  }, [pressedToken, sentenceIndex, spans, text]);
-
   const renderSpan = (span: NativeSentenceTokenSpan) => {
     if (span.hardBreak) {
       return (
@@ -1415,7 +1372,6 @@ export const NativeSentence = React.memo(function NativeSentence({
           wordWiseGap > 0 && { marginBottom: wordWiseGap },
           ...(tokenBoxStyle || []),
           getNativeInlineSemanticStyle(span.inlineSemantics, themeId),
-          pressedKeys.has(span.key) ? themeValues.pressedTokenStyle : null,
         ]}
         onPressIn={
           canPress

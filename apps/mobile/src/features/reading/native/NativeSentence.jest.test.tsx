@@ -17,7 +17,7 @@ const touchEvent = (pageX: number, pageY: number) => ({
 
 describe("NativeSentence", () => {
   it.each([false, true])(
-    "paints only the pressed occurrence without changing text hosts (emphasized: %s)",
+    "does not flash word backgrounds or change text hosts on press (emphasized: %s)",
     (emphasized) => {
       render(
         <NativeSentence
@@ -32,7 +32,7 @@ describe("NativeSentence", () => {
       const original = flattenStyle(first.props.style);
       fireEvent(first, "pressIn", touchEvent(10, 20));
       expect(screen.getAllByTestId("token-0-clear")[0]).toBe(first);
-      expect(flattenStyle(first.props.style).backgroundColor).not.toBe(
+      expect(flattenStyle(first.props.style).backgroundColor).toBe(
         original.backgroundColor,
       );
       expect(flattenStyle(second.props.style).backgroundColor).toBe(
@@ -50,34 +50,51 @@ describe("NativeSentence", () => {
     },
   );
 
-  it("paints the whole tapped phrase, including its spaces, without merging tokens", () => {
-    render(
-      <NativeSentence
-        text="It is a big deal."
-        sentenceIndex={0}
-        studyPhraseSet={new Set(["big deal"])}
-        onWordPress={jest.fn()}
-      />,
-    );
-    const phrase = screen.getAllByTestId("token-0-big deal");
-    const before = phrase.map((node) => flattenStyle(node.props.style));
-    fireEvent(phrase[0], "pressIn", touchEvent(10, 20));
-    phrase.forEach((node, index) => {
-      expect(screen.getAllByTestId("token-0-big deal")[index]).toBe(node);
-      expect(flattenStyle(node.props.style).backgroundColor).not.toBe(
-        before[index].backgroundColor,
+  it.each([false, true])(
+    "does not flash a phrase or its spaces on press (detected collocation: %s)",
+    (detectedCollocation) => {
+      render(
+        <NativeSentence
+          text="It is a big deal."
+          sentenceIndex={0}
+          studyPhraseSet={
+            detectedCollocation ? undefined : new Set(["big deal"])
+          }
+          collocations={
+            detectedCollocation
+              ? [
+                  {
+                    text: "big deal",
+                    key_word: "deal",
+                    start_word_idx: 3,
+                    end_word_idx: 4,
+                  },
+                ]
+              : undefined
+          }
+          onWordPress={jest.fn()}
+        />,
       );
-    });
-    fireEvent(phrase[0], "pressOut", touchEvent(10, 35));
-    phrase.forEach((node, index) =>
-      expect(flattenStyle(node.props.style).backgroundColor).toBe(
-        before[index].backgroundColor,
-      ),
-    );
-  });
+      const phrase = screen.getAllByTestId("token-0-big deal");
+      const before = phrase.map((node) => flattenStyle(node.props.style));
+      fireEvent(phrase[0], "pressIn", touchEvent(10, 20));
+      phrase.forEach((node, index) => {
+        expect(screen.getAllByTestId("token-0-big deal")[index]).toBe(node);
+        expect(flattenStyle(node.props.style).backgroundColor).toBe(
+          before[index].backgroundColor,
+        );
+      });
+      fireEvent(phrase[0], "pressOut", touchEvent(10, 35));
+      phrase.forEach((node, index) =>
+        expect(flattenStyle(node.props.style).backgroundColor).toBe(
+          before[index].backgroundColor,
+        ),
+      );
+    },
+  );
 
   it.each(["clear", "big deal"])(
-    "clears %s pressed feedback during a held-finger drag without opening lookup",
+    "keeps %s backgrounds unchanged during a held-finger drag without opening lookup",
     (lookupText) => {
       jest.useFakeTimers();
       try {
@@ -97,7 +114,7 @@ describe("NativeSentence", () => {
         fireEvent(tokens[0], "pressIn", touchEvent(10, 20));
         fireEvent(tokens[0], "touchMove", touchEvent(11, 22));
         tokens.forEach((token, index) => {
-          expect(flattenStyle(token.props.style).backgroundColor).not.toBe(
+          expect(flattenStyle(token.props.style).backgroundColor).toBe(
             backgrounds[index],
           );
         });
@@ -125,7 +142,7 @@ describe("NativeSentence", () => {
   );
 
   it.each([false, true])(
-    "cancels pressed feedback and lookup when native scrolling cancels the touch (press-out first: %s)",
+    "cancels lookup when native scrolling cancels the touch (press-out first: %s)",
     (pressOutFirst) => {
       jest.useFakeTimers();
       try {
