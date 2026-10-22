@@ -1390,6 +1390,7 @@ const NativePinnedReadingRendererBase = forwardRef<
         style={themedStyles.scrollView}
         contentContainerStyle={[
           themedStyles.contentContainer,
+          visibleNextSection ? themedStyles.continuationContentContainer : null,
           { paddingTop: contentTopInset },
         ]}
         scrollEventThrottle={16}
@@ -1505,7 +1506,6 @@ const NativePinnedReadingRendererBase = forwardRef<
             });
           }
         }}
-        onTouchCancel={continuation.resetPullProgress}
       >
         {debugLabel ? (
           <View style={themedStyles.summaryPill}>
@@ -1574,6 +1574,9 @@ const styles = createThemedStyles(({ surfaces, colors }) => ({
   contentContainer: {
     ...surfaces.pageBackground,
     paddingBottom: 72,
+  },
+  continuationContentContainer: {
+    paddingBottom: 24,
   },
   summaryPill: {
     alignSelf: "center",

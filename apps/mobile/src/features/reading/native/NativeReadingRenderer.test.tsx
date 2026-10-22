@@ -1,5 +1,5 @@
 import React from "react";
-import { Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import {
   act,
   cleanup,
@@ -1126,6 +1126,21 @@ describe("NativeReadingRenderer", () => {
     expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(2);
   });
 
+  it("preserves the usual bottom clearance without a continuation", () => {
+    renderTree(
+      <NativeReadingRenderer
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+      />,
+    );
+
+    expect(
+      StyleSheet.flatten(latestFlatListProps().contentContainerStyle)
+        .paddingBottom,
+    ).toBe(72);
+  });
+
   it("renders an accessible next-section continuation inside prose reading", () => {
     const onNavigateToSection = vi.fn();
     renderTree(
@@ -1141,15 +1156,84 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(screen.getByText("Pull up to continue")).toBeTruthy();
+    expect(screen.queryByText("Pull up to continue")).toBeNull();
+    expect(screen.getByText("↑")).toBeTruthy();
     expect(screen.getByText("Next section")).toBeTruthy();
     expect(screen.getByText("The Next Chapter")).toBeTruthy();
+    expect(
+      StyleSheet.flatten(latestFlatListProps().contentContainerStyle)
+        .paddingBottom,
+    ).toBe(24);
     expect(
       screen.queryByText("At the end, swipe up once more — or tap here."),
     ).toBeNull();
     fireEvent.press(screen.getByTestId("reading-next-section-trigger"));
 
     expect(onNavigateToSection).toHaveBeenCalledWith("epub:book:1");
+  });
+
+  it("keeps a held continuation pull ready until the pan gesture releases", async () => {
+    vi.useFakeTimers();
+    try {
+      const onNavigateToSection = vi.fn();
+      renderTree(
+        <NativeReadingRenderer
+          nodes={nodes}
+          sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+          getCollocations={() => []}
+          nextSection={{ sourceId: "epub:book:1", title: "The Next Chapter" }}
+          onNavigateToSection={onNavigateToSection}
+        />,
+      );
+
+      act(() => {
+        latestFlatListProps().onLayout({
+          nativeEvent: { layout: { height: 600 } },
+        });
+        latestFlatListProps().onContentSizeChange(0, 1000);
+        latestFlatListProps().onScroll({
+          nativeEvent: {
+            contentOffset: { y: 400 },
+            contentSize: { height: 1000 },
+            layoutMeasurement: { height: 600 },
+          },
+        });
+      });
+
+      const panGesture = latestFlatListProps().gesture.__gestures.find(
+        (gesture: any) => gesture.__type === "Pan",
+      );
+      const getRingState = () =>
+        screen
+          .getByTestId("reading-next-section-pull-progress-ring")
+          .props.animatedProps.__animatedPropsFactory();
+
+      act(() => {
+        panGesture.__handlers.onBegin();
+        panGesture.__handlers.onUpdate({ translationX: 0, translationY: -110 });
+      });
+      expect(getRingState()).toMatchObject({ opacity: 1, strokeDashoffset: 0 });
+
+      // The native recognizer may cancel the JS responder without ending the pan.
+      act(() => {
+        latestFlatListProps().onTouchCancel?.();
+        vi.advanceTimersByTime(1200);
+      });
+
+      expect(getRingState()).toMatchObject({ opacity: 1, strokeDashoffset: 0 });
+      expect(onNavigateToSection).not.toHaveBeenCalled();
+
+      await act(async () => {
+        panGesture.__handlers.onEnd({}, true);
+        panGesture.__handlers.onFinalize();
+        await Promise.resolve();
+      });
+      expect(onNavigateToSection).toHaveBeenCalledExactlyOnceWith(
+        "epub:book:1",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reports the final sentence when sentence layouts arrive before container geometry", () => {

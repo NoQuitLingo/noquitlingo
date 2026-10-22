@@ -2199,11 +2199,11 @@ const NativeReadingRendererBase = forwardRef<
           });
         }}
         onViewableItemsChanged={onFlatListViewableItemsChanged}
-        onTouchCancel={continuation.resetPullProgress}
         viewabilityConfig={viewabilityConfigRef.current}
         style={themedStyles.list}
         contentContainerStyle={[
           themedStyles.contentContainer,
+          nextSection ? themedStyles.continuationContentContainer : null,
           { paddingTop: contentTopInset },
         ]}
       />
@@ -2220,5 +2220,8 @@ const styles = createThemedStyles(({ surfaces }) => ({
   contentContainer: {
     ...surfaces.pageBackground,
     paddingBottom: 72,
+  },
+  continuationContentContainer: {
+    paddingBottom: 24,
   },
 }));

@@ -9,15 +9,13 @@ import React, {
 import {
   ActivityIndicator,
   Pressable,
-  StyleSheet,
   Text,
   View,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
-import Reanimated, {
-  useAnimatedStyle,
+import {
   useSharedValue,
   withTiming,
   type SharedValue,
@@ -119,15 +117,6 @@ export const useReadingContinuation = ({
     }
   }, [nextSectionSourceId, onNavigateToSection, pullProgress, updateStatus]);
 
-  const resetPullProgress = useCallback(() => {
-    pullStartTranslationY.value = Number.NaN;
-    pullReady.value = false;
-    pullCommitted.value = false;
-    if (continuationStatusRef.current !== "loading") {
-      pullProgress.value = withTiming(0, { duration: PULL_RESET_DURATION });
-    }
-  }, [pullCommitted, pullProgress, pullReady, pullStartTranslationY]);
-
   const gesture = useMemo(() => {
     const canContinue = Boolean(
       nextSectionSourceId && onNavigateToSection && status !== "loading",
@@ -205,6 +194,8 @@ export const useReadingContinuation = ({
         }
         pullProgress.value = withTiming(0, { duration: PULL_RESET_DURATION });
       })
+      // JS responder cancellation can occur while this native pan is still active.
+      // Only the pan's own lifecycle should clear a held pull.
       .onFinalize(() => {
         pullStartTranslationY.value = Number.NaN;
         pullReady.value = false;
@@ -278,7 +269,6 @@ export const useReadingContinuation = ({
     gesture,
     pullProgress,
     requestNextSection,
-    resetPullProgress,
     setContentHeight,
     setViewportHeight,
     status,
@@ -306,12 +296,6 @@ export function ReadingContinuationFooter({
   const themedStyles = useThemedStyles(styles);
   const isLoading = status === "loading";
   const didFail = status === "error";
-  const idlePromptAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0, 1 - pullProgress.value * 4),
-  }));
-  const readyPromptAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0, Math.min(1, pullProgress.value * 4 - 3)),
-  }));
   const accessibilityLabel = isLoading
     ? t("reading:continuation.openingA11y", { title: nextSection.title })
     : didFail
@@ -339,7 +323,7 @@ export function ReadingContinuationFooter({
         >
           <PullProgressAffordance
             direction="up"
-            idleVisible={isLoading || didFail}
+            idleVisible
             progressRingTestID={`${testIDPrefix}-next-section-pull-progress-ring`}
             pullValue={pullProgress}
             testID={`${testIDPrefix}-next-section-pull-affordance`}
@@ -354,50 +338,28 @@ export function ReadingContinuationFooter({
               <Text style={themedStyles.pullIconText}>↑</Text>
             )}
           </PullProgressAffordance>
-          <View style={themedStyles.promptSlot}>
-            {isLoading ? (
-              <Text
-                accessibilityLiveRegion="polite"
-                style={[themedStyles.eyebrow, themedStyles.eyebrowPrimary]}
-              >
-                {t("reading:continuation.opening")}
-              </Text>
-            ) : didFail ? (
-              <Text
-                accessibilityLiveRegion="polite"
-                style={[themedStyles.eyebrow, themedStyles.eyebrowError]}
-              >
-                {t("reading:continuation.failed")}
-              </Text>
-            ) : (
-              <>
-                <Reanimated.Text
-                  style={[
-                    themedStyles.eyebrow,
-                    themedStyles.eyebrowPrimary,
-                    idlePromptAnimatedStyle,
-                  ]}
-                >
-                  {t("reading:continuation.pull")}
-                </Reanimated.Text>
-                <Reanimated.Text
-                  style={[
-                    themedStyles.eyebrow,
-                    themedStyles.eyebrowPrimary,
-                    themedStyles.readyPrompt,
-                    readyPromptAnimatedStyle,
-                  ]}
-                >
-                  {t("reading:continuation.release")}
-                </Reanimated.Text>
-              </>
-            )}
-          </View>
           <View style={themedStyles.sectionCopy}>
             <Text style={themedStyles.sectionLabel}>
               {t("reading:continuation.nextSection")}
             </Text>
             <Text style={themedStyles.title}>{nextSection.title}</Text>
+            {isLoading || didFail ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[
+                  themedStyles.eyebrow,
+                  didFail
+                    ? themedStyles.eyebrowError
+                    : themedStyles.eyebrowPrimary,
+                ]}
+              >
+                {t(
+                  isLoading
+                    ? "reading:continuation.opening"
+                    : "reading:continuation.failed",
+                )}
+              </Text>
+            ) : null}
           </View>
         </View>
       </Pressable>
@@ -408,7 +370,7 @@ export function ReadingContinuationFooter({
 const styles = createThemedStyles(({ colors }) => ({
   container: {
     paddingHorizontal: 18,
-    paddingTop: 12,
+    paddingTop: 4,
   },
   pressable: {
     borderCurve: "continuous",
@@ -416,11 +378,12 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   trigger: {
     alignItems: "center",
-    gap: 10,
+    flexDirection: "column",
+    gap: 4,
     justifyContent: "center",
-    minHeight: 126,
+    minHeight: 56,
     paddingHorizontal: 18,
-    paddingVertical: 18,
+    paddingVertical: 6,
   },
   eyebrow: {
     color: colors.text.muted,
@@ -445,18 +408,6 @@ const styles = createThemedStyles(({ colors }) => ({
     fontSize: 20,
     fontWeight: "800",
     lineHeight: 22,
-  },
-  promptSlot: {
-    height: 16,
-    justifyContent: "center",
-    minWidth: 208,
-    position: "relative",
-  },
-  readyPrompt: {
-    left: 0,
-    position: "absolute",
-    right: 0,
-    textAlign: "center",
   },
   sectionLabel: {
     color: colors.text.muted,

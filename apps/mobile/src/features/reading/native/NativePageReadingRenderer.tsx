@@ -527,17 +527,6 @@ export const NativePageReadingRenderer = forwardRef<
     updateContinuationStatus,
   ]);
 
-  const resetPullProgress = useCallback(() => {
-    pullStartTranslationY.value = Number.NaN;
-    pullReady.value = false;
-    pullCommitted.value = false;
-    if (continuationStatusRef.current !== "loading") {
-      pullProgress.value = withTiming(0, {
-        duration: NEXT_SECTION_PULL_RESET_DURATION,
-      });
-    }
-  }, [pullCommitted, pullProgress, pullReady, pullStartTranslationY]);
-
   const continuationGesture = useMemo(() => {
     const canContinue = Boolean(
       nextSectionSourceId &&
@@ -618,6 +607,7 @@ export const NativePageReadingRenderer = forwardRef<
           duration: NEXT_SECTION_PULL_RESET_DURATION,
         });
       })
+      // JS responder cancellation does not end the simultaneous native pan.
       .onFinalize(() => {
         pullStartTranslationY.value = Number.NaN;
         pullReady.value = false;
@@ -1119,7 +1109,6 @@ export const NativePageReadingRenderer = forwardRef<
           onMomentumScrollEnd={() => {
             userScrollingRef.current = false;
           }}
-          onTouchCancel={resetPullProgress}
           onViewableItemsChanged={handleViewableItemsChanged}
           onContentSizeChange={(_width: number, height: number) => {
             if (typeof height === "number" && Number.isFinite(height)) {
@@ -1140,6 +1129,9 @@ export const NativePageReadingRenderer = forwardRef<
           }}
           contentContainerStyle={[
             themedStyles.contentContainer,
+            imagePages.length > 0 && nextSection
+              ? themedStyles.continuationContentContainer
+              : null,
             { paddingTop: contentTopInset },
           ]}
         />
@@ -1154,6 +1146,9 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   contentContainer: {
     paddingBottom: 72,
+  },
+  continuationContentContainer: {
+    paddingBottom: 24,
   },
   continuation: {
     gap: 12,

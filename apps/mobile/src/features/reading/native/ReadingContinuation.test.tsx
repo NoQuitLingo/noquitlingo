@@ -44,7 +44,7 @@ vi.mock("react-native-reanimated", async () => {
 });
 
 import { GestureDetector } from "react-native-gesture-handler";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import {
   ReadingContinuationFooter,
   useReadingContinuation,
@@ -100,8 +100,21 @@ describe("ReadingContinuation", () => {
     const onNavigateToSection = vi.fn();
     render(<Harness onNavigateToSection={onNavigateToSection} />);
 
-    expect(screen.getByText("Pull up to continue")).toBeTruthy();
+    expect(screen.queryByText("Pull up to continue")).toBeNull();
+    expect(screen.queryByText("Release to continue")).toBeNull();
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("reading-next-section-pull-affordance").props.style,
+      ).opacity,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText("↑")).toBeTruthy();
     expect(screen.getByText("Next section")).toBeTruthy();
+    // Keep the arrow horizontally centered above the chapter copy.
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("reading-next-section-card").props.style,
+      ),
+    ).toMatchObject({ alignItems: "center", flexDirection: "column" });
 
     act(() => {
       latestContinuation.setViewportHeight(700);
@@ -126,6 +139,29 @@ describe("ReadingContinuation", () => {
     expect(onNavigateToSection).toHaveBeenCalledWith("epub:book:2");
     expect(haptics.play).toHaveBeenCalledExactlyOnceWith("gesture");
     expect(screen.getByText("Opening next section…")).toBeTruthy();
+  });
+
+  it("resets a genuinely canceled pan without navigating", () => {
+    const onNavigateToSection = vi.fn();
+    render(<Harness onNavigateToSection={onNavigateToSection} />);
+    act(() => {
+      latestContinuation.setViewportHeight(700);
+      latestContinuation.setContentHeight(640);
+    });
+
+    const panGesture = getPanGesture();
+    act(() => {
+      panGesture.__handlers.onBegin?.();
+      panGesture.__handlers.onUpdate?.({ translationX: 0, translationY: -110 });
+    });
+    expect(latestContinuation.pullProgress.value).toBe(1);
+
+    act(() => {
+      panGesture.__handlers.onEnd?.({}, false);
+      panGesture.__handlers.onFinalize?.();
+    });
+    expect(latestContinuation.pullProgress.value).toBe(0);
+    expect(onNavigateToSection).not.toHaveBeenCalled();
   });
 
   it("does not trigger below the threshold and allows tap retry after failure", async () => {

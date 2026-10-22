@@ -385,9 +385,13 @@ describe("NativePageReadingRenderer", () => {
 
     expect(screen.getByText("Previous section")).toBeTruthy();
     expect(screen.getByText("Previous Chapter")).toBeTruthy();
-    expect(screen.getByText("Pull up to continue")).toBeTruthy();
+    expect(screen.queryByText("Pull up to continue")).toBeNull();
+    expect(screen.getByText("↑")).toBeTruthy();
     expect(screen.getByText("Next section")).toBeTruthy();
     expect(screen.getByText("Next Chapter")).toBeTruthy();
+    expect(
+      flattenStyle(latestLegendListProps.contentContainerStyle).paddingBottom,
+    ).toBe(24);
     expect(
       screen.queryByText("At the end, swipe up once more — or tap here."),
     ).toBeNull();
@@ -403,7 +407,7 @@ describe("NativePageReadingRenderer", () => {
 
   it("navigates to the next section after a deliberate extra upward pull at the true bottom", async () => {
     const onNavigateToSection = vi.fn();
-    renderTree(
+    const screen = renderTree(
       <NativePageReadingRenderer
         nodes={pageNodes}
         sourceId="epub:book:1"
@@ -439,12 +443,23 @@ describe("NativePageReadingRenderer", () => {
     });
     expect(onNavigateToSection).not.toHaveBeenCalled();
 
-    await act(async () => {
+    act(() => {
       panGesture.__handlers.onBegin?.();
       panGesture.__handlers.onUpdate?.({
         translationX: 0,
         translationY: -110,
       });
+      latestLegendListProps.onTouchCancel?.();
+    });
+    const progressRing = screen.getByTestId(
+      "page-reading-next-section-pull-progress-ring",
+    );
+    expect(
+      progressRing.props.animatedProps.__animatedPropsFactory(),
+    ).toMatchObject({ opacity: 1, strokeDashoffset: 0 });
+    expect(onNavigateToSection).not.toHaveBeenCalled();
+
+    await act(async () => {
       panGesture.__handlers.onEnd?.({}, true);
       panGesture.__handlers.onFinalize?.();
       await Promise.resolve();
