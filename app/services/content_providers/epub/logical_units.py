@@ -324,6 +324,76 @@ class _LogicalUnitPlanner:
                     content_profile in {"image_pages", "mixed", "fixed_layout"}
                     or sentence_count <= 1
                 )
+            # Content is an ambiguous converter label, not proof that an
+            # ordinary story is navigation. Never borrow positive evidence
+            # across a merged document boundary or relax explicit exclusions.
+            spans = article.get("document_spans") or []
+            if (
+                title.strip().lower() == "content"
+                and content_profile == "prose"
+                and len(spans) == 1
+                and spans[0].get("document_path") == article.get("document_path")
+                and spans[0].get("logical_start") == 0
+            ):
+                expected_count = int(spans[0].get("logical_end") or 0)
+                offset = 0
+                has_prose = False
+                for block in self._article_blocks(article):
+                    if block.type == BlockType.PARAGRAPH:
+                        offset += len(block.sentences or [])
+                    if offset > expected_count:
+                        return True
+                    links = [span for span in block.inline_spans if span.kind == "link"]
+                    if links and (
+                        any(
+                            not re.match(
+                                r"(?:[a-z][a-z0-9+.-]*:|//)",
+                                str(link.attributes.get("href") or "").strip(),
+                                re.IGNORECASE,
+                            )
+                            for link in links
+                        )
+                        or self._is_navigation_toc_section((block,), 0, 1, title)
+                    ):
+                        return True
+                    if links:
+                        # Linked headings have no paragraph sentence spans;
+                        # reject wholly linked labels regardless of block kind.
+                        text = str(block.text or "")
+                        cursor = 0
+                        uncovered = False
+                        for link in sorted(
+                            links, key=lambda span: (span.start, span.end)
+                        ):
+                            if any(
+                                char.isalnum()
+                                for char in text[cursor : max(cursor, link.start)]
+                            ):
+                                uncovered = True
+                                break
+                            cursor = max(cursor, link.end)
+                        if not uncovered and not any(
+                            char.isalnum() for char in text[cursor:]
+                        ):
+                            return True
+                    if (
+                        block.type != BlockType.PARAGRAPH
+                        or block.list_kind
+                        or block.white_space == "pre"
+                        or block.semantic_role not in {None, "p", "div"}
+                    ):
+                        continue
+                    unlinked = sum(
+                        not any(
+                            link.start < sentence.end and link.end > sentence.start
+                            for link in links
+                        )
+                        for sentence in block.sentence_spans
+                    )
+                    if unlinked >= 3:
+                        has_prose = True
+                if has_prose and offset == expected_count:
+                    return False
             return True
         return False
 
@@ -2170,7 +2240,10 @@ class _LogicalUnitPlanner:
             ),
             "blocks": blocks,
             "raw_images": raw_images,
-            "is_toc": False,
+            # Positive body evidence cannot undo explicit navigation status.
+            "is_toc": bool(first.get("is_toc"))
+            if toc_item.title.strip().lower() == "content"
+            else False,
             "block_sentence_count": sentence_offset,
             "sentence_anchor_digest": self._sentence_anchor_digest(blocks),
             "previous_unit_model_version": int(

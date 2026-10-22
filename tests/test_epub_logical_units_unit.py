@@ -324,3 +324,124 @@ def test_fragment_continuation_refuses_unsafe_source_or_ownership(unsafe):
     else:
         articles[1]["is_toc"] = True
     assert planner._recover_toc_continuations(articles, package, selected) is None
+
+
+@pytest.mark.parametrize("disk_backed", [False, True])
+def test_content_label_keeps_the_actual_story_and_coverage_universe(disk_backed):
+    from app.services.content_providers.epub import artifact
+    from app.services.content_providers.epub.types import EpubSpineItem
+
+    paths = ["title.xhtml", "main.xhtml", "notice.xhtml"]
+    labels = ["Title", "Content", "Disclaimer"]
+    package = EpubPackage(
+        epub_path="unused.epub",
+        opf_path="content.opf",
+        opf_dir="",
+        title="A Story",
+        layout=None,
+        manifest={},
+        resources_by_path={},
+        spine=[EpubSpineItem(path, path, path) for path in paths],
+        toc=[EpubTocItem(path, title, path) for path, title in zip(paths, labels)],
+    )
+    bodies = [
+        "<h1>Title</h1><p>The author is Alice. The publisher is Ben. This is their edition.</p>",
+        "<h1>A Story</h1><p>Alice left the village. She crossed the river. The lantern went dark.</p>",
+        "<h1>Disclaimer</h1><p>This is fiction. No real events are portrayed. No endorsement is implied.</p>",
+    ]
+    scratch = EpubScratch() if disk_backed else None
+    try:
+        articles = [
+            artifact._document_article(
+                parse_epub_document(
+                    f"<html><body>{body}</body></html>".encode(),
+                    document_path=path,
+                    spine_index=index,
+                ),
+                package=package,
+                toc_titles=dict(zip(paths, labels)),
+                document_toc_titles=dict(zip(paths, labels)),
+                physical_index=index,
+                scratch=scratch,
+            )
+            for index, (path, body) in enumerate(zip(paths, bodies))
+        ]
+        expected_blocks = [list(article["blocks"]) for article in articles]
+
+        def no_reparse(*args, **kwargs):
+            pytest.fail("Planning must consume canonical blocks, not reparse markup")
+
+        units, report = plan_logical_units(
+            articles,
+            package,
+            extract_structured_blocks=no_reparse,
+            get_block_sentence_count=artifact._article_sentence_count,
+            scratch=scratch,
+        )
+        assert [unit["document_path"] for unit in units] == paths
+        assert [list(unit["blocks"]) for unit in units] == expected_blocks
+        assert all(
+            unit["unit_model_version"] == EPUB_UNIT_MODEL_VERSION for unit in units
+        )
+        assert report["quality_status"] == "ready"
+        assert report["metrics"]["eligible_sentence_count"] == 9
+        assert report["metrics"]["total_sentence_count"] == 9
+        assert report["metrics"]["document_coverage_ratio"] == 1
+        assert report["metrics"]["selected_document_count"] == 3
+    finally:
+        if scratch is not None:
+            scratch.close()
+
+
+@pytest.mark.parametrize("navigation", ["relative", "external_heading", "explicit"])
+def test_content_body_evidence_does_not_admit_canonical_navigation(navigation):
+    from app.services.content_providers.epub import artifact
+
+    path = "toc.xhtml" if navigation == "explicit" else "main.xhtml"
+    suffix = {
+        "relative": '<p><a href="end.xhtml">Read the epilogue.</a></p>',
+        "external_heading": '<h2><a href="https://example.invalid/one">Chapter One</a></h2>',
+        "explicit": "",
+    }[navigation]
+    document = parse_epub_document(
+        (
+            "<html><body><h1>Menu</h1><p>This page lists the chapters. "
+            "Choose a link below. Return here to navigate.</p>"
+            f"{suffix}</body></html>"
+        ).encode(),
+        document_path=path,
+        spine_index=0,
+    )
+    package = EpubPackage(
+        epub_path="unused.epub",
+        opf_path="content.opf",
+        opf_dir="",
+        title="Fixture",
+        layout=None,
+        manifest={},
+        resources_by_path={},
+        spine=[],
+        toc=[],
+    )
+    # Explicit TOC classification is title-driven, not inferred from toc.xhtml.
+    physical_label = "Contents" if navigation == "explicit" else "Content"
+    article = artifact._document_article(
+        document,
+        package=package,
+        toc_titles={path: physical_label},
+        document_toc_titles={path: physical_label},
+        physical_index=0,
+    )
+    planner = _LogicalUnitPlanner(
+        extract_structured_blocks=lambda *args: pytest.fail("No reparsing"),
+        get_block_sentence_count=artifact._article_sentence_count,
+    )
+    if navigation == "explicit":
+        assert article["is_toc"] is True
+    merged = planner._merge_article_units(
+        [article], EpubTocItem("content", "Content", path), None
+    )
+    assert planner._is_front_matter_unit(article)
+    assert planner._is_front_matter_unit(merged)
+    if navigation == "explicit":
+        assert merged["is_toc"] is True
