@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EPUB repair review</title>
+    <link rel="stylesheet" href="review.css" />
+    <script src="review.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div>
+        <span class="eyebrow">LOCAL · READ-ONLY EVIDENCE</span>
+        <h1 id="title">EPUB repair review</h1>
+      </div>
+      <button id="export" type="button">Export my feedback</button>
+    </header>
+    <div id="error" role="alert" hidden></div>
+    <section
+      id="summary"
+      class="summary"
+      aria-label="Review coverage"
+    ></section>
+    <p id="boundary" class="boundary">Loading saved review data…</p>
+    <nav aria-label="Review views">
+      <button id="fix-tab" aria-pressed="true">Review fixes</button
+      ><button id="book-tab" aria-pressed="false">All benchmark books</button>
+    </nav>
+    <div class="workspace">
+      <aside aria-label="Review queue">
+        <label for="search">Search title, checksum, fix or commit</label
+        ><input id="search" type="search" placeholder="Search this view…" />
+        <label for="filter">Show</label
+        ><select id="filter"></select>
+        <p id="queue-count" class="muted" aria-live="polite"></p>
+        <div id="queue"></div>
+        <div class="paging">
+          <button id="prev-page">Previous page</button
+          ><span id="page-label"></span
+          ><button id="next-page">Next page</button>
+        </div>
+      </aside>
+      <main id="detail" aria-live="polite">
+        <p>
+          Select a fix to start with its marked difference, or browse the full
+          benchmark.
+        </p>
+      </main>
+    </div>
+    <footer>
+      Feedback is saved only in this browser, not to benchmark receipts. Export
+      it to share your decisions. Viewing an example is not approval.
+    </footer>
+  </body>
+</html>
