@@ -1746,6 +1746,11 @@ def _inline_content(
     _legacy_v8: bool = False,
 ) -> tuple[str, tuple[RichInlineSpan, ...]]:
     resolved_css = css_semantics or CssSemanticResult.empty()
+    # The concrete CSS result is immutable during this read-only walk.
+    # Empty consumers do not need a disk text node's SQL-backed parent.
+    text_parent_needed = bool(
+        resolved_css.visibility_hidden_tag_ids or resolved_css.semantic_kinds_by_tag
+    )
     raw_parts: list[str] = []
     raw_length = 0
     raw_spans: list[tuple[str, int, int, dict[str, str]]] = []
@@ -1789,7 +1794,11 @@ def _inline_content(
         if isinstance(node, NavigableString):
             if not _is_body_text_node(node):
                 return
-            parent = node.parent if isinstance(node.parent, Tag) else None
+            parent = (
+                (node.parent if isinstance(node.parent, Tag) else None)
+                if text_parent_needed
+                else None
+            )
             if resolved_css.is_visibility_hidden(parent):
                 return
             append(
