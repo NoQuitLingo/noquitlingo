@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
-import { Gesture } from "react-native-gesture-handler";
+import { Gesture, type PanGesture } from "react-native-gesture-handler";
 import {
   cancelAnimation,
   runOnUI,
@@ -26,12 +26,16 @@ export function useMobileTopTabMotion({
   pageCount,
   reducedMotion,
   onSettled,
+  onTouchesDown,
+  gestureTestID,
 }: {
   initialIndex: number;
   width: number;
   pageCount: number;
   reducedMotion: boolean;
   onSettled: (index: number) => void;
+  onTouchesDown?: Parameters<PanGesture["onTouchesDown"]>[0];
+  gestureTestID?: string;
 }) {
   const position = useSharedValue(initialIndex);
   const target = useSharedValue(initialIndex);
@@ -125,10 +129,14 @@ export function useMobileTopTabMotion({
   const gesture = useMemo(
     () =>
       Gesture.Pan()
+        .withTestId(gestureTestID ?? "mobile-top-tab-swipe")
         .activeOffsetX([-10, 10])
         .failOffsetY([-10, 10])
         .maxPointers(1)
         .enabled(pageCount > 1 && width > 0)
+        .onTouchesDown((event, manager) => {
+          onTouchesDown?.(event, manager);
+        })
         .onStart(() => {
           generation.value += 1;
           cancelAnimation(position);
@@ -181,7 +189,9 @@ export function useMobileTopTabMotion({
       dragOrigin,
       dragging,
       generation,
+      gestureTestID,
       notify,
+      onTouchesDown,
       pageCount,
       position,
       settle,

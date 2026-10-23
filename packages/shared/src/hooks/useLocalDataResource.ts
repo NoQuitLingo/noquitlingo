@@ -11,6 +11,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { CacheReadError } from "../clientCache/errors";
+import { CacheStorageNotStartedError } from "../clientCache/storageDeadline";
 import {
   LocalDataError,
   type LocalChange,
@@ -128,6 +129,7 @@ export function useLocalDataResource<T>({
     {
       queryKey,
       queryFn: async () => {
+        if (!isCurrent()) throw new LocalDataError("retired");
         const context = await runtime.context();
         if (context.scope !== scope || !isCurrent())
           throw new LocalDataError("retired");
@@ -135,7 +137,15 @@ export function useLocalDataResource<T>({
       },
       enabled: enabled && Boolean(scope),
       networkMode: "always",
-      retry: false,
+      // A busy native queue can reject a read before any SQL starts. Keep the
+      // initial result pending through bounded retries, rather than briefly
+      // declaring saved data unavailable. Never retry real read/access errors
+      // or allow an old account's retry to acquire the next account's context.
+      retry: (failures, error) =>
+        failures < 2 &&
+        isCurrent() &&
+        error instanceof CacheStorageNotStartedError,
+      retryDelay: (attempt) => 250 * (attempt + 1),
       staleTime: 0,
       meta: { localDataContinuityKey: continuityKey },
       placeholderData: (previous, previousQuery) => {

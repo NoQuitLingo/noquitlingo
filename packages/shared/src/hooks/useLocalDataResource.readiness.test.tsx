@@ -5,6 +5,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
+import { CacheStorageNotStartedError } from "../clientCache/storageDeadline";
 import { createCacheScope } from "../clientCache/identity";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
 import { LocalDataError, type LocalResource } from "../localData/contracts";
@@ -287,9 +288,9 @@ it("does not give a disabled observer loading or a synthetic miss while another 
 
 it("preserves an authoritative restriction instead of synthesizing missing-data loading or recovery", async () => {
   const owner = await fixture();
-  owner.resource.read = async () => {
+  owner.resource.read = vi.fn(async () => {
     throw new LocalDataError("restricted");
-  };
+  });
   const view = owner.mount();
   await waitFor(() =>
     expect(view.result.current.failure).toMatchObject({ code: "restricted" }),
@@ -297,6 +298,94 @@ it("preserves an authoritative restriction instead of synthesizing missing-data 
   expect(view.result.current.availability).toBe("restricted");
   expect(view.result.current.isLoading).toBe(false);
   expect(view.result.current.data).toBeUndefined();
+  expect(owner.resource.read).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a saved-data read pending when the native queue rejects its first admission", async () => {
+  const owner = await fixture();
+  await owner.save(["Retained book"]);
+  owner.runtime.setAvailable(false);
+  const read = owner.resource.read;
+  const retry = deferred();
+  owner.resource.read = vi
+    .fn(read)
+    .mockRejectedValueOnce(new CacheStorageNotStartedError())
+    .mockImplementationOnce(async (context) => {
+      await retry.promise;
+      return read(context);
+    });
+  const failures: unknown[] = [];
+  const view = renderHook(() => {
+    const result = useLocalDataResource({
+      runtime: owner.runtime,
+      resource: owner.resource,
+      queryClient: owner.client,
+    });
+    failures.push(result.failure);
+    return result;
+  });
+  try {
+    await waitFor(() => expect(owner.resource.read).toHaveBeenCalledTimes(2));
+    expect(view.result.current.isLoading).toBe(true);
+    expect(view.result.current.data).toBeUndefined();
+    expect(failures.every((failure) => failure === null)).toBe(true);
+    act(() => retry.resolve());
+    await waitFor(() =>
+      expect(view.result.current.data).toEqual(["Retained book"]),
+    );
+    expect(view.result.current.isLoading).toBe(false);
+    expect(failures.every((failure) => failure === null)).toBe(true);
+  } finally {
+    retry.resolve();
+  }
+});
+
+it.each([
+  {
+    kind: "queue admission",
+    error: new CacheStorageNotStartedError(),
+    attempts: 3,
+  },
+  { kind: "actual storage", error: new Error("storage failed"), attempts: 1 },
+])(
+  "reports a terminal $kind failure after only its allowed attempts",
+  async ({ error, attempts }) => {
+    const owner = await fixture();
+    owner.runtime.setAvailable(false);
+    owner.resource.read = vi.fn().mockRejectedValue(error);
+    const view = owner.mount();
+    await waitFor(() => expect(view.result.current.failure).toBe(error));
+    expect(view.result.current.isLoading).toBe(false);
+    expect(owner.resource.read).toHaveBeenCalledTimes(attempts);
+  },
+);
+
+it("does not run an old account's scheduled read retry against the next account", async () => {
+  const owner = await fixture();
+  owner.runtime.setAvailable(false);
+  const contexts: string[] = [];
+  const first = deferred();
+  const oldScope = owner.cache.getScope();
+  owner.resource.read = vi.fn(async (context) => {
+    contexts.push(context.scope);
+    if (context.scope === oldScope) {
+      first.resolve();
+      throw new CacheStorageNotStartedError();
+    }
+    return { data: ["Current account"], complete: true };
+  });
+  const view = owner.mount();
+  await act(async () => first.promise);
+  const retiredQuery = owner.client.getQueryCache().getAll()[0];
+  act(() =>
+    owner.cache.setScope(createCacheScope("https://readiness.test", "bob")),
+  );
+  await waitFor(() =>
+    expect(view.result.current.data).toEqual(["Current account"]),
+  );
+  await waitFor(() => expect(retiredQuery.state.fetchStatus).toBe("idle"));
+  expect(contexts).toEqual([oldScope, owner.cache.getScope()]);
+  expect(view.result.current.failure).toBeNull();
 });
 
 it("fences missing-value readiness and late publication across A to B to A", async () => {

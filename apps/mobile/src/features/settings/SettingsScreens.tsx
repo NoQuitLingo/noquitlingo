@@ -11,6 +11,7 @@ import {
   InteractionManager,
 } from "react-native";
 import { MobileTabScreen } from "../../navigation/MobileTabScreen";
+import { FocusedScreenContent } from "../../navigation/FocusedScreenContent";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
@@ -2237,7 +2238,13 @@ function SettingsScreen({
 }
 
 export default function SettingsIndexScreen() {
-  return <SettingsScreen screen="index" />;
+  // Scope withdrawal must unmount stale views even while the tab is frozen.
+  const admission = useCacheAdmission(getMobileClientCache());
+  return (
+    <FocusedScreenContent key={admission.epoch}>
+      <SettingsScreen screen="index" />
+    </FocusedScreenContent>
+  );
 }
 
 export function AccountSettingsScreen() {

@@ -1,5 +1,16 @@
+import "react-native-gesture-handler/jestSetup";
 import React from "react";
-import { Dimensions, ScrollView, StyleSheet } from "react-native";
+import { Dimensions, I18nManager, StyleSheet } from "react-native";
+import {
+  GestureHandlerRootView,
+  State,
+  PointerType,
+  type PanGesture,
+} from "react-native-gesture-handler";
+import {
+  fireGestureHandler,
+  getByGestureTestId,
+} from "react-native-gesture-handler/jest-utils";
 import {
   act,
   cleanupAsync,
@@ -7,6 +18,7 @@ import {
   render as renderNative,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native";
 import { apiGet, apiPost, authFetch } from "@lumoralingo/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -34,8 +46,69 @@ import {
   statisticsReceipts,
 } from "../../test/statisticsFixture";
 import { createLocaleFormatter } from "@lumoralingo/i18n";
+import * as PerformanceWidgets from "./components/PerformanceWidgets";
+
+const mockMeasureRegion = jest.fn();
+const mockNativeScrollTo = jest.fn();
+let mockPagerPosition: { value: number } | undefined;
+const mockWithSpring = jest.fn(
+  (
+    target: number,
+    _config: unknown,
+    complete?: (finished: boolean) => void,
+  ) => {
+    complete?.(true);
+    return target;
+  },
+);
+jest.mock("react-native-reanimated", () => ({
+  ...require("react-native-reanimated/mock"),
+  useReducedMotion: () => false,
+  useAnimatedRef: () => {
+    const holder = require("react").useRef(null);
+    if (!holder.current) {
+      const ref = (host?: unknown) => {
+        if (host !== undefined) ref.current = host;
+        return ref.current;
+      };
+      ref.current = null as unknown;
+      holder.current = ref;
+    }
+    return holder.current;
+  },
+  useSharedValue: (value: unknown) => {
+    const ref = require("react").useRef({ value });
+    if (typeof value === "number") mockPagerPosition ??= ref.current;
+    return ref.current;
+  },
+  useAnimatedScrollHandler: (handlers: {
+    onScroll?: (event: unknown) => void;
+  }) => {
+    const React = require("react");
+    const latest = React.useRef(handlers);
+    latest.current = handlers;
+    return React.useCallback(
+      (event: { nativeEvent?: unknown }) =>
+        latest.current.onScroll?.(event.nativeEvent ?? event),
+      [],
+    );
+  },
+  scrollTo: (
+    ref: { current: { props: { testID?: string } } | null },
+    x: number,
+    y: number,
+    animated: boolean,
+  ) => mockNativeScrollTo(ref.current?.props.testID, { x, y, animated }),
+  withSpring: (...args: Parameters<typeof mockWithSpring>) =>
+    mockWithSpring(...args),
+  measure: (ref: { current: { props: { testID?: string } } | null }) =>
+    mockMeasureRegion(ref.current?.props.testID),
+}));
 
 const mockUsePerformanceStats = jest.fn();
+// Replacing a mocked result must notify memoized consumers, just as a real
+// Query subscription does. Root rerenders alone are not query notifications.
+const mockSummaryUpdates = React.createContext<React.ReactNode>(null);
 const mockRefetch = jest.fn(async () => undefined);
 const mockRouterPush = jest.fn();
 const mockFocusEffects: Array<() => void | (() => void)> = [];
@@ -75,7 +148,9 @@ jest.mock(
     ),
 );
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: mockRouterPush }),
+  useIsFocused: () => mockFocusActive !== false,
+  useRouter: () =>
+    require("react").useMemo(() => ({ push: mockRouterPush }), []),
   useFocusEffect: (effect: () => void | (() => void)) => {
     mockFocusEffects.push(effect);
     jest.requireActual("react").useEffect(() => {
@@ -116,7 +191,10 @@ jest.mock("../../components/ui/nativeNotice", () => ({
 }));
 jest.mock("@lumoralingo/shared", () => ({
   ...jest.requireActual("@lumoralingo/shared"),
-  usePerformanceStats: (...args: unknown[]) => mockUsePerformanceStats(...args),
+  usePerformanceStats: (...args: unknown[]) => {
+    require("react").useContext(mockSummaryUpdates);
+    return mockUsePerformanceStats(...args);
+  },
 }));
 jest.mock("../../utils/analyticsTracker", () => ({
   trackScreenView: jest.fn(),
@@ -131,7 +209,11 @@ function render(element: React.ReactElement) {
   clients.push(client);
   return renderNative(element, {
     wrapper: ({ children }: { children: React.ReactNode }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <mockSummaryUpdates.Provider value={children}>
+          <GestureHandlerRootView>{children}</GestureHandlerRootView>
+        </mockSummaryUpdates.Provider>
+      </QueryClientProvider>
     ),
   });
 }
@@ -210,8 +292,51 @@ function holdLocalRead() {
     },
   };
 }
+function swipePeriod(
+  translationX: number,
+  translationY = 0,
+  velocityX = 0,
+  state: typeof State.END | typeof State.CANCELLED = State.END,
+) {
+  act(() => {
+    fireGestureHandler<PanGesture>(getByGestureTestId("stats-page-swipe"), [
+      { state: State.BEGAN },
+      { state: State.ACTIVE, translationX: 0, translationY: 0, velocityX: 0 },
+      { state: State.ACTIVE, translationX, translationY, velocityX },
+      { state, translationX, translationY, velocityX },
+    ]);
+  });
+}
+function touchDown(absoluteX: number, absoluteY: number) {
+  const gesture = getByGestureTestId("stats-page-swipe");
+  const fail = jest.fn();
+  const touch = { id: 0, x: 0, y: 0, absoluteX, absoluteY };
+  act(() => {
+    gesture.handlers.onTouchesDown!(
+      {
+        handlerTag: gesture.handlerTag,
+        state: State.BEGAN,
+        eventType: 1, // RNGH touch-down event.
+        pointerType: PointerType.TOUCH,
+        numberOfTouches: 1,
+        allTouches: [touch],
+        changedTouches: [touch],
+      },
+      {
+        handlerTag: gesture.handlerTag,
+        begin: jest.fn(),
+        activate: jest.fn(),
+        end: jest.fn(),
+        fail,
+      },
+    );
+  });
+  return fail;
+}
 beforeEach(async () => {
   jest.clearAllMocks();
+  mockPagerPosition = undefined;
+  mockMeasureRegion.mockReset().mockReturnValue(null);
   clock = jest.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 9, 5, 12));
   mockStatsCache = new ClientReadCache(createMemoryCacheStorage());
   mockStatsCache.setScope(createCacheScope("https://api.test", "account-a"));
@@ -238,6 +363,7 @@ beforeEach(async () => {
   (globalThis as { __DEV__?: boolean }).__DEV__ = true;
 });
 afterEach(async () => {
+  await act(async () => {}); // Flush the native reduced-motion preference read.
   await cleanupAsync();
   clients.splice(0).forEach((client) => client.clear());
   fixture.dispose();
@@ -334,7 +460,9 @@ describe("StatsScreen", () => {
       ).length;
     render(<StatsScreen />);
     try {
-      await screen.findByTestId("stats-kpi-loading");
+      await screen.findByText("80%");
+      expect(screen.getAllByTestId("stats-kpi-card")).toHaveLength(4);
+      expect(screen.getAllByText("—")).toHaveLength(3);
       await waitFor(() => expect(clients[0].isFetching()).toBe(0));
       const initialReads = activeReads();
       expect(initialReads).toBeGreaterThan(0);
@@ -343,7 +471,8 @@ describe("StatsScreen", () => {
         await requested;
       });
       expect(activeReads()).toBe(initialReads);
-      expect(screen.getByTestId("stats-kpi-loading")).toBeTruthy();
+      expect(screen.getByTestId("stats-kpi-strip")).toBeVisible();
+      expect(screen.queryByText(/loading/i)).toBeNull();
       expect(screen.queryByText("Not available right now.")).toBeNull();
       expect(mockFocusActivations).toHaveBeenCalledTimes(1);
       expect(apiPost).toHaveBeenCalledTimes(1);
@@ -647,7 +776,7 @@ describe("StatsScreen", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
-  it("reserves safe-area padding on the first render while body skeletons load", () => {
+  it("shows the real card shells without loading indicators from the first render", () => {
     render(<StatsScreen />);
     expect(screen.getByTestId("stats-screen")).toHaveStyle({
       paddingTop: 40,
@@ -655,37 +784,88 @@ describe("StatsScreen", () => {
       paddingBottom: 0,
       paddingLeft: 4,
     });
-    for (const id of [
-      "stats-loading-skeleton",
-      "stats-trends-skeleton",
-      "stats-activity-skeleton",
-      "stats-podcast-skeleton",
+    expect(screen.getAllByTestId("stats-kpi-card")).toHaveLength(4);
+    expect(screen.getAllByText("—")).toHaveLength(4);
+    for (const title of ["Total Time", "Words Read", "Articles", "Clear Rate"])
+      expect(screen.getByText(title)).toBeVisible();
+    for (const title of [
+      "Learning Trends",
+      "Learning Activity",
+      "Podcast Listening Ranking",
     ])
-      expect(screen.getByTestId(id)).toBeTruthy();
-    expect(screen.getAllByTestId("stats-kpi-skeleton-card")).toHaveLength(4);
-    expect(
-      screen.getAllByTestId("stats-skeleton-shimmer", {
-        includeHiddenElements: true,
-      }),
-    ).toHaveLength(7);
-    expect(screen.queryByText("ANALYZING METRICS...")).toBeNull();
+      expect(screen.getByText(title)).toBeVisible();
+    expect(screen.queryByTestId("stats-loading-skeleton")).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByText(/loading/i)).toBeNull();
   });
   it("keeps the first-entry controls and scroll host mounted while the report loads", () => {
     (globalThis as { __DEV__?: boolean }).__DEV__ = false;
     const view = render(<StatsScreen />);
     const day = screen.getByTestId("stats-granularity-day");
     expect(screen.queryByLabelText("Refresh learning insights")).toBeNull();
-    const scroll = view.UNSAFE_getByType(ScrollView);
-    expect(screen.getByTestId("stats-loading-skeleton")).toBeTruthy();
+    const scroll = screen.getByTestId("stats-report-day");
+    const cards = screen.getAllByTestId("stats-kpi-card");
+    expect(screen.getByTestId("stats-kpi-strip")).toBeVisible();
     expect(screen.queryByText("42m")).toBeNull();
 
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     view.rerender(<StatsScreen />);
     expect(screen.getByTestId("stats-granularity-day")).toBe(day);
-    expect(view.UNSAFE_getByType(ScrollView)).toBe(scroll);
+    expect(screen.getByTestId("stats-report-day")).toBe(scroll);
+    expect(
+      screen
+        .getAllByTestId("stats-kpi-card")
+        .every((card, index) => card === cards[index]),
+    ).toBe(true);
     expect(screen.queryByTestId("stats-loading-skeleton")).toBeNull();
     expect(screen.getByText("42m")).toBeTruthy();
     expect(screen.queryByLabelText("Refresh learning insights")).toBeNull();
+    fireEvent.press(screen.getByRole("tab", { name: "Week" }));
+    expect(screen.queryByTestId("stats-report-day")).toBeNull();
+    fireEvent.press(screen.getByRole("tab", { name: "Day" }));
+    expect(screen.getByTestId("stats-report-day")).toBe(scroll);
+  });
+
+  it("keeps cards visible with unknown values instead of the previous account's totals while switching scopes", async () => {
+    realSummary();
+    const firstScope = mockStatsCache.getScope();
+    const nextScope = createCacheScope("https://api.test", "account-b");
+    // Model two saved accounts. Seeding only after releasing the target read
+    // introduces a genuine missing-report error instead of a pending read.
+    mockStatsCache.setScope(nextScope);
+    await seed({ minutes: 120 });
+    mockStatsCache.setScope(firstScope);
+    await seed();
+    render(<StatsScreen />);
+    await screen.findByText("1h 30m");
+    const cards = screen.getAllByTestId("stats-kpi-card");
+    const held = holdLocalRead();
+    try {
+      act(() => {
+        mockStatsCache.setScope(nextScope);
+      });
+      await waitFor(() => expect(held.spy).toHaveBeenCalled());
+      expect(
+        screen
+          .getAllByTestId("stats-kpi-card")
+          .every((card, index) => card === cards[index]),
+      ).toBe(true);
+      expect(screen.getByTestId("stats-kpi-strip")).toBeVisible();
+      expect(screen.getAllByText("—")).toHaveLength(4);
+      expect(screen.queryByText("1h 30m")).toBeNull();
+      expect(screen.queryByText(/loading/i)).toBeNull();
+      expect(screen.queryByRole("progressbar")).toBeNull();
+      await act(async () => held.release());
+      await screen.findByText("2h");
+      expect(screen.queryByText("1h 30m")).toBeNull();
+      expect(
+        screen
+          .getAllByTestId("stats-kpi-card")
+          .every((card, index) => card === cards[index]),
+      ).toBe(true);
+    } finally {
+      held.release();
+    }
   });
 
   it("uses flat underline tabs for day week month and updates the selected range", () => {
@@ -700,24 +880,207 @@ describe("StatsScreen", () => {
     expect(day).toHaveStyle({
       minHeight: 44,
       paddingHorizontal: 12,
-      borderBottomWidth: 2,
     });
     expect(StyleSheet.flatten(day.props.style)).not.toHaveProperty(
       "backgroundColor",
     );
-    expect(screen.getByText("Day")).toHaveStyle({
+    expect(screen.getByTestId("stats-tab-day-label")).toHaveStyle({
       fontSize: 12,
       fontWeight: "700",
     });
     fireEvent.press(week);
     expect(week).toBeSelected();
     expect(day).not.toBeSelected();
-    expect(day).toHaveStyle({ borderBottomColor: "transparent" });
-    expect(StyleSheet.flatten(week.props.style).borderBottomColor).not.toBe(
-      "transparent",
-    );
+    let x = 0;
+    for (const tab of [day, week, screen.getByRole("tab", { name: "Month" })]) {
+      fireEvent(tab, "layout", { nativeEvent: { layout: { x, width: 80 } } });
+      x += 80;
+    }
+    expect(screen.getByTestId("stats-tab-indicator")).toHaveStyle({
+      height: 2,
+    });
     for (const label of ["7D", "30D", "90D"])
       expect(screen.queryByText(label)).toBeNull();
+  });
+  it.each([false, true])(
+    "swipes between adjacent periods without wrapping and follows tab presses (RTL=%s)",
+    (rtl) => {
+      const original = I18nManager.isRTL;
+      I18nManager.isRTL = rtl;
+      try {
+        mockUsePerformanceStats.mockReturnValue(loadedStats);
+        render(<StatsScreen />);
+        const next = rtl ? 160 : -160;
+        const selected = (name: string) =>
+          expect(screen.getByRole("tab", { name })).toBeSelected();
+        swipePeriod(-next);
+        selected("Day");
+        swipePeriod(next);
+        selected("Week");
+        expect(mockUsePerformanceStats).toHaveBeenCalledWith(
+          84,
+          "week",
+          expect.any(Object),
+        );
+        swipePeriod(next);
+        selected("Month");
+        swipePeriod(next);
+        selected("Month");
+        swipePeriod(-next);
+        selected("Week");
+        fireEvent.press(screen.getByRole("tab", { name: "Month" }));
+        swipePeriod(-next);
+        selected("Week");
+        swipePeriod(-next);
+        selected("Day");
+      } finally {
+        I18nManager.isRTL = original;
+      }
+    },
+  );
+  it("keeps vertical scroll depth across Day to Week to Month swipes and tab presses", () => {
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+    render(<StatsScreen />);
+    fireEvent.scroll(screen.getByTestId("stats-report-day"), {
+      nativeEvent: { contentOffset: { x: 0, y: 480 } },
+    });
+    for (const period of ["week", "month"]) {
+      expect(mockNativeScrollTo).toHaveBeenCalledWith(
+        `stats-report-${period}`,
+        {
+          x: 0,
+          y: 480,
+          animated: false,
+        },
+      );
+    }
+    swipePeriod(-160);
+    expect(screen.getByRole("tab", { name: "Week" })).toBeSelected();
+    mockNativeScrollTo.mockClear();
+    fireEvent.scroll(screen.getByTestId("stats-report-week"), {
+      nativeEvent: { contentOffset: { x: 0, y: 760 } },
+    });
+    for (const period of ["day", "month"]) {
+      expect(mockNativeScrollTo).toHaveBeenCalledWith(
+        `stats-report-${period}`,
+        {
+          x: 0,
+          y: 760,
+          animated: false,
+        },
+      );
+    }
+    swipePeriod(-160);
+    expect(screen.getByRole("tab", { name: "Month" })).toBeSelected();
+    fireEvent.press(screen.getByRole("tab", { name: "Day" }));
+    expect(screen.getByRole("tab", { name: "Day" })).toBeSelected();
+    expect(
+      mockNativeScrollTo.mock.calls
+        .filter(([id]) => id === "stats-report-day")
+        .at(-1)?.[1].y,
+    ).toBe(760);
+  });
+  it("keeps Learning Activity at the same viewport position when period sections have different heights", () => {
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+    render(<StatsScreen />);
+    const activityTops = { day: 700, week: 820, month: 780 };
+    for (const [period, y] of Object.entries(activityTops)) {
+      fireEvent.press(screen.getByTestId(`stats-granularity-${period}`));
+      fireEvent(
+        screen.getByTestId("stats-learning-activity-gesture-region"),
+        "layout",
+        {
+          nativeEvent: { layout: { x: 0, y, width: 358, height: 260 } },
+        },
+      );
+    }
+    fireEvent.press(screen.getByRole("tab", { name: "Day" }));
+    mockNativeScrollTo.mockClear();
+    fireEvent.scroll(screen.getByTestId("stats-report-day"), {
+      nativeEvent: { contentOffset: { x: 0, y: 740 } },
+    });
+    expect(mockNativeScrollTo).toHaveBeenCalledWith("stats-report-week", {
+      x: 0,
+      y: 860,
+      animated: false,
+    });
+    expect(mockNativeScrollTo).toHaveBeenCalledWith("stats-report-month", {
+      x: 0,
+      y: 820,
+      animated: false,
+    });
+  });
+  it("tracks the shared pager position and selects the next period only after its spring settles", () => {
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+    render(<StatsScreen />);
+
+    let finish!: (finished: boolean) => void;
+    let releasePosition = 0;
+    mockWithSpring.mockImplementationOnce((target, _config, complete) => {
+      releasePosition = mockPagerPosition!.value;
+      finish = complete!;
+      return target;
+    });
+    swipePeriod(-195, 0, -720);
+    expect(releasePosition).toBeCloseTo(0.5);
+    expect(screen.getByRole("tab", { name: "Day" })).toBeSelected();
+    expect(screen.queryByTestId("stats-report-week")).toBeNull();
+    act(() => finish(true));
+    expect(screen.getByRole("tab", { name: "Week" })).toBeSelected();
+    expect(screen.getByTestId("stats-report-week")).toBeTruthy();
+  });
+  it("allows period swipes during cold loading outside the chart shells", () => {
+    render(<StatsScreen />);
+    expect(touchDown(195, 160)).not.toHaveBeenCalled();
+    swipePeriod(-160);
+    expect(screen.getByRole("tab", { name: "Week" })).toBeSelected();
+  });
+  it("ignores short and cancelled swipes but accepts a short horizontal fling", () => {
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+    render(<StatsScreen />);
+    swipePeriod(-30);
+    swipePeriod(-100, 0, 0, State.CANCELLED);
+    expect(screen.getByRole("tab", { name: "Day" })).toBeSelected();
+    swipePeriod(-24, 5, -600);
+    expect(screen.getByRole("tab", { name: "Week" })).toBeSelected();
+  });
+  it("fails page swipes at touch-down throughout both chart cards using their current screen bounds", async () => {
+    await seed();
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+    render(<StatsScreen />);
+    await screen.findByText(currentLabel());
+    const bounds = new Map([
+      ["stats-learning-trends-gesture-region", { pageY: 220, height: 360 }],
+      ["stats-learning-activity-gesture-region", { pageY: 604, height: 240 }],
+    ]);
+    let scrollOffset = 0;
+    mockMeasureRegion.mockImplementation((id: string) => {
+      const region = bounds.get(id);
+      return region
+        ? {
+            ...region,
+            pageX: 16,
+            width: 358,
+            pageY: region.pageY - scrollOffset,
+          }
+        : null;
+    });
+    // Include headings, padding, and both horizontal edges, not only plots.
+    for (const y of [220, 400, 580, 604, 720, 844]) {
+      expect(touchDown(16, y)).toHaveBeenCalledTimes(1);
+      expect(touchDown(374, y)).toHaveBeenCalledTimes(1);
+    }
+    expect(touchDown(195, 160)).not.toHaveBeenCalled();
+    expect(touchDown(195, 592)).not.toHaveBeenCalled();
+    // Measuring again must follow the cards after vertical scrolling.
+    scrollOffset = 400;
+    expect(touchDown(195, 250)).toHaveBeenCalledTimes(1);
+    expect(touchDown(195, 720)).not.toHaveBeenCalled();
+    expect(screen.getByRole("tab", { name: "Day" })).toBeSelected();
+    fireEvent.press(
+      await screen.findByLabelText(`View study details for ${currentLabel()}`),
+    );
+    expect(screen.getByText(currentLabel())).toBeTruthy();
   });
   it("preserves annual selection while masking totals for a new range", async () => {
     await seed();
@@ -728,18 +1091,18 @@ describe("StatsScreen", () => {
     );
     const view = render(<StatsScreen />);
     await screen.findByText(currentLabel());
-    const day = screen
-      .getAllByRole("button")
-      .find((button) =>
-        button.props.accessibilityLabel?.includes("minutes studied"),
-      )!;
+    const [day] = await screen.findAllByRole("button", {
+      name: /minutes studied/,
+    });
     const label = day.props.accessibilityLabel;
     fireEvent.press(day);
     expect(screen.getByLabelText(label)).toBeSelected();
     fireEvent.press(screen.getByText("Week"));
     expect(screen.queryByTestId("stats-loading-skeleton")).toBeNull();
-    expect(screen.getByTestId("stats-kpi-loading")).toBeTruthy();
-    expect(screen.queryByTestId("stats-kpi-strip")).toBeNull();
+    expect(screen.getByTestId("stats-kpi-strip")).toBeVisible();
+    expect(screen.getAllByText("—")).toHaveLength(3);
+    expect(screen.getByText("80%")).toBeVisible();
+    expect(screen.queryByText(/loading/i)).toBeNull();
     expect(screen.queryByText("42m")).toBeNull();
     expect(screen.getByLabelText(label)).toBeSelected();
     mockUsePerformanceStats.mockReturnValue({
@@ -751,38 +1114,46 @@ describe("StatsScreen", () => {
     expect(screen.getByText("1h")).toBeTruthy();
     expect(screen.getByLabelText(label)).toBeSelected();
   });
-  it("keeps newly loaded Month widgets visible when a statistics refresh follows", async () => {
-    realSummary();
-    await seed({ minutes: 120 });
-    fixture.runtime.setAvailable(true);
-    render(<StatsScreen />);
-    await screen.findByText(currentLabel());
-    fireEvent.press(screen.getByText("Month"));
-    await screen.findByText("Oct 2026");
-    await screen.findByText("2h");
-    let release!: (value: unknown) => void;
-    jest
-      .mocked(apiPost)
-      .mockClear()
-      .mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            release = resolve;
-          }) as never,
-      );
-    let refresh!: Promise<void>;
-    act(() => {
-      refresh = fixture.runtime.synchronize(resource("month"), true);
-    });
-    await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1));
-    expect(screen.getByText("Oct 2026")).toBeTruthy();
-    expect(screen.getByText("2h")).toBeTruthy();
-    expect(screen.queryByTestId("stats-kpi-loading")).toBeNull();
-    expect(screen.queryByTestId("stats-learning-trends-loading")).toBeNull();
-    await act(async () => {
-      release(statisticsSnapshot({ minutes: 120 }));
-      await refresh;
-    });
+  it("keeps newly loaded Month widgets visible without redrawing unchanged cards during refresh", async () => {
+    const sections = jest.spyOn(PerformanceWidgets, "SectionCard");
+    try {
+      realSummary();
+      await seed({ minutes: 120 });
+      fixture.runtime.setAvailable(true);
+      render(<StatsScreen />);
+      await screen.findByText(currentLabel());
+      fireEvent.press(screen.getByText("Month"));
+      await screen.findByText("Oct 2026");
+      await screen.findByText("2h");
+      await waitFor(() => expect(clients[0].isFetching()).toBe(0));
+      const renders = sections.mock.calls.length;
+      let release!: (value: unknown) => void;
+      jest
+        .mocked(apiPost)
+        .mockClear()
+        .mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              release = resolve;
+            }) as never,
+        );
+      let refresh!: Promise<void>;
+      act(() => {
+        refresh = fixture.runtime.synchronize(resource("month"), true);
+      });
+      await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1));
+      expect(screen.getByText("Oct 2026")).toBeTruthy();
+      expect(screen.getByText("2h")).toBeTruthy();
+      expect(screen.queryByTestId("stats-kpi-loading")).toBeNull();
+      expect(screen.queryByTestId("stats-learning-trends-pending")).toBeNull();
+      expect(sections).toHaveBeenCalledTimes(renders);
+      await act(async () => {
+        release(statisticsSnapshot({ minutes: 120 }));
+        await refresh;
+      });
+    } finally {
+      sections.mockRestore();
+    }
   });
   it("keeps the shell usable after a totals failure and revalidates on return focus", async () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
@@ -832,15 +1203,20 @@ describe("StatsScreen", () => {
     expect(screen.queryByText("Exporting")).toBeNull();
     const style =
       StyleSheet.flatten(
-        view.getByTestId("stats-learning-trends-loading").props.style,
+        within(view.getByTestId("stats-report-day")).getByTestId(
+          "stats-learning-trends-pending",
+          { includeHiddenElements: true },
+        ).props.style,
       ) ?? {};
     expect(
       Math.max(Number(style.height ?? 0), Number(style.minHeight ?? 0)),
     ).toBeGreaterThanOrEqual(180);
     expect(screen.queryByText(">> NO_DATA_AVAILABLE")).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByText(/loading/i)).toBeNull();
     held.release();
   });
-  it("reuses the loaded Learning Trends height while the next local range loads", async () => {
+  it("retains loaded trend hosts and their selections across period changes", async () => {
     await seed();
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     const view = render(<StatsScreen />);
@@ -848,15 +1224,21 @@ describe("StatsScreen", () => {
     fireEvent(view.getByTestId("stats-learning-trends-content"), "layout", {
       nativeEvent: { layout: { height: 332, width: 326, x: 0, y: 0 } },
     });
-    const held = holdLocalRead();
+    const dayChart = screen.getByTestId("stats-learning-trends-content");
+    await waitFor(() => expect(clients[0].isFetching()).toBe(0));
     fireEvent.press(screen.getByText("Week"));
-    await waitFor(() => expect(held.spy).toHaveBeenCalled());
-    expect(
-      StyleSheet.flatten(
-        screen.getByTestId("stats-learning-trends-loading").props.style,
-      ),
-    ).toMatchObject({ minHeight: 332 });
-    await act(async () => held.release());
+    const weekChart = await screen.findByTestId(
+      "stats-learning-trends-content",
+    );
+    const weekLabel = "Oct 5 – Oct 11, 2026";
+    fireEvent.press(
+      screen.getByLabelText(`View study details for ${weekLabel}`),
+    );
+    fireEvent.press(screen.getByText("Day"));
+    expect(screen.getByTestId("stats-learning-trends-content")).toBe(dayChart);
+    fireEvent.press(screen.getByText("Week"));
+    expect(screen.getByTestId("stats-learning-trends-content")).toBe(weekChart);
+    expect(screen.getByText(weekLabel)).toBeTruthy();
   });
   it("selects the latest trend before committing loaded range data", async () => {
     await seed();
@@ -865,6 +1247,7 @@ describe("StatsScreen", () => {
       [];
     let view: ReturnType<typeof render> | undefined;
     const weekLabel = "Oct 5 – Oct 11, 2026";
+    const held = holdLocalRead();
     view = render(
       <React.Profiler
         id="stats-range-switch"
@@ -881,14 +1264,17 @@ describe("StatsScreen", () => {
         <StatsScreen />
       </React.Profiler>,
     );
-    await screen.findByText(currentLabel());
-    const held = holdLocalRead();
     fireEvent.press(screen.getByText("Week"));
     await waitFor(() => expect(held.spy).toHaveBeenCalled());
-    expect(screen.getByTestId("stats-learning-trends-loading")).toBeTruthy();
+    expect(
+      within(screen.getByTestId("stats-report-week")).getByTestId(
+        "stats-learning-trends-pending",
+        { includeHiddenElements: true },
+      ),
+    ).toBeTruthy();
     commits.length = 0;
     await act(async () => held.release());
-    await screen.findByText(weekLabel);
+    await screen.findByLabelText(`View study details for ${weekLabel}`);
     expect(commits.some((commit) => commit.hasWeekData)).toBe(true);
     expect(commits).not.toContainEqual({
       hasWeekData: true,
@@ -917,12 +1303,10 @@ describe("StatsScreen", () => {
     for (const title of ["Total Time", "Words Read", "Articles", "Clear Rate"])
       expect(screen.getByText(title)).toBeTruthy();
     expect(screen.queryByText("Visual Pages")).toBeNull();
-    const strip = view.UNSAFE_getByProps({ testID: "stats-kpi-strip" });
+    const strip = screen.getByTestId("stats-kpi-strip");
     expect(strip.props.className).toContain("flex-row");
     expect(strip.props.className).toContain("flex-wrap");
-    const cards = view
-      .UNSAFE_getAllByProps({ testID: "stats-kpi-card" })
-      .filter((card) => card.children.length > 1);
+    const cards = screen.getAllByTestId("stats-kpi-card");
     expect(cards).toHaveLength(4);
     cards.forEach((card) => {
       expect(card.props.className).toContain("flex-row");
@@ -934,11 +1318,9 @@ describe("StatsScreen", () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     const view = render(<StatsScreen />);
     const surfaces = [
-      view.getByTestId("stats-granularity-selector"),
+      view.getByTestId("stats-tab-strip"),
       ...view.getAllByTestId("performance-section-card"),
-      ...view
-        .UNSAFE_getAllByProps({ testID: "stats-kpi-card" })
-        .filter((card) => card.children.length > 1),
+      ...screen.getAllByTestId("stats-kpi-card"),
     ];
     expect(view.getAllByTestId("performance-section-card")).toHaveLength(3);
     surfaces.forEach((surface) => {
@@ -1049,38 +1431,36 @@ describe("StatsScreen", () => {
     ])
       expect(screen.queryByText(label)).toBeNull();
   });
-  it("reads only the new local range and keeps the focus subscription stable", async () => {
+  it("reuses preloaded ranges without more local reads or focus resubscriptions", async () => {
     await seed();
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     render(<StatsScreen />);
     await screen.findByText(currentLabel());
     const effect = mockFocusEffects.at(-1)!;
     effect();
+    await waitFor(() => expect(clients[0].isFetching()).toBe(0));
     const query = jest.spyOn(fixture.storage, "query");
     fireEvent.press(screen.getByText("Week"));
     await screen.findByText("Oct 5 – Oct 11, 2026");
-    expect(query).toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
     expect(mockFocusEffects.at(-1)).toBe(effect);
     expect(mockRefetch).not.toHaveBeenCalled();
-    const count = query.mock.calls.length;
     fireEvent.press(screen.getByText("Month"));
     await screen.findByText("Oct 2026");
-    expect(query.mock.calls.length).toBeGreaterThan(count);
+    expect(query).not.toHaveBeenCalled();
     expect(apiPost).toHaveBeenCalledTimes(1);
     expect(mockFocusEffects.at(-1)).toBe(effect);
   });
-  it("does not replace the active range with a late local read", async () => {
+  it("keeps Month selected when background period reads complete", async () => {
     await seed();
     mockUsePerformanceStats.mockReturnValue(loadedStats);
-    render(<StatsScreen />);
-    await screen.findByText(currentLabel());
     const held = holdLocalRead();
+    render(<StatsScreen />);
     fireEvent.press(screen.getByText("Week"));
     await waitFor(() => expect(held.spy).toHaveBeenCalled());
-    held.spy.mockRestore();
     fireEvent.press(screen.getByText("Month"));
-    await screen.findByText("Oct 2026");
     await act(async () => held.release());
+    await screen.findByText("Oct 2026");
     expect(screen.getByText("Oct 2026")).toBeTruthy();
     expect(screen.queryByText("Oct 5 – Oct 11, 2026")).toBeNull();
   });

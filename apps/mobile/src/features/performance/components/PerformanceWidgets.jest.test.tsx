@@ -1,10 +1,11 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { ScrollView, VirtualizedList, StyleSheet } from "react-native";
 import { createI18nRuntime } from "@lumoralingo/i18n";
 import { I18nProvider } from "@lumoralingo/i18n/react";
 
 import { colorTokensByTheme, rgbaToken } from "../../../styles/tokens";
+import { StatsChartRevealPlot } from "./StatsChartReveal";
 import {
   DailyTrendChart,
   LearningActivityHeatmap,
@@ -55,7 +56,8 @@ describe("PerformanceWidgets", () => {
       const native = chartScroll().props.ref.current;
       const toEnd = jest.spyOn(native, "scrollToEnd");
       const toStart = jest.spyOn(native, "scrollTo");
-      const alignment = days === 60 ? toEnd : toStart;
+      // Native scrollToEnd also resolves fitting ranges to x=0.
+      const alignment = toEnd;
       try {
         fireEvent(chartScroll(), "contentSizeChange", 0, 0);
         expect(alignment).not.toHaveBeenCalled();
@@ -80,7 +82,7 @@ describe("PerformanceWidgets", () => {
         );
         fireEvent(chartScroll(), "contentSizeChange", 750, 160);
         expect(alignment).toHaveBeenCalledTimes(2);
-        expect(days === 60 ? toStart : toEnd).not.toHaveBeenCalled();
+        expect(toStart).not.toHaveBeenCalled();
       } finally {
         toEnd.mockRestore();
         toStart.mockRestore();
@@ -181,6 +183,8 @@ describe("PerformanceWidgets", () => {
     );
 
     expect(screen.queryAllByLabelText(/^(Hide|Show) /)).toHaveLength(0);
+    // Empty activity types keep their detail label, not zero-height host nodes.
+    expect(screen.queryByTestId("daily-trend-segment-youtube")).toBeNull();
     for (const label of [
       "Reading",
       "Sentence",
@@ -325,31 +329,29 @@ describe("PerformanceWidgets", () => {
       podcast_intensive: 120,
     }));
 
-    const view = render(<DailyTrendChart dailyData={dailyData} />);
-    const segmentStacks = view.UNSAFE_getAllByProps({
-      testID: "daily-trend-segment-stack",
-    });
-    let chartContent = segmentStacks[0]?.parent;
-    while (
-      chartContent &&
-      !String(chartContent.props.className ?? "").includes("relative h-40")
-    ) {
-      chartContent = chartContent.parent;
-    }
+    render(<DailyTrendChart dailyData={dailyData} />);
+    const chartContent = screen.getByTestId("daily-trend-plot");
     const rawScrollableWidth =
       dailyData.length * 8 + (dailyData.length - 1) * 3;
 
     expect(chartContent?.props.style).toEqual(
       expect.objectContaining({ paddingRight: 10 }),
     );
-    expect(chartContent?.props.style.width).toBeGreaterThanOrEqual(
-      rawScrollableWidth + 18,
-    );
+    expect(chartContent).toHaveStyle({
+      minWidth: rawScrollableWidth + 19,
+      flexGrow: 1,
+    });
+    expect(
+      screen.UNSAFE_getByType(ScrollView).props.contentContainerStyle,
+    ).toEqual({
+      flexGrow: 1,
+    });
   });
 
   it("keeps mounted heatmap month labels readable on one line", () => {
     jest.useFakeTimers();
-    jest.setSystemTime(new Date("2026-08-27T12:00:00"));
+    // The last week itself starts August, so its label is in the initial batch.
+    jest.setSystemTime(new Date("2026-08-06T12:00:00"));
     try {
       render(<LearningActivityHeatmap dailyData={[]} />);
       const monthLabel = screen.getByText("Aug");
@@ -385,15 +387,93 @@ describe("PerformanceWidgets", () => {
         .flatMap((week: { column: unknown[] }) => week.column)
         .filter(Boolean),
     ).toHaveLength(365);
-    expect(list.props.initialNumToRender).toBeLessThanOrEqual(4);
-    expect(list.props.maxToRenderPerBatch).toBeLessThanOrEqual(4);
-    expect(screen.getAllByRole("button").length).toBeLessThanOrEqual(28);
+    expect(list.props.initialScrollIndex).toBe(list.props.data.length - 1);
+    expect(list.props.initialNumToRender).toBe(1);
+    expect(list.props.maxToRenderPerBatch).toBe(1);
+    expect(screen.getAllByRole("button").length).toBeLessThanOrEqual(7);
     expect(list.props.getItemLayout(list.props.data, 2)).toEqual({
       index: 2,
       offset: 54,
       length: 14,
     });
   });
+
+  it.each([false, true])(
+    "holds the heatmap reveal until the visible window is filled (early drag: %s)",
+    (dragged) => {
+      const view = render(<LearningActivityHeatmap dailyData={[]} />);
+      const list = view.UNSAFE_getByType(VirtualizedList);
+      const weekCount = list.props.data.length;
+      fireEvent(list, "layout", {
+        nativeEvent: { layout: { width: 300, height: 120 } },
+      });
+      if (!dragged) {
+        // A transient end-alignment overshoot is not an empty, ready viewport.
+        fireEvent(list, "scroll", {
+          nativeEvent: {
+            contentOffset: { x: 1000, y: 0 },
+            layoutMeasurement: { width: 300, height: 120 },
+          },
+        });
+        expect(view.UNSAFE_getByType(StatsChartRevealPlot).props.ready).toBe(
+          false,
+        );
+        fireEvent(list, "scroll", {
+          nativeEvent: {
+            contentOffset: { x: 488, y: 0 },
+            layoutMeasurement: { width: 300, height: 120 },
+          },
+        });
+      } else
+        fireEvent(list, "scroll", {
+          nativeEvent: {
+            contentOffset: { x: 166, y: 0 },
+            layoutMeasurement: { width: 300, height: 120 },
+          },
+        });
+      const first = dragged ? 10 : weekCount - 20;
+      const count = dragged ? 22 : 20;
+      const showWeeks = (length: number) =>
+        fireEvent(list, "viewableItemsChanged", {
+          viewableItems: Array.from({ length }, (_, offset) => ({
+            index: first + offset,
+            isViewable: true,
+          })),
+          changed: [],
+        });
+      showWeeks(4);
+      const plot = () => view.UNSAFE_getByType(StatsChartRevealPlot);
+      expect(plot().props.ready).toBe(false);
+      showWeeks(count);
+      // Viewability includes placeholder weeks, not just committed native cells.
+      expect(plot().props.ready).toBe(false);
+      const acknowledgeWeek = (index: number) => {
+        const week = list.props.renderItem({
+          item: list.props.data[index],
+          index,
+        });
+        act(() => week.props.onCellsLayout(index, true));
+      };
+      for (let index = first; index < first + count - 1; index += 1)
+        acknowledgeWeek(index);
+      expect(plot().props.ready).toBe(false);
+      acknowledgeWeek(first + count - 1);
+      expect(plot().props.ready).toBe(true);
+      if (!dragged) {
+        fireEvent(list, "scroll", {
+          nativeEvent: {
+            contentOffset: { x: 0, y: 0 },
+            layoutMeasurement: { width: 300, height: 120 },
+          },
+        });
+        expect(plot().props).toMatchObject({
+          ready: true,
+          maskHeight: 95,
+          staticLeftInset: 26,
+        });
+      }
+    },
+  );
 
   it("selects an accessible activity day and shows its exact minutes", () => {
     jest.useFakeTimers();

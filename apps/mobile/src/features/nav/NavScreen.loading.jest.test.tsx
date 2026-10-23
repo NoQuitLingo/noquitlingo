@@ -43,6 +43,7 @@ jest.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mockCache,
 }));
 jest.mock("expo-router", () => ({
+  useIsFocused: () => true,
   useRouter: () => ({ push: jest.fn() }),
   useFocusEffect: () => undefined,
 }));

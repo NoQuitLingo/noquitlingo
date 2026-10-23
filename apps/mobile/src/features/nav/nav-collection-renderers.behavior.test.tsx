@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   startAudiobookListening: vi.fn(),
   playMobileHaptic: vi.fn(),
   admission: { scope: "account-a", epoch: 1 },
+  focused: true,
+  warmSavedTabs: vi.fn(),
 }));
 
 vi.mock("react-native", async () => {
@@ -38,6 +40,7 @@ vi.mock("expo-router", async () => {
     useFocusEffect: (effect: () => void | (() => void)) =>
       ReactModule.useEffect(effect, [effect]),
     useRouter: () => ({ push: mocks.push }),
+    useIsFocused: () => mocks.focused,
   };
 });
 
@@ -74,7 +77,10 @@ vi.mock("@lumoralingo/shared", async (original) => ({
 
 // Navigation behavior supplies display-only data, not the durable Stats owner.
 vi.mock("./SavedTabQueriesWarmup", () => ({
-  SavedTabQueriesWarmup: () => null,
+  SavedTabQueriesWarmup: () => {
+    mocks.warmSavedTabs();
+    return null;
+  },
 }));
 vi.mock("../audiobook/startAudiobookListening", () => ({
   startAudiobookListening: mocks.startAudiobookListening,
@@ -236,8 +242,22 @@ import { useSettingsStore } from "@lumoralingo/store";
 describe("mobile Home Library routing", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.focused = true;
+    mocks.admission = { scope: "account-a", epoch: 1 };
     vi.spyOn(useSettingsStore.persist, "hasHydrated").mockReturnValue(true);
     useSettingsStore.setState({ betaFeaturesEnabled: true });
+  });
+
+  it("keeps scoped saved-query warm-up live without rendering hidden Home cards", () => {
+    mocks.focused = false;
+    const view = renderWithProviders(<NavScreen />);
+    expect(mocks.warmSavedTabs).toHaveBeenCalledTimes(1);
+    expect(HomeCollectionRail).not.toHaveBeenCalled();
+
+    mocks.admission = { scope: "account-b", epoch: 2 };
+    view.rerender(<NavScreen />);
+    expect(mocks.warmSavedTabs).toHaveBeenCalledTimes(2);
+    expect(HomeCollectionRail).not.toHaveBeenCalled();
   });
 
   async function renderHome() {

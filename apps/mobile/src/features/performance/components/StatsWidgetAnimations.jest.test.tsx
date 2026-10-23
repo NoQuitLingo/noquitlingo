@@ -1,0 +1,587 @@
+import React from "react";
+import {
+  AppState,
+  StyleSheet,
+  Text,
+  type AppStateStatus,
+  type ScrollView,
+} from "react-native";
+import {
+  act,
+  cleanupAsync,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native";
+import { ReduceMotion, type AnimatedRef } from "react-native-reanimated";
+import type { StatsScrollContinuity } from "../useStatsScrollContinuity";
+import type { StatsWidgetAppearance } from "../useStatsWidgetVisibility";
+
+type Reaction = {
+  prepare: () => unknown;
+  react: (input: unknown, previous: unknown) => void;
+  previous: unknown;
+};
+const mockReactions: Reaction[] = [];
+const mockMeasure = jest.fn();
+const mockCancelAnimation = jest.fn();
+const mockWithDelay = jest.fn(
+  (_delay: number, animation: number, _reduceMotion?: unknown) => animation,
+);
+const mockWithTiming = jest.fn(
+  (
+    target: number,
+    _options: unknown,
+    complete?: (finished: boolean) => void,
+  ) => {
+    complete?.(true);
+    return target;
+  },
+);
+const mockViewportRef = (() => true) as unknown as AnimatedRef<ScrollView>;
+let mockChartBounds: {
+  pageX: number;
+  pageY: number;
+  width: number;
+  height: number;
+};
+let mockScrollPosition: StatsScrollContinuity["position"];
+
+jest.mock("react-native-reanimated", () => ({
+  ...require("react-native-reanimated/mock"),
+  useReducedMotion: () => false,
+  useAnimatedRef: () => {
+    const holder = require("react").useRef(null);
+    if (!holder.current) {
+      const ref = (host?: unknown) => {
+        if (host !== undefined) {
+          ref.current = host;
+          return;
+        }
+        return ref.current;
+      };
+      ref.current = null as unknown;
+      holder.current = ref;
+    }
+    return holder.current;
+  },
+  useSharedValue: (value: unknown) =>
+    require("react").useRef({ value }).current,
+  useAnimatedReaction: (
+    prepare: () => unknown,
+    react: (input: unknown, previous: unknown) => void,
+  ) => {
+    const React = require("react");
+    const record = React.useRef({ prepare, react, previous: null });
+    record.current.prepare = prepare;
+    record.current.react = react;
+    React.useEffect(() => {
+      const current = record.current;
+      mockReactions.push(current);
+      return () => mockReactions.splice(mockReactions.indexOf(current), 1);
+    }, []);
+  },
+  useDerivedValue: (factory: () => unknown) => ({
+    get value() {
+      return factory();
+    },
+  }),
+  useAnimatedStyle: (factory: () => unknown) => ({
+    __animatedStyleFactory: factory,
+  }),
+  cancelAnimation: (...args: unknown[]) => mockCancelAnimation(...args),
+  withTiming: (...args: Parameters<typeof mockWithTiming>) =>
+    mockWithTiming(...args),
+  withDelay: (...args: Parameters<typeof mockWithDelay>) =>
+    mockWithDelay(...args),
+  measure: (ref: unknown) => mockMeasure(ref),
+}));
+
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }),
+}));
+jest.mock("react-native-svg", () => ({
+  Circle: "Circle",
+  Path: "Path",
+  Svg: "Svg",
+}));
+jest.mock("../../podcast/PodcastArtworkImage", () => ({
+  PodcastArtworkImage: () => null,
+}));
+
+import { StatsChartReveal, StatsChartRevealPlot } from "./StatsChartReveal";
+import { DailyTrendChart, LearningActivityHeatmap } from "./PerformanceWidgets";
+import { StatsPodcastRanking } from "./StatsPodcastRanking";
+import { StatsMetricValue } from "./StatsMetricValue";
+
+function Chart({
+  ready = true,
+  active = true,
+  plotReady = true,
+  result = "Chart result",
+}: {
+  ready?: boolean;
+  active?: boolean;
+  plotReady?: boolean;
+  result?: string;
+}) {
+  return (
+    <StatsChartReveal
+      ready={ready}
+      active={active}
+      viewportRef={mockViewportRef}
+      scrollPosition={mockScrollPosition}
+      testID="chart-entrance"
+    >
+      <Text>Chart label</Text>
+      <StatsChartRevealPlot testID="chart-reveal" ready={plotReady}>
+        <Text>{result}</Text>
+      </StatsChartRevealPlot>
+    </StatsChartReveal>
+  );
+}
+function layout() {
+  for (const id of ["chart-entrance", "chart-reveal"]) {
+    fireEvent(screen.getByTestId(id), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 200 } },
+    });
+  }
+}
+function reactToVisibility() {
+  act(() => {
+    // Child effects can register before the widget visibility owner. A second
+    // pass flushes the dependent animation worklets in the same simulated frame.
+    for (let pass = 0; pass < 2; pass += 1) {
+      for (const reaction of mockReactions) {
+        const input = reaction.prepare();
+        reaction.react(input, reaction.previous);
+        reaction.previous = input;
+      }
+    }
+  });
+}
+function animatedStyle(id: string) {
+  const style = StyleSheet.flatten(
+    screen.getByTestId(id, { includeHiddenElements: true }).props.style,
+  );
+  return style.__animatedStyleFactory?.() ?? style;
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockReactions.length = 0;
+  mockWithTiming
+    .mockReset()
+    .mockImplementation((target, _options, complete) => {
+      complete?.(true);
+      return target;
+    });
+  mockChartBounds = { pageX: 16, pageY: 120, width: 300, height: 200 };
+  mockScrollPosition = {
+    value: { period: "day", y: 0, section: null, offset: 0 },
+  } as StatsScrollContinuity["position"];
+  mockMeasure.mockImplementation((ref) =>
+    ref === mockViewportRef
+      ? { pageX: 0, pageY: 0, width: 360, height: 700 }
+      : mockChartBounds,
+  );
+});
+afterEach(async () => {
+  await cleanupAsync();
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+it("mounts visible podcast channels one by one in rank order and replays retained rows on return", () => {
+  jest.useFakeTimers();
+  const channels = [
+    {
+      feed_id: 30,
+      title: "Third channel",
+      total_seconds: 60,
+      total_minutes: 1,
+    },
+    {
+      feed_id: 10,
+      title: "First channel",
+      total_seconds: 600,
+      total_minutes: 10,
+    },
+    {
+      feed_id: 40,
+      title: "Last channel",
+      total_seconds: 30,
+      total_minutes: 0.5,
+    },
+    {
+      feed_id: 20,
+      title: "Second channel",
+      total_seconds: 300,
+      total_minutes: 5,
+    },
+  ];
+  const ranking = (active = true) => (
+    <StatsPodcastRanking
+      channels={channels}
+      ready
+      active={active}
+      viewportRef={mockViewportRef}
+      scrollPosition={mockScrollPosition}
+    />
+  );
+  const view = render(ranking(false));
+  fireEvent(screen.getByTestId("stats-podcast-ranking-reveal"), "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 500 } },
+  });
+  reactToVisibility();
+  act(() => jest.advanceTimersByTime(5000));
+  expect(screen.queryByText("First channel")).toBeNull();
+  expect(mockWithDelay).not.toHaveBeenCalled();
+  view.rerender(ranking());
+  reactToVisibility();
+  const mountedAt: number[] = [];
+  for (const [index, id] of [10, 20, 30, 40].entries()) {
+    act(() => {
+      if (index === 0) jest.advanceTimersByTime(5000);
+      else jest.advanceTimersToNextTimer();
+    });
+    reactToVisibility();
+    mountedAt.push(Date.now());
+    // Even a delayed JS tick may admit only one row, never a queued burst.
+    expect(screen.queryAllByTestId(/^podcast-ranking-row-/)).toHaveLength(
+      index + 1,
+    );
+    expect(screen.getByTestId(`podcast-ranking-badge-${id}`)).toHaveTextContent(
+      String(index + 1),
+    );
+  }
+  expect(mockWithDelay.mock.calls.map(([delay]) => delay)).toEqual([
+    0, 0, 0, 0,
+  ]);
+  mountedAt
+    .slice(1)
+    .forEach((time, index) => expect(time).toBeGreaterThan(mountedAt[index]));
+  expect(
+    mockWithDelay.mock.calls.every(
+      ([, , mode]) => mode === ReduceMotion.System,
+    ),
+  ).toBe(true);
+  for (const [index, id] of [10, 20, 30, 40].entries()) {
+    expect(screen.getByTestId(`podcast-ranking-badge-${id}`)).toHaveTextContent(
+      String(index + 1),
+    );
+  }
+  expect(screen.getByText("Last channel")).toBeTruthy();
+  view.rerender(ranking());
+  reactToVisibility();
+  expect(mockWithDelay).toHaveBeenCalledTimes(4);
+  view.rerender(ranking(false));
+  reactToVisibility();
+  view.rerender(ranking());
+  reactToVisibility();
+  expect(mockWithDelay).toHaveBeenCalledTimes(8);
+  const replayDelays = mockWithDelay.mock.calls
+    .slice(4)
+    .map(([delay]) => delay);
+  expect(replayDelays[0]).toBe(0);
+  replayDelays
+    .slice(1)
+    .forEach((delay, index) =>
+      expect(delay).toBeGreaterThan(replayDelays[index]),
+    );
+});
+
+it("counts loaded metrics to their actual values without accepting stale animation frames", () => {
+  const entrance = {
+    visible: { value: true },
+    appearance: { value: 1 },
+  } as StatsWidgetAppearance;
+  const view = render(
+    <StatsMetricValue kind="words" value={null} entrance={entrance} />,
+  );
+  reactToVisibility();
+  expect(screen.getByText("—")).toBeTruthy();
+  expect(mockWithTiming).not.toHaveBeenCalled();
+  let finishOld!: (finished: boolean) => void;
+  mockWithTiming.mockImplementationOnce((_target, _options, complete) => {
+    finishOld = complete!;
+    return 600;
+  });
+  view.rerender(
+    <StatsMetricValue kind="words" value={1200} entrance={entrance} />,
+  );
+  reactToVisibility();
+  expect(screen.getByText("600")).toBeTruthy();
+  let finishCurrent!: (finished: boolean) => void;
+  mockWithTiming.mockImplementationOnce((_target, _options, complete) => {
+    finishCurrent = complete!;
+    return 1800;
+  });
+  view.rerender(
+    <StatsMetricValue kind="words" value={2400} entrance={entrance} />,
+  );
+  reactToVisibility();
+  expect(screen.getByText("1.8K")).toBeTruthy();
+  act(() => finishOld(true));
+  expect(screen.getByText("1.8K")).toBeTruthy();
+  act(() => finishCurrent(true));
+  expect(screen.getByText("2.4K")).toBeTruthy();
+  expect(mockWithTiming).toHaveBeenLastCalledWith(
+    2400,
+    expect.objectContaining({ reduceMotion: ReduceMotion.System }),
+    expect.any(Function),
+  );
+});
+
+it("keeps percentage units and the real accessible value while numbers are switching", () => {
+  const entrance = {
+    visible: { value: true },
+    appearance: { value: 1 },
+  } as StatsWidgetAppearance;
+  let finish!: (finished: boolean) => void;
+  mockWithTiming.mockImplementationOnce((_target, _options, complete) => {
+    finish = complete!;
+    return 0.42;
+  });
+  render(<StatsMetricValue kind="rate" value={0.8} entrance={entrance} />);
+  reactToVisibility();
+  expect(screen.getByLabelText("80%")).toHaveTextContent("42%");
+  act(() => finish(true));
+  expect(screen.getByText("80%")).toBeTruthy();
+});
+
+it("waits for loaded, laid-out results to enter the viewport and respects system reduced motion", () => {
+  const view = render(<Chart ready={false} />);
+  reactToVisibility();
+  expect(animatedStyle("chart-reveal-mask").transform).toEqual([
+    { translateX: 0 },
+  ]);
+  layout();
+  reactToVisibility();
+  expect(mockWithTiming).not.toHaveBeenCalled();
+  mockChartBounds.pageY = 900;
+  view.rerender(<Chart />);
+  reactToVisibility();
+  expect(mockWithTiming).not.toHaveBeenCalled();
+  mockChartBounds.pageY = 120;
+  reactToVisibility();
+  expect(mockWithTiming).toHaveBeenCalledWith(
+    1,
+    expect.objectContaining({
+      duration: expect.any(Number),
+      reduceMotion: ReduceMotion.System,
+    }),
+    expect.any(Function),
+  );
+});
+
+it("does not consume the reveal while the chart is behind the floating bottom tabs", () => {
+  mockChartBounds.pageY = 680;
+  render(<Chart />);
+  layout();
+  reactToVisibility();
+  expect(mockWithTiming).not.toHaveBeenCalled();
+  mockChartBounds.pageY = 560;
+  reactToVisibility();
+  expect(mockWithTiming).toHaveBeenCalledTimes(1);
+});
+
+it("waits for the whole plot to commit before revealing, without replaying for later virtualized columns", () => {
+  const view = render(<Chart plotReady={false} />);
+  layout();
+  reactToVisibility();
+  expect(mockWithTiming).not.toHaveBeenCalled();
+  expect(screen.getByText("Chart label")).toBeVisible();
+  view.rerender(<Chart />);
+  reactToVisibility();
+  expect(mockWithTiming).toHaveBeenCalledTimes(1);
+  view.rerender(<Chart plotReady={false} />);
+  reactToVisibility();
+  view.rerender(<Chart />);
+  reactToVisibility();
+  expect(mockWithTiming).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the native mask untouched when plot content updates before completion", () => {
+  mockWithTiming.mockImplementation((target) => target);
+  const view = render(<Chart />);
+  layout();
+  reactToVisibility();
+  const nativeStyle = screen.getByTestId("chart-reveal-mask", {
+    includeHiddenElements: true,
+  }).props.style;
+  view.rerender(<Chart result="Updated result" />);
+  reactToVisibility();
+  expect(screen.getByText("Updated result")).toBeTruthy();
+  // This is a native animation adapter contract: resubmitting the initial
+  // animated style during a data/layout commit can cover the moving graph.
+  expect(
+    screen.getByTestId("chart-reveal-mask", {
+      includeHiddenElements: true,
+    }).props.style,
+  ).toBe(nativeStyle);
+  expect(mockWithTiming).toHaveBeenCalledTimes(1);
+});
+
+it("removes the finished mask so later Fabric commits cannot hide the graph again", () => {
+  const view = render(<Chart />);
+  expect(screen.getByText("Chart label")).toBeVisible();
+  expect(
+    screen.getByTestId("chart-reveal-mask", { includeHiddenElements: true }),
+  ).toBeTruthy();
+  layout();
+  reactToVisibility();
+  expect(
+    screen.queryByTestId("chart-reveal-mask", { includeHiddenElements: true }),
+  ).toBeNull();
+  view.rerender(<Chart />);
+  reactToVisibility();
+  expect(
+    screen.queryByTestId("chart-reveal-mask", { includeHiddenElements: true }),
+  ).toBeNull();
+  expect(screen.getByText("Chart result")).toBeVisible();
+  expect(
+    StyleSheet.flatten(screen.getByTestId("chart-reveal").props.style),
+  ).not.toHaveProperty("transform");
+  expect(mockWithTiming).toHaveBeenCalledTimes(1);
+});
+
+it("reveals from left to right without scaling or reflowing the full-width result", () => {
+  mockWithTiming.mockReturnValueOnce(0.5);
+  render(<Chart />);
+  layout();
+  reactToVisibility();
+  const mask = animatedStyle("chart-reveal-mask");
+  expect(mask.transform).toEqual([{ translateX: 150 }]);
+  expect(mask).not.toHaveProperty("width");
+  expect(
+    StyleSheet.flatten(screen.getByTestId("chart-reveal").props.style),
+  ).not.toHaveProperty("transform");
+  expect(screen.getByText("Chart result")).toBeTruthy();
+});
+
+it("ignores completion from a previous appearance while the current reveal is running", () => {
+  const finishes: Array<(finished: boolean) => void> = [];
+  mockWithTiming.mockImplementation((_target, _options, finish) => {
+    finishes.push(finish!);
+    return 0.5;
+  });
+  const view = render(<Chart />);
+  layout();
+  reactToVisibility();
+  view.rerender(<Chart active={false} />);
+  reactToVisibility();
+  view.rerender(<Chart />);
+  reactToVisibility();
+  act(() => finishes[0](true));
+  expect(animatedStyle("chart-reveal-mask").transform).toEqual([
+    { translateX: 150 },
+  ]);
+  act(() => finishes[1](true));
+  expect(
+    screen.queryByTestId("chart-reveal-mask", { includeHiddenElements: true }),
+  ).toBeNull();
+});
+
+it("keeps trend axes/details and heatmap month labels/legend outside the animated graphs", () => {
+  const viewport = {
+    ready: true,
+    active: true,
+    viewportRef: mockViewportRef,
+    scrollPosition: mockScrollPosition,
+  };
+  render(
+    <>
+      <StatsChartReveal {...viewport} testID="trends">
+        <DailyTrendChart
+          dailyData={[
+            {
+              date: "2026-05-20",
+              total: 60,
+              reading: 60,
+              sentence_study: 0,
+              voice: 0,
+            },
+          ]}
+        />
+      </StatsChartReveal>
+      <StatsChartReveal {...viewport} testID="activity">
+        <LearningActivityHeatmap dailyData={[]} />
+      </StatsChartReveal>
+    </>,
+  );
+  for (const text of [
+    "Reading",
+    "May 20, 2026",
+    "Compared with your active days",
+    "Less",
+    "More",
+  ])
+    expect(screen.getByText(text)).toBeVisible();
+  for (const label of screen.getAllByText("0s")) expect(label).toBeVisible();
+  const months = within(screen.getByTestId("activity")).getAllByText(
+    /^[A-Z][a-z]{2}$/,
+  );
+  for (const month of months) expect(month).toBeVisible();
+  const masks = [
+    screen.getByTestId("daily-trend-plot-mask", {
+      includeHiddenElements: true,
+    }),
+    screen.getByTestId("learning-activity-plot-mask", {
+      includeHiddenElements: true,
+    }),
+  ];
+  for (const mask of masks) {
+    expect(within(mask).queryAllByText(/./)).toHaveLength(0);
+    expect(mask.props.pointerEvents).toBe("none");
+  }
+  // Only the seven rows of cells are covered, not the month labels above them.
+  expect(masks[1]).toHaveStyle({ height: 95 });
+});
+
+it("replays when scrolled or paged back into view, but not on ordinary visible updates", () => {
+  const view = render(<Chart />);
+  layout();
+  reactToVisibility();
+  mockScrollPosition.value = { ...mockScrollPosition.value, y: 20 };
+  view.rerender(<Chart />);
+  reactToVisibility();
+  expect(mockWithTiming).toHaveBeenCalledTimes(1);
+  view.rerender(<Chart active={false} />);
+  reactToVisibility();
+  expect(animatedStyle("chart-reveal-mask").transform).toEqual([
+    { translateX: 0 },
+  ]);
+  view.rerender(<Chart />);
+  reactToVisibility();
+  expect(mockWithTiming).toHaveBeenCalledTimes(2);
+  mockChartBounds.pageY = -250;
+  reactToVisibility();
+  mockChartBounds.pageY = 50;
+  reactToVisibility();
+  expect(mockWithTiming).toHaveBeenCalledTimes(3);
+});
+
+it("re-arms the reveal on foreground without remounting the result", async () => {
+  const listener = jest.spyOn(AppState, "addEventListener");
+  const view = render(<Chart />);
+  const result = screen.getByText("Chart result");
+  const starts: number[] = [];
+  mockWithTiming.mockImplementation((target) => {
+    starts.push(animatedStyle("chart-reveal-mask").transform[0].translateX);
+    return target;
+  });
+  layout();
+  reactToVisibility();
+  const onChange = listener.mock.calls.find(
+    ([event]) => event === "change",
+  )![1] as (state: AppStateStatus) => void;
+  act(() => onChange("active"));
+  reactToVisibility();
+  expect(mockWithTiming).toHaveBeenCalledTimes(2);
+  expect(starts).toEqual([0, 0]);
+  expect(screen.getByText("Chart result")).toBe(result);
+  await view.unmountAsync();
+  expect(mockCancelAnimation).toHaveBeenCalled();
+});

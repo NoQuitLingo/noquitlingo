@@ -1,6 +1,7 @@
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -17,7 +18,8 @@ import {
   View,
 } from "react-native";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
-import { useFocusEffect, useRouter } from "expo-router";
+import { FocusedScreenContent } from "../../../navigation/FocusedScreenContent";
+import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
 import { onlineManager } from "@tanstack/react-query";
 import { authFetch, authService } from "@lumoralingo/api";
 import {
@@ -171,12 +173,35 @@ export default function NavScreen() {
 
   return (
     <NavCoverAuthBoundary>
-      <NavDashboard key={admission.epoch} />
+      <ScopedNavContent
+        key={admission.epoch}
+        admitted={admission.scope !== null}
+      />
     </NavCoverAuthBoundary>
   );
 }
 
-function NavDashboard() {
+function ScopedNavContent({ admitted }: { admitted: boolean }) {
+  const focused = useIsFocused();
+  const [homeReady, setHomeReady] = useState(false);
+  const onHomeReady = useCallback(() => setHomeReady(true), []);
+  return (
+    <>
+      {/* Preserve the non-visual saved-query owner while hidden. When Home is
+          visible, it still gets the first usable paint before this idle work. */}
+      {admitted && (homeReady || !focused) ? <SavedTabQueriesWarmup /> : null}
+      <FocusedScreenContent>
+        <NavDashboard onHomeReady={onHomeReady} />
+      </FocusedScreenContent>
+    </>
+  );
+}
+
+const NavDashboard = memo(function NavDashboard({
+  onHomeReady,
+}: {
+  onHomeReady: () => void;
+}) {
   const { colors, surfaces, nativeWindFallbacks } = useMobileTheme();
   const styles = useThemedStyles(navScreenStyles);
   const { formatMessage, formatter, locale, t } = useI18n();
@@ -266,6 +291,10 @@ function NavDashboard() {
       filterNavigationSummary(sourceSummaryQuery.value ?? null, betaEnabled),
     [sourceSummaryQuery.value, betaEnabled],
   );
+  const hasHomeData = Boolean(continueQuery.value || sourceSummary);
+  useEffect(() => {
+    if (hasHomeData) onHomeReady();
+  }, [hasHomeData, onHomeReady]);
   const collectionCounts = useMemo(
     () => buildMobileCollectionCounts(sourceSummary),
     [sourceSummary],
@@ -726,7 +755,6 @@ function NavDashboard() {
 
   return (
     <MobileTabScreen testID="mobile-home-screen">
-      {continueQuery.value || sourceSummary ? <SavedTabQueriesWarmup /> : null}
       <MobileNavBackdrop />
       <ScrollView
         testID="mobile-home-scroll"
@@ -995,4 +1023,4 @@ function NavDashboard() {
       </ScrollView>
     </MobileTabScreen>
   );
-}
+});

@@ -1,4 +1,5 @@
 import {
+  Fragment,
   memo,
   useCallback,
   useDeferredValue,
@@ -13,9 +14,9 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
   VirtualizedList,
+  type ViewToken,
 } from "react-native";
 import { buildPodcastFeedArtworkPath } from "@lumoralingo/api";
 import { type LocaleFormatter, type MessageKey } from "@lumoralingo/i18n";
@@ -28,7 +29,13 @@ import {
   type LearningActivityLevel,
 } from "@lumoralingo/shared";
 
+import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { PodcastArtworkImage } from "../../podcast/PodcastArtworkImage";
+import { StatsChartRevealPlot } from "./StatsChartReveal";
+import {
+  createHeatmapMountBudget,
+  type HeatmapMountBudget,
+} from "./heatmapMountBudget";
 import { podcastStylesByTheme } from "../../../components/podcast/podcastStyles";
 import { rgbaToken } from "../../../styles/tokens";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
@@ -41,6 +48,14 @@ import {
   createThemedStyles,
   createThemedValues,
 } from "../../../theme/mobileTheme";
+
+const nativeOnly = { cssInterop: false } as const;
+const HEATMAP_WEEK_WIDTH = 14;
+const HEATMAP_WEEKDAY_WIDTH = 26;
+// Keep the first commit small in all three retained panes. VirtualizedList can
+// still expand its visible window at once; cell bodies have a separate budget.
+const HEATMAP_MOUNT_WEEKS = 1;
+export const PODCAST_RANKING_ROW_MIN_HEIGHT = 96;
 
 export interface CurvePoint {
   day: number;
@@ -174,7 +189,7 @@ const styles = createThemedStyles(({ colors, themeId }) => {
       ...STYLE_PODCAST_EPISODE_LIST_ROW,
       alignItems: "flex-start",
       flexDirection: "row",
-      minHeight: 96,
+      minHeight: PODCAST_RANKING_ROW_MIN_HEIGHT,
       paddingHorizontal: 6,
       paddingVertical: 8,
     },
@@ -463,7 +478,6 @@ export const DailyTrendChart = memo(function DailyTrendChart({
     selectedBarIndex: null as number | null,
   }));
   const { selectedBarIndex } = interaction;
-  const [containerWidth, setContainerWidth] = useState(0);
   useLayoutEffect(() => {
     if (initialAlignmentRef.current.rangeKey === rangeKey) return;
     initialAlignmentRef.current = { rangeKey, extent: "", userOwned: false };
@@ -510,22 +524,13 @@ export const DailyTrendChart = memo(function DailyTrendChart({
   const minBarWidth = 8;
   const chartHorizontalInset =
     DAILY_TREND_SIDE_PADDING_PX * 2 + DAILY_TREND_END_PADDING_PX;
-  const viewportWidth = Math.max(
-    220,
-    containerWidth > 0
-      ? containerWidth - 32
-      : Dimensions.get("window").width - 120,
-  );
-  const desiredBarWidth =
-    (viewportWidth - chartHorizontalInset - barGap * (sortedData.length - 1)) /
-    sortedData.length;
-  const useScrollableLayout = desiredBarWidth < minBarWidth;
-  const barWidth = useScrollableLayout ? minBarWidth : desiredBarWidth;
-  const contentWidth = useScrollableLayout
-    ? sortedData.length * barWidth +
-      (sortedData.length - 1) * barGap +
-      chartHorizontalInset
-    : viewportWidth;
+  // Native flex fills short ranges and keeps long ranges scrollable without
+  // first mounting guessed-width bars, then rebuilding every bar after layout.
+  const minimumContentWidth =
+    sortedData.length * minBarWidth +
+    (sortedData.length - 1) * barGap +
+    chartHorizontalInset +
+    1; // The plot's left border also occupies layout space.
   const activeDay =
     activeBarIndex !== null && activeBarIndex < sortedData.length
       ? sortedData[activeBarIndex]
@@ -533,12 +538,7 @@ export const DailyTrendChart = memo(function DailyTrendChart({
 
   return (
     <View>
-      <View
-        className="relative pl-8"
-        onLayout={(event) => {
-          setContainerWidth(event.nativeEvent.layout.width);
-        }}
-      >
+      <View className="relative pl-8">
         <Text className="mb-1 text-[10px] font-mono text-text-muted">
           {formatStudyDuration(formatter, maxTotal)}
         </Text>
@@ -546,96 +546,120 @@ export const DailyTrendChart = memo(function DailyTrendChart({
           {formatStudyDuration(formatter, 0)}
         </Text>
 
-        <ScrollView
-          ref={scrollRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          className="pb-1"
-          onScrollBeginDrag={() => {
-            initialAlignmentRef.current.userOwned = true;
-          }}
-          onContentSizeChange={(width, height) => {
-            const alignment = initialAlignmentRef.current;
-            const extent = `${width}:${height}:${useScrollableLayout}`;
-            if (
-              alignment.userOwned ||
-              width <= 0 ||
-              height <= 0 ||
-              alignment.extent === extent
-            )
-              return;
-            // Initial geometry may settle twice. After a user starts scrolling,
-            // neither a repeated layout nor fresh data may pull them to the end.
-            alignment.extent = extent;
-            if (useScrollableLayout) {
+        <StatsChartRevealPlot testID="daily-trend-plot" reservedHeight={164}>
+          <ScrollView
+            ref={scrollRef}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ flexGrow: 1 }}
+            className="pb-1"
+            onScrollBeginDrag={() => {
+              initialAlignmentRef.current.userOwned = true;
+            }}
+            onContentSizeChange={(width, height) => {
+              const alignment = initialAlignmentRef.current;
+              const extent = `${width}:${height}`;
+              if (
+                alignment.userOwned ||
+                width <= 0 ||
+                height <= 0 ||
+                alignment.extent === extent
+              )
+                return;
+              // Initial geometry may settle twice. After a user starts scrolling,
+              // neither a repeated layout nor fresh data may pull them to the end.
+              alignment.extent = extent;
+              // For a fitting range the native end is already x=0.
               scrollRef.current?.scrollToEnd({ animated: false });
-            } else {
-              scrollRef.current?.scrollTo({ x: 0, animated: false });
-            }
-          }}
-        >
-          <View
-            className="relative h-40 border-l border-b border-border-default flex-row items-end"
-            style={{
-              width: contentWidth,
-              paddingLeft: DAILY_TREND_SIDE_PADDING_PX,
-              paddingRight:
-                DAILY_TREND_SIDE_PADDING_PX + DAILY_TREND_END_PADDING_PX,
             }}
           >
-            {sortedData.map((d, idx) => {
-              const safeTotal = d.total > 0 ? d.total : 1;
-              const barHeight =
-                d.total > 0 ? Math.max((d.total / maxTotal) * 100, 2) : 0;
-              const active = activeBarIndex === idx;
+            <View
+              {...nativeOnly}
+              testID="daily-trend-plot"
+              style={{
+                position: "relative",
+                height: 160,
+                borderLeftWidth: 1,
+                borderBottomWidth: 1,
+                borderColor: colors.border.default,
+                flexDirection: "row",
+                alignItems: "flex-end",
+                minWidth: minimumContentWidth,
+                flexGrow: 1,
+                paddingLeft: DAILY_TREND_SIDE_PADDING_PX,
+                paddingRight:
+                  DAILY_TREND_SIDE_PADDING_PX + DAILY_TREND_END_PADDING_PX,
+              }}
+            >
+              {sortedData.map((d, idx) => {
+                const safeTotal = d.total > 0 ? d.total : 1;
+                const barHeight =
+                  d.total > 0 ? Math.max((d.total / maxTotal) * 100, 2) : 0;
+                const active = activeBarIndex === idx;
 
-              return (
-                <TouchableOpacity
-                  key={d.date}
-                  onPress={() =>
-                    setInteraction((current) => ({
-                      ...current,
-                      selectedBarIndex: idx,
-                    }))
-                  }
-                  activeOpacity={0.85}
-                  className="items-center justify-end"
-                  style={{
-                    height: "100%",
-                    width: barWidth,
-                    marginRight: idx === sortedData.length - 1 ? 0 : barGap,
-                  }}
-                  accessibilityLabel={t(
-                    "learning:performance.chart.viewDetails",
-                    { period: formatStudyPeriod(formatter, d) },
-                  )}
-                >
-                  <View
-                    testID="daily-trend-segment-stack"
-                    className="w-full overflow-hidden rounded-t-sm"
-                    style={{
-                      height: `${barHeight}%`,
+                return (
+                  <StyledPressable
+                    {...nativeOnly}
+                    key={d.date}
+                    onPress={() =>
+                      setInteraction((current) => ({
+                        ...current,
+                        selectedBarIndex: idx,
+                      }))
+                    }
+                    style={({ pressed }) => ({
+                      alignItems: "center",
                       justifyContent: "flex-end",
-                      borderWidth: 1,
-                      borderColor: active ? colors.status.info : "transparent",
-                    }}
+                      height: "100%",
+                      minWidth: minBarWidth,
+                      flexGrow: 1,
+                      marginRight: idx === sortedData.length - 1 ? 0 : barGap,
+                      opacity: pressed ? 0.85 : 1,
+                    })}
+                    accessibilityLabel={t(
+                      "learning:performance.chart.viewDetails",
+                      { period: formatStudyPeriod(formatter, d) },
+                    )}
                   >
-                    {studyTimeSeries.map((series) => (
-                      <View
-                        key={series.key}
-                        testID={`daily-trend-segment-${series.key}`}
-                        style={{
-                          height: `${(series.getSeconds(d) / safeTotal) * 100}%`,
-                          backgroundColor: series.color,
-                        }}
-                      />
-                    ))}
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </ScrollView>
+                    <View
+                      {...nativeOnly}
+                      testID="daily-trend-segment-stack"
+                      style={{
+                        width: "100%",
+                        overflow: "hidden",
+                        borderTopLeftRadius: 2,
+                        borderTopRightRadius: 2,
+                        height: `${barHeight}%`,
+                        justifyContent: "flex-end",
+                        borderWidth: 1,
+                        borderColor: active
+                          ? colors.status.info
+                          : "transparent",
+                      }}
+                    >
+                      {studyTimeSeries.map((series) => {
+                        const seconds = series.getSeconds(d);
+                        // Zero-height native views still cost a render/layout:
+                        // most days use only a few of the nine activity types.
+                        return seconds > 0 ? (
+                          <View
+                            {...nativeOnly}
+                            key={series.key}
+                            testID={`daily-trend-segment-${series.key}`}
+                            style={{
+                              height: `${(seconds / safeTotal) * 100}%`,
+                              backgroundColor: series.color,
+                            }}
+                          />
+                        ) : null;
+                      })}
+                    </View>
+                  </StyledPressable>
+                );
+              })}
+            </View>
+          </ScrollView>
+        </StatsChartRevealPlot>
       </View>
 
       {activeDay ? (
@@ -699,30 +723,60 @@ const HeatmapWeek = memo(function HeatmapWeek({
   colors,
   monthLabel,
   onSelect,
+  index,
+  initiallyMounted,
+  mountBudget,
+  onCellsLayout,
 }: {
   column: Array<ActivityCell | null>;
   selectedRow: number;
   colors: string[];
   monthLabel: string;
   onSelect: (date: string) => void;
+  index: number;
+  initiallyMounted: boolean;
+  mountBudget: HeatmapMountBudget;
+  onCellsLayout: (index: number, mounted: boolean) => void;
 }) {
   const themedStyles = useThemedStyles(styles);
   const { formatter, t } = useI18n();
+  const [cellsMounted, setCellsMounted] = useState(initiallyMounted);
+  const nativeLayout = useRef(false);
+  const live = useRef(true);
+  const release = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    live.current = true;
+    if (nativeLayout.current) {
+      onCellsLayout(index, true);
+    } else if (initiallyMounted) {
+      setCellsMounted(true);
+    } else {
+      release.current = mountBudget.request(index, () => setCellsMounted(true));
+    }
+    return () => {
+      live.current = false;
+      release.current?.();
+      release.current = null;
+      onCellsLayout(index, false);
+    };
+  }, [index, initiallyMounted, mountBudget, onCellsLayout]);
   const labels = useMemo(
     () =>
-      column.map((cell) =>
-        cell
-          ? t("learning:performance.heatmap.studiedMinutes", {
-              date: formatter.formatCalendarDate(cell.date),
-              count: cell.count,
-              formattedCount: formatter.formatNumber(cell.count),
-            })
-          : undefined,
-      ),
-    [column, formatter, t],
+      cellsMounted
+        ? column.map((cell) =>
+            cell
+              ? t("learning:performance.heatmap.studiedMinutes", {
+                  date: formatter.formatCalendarDate(cell.date),
+                  count: cell.count,
+                  formattedCount: formatter.formatNumber(cell.count),
+                })
+              : undefined,
+          )
+        : [],
+    [cellsMounted, column, formatter, t],
   );
   return (
-    <View style={{ width: 11, marginRight: 3 }}>
+    <View {...nativeOnly} style={{ width: 11, marginRight: 3 }}>
       <Text
         className="text-[9px] text-text-muted mb-1"
         numberOfLines={1}
@@ -730,37 +784,62 @@ const HeatmapWeek = memo(function HeatmapWeek({
       >
         {monthLabel || " "}
       </Text>
-      {Array.from({ length: 7 }, (_, rowIndex) => {
-        const cell = column[rowIndex] ?? null;
-        const geometry = {
-          width: 11,
-          height: 11,
-          marginBottom: rowIndex < 6 ? 3 : 0,
-        };
-        return cell ? (
-          <Pressable
-            key={cell.date}
-            accessibilityRole="button"
-            accessibilityLabel={labels[rowIndex]}
-            accessibilityState={{ selected: rowIndex === selectedRow }}
-            hitSlop={2}
-            onPress={() => onSelect(cell.date)}
-            style={[
-              themedStyles.heatmapCell,
-              geometry,
-              { backgroundColor: colors[cell.level] },
-              rowIndex === selectedRow
-                ? themedStyles.heatmapCellSelected
-                : null,
-            ]}
-          />
-        ) : (
-          <View
-            key={`empty-${rowIndex}`}
-            style={[themedStyles.heatmapCell, geometry]}
-          />
-        );
-      })}
+      <View
+        {...nativeOnly}
+        key={cellsMounted ? "cells" : "pending"}
+        testID={`learning-activity-week-${index}-cells`}
+        style={{ width: 11, height: 95 }}
+        onLayout={
+          cellsMounted
+            ? (event) => {
+                if (
+                  !live.current ||
+                  event.nativeEvent.layout.width <= 0 ||
+                  event.nativeEvent.layout.height <= 0
+                )
+                  return;
+                nativeLayout.current = true;
+                release.current?.();
+                onCellsLayout(index, true);
+              }
+            : undefined
+        }
+      >
+        {cellsMounted &&
+          Array.from({ length: 7 }, (_, rowIndex) => {
+            const cell = column[rowIndex] ?? null;
+            const geometry = {
+              width: 11,
+              height: 11,
+              marginBottom: rowIndex < 6 ? 3 : 0,
+            };
+            return cell ? (
+              <Pressable
+                {...nativeOnly}
+                key={cell.date}
+                accessibilityRole="button"
+                accessibilityLabel={labels[rowIndex]}
+                accessibilityState={{ selected: rowIndex === selectedRow }}
+                hitSlop={2}
+                onPress={() => onSelect(cell.date)}
+                style={[
+                  themedStyles.heatmapCell,
+                  geometry,
+                  { backgroundColor: colors[cell.level] },
+                  rowIndex === selectedRow
+                    ? themedStyles.heatmapCellSelected
+                    : null,
+                ]}
+              />
+            ) : (
+              <View
+                {...nativeOnly}
+                key={`empty-${rowIndex}`}
+                style={[themedStyles.heatmapCell, geometry]}
+              />
+            );
+          })}
+      </View>
     </View>
   );
 });
@@ -777,21 +856,32 @@ const heatmapWeekKey = (_: HeatmapWeekItem, index: number) => String(index);
 const heatmapWeekLayout = (
   _: ArrayLike<HeatmapWeekItem> | null | undefined,
   index: number,
-) => ({ length: 14, offset: 26 + index * 14, index });
+) => ({
+  length: HEATMAP_WEEK_WIDTH,
+  offset: HEATMAP_WEEKDAY_WIDTH + index * HEATMAP_WEEK_WIDTH,
+  index,
+});
 
 export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
   dailyData,
+  selectedDate,
+  onSelectDate,
 }: {
   dailyData: DailyStudyEntry[];
+  selectedDate?: string | null;
+  onSelectDate?: (date: string) => void;
 }) {
   const { formatter, t } = useI18n();
   const { contributionColors } = usePerformanceThemeValues();
   const themedStyles = useThemedStyles(styles);
   const heatmapRef = useRef<VirtualizedList<HeatmapWeekItem> | null>(null);
   const alignedToEndRef = useRef(false);
-  const [selectedActivityDate, setSelectedActivityDate] = useState<
-    string | null
-  >(null);
+  const [localSelectedDate, setLocalSelectedDate] = useState<string | null>(
+    null,
+  );
+  const selectedActivityDate =
+    selectedDate === undefined ? localSelectedDate : selectedDate;
+  const selectActivityDate = onSelectDate ?? setLocalSelectedDate;
 
   const activities = useMemo(() => {
     const totalsByDate = new Map<string, number>();
@@ -891,19 +981,93 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
       }),
     [baseWeeks, selectedActivityDate],
   );
+  const [viewportFilled, setViewportFilled] = useState(false);
+  const [visibleWeekdayWidth, setVisibleWeekdayWidth] = useState(0);
+  const viewport = useRef({
+    width: 0,
+    offset: null as number | null,
+    indices: [] as number[],
+    mountedWeeks: new Set<number>(),
+    ready: false,
+  });
+  const mountBudget = useMemo(
+    () =>
+      createHeatmapMountBudget((index) =>
+        viewport.current.indices.includes(index),
+      ),
+    [],
+  );
+  const checkViewportFilled = useCallback(() => {
+    const current = viewport.current;
+    if (current.ready || current.width <= 0) return;
+    const offset =
+      current.offset ??
+      Math.max(
+        0,
+        HEATMAP_WEEKDAY_WIDTH +
+          columns.length * HEATMAP_WEEK_WIDTH +
+          HEATMAP_END_PADDING_PX -
+          current.width,
+      );
+    const first = Math.max(
+      0,
+      Math.floor((offset - HEATMAP_WEEKDAY_WIDTH) / HEATMAP_WEEK_WIDTH),
+    );
+    const last = Math.min(
+      columns.length - 1,
+      Math.ceil(
+        (offset + current.width - HEATMAP_WEEKDAY_WIDTH) / HEATMAP_WEEK_WIDTH,
+      ) - 1,
+    );
+    if (first > last) return;
+    for (let index = first; index <= last; index += 1) {
+      if (!current.indices.includes(index) || !current.mountedWeeks.has(index))
+        return;
+    }
+    current.ready = true;
+    mountBudget.finishWarmup();
+    setViewportFilled(true);
+  }, [columns.length, mountBudget]);
+  const onCellsLayout = useCallback(
+    (index: number, mounted: boolean) => {
+      if (mounted) viewport.current.mountedWeeks.add(index);
+      else viewport.current.mountedWeeks.delete(index);
+      checkViewportFilled();
+    },
+    [checkViewportFilled],
+  );
+  const onViewableItemsChanged = useCallback(
+    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+      viewport.current.indices = viewableItems.flatMap(({ index }) =>
+        index === null ? [] : [index],
+      );
+      checkViewportFilled();
+    },
+    [checkViewportFilled],
+  );
   const renderWeek = useCallback(
-    ({ item }: { item: HeatmapWeekItem }) => (
+    ({ item, index }: { item: HeatmapWeekItem; index: number }) => (
       <HeatmapWeek
         {...item}
         colors={contributionColors}
-        onSelect={setSelectedActivityDate}
+        onSelect={selectActivityDate}
+        index={index}
+        initiallyMounted={index >= columns.length - HEATMAP_MOUNT_WEEKS}
+        mountBudget={mountBudget}
+        onCellsLayout={onCellsLayout}
       />
     ),
-    [contributionColors],
+    [
+      columns.length,
+      contributionColors,
+      mountBudget,
+      onCellsLayout,
+      selectActivityDate,
+    ],
   );
   const weekdayHeader = useMemo(
     () => (
-      <View style={{ width: 26 }}>
+      <View style={{ width: HEATMAP_WEEKDAY_WIDTH }}>
         <Text className="text-[9px] mb-1" numberOfLines={1}>
           {" "}
         </Text>
@@ -917,38 +1081,58 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
     <View>
       {/* RN's FlatList recreates its internal renderItem wrapper on updates.
           The single-column base list preserves our stable renderer directly. */}
-      <VirtualizedList
-        testID="learning-activity-heatmap-content"
-        ref={heatmapRef}
-        horizontal
-        data={weeks}
-        getItem={heatmapWeekAt}
-        getItemCount={heatmapWeekCount}
-        renderItem={renderWeek}
-        keyExtractor={heatmapWeekKey}
-        getItemLayout={heatmapWeekLayout}
-        ListHeaderComponent={weekdayHeader}
-        initialScrollIndex={Math.max(0, columns.length - 4)}
-        initialNumToRender={4}
-        maxToRenderPerBatch={4}
-        windowSize={2}
-        removeClippedSubviews={false}
-        contentContainerStyle={{ paddingRight: HEATMAP_END_PADDING_PX }}
-        style={{ flexGrow: 0 }}
-        showsHorizontalScrollIndicator={false}
-        onContentSizeChange={(width, height) => {
-          if (!alignedToEndRef.current && width > 0 && height > 0) {
-            alignedToEndRef.current = true;
-            // VirtualizedList.scrollToEnd omits content-container padding in its
-            // estimated offset. Let native scrolling clamp the measured extent
-            // so the latest date retains the right-end inset.
-            heatmapRef.current?.scrollToOffset({
-              offset: width,
-              animated: false,
-            });
-          }
-        }}
-      />
+      <StatsChartRevealPlot
+        testID="learning-activity-plot"
+        ready={viewportFilled}
+        maskHeight={95}
+        staticLeftInset={visibleWeekdayWidth}
+      >
+        <VirtualizedList
+          testID="learning-activity-heatmap-content"
+          ref={heatmapRef}
+          horizontal
+          data={weeks}
+          getItem={heatmapWeekAt}
+          getItemCount={heatmapWeekCount}
+          renderItem={renderWeek}
+          keyExtractor={heatmapWeekKey}
+          getItemLayout={heatmapWeekLayout}
+          ListHeaderComponent={weekdayHeader}
+          initialScrollIndex={Math.max(0, columns.length - HEATMAP_MOUNT_WEEKS)}
+          initialNumToRender={HEATMAP_MOUNT_WEEKS}
+          maxToRenderPerBatch={HEATMAP_MOUNT_WEEKS}
+          windowSize={2}
+          removeClippedSubviews={false}
+          contentContainerStyle={{ paddingRight: HEATMAP_END_PADDING_PX }}
+          style={{ flexGrow: 0 }}
+          showsHorizontalScrollIndicator={false}
+          onLayout={(event) => {
+            viewport.current.width = event.nativeEvent.layout.width;
+            checkViewportFilled();
+          }}
+          onViewableItemsChanged={onViewableItemsChanged}
+          onScroll={(event) => {
+            const offset = event.nativeEvent.contentOffset.x;
+            setVisibleWeekdayWidth(Math.max(0, HEATMAP_WEEKDAY_WIDTH - offset));
+            if (viewportFilled) return;
+            viewport.current.offset = offset;
+            viewport.current.width = event.nativeEvent.layoutMeasurement.width;
+            checkViewportFilled();
+          }}
+          onContentSizeChange={(width, height) => {
+            if (!alignedToEndRef.current && width > 0 && height > 0) {
+              alignedToEndRef.current = true;
+              // VirtualizedList.scrollToEnd omits content-container padding in its
+              // estimated offset. Let native scrolling clamp the measured extent
+              // so the latest date retains the right-end inset.
+              heatmapRef.current?.scrollToOffset({
+                offset: width,
+                animated: false,
+              });
+            }
+          }}
+        />
+      </StatsChartRevealPlot>
 
       {selectedActivity ? (
         <View
@@ -1016,10 +1200,12 @@ const PodcastRankingRow = memo(function PodcastRankingRow({
   const themedStyles = useThemedStyles(styles);
   return (
     <View
+      {...nativeOnly}
       style={themedStyles.podcastRankingRow}
       testID={`podcast-ranking-row-${feedId}`}
     >
       <View
+        {...nativeOnly}
         style={themedStyles.podcastRankingArtworkShell}
         testID={`podcast-ranking-artwork-${feedId}`}
       >
@@ -1029,6 +1215,7 @@ const PodcastRankingRow = memo(function PodcastRankingRow({
           style={themedStyles.podcastRankingArtwork}
         />
         <View
+          {...nativeOnly}
           style={themedStyles.podcastRankingBadge}
           testID={`podcast-ranking-badge-${feedId}`}
           accessible
@@ -1042,12 +1229,12 @@ const PodcastRankingRow = memo(function PodcastRankingRow({
         </View>
       </View>
 
-      <View style={themedStyles.podcastRankingBody}>
+      <View {...nativeOnly} style={themedStyles.podcastRankingBody}>
         <Text numberOfLines={2} style={themedStyles.podcastRankingTitle}>
           {title}
         </Text>
         <View>
-          <View style={themedStyles.podcastRankingMetrics}>
+          <View {...nativeOnly} style={themedStyles.podcastRankingMetrics}>
             <Text
               className="text-xs font-mono font-bold"
               style={{ color: chartColors.podcast }}
@@ -1064,8 +1251,12 @@ const PodcastRankingRow = memo(function PodcastRankingRow({
               })}
             </Text>
           </View>
-          <View style={themedStyles.podcastRankingProgressTrack}>
+          <View
+            {...nativeOnly}
+            style={themedStyles.podcastRankingProgressTrack}
+          >
             <View
+              {...nativeOnly}
               style={[
                 themedStyles.podcastRankingProgressFill,
                 { width: `${width}%` },
@@ -1078,12 +1269,20 @@ const PodcastRankingRow = memo(function PodcastRankingRow({
   );
 });
 
+type PodcastRankingRowRenderer = (
+  row: React.ReactNode,
+  rank: number,
+  feedId: number,
+) => React.ReactNode;
+
 export const PodcastRanking = memo(function PodcastRanking({
   channels,
+  renderRow,
 }: {
   channels: PodcastChannelEntry[];
+  /** Optional presentation wrapper; receives the final, one-based sorted rank. */
+  renderRow?: PodcastRankingRowRenderer;
 }) {
-  const { t } = useI18n();
   const deferredChannels = useDeferredValue(channels);
   const updating = deferredChannels !== channels;
   return (
@@ -1095,46 +1294,74 @@ export const PodcastRanking = memo(function PodcastRanking({
         accessibilityElementsHidden={updating}
         importantForAccessibility={updating ? "no-hide-descendants" : "auto"}
       >
-        <PodcastRankingContent channels={deferredChannels} />
+        <PodcastRankingContent
+          channels={deferredChannels}
+          renderRow={renderRow}
+        />
       </View>
-      {updating ? (
-        <Text
-          testID="podcast-ranking-updating"
-          className="p-4 text-text-muted"
-          style={StyleSheet.absoluteFill}
-        >
-          {t("common:status.loading")}
-        </Text>
-      ) : null}
     </View>
   );
 });
 
 const PodcastRankingContent = memo(function PodcastRankingContent({
   channels,
+  renderRow,
 }: {
   channels: PodcastChannelEntry[];
+  renderRow?: PodcastRankingRowRenderer;
 }) {
   const { formatter, t } = useI18n();
   const { chartColors } = usePerformanceThemeValues();
   const themedStyles = useThemedStyles(styles);
-  const sorted = [...channels].sort(
-    (a, b) => b.total_seconds - a.total_seconds,
-  );
+  // Keep the row elements stable while the Stats entrance admits one more row.
+  // Already-mounted rows must not rebuild images or reset native animations.
+  const { rows, totalSeconds } = useMemo(() => {
+    const sorted = [...channels].sort(
+      (a, b) => b.total_seconds - a.total_seconds,
+    );
+    const totalSeconds = sorted.reduce(
+      (sum, item) => sum + Math.max(0, item.total_seconds),
+      0,
+    );
+    const maxSeconds = Math.max(...sorted.map((item) => item.total_seconds), 1);
+    return {
+      totalSeconds,
+      rows: sorted.map((channel, index) => {
+        const seconds = Math.max(0, channel.total_seconds);
+        const width =
+          seconds > 0 ? Math.max(Math.sqrt(seconds / maxSeconds) * 100, 3) : 0;
+        return {
+          feedId: channel.feed_id,
+          element: (
+            <PodcastRankingRow
+              key={channel.feed_id}
+              feedId={channel.feed_id}
+              title={channel.title}
+              artworkUri={
+                channel.image_url?.trim()
+                  ? resolveAssetUrl(
+                      buildPodcastFeedArtworkPath(channel.feed_id),
+                    )
+                  : undefined
+              }
+              rank={index + 1}
+              seconds={seconds}
+              percent={totalSeconds > 0 ? (seconds / totalSeconds) * 100 : 0}
+              width={width}
+            />
+          ),
+        };
+      }),
+    };
+  }, [channels]);
 
-  if (sorted.length === 0) {
+  if (rows.length === 0) {
     return (
       <Text className="text-text-muted font-mono text-sm italic">
         {t("learning:performance.podcast.noData")}
       </Text>
     );
   }
-
-  const totalSeconds = sorted.reduce(
-    (sum, item) => sum + Math.max(0, item.total_seconds),
-    0,
-  );
-  const maxSeconds = Math.max(...sorted.map((item) => item.total_seconds), 1);
 
   return (
     <View>
@@ -1152,32 +1379,15 @@ const PodcastRankingContent = memo(function PodcastRankingContent({
         </Text>
       </View>
 
-      {sorted.map((channel, index) => {
-        const artworkUri = channel.image_url?.trim()
-          ? resolveAssetUrl(buildPodcastFeedArtworkPath(channel.feed_id))
-          : undefined;
-        const channelSeconds = Math.max(0, channel.total_seconds);
-        const relativeSeconds = channelSeconds / maxSeconds;
-        const width =
-          channelSeconds > 0
-            ? Math.max(Math.sqrt(relativeSeconds) * 100, 3)
-            : 0;
-        const percent =
-          totalSeconds > 0 ? (channelSeconds / totalSeconds) * 100 : 0;
-
-        return (
-          <PodcastRankingRow
-            key={channel.feed_id}
-            feedId={channel.feed_id}
-            title={channel.title}
-            artworkUri={artworkUri}
-            rank={index + 1}
-            seconds={channelSeconds}
-            percent={percent}
-            width={width}
-          />
-        );
-      })}
+      {rows.map(({ feedId, element }, index) =>
+        renderRow ? (
+          <Fragment key={feedId}>
+            {renderRow(element, index + 1, feedId)}
+          </Fragment>
+        ) : (
+          element
+        ),
+      )}
     </View>
   );
 });

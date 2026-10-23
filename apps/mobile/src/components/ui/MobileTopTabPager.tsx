@@ -19,7 +19,7 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
-import { GestureDetector } from "react-native-gesture-handler";
+import { GestureDetector, type PanGesture } from "react-native-gesture-handler";
 import Animated, {
   scrollTo,
   useAnimatedReaction,
@@ -36,7 +36,8 @@ import { useMobileTopTabMotion } from "./useMobileTopTabMotion";
 export type MobileTopTab = {
   key: string;
   label: string;
-  Icon: LucideIcon;
+  Icon?: LucideIcon;
+  testID?: string;
 };
 type Tab = MobileTopTab;
 
@@ -71,19 +72,21 @@ const TabLabel = memo(function TabLabel({
   }));
   return (
     <>
-      <View
-        style={styles.icon}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <Icon size={14} color={colors.text.muted} />
-        <Animated.View
-          testID={`${testIDPrefix}-tab-${key}-highlight`}
-          style={[StyleSheet.absoluteFill, highlightStyle]}
+      {Icon ? (
+        <View
+          style={styles.icon}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
         >
-          <Icon size={14} color={colors.text.primary} />
-        </Animated.View>
-      </View>
+          <Icon size={14} color={colors.text.muted} />
+          <Animated.View
+            testID={`${testIDPrefix}-tab-${key}-highlight`}
+            style={[StyleSheet.absoluteFill, highlightStyle]}
+          >
+            <Icon size={14} color={colors.text.primary} />
+          </Animated.View>
+        </View>
+      ) : null}
       <View>
         <Text
           testID={`${testIDPrefix}-tab-${key}-label`}
@@ -165,6 +168,7 @@ export function MobileTopTabPager({
   onTabChange,
   renderPage,
   testIDPrefix,
+  onTouchesDown,
 }: {
   tabs: readonly Tab[];
   activeTab: string;
@@ -173,6 +177,7 @@ export function MobileTopTabPager({
   onTabChange: (tab: string) => void;
   renderPage: (tab: string) => ReactNode;
   testIDPrefix: string;
+  onTouchesDown?: Parameters<PanGesture["onTouchesDown"]>[0];
 }) {
   const { colors } = useMobileTheme();
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -234,6 +239,8 @@ export function MobileTopTabPager({
       pageCount: physicalTabs.length,
       reducedMotion,
       onSettled: handleSettled,
+      onTouchesDown,
+      gestureTestID: `${testIDPrefix}-page-swipe`,
     });
 
   const tabKeys = physicalTabs.map((tab) => tab.key).join("|");
@@ -351,7 +358,7 @@ export function MobileTopTabPager({
                 accessibilityRole="tab"
                 accessibilityState={{ selected }}
                 accessibilityLabel={label}
-                testID={`${testIDPrefix}-tab-${key}`}
+                testID={tab.testID ?? `${testIDPrefix}-tab-${key}`}
                 onLayout={({ nativeEvent: { layout } }) =>
                   setTabLayouts((previous) => {
                     const old = previous[key];
