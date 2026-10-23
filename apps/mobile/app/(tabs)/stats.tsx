@@ -117,12 +117,14 @@ const styles = createThemedStyles(({ colors }) => ({
 // The shared trend height settles after native layout. Its updates must not
 // rebuild twelve KPI cards while the first graph is animating.
 const StatsKpiStrip = memo(function StatsKpiStrip({
+  active,
   minutes,
   words,
   articles,
   clearRate,
   entrance: metricEntrance,
 }: {
+  active: boolean;
   minutes: number | null;
   words: number | null;
   articles: number | null;
@@ -149,6 +151,7 @@ const StatsKpiStrip = memo(function StatsKpiStrip({
           <Clock size={16} color={colors.text.primary} className="opacity-70" />
           <View className="min-w-0 flex-1">
             <StatsMetricValue
+              active={active}
               kind="duration"
               value={minutes === null ? null : minutes * 60}
               entrance={metricEntrance}
@@ -174,6 +177,7 @@ const StatsKpiStrip = memo(function StatsKpiStrip({
           />
           <View className="min-w-0 flex-1">
             <StatsMetricValue
+              active={active}
               kind="words"
               value={words}
               entrance={metricEntrance}
@@ -199,6 +203,7 @@ const StatsKpiStrip = memo(function StatsKpiStrip({
           />
           <View className="min-w-0 flex-1">
             <StatsMetricValue
+              active={active}
               kind="count"
               value={articles}
               entrance={metricEntrance}
@@ -224,6 +229,7 @@ const StatsKpiStrip = memo(function StatsKpiStrip({
           />
           <View className="min-w-0 flex-1">
             <StatsMetricValue
+              active={active}
               kind="rate"
               value={clearRate}
               entrance={metricEntrance}
@@ -690,6 +696,7 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
         ) : (
           <>
             <StatsKpiStrip
+              active={revealActive}
               minutes={study_time?.total_minutes ?? null}
               words={reading_stats?.total_words ?? null}
               articles={reading_stats?.articles_count ?? null}

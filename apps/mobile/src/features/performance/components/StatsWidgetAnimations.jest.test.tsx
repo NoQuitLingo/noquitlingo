@@ -309,7 +309,7 @@ it("counts loaded metrics to their actual values without accepting stale animati
     appearance: { value: 1 },
   } as StatsWidgetAppearance;
   const view = render(
-    <StatsMetricValue kind="words" value={null} entrance={entrance} />,
+    <StatsMetricValue active kind="words" value={null} entrance={entrance} />,
   );
   reactToVisibility();
   expect(screen.getByText("—")).toBeTruthy();
@@ -320,7 +320,7 @@ it("counts loaded metrics to their actual values without accepting stale animati
     return 600;
   });
   view.rerender(
-    <StatsMetricValue kind="words" value={1200} entrance={entrance} />,
+    <StatsMetricValue active kind="words" value={1200} entrance={entrance} />,
   );
   reactToVisibility();
   expect(screen.getByText("600")).toBeTruthy();
@@ -330,7 +330,7 @@ it("counts loaded metrics to their actual values without accepting stale animati
     return 1800;
   });
   view.rerender(
-    <StatsMetricValue kind="words" value={2400} entrance={entrance} />,
+    <StatsMetricValue active kind="words" value={2400} entrance={entrance} />,
   );
   reactToVisibility();
   expect(screen.getByText("1.8K")).toBeTruthy();
@@ -345,6 +345,64 @@ it("counts loaded metrics to their actual values without accepting stale animati
   );
 });
 
+it("enters metrics once per active period, not on scroll or foreground visibility changes", () => {
+  const entrance = {
+    visible: { value: false },
+    appearance: { value: 0 },
+  } as StatsWidgetAppearance;
+  const metric = (active: boolean, value = 1200) => (
+    <StatsMetricValue
+      active={active}
+      kind="words"
+      value={value}
+      entrance={entrance}
+    />
+  );
+  const view = render(metric(false));
+  reactToVisibility();
+  view.rerender(metric(true));
+  reactToVisibility();
+  expect(mockWithTiming).not.toHaveBeenCalled();
+
+  let finish!: (finished: boolean) => void;
+  mockWithTiming.mockImplementationOnce((_target, _options, complete) => {
+    finish = complete!;
+    return 600;
+  });
+  entrance.visible.value = true;
+  entrance.appearance.value += 1;
+  reactToVisibility();
+  expect(screen.getByText("600")).toBeTruthy();
+  expect(mockWithTiming).toHaveBeenCalledTimes(1);
+
+  // Leave during the entrance: it may finish while hidden, but cannot re-arm.
+  entrance.visible.value = false;
+  reactToVisibility();
+  act(() => finish(true));
+  expect(screen.getByText("1.2K")).toBeTruthy();
+  entrance.visible.value = true;
+  entrance.appearance.value += 1;
+  reactToVisibility();
+  expect(screen.getByText("1.2K")).toBeTruthy();
+  expect(mockWithTiming).toHaveBeenCalledTimes(1);
+
+  // Hidden publications still replace old values without a fresh entrance.
+  entrance.visible.value = false;
+  view.rerender(metric(true, 2400));
+  reactToVisibility();
+  entrance.visible.value = true;
+  entrance.appearance.value += 1;
+  reactToVisibility();
+  expect(screen.getByText("2.4K")).toBeTruthy();
+  expect(mockWithTiming).toHaveBeenCalledTimes(1);
+
+  view.rerender(metric(false, 2400));
+  reactToVisibility();
+  view.rerender(metric(true, 2400));
+  reactToVisibility();
+  expect(mockWithTiming).toHaveBeenCalledTimes(2);
+});
+
 it("keeps percentage units and the real accessible value while numbers are switching", () => {
   const entrance = {
     visible: { value: true },
@@ -355,7 +413,9 @@ it("keeps percentage units and the real accessible value while numbers are switc
     finish = complete!;
     return 0.42;
   });
-  render(<StatsMetricValue kind="rate" value={0.8} entrance={entrance} />);
+  render(
+    <StatsMetricValue active kind="rate" value={0.8} entrance={entrance} />,
+  );
   reactToVisibility();
   expect(screen.getByLabelText("80%")).toHaveTextContent("42%");
   act(() => finish(true));

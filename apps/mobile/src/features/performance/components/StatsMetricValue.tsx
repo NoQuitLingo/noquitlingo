@@ -28,14 +28,17 @@ export const StatsMetricValue = memo(function StatsMetricValue({
   value,
   kind,
   entrance,
+  active,
 }: {
+  active: boolean;
   value: number | null;
   kind: MetricKind;
   entrance: StatsWidgetAppearance;
 }) {
   const { formatter } = useI18n();
-  const { visible, appearance } = entrance;
+  const { visible } = entrance;
   const number = useSharedValue(value ?? 0);
+  const hasEntered = useSharedValue(false);
   const [reading, setReading] = useState({ target: value, value });
   const mounted = useRef(true);
   const latestValue = useRef(value);
@@ -59,21 +62,32 @@ export const StatsMetricValue = memo(function StatsMetricValue({
   }, [number]);
 
   useAnimatedReaction(
-    () => ({
-      visible: visible.value,
-      appearance: appearance.value,
-      target: value,
-    }),
+    () => ({ active, visible: visible.value, target: value }),
     (input, previous) => {
       const target = input.target;
-      if (target === null || !input.visible) {
+      if (!input.active) {
+        hasEntered.value = false;
         cancelAnimation(number);
         number.value = target ?? 0;
         return;
       }
-      const entering =
-        !previous?.visible || previous.appearance !== input.appearance;
+      if (target === null) {
+        cancelAnimation(number);
+        number.value = 0;
+        return;
+      }
+      if (!input.visible) {
+        // Finish an entrance offscreen. A genuinely changed hidden value can
+        // settle immediately, but scrolling/foregrounding never re-arms it.
+        if (target !== previous?.target) {
+          cancelAnimation(number);
+          number.value = target;
+        }
+        return;
+      }
+      const entering = !hasEntered.value;
       if (!entering && target === previous?.target) return;
+      hasEntered.value = true;
       cancelAnimation(number);
       if (entering) number.value = 0;
       number.value = withTiming(
@@ -88,7 +102,7 @@ export const StatsMetricValue = memo(function StatsMetricValue({
         },
       );
     },
-    [appearance, number, publish, value, visible],
+    [active, hasEntered, number, publish, value, visible],
   );
   const precision = kind === "rate" ? 100 : 1;
   useAnimatedReaction(
