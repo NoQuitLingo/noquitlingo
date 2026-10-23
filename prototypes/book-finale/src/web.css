@@ -1,0 +1,246 @@
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+body {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+button,
+input {
+  font: inherit;
+  cursor: pointer;
+}
+button {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--cover);
+  outline-offset: 4px;
+}
+.lab {
+  height: 100dvh;
+  min-height: 560px;
+  display: flex;
+  flex-direction: column;
+  background: var(--backdrop);
+  color: var(--ink);
+  overflow: hidden;
+}
+.toolbar {
+  height: 76px;
+  flex-shrink: 0;
+  padding: 0 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.kicker {
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--muted);
+  font-weight: 700;
+}
+h1 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 4px 0 0;
+}
+.reset {
+  color: var(--cover);
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 48px;
+}
+.stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+.book,
+.page,
+.cover-face {
+  position: absolute;
+  inset: 0;
+}
+.book {
+  will-change: transform;
+}
+.page,
+.cover-face {
+  transform-origin: left center;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+.page {
+  padding: 34px 30px;
+  background: var(--paper);
+}
+.chapter {
+  font-size: 10px;
+  letter-spacing: 3px;
+  text-align: center;
+  color: var(--muted);
+}
+.page h2 {
+  font-family: Georgia, serif;
+  font-size: 32px;
+  font-weight: 400;
+  text-align: center;
+  margin: 22px 0 24px;
+}
+.prose {
+  font-family: Georgia, serif;
+  font-size: 16px;
+  line-height: 25px;
+  max-width: 480px;
+  margin: 0 auto;
+  white-space: pre-line;
+}
+.pull-prompt {
+  position: absolute;
+  bottom: 20px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 14px;
+}
+.arrow {
+  font-size: 27px;
+  color: var(--cover);
+  margin-bottom: 8px;
+}
+.pull-prompt button {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 0 20px;
+}
+.cover-face {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  opacity: 0;
+}
+.cover {
+  position: relative;
+  background: var(--cover);
+  color: var(--coverInk);
+  border-radius: 5px;
+  overflow: hidden;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+.spine {
+  position: absolute;
+  inset: 0 auto 0 5px;
+  width: 3px;
+  background: var(--spine);
+}
+.cover small {
+  font-size: 6px;
+  letter-spacing: 1.5px;
+  white-space: nowrap;
+}
+.cover-title {
+  font-family: Georgia, serif;
+  font-size: 24px;
+  line-height: 29px;
+  text-align: center;
+  white-space: pre-line;
+}
+.ornament {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--coverInk);
+  border-radius: 50%;
+  width: 45px;
+  height: 45px;
+  font-size: 26px;
+}
+.confetti {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.celebration {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+  transition:
+    opacity 180ms,
+    transform 180ms;
+}
+.celebration.visible {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.celebration h2 {
+  font-size: 28px;
+  margin: 0 0 8px;
+}
+.celebration p {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0 0 16px;
+}
+.celebration button {
+  border-radius: 24px;
+  background: var(--cover);
+  color: var(--coverInk);
+  padding: 0 22px;
+  font-size: 13px;
+  font-weight: 600;
+}
+footer {
+  min-height: 70px;
+  padding: 10px 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+footer label {
+  font-size: 12px;
+}
+footer small {
+  display: block;
+  color: var(--muted);
+  font-size: 9px;
+  margin-top: 4px;
+}
+footer input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--cover);
+  margin: 11px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .celebration {
+    transition: none;
+    transform: none;
+  }
+}
