@@ -138,6 +138,10 @@ jest.mock("react-native-svg", () => ({
   Circle: "Circle",
   Path: "Path",
   Svg: "Svg",
+  Defs: "Defs",
+  LinearGradient: "LinearGradient",
+  Rect: "Rect",
+  Stop: "Stop",
 }));
 jest.mock(
   "lucide-react-native",

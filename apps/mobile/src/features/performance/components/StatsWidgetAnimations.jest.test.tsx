@@ -15,6 +15,7 @@ import {
   within,
 } from "@testing-library/react-native";
 import { ReduceMotion, type AnimatedRef } from "react-native-reanimated";
+import { Stop } from "react-native-svg";
 import type { StatsScrollContinuity } from "../useStatsScrollContinuity";
 import type { StatsWidgetAppearance } from "../useStatsWidgetVisibility";
 
@@ -105,6 +106,10 @@ jest.mock("react-native-svg", () => ({
   Circle: "Circle",
   Path: "Path",
   Svg: "Svg",
+  Defs: "Defs",
+  LinearGradient: "LinearGradient",
+  Rect: "Rect",
+  Stop: "Stop",
 }));
 jest.mock("../../podcast/PodcastArtworkImage", () => ({
   PodcastArtworkImage: () => null,
@@ -119,11 +124,13 @@ function Chart({
   ready = true,
   active = true,
   plotReady = true,
+  staticLeftInset = 0,
   result = "Chart result",
 }: {
   ready?: boolean;
   active?: boolean;
   plotReady?: boolean;
+  staticLeftInset?: number;
   result?: string;
 }) {
   return (
@@ -135,7 +142,11 @@ function Chart({
       testID="chart-entrance"
     >
       <Text>Chart label</Text>
-      <StatsChartRevealPlot testID="chart-reveal" ready={plotReady}>
+      <StatsChartRevealPlot
+        testID="chart-reveal"
+        ready={plotReady}
+        staticLeftInset={staticLeftInset}
+      >
         <Text>{result}</Text>
       </StatsChartRevealPlot>
     </StatsChartReveal>
@@ -355,7 +366,7 @@ it("waits for loaded, laid-out results to enter the viewport and respects system
   const view = render(<Chart ready={false} />);
   reactToVisibility();
   expect(animatedStyle("chart-reveal-mask").transform).toEqual([
-    { translateX: 0 },
+    { translateX: -64 },
   ]);
   layout();
   reactToVisibility();
@@ -447,19 +458,36 @@ it("removes the finished mask so later Fabric commits cannot hide the graph agai
   expect(mockWithTiming).toHaveBeenCalledTimes(1);
 });
 
-it("reveals from left to right without scaling or reflowing the full-width result", () => {
-  mockWithTiming.mockReturnValueOnce(0.5);
-  render(<Chart />);
-  layout();
-  reactToVisibility();
-  const mask = animatedStyle("chart-reveal-mask");
-  expect(mask.transform).toEqual([{ translateX: 150 }]);
-  expect(mask).not.toHaveProperty("width");
-  expect(
-    StyleSheet.flatten(screen.getByTestId("chart-reveal").props.style),
-  ).not.toHaveProperty("transform");
-  expect(screen.getByText("Chart result")).toBeTruthy();
-});
+it.each([
+  { inset: 0, midpoint: 118 },
+  { inset: 26, midpoint: 105 },
+])(
+  "softens the reveal edge without moving the graph or covering its $inset-point label inset",
+  ({ inset, midpoint }) => {
+    mockWithTiming.mockReturnValueOnce(0.5);
+    render(<Chart staticLeftInset={inset} />);
+    layout();
+    reactToVisibility();
+    const mask = animatedStyle("chart-reveal-mask");
+    expect(mask.transform).toEqual([{ translateX: midpoint }]);
+    expect(mask).not.toHaveProperty("width");
+    expect(
+      screen.getByTestId("chart-reveal-mask-clip", {
+        includeHiddenElements: true,
+      }),
+    ).toHaveStyle({
+      left: inset,
+      overflow: "hidden",
+    });
+    const stops = screen.UNSAFE_getAllByType(Stop);
+    expect(stops[0].props.stopOpacity).toBe(0);
+    expect(stops.at(-1)!.props.stopOpacity).toBe(1);
+    expect(
+      StyleSheet.flatten(screen.getByTestId("chart-reveal").props.style),
+    ).not.toHaveProperty("transform");
+    expect(screen.getByText("Chart result")).toBeTruthy();
+  },
+);
 
 it("ignores completion from a previous appearance while the current reveal is running", () => {
   const finishes: Array<(finished: boolean) => void> = [];
@@ -476,7 +504,7 @@ it("ignores completion from a previous appearance while the current reveal is ru
   reactToVisibility();
   act(() => finishes[0](true));
   expect(animatedStyle("chart-reveal-mask").transform).toEqual([
-    { translateX: 150 },
+    { translateX: 118 },
   ]);
   act(() => finishes[1](true));
   expect(
@@ -525,10 +553,10 @@ it("keeps trend axes/details and heatmap month labels/legend outside the animate
   );
   for (const month of months) expect(month).toBeVisible();
   const masks = [
-    screen.getByTestId("daily-trend-plot-mask", {
+    screen.getByTestId("daily-trend-plot-mask-clip", {
       includeHiddenElements: true,
     }),
-    screen.getByTestId("learning-activity-plot-mask", {
+    screen.getByTestId("learning-activity-plot-mask-clip", {
       includeHiddenElements: true,
     }),
   ];
@@ -540,38 +568,59 @@ it("keeps trend axes/details and heatmap month labels/legend outside the animate
   expect(masks[1]).toHaveStyle({ height: 95 });
 });
 
-it("replays when scrolled or paged back into view, but not on ordinary visible updates", () => {
+it("keeps scrolled results visible and only replays after leaving the active period", () => {
   const view = render(<Chart />);
   layout();
   reactToVisibility();
   mockScrollPosition.value = { ...mockScrollPosition.value, y: 20 };
   view.rerender(<Chart />);
   reactToVisibility();
-  expect(mockWithTiming).toHaveBeenCalledTimes(1);
-  view.rerender(<Chart active={false} />);
-  reactToVisibility();
-  expect(animatedStyle("chart-reveal-mask").transform).toEqual([
-    { translateX: 0 },
-  ]);
-  view.rerender(<Chart />);
-  reactToVisibility();
-  expect(mockWithTiming).toHaveBeenCalledTimes(2);
   mockChartBounds.pageY = -250;
   reactToVisibility();
   mockChartBounds.pageY = 50;
   reactToVisibility();
-  expect(mockWithTiming).toHaveBeenCalledTimes(3);
+  expect(mockWithTiming).toHaveBeenCalledTimes(1);
+  expect(
+    screen.queryByTestId("chart-reveal-mask", { includeHiddenElements: true }),
+  ).toBeNull();
+
+  view.rerender(<Chart active={false} />);
+  reactToVisibility();
+  expect(animatedStyle("chart-reveal-mask").transform).toEqual([
+    { translateX: -64 },
+  ]);
+  view.rerender(<Chart />);
+  reactToVisibility();
+  expect(mockWithTiming).toHaveBeenCalledTimes(2);
 });
 
-it("re-arms the reveal on foreground without remounting the result", async () => {
+it("finishes an in-flight reveal offscreen rather than resetting it on a fast scroll", () => {
+  let finish!: (finished: boolean) => void;
+  mockWithTiming.mockImplementation((_target, _options, complete) => {
+    finish = complete!;
+    return 0.5;
+  });
+  render(<Chart />);
+  layout();
+  reactToVisibility();
+  mockChartBounds.pageY = -250;
+  reactToVisibility();
+  expect(animatedStyle("chart-reveal-mask").transform).toEqual([
+    { translateX: 118 },
+  ]);
+  act(() => finish(true));
+  mockChartBounds.pageY = 50;
+  reactToVisibility();
+  expect(mockWithTiming).toHaveBeenCalledTimes(1);
+  expect(
+    screen.queryByTestId("chart-reveal-mask", { includeHiddenElements: true }),
+  ).toBeNull();
+});
+
+it("keeps the finished chart on foreground without replaying or remounting it", async () => {
   const listener = jest.spyOn(AppState, "addEventListener");
   const view = render(<Chart />);
   const result = screen.getByText("Chart result");
-  const starts: number[] = [];
-  mockWithTiming.mockImplementation((target) => {
-    starts.push(animatedStyle("chart-reveal-mask").transform[0].translateX);
-    return target;
-  });
   layout();
   reactToVisibility();
   const onChange = listener.mock.calls.find(
@@ -579,8 +628,10 @@ it("re-arms the reveal on foreground without remounting the result", async () =>
   )![1] as (state: AppStateStatus) => void;
   act(() => onChange("active"));
   reactToVisibility();
-  expect(mockWithTiming).toHaveBeenCalledTimes(2);
-  expect(starts).toEqual([0, 0]);
+  expect(mockWithTiming).toHaveBeenCalledTimes(1);
+  expect(
+    screen.queryByTestId("chart-reveal-mask", { includeHiddenElements: true }),
+  ).toBeNull();
   expect(screen.getByText("Chart result")).toBe(result);
   await view.unmountAsync();
   expect(mockCancelAnimation).toHaveBeenCalled();

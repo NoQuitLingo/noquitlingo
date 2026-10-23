@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -23,6 +24,7 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { Defs, LinearGradient, Rect, Stop, Svg } from "react-native-svg";
 import { motionTokens, rgbaToken } from "../../../styles/tokens";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
 import {
@@ -36,19 +38,24 @@ type ChartReveal = {
   setPlotReady: (plot: object, ready: boolean | null) => void;
 };
 const nativeOnly = { cssInterop: false } as const;
+// Soften a few columns at once without animating every bar or heatmap cell.
+const REVEAL_FEATHER_WIDTH = 64;
 const ChartRevealContext = createContext<ChartReveal | null>(null);
 
-/** One viewport-owned reveal clock; labels and details remain ordinary content. */
+/** Enter once per active period visit; scrolling only gates the first start. */
 export function StatsChartReveal({
   children,
   testID,
+  active,
   ...viewport
 }: StatsWidgetViewport & {
   children: ReactNode;
   testID: string;
 }) {
-  const { ref, onLayout, visible, appearance } =
-    useStatsWidgetVisibility(viewport);
+  const { ref, onLayout, visible, appearance } = useStatsWidgetVisibility({
+    ...viewport,
+    active,
+  });
   const progress = useSharedValue(0);
   const plotsReady = useSharedValue(false);
   const startedAppearance = useSharedValue(-1);
@@ -93,12 +100,13 @@ export function StatsChartReveal({
   );
   useAnimatedReaction(
     () => ({
+      active,
       visible: visible.value,
       appearance: appearance.value,
       ready: plotsReady.value,
     }),
     (input) => {
-      if (!input.visible) {
+      if (!input.active) {
         cancelAnimation(progress);
         progress.value = 0;
         if (startedAppearance.value >= 0)
@@ -108,13 +116,17 @@ export function StatsChartReveal({
       }
       // A parent layout is not proof that the graph has committed. In a cold
       // render the whole animation could otherwise finish behind opacity: 0.
-      if (!input.ready || startedAppearance.value === input.appearance) return;
+      // Once started, finish even offscreen and keep the committed result.
+      // A vertical scroll or app foreground is not a new period visit.
+      if (!input.visible || !input.ready || startedAppearance.value >= 0)
+        return;
       startedAppearance.value = input.appearance;
       cancelAnimation(progress);
       progress.value = 0;
       scheduleOnRN(beginReveal, input.appearance);
     },
     [
+      active,
       appearance,
       beginReveal,
       clearReveal,
@@ -125,17 +137,17 @@ export function StatsChartReveal({
     ],
   );
   useLayoutEffect(() => {
-    if (!animation.appearance || animation.complete) return;
+    if (!active || !animation.appearance || animation.complete) return;
     // Reattach the animated styles in a React commit before starting their UI
     // clock. Cold rendering must not consume the reveal while still hidden.
     runOnUI((version: number) => {
       "worklet";
-      if (!visible.value || appearance.value !== version) return;
+      if (startedAppearance.value !== version) return;
       progress.value = withTiming(
         1,
         {
           duration: motionTokens.duration.splash * 2,
-          easing: Easing.inOut(Easing.cubic),
+          easing: Easing.out(Easing.cubic),
           reduceMotion: ReduceMotion.System,
         },
         (finished) => {
@@ -143,7 +155,7 @@ export function StatsChartReveal({
         },
       );
     })(animation.appearance);
-  }, [animation, appearance, finishReveal, progress, visible]);
+  }, [active, animation, finishReveal, progress, startedAppearance]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -260,7 +272,7 @@ function AnimatedPlot({
 
 // Native layout and a fresh snapshot may update the plot mid-reveal. Keep the
 // animated host out of those React commits: Fabric must not reapply its initial
-// translateX: 0 and cover an animation that is already running (or finishing).
+// starting transform and cover an animation that is already running (or finishing).
 const PlotMask = memo(function PlotMask({
   testID,
   progress,
@@ -275,26 +287,49 @@ const PlotMask = memo(function PlotMask({
   left: number;
 }) {
   const { colors } = useMobileTheme();
+  const gradientId = useId();
+  const surface = rgbaToken(colors.surface.cardRgb, 1);
   const maskStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: width.value * progress.value }],
+    transform: [
+      {
+        translateX:
+          (Math.max(0, width.value - left) + REVEAL_FEATHER_WIDTH) *
+            progress.value -
+          REVEAL_FEATHER_WIDTH,
+      },
+    ],
   }));
   return (
-    <Animated.View
+    <View
       {...nativeOnly}
       pointerEvents="none"
       accessible={false}
       importantForAccessibility="no-hide-descendants"
-      testID={testID}
-      style={[
-        styles.mask,
-        {
-          height: height ?? "100%",
-          left,
-          backgroundColor: rgbaToken(colors.surface.cardRgb, 1),
-        },
-        maskStyle,
-      ]}
-    />
+      testID={`${testID}-clip`}
+      style={[styles.maskClip, { height: height ?? "100%", left }]}
+    >
+      <Animated.View
+        {...nativeOnly}
+        testID={testID}
+        style={[styles.mask, maskStyle]}
+      >
+        <Svg width={REVEAL_FEATHER_WIDTH} height="100%">
+          <Defs>
+            <LinearGradient id={gradientId} x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0" stopColor={surface} stopOpacity={0} />
+              <Stop offset="0.25" stopColor={surface} stopOpacity={0.15} />
+              <Stop offset="0.75" stopColor={surface} stopOpacity={0.85} />
+              <Stop offset="1" stopColor={surface} stopOpacity={1} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
+        </Svg>
+        <View
+          {...nativeOnly}
+          style={[styles.solidMask, { backgroundColor: surface }]}
+        />
+      </Animated.View>
+    </View>
   );
 });
 
@@ -302,5 +337,8 @@ const styles = StyleSheet.create({
   clip: { overflow: "hidden" },
   // One cover per viewport, not animated wrappers on every virtualized week.
   // Removing it on completion also prevents stale Fabric styles hiding cells.
-  mask: { position: "absolute", right: 0, bottom: 0 },
+  // Clip the feather to the graph so it never fades static weekday labels.
+  maskClip: { position: "absolute", right: 0, bottom: 0, overflow: "hidden" },
+  mask: { ...StyleSheet.absoluteFill, right: -REVEAL_FEATHER_WIDTH },
+  solidMask: { ...StyleSheet.absoluteFill, left: REVEAL_FEATHER_WIDTH },
 });
