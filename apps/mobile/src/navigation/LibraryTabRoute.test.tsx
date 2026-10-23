@@ -33,6 +33,7 @@ vi.mock("react-native-reanimated", async () => ({
   scrollTo: () => undefined,
   useAnimatedReaction: () => undefined,
   useAnimatedRef: () => ({ current: null }),
+  useAnimatedScrollHandler: () => () => undefined,
 }));
 
 vi.mock("expo-router", () => ({

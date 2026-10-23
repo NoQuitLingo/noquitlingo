@@ -21,6 +21,7 @@ jest.mock("react-native-gesture-handler", () =>
 
 let mockPosition: { value: number } | undefined;
 const mockNativeReaction = jest.fn();
+const mockNativeScroll = jest.fn();
 const mockRN: Array<() => void> = [];
 const mockSprings: Array<(finished: boolean) => void> = [];
 jest.mock("react-native-reanimated", () => {
@@ -37,6 +38,10 @@ jest.mock("react-native-reanimated", () => {
       __animatedStyleFactory: factory,
     }),
     useAnimatedReaction: (...args: unknown[]) => mockNativeReaction(...args),
+    useAnimatedScrollHandler: (handlers: unknown) => {
+      mockNativeScroll(handlers);
+      return () => {};
+    },
     cancelAnimation: jest.fn(),
     runOnUI: (fn: unknown) => fn,
     withSpring: jest.fn(
@@ -118,6 +123,30 @@ function layoutPager() {
     nativeEvent: { layout: { width: 360 } },
   });
   commands.length = 0;
+}
+function layoutTabs(rtl = false) {
+  const physicalKeys = rtl ? [...keys].reverse() : keys;
+  const widths = [90, 78, 130, 106, 84];
+  let x = 0;
+  physicalKeys.forEach((key, index) => {
+    fireEvent(screen.getByTestId(`podcast-tab-${key}`), "layout", {
+      nativeEvent: { layout: { x, width: widths[index] } },
+    });
+    x += widths[index];
+  });
+}
+function indicatorGeometry() {
+  const style = StyleSheet.flatten(
+    screen.getByTestId("podcast-tab-indicator").props.style,
+  );
+  const transform = style.__animatedStyleFactory().transform;
+  const translateX = transform.find(
+    (part: { translateX?: number }) => "translateX" in part,
+  ).translateX;
+  const scaleX = transform.find(
+    (part: { scaleX?: number }) => "scaleX" in part,
+  ).scaleX;
+  return { width: style.width * scaleX, center: translateX + style.width / 2 };
 }
 function pan() {
   return screen.getByTestId("podcast-tab-pager").props.gesture.__handlers as {
@@ -280,6 +309,107 @@ it.each([false, true])(
       expect(opacityFor("search")).toBe(1);
       expect(opacityFor("library")).toBe(0);
       expect(onTabChange).not.toHaveBeenCalled();
+    } finally {
+      I18nManager.isRTL = original;
+    }
+  },
+);
+
+it.each([false, true])(
+  "keeps variable width and position on the same progress through rapid swipes (RTL=%s)",
+  async (rtl) => {
+    const original = I18nManager.isRTL;
+    I18nManager.isRTL = rtl;
+    try {
+      render(<Hub initial={rtl ? "playlists" : "library"} />);
+      layoutPager();
+      await act(async () => {});
+      layoutTabs(rtl);
+      expect(indicatorGeometry()).toEqual({ width: 90, center: 45 });
+      const gesture = pan();
+      act(() => gesture.onStart());
+      // Real target widths/centers across unequal tabs and a rapid reversal.
+      for (const [page, width, center] of [
+        [0.5, 84, 87],
+        [1.5, 104, 181],
+        [2.5, 118, 292],
+        [3.5, 95, 398.5],
+        [4, 84, 446],
+        [3.25, 100.5, 374.75],
+        [1.25, 91, 155],
+        [0, 90, 45],
+      ]) {
+        act(() => gesture.onUpdate({ translationX: -page * 360 }));
+        const geometry = indicatorGeometry();
+        expect(geometry.width).toBeCloseTo(width);
+        expect(geometry.center).toBeCloseTo(center);
+      }
+      expect(indicatorGeometry()).toEqual({ width: 90, center: 45 });
+    } finally {
+      I18nManager.isRTL = original;
+    }
+  },
+);
+
+it.each([false, true])(
+  "does not recoil when native strip scrolling trails rapid pager motion (RTL=%s)",
+  (rtl) => {
+    const original = I18nManager.isRTL;
+    I18nManager.isRTL = rtl;
+    try {
+      render(<Hub initial={rtl ? "playlists" : "library"} />);
+      layoutPager();
+      layoutTabs(rtl);
+      const strip = screen.getByTestId("podcast-tab-strip");
+      fireEvent(strip, "layout", { nativeEvent: { layout: { width: 300 } } });
+      fireEvent(strip, "contentSizeChange", 488, 44);
+      // An overlay must not inherit the native ScrollView's independently
+      // painted offset as well as its own pager-driven transform.
+      expect(
+        strip.findAllByProps({ testID: "podcast-tab-indicator" }),
+      ).toHaveLength(0);
+      const [prepare, react] = mockNativeReaction.mock.calls.at(-1)!;
+      const scroll = mockNativeScroll.mock.calls.at(-1)![0];
+      let previous = null;
+      const syncStrip = () => {
+        const next = prepare();
+        react(next, previous);
+        previous = next;
+      };
+      const gesture = pan();
+      act(() => gesture.onStart());
+      for (const [page, width, center, offset] of [
+        [1, 78, 129, 0],
+        [1.5, 104, 150, 31],
+        [2, 130, 150, 83],
+        [2.5, 118, 150, 142],
+        [3, 106, 163, 188],
+        [3.5, 95, 210.5, 188],
+        [1.25, 91, 150, 5],
+      ]) {
+        act(() => {
+          gesture.onUpdate({ translationX: -page * 360 });
+          syncStrip();
+          // A stale scroll event must not pull the underline backward.
+          scroll.onScroll({ contentOffset: { x: 80 } });
+        });
+        expect(indicatorGeometry()).toEqual({ width, center });
+        expect(commands.at(-1)).toMatchObject({ x: offset, animated: false });
+      }
+      act(() => {
+        scroll.onBeginDrag({ contentOffset: { x: 80 } });
+        scroll.onScroll({ contentOffset: { x: 90 } });
+        syncStrip(); // Idle page: leave manual strip scrolling alone.
+      });
+      expect(indicatorGeometry().center).toBe(65);
+      act(() => scroll.onScroll({ contentOffset: { x: 110 } }));
+      expect(indicatorGeometry().center).toBe(45); // Also follows momentum.
+      act(() => {
+        gesture.onUpdate({ translationX: -1.5 * 360 });
+        syncStrip();
+        scroll.onScroll({ contentOffset: { x: 110 } });
+      });
+      expect(indicatorGeometry()).toEqual({ width: 104, center: 150 });
     } finally {
       I18nManager.isRTL = original;
     }
