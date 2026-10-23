@@ -317,6 +317,7 @@ export function sourceLibraryPageResource(
     locale: string;
     collectionKey?: string;
     searchQuery?: string;
+    itemId?: string;
   },
 ): CacheResource<CachedSourceLibraryPage> {
   const {
@@ -328,6 +329,7 @@ export function sourceLibraryPageResource(
     locale,
     collectionKey,
     searchQuery,
+    itemId,
   } = options;
   if (
     !sourceId ||
@@ -367,6 +369,7 @@ export function sourceLibraryPageResource(
   });
   if (collectionKey) params.set("collection_key", collectionKey);
   if (searchQuery) params.set("search_query", searchQuery);
+  if (itemId) params.set("item_id", itemId);
   return {
     domain: "navigation",
     denialDomains: ["navigation", "user-state-preview"],
@@ -378,6 +381,7 @@ export function sourceLibraryPageResource(
       locale,
       collectionKey: collectionKey ?? null,
       searchQuery: searchQuery ?? null,
+      ...(itemId ? { itemId } : {}),
       // A short transport batch can continue inside the nominal page. It must
       // not alias either the head or another continuation with the same index.
       ...(offset % pageSize !== 0 ? { continuationOffset: offset } : {}),

@@ -1,4 +1,7 @@
 import { playMobileHaptic } from "../../src/lib/mobileHaptics";
+import { ReadingFinale } from "../../src/features/reading/native/ReadingFinale";
+import { getMobileClientCache } from "../../src/lib/mobileClientCache";
+import { mobileReadingRequest } from "../../src/lib/mobileChapterDelivery";
 import {
   ActivityIndicator,
   View,
@@ -19,6 +22,7 @@ import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   useReadingWordWise,
+  useReadingBookItem,
   ReadingWordWiseContext,
   useCollocationLoader,
   createCollocationLevelFilter,
@@ -2612,6 +2616,18 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
 
   const previousPageSection = adjacentTocSections.previous;
   const nextPageSection = adjacentTocSections.next;
+  // An absent/partial TOC is not proof that the book has ended.
+  const canCloseBook =
+    !isContentReviewMode &&
+    !isPageReader &&
+    articleSourceId.startsWith("epub:") &&
+    article?.reader_bootstrap?.navigation?.next === null;
+  const finaleBook = useReadingBookItem({
+    cache: getMobileClientCache(),
+    request: mobileReadingRequest,
+    itemId: tocSourceItemId,
+    enabled: canCloseBook,
+  });
 
   const proseNextSection = useMemo(
     () =>
@@ -3705,7 +3721,12 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     >
       <Stack.Screen options={{ headerShown: false }} />
 
-      <View style={{ flex: 1, overflow: "hidden" }}>
+      <ReadingFinale
+        key={articleSourceId}
+        enabled={canCloseBook}
+        item={finaleBook}
+        imageAuthToken={accessToken || null}
+      >
         <CollapsibleReadingToolbar
           hidden={chrome.data.hidden}
           height={toolbarHeight}
@@ -4168,7 +4189,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
             setLightboxCaption(null);
           }}
         />
-      </View>
+      </ReadingFinale>
     </SafeAreaView>
   );
 }

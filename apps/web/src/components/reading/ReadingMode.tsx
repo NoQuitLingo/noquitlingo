@@ -46,7 +46,11 @@ import type {
   UnclearSentenceInfo,
   SourceType,
 } from "../content/types";
-import type { LookupOrigin, ReviewActivityItem } from "@lumoralingo/shared";
+import {
+  useReadingBookItem,
+  type LookupOrigin,
+  type ReviewActivityItem,
+} from "@lumoralingo/shared";
 import {
   readingActivity,
   reviewActivity,
@@ -441,6 +445,20 @@ const ScopedReadingMode = () => {
   });
   const [selectedArticle, setSelectedArticle] =
     useState<ReadingArticleData | null>(null);
+  const terminalBookSection =
+    !isContentReviewMode &&
+    Boolean(selectedArticle?.id.startsWith("epub:")) &&
+    selectedArticle?.reader_bootstrap?.navigation?.next === null;
+  const rawBookId =
+    selectedArticle?.metadata?.source_item_id ||
+    selectedArticle?.metadata?.filename;
+  const finaleBook = useReadingBookItem({
+    cache,
+    request: authFetch,
+    itemId: typeof rawBookId === "string" ? rawBookId : "",
+    enabled: terminalBookSection,
+  });
+  const [finaleActive, setFinaleActive] = useState(false);
   const selectedArticleRef = useRef(selectedArticle);
   useLayoutEffect(() => {
     selectedArticleRef.current = selectedArticle;
@@ -3532,6 +3550,9 @@ const ScopedReadingMode = () => {
           value={isContentReviewMode ? null : wordWise}
         >
           <ReaderView
+            terminalBookSection={terminalBookSection}
+            finaleBook={finaleBook}
+            onFinaleActiveChange={setFinaleActive}
             article={readerArticle || selectedArticle}
             visibleCount={visibleCount}
             setVisibleCount={setVisibleCount}
@@ -3601,29 +3622,31 @@ const ScopedReadingMode = () => {
       </div>
 
       {!isContentReviewMode ? (
-        <ReadingLookupPanel
-          isDesktopOpen={lookupSidebarOpen}
-          isMobileOpen={lookupSidebarMobileOpen}
-          lookupItems={lookupItems}
-          orderedLookupItems={orderedLookupItems}
-          lookupCountHint={selectedArticle.reader_bootstrap?.lookup.count}
-          lookupCountCapped={selectedArticle.reader_bootstrap?.lookup.capped}
-          isLoading={lookupLogsLoading}
-          hasMore={lookupLogsHasMore}
-          loadFailed={lookupLogsLoadFailed}
-          onLoadMore={() => {
-            void loadLookupLogsForOpenPanel({ append: true });
-          }}
-          onRetry={() => {
-            void loadLookupLogsForOpenPanel({ force: true });
-          }}
-          onCloseDesktop={() => setLookupSidebarOpen(false)}
-          onCloseMobile={() => setLookupSidebarMobileOpen(false)}
-          onJumpToSentence={jumpToSentence}
-          onOpenDesktop={() => setLookupSidebarOpen(true)}
-          onOpenMobile={() => setLookupSidebarMobileOpen(true)}
-          onRemoveLookupItem={removeLookupItem}
-        />
+        <div hidden={finaleActive} inert={finaleActive}>
+          <ReadingLookupPanel
+            isDesktopOpen={lookupSidebarOpen}
+            isMobileOpen={lookupSidebarMobileOpen}
+            lookupItems={lookupItems}
+            orderedLookupItems={orderedLookupItems}
+            lookupCountHint={selectedArticle.reader_bootstrap?.lookup.count}
+            lookupCountCapped={selectedArticle.reader_bootstrap?.lookup.capped}
+            isLoading={lookupLogsLoading}
+            hasMore={lookupLogsHasMore}
+            loadFailed={lookupLogsLoadFailed}
+            onLoadMore={() => {
+              void loadLookupLogsForOpenPanel({ append: true });
+            }}
+            onRetry={() => {
+              void loadLookupLogsForOpenPanel({ force: true });
+            }}
+            onCloseDesktop={() => setLookupSidebarOpen(false)}
+            onCloseMobile={() => setLookupSidebarMobileOpen(false)}
+            onJumpToSentence={jumpToSentence}
+            onOpenDesktop={() => setLookupSidebarOpen(true)}
+            onOpenMobile={() => setLookupSidebarMobileOpen(true)}
+            onRemoveLookupItem={removeLookupItem}
+          />
+        </div>
       ) : null}
 
       <WordInspector

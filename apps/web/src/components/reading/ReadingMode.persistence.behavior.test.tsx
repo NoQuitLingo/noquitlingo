@@ -170,6 +170,8 @@ vi.mock("../../hooks/useWordExplainer", () => ({
 }));
 vi.mock("@lumoralingo/shared", async (original) => ({
   ...(await original<typeof import("@lumoralingo/shared")>()),
+  // Library artwork ownership is separate from this content/progress fixture.
+  useReadingBookItem: () => undefined,
   useCollocationLoader: () => ({
     getCollocations: () => [],
     loadCollocations: vi.fn(),

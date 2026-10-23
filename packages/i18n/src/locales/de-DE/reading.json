@@ -1,4 +1,10 @@
 {
+  "finale": {
+    "close": "Buch schließen",
+    "pull": "Nach oben ziehen, um das Buch zu schließen",
+    "release": "Loslassen und feiern",
+    "dismiss": "Buchcover ausblenden"
+  },
   "progressConflict": {
     "title": "Leseposition auswählen",
     "description": "Wähle die Position, die für dieses Kapitel beibehalten werden soll. Nur diese nicht synchronisierten Positionsdaten werden verarbeitet. Lernantworten und Verlauf bleiben erhalten.",

@@ -645,6 +645,19 @@ async def get_local_source_library(
     items_offset: int = 0,
     include_collections: bool = True,
 ) -> LocalSourceLibraryResponse:
+    # Reader bundles carry indexed EPUB identities, not necessarily shelf IDs.
+    # Resolve only the requested book through the same admission policy as reads;
+    # do not scan/materialize the library or hydrate full diagnostic payloads.
+    if source_id == "builtin:reading:local" and item_id is not None:
+        identity = await source_subscription_service.find_accessible_local_book_identity_snapshot(
+            db, item_id, user_id=user_id
+        )
+        if identity is not None:
+            item_id = (
+                await db.scalar(
+                    select(SourceItem.item_id).where(SourceItem.id == identity.id)
+                )
+            ) or item_id
     source_stmt = (
         select(ContentSource)
         .where(ContentSource.source_id.in_(LOCAL_SOURCE_IDS))

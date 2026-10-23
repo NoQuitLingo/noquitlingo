@@ -27,6 +27,7 @@ peerDependencyRules:
     react-native-reanimated: "4.5.1"
 
 allowBuilds:
+  "@shopify/react-native-skia": true
   electron: true
   electron-winstaller: true
   esbuild: true

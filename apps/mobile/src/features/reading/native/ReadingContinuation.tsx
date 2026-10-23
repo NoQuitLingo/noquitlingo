@@ -20,8 +20,9 @@ import {
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
+import { useReadingFinale } from "./ReadingFinalePull";
 
 import { PullProgressAffordance } from "../../../components/PullProgressAffordance";
 import {
@@ -41,6 +42,7 @@ type UseReadingContinuationOptions = {
   contentKey: string;
   nextSection?: ReadingContinuationLink | null;
   onNavigateToSection?: (sourceId: string) => void | Promise<void>;
+  allowFinale?: boolean;
 };
 
 const PULL_ACTIVATION_DISTANCE = 10;
@@ -52,14 +54,18 @@ export const useReadingContinuation = ({
   contentKey,
   nextSection,
   onNavigateToSection,
+  allowFinale = true,
 }: UseReadingContinuationOptions) => {
+  const finaleContext = useReadingFinale();
+  const finale = !nextSection && allowFinale ? finaleContext : null;
   const requestedNextSectionRef = useRef<string | null>(null);
   const continuationStatusRef = useRef<ContinuationStatus>("idle");
   const scrollOffsetValue = useSharedValue(0);
   const viewportHeightValue = useSharedValue(0);
   const contentHeightValue = useSharedValue(0);
   const pullStartTranslationY = useSharedValue(Number.NaN);
-  const pullProgress = useSharedValue(0);
+  const localPullProgress = useSharedValue(0);
+  const pullProgress = finale?.pullProgress ?? localPullProgress;
   const pullReady = useSharedValue(false);
   const pullAcknowledged = useSharedValue(false);
   const pullCommitted = useSharedValue(false);
@@ -92,6 +98,11 @@ export const useReadingContinuation = ({
   }, [contentHeightValue, contentKey]);
 
   const requestNextSection = useCallback(async () => {
+    // The terminal action is presentation-only, never a synthetic next chapter.
+    if (finale) {
+      scheduleOnUI(finale.finish);
+      return;
+    }
     const requestedSourceId = nextSectionSourceId;
     if (
       !requestedSourceId ||
@@ -115,11 +126,18 @@ export const useReadingContinuation = ({
         pullProgress.value = withTiming(0, { duration: PULL_RESET_DURATION });
       }
     }
-  }, [nextSectionSourceId, onNavigateToSection, pullProgress, updateStatus]);
+  }, [
+    finale,
+    nextSectionSourceId,
+    onNavigateToSection,
+    pullProgress,
+    updateStatus,
+  ]);
 
-  const gesture = useMemo(() => {
+  const { gesture, finalePan } = useMemo(() => {
     const canContinue = Boolean(
-      nextSectionSourceId && onNavigateToSection && status !== "loading",
+      (finale && !finale.active) ||
+      (nextSectionSourceId && onNavigateToSection && status !== "loading"),
     );
     const panGesture = Gesture.Pan()
       .enabled(canContinue)
@@ -174,11 +192,10 @@ export const useReadingContinuation = ({
           return;
         }
 
-        const nextProgress = Math.min(
-          1,
-          (verticalPull - PULL_ACTIVATION_DISTANCE) / PULL_TRIGGER_DISTANCE,
-        );
-        pullProgress.value = nextProgress;
+        const nextProgress =
+          (verticalPull - PULL_ACTIVATION_DISTANCE) / PULL_TRIGGER_DISTANCE;
+        // The next-chapter affordance saturates; the book must keep folding.
+        pullProgress.value = finale ? nextProgress : Math.min(1, nextProgress);
         pullReady.value = nextProgress >= 1;
         if (pullReady.value && !pullAcknowledged.value) {
           pullAcknowledged.value = true;
@@ -188,8 +205,13 @@ export const useReadingContinuation = ({
       .onEnd((_event, success) => {
         if (success && pullReady.value) {
           pullCommitted.value = true;
-          pullProgress.value = withTiming(1, { duration: 100 });
-          scheduleOnRN(requestNextSection);
+          if (finale) {
+            // Stay on the UI thread and settle from the actual held position.
+            finale.finish();
+          } else {
+            pullProgress.value = withTiming(1, { duration: 100 });
+            scheduleOnRN(requestNextSection);
+          }
           return;
         }
         pullProgress.value = withTiming(0, { duration: PULL_RESET_DURATION });
@@ -207,9 +229,20 @@ export const useReadingContinuation = ({
         pullCommitted.value = false;
       });
 
-    return Gesture.Simultaneous(Gesture.Native(), panGesture);
+    const nativeGesture = Gesture.Native();
+    if (finale) {
+      // Keep the pan on the screen's stationary host. Shrinking the native
+      // scroll host underneath a bottom-edge touch can cancel that touch.
+      panGesture.simultaneousWithExternalGesture(nativeGesture);
+      return { gesture: nativeGesture, finalePan: panGesture };
+    }
+    return {
+      gesture: Gesture.Simultaneous(nativeGesture, panGesture),
+      finalePan: null,
+    };
   }, [
     contentHeightValue,
+    finale,
     nextSectionSourceId,
     onNavigateToSection,
     pullAcknowledged,
@@ -222,6 +255,12 @@ export const useReadingContinuation = ({
     status,
     viewportHeightValue,
   ]);
+
+  const registerFinalePan = finale?.registerPanGesture;
+  useEffect(() => {
+    registerFinalePan?.(finalePan);
+    return () => registerFinalePan?.(null);
+  }, [finalePan, registerFinalePan]);
 
   const updateScrollGeometry = useCallback(
     ({
@@ -267,6 +306,7 @@ export const useReadingContinuation = ({
 
   return {
     gesture,
+    isFinale: Boolean(finale),
     pullProgress,
     requestNextSection,
     setContentHeight,

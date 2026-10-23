@@ -126,6 +126,8 @@ export * from "./hooks/clientCacheSettingsMessages";
 export * from "./hooks/useClientReadInfiniteQuery";
 export * from "./hooks/clientReadQueryLifecycle";
 export * from "./hooks/useSourceLibraryReadModel";
+export * from "./hooks/useReadingBookItem";
+export * from "./utils/bookFinale";
 export * from "./hooks/useNavigationReadModel";
 export * from "./hooks/useCacheAdmission";
 export * from "./hooks/useAudiobookTranscriptChoices";

@@ -31,6 +31,7 @@ import {
   useReadingContinuation,
   type ReadingContinuationLink,
 } from "./ReadingContinuation";
+import { ReadingFinaleFooter } from "./ReadingFinalePull";
 import type {
   NativeReadingBenchmarkEvent,
   NativeReadingNode,
@@ -359,6 +360,7 @@ const NativePinnedReadingRendererBase = forwardRef<
     contentKey: `${nodes.length}:${nodes.at(-1)?.nodeId || "empty"}`,
     nextSection: visibleNextSection,
     onNavigateToSection,
+    allowFinale: isFinalChunkMounted,
   });
   const scrollRef = useRef<ScrollView | null>(null);
   const chunkLayoutsRef = useRef<Map<number, ItemLayout>>(new Map());
@@ -1390,7 +1392,9 @@ const NativePinnedReadingRendererBase = forwardRef<
         style={themedStyles.scrollView}
         contentContainerStyle={[
           themedStyles.contentContainer,
-          visibleNextSection ? themedStyles.continuationContentContainer : null,
+          visibleNextSection || continuation.isFinale
+            ? themedStyles.continuationContentContainer
+            : null,
           { paddingTop: contentTopInset },
         ]}
         scrollEventThrottle={16}
@@ -1556,6 +1560,11 @@ const NativePinnedReadingRendererBase = forwardRef<
             pullProgress={continuation.pullProgress}
             requestNextSection={continuation.requestNextSection}
             status={continuation.status}
+          />
+        ) : continuation.isFinale ? (
+          <ReadingFinaleFooter
+            pullProgress={continuation.pullProgress}
+            onFinish={continuation.requestNextSection}
           />
         ) : null}
       </ScrollView>

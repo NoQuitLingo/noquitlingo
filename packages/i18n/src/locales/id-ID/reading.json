@@ -1,4 +1,10 @@
 {
+  "finale": {
+    "close": "Tutup buku",
+    "pull": "Tarik ke atas untuk menutup buku",
+    "release": "Lepaskan untuk merayakan",
+    "dismiss": "Tutup sampul buku"
+  },
   "progressConflict": {
     "title": "Pilih posisi membaca",
     "description": "Pilih posisi yang ingin disimpan untuk bab ini. Hanya catatan posisi yang belum tersinkron ini yang ditangani; jawaban dan riwayat belajar tetap disimpan.",

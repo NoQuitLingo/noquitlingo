@@ -1,0 +1,113 @@
+.reader-finale-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background: rgb(var(--color-surface-canvas-rgb));
+}
+.reader-finale-book,
+.reader-finale-page,
+.reader-finale-cover,
+.reader-finale-confetti,
+.reader-finale-dismiss {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.reader-finale-book {
+  pointer-events: none;
+}
+.reader-finale-page {
+  display: flex;
+  flex-direction: column;
+  transform-origin: left center;
+  background: rgb(var(--color-surface-canvas-rgb));
+  pointer-events: auto;
+}
+.reader-finale-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: left center;
+  pointer-events: none;
+  opacity: 0;
+}
+.reader-finale-art {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  border-radius: 3px 5px 5px 3px;
+  border-inline-start: 6px solid rgb(var(--color-border-default-rgb));
+  background: linear-gradient(
+    135deg,
+    rgb(var(--color-action-primary-bg-rgb) / 0.22),
+    rgb(var(--color-surface-card-rgb))
+  );
+  box-shadow:
+    -7px 8px 0 rgb(var(--color-border-default-rgb) / 0.8),
+    0 18px 42px rgb(var(--color-text-primary-rgb) / 0.2);
+  pointer-events: auto;
+}
+.reader-finale-art > span {
+  padding: 20px;
+  font-family: Georgia, serif;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.reader-finale-stage[data-phase="reading"] .reader-finale-art {
+  pointer-events: none;
+}
+.reader-finale-confetti {
+  pointer-events: none;
+}
+.reader-finale-dismiss {
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+.reader-finale-title {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  opacity: 0;
+  pointer-events: none;
+  text-align: center;
+  font-size: 20px;
+  line-height: 1.35;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  transition: opacity 180ms ease;
+  outline: none;
+}
+.reader-finale-stage[data-phase="celebrating"] .reader-finale-title {
+  opacity: 1;
+}
+.reader-finale-trigger {
+  display: flex;
+  min-height: 112px;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  color: rgb(var(--color-text-primary-rgb));
+  font-size: 14px;
+  font-weight: 600;
+}
+.reader-finale-trigger > span {
+  font-size: 22px;
+  color: rgb(var(--color-action-primary-bg-rgb));
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader-finale-title {
+    transition: none;
+  }
+}

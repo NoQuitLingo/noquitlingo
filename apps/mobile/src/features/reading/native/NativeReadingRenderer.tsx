@@ -32,6 +32,7 @@ import {
   useReadingContinuation,
   type ReadingContinuationLink,
 } from "./ReadingContinuation";
+import { ReadingFinaleFooter } from "./ReadingFinalePull";
 import {
   createSentenceAnchorRegistry,
   getActiveSentenceIndex,
@@ -2049,6 +2050,11 @@ const NativeReadingRendererBase = forwardRef<
               requestNextSection={continuation.requestNextSection}
               status={continuation.status}
             />
+          ) : continuation.isFinale ? (
+            <ReadingFinaleFooter
+              pullProgress={continuation.pullProgress}
+              onFinish={continuation.requestNextSection}
+            />
           ) : null
         }
         keyboardShouldPersistTaps="always"
@@ -2203,7 +2209,9 @@ const NativeReadingRendererBase = forwardRef<
         style={themedStyles.list}
         contentContainerStyle={[
           themedStyles.contentContainer,
-          nextSection ? themedStyles.continuationContentContainer : null,
+          nextSection || continuation.isFinale
+            ? themedStyles.continuationContentContainer
+            : null,
           { paddingTop: contentTopInset },
         ]}
       />

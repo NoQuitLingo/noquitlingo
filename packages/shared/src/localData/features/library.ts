@@ -101,6 +101,13 @@ export const libraryData = defineFeatureData({
       platforms: ["mobile", "desktop", "browser"],
     },
     {
+      id: "reading-book-item",
+      policy: "synced-records",
+      owner: "library-records",
+      representation: 1,
+      platforms: ["mobile", "desktop", "browser"],
+    },
+    {
       id: "covers",
       policy: "versioned-content",
       owner: "client-media",

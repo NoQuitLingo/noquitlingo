@@ -1,4 +1,10 @@
 {
+  "finale": {
+    "close": "Cerrar libro",
+    "pull": "Desliza hacia arriba para cerrar el libro",
+    "release": "Suelta para celebrar",
+    "dismiss": "Cerrar la portada"
+  },
   "progressConflict": {
     "title": "Elige una posición de lectura",
     "description": "Elige qué posición conservar para este capítulo. Solo se resuelven estos registros de posición sin sincronizar; las respuestas y el historial de aprendizaje se conservan.",

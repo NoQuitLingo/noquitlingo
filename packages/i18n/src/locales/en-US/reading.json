@@ -1,4 +1,10 @@
 {
+  "finale": {
+    "close": "Close book",
+    "pull": "Pull up to close the book",
+    "release": "Release to celebrate",
+    "dismiss": "Dismiss book cover"
+  },
   "progressConflict": {
     "title": "Choose a reading position",
     "description": "Choose which position to keep for this chapter. Only these unsynced position records are resolved; learning answers and history are kept.",

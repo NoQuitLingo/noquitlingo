@@ -974,7 +974,18 @@ def test_local_source_library_query_literals_static_shelf_index_predicates():
 
 
 @pytest.mark.asyncio
-async def test_local_source_library_filters_an_exact_item_id(db_session):
+@pytest.mark.parametrize(
+    ("reference", "user_id", "expected"),
+    [
+        ("target:book", "default_user", ["target:book"]),
+        ("indexed-epub-id", "default_user", ["target:book"]),
+        ("local-cache/target.epub", "default_user", ["target:book"]),
+        ("indexed-epub-id", "another-user", []),
+    ],
+)
+async def test_local_source_library_resolves_one_book_identity(
+    db_session, reference, user_id, expected
+):
     local_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -998,6 +1009,11 @@ async def test_local_source_library_filters_an_exact_item_id(db_session):
                 source_db_id=local_source.id,
                 item_id="target:book",
                 title="Target Book",
+                detail_json={
+                    "source_format": "epub",
+                    "indexed_epub_book_id": "indexed-epub-id",
+                    "epub_filename": "local-cache/target.epub",
+                },
                 item_type="book",
                 status="active",
                 capabilities_json={"reading": "native"},
@@ -1009,16 +1025,16 @@ async def test_local_source_library_filters_an_exact_item_id(db_session):
     await _grant_items(db_session, "default_user", "first-book", "target:book")
     response = await source_summary_service.get_local_source_library(
         db_session,
-        user_id="default_user",
+        user_id=user_id,
         source_id="builtin:reading:local",
-        item_id="target:book",
+        item_id=reference,
         items_limit=1,
         include_collections=False,
     )
 
     source = response.sources[0]
-    assert [item.item_id for item in source.items] == ["target:book"]
-    assert source.item_count == 1
+    assert [item.item_id for item in source.items] == expected
+    assert source.item_count == len(expected)
     assert source.has_more_items is False
     assert source.library_collections == []
 

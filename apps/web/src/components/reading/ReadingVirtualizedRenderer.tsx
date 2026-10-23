@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { ReadingFinaleFooter } from "./ReadingFinale";
 
 import type {
   Collocation,
@@ -250,7 +251,12 @@ const ArticleHeader = ({
   );
 };
 
-const Footer = () => <div className="h-32" />;
+const Footer = () => (
+  <>
+    <ReadingFinaleFooter />
+    <div className="h-32" />
+  </>
+);
 
 const ReadingVirtualizedRenderer = forwardRef<
   ReadingVirtualizedRendererHandle,
@@ -733,6 +739,7 @@ const ReadingVirtualizedRenderer = forwardRef<
       }
     >
       <Virtuoso
+        data-reading-scroll-root
         ref={virtuosoRef}
         scrollerRef={setScrollerElement}
         className="h-full overflow-y-auto overflow-x-hidden overscroll-y-contain custom-scrollbar"

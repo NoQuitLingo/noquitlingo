@@ -59,6 +59,8 @@ import { useReadingPageSections } from "./useReadingPageSections";
 import type { SentenceRange } from "./readingNodes";
 import { getReaderSourceLabel } from "./readerSourceLabel";
 import { useOptionalToast } from "../ui";
+import { ReadingFinale, ReadingFinaleFooter } from "./ReadingFinale";
+import type { SourceShelfItem } from "@lumoralingo/api";
 
 interface SentenceItem {
   text: string;
@@ -148,6 +150,9 @@ interface ReaderViewProps {
   emphasizedStudyPhraseSet?: Set<string>;
   interactiveLookupScope?: "all" | "highlighted";
   onPageSectionsExpiryChange?: (expiresAt: number | null) => void;
+  terminalBookSection?: boolean;
+  finaleBook?: SourceShelfItem | null;
+  onFinaleActiveChange?: (active: boolean) => void;
 }
 
 /**
@@ -194,6 +199,9 @@ const ReaderView = ({
   emphasizedStudyPhraseSet,
   interactiveLookupScope = "all",
   onPageSectionsExpiryChange,
+  terminalBookSection = false,
+  finaleBook,
+  onFinaleActiveChange,
 }: ReaderViewProps) => {
   const navigate = useNavigate();
   const { t, formatMessage, formatter } = useI18n();
@@ -241,6 +249,11 @@ const ReaderView = ({
     [article.metadata, article.sentence_count, blocksForDisplay],
   );
   const isPageReader = readerChromeState.readerMode === "page";
+  const canCloseBook =
+    terminalBookSection &&
+    !isPageReader &&
+    !suppressReadingControls &&
+    article.id.startsWith("epub:");
   useWordWiseShortcut(
     !isPageReader && !suppressReadingControls && !selectedWord,
     () => onToggleWordWise?.(),
@@ -1100,410 +1113,426 @@ const ReaderView = ({
 
   return (
     <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary font-mono selection:bg-action-primary-bg selection:text-text-inverse">
-      {/* GLOBAL NOISE TEXTURE OVERLAY */}
-      <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('/noise.svg')]"></div>
+      <ReadingFinale
+        key={article.id}
+        enabled={
+          canCloseBook &&
+          (useVirtualRenderer || visibleCount >= totalContentCount)
+        }
+        item={finaleBook}
+        onActiveChange={onFinaleActiveChange}
+      >
+        {/* GLOBAL NOISE TEXTURE OVERLAY */}
+        <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('/noise.svg')]"></div>
 
-      {customWordbookBanner && (
-        <div className="bg-action-primary-bg/10 border-b border-action-primary-bg/30 px-4 py-2 text-xs text-action-primary-bg font-mono">
-          <div className="flex items-center justify-center gap-2">
-            <span className="text-center">
-              {formatMessage(customWordbookBanner)}
-            </span>
-            {onDismissCustomWordbookBanner && (
-              <button
-                type="button"
-                onClick={onDismissCustomWordbookBanner}
-                className="inline-flex h-5 w-5 items-center justify-center rounded border border-action-primary-bg/40 text-action-primary-bg hover:bg-action-primary-bg/15"
-                title={t("reading:actions.dismissWordbookBanner")}
-                aria-label={t("reading:actions.dismissWordbookBanner")}
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
+        {customWordbookBanner && (
+          <div className="bg-action-primary-bg/10 border-b border-action-primary-bg/30 px-4 py-2 text-xs text-action-primary-bg font-mono">
+            <div className="flex items-center justify-center gap-2">
+              <span className="text-center">
+                {formatMessage(customWordbookBanner)}
+              </span>
+              {onDismissCustomWordbookBanner && (
+                <button
+                  type="button"
+                  onClick={onDismissCustomWordbookBanner}
+                  className="inline-flex h-5 w-5 items-center justify-center rounded border border-action-primary-bg/40 text-action-primary-bg hover:bg-action-primary-bg/15"
+                  title={t("reading:actions.dismissWordbookBanner")}
+                  aria-label={t("reading:actions.dismissWordbookBanner")}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Toolbar - Industrial Style */}
-      <CollapsibleReaderChrome hidden={chrome.hidden}>
-        <header className="relative z-[60] min-h-16 border-b border-border/60 flex items-center justify-between px-2 sm:px-4 md:px-8 bg-surface-canvas/80 backdrop-blur-xl shrink-0">
-          <button
-            onClick={onBackToLibrary}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raisedHover hover:text-text-primary"
-          >
-            <BackArrowIcon className="h-3.5 w-3.5" />
-            <span>{t("reading:actions.back")}</span>
-          </button>
+        {/* Toolbar - Industrial Style */}
+        <CollapsibleReaderChrome hidden={chrome.hidden}>
+          <header className="relative z-[60] min-h-16 border-b border-border/60 flex items-center justify-between px-2 sm:px-4 md:px-8 bg-surface-canvas/80 backdrop-blur-xl shrink-0">
+            <button
+              onClick={onBackToLibrary}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raisedHover hover:text-text-primary"
+            >
+              <BackArrowIcon className="h-3.5 w-3.5" />
+              <span>{t("reading:actions.back")}</span>
+            </button>
 
-          {suppressReadingControls ? (
-            <div className="mx-2 min-w-0 flex-1 text-center">
-              <div className="truncate text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
-                {t("reading:articleReview")}
+            {suppressReadingControls ? (
+              <div className="mx-2 min-w-0 flex-1 text-center">
+                <div className="truncate text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
+                  {t("reading:articleReview")}
+                </div>
+                <div className="mt-0.5 truncate text-sm font-semibold text-text-primary">
+                  {article.title}
+                </div>
               </div>
-              <div className="mt-0.5 truncate text-sm font-semibold text-text-primary">
-                {article.title}
+            ) : readerChromeState.showTextLearningControls ? (
+              <div className="mx-2 min-w-0 flex-1" />
+            ) : (
+              <div className="mx-2 min-w-0 rounded-xl border border-border bg-surface-card/80 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                {t("reading:imagePages")}
               </div>
+            )}
+
+            {/* Action Group */}
+            <div
+              className="ms-auto flex shrink-0 items-center gap-1 sm:gap-2"
+              role="group"
+              aria-label={t("reading:actions.readerActions")}
+            >
+              {!suppressReadingControls && (
+                <>
+                  {readerChromeState.showTextLearningControls && (
+                    <div className="flex items-center gap-1 rounded-xl border border-border bg-surface-card/80 p-1">
+                      <button
+                        onClick={() =>
+                          setShowWordlistHighlights(!showWordlistHighlights)
+                        }
+                        aria-label={t(
+                          "reading:actions.toggleWordbookHighlights",
+                        )}
+                        aria-pressed={showWordlistHighlights}
+                        disabled={wordbookSize === 0}
+                        className={`rounded-lg p-1.5 transition-all duration-200 ${
+                          wordbookSize === 0
+                            ? "cursor-not-allowed text-text-muted/50"
+                            : showWordlistHighlights
+                              ? "bg-action-primary-bg/20 text-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.2)]"
+                              : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
+                        }`}
+                        title={
+                          wordbookSize > 0
+                            ? t("reading:actions.toggleWordbookHighlights")
+                            : t("reading:actions.wordbookHighlightsUnavailable")
+                        }
+                      >
+                        <Zap className="h-3.5 w-3.5 fill-current" />
+                      </button>
+
+                      <button
+                        onClick={() => setMarkerModeEnabled(!markerModeEnabled)}
+                        aria-label={
+                          markerModeEnabled
+                            ? t("reading:actions.markerModeOn")
+                            : t("reading:actions.markerModeOff")
+                        }
+                        aria-pressed={markerModeEnabled}
+                        className={`rounded-lg p-1.5 transition-all duration-200 ${
+                          markerModeEnabled
+                            ? "border border-category-reading-border/40 bg-category-reading-bg/20 text-category-reading-fg"
+                            : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
+                        }`}
+                        title={
+                          markerModeEnabled
+                            ? t("reading:actions.markerModeOn")
+                            : t("reading:actions.markerModeOff")
+                        }
+                      >
+                        <Highlighter className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={onToggleWordWise}
+                        aria-label={t("reading:wordWise.toggle")}
+                        aria-pressed={wordWiseEnabled}
+                        title={t("reading:wordWise.shortcut")}
+                        className={`rounded-lg p-1.5 transition-colors ${wordWiseEnabled ? "bg-category-reading-bg/20 text-category-reading-fg" : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"}`}
+                      >
+                        <Languages className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {hasToc && (
+                    <button
+                      onClick={() => {
+                        if (!tocOpen) onTocOpen?.();
+                        setTocOpen((open) => !open);
+                      }}
+                      className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg border transition-all ${
+                        tocOpen
+                          ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
+                          : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover"
+                      }`}
+                      title={t("reading:actions.tableOfContents")}
+                      aria-expanded={tocOpen}
+                    >
+                      <List className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
+                        {t("reading:toc.abbreviation")}
+                      </span>
+                      {tocNavigableCount > 0 && (
+                        <span className="hidden md:inline text-[10px] text-text-muted">
+                          {formatter.formatNumber(tocNavigableCount)}
+                        </span>
+                      )}
+                    </button>
+                  )}
+
+                  {/* Deep Study Button */}
+                  {canOpenSentenceStudy && (
+                    <button
+                      onClick={() => {
+                        navigate(
+                          `/sentence-study?source_id=${encodeURIComponent(article.id)}`,
+                        );
+                      }}
+                      className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-action-primary-bg text-text-inverse font-medium hover:bg-action-primary-bg/90 shadow-lg shadow-action-primary-bg/20 transition-all active:scale-95"
+                      title={t("reading:actions.studyArticle")}
+                    >
+                      <GraduationCap className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
+                        {t("reading:actions.study")}
+                      </span>
+                    </button>
+                  )}
+                </>
+              )}
             </div>
-          ) : readerChromeState.showTextLearningControls ? (
-            <div className="mx-2 min-w-0 flex-1" />
-          ) : (
-            <div className="mx-2 min-w-0 rounded-xl border border-border bg-surface-card/80 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
-              {t("reading:imagePages")}
+          </header>
+
+          {reviewWorkspaceHeader ? (
+            <div className="shrink-0 border-b border-border/60 bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl md:px-8">
+              {reviewWorkspaceHeader}
             </div>
+          ) : null}
+        </CollapsibleReaderChrome>
+
+        <div className="relative flex flex-1 min-h-0 overflow-hidden">
+          {tocOpen && (
+            <ReadingTocPanel
+              toc={tocItems}
+              currentSourceId={article.id}
+              tocProgressBySourceId={tocProgressBySourceId}
+              onClose={() => setTocOpen(false)}
+              onSelectSourceId={handleTocSelect}
+            />
           )}
 
-          {/* Action Group */}
-          <div
-            className="ms-auto flex shrink-0 items-center gap-1 sm:gap-2"
-            role="group"
-            aria-label={t("reading:actions.readerActions")}
+          {/* Article Text */}
+          <main
+            data-reading-scroll-root={useVirtualRenderer ? undefined : true}
+            ref={mainRef}
+            {...chrome.scrollBindings}
+            onClickCapture={handleQuickHighlight}
+            onWheelCapture={() => lexicalGesture.cancel()}
+            onTouchMoveCapture={() => lexicalGesture.cancel()}
+            onPointerCancelCapture={() => lexicalGesture.cancel()}
+            style={
+              useVirtualRenderer
+                ? undefined
+                : {
+                    paddingTop: "calc(var(--reader-chrome-height, 0px) + 3rem)",
+                    scrollPaddingTop: "var(--reader-chrome-height, 0px)",
+                  }
+            }
+            className={
+              useVirtualRenderer
+                ? "flex-1 min-h-0 overflow-hidden"
+                : `flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-12 scroll-smooth custom-scrollbar md:px-0 ${
+                    reserveReviewChromeSpace ? "lg:ps-[20rem]" : ""
+                  }`
+            }
           >
-            {!suppressReadingControls && (
+            {isPageReader ? (
               <>
-                {readerChromeState.showTextLearningControls && (
-                  <div className="flex items-center gap-1 rounded-xl border border-border bg-surface-card/80 p-1">
+                {navigationFailed && (
+                  <div
+                    role="status"
+                    data-testid="page-navigation-error"
+                    className="mx-auto mb-4 flex max-w-3xl items-center justify-center gap-3 px-4 text-sm text-secondary"
+                  >
+                    <span>{t("reading:feedback.sectionUnavailable")}</span>
                     <button
-                      onClick={() =>
-                        setShowWordlistHighlights(!showWordlistHighlights)
-                      }
-                      aria-label={t("reading:actions.toggleWordbookHighlights")}
-                      aria-pressed={showWordlistHighlights}
-                      disabled={wordbookSize === 0}
-                      className={`rounded-lg p-1.5 transition-all duration-200 ${
-                        wordbookSize === 0
-                          ? "cursor-not-allowed text-text-muted/50"
-                          : showWordlistHighlights
-                            ? "bg-action-primary-bg/20 text-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.2)]"
-                            : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
-                      }`}
-                      title={
-                        wordbookSize > 0
-                          ? t("reading:actions.toggleWordbookHighlights")
-                          : t("reading:actions.wordbookHighlightsUnavailable")
-                      }
+                      type="button"
+                      className="font-medium text-primary underline underline-offset-4"
+                      onClick={() => void retryNavigation()}
                     >
-                      <Zap className="h-3.5 w-3.5 fill-current" />
-                    </button>
-
-                    <button
-                      onClick={() => setMarkerModeEnabled(!markerModeEnabled)}
-                      aria-label={
-                        markerModeEnabled
-                          ? t("reading:actions.markerModeOn")
-                          : t("reading:actions.markerModeOff")
-                      }
-                      aria-pressed={markerModeEnabled}
-                      className={`rounded-lg p-1.5 transition-all duration-200 ${
-                        markerModeEnabled
-                          ? "border border-category-reading-border/40 bg-category-reading-bg/20 text-category-reading-fg"
-                          : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
-                      }`}
-                      title={
-                        markerModeEnabled
-                          ? t("reading:actions.markerModeOn")
-                          : t("reading:actions.markerModeOff")
-                      }
-                    >
-                      <Highlighter className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      onClick={onToggleWordWise}
-                      aria-label={t("reading:wordWise.toggle")}
-                      aria-pressed={wordWiseEnabled}
-                      title={t("reading:wordWise.shortcut")}
-                      className={`rounded-lg p-1.5 transition-colors ${wordWiseEnabled ? "bg-category-reading-bg/20 text-category-reading-fg" : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"}`}
-                    >
-                      <Languages className="h-3.5 w-3.5" />
+                      {t("reading:actions.tryAgain")}
                     </button>
                   </div>
                 )}
-
-                {hasToc && (
-                  <button
-                    onClick={() => {
-                      if (!tocOpen) onTocOpen?.();
-                      setTocOpen((open) => !open);
-                    }}
-                    className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg border transition-all ${
-                      tocOpen
-                        ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
-                        : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover"
-                    }`}
-                    title={t("reading:actions.tableOfContents")}
-                    aria-expanded={tocOpen}
-                  >
-                    <List className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
-                      {t("reading:toc.abbreviation")}
-                    </span>
-                    {tocNavigableCount > 0 && (
-                      <span className="hidden md:inline text-[10px] text-text-muted">
-                        {formatter.formatNumber(tocNavigableCount)}
-                      </span>
-                    )}
-                  </button>
-                )}
-
-                {/* Deep Study Button */}
-                {canOpenSentenceStudy && (
-                  <button
-                    onClick={() => {
-                      navigate(
-                        `/sentence-study?source_id=${encodeURIComponent(article.id)}`,
-                      );
-                    }}
-                    className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-action-primary-bg text-text-inverse font-medium hover:bg-action-primary-bg/90 shadow-lg shadow-action-primary-bg/20 transition-all active:scale-95"
-                    title={t("reading:actions.studyArticle")}
-                  >
-                    <GraduationCap className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
-                      {t("reading:actions.study")}
-                    </span>
-                  </button>
-                )}
+                <PageReadingRenderer
+                  articleId={article.id}
+                  title={article.title}
+                  filename={article.metadata?.filename}
+                  documentRevision={documentRevision}
+                  imageDeliveryUrls={imageDeliveryUrls}
+                  blocks={blocksForDisplay}
+                  sections={pageSections}
+                  initialPageIndex={resumePageIndex ?? undefined}
+                  trackerRef={trackerRef}
+                  onInitialPositionReady={notifyInitialPositionReady}
+                  previousSection={
+                    previousPageSection
+                      ? {
+                          title: previousPageSection.item.title,
+                          sourceId: previousPageSection.sourceId,
+                        }
+                      : null
+                  }
+                  nextSection={
+                    nextPageSection
+                      ? {
+                          title: nextPageSection.item.title,
+                          sourceId: nextPageSection.sourceId,
+                        }
+                      : null
+                  }
+                  previousLoadedSection={
+                    previousPageSection
+                      ? pageSectionCache[previousPageSection.sourceId] || null
+                      : null
+                  }
+                  nextLoadedSection={
+                    nextPageSection
+                      ? pageSectionCache[nextPageSection.sourceId] || null
+                      : null
+                  }
+                  onLoadPreviousSection={
+                    isPhysicalImagePage
+                      ? undefined
+                      : () => loadAdjacentPageSection("previous")
+                  }
+                  onLoadNextSection={
+                    isPhysicalImagePage
+                      ? undefined
+                      : () => loadAdjacentPageSection("next")
+                  }
+                  onNavigateToSection={handleNavigateToSourceId}
+                  onImageClick={onImageClick}
+                />
               </>
-            )}
-          </div>
-        </header>
-
-        {reviewWorkspaceHeader ? (
-          <div className="shrink-0 border-b border-border/60 bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl md:px-8">
-            {reviewWorkspaceHeader}
-          </div>
-        ) : null}
-      </CollapsibleReaderChrome>
-
-      <div className="relative flex flex-1 min-h-0 overflow-hidden">
-        {tocOpen && (
-          <ReadingTocPanel
-            toc={tocItems}
-            currentSourceId={article.id}
-            tocProgressBySourceId={tocProgressBySourceId}
-            onClose={() => setTocOpen(false)}
-            onSelectSourceId={handleTocSelect}
-          />
-        )}
-
-        {/* Article Text */}
-        <main
-          ref={mainRef}
-          {...chrome.scrollBindings}
-          onClickCapture={handleQuickHighlight}
-          onWheelCapture={() => lexicalGesture.cancel()}
-          onTouchMoveCapture={() => lexicalGesture.cancel()}
-          onPointerCancelCapture={() => lexicalGesture.cancel()}
-          style={
-            useVirtualRenderer
-              ? undefined
-              : {
-                  paddingTop: "calc(var(--reader-chrome-height, 0px) + 3rem)",
-                  scrollPaddingTop: "var(--reader-chrome-height, 0px)",
-                }
-          }
-          className={
-            useVirtualRenderer
-              ? "flex-1 min-h-0 overflow-hidden"
-              : `flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-12 scroll-smooth custom-scrollbar md:px-0 ${
-                  reserveReviewChromeSpace ? "lg:ps-[20rem]" : ""
-                }`
-          }
-        >
-          {isPageReader ? (
-            <>
-              {navigationFailed && (
-                <div
-                  role="status"
-                  data-testid="page-navigation-error"
-                  className="mx-auto mb-4 flex max-w-3xl items-center justify-center gap-3 px-4 text-sm text-secondary"
-                >
-                  <span>{t("reading:feedback.sectionUnavailable")}</span>
-                  <button
-                    type="button"
-                    className="font-medium text-primary underline underline-offset-4"
-                    onClick={() => void retryNavigation()}
-                  >
-                    {t("reading:actions.tryAgain")}
-                  </button>
-                </div>
-              )}
-              <PageReadingRenderer
+            ) : useVirtualRenderer ? (
+              <ReadingVirtualizedRenderer
+                key={article.id}
+                ref={readerHandleRef}
                 articleId={article.id}
                 title={article.title}
                 filename={article.metadata?.filename}
                 documentRevision={documentRevision}
                 imageDeliveryUrls={imageDeliveryUrls}
+                sentenceCount={article.sentence_count}
                 blocks={blocksForDisplay}
-                sections={pageSections}
-                initialPageIndex={resumePageIndex ?? undefined}
+                highlightSet={effectiveHighlightSet}
+                studyWordSet={article.studyWordSet}
+                studyPhraseSet={article.studyPhraseSet}
+                emphasizedStudyWordSet={emphasizedStudyWordSet}
+                emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
+                wordbookPhraseSet={article.wordbookPhraseSet}
+                knownWords={article.knownWords}
+                selectedWord={selectedWord}
+                showHighlights={true}
+                getCollocations={getCollocations}
+                unclearSentenceMap={article.unclearSentenceMap}
+                interactiveLookupScope={interactiveLookupScope}
+                initialSentenceIndex={resumeSentenceIndex ?? undefined}
                 trackerRef={trackerRef}
                 onInitialPositionReady={notifyInitialPositionReady}
-                previousSection={
-                  previousPageSection
-                    ? {
-                        title: previousPageSection.item.title,
-                        sourceId: previousPageSection.sourceId,
-                      }
-                    : null
-                }
-                nextSection={
-                  nextPageSection
-                    ? {
-                        title: nextPageSection.item.title,
-                        sourceId: nextPageSection.sourceId,
-                      }
-                    : null
-                }
-                previousLoadedSection={
-                  previousPageSection
-                    ? pageSectionCache[previousPageSection.sourceId] || null
-                    : null
-                }
-                nextLoadedSection={
-                  nextPageSection
-                    ? pageSectionCache[nextPageSection.sourceId] || null
-                    : null
-                }
-                onLoadPreviousSection={
-                  isPhysicalImagePage
-                    ? undefined
-                    : () => loadAdjacentPageSection("previous")
-                }
-                onLoadNextSection={
-                  isPhysicalImagePage
-                    ? undefined
-                    : () => loadAdjacentPageSection("next")
-                }
-                onNavigateToSection={handleNavigateToSourceId}
+                onVisibleSentenceRangeChange={handleVisibleSentenceRangeChange}
+                onWordClick={onWordClick}
+                onSentenceClick={onSentenceClick}
                 onImageClick={onImageClick}
+                reserveReviewChromeSpace={reserveReviewChromeSpace}
               />
-            </>
-          ) : useVirtualRenderer ? (
-            <ReadingVirtualizedRenderer
-              key={article.id}
-              ref={readerHandleRef}
-              articleId={article.id}
-              title={article.title}
-              filename={article.metadata?.filename}
-              documentRevision={documentRevision}
-              imageDeliveryUrls={imageDeliveryUrls}
-              sentenceCount={article.sentence_count}
-              blocks={blocksForDisplay}
-              highlightSet={effectiveHighlightSet}
-              studyWordSet={article.studyWordSet}
-              studyPhraseSet={article.studyPhraseSet}
-              emphasizedStudyWordSet={emphasizedStudyWordSet}
-              emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
-              wordbookPhraseSet={article.wordbookPhraseSet}
-              knownWords={article.knownWords}
-              selectedWord={selectedWord}
-              showHighlights={true}
-              getCollocations={getCollocations}
-              unclearSentenceMap={article.unclearSentenceMap}
-              interactiveLookupScope={interactiveLookupScope}
-              initialSentenceIndex={resumeSentenceIndex ?? undefined}
-              trackerRef={trackerRef}
-              onInitialPositionReady={notifyInitialPositionReady}
-              onVisibleSentenceRangeChange={handleVisibleSentenceRangeChange}
-              onWordClick={onWordClick}
-              onSentenceClick={onSentenceClick}
-              onImageClick={onImageClick}
-              reserveReviewChromeSpace={reserveReviewChromeSpace}
-            />
-          ) : (
-            <article className="max-w-3xl mx-auto pb-32">
-              {/* Article Header - Cyber-Noir Style */}
-              <header className="mb-12 px-6">
-                <div className="flex items-center gap-3 mb-6">
-                  <span className="px-2 py-0.5 rounded bg-action-primary-bg/20 text-action-primary-bg border border-action-primary-bg/30 text-[10px] font-bold uppercase tracking-widest">
-                    {t("reading:modeTitle")}
-                  </span>
-                  <div className="h-px bg-gradient-to-r from-action-primary-bg/30 to-transparent flex-1"></div>
-                </div>
-                <h1 className="font-serif text-3xl md:text-5xl text-text-primary mb-6 leading-[1.1] tracking-tight">
-                  {article.title}
-                </h1>
-                <div className="flex items-center gap-4 text-xs text-text-muted font-mono uppercase tracking-wider border-t border-border/60 pt-6">
-                  <span>
-                    {t("reading:reader.sentenceCount", {
-                      count: article.sentence_count || 0,
-                      formattedCount: formatter.formatNumber(
-                        article.sentence_count || 0,
-                      ),
+            ) : (
+              <article className="max-w-3xl mx-auto pb-32">
+                {/* Article Header - Cyber-Noir Style */}
+                <header className="mb-12 px-6">
+                  <div className="flex items-center gap-3 mb-6">
+                    <span className="px-2 py-0.5 rounded bg-action-primary-bg/20 text-action-primary-bg border border-action-primary-bg/30 text-[10px] font-bold uppercase tracking-widest">
+                      {t("reading:modeTitle")}
+                    </span>
+                    <div className="h-px bg-gradient-to-r from-action-primary-bg/30 to-transparent flex-1"></div>
+                  </div>
+                  <h1 className="font-serif text-3xl md:text-5xl text-text-primary mb-6 leading-[1.1] tracking-tight">
+                    {article.title}
+                  </h1>
+                  <div className="flex items-center gap-4 text-xs text-text-muted font-mono uppercase tracking-wider border-t border-border/60 pt-6">
+                    <span>
+                      {t("reading:reader.sentenceCount", {
+                        count: article.sentence_count || 0,
+                        formattedCount: formatter.formatNumber(
+                          article.sentence_count || 0,
+                        ),
+                      })}
+                    </span>
+                    {sourceLabel && (
+                      <>
+                        <span className="text-text-muted/40">/</span>
+                        <span>{sourceLabel}</span>
+                      </>
+                    )}
+                  </div>
+                </header>
+
+                {/* Content Rendering */}
+                {renderer ? (
+                  <div className="px-4">
+                    {renderer.render({
+                      bundle: {
+                        ...article,
+                        blocks: blocksForDisplay,
+                      },
+                      highlightSet: effectiveHighlightSet,
+                      studyWordSet: article.studyWordSet,
+                      studyPhraseSet: article.studyPhraseSet,
+                      emphasizedStudyWordSet,
+                      emphasizedStudyPhraseSet,
+                      knownWords: article.knownWords,
+                      showHighlights: true,
+                      interactiveLookupScope,
+                      getCollocations,
+                      unclearSentenceMap: article.unclearSentenceMap,
+                      onWordClick,
+                      onSentenceClick,
+                      onImageClick,
+                      trackerRef,
+                      visibleCount,
+                      metadata: article.metadata,
                     })}
-                  </span>
-                  {sourceLabel && (
-                    <>
-                      <span className="text-text-muted/40">/</span>
-                      <span>{sourceLabel}</span>
-                    </>
-                  )}
-                </div>
-              </header>
+                  </div>
+                ) : (
+                  <div
+                    className="prose prose-lg max-w-none font-serif md:text-xl leading-loose text-text-primary px-4"
+                    style={{ contain: "content" }}
+                    data-selected-word={selectedWord || ""}
+                    onClick={handleArticleClick}
+                  >
+                    {renderContent()}
 
-              {/* Content Rendering */}
-              {renderer ? (
-                <div className="px-4">
-                  {renderer.render({
-                    bundle: {
-                      ...article,
-                      blocks: blocksForDisplay,
-                    },
-                    highlightSet: effectiveHighlightSet,
-                    studyWordSet: article.studyWordSet,
-                    studyPhraseSet: article.studyPhraseSet,
-                    emphasizedStudyWordSet,
-                    emphasizedStudyPhraseSet,
-                    knownWords: article.knownWords,
-                    showHighlights: true,
-                    interactiveLookupScope,
-                    getCollocations,
-                    unclearSentenceMap: article.unclearSentenceMap,
-                    onWordClick,
-                    onSentenceClick,
-                    onImageClick,
-                    trackerRef,
-                    visibleCount,
-                    metadata: article.metadata,
-                  })}
-                </div>
-              ) : (
-                <div
-                  className="prose prose-lg max-w-none font-serif md:text-xl leading-loose text-text-primary px-4"
-                  style={{ contain: "content" }}
-                  data-selected-word={selectedWord || ""}
-                  onClick={handleArticleClick}
-                >
-                  {renderContent()}
+                    {/* Sentinel element for Intersection Observer */}
+                    {visibleCount < totalContentCount && (
+                      <div
+                        ref={sentinelRef}
+                        className="flex justify-center py-4 text-text-muted"
+                      >
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                        <span className="ms-2 text-xs font-mono">
+                          {t("reading:reader.loadingMore")}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+                <ReadingFinaleFooter />
+              </article>
+            )}
+          </main>
 
-                  {/* Sentinel element for Intersection Observer */}
-                  {visibleCount < totalContentCount && (
-                    <div
-                      ref={sentinelRef}
-                      className="flex justify-center py-4 text-text-muted"
-                    >
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      <span className="ms-2 text-xs font-mono">
-                        {t("reading:reader.loadingMore")}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-            </article>
+          {showBackToTop && (
+            <button
+              onClick={handleScrollToTop}
+              className="absolute bottom-4 end-4 md:bottom-6 md:end-8 z-40 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-surface-card/95 px-3 py-2 text-xs font-bold uppercase tracking-wide text-text-secondary shadow-xl backdrop-blur-sm transition-all duration-200 hover:bg-surface-raisedHover hover:text-text-primary"
+              title={t("reading:actions.backToTop")}
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">
+                {t("reading:actions.top")}
+              </span>
+            </button>
           )}
-        </main>
-
-        {showBackToTop && (
-          <button
-            onClick={handleScrollToTop}
-            className="absolute bottom-4 end-4 md:bottom-6 md:end-8 z-40 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-surface-card/95 px-3 py-2 text-xs font-bold uppercase tracking-wide text-text-secondary shadow-xl backdrop-blur-sm transition-all duration-200 hover:bg-surface-raisedHover hover:text-text-primary"
-            title={t("reading:actions.backToTop")}
-          >
-            <ArrowUp className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{t("reading:actions.top")}</span>
-          </button>
-        )}
-      </div>
+        </div>
+      </ReadingFinale>
     </div>
   );
 };

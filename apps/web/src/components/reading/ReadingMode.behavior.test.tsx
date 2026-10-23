@@ -15,7 +15,7 @@ import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { ToastProvider } from "../ui";
 import ReadingMode, { sortReadingArticleListItems } from "./ReadingMode";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
-import { authService } from "@lumoralingo/api";
+import { authService, type SourceShelfItem } from "@lumoralingo/api";
 import {
   ClientReadCache,
   createCacheScope,
@@ -84,6 +84,8 @@ interface ReadingTrackerMockInstance {
 }
 
 interface MockReaderViewProps {
+  terminalBookSection?: boolean;
+  finaleBook?: SourceShelfItem | null;
   article: {
     id: string;
     title: string;
@@ -135,6 +137,7 @@ const readingTrackerMocks = vi.hoisted(() => ({
 }));
 
 const sharedMocks = vi.hoisted(() => ({
+  useReadingBookItem: vi.fn(),
   useWordExplainer: vi.fn(),
   handleWordClick: vi.fn(),
 }));
@@ -245,6 +248,8 @@ vi.mock("./ReaderView", async () => {
       return (
         <div
           data-testid="reader-view"
+          data-terminal-book-section={props.terminalBookSection}
+          data-finale-book-title={props.finaleBook?.title}
           data-interactive-lookup-scope={props.interactiveLookupScope}
         >
           <div>{props.reviewWorkspaceHeader}</div>
@@ -496,6 +501,8 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@lumoralingo/shared")>();
   return {
     ...actual,
+    // Library persistence is exercised by the shared readingBook SQL tests.
+    useReadingBookItem: sharedMocks.useReadingBookItem,
     // Workspace orchestration only. Real content/progress ownership is covered
     // by ReadingMode.persistence.behavior.test.tsx.
     loadReadingContent: async (
@@ -558,6 +565,7 @@ describe("ReadingMode behavior", () => {
 
   beforeEach(() => {
     apiAuthMocks.authFetch.mockReset();
+    sharedMocks.useReadingBookItem.mockReset();
     cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage());
     const scope = createCacheScope("https://reader.test", "account-a");
     cacheFixture.cache.setScope(scope);
@@ -813,6 +821,58 @@ describe("ReadingMode behavior", () => {
       "epub:book-one:2",
     ]);
   });
+
+  it.each([
+    ["unknown bootstrap", undefined, false],
+    ["unknown navigation", {}, false],
+    [
+      "next chapter",
+      { navigation: { next: { source_id: "epub:book-one:1" } } },
+      false,
+    ],
+    ["confirmed final chapter", { navigation: { next: null } }, true],
+  ])(
+    "wires the Library book only for a %s",
+    async (_name, bootstrap, terminal) => {
+      const book: SourceShelfItem = {
+        item_db_id: 41,
+        item_id: "canonical-book",
+        item_type: "book",
+        title: "The actual Library book",
+        mode_capabilities: { reading: "native" },
+      };
+      sharedMocks.useReadingBookItem.mockImplementation(({ enabled }) =>
+        enabled ? book : undefined,
+      );
+      readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+      readingApiMocks.getReadingBundle.mockResolvedValue({
+        ...readingBundle(0, "Final chapter title"),
+        reader_bootstrap: bootstrap
+          ? { lookup: { count: 0, capped: false }, ...bootstrap }
+          : undefined,
+      });
+      render(
+        <ToastProvider>
+          <MemoryRouter
+            initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+          >
+            <ReadingMode />
+          </MemoryRouter>
+        </ToastProvider>,
+      );
+      const reader = await screen.findByTestId("reader-view");
+      expect(reader).toHaveAttribute(
+        "data-terminal-book-section",
+        String(terminal),
+      );
+      expect(reader.getAttribute("data-finale-book-title")).toBe(
+        terminal ? book.title : null,
+      );
+      expect(sharedMocks.useReadingBookItem).toHaveBeenLastCalledWith(
+        expect.objectContaining({ itemId: "book-one", enabled: terminal }),
+      );
+    },
+  );
 
   it("opens a direct resume target before hydrating the chapter library", async () => {
     readerViewMocks.deferInitialPositionReady = true;

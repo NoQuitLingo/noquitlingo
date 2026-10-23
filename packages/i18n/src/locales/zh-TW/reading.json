@@ -1,4 +1,10 @@
 {
+  "finale": {
+    "close": "闔上書本",
+    "pull": "上拉闔上書本",
+    "release": "放開慶祝讀完",
+    "dismiss": "收起書籍封面"
+  },
   "progressConflict": {
     "title": "選擇閱讀位置",
     "description": "請選擇本章要保留的位置。僅處理這些待同步的位置紀錄，不刪除學習答案或歷史。",

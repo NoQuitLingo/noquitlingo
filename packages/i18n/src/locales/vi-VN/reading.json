@@ -1,4 +1,10 @@
 {
+  "finale": {
+    "close": "Đóng sách",
+    "pull": "Kéo lên để đóng sách",
+    "release": "Thả tay để ăn mừng",
+    "dismiss": "Ẩn bìa sách"
+  },
   "progressConflict": {
     "title": "Chọn vị trí đọc",
     "description": "Chọn vị trí cần giữ cho chương này. Chỉ xử lý các bản ghi vị trí chưa đồng bộ này; câu trả lời và lịch sử học vẫn được giữ.",
