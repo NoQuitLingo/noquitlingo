@@ -10,6 +10,7 @@ import {
 import { ActivityCalendar } from "react-activity-calendar";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { ContributionCalendarDetails } from "./ContributionCalendarDetails";
+import { StatsChartReveal } from "../StatsChartReveal";
 import {
   buildContributionActivities,
   getResponsiveBlockSize,
@@ -19,6 +20,7 @@ import {
 
 interface StudyContributionGraphProps {
   dailyData: DailyStudyItem[];
+  visitKey?: string;
 }
 
 const ACTIVITY_THEME = {
@@ -41,7 +43,10 @@ const ACTIVITY_THEME = {
 const CALENDAR_END_PADDING_PX = 20;
 const WEEKDAY_LABELS = ["mon", "wed", "fri"] as const;
 
-const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
+const StudyContributionGraph = ({
+  dailyData,
+  visitKey,
+}: StudyContributionGraphProps) => {
   const { formatter, t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -248,19 +253,21 @@ const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
   return (
     <div className="space-y-3">
       <div ref={containerRef} className="w-full">
-        <div
-          ref={scrollContainerRef}
-          className="no-scrollbar w-full overflow-x-auto overscroll-x-contain pb-1"
-        >
+        <StatsChartReveal visitKey={visitKey} cells="rect[data-date]">
           <div
-            className="w-max min-w-full"
-            style={{ paddingRight: CALENDAR_END_PADDING_PX }}
+            ref={scrollContainerRef}
+            className="no-scrollbar w-full overflow-x-auto overscroll-x-contain pb-1"
           >
-            <ContributionCalendarDetails activities={activityData}>
-              {calendar}
-            </ContributionCalendarDetails>
+            <div
+              className="w-max min-w-full"
+              style={{ paddingRight: CALENDAR_END_PADDING_PX }}
+            >
+              <ContributionCalendarDetails activities={activityData}>
+                {calendar}
+              </ContributionCalendarDetails>
+            </div>
           </div>
-        </div>
+        </StatsChartReveal>
       </div>
       <div className="flex flex-col items-end gap-2 text-[11px] font-mono text-text-muted sm:flex-row sm:items-center sm:justify-end">
         <span>{t("learning:performance.heatmap.comparedActiveDays")}</span>

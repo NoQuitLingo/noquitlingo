@@ -302,7 +302,7 @@ describe("PerformanceReport loading", () => {
     }
   });
 
-  it("shows a responsive, accessible dashboard skeleton until initial metrics load", async () => {
+  it("keeps labeled cards and chart shells visible until initial metrics load", async () => {
     const performanceRequest =
       createDeferred<ReturnType<typeof statisticsSnapshot>>();
     const profileRequest = createDeferred<typeof profileData>();
@@ -328,8 +328,10 @@ describe("PerformanceReport loading", () => {
       name: "Loading statistics dashboard",
     });
     expect(loadingStatus).toHaveAttribute("aria-busy", "true");
-    expect(screen.getAllByTestId("stats-kpi-skeleton")).toHaveLength(4);
-    expect(screen.getByTestId("stats-kpi-skeleton-grid")).toHaveClass(
+    expect(loadingStatus).toHaveClass("sr-only");
+    expect(screen.getAllByTestId("stats-kpi-card")).toHaveLength(4);
+    expect(screen.getAllByText("—")).toHaveLength(4);
+    expect(screen.getByTestId("stats-kpi-grid")).toHaveClass(
       "grid-cols-2",
       "sm:grid-cols-4",
     );

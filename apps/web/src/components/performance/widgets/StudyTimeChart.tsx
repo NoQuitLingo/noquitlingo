@@ -10,6 +10,7 @@ import { type LocaleFormatter, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { getStudyTimeTooltipPosition } from "./studyTimeTooltipPosition";
+import { StatsChartReveal } from "../StatsChartReveal";
 
 interface DailyStudyItem {
   date: string;
@@ -37,6 +38,7 @@ interface DailyStudyItem {
 
 interface StudyTimeChartProps {
   dailyData: DailyStudyItem[];
+  visitKey?: string;
 }
 
 interface StudyTimeTooltipState {
@@ -234,7 +236,7 @@ const StudyTimeTooltip = ({
   );
 };
 
-const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
+const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
   const { formatter, t } = useI18n();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [activeBarIndex, setActiveBarIndex] = useState<number | null>(null);
@@ -338,61 +340,63 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
           {formatStudyDuration(formatter, 0)}
         </div>
 
-        <div
-          ref={scrollContainerRef}
-          className="no-scrollbar overflow-x-auto overscroll-x-contain pb-1"
-          onScroll={() => setHoverTooltip(null)}
-        >
+        <StatsChartReveal visitKey={visitKey}>
           <div
-            className="relative h-40 min-w-full overflow-x-clip border-l border-b border-border flex items-end gap-1 px-2"
-            style={{ width: `${minChartWidth}px` }}
+            ref={scrollContainerRef}
+            className="no-scrollbar overflow-x-auto overscroll-x-contain pb-1"
+            onScroll={() => setHoverTooltip(null)}
           >
-            {/* Bars */}
-            {dailyData.map((d, i) => {
-              const safeTotal = d.total > 0 ? d.total : 1;
-              const barHeight =
-                d.total > 0 ? Math.max((d.total / maxTime) * 100, 2) : 0;
+            <div
+              className="relative h-40 min-w-full overflow-x-clip border-l border-b border-border flex items-end gap-1 px-2"
+              style={{ width: `${minChartWidth}px` }}
+            >
+              {/* Bars */}
+              {dailyData.map((d, i) => {
+                const safeTotal = d.total > 0 ? d.total : 1;
+                const barHeight =
+                  d.total > 0 ? Math.max((d.total / maxTime) * 100, 2) : 0;
 
-              return (
-                <button
-                  key={i}
-                  type="button"
-                  className="flex-1 group/bar relative isolate flex flex-col justify-end hover:z-50 focus:outline-none"
-                  style={{ height: "100%" }}
-                  onMouseEnter={(event) => showHoverTooltip(i, event)}
-                  onFocus={(event) => showHoverTooltip(i, event)}
-                  onMouseLeave={() => setHoverTooltip(null)}
-                  onBlur={() => setHoverTooltip(null)}
-                  onClick={() => setActiveBarIndex(i)}
-                  aria-label={t("learning:performance.chart.viewDetails", {
-                    period: formatStudyPeriod(formatter, d),
-                  })}
-                >
-                  {/* Stacked Bar */}
-                  <div
-                    className={`relative z-10 w-full flex flex-col justify-end overflow-hidden rounded-t-sm ${activeBarIndex === i ? "ring-2 ring-action-primary-bg/60" : ""}`}
-                    style={{ height: `${barHeight}%` }}
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    className="flex-1 group/bar relative isolate flex flex-col justify-end hover:z-50 focus:outline-none"
+                    style={{ height: "100%" }}
+                    onMouseEnter={(event) => showHoverTooltip(i, event)}
+                    onFocus={(event) => showHoverTooltip(i, event)}
+                    onMouseLeave={() => setHoverTooltip(null)}
+                    onBlur={() => setHoverTooltip(null)}
+                    onClick={() => setActiveBarIndex(i)}
+                    aria-label={t("learning:performance.chart.viewDetails", {
+                      period: formatStudyPeriod(formatter, d),
+                    })}
                   >
-                    {STUDY_TIME_SERIES.map((series) => (
-                      <div
-                        key={series.key}
-                        className={`w-full ${series.className}`}
-                        style={{
-                          height: hiddenSeries.has(series.key)
-                            ? "0%"
-                            : `${(series.getSeconds(d) / safeTotal) * 100}%`,
-                        }}
-                      />
-                    ))}
-                  </div>
+                    {/* Stacked Bar */}
+                    <div
+                      className={`relative z-10 w-full flex flex-col justify-end overflow-hidden rounded-t-sm ${activeBarIndex === i ? "ring-2 ring-action-primary-bg/60" : ""}`}
+                      style={{ height: `${barHeight}%` }}
+                    >
+                      {STUDY_TIME_SERIES.map((series) => (
+                        <div
+                          key={series.key}
+                          className={`w-full ${series.className}`}
+                          style={{
+                            height: hiddenSeries.has(series.key)
+                              ? "0%"
+                              : `${(series.getSeconds(d) / safeTotal) * 100}%`,
+                          }}
+                        />
+                      ))}
+                    </div>
 
-                  {/* Hover Highlight Overlay */}
-                  <div className="absolute inset-0 z-20 bg-surface-card/40 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none rounded-t-sm" />
-                </button>
-              );
-            })}
+                    {/* Hover Highlight Overlay */}
+                    <div className="absolute inset-0 z-20 bg-surface-card/40 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none rounded-t-sm" />
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        </StatsChartReveal>
         {hoverDay && hoverTooltip && typeof document !== "undefined"
           ? createPortal(
               <StudyTimeTooltip

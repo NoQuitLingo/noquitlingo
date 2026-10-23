@@ -15,6 +15,7 @@ import {
   usePerformanceStats,
   useStudyTimeDetail,
   useStatisticsCalendar,
+  useCacheAdmission,
   PERFORMANCE_GRANULARITY_OPTIONS,
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
@@ -24,7 +25,14 @@ import Card from "./cards/Card";
 import StudyTimeChart from "./widgets/StudyTimeChart";
 import PodcastChannelRanking from "./widgets/PodcastChannelRanking";
 import StudyContributionGraph from "./widgets/StudyContributionGraph";
-import PerformanceReportSkeleton from "./PerformanceReportSkeleton";
+import {
+  LearningTrendsSkeleton,
+  LearningActivitySkeleton,
+  PodcastRankingSkeleton,
+} from "./PerformanceReportSkeleton";
+import { StatsMetricValue } from "./StatsMetricValue";
+import { useStatsEntrance } from "./useStatsEntrance";
+import { useStatsScrollContinuity } from "./useStatsScrollContinuity";
 import {
   buildLearningTrendsCsv,
   selectLearningActivityDailyData,
@@ -80,7 +88,10 @@ export function PerformanceRefreshNotice({
  */
 const PerformanceReport = () => {
   const { formatter, t, locale } = useI18n();
-  const [granularity, setGranularity] = useState<PerformanceGranularity>("day");
+  const [{ granularity, visit }, setPeriod] = useState({
+    granularity: "day" as PerformanceGranularity,
+    visit: 0,
+  });
   const days = getPerformanceWindowDays(granularity);
   const calendar = useStatisticsCalendar();
   const runtime = {
@@ -90,6 +101,10 @@ const PerformanceReport = () => {
     calendar,
     locale,
   };
+  const admission = useCacheAdmission(runtime.cache);
+  const scopeKey = `${admission.scope}:${admission.epoch}:${calendar.timezone}`;
+  const visitKey = `${scopeKey}:${visit}`;
+  const { scrollRef, contentRef, capture } = useStatsScrollContinuity(scopeKey);
   const {
     stats: data,
     profile,
@@ -110,6 +125,12 @@ const PerformanceReport = () => {
       isProfileLoading ||
       detailQuery.isLoading ||
       yearQuery.isLoading);
+  const {
+    ref: kpiRef,
+    entered,
+    reducedMotion,
+  } = useStatsEntrance(visitKey, Boolean(data || profile));
+  const metricMotion = { visitKey, entered, reducedMotion };
   const loadError =
     error || profileError || detailQuery.error || yearQuery.error;
   const refresh = () =>
@@ -152,13 +173,9 @@ const PerformanceReport = () => {
         severity: "warning",
       });
   }, [loadError]);
-  const detailPlaceholder = (
+  const unavailableSection = (
     <p className="py-8 text-center text-sm text-text-muted">
-      {t(
-        detailQuery.error
-          ? "learning:performance.errors.sectionUnavailable"
-          : "common:status.loading",
-      )}
+      {t("learning:performance.errors.sectionUnavailable")}
     </p>
   );
 
@@ -189,7 +206,12 @@ const PerformanceReport = () => {
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col lg:bg-surface-desktopCanvas">
       <AppTopNav activeTab="stats" />
-      <section className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain bg-surface-canvas lg:bg-surface-desktopCanvas">
+      <section
+        ref={scrollRef}
+        data-stats-scroll=""
+        style={{ scrollbarGutter: "stable", overflowAnchor: "none" }}
+        className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain bg-surface-canvas lg:bg-surface-desktopCanvas"
+      >
         <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas lg:hidden" />
         <div className="fixed inset-0 opacity-30 pointer-events-none lg:hidden">
           <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
@@ -204,9 +226,12 @@ const PerformanceReport = () => {
           }}
         />
 
-        <div className="relative z-10 mx-auto max-w-7xl p-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:p-5 sm:pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:px-12 md:pt-4 md:pb-12">
+        <div
+          ref={contentRef}
+          className="relative z-10 mx-auto max-w-7xl p-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:p-5 sm:pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:px-12 md:pt-4 md:pb-12"
+        >
           {/* Header */}
-          <header className="mb-3 flex flex-col justify-between gap-4 sm:mb-4 sm:gap-6">
+          <header className="sticky top-0 z-20 mb-3 flex flex-col justify-between gap-4 bg-surface-canvas/95 backdrop-blur-xl sm:mb-4 sm:gap-6 lg:bg-surface-desktopCanvas/95">
             {/* Date Range Selector */}
             <div className="flex items-center justify-between gap-4">
               <div className="no-scrollbar flex min-w-0 items-center gap-0.5 overflow-x-auto sm:gap-1">
@@ -216,7 +241,12 @@ const PerformanceReport = () => {
                     type="button"
                     aria-pressed={granularity === option.value}
                     onClick={() => {
-                      setGranularity(option.value);
+                      if (granularity === option.value) return;
+                      capture();
+                      setPeriod({
+                        granularity: option.value,
+                        visit: visit + 1,
+                      });
                     }}
                     className={`inline-flex shrink-0 items-center whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-focus-ring/50 sm:px-4 sm:py-3 ${
                       granularity === option.value
@@ -230,9 +260,7 @@ const PerformanceReport = () => {
               </div>
             </div>
           </header>
-          {loading ? (
-            <PerformanceReportSkeleton />
-          ) : !hasData ? (
+          {!loading && !hasData ? (
             <div className="flex min-h-[45vh] items-center justify-center p-8 text-center text-status-error-fg">
               <div
                 role="alert"
@@ -257,8 +285,23 @@ const PerformanceReport = () => {
             </div>
           ) : (
             <>
-              {/* KPI Cards Row */}
-              <div className="mb-8 grid grid-cols-2 sm:grid-cols-4 gap-2 sm:mb-10 sm:gap-4 md:mb-12 md:gap-6">
+              {loading ? (
+                <span
+                  className="sr-only"
+                  role="status"
+                  aria-busy="true"
+                  aria-label={t("learning:performance.loading.dashboard")}
+                >
+                  {t("learning:performance.loading.dashboard")}
+                </span>
+              ) : null}
+              {/* Labels remain visible while each metric awaits its own data. */}
+              <div
+                ref={kpiRef}
+                data-stats-section="summary"
+                data-testid="stats-kpi-grid"
+                className="mb-8 grid grid-cols-2 sm:grid-cols-4 gap-2 sm:mb-10 sm:gap-4 md:mb-12 md:gap-6"
+              >
                 {/* Study Time Card */}
                 <div
                   data-testid="stats-kpi-card"
@@ -270,12 +313,18 @@ const PerformanceReport = () => {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {study_time
-                        ? formatter.formatDuration(
-                            study_time.total_minutes * 60,
-                            { maxUnits: 2, unitDisplay: "narrow" },
-                          )
-                        : "—"}
+                      <StatsMetricValue
+                        {...metricMotion}
+                        value={
+                          study_time ? study_time.total_minutes * 60 : null
+                        }
+                        format={(value) =>
+                          formatter.formatDuration(Math.round(value), {
+                            maxUnits: 2,
+                            unitDisplay: "narrow",
+                          })
+                        }
+                      />
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                       {t("learning:performance.kpis.totalTime")}
@@ -294,12 +343,16 @@ const PerformanceReport = () => {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {reading_stats
-                        ? formatter.formatNumber(reading_stats.total_words, {
+                      <StatsMetricValue
+                        {...metricMotion}
+                        value={reading_stats?.total_words ?? null}
+                        format={(value) =>
+                          formatter.formatNumber(Math.round(value), {
                             notation: "compact",
                             maximumFractionDigits: 1,
                           })
-                        : "—"}
+                        }
+                      />
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                       {t("learning:performance.kpis.wordsRead")}
@@ -318,9 +371,13 @@ const PerformanceReport = () => {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {reading_stats
-                        ? formatter.formatNumber(reading_stats.articles_count)
-                        : "—"}
+                      <StatsMetricValue
+                        {...metricMotion}
+                        value={reading_stats?.articles_count ?? null}
+                        format={(value) =>
+                          formatter.formatNumber(Math.round(value))
+                        }
+                      />
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                       {t("learning:performance.kpis.articles")}
@@ -339,12 +396,16 @@ const PerformanceReport = () => {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {profile
-                        ? formatter.formatNumber(profile.clear_rate, {
+                      <StatsMetricValue
+                        {...metricMotion}
+                        value={profile?.clear_rate ?? null}
+                        format={(value) =>
+                          formatter.formatNumber(value, {
                             style: "percent",
                             maximumFractionDigits: 0,
                           })
-                        : "—"}
+                        }
+                      />
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                       {t("learning:performance.kpis.clearRate")}
@@ -353,7 +414,10 @@ const PerformanceReport = () => {
                 </div>
               </div>
 
-              <div className="mb-8 sm:mb-10 md:mb-12">
+              <div
+                data-stats-section="trends"
+                className="mb-8 sm:mb-10 md:mb-12"
+              >
                 <Card
                   title={t("learning:performance.sections.trends")}
                   action={
@@ -395,44 +459,61 @@ const PerformanceReport = () => {
                 >
                   <div className="pt-2">
                     {studyTimeDetail ? (
-                      <StudyTimeChart dailyData={studyTimeDetail.daily} />
+                      <StudyTimeChart
+                        dailyData={studyTimeDetail.daily}
+                        visitKey={visitKey}
+                      />
+                    ) : detailQuery.error && !detailQuery.isLoading ? (
+                      unavailableSection
                     ) : (
-                      detailPlaceholder
+                      <div aria-hidden="true">
+                        <LearningTrendsSkeleton />
+                      </div>
                     )}
                   </div>
                 </Card>
               </div>
 
-              <div className="mb-8 sm:mb-10 md:mb-12">
+              <div
+                data-stats-section="activity"
+                className="mb-8 sm:mb-10 md:mb-12"
+              >
                 <Card title={t("learning:performance.sections.activity")}>
                   {yearQuery.data ? (
                     <StudyContributionGraph
-                      key={`${runtime.cache.getScope()}:${calendar.timezone}`}
+                      key={scopeKey}
+                      visitKey={visitKey}
                       dailyData={selectLearningActivityDailyData({
                         contributionDaily,
                         trendDaily: [],
                       })}
                     />
+                  ) : yearQuery.error && !yearQuery.isLoading ? (
+                    unavailableSection
                   ) : (
-                    <p className="py-8 text-center text-sm text-text-muted">
-                      {t(
-                        yearQuery.error
-                          ? "learning:performance.errors.sectionUnavailable"
-                          : "common:status.loading",
-                      )}
-                    </p>
+                    <div aria-hidden="true">
+                      <LearningActivitySkeleton />
+                    </div>
                   )}
                 </Card>
               </div>
 
-              <div className="mb-8 sm:mb-10 md:mb-12">
+              <div
+                data-stats-section="ranking"
+                className="mb-8 sm:mb-10 md:mb-12"
+              >
                 <Card title={t("learning:performance.sections.podcastRanking")}>
                   {studyTimeDetail ? (
                     <PodcastChannelRanking
                       channels={studyTimeDetail.podcast_channels}
+                      visitKey={visitKey}
                     />
+                  ) : detailQuery.error && !detailQuery.isLoading ? (
+                    unavailableSection
                   ) : (
-                    detailPlaceholder
+                    <div aria-hidden="true">
+                      <PodcastRankingSkeleton />
+                    </div>
                   )}
                 </Card>
               </div>

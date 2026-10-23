@@ -111,6 +111,8 @@ describe("PodcastChannelRanking", () => {
     const rows = screen.getAllByRole("listitem");
     expect(within(rows[0]).getByText("Long Channel")).toBeVisible();
     expect(within(rows[1]).getByText("Short Channel")).toBeVisible();
+    expect(rows[0].style.getPropertyValue("--stats-row-delay")).toBe("0ms");
+    expect(rows[1].style.getPropertyValue("--stats-row-delay")).toBe("80ms");
   });
 
   it("formats 3000 minutes (50 hours) with hours and minutes", () => {
