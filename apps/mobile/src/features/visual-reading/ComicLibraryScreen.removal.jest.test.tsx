@@ -57,7 +57,9 @@ jest.mock(
 jest.mock("lucide-react-native", () => ({
   AlertTriangle: () => null,
   Images: () => null,
+  MoreHorizontal: () => null,
   ScanText: () => null,
+  Trash2: () => null,
   RefreshCw: () => null,
   Search: () => null,
   Plus: () => null,
@@ -131,9 +133,15 @@ it("cancels, confirms the exact comic ID without opening, and retries safe inlin
   );
   const user = userEvent.setup();
   render(<ComicLibraryScreen embeddedInLibraryPager />);
+  await user.press(
+    screen.getByRole("button", { name: "More options for Comic One" }),
+  );
   await user.press(screen.getByRole("button", { name: /Remove Comic One/ }));
   await user.press(screen.getByRole("button", { name: "Cancel" }));
   expect(mockRemove).not.toHaveBeenCalled();
+  await user.press(
+    screen.getByRole("button", { name: "More options for Comic One" }),
+  );
   await user.press(screen.getByRole("button", { name: /Remove Comic One/ }));
   await user.press(screen.getByRole("button", { name: "Remove" }));
   expect(mockRemove).toHaveBeenCalledWith("comic", "comic/exact:id", {
@@ -165,9 +173,16 @@ it("offers removal on unreadable comics, but never uses filename or list positio
   ];
   const user = userEvent.setup();
   render(<ComicLibraryScreen embeddedInLibraryPager />);
+  await user.press(
+    screen.getByRole("button", { name: "More options for No identity" }),
+  );
   expect(
     screen.queryByRole("button", { name: /Remove No identity/ }),
   ).toBeNull();
+  await user.press(
+    screen.getByRole("button", { name: "More options for Comic One" }),
+  );
+  expect(screen.queryByLabelText("Start OCR for Comic One")).toBeNull();
   await user.press(screen.getByRole("button", { name: /Remove Comic One/ }));
   await user.press(screen.getByRole("button", { name: "Remove" }));
   expect(mockRemove).toHaveBeenCalledWith("comic", "comic/exact:id", {
@@ -179,6 +194,9 @@ it("offers removal on unreadable comics, but never uses filename or list positio
 it("retains the separate OCR and reader actions", async () => {
   const user = userEvent.setup();
   render(<ComicLibraryScreen embeddedInLibraryPager />);
+  await user.press(
+    screen.getByRole("button", { name: "More options for Comic One" }),
+  );
   await user.press(screen.getByLabelText("Start OCR for Comic One"));
   expect(mockStartOcr).toHaveBeenCalledWith(
     "comic:comic/exact:id:0",

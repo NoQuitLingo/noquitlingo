@@ -1,5 +1,5 @@
-import { StyleSheet, View } from "react-native";
-import { MoreHorizontal, Trash2 } from "lucide-react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { MoreHorizontal, ScanText, Trash2 } from "lucide-react-native";
 
 import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -16,12 +16,14 @@ export function LibraryCoverMenu({
   removeLabel,
   onToggle,
   onRemove,
+  scanAction,
 }: {
   expanded: boolean;
   optionsLabel: string;
   removeLabel: string;
   onToggle: () => void;
   onRemove?: () => void;
+  scanAction?: { label: string; busy?: boolean; onPress: () => void };
 }) {
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(coverMenuStyles);
@@ -47,6 +49,35 @@ export function LibraryCoverMenu({
           </View>
         )}
       </StyledPressable>
+      {expanded && scanAction ? (
+        <StyledPressable
+          accessibilityLabel={scanAction.label}
+          accessibilityRole="button"
+          accessibilityState={{
+            busy: Boolean(scanAction.busy),
+            disabled: Boolean(scanAction.busy),
+          }}
+          disabled={scanAction.busy}
+          onPress={(event) => {
+            event?.stopPropagation();
+            scanAction.onPress();
+          }}
+          style={styles.touchTarget}
+        >
+          {({ pressed }) => (
+            <View
+              pointerEvents="none"
+              style={[styles.button, pressed && styles.pressed]}
+            >
+              {scanAction.busy ? (
+                <ActivityIndicator color={colors.text.primary} size="small" />
+              ) : (
+                <ScanText color={colors.text.primary} size={16} />
+              )}
+            </View>
+          )}
+        </StyledPressable>
+      ) : null}
       {expanded && onRemove ? (
         <StyledPressable
           accessibilityLabel={removeLabel}
@@ -62,7 +93,7 @@ export function LibraryCoverMenu({
               pointerEvents="none"
               style={[styles.button, pressed && styles.pressed]}
             >
-              <Trash2 color={colors.status.errorFg} size={16} />
+              <Trash2 color={colors.status.error} size={16} />
             </View>
           )}
         </StyledPressable>

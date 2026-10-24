@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import { AlertTriangle, Images, ScanText } from "lucide-react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { AlertTriangle, Images } from "lucide-react-native";
 import { type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -12,6 +12,7 @@ import {
 
 import { CachedCoverImage } from "../../components/CachedCoverImage";
 import { MobileLibraryCoverPlaceholder } from "../../components/library/MobileLibraryCoverPlaceholder";
+import { LibraryCoverMenu } from "../../components/library/LibraryCoverMenu";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { rgbaToken } from "../../styles/tokens";
@@ -119,6 +120,7 @@ export function ComicLibraryCard({
   const { formatter, t } = useI18n();
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(comicCardStyles);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const title = String(
     item.title || item.filename || t("content:comic.untitled"),
   ).trim();
@@ -154,6 +156,8 @@ export function ComicLibraryCard({
       }
     : undefined;
   const canOpen = Boolean(itemId) && state !== "unreadable";
+  const canRemove =
+    typeof item.id === "string" && Boolean(item.id.trim()) && Boolean(onRemove);
   const isOcrBusy = Boolean(isStartingOcrJob) || isActiveOcrJob(ocrJob);
   const ocrLabelState = getOcrJobLabelState(ocrJob);
   const ocrLabel = ocrLabelState
@@ -177,6 +181,7 @@ export function ComicLibraryCard({
         accessibilityState={{ disabled: !canOpen }}
         disabled={!canOpen}
         onPress={() => {
+          setIsMenuOpen(false);
           playMobileHaptic("selection");
           onOpen(item);
         }}
@@ -209,29 +214,6 @@ export function ComicLibraryCard({
           </Text>
         </View>
 
-        {canOpen ? (
-          <StyledPressable
-            accessibilityLabel={t("content:comic.startOcr", { title })}
-            accessibilityRole="button"
-            accessibilityState={{ busy: isOcrBusy, disabled: isOcrBusy }}
-            disabled={isOcrBusy}
-            onPress={(event) => {
-              event.stopPropagation();
-              onStartOcrJob(item);
-            }}
-            style={({ pressed }) => [
-              styles.ocrButton,
-              pressed ? styles.overlayPressed : null,
-            ]}
-          >
-            {isOcrBusy ? (
-              <ActivityIndicator color={colors.text.primary} size="small" />
-            ) : (
-              <ScanText color={colors.text.primary} size={16} />
-            )}
-          </StyledPressable>
-        ) : null}
-
         {pageCount > 0 ? (
           <View style={styles.pageBadge}>
             <Text numberOfLines={1} style={styles.pageBadgeText}>
@@ -243,6 +225,35 @@ export function ComicLibraryCard({
           </View>
         ) : null}
       </StyledPressable>
+
+      {canOpen || canRemove ? (
+        <LibraryCoverMenu
+          expanded={isMenuOpen}
+          optionsLabel={t("sources:library.bookOverlay.options", { title })}
+          removeLabel={t("content:libraryRemoval.a11y", { title })}
+          onToggle={() => setIsMenuOpen((previous) => !previous)}
+          scanAction={
+            canOpen
+              ? {
+                  label: t("content:comic.startOcr", { title }),
+                  busy: isOcrBusy,
+                  onPress: () => {
+                    setIsMenuOpen(false);
+                    onStartOcrJob(item);
+                  },
+                }
+              : undefined
+          }
+          onRemove={
+            canRemove
+              ? () => {
+                  setIsMenuOpen(false);
+                  onRemove?.(item);
+                }
+              : undefined
+          }
+        />
+      ) : null}
 
       <View style={styles.metadata}>
         <Text numberOfLines={2} style={styles.title}>
@@ -256,24 +267,6 @@ export function ComicLibraryCard({
           {lastRead ? t("content:comic.lastReadAt", { date: lastRead }) : " "}
         </Text>
       </View>
-      {typeof item.id === "string" && item.id.trim() && onRemove ? (
-        <StyledPressable
-          accessibilityRole="button"
-          accessibilityLabel={t("content:libraryRemoval.a11y", { title })}
-          onPress={(event) => {
-            event.stopPropagation();
-            onRemove(item);
-          }}
-          style={({ pressed }) => [
-            styles.removeButton,
-            pressed ? styles.overlayPressed : null,
-          ]}
-        >
-          <Text style={styles.removeText}>
-            {t("content:libraryRemoval.action")}
-          </Text>
-        </StyledPressable>
-      ) : null}
     </View>
   );
 }
@@ -336,31 +329,6 @@ const comicCardStyles = createThemedStyles(({ colors, shadows }) => ({
     overflow: "hidden",
     paddingHorizontal: 2,
   },
-  ocrButton: {
-    alignItems: "center",
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
-    borderColor: colors.border.default,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    height: 36,
-    justifyContent: "center",
-    position: "absolute",
-    right: 8,
-    top: 8,
-    width: 36,
-    zIndex: 20,
-  },
-  overlayPressed: {
-    backgroundColor: colors.surface.cardHover,
-  },
-  removeButton: {
-    minHeight: 44,
-    borderRadius: 10,
-    justifyContent: "center",
-    paddingHorizontal: 4,
-    paddingVertical: 8,
-  },
-  removeText: { color: colors.status.errorFg, fontSize: 12, fontWeight: "600" },
   pageBadge: {
     backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
     borderColor: colors.border.default,

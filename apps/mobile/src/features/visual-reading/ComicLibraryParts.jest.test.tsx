@@ -20,7 +20,9 @@ jest.mock("../../utils/navHelpers", () => ({
 jest.mock("lucide-react-native", () => ({
   AlertTriangle: () => null,
   Images: () => null,
+  MoreHorizontal: () => null,
   ScanText: () => null,
+  Trash2: () => null,
 }));
 jest.mock("react-native-reanimated", () => ({
   ...require("react-native-reanimated/mock"),
@@ -54,7 +56,12 @@ beforeEach(() => jest.clearAllMocks());
 it("reveals only the comic artwork after display while metadata and controls remain usable", () => {
   const onOpen = jest.fn();
   const onStartOcrJob = jest.fn();
-  const props = { imageAuthToken: null, onOpen, onStartOcrJob };
+  const props = {
+    imageAuthToken: null,
+    onOpen,
+    onStartOcrJob,
+    onRemove: jest.fn(),
+  };
   const view = render(<ComicLibraryCard item={comic} {...props} />);
   const image = screen.getByTestId("comic-cover-image");
   expect(placeholder()).toHaveStyle({ position: "absolute", opacity: 1 });
@@ -62,10 +69,20 @@ it("reveals only the comic artwork after display while metadata and controls rem
   expect(image.props.transition).toBe(0);
   expect(withTiming).not.toHaveBeenCalled();
   expect(screen.getByText("ZIP comic")).toBeVisible();
+  expect(screen.queryByLabelText("Start OCR for First Comic")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: /Remove First Comic/ }),
+  ).toBeNull();
+  fireEvent.press(
+    screen.getByRole("button", { name: "More options for First Comic" }),
+  );
   const ocr = screen.getByLabelText("Start OCR for First Comic");
+  const remove = screen.getByRole("button", { name: /Remove First Comic/ });
+  expect(screen.getAllByRole("button").slice(-2)).toEqual([ocr, remove]);
   expect(ocr).toBeEnabled();
   fireEvent.press(ocr, { stopPropagation: jest.fn() });
   expect(onStartOcrJob).toHaveBeenCalledWith(comic);
+  expect(screen.queryByLabelText("Start OCR for First Comic")).toBeNull();
   expect(onOpen).not.toHaveBeenCalled();
   expect(mockHaptic).not.toHaveBeenCalled();
   fireEvent.press(screen.getByLabelText("First Comic"));
@@ -84,6 +101,37 @@ it("reveals only the comic artwork after display while metadata and controls rem
   );
   expect(screen.getByTestId("comic-cover-image")).toBe(image);
   expectLibraryFade();
+});
+
+it("disables a busy Scan without disabling removal or opening the reader", () => {
+  const onStartOcrJob = jest.fn();
+  const onOpen = jest.fn();
+  const onRemove = jest.fn();
+  render(
+    <ComicLibraryCard
+      item={comic}
+      imageAuthToken={null}
+      isStartingOcrJob
+      onOpen={onOpen}
+      onStartOcrJob={onStartOcrJob}
+      onRemove={onRemove}
+    />,
+  );
+  fireEvent.press(
+    screen.getByRole("button", { name: "More options for First Comic" }),
+  );
+  const scan = screen.getByLabelText("Start OCR for First Comic");
+  expect(scan).toBeDisabled();
+  fireEvent.press(scan);
+  expect(onStartOcrJob).not.toHaveBeenCalled();
+  const remove = screen.getByRole("button", { name: /Remove First Comic/ });
+  expect(remove).toBeEnabled();
+  fireEvent.press(remove);
+  expect(onRemove).toHaveBeenCalledWith(comic);
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole("button", { name: /Remove First Comic/ }),
+  ).toBeNull();
 });
 
 it.each(["missing", "unavailable"])(

@@ -1,6 +1,8 @@
 import React from "react";
 import {
+  act,
   cleanupAsync,
+  fireEvent,
   renderAsync,
   screen,
 } from "@testing-library/react-native/pure";
@@ -48,6 +50,10 @@ it("uses the scoped cover owner without state labels or actions below the cover"
   expect(screen.getByText("8 pages")).toBeTruthy();
   expect(screen.getByText("ZIP comic")).toBeTruthy();
   expect(screen.getByLabelText("Comic")).toBeTruthy();
+  expect(screen.queryByLabelText("Start OCR for Comic")).toBeNull();
+  await act(async () => {
+    fireEvent.press(screen.getByLabelText("More options for Comic"));
+  });
   expect(screen.getByLabelText("Start OCR for Comic")).toBeTruthy();
 });
 
