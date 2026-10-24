@@ -23,7 +23,7 @@ import {
 import { localBatchChanges } from "./changes";
 
 const APPLICATION_ID = 0x4c4c4441; // LLDA: never shares the disposable LLCH schema.
-const VERSION = 2;
+const VERSION = 3;
 // Eleven bindings per record; stay below older SQLite's 999-variable limit.
 const UPSERT_ROWS = 80;
 function idsByCollection(
@@ -136,6 +136,14 @@ export async function createSqliteLocalDataStorage(
       await tx.run(
         "ALTER TABLE local_scopes ADD COLUMN erased INTEGER NOT NULL DEFAULT 0",
       );
+    if (version.user_version < 3) {
+      // Inclusion membership is ordered by its exact ID, not by a second copy
+      // of that ID. Migrate before admitting readers so cursors never see mixed
+      // old/new ordering. The transaction preserves payloads, IDs and journals.
+      await tx.run(
+        "UPDATE local_records SET ordering = '', order_key = '' WHERE collection = 'statistics-inclusions' AND ordering = id",
+      );
+    }
     await tx.run(`PRAGMA user_version = ${VERSION}`);
   });
   const listeners = new Set<(change: LocalChange) => void>();

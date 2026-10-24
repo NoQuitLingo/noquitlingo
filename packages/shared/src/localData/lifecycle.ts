@@ -5,7 +5,7 @@ import type { LocalDataRuntime } from "./runtime";
 /** Reuse the application's existing focus/connectivity owners. The sidecar is
  * still reachable without an internet interface; background preparation pauses. */
 export function bindLocalDataLifecycle(runtime: LocalDataRuntime) {
-  let previous: boolean | undefined;
+  let previous: string | undefined;
   const update = () => {
     let loopback = false;
     try {
@@ -15,11 +15,12 @@ export function bindLocalDataLifecycle(runtime: LocalDataRuntime) {
     } catch {
       /* No source admitted. */
     }
-    const available =
-      focusManager.isFocused() && (onlineManager.isOnline() || loopback);
-    if (available === previous) return;
-    previous = available;
-    runtime.setAvailable(available);
+    const focused = focusManager.isFocused();
+    const available = focused && (onlineManager.isOnline() || loopback);
+    const state = `${available}:${focused}`;
+    if (state === previous) return;
+    previous = state;
+    runtime.setAvailable(available, focused);
   };
   const removers = [
     focusManager.subscribe(update),

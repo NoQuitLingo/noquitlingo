@@ -395,7 +395,8 @@ export async function synchronizeStatistics(
             "statistics-inclusions",
             `${id}:${eventId}`,
             { eventId },
-            { parent: id },
+            // Membership needs only the ID tie-breaker, not another long key.
+            { parent: id, order: "" },
           ),
         ),
         checkpoint: checkpoint(),
@@ -501,6 +502,22 @@ export function aggregateStatisticsDays(
       };
     });
 }
+async function readStableStatistics<T>(
+  context: LocalReadContext,
+  checkpointId: string,
+  read: () => Promise<T>,
+): Promise<T> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const before = await context.checkpoint(checkpointId);
+    const result = await read();
+    const after = await context.checkpoint(checkpointId);
+    // A superseded snapshot may be collected between any two awaited reads.
+    // Never publish a mixture of its totals and a partially removed inclusion
+    // set. Account retirement is fenced separately by the read context.
+    if (before?.snapshot === after?.snapshot) return result;
+  }
+  throw new LocalDataError("conflict");
+}
 export function statisticsLocalResource(options: {
   timezone: string;
   days: number;
@@ -546,11 +563,11 @@ export function statisticsLocalResource(options: {
         )
       )
         return false;
-      // Prepared pages are deliberately invisible until the active pointer is
-      // committed. Reprojecting the previous report for every page only competes
-      // with native acquisition, and can restart missing-data loading sections.
+      // Staging and collection cannot change the active report. Reprojecting
+      // for every batch only competes with acquisition/maintenance.
       return !(
-        change.checkpoints?.includes(pendingId(options.timezone)) &&
+        (change.checkpoints?.includes(pendingId(options.timezone)) ||
+          change.checkpoints?.includes("statistics:cleanup")) &&
         !change.checkpoints.includes(id) &&
         change.collections.every((collection) =>
           [
@@ -563,267 +580,272 @@ export function statisticsLocalResource(options: {
       );
     },
     async read(context) {
-      const active = await context.checkpoint(id);
-      const cursor = active?.cursor as { id: string } | undefined;
-      const snapshot = cursor
-        ? ((await readRecord(context, "resource-snapshots", metaId(cursor.id)))
-            ?.value as unknown as StatisticsSnapshot | undefined)
-        : undefined;
-      if (!snapshot || !cursor) return { complete: false };
-      const window = snapshot.windows.find(
-        (window) => window.days === options.days,
-      );
-      if (!window) return { complete: false };
-      const shifted = options.dateKey !== snapshot.coverage_end;
-      const cutoff =
-        (shifted ? Date.now() : Date.parse(snapshot.as_of)) -
-        options.days * 86400000;
-      const feedStart = shifted
-        ? new Date(cutoff).toISOString().slice(0, 10)
-        : window.feed_start_inclusive;
-      const instantStart = getCalendarDateKey(cutoff, options.timezone);
-      const savedDays = (
-        await readLocalWindow(
-          context,
-          { collection: "statistics-days", parent: cursor.id },
-          snapshot.daily.length,
-        )
-      ).records.map((row) => row.value as unknown as DailyActivity);
-      if (savedDays.length !== snapshot.daily.length)
-        return { complete: false };
-      const days = new Map<string, DailyActivity>();
-      for (const saved of savedDays) {
-        if (saved.date > options.dateKey) continue;
-        if (!shifted) {
-          if (
-            saved.date > window.boundary_through &&
-            saved.date <= window.end_inclusive
-          )
-            days.set(saved.date, { ...saved });
-          continue;
-        }
-        if (saved.date < feedStart && saved.date < instantStart) continue;
-        const row = { ...saved };
-        if (row.date < feedStart) {
-          for (const field of [
-            "reading",
-            "sentence_study",
-            "visual_reading",
-            "youtube",
-            "podcast_normal",
-            "podcast_intensive",
-            "podcast",
-          ] as const)
-            row[field] = 0;
-        }
-        // Daily totals cannot recover a new rolling timestamp boundary. Keep
-        // only known interior Voice/Review data and mark this window partial.
-        // Missing boundary/new-day history is never asserted to be zero.
-        if (row.date <= instantStart)
-          row.voice = row.sentence_review_ms = row.article_review_ms = 0;
-        days.set(row.date, row);
-      }
-      if (!shifted)
-        for (const row of window.boundary_days) days.set(row.date, { ...row });
-      const totals = JSON.parse(
-        JSON.stringify(window.totals),
-      ) as PerformanceData;
-      const serverReview = {
-        sentence: window.sentence_review_ms,
-        article: window.article_review_ms,
-      };
-      if (shifted) {
-        const raw = blank(options.dateKey);
-        for (const row of days.values())
-          for (const field of fields) raw[field] += row[field];
-        serverReview.sentence = raw.sentence_review_ms;
-        serverReview.article = raw.article_review_ms;
-        const sentence_review = Math.floor(serverReview.sentence / 1000),
-          article_review = Math.floor(serverReview.article / 1000);
-        const breakdown = {
-          reading: raw.reading,
-          sentence_study: raw.sentence_study,
-          visual_reading: raw.visual_reading,
-          youtube: raw.youtube,
-          voice: raw.voice,
-          podcast: raw.podcast,
-          sentence_review,
-          article_review,
-          review: sentence_review + article_review,
-        };
-        const total =
-          raw.reading +
-          raw.sentence_study +
-          raw.visual_reading +
-          raw.youtube +
-          raw.voice +
-          raw.podcast +
-          breakdown.review;
-        totals.study_time = {
-          total_seconds: total,
-          total_minutes: roundHalfEven(total / 60),
-          breakdown,
-        };
-      }
-      const events = await localActivities(context);
-      const included = new Set(
-        (
-          await readRecords(
+      return readStableStatistics(context, id, async () => {
+        const active = await context.checkpoint(id);
+        const cursor = active?.cursor as { id: string } | undefined;
+        const snapshot = cursor
+          ? ((
+              await readRecord(context, "resource-snapshots", metaId(cursor.id))
+            )?.value as unknown as StatisticsSnapshot | undefined)
+          : undefined;
+        if (!snapshot || !cursor) return { complete: false };
+        const window = snapshot.windows.find(
+          (window) => window.days === options.days,
+        );
+        if (!window) return { complete: false };
+        const shifted = options.dateKey !== snapshot.coverage_end;
+        const cutoff =
+          (shifted ? Date.now() : Date.parse(snapshot.as_of)) -
+          options.days * 86400000;
+        const feedStart = shifted
+          ? new Date(cutoff).toISOString().slice(0, 10)
+          : window.feed_start_inclusive;
+        const instantStart = getCalendarDateKey(cutoff, options.timezone);
+        const savedDays = (
+          await readLocalWindow(
             context,
-            "statistics-inclusions",
-            events.map(
-              (event) =>
-                `${cursor.id}:${"kind" in event ? event.event.dedupe_key : event.request.event_id}`,
-            ),
+            { collection: "statistics-days", parent: cursor.id },
+            snapshot.daily.length,
           )
-        ).map((row) => (row.value as { eventId: string }).eventId),
-      );
-      const pendingPodcast = new Map<string, number>();
-      const reviewMilliseconds = { sentence: 0, article: 0 };
-      for (const event of events) {
-        if ("kind" in event) {
-          if (included.has(event.event.dedupe_key)) continue;
-          const instant = Date.parse(event.event.occurred_at);
-          if (instant < cutoff) continue;
-          const date = getCalendarDateKey(instant, options.timezone);
-          if (date > options.dateKey) continue;
-          const row = days.get(date) ?? blank(date),
-            kind = event.event.attributes.review_kind;
-          row[
-            kind === "article" ? "article_review_ms" : "sentence_review_ms"
-          ] += event.event.duration_ms;
-          reviewMilliseconds[kind] += event.event.duration_ms;
-          days.set(date, row);
-          continue;
-        }
-        if (included.has(event.request.event_id)) continue;
-        const request = event.request;
-        const field =
-          request.source_type === "comic" ? "visual_reading" : request.mode;
-        const podcast =
-          field === "podcast_normal" || field === "podcast_intensive";
-        for (const contribution of event.contributions ?? [
-          { date: request.local_date, seconds: request.active_seconds_delta },
-        ]) {
-          if (
-            contribution.date < feedStart ||
-            contribution.date > options.dateKey
-          )
+        ).records.map((row) => row.value as unknown as DailyActivity);
+        if (savedDays.length !== snapshot.daily.length)
+          return { complete: false };
+        const days = new Map<string, DailyActivity>();
+        for (const saved of savedDays) {
+          if (saved.date > options.dateKey) continue;
+          if (!shifted) {
+            if (
+              saved.date > window.boundary_through &&
+              saved.date <= window.end_inclusive
+            )
+              days.set(saved.date, { ...saved });
             continue;
-          const row = days.get(contribution.date) ?? blank(contribution.date);
-          row[field] += contribution.seconds;
-          if (podcast) {
-            row.podcast += contribution.seconds;
-            pendingPodcast.set(
-              request.source_id,
-              (pendingPodcast.get(request.source_id) ?? 0) +
-                contribution.seconds,
-            );
           }
+          if (saved.date < feedStart && saved.date < instantStart) continue;
+          const row = { ...saved };
+          if (row.date < feedStart) {
+            for (const field of [
+              "reading",
+              "sentence_study",
+              "visual_reading",
+              "youtube",
+              "podcast_normal",
+              "podcast_intensive",
+              "podcast",
+            ] as const)
+              row[field] = 0;
+          }
+          // Daily totals cannot recover a new rolling timestamp boundary. Keep
+          // only known interior Voice/Review data and mark this window partial.
+          // Missing boundary/new-day history is never asserted to be zero.
+          if (row.date <= instantStart)
+            row.voice = row.sentence_review_ms = row.article_review_ms = 0;
           days.set(row.date, row);
-          totals.study_time.total_seconds =
-            (totals.study_time.total_seconds ?? 0) + contribution.seconds;
-          totals.study_time.breakdown ??= {};
-          const category = podcast ? "podcast" : field;
-          totals.study_time.breakdown[category] =
-            (totals.study_time.breakdown[category] ?? 0) + contribution.seconds;
         }
-      }
-      for (const kind of ["sentence", "article"] as const) {
-        const serverMilliseconds = serverReview[kind];
-        const seconds =
-          Math.floor((serverMilliseconds + reviewMilliseconds[kind]) / 1000) -
-          Math.floor(serverMilliseconds / 1000);
-        totals.study_time.total_seconds =
-          (totals.study_time.total_seconds ?? 0) + seconds;
-        totals.study_time.breakdown ??= {};
-        totals.study_time.breakdown[`${kind}_review`] =
-          (totals.study_time.breakdown[`${kind}_review`] ?? 0) + seconds;
-        totals.study_time.breakdown.review =
-          (totals.study_time.breakdown.review ?? 0) + seconds;
-      }
-      totals.study_time.total_minutes = roundHalfEven(
-        (totals.study_time.total_seconds ?? 0) / 60,
-      );
-      const feeds = (
-        await readLocalWindow(
-          context,
-          { collection: "statistics-feeds", parent: cursor.id },
-          snapshot.feed_rows,
-        )
-      ).records.map((row) => row.value as unknown as DailyFeed);
-      const channels = new Map<
-        number,
-        StatisticsDetail["podcast_channels"][number]
-      >();
-      for (const row of feeds) {
-        if (row.date < feedStart || row.date > options.dateKey) continue;
-        const previous = channels.get(row.feed_id) ?? {
-          feed_id: row.feed_id,
-          title: row.title,
-          image_url: row.image_url,
-          total_seconds: 0,
-          total_minutes: 0,
+        if (!shifted)
+          for (const row of window.boundary_days)
+            days.set(row.date, { ...row });
+        const totals = JSON.parse(
+          JSON.stringify(window.totals),
+        ) as PerformanceData;
+        const serverReview = {
+          sentence: window.sentence_review_ms,
+          article: window.article_review_ms,
         };
-        previous.total_seconds += row.normal_seconds + row.intensive_seconds;
-        channels.set(row.feed_id, previous);
-      }
-      const episodes = (
-        await readRecords(context, "podcast-episodes", [
-          ...pendingPodcast.keys(),
-        ])
-      ).map((row) => row.value as unknown as SavedPodcastEpisode);
-      const feedMetadata = new Map(
-        (
-          await readRecords(
+        if (shifted) {
+          const raw = blank(options.dateKey);
+          for (const row of days.values())
+            for (const field of fields) raw[field] += row[field];
+          serverReview.sentence = raw.sentence_review_ms;
+          serverReview.article = raw.article_review_ms;
+          const sentence_review = Math.floor(serverReview.sentence / 1000),
+            article_review = Math.floor(serverReview.article / 1000);
+          const breakdown = {
+            reading: raw.reading,
+            sentence_study: raw.sentence_study,
+            visual_reading: raw.visual_reading,
+            youtube: raw.youtube,
+            voice: raw.voice,
+            podcast: raw.podcast,
+            sentence_review,
+            article_review,
+            review: sentence_review + article_review,
+          };
+          const total =
+            raw.reading +
+            raw.sentence_study +
+            raw.visual_reading +
+            raw.youtube +
+            raw.voice +
+            raw.podcast +
+            breakdown.review;
+          totals.study_time = {
+            total_seconds: total,
+            total_minutes: roundHalfEven(total / 60),
+            breakdown,
+          };
+        }
+        const events = await localActivities(context);
+        const included = new Set(
+          (
+            await readRecords(
+              context,
+              "statistics-inclusions",
+              events.map(
+                (event) =>
+                  `${cursor.id}:${"kind" in event ? event.event.dedupe_key : event.request.event_id}`,
+              ),
+            )
+          ).map((row) => (row.value as { eventId: string }).eventId),
+        );
+        const pendingPodcast = new Map<string, number>();
+        const reviewMilliseconds = { sentence: 0, article: 0 };
+        for (const event of events) {
+          if ("kind" in event) {
+            if (included.has(event.event.dedupe_key)) continue;
+            const instant = Date.parse(event.event.occurred_at);
+            if (instant < cutoff) continue;
+            const date = getCalendarDateKey(instant, options.timezone);
+            if (date > options.dateKey) continue;
+            const row = days.get(date) ?? blank(date),
+              kind = event.event.attributes.review_kind;
+            row[
+              kind === "article" ? "article_review_ms" : "sentence_review_ms"
+            ] += event.event.duration_ms;
+            reviewMilliseconds[kind] += event.event.duration_ms;
+            days.set(date, row);
+            continue;
+          }
+          if (included.has(event.request.event_id)) continue;
+          const request = event.request;
+          const field =
+            request.source_type === "comic" ? "visual_reading" : request.mode;
+          const podcast =
+            field === "podcast_normal" || field === "podcast_intensive";
+          for (const contribution of event.contributions ?? [
+            { date: request.local_date, seconds: request.active_seconds_delta },
+          ]) {
+            if (
+              contribution.date < feedStart ||
+              contribution.date > options.dateKey
+            )
+              continue;
+            const row = days.get(contribution.date) ?? blank(contribution.date);
+            row[field] += contribution.seconds;
+            if (podcast) {
+              row.podcast += contribution.seconds;
+              pendingPodcast.set(
+                request.source_id,
+                (pendingPodcast.get(request.source_id) ?? 0) +
+                  contribution.seconds,
+              );
+            }
+            days.set(row.date, row);
+            totals.study_time.total_seconds =
+              (totals.study_time.total_seconds ?? 0) + contribution.seconds;
+            totals.study_time.breakdown ??= {};
+            const category = podcast ? "podcast" : field;
+            totals.study_time.breakdown[category] =
+              (totals.study_time.breakdown[category] ?? 0) +
+              contribution.seconds;
+          }
+        }
+        for (const kind of ["sentence", "article"] as const) {
+          const serverMilliseconds = serverReview[kind];
+          const seconds =
+            Math.floor((serverMilliseconds + reviewMilliseconds[kind]) / 1000) -
+            Math.floor(serverMilliseconds / 1000);
+          totals.study_time.total_seconds =
+            (totals.study_time.total_seconds ?? 0) + seconds;
+          totals.study_time.breakdown ??= {};
+          totals.study_time.breakdown[`${kind}_review`] =
+            (totals.study_time.breakdown[`${kind}_review`] ?? 0) + seconds;
+          totals.study_time.breakdown.review =
+            (totals.study_time.breakdown.review ?? 0) + seconds;
+        }
+        totals.study_time.total_minutes = roundHalfEven(
+          (totals.study_time.total_seconds ?? 0) / 60,
+        );
+        const feeds = (
+          await readLocalWindow(
             context,
-            "podcast-feeds",
-            episodes.map((episode) => String(episode.feed_id)),
+            { collection: "statistics-feeds", parent: cursor.id },
+            snapshot.feed_rows,
           )
-        ).map((row) => [row.id, row.value as unknown as CachedPodcastFeed]),
-      );
-      for (const episode of episodes) {
-        const feed = feedMetadata.get(String(episode.feed_id));
-        if (!feed) continue; // Unknown channel metadata is not a zero total.
-        const channel = channels.get(feed.id) ?? {
-          feed_id: feed.id,
-          title: feed.title,
-          image_url: feed.image_url ?? null,
-          total_seconds: 0,
-          total_minutes: 0,
-        };
-        channel.total_seconds += pendingPodcast.get(String(episode.id)) ?? 0;
-        channels.set(feed.id, channel);
-      }
-      const daily = aggregateStatisticsDays(
-        [...days.values()],
-        options.granularity,
-      );
-      return {
-        data: {
-          totals,
-          asOf: snapshot.as_of,
-          detail: {
-            daily,
-            total_seconds: daily.reduce((sum, row) => sum + row.total, 0),
-            podcast_channels: [...channels.values()]
-              .sort(
-                (a, b) =>
-                  b.total_seconds - a.total_seconds || a.feed_id - b.feed_id,
-              )
-              .slice(0, 10)
-              .map((row) => ({
-                ...row,
-                total_minutes: roundHalfEven(row.total_seconds / 60),
-              })),
-            meta: {
-              resolved_timezone: options.timezone,
-              granularity: options.granularity,
+        ).records.map((row) => row.value as unknown as DailyFeed);
+        const channels = new Map<
+          number,
+          StatisticsDetail["podcast_channels"][number]
+        >();
+        for (const row of feeds) {
+          if (row.date < feedStart || row.date > options.dateKey) continue;
+          const previous = channels.get(row.feed_id) ?? {
+            feed_id: row.feed_id,
+            title: row.title,
+            image_url: row.image_url,
+            total_seconds: 0,
+            total_minutes: 0,
+          };
+          previous.total_seconds += row.normal_seconds + row.intensive_seconds;
+          channels.set(row.feed_id, previous);
+        }
+        const episodes = (
+          await readRecords(context, "podcast-episodes", [
+            ...pendingPodcast.keys(),
+          ])
+        ).map((row) => row.value as unknown as SavedPodcastEpisode);
+        const feedMetadata = new Map(
+          (
+            await readRecords(
+              context,
+              "podcast-feeds",
+              episodes.map((episode) => String(episode.feed_id)),
+            )
+          ).map((row) => [row.id, row.value as unknown as CachedPodcastFeed]),
+        );
+        for (const episode of episodes) {
+          const feed = feedMetadata.get(String(episode.feed_id));
+          if (!feed) continue; // Unknown channel metadata is not a zero total.
+          const channel = channels.get(feed.id) ?? {
+            feed_id: feed.id,
+            title: feed.title,
+            image_url: feed.image_url ?? null,
+            total_seconds: 0,
+            total_minutes: 0,
+          };
+          channel.total_seconds += pendingPodcast.get(String(episode.id)) ?? 0;
+          channels.set(feed.id, channel);
+        }
+        const daily = aggregateStatisticsDays(
+          [...days.values()],
+          options.granularity,
+        );
+        return {
+          data: {
+            totals,
+            asOf: snapshot.as_of,
+            detail: {
+              daily,
+              total_seconds: daily.reduce((sum, row) => sum + row.total, 0),
+              podcast_channels: [...channels.values()]
+                .sort(
+                  (a, b) =>
+                    b.total_seconds - a.total_seconds || a.feed_id - b.feed_id,
+                )
+                .slice(0, 10)
+                .map((row) => ({
+                  ...row,
+                  total_minutes: roundHalfEven(row.total_seconds / 60),
+                })),
+              meta: {
+                resolved_timezone: options.timezone,
+                granularity: options.granularity,
+              },
             },
           },
-        },
-        complete: options.dateKey === snapshot.coverage_end,
-      };
+          complete: options.dateKey === snapshot.coverage_end,
+        };
+      });
     },
     async isSynchronizationComplete(context) {
       const pending = await context.checkpoint(pendingId(options.timezone));
@@ -872,24 +894,47 @@ export function statisticsLocalResource(options: {
 export async function pruneStatisticsSnapshots(
   context: LocalReadContext,
 ): Promise<boolean> {
+  const saved = await context.checkpoint("statistics:cleanup");
+  let after =
+    (saved?.cursor as { order: string; id: string } | null | undefined) ??
+    undefined;
+  const checkpoint = (cursor?: LocalCursor) => ({
+    id: "statistics:cleanup",
+    recipe: 1,
+    cursor: cursor ? { order: cursor.order, id: cursor.id } : null,
+    coverage: "partial" as const,
+    snapshot: null,
+    synchronizedAt: Date.now(),
+  });
   const metadata = await context.query({
     collection: "resource-snapshots",
     parent: "statistics",
     limit: 200,
+    after,
   });
   for (const row of metadata.records) {
     const snapshot = row.value as unknown as StatisticsSnapshot;
-    // Only synchronization artifacts are collected. Business contributions and
-    // pending operations are never age-evicted. Allow in-flight readers to finish.
-    if (Date.now() - Date.parse(snapshot.as_of) < 10 * 60_000) continue;
+    const next = { order: row.order, id: row.id };
+    // Age is only a collection delay, not a reader lease. Report projection
+    // revalidates publication; contributions and operations are never evicted.
+    if (Date.now() - Date.parse(snapshot.as_of) < 10 * 60_000) {
+      after = next;
+      continue;
+    }
     const active = await context.checkpoint(activeId(snapshot.timezone));
     const pending = await context.checkpoint(pendingId(snapshot.timezone));
     if (
       active?.snapshot === snapshot.snapshot_id ||
       (pending?.coverage === "partial" &&
         pending.snapshot === snapshot.snapshot_id)
-    )
+    ) {
+      after = next;
       continue;
+    }
+    const ifCheckpoint = {
+      id: activeId(snapshot.timezone),
+      snapshot: active?.snapshot ?? null,
+    };
     for (const collection of [
       "statistics-days",
       "statistics-feeds",
@@ -903,24 +948,37 @@ export async function pruneStatisticsSnapshots(
       if (page.records.length) {
         await context.commit({
           origin: "remote",
+          ifCheckpoint,
           removals: page.records.map(({ id }) => ({ collection, id })),
+          // Resume this snapshot until its children are gone, even after restart.
+          checkpoint: checkpoint(after),
         });
         return true;
       }
     }
     await context.commit({
       origin: "remote",
+      ifCheckpoint,
       removals: [{ collection: row.collection, id: row.id }],
+      checkpoint: checkpoint(next),
     });
     return true;
   }
-  return false;
+  // Protected first-page rows must not hide eligible snapshots further on.
+  // Reset at the end so later passes reconsider newly superseded/aged rows.
+  if (metadata.next || saved?.cursor)
+    await context.commit({
+      origin: "remote",
+      checkpoint: checkpoint(metadata.next ?? undefined),
+    });
+  return metadata.next !== null;
 }
 export function registerStatisticsPreparation(runtime: LocalDataRuntime) {
   const removeCleanup = runtime.registerRecipe({
     id: "statistics:cleanup",
     feature: "statistics",
     kind: "metadata",
+    localOnly: true,
     run: pruneStatisticsSnapshots,
   });
   const removeHistory = runtime.registerRecipe({
@@ -949,7 +1007,12 @@ export function registerStatisticsPreparation(runtime: LocalDataRuntime) {
       return more;
     },
   });
+  const removePublicationObserver = runtime.subscribe((change) => {
+    if (change?.checkpoints?.some((id) => id.startsWith("statistics:active:")))
+      runtime.wakeRecipe("statistics:cleanup");
+  });
   return () => {
+    removePublicationObserver();
     removeCleanup();
     removeHistory();
   };

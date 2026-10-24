@@ -182,6 +182,8 @@ export interface PreparationRecipe {
   id: string;
   feature: string;
   kind: "metadata" | "asset";
+  /** Local maintenance may run foreground-offline; it must not make requests. */
+  localOnly?: true;
   /** One bounded batch; return true only when this recipe has more immediate work. */
   run(context: LocalReadContext): Promise<boolean>;
 }

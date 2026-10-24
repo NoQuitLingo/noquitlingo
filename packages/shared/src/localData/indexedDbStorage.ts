@@ -36,7 +36,7 @@ function request<T>(value: IDBRequest<T>): Promise<T> {
 export async function createIndexedDbLocalDataStorage(
   factory: IDBFactory = indexedDB,
 ): Promise<LocalDataStorage> {
-  const opening = factory.open("lumoralingo-client-data", 2);
+  const opening = factory.open("lumoralingo-client-data", 3);
   opening.onupgradeneeded = (event) => {
     const db = opening.result;
     if (event.oldVersion < 1) {
@@ -59,17 +59,35 @@ export async function createIndexedDbLocalDataStorage(
       operations.createIndex("pending", ["scope", "state", "sequence"]);
       operations.createIndex("entity", ["scope", "collection", "entityId"]);
     }
-    // IndexedDB populates the additive index from existing v1 journal rows.
-    // Records, checkpoints, generations and pending intent remain untouched.
-    opening
-      .transaction!.objectStore("operations")
-      .createIndex("entity-state", [
-        "scope",
-        "collection",
-        "entityId",
-        "state",
-        "sequence",
-      ]);
+    if (event.oldVersion < 2) {
+      // IndexedDB populates the additive index from existing v1 journal rows.
+      opening
+        .transaction!.objectStore("operations")
+        .createIndex("entity-state", [
+          "scope",
+          "collection",
+          "entityId",
+          "state",
+          "sequence",
+        ]);
+    }
+    if (event.oldVersion > 0 && event.oldVersion < 3) {
+      // The version-change transaction also excludes old readers/writers. Keep
+      // every inclusion identity and pending marker; only its duplicate order
+      // is removed, matching the SQLite upgrade and new projections.
+      const cursor = opening.transaction!.objectStore("records").openCursor();
+      cursor.onsuccess = () => {
+        const row = cursor.result;
+        if (!row) return;
+        const value = row.value as Scoped<LocalRecord>;
+        if (
+          value.collection === "statistics-inclusions" &&
+          value.order === value.id
+        )
+          row.update({ ...value, order: "" });
+        row.continue();
+      };
+    }
   };
   const db = await request(opening);
   db.onversionchange = () => db.close();

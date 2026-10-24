@@ -85,12 +85,20 @@ it("bounds exact-ID reads to unique requested keys while preserving filters and 
   expect(cursors).not.toHaveBeenCalled();
 });
 
-it("upgrades v1 without losing records or intent and reads each entity's blocker keys once", async () => {
+it.each([1, 2])("upgrades v%i to v3", async (version) => {
   vi.stubGlobal("BroadcastChannel", undefined);
   vi.stubGlobal("IDBKeyRange", IDBKeyRange);
+  const activeCheckpoint: LocalCheckpoint = {
+    id: "statistics:active:UTC",
+    recipe: 1,
+    coverage: "complete",
+    snapshot: "snapshot",
+    cursor: { id: "snapshot" },
+    synchronizedAt: 1,
+  };
   const factory = new IDBFactory();
   const legacy = await new Promise<IDBDatabase>((resolve, reject) => {
-    const opening = factory.open("lumoralingo-client-data", 1);
+    const opening = factory.open("lumoralingo-client-data", version);
     opening.onerror = () => reject(opening.error);
     opening.onsuccess = () => resolve(opening.result);
     opening.onupgradeneeded = () => {
@@ -112,24 +120,46 @@ it("upgrades v1 without losing records or intent and reads each entity's blocker
         "id",
       ]);
       records.put({
-        ...projectedRecord("notes", "same", { text: "saved v1" }),
+        ...projectedRecord(
+          "statistics-inclusions",
+          "snapshot:event",
+          { eventId: "event" },
+          { parent: "snapshot", order: "snapshot:event" },
+        ),
+        scope,
+        pendingOperation: null,
+      });
+      records.put({
+        ...projectedRecord(
+          "statistics-inclusions",
+          "snapshot:custom",
+          { eventId: "custom" },
+          { parent: "snapshot", order: "retained" },
+        ),
+        scope,
+      });
+      records.put({
+        ...projectedRecord("notes", "same", { text: "saved" }),
         scope,
         pendingOperation: "op:49",
       });
       db.createObjectStore("checkpoints", { keyPath: ["scope", "id"] }).put({
+        ...activeCheckpoint,
         scope,
-        id: "saved",
-        recipe: 1,
-        coverage: "complete",
-        snapshot: "v1",
-        cursor: null,
-        synchronizedAt: 1,
       });
       const operations = db.createObjectStore("operations", {
         keyPath: ["scope", "id"],
       });
       operations.createIndex("pending", ["scope", "state", "sequence"]);
       operations.createIndex("entity", ["scope", "collection", "entityId"]);
+      if (version === 2)
+        operations.createIndex("entity-state", [
+          "scope",
+          "collection",
+          "entityId",
+          "state",
+          "sequence",
+        ]);
       for (let i = 0; i < 50; i++) {
         const operation: LocalOperation = {
           id: `op:${i}`,
@@ -158,13 +188,48 @@ it("upgrades v1 without losing records or intent and reads each entity's blocker
   });
   const storage = await createIndexedDbLocalDataStorage(factory);
   cleanup.push(() => database.close());
-  expect(database.version).toBe(2);
+  expect(database.version).toBe(3);
   expect(await storage.generation(scope)).toBe(7);
+  expect(
+    await storage.query(scope, {
+      collection: "statistics-inclusions",
+      parent: "snapshot",
+      limit: 10,
+    }),
+  ).toMatchObject({
+    records: [
+      {
+        id: "snapshot:event",
+        order: "",
+        parent: "snapshot",
+        value: { eventId: "event" },
+        pendingOperation: null,
+      },
+      {
+        id: "snapshot:custom",
+        order: "retained",
+        parent: "snapshot",
+        value: { eventId: "custom" },
+      },
+    ],
+    next: null,
+  });
   const histories = vi.spyOn(IDBIndex.prototype, "getAll");
   const keys = vi.spyOn(IDBIndex.prototype, "openKeyCursor");
-  expect((await storage.operations(scope, 100)).map((row) => row.id)).toEqual(
+  const replay = await storage.operations(scope, 100);
+  expect(replay.map((row) => row.id)).toEqual(
     Array.from({ length: 25 }, (_, i) => `op:${i}`),
   );
+  expect(replay[0]).toEqual({
+    id: "op:0",
+    command: "notes.update",
+    collection: "notes",
+    entityId: "same",
+    payload: { edit: 0 },
+    basis: null,
+    sequence: 1,
+    state: "pending",
+  });
   expect(histories).not.toHaveBeenCalled();
   expect(keys).toHaveBeenCalledTimes(2);
   expect(
@@ -175,11 +240,15 @@ it("upgrades v1 without losing records or intent and reads each entity's blocker
         limit: 1,
       })
     ).records[0],
-  ).toMatchObject({ value: { text: "saved v1" }, pendingOperation: "op:49" });
-  expect(await storage.checkpoint(scope, "saved")).toMatchObject({
-    snapshot: "v1",
-    coverage: "complete",
+  ).toMatchObject({
+    id: "same",
+    order: "same",
+    value: { text: "saved" },
+    pendingOperation: "op:49",
   });
+  expect(await storage.checkpoint(scope, activeCheckpoint.id)).toEqual(
+    activeCheckpoint,
+  );
   const tx = database.transaction("operations", "readonly");
   const count = tx.objectStore("operations").count();
   expect(

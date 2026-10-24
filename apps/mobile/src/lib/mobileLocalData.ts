@@ -29,11 +29,10 @@ export function openMobileLocalData(): Promise<LocalDataStorage> {
     try {
       await lease.database.run("PRAGMA busy_timeout = 5000");
       await lease.database.run("PRAGMA foreign_keys = ON");
-      const storage = await createSqliteLocalDataStorage(lease.database);
-      // FULL rollback journal also supports older engine versions. Business
-      // commits do not inherit the disposable cache's WAL/NORMAL tradeoff.
+      // Migrations and business commits use the same durable rollback journal.
       await lease.database.run("PRAGMA journal_mode = DELETE");
       await lease.database.run("PRAGMA synchronous = FULL");
+      const storage = await createSqliteLocalDataStorage(lease.database);
       return storage;
     } catch (error) {
       await lease.close().catch(() => undefined);

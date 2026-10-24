@@ -57,6 +57,114 @@ afterEach(() => {
 });
 
 describe("durable local record contract", () => {
+  it("normalizes v2 inclusion ordering without changing saved work or the active checkpoint", async () => {
+    const { db, driver, storage: opening } = open();
+    const storage = await opening;
+    await storage.admit(scope);
+    const generation = await storage.admit(scope);
+    const checkpoint = {
+      id: "statistics:active:UTC",
+      recipe: 1,
+      cursor: { id: "snapshot" },
+      coverage: "complete" as const,
+      snapshot: "snapshot",
+      synchronizedAt: 1,
+    };
+    await storage.apply(scope, generation, {
+      origin: "local",
+      upserts: [
+        {
+          ...record("snapshot:event"),
+          collection: "statistics-inclusions",
+          parent: "snapshot",
+          value: { eventId: "event" },
+        },
+        {
+          ...record("snapshot:custom"),
+          collection: "statistics-inclusions",
+          parent: "snapshot",
+          order: "retained",
+          value: { eventId: "custom" },
+        },
+        record("note", "saved"),
+      ],
+      checkpoint,
+      operation: {
+        id: "unsent",
+        command: "notes.update",
+        collection: "notes",
+        entityId: "note",
+        payload: { text: "saved" },
+        basis: "1",
+      },
+    });
+    db.exec("PRAGMA user_version = 2");
+
+    const upgraded = await createSqliteLocalDataStorage(driver);
+    expect(db.prepare("PRAGMA user_version").get()?.user_version).toBe(3);
+    expect(await upgraded.generation(scope)).toBe(generation);
+    expect(
+      await upgraded.query(scope, {
+        collection: "statistics-inclusions",
+        parent: "snapshot",
+        limit: 1,
+      }),
+    ).toMatchObject({
+      records: [
+        {
+          id: "snapshot:event",
+          order: "",
+          parent: "snapshot",
+          value: { eventId: "event" },
+          pendingOperation: null,
+        },
+      ],
+      next: { order: "", id: "snapshot:event" },
+    });
+    // Continuation also verifies the persisted order_key was normalized.
+    expect(
+      await upgraded.query(scope, {
+        collection: "statistics-inclusions",
+        parent: "snapshot",
+        after: { order: "", id: "snapshot:event" },
+        limit: 10,
+      }),
+    ).toMatchObject({
+      records: [
+        {
+          id: "snapshot:custom",
+          order: "retained",
+          parent: "snapshot",
+          value: { eventId: "custom" },
+        },
+      ],
+      next: null,
+    });
+    expect(await upgraded.checkpoint(scope, checkpoint.id)).toEqual(checkpoint);
+    expect(await upgraded.operations(scope, 10)).toEqual([
+      {
+        id: "unsent",
+        command: "notes.update",
+        collection: "notes",
+        entityId: "note",
+        payload: { text: "saved" },
+        basis: "1",
+        sequence: 1,
+        state: "pending",
+      },
+    ]);
+    expect(
+      (await upgraded.query(scope, { collection: "notes", limit: 10 })).records,
+    ).toMatchObject([
+      {
+        id: "note",
+        order: "note",
+        parent: "book",
+        value: { text: "saved" },
+        pendingOperation: "unsent",
+      },
+    ]);
+  });
   it.each([undefined, "book"])(
     "seeks later pages with tied order values (parent %s)",
     async (parent) => {

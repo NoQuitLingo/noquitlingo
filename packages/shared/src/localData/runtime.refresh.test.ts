@@ -285,6 +285,41 @@ describe.each(["sqlite", "indexeddb"] as const)(
       expect(calls).toBe(2);
     });
 
+    it("finishes local cleanup offline and promptly resumes remote work on reconnect", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      const { runtime, wake } = await fixture(adapter);
+      wake.mockRestore();
+      runtime.setAvailable(false, true);
+      const remote = vi.fn(async () => false);
+      let batches = 0;
+      runtime.registerRecipe({
+        id: "remote",
+        feature: "navigation",
+        kind: "metadata",
+        run: remote,
+      });
+      runtime.registerRecipe({
+        id: "cleanup",
+        feature: "navigation",
+        kind: "metadata",
+        localOnly: true,
+        run: async () => ++batches < 3,
+      });
+      await vi.advanceTimersByTimeAsync(250);
+      expect(batches).toBe(1);
+      await vi.advanceTimersByTimeAsync(2750);
+      expect(batches).toBe(3);
+      expect(remote).not.toHaveBeenCalled();
+      expect(runtime.canSynchronize()).toBe(false);
+
+      // Completed local work has a distant due timer; reconnect must bring
+      // newly eligible remote preparation forward, not wait for that timer.
+      runtime.setAvailable(true);
+      await vi.advanceTimersByTimeAsync(250);
+      expect(remote).toHaveBeenCalledOnce();
+      expect(runtime.canSynchronize()).toBe(true);
+    });
+
     it("services every due peer promptly instead of leaving the next resource behind an idle timer", async () => {
       const { runtime, wake, context } = await fixture(adapter);
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

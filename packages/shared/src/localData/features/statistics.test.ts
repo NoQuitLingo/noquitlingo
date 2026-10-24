@@ -5,13 +5,14 @@ import { createSqliteLocalDataStorage } from "../sqliteStorage";
 import type { LocalReadContext } from "../contracts";
 import type { CacheSqlConnection } from "../../clientCache/sqliteStorage";
 import { createCacheScope } from "../../clientCache/identity";
-import { projectedRecord } from "../records";
+import { projectedRecord, readRecord } from "../records";
 import { buildReviewActiveAnalyticsEvent } from "../../utils/reviewActivityTracker";
 import { activityRecord } from "./activity";
 import {
   aggregateStatisticsDays,
   projectDailyActivity,
   projectStatisticsSnapshot,
+  pruneStatisticsSnapshots,
   statisticsLocalResource,
   synchronizeStatistics,
 } from "./statistics";
@@ -131,9 +132,9 @@ async function finish(ctx: LocalReadContext) {
     /* Resume bounded pages. */
   }
 }
-const event = (id: string) =>
+const event = (id: string, delivered = false) =>
   activityRecord({
-    delivered: false,
+    delivered,
     request: {
       event_id: id,
       source_type: "epub",
@@ -145,6 +146,174 @@ const event = (id: string) =>
   });
 
 describe("statistics snapshot publication", () => {
+  it("resumes cleanup past a full protected/young page and drains children before metadata", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse(asOf) + 20 * 60_000);
+    const ctx = await context();
+    const retained = ["UTC", "Asia/Tokyo"].flatMap((timezone) =>
+      ["active", "pending"].map((kind) => ({
+        id: `${timezone}:${kind}`,
+        timezone,
+        kind,
+      })),
+    );
+    const firstPage = [
+      ...Array.from({ length: 196 }, (_, i) =>
+        projectedRecord(
+          "resource-snapshots",
+          `statistics:metadata:young:${i}`,
+          {
+            snapshot_id: `young:${i}`,
+            timezone: "UTC",
+            as_of: new Date(Date.now()).toISOString(),
+          },
+          { parent: "statistics", order: "a" },
+        ),
+      ),
+      ...retained.map(({ id, timezone }) =>
+        projectedRecord(
+          "resource-snapshots",
+          `statistics:metadata:${id}`,
+          { snapshot_id: id, timezone, as_of: asOf },
+          { parent: "statistics", order: "a" },
+        ),
+      ),
+    ];
+    await ctx.commit({ origin: "remote", upserts: firstPage });
+    for (const { id, timezone, kind } of retained)
+      await ctx.commit({
+        origin: "remote",
+        upserts: [
+          projectedRecord(
+            "statistics-inclusions",
+            `${id}:event`,
+            { eventId: "event" },
+            { parent: id, order: "" },
+          ),
+        ],
+        checkpoint: {
+          id: `statistics:${kind}:${timezone}`,
+          recipe: 1,
+          cursor: { id },
+          coverage: kind === "pending" ? "partial" : "complete",
+          snapshot: id,
+          synchronizedAt: Date.now(),
+        },
+      });
+    await ctx.commit({
+      origin: "remote",
+      upserts: [
+        projectedRecord(
+          "resource-snapshots",
+          "statistics:metadata:obsolete",
+          { snapshot_id: "obsolete", timezone: "UTC", as_of: asOf },
+          { parent: "statistics", order: "z" },
+        ),
+      ],
+    });
+    for (let start = 0; start < 201; start += 200)
+      await ctx.commit({
+        origin: "remote",
+        upserts: Array.from({ length: Math.min(200, 201 - start) }, (_, i) =>
+          projectedRecord(
+            "statistics-inclusions",
+            `obsolete:${start + i}`,
+            { eventId: String(start + i) },
+            { parent: "obsolete", order: "" },
+          ),
+        ),
+      });
+
+    expect(await pruneStatisticsSnapshots(ctx)).toBe(true);
+    expect(await ctx.checkpoint("statistics:cleanup")).toMatchObject({
+      cursor: { order: "a", id: expect.any(String) },
+    });
+    // The persisted cursor resumes beyond all 200 protected/young rows, but a
+    // deletion turn still leaves the 201st child and its discoverable metadata.
+    expect(await pruneStatisticsSnapshots(ctx)).toBe(true);
+    expect(
+      (
+        await ctx.query({
+          collection: "statistics-inclusions",
+          parent: "obsolete",
+          limit: 200,
+        })
+      ).records,
+    ).toHaveLength(1);
+    expect(
+      await readRecord(
+        ctx,
+        "resource-snapshots",
+        "statistics:metadata:obsolete",
+      ),
+    ).toBeDefined();
+    expect(await pruneStatisticsSnapshots(ctx)).toBe(true);
+    expect(
+      await readRecord(
+        ctx,
+        "resource-snapshots",
+        "statistics:metadata:obsolete",
+      ),
+    ).toBeDefined();
+    while (await pruneStatisticsSnapshots(ctx)) {
+      /* Resume until both children and metadata are collected. */
+    }
+    const metadata = await ctx.query({
+      collection: "resource-snapshots",
+      parent: "statistics",
+      limit: 200,
+    });
+    expect(metadata.next).toBeNull();
+    expect(metadata.records.map((row) => row.id).sort()).toEqual(
+      firstPage.map((row) => row.id).sort(),
+    );
+    const inclusions = await ctx.query({
+      collection: "statistics-inclusions",
+      limit: 200,
+    });
+    expect(inclusions.records.map((row) => row.id).sort()).toEqual(
+      retained.map(({ id }) => `${id}:event`).sort(),
+    );
+  });
+
+  it("retries a projection when publication collects its old inclusions without double-counting acknowledged activity", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse(asOf) + 20 * 60_000);
+    const ctx = await context();
+    const first = "00000000-0000-4000-8000-000000000001";
+    const second = "00000000-0000-4000-8000-000000000002";
+    vi.mocked(apiPost).mockResolvedValue(snapshot(first, 10, 1));
+    vi.mocked(apiGet).mockResolvedValue({
+      snapshot_id: first,
+      event_ids: ["event:one"],
+      next_offset: null,
+    });
+    await finish(ctx);
+    await ctx.commit({ origin: "local", upserts: [event("event:one", true)] });
+    const query = ctx.query;
+    let replaced = false;
+    ctx.query = async (input) => {
+      if (input.collection === "statistics-inclusions" && !replaced) {
+        replaced = true;
+        vi.mocked(apiPost).mockResolvedValue(snapshot(second, 20, 1));
+        vi.mocked(apiGet).mockResolvedValue({
+          snapshot_id: second,
+          event_ids: ["event:one"],
+          next_offset: null,
+        });
+        await finish(ctx);
+        while (await pruneStatisticsSnapshots(ctx)) {
+          /* Collect the old report while its inclusion lookup is suspended. */
+        }
+        const collected = await query(input);
+        expect(collected.records).toEqual([]);
+        return collected;
+      }
+      return query(input);
+    };
+    const result = await resource().read(ctx);
+    expect(result.complete).toBe(true);
+    expect(result.data?.totals.study_time.total_seconds).toBe(20);
+  });
+
   it("keeps the previous snapshot until every inclusion page commits, including >200 receipts", async () => {
     const ctx = await context();
     vi.mocked(apiPost).mockResolvedValue(snapshot());

@@ -49,6 +49,7 @@ export class LocalDataRuntime {
   private preparation = new Set<string>();
   private recipeDue = new Map<string, number>();
   private enabled = true;
+  private localPreparationEnabled = true;
   private timer?: ReturnType<typeof setTimeout>;
   private unsubscribe?: () => void;
   private cacheSubscription?: () => void;
@@ -479,7 +480,7 @@ export class LocalDataRuntime {
     }
     if (this.recipes.has(recipe.id)) throw new LocalDataError("invalid-data");
     this.recipes.set(recipe.id, recipe);
-    this.wake();
+    this.wakeSoon();
     return () => {
       this.recipes.delete(recipe.id);
       this.recipeDue.delete(recipe.id);
@@ -487,16 +488,20 @@ export class LocalDataRuntime {
   }
   /** Reachability belongs to the selected source. Loopback remains enabled when
    * only internet connectivity disappears. Foreground owner supplies this flag. */
-  setAvailable(available: boolean) {
+  setAvailable(available: boolean, localPreparation = available) {
     this.enabled = available;
-    if (available) this.wake();
+    this.localPreparationEnabled = localPreparation;
+    if (available || localPreparation) this.wakeSoon();
+  }
+  private canPrepare(recipe: PreparationRecipe) {
+    return this.enabled || (this.localPreparationEnabled && recipe.localOnly);
   }
   canSynchronize() {
     return this.enabled && this.admission !== null;
   }
   wakeRecipe(id: string) {
     this.recipeDue.delete(id);
-    this.wake();
+    this.wakeSoon();
   }
   private wakeSoon() {
     if (this.timer) clearTimeout(this.timer);
@@ -504,14 +509,20 @@ export class LocalDataRuntime {
     this.wake();
   }
   wake() {
-    if (this.timer || !this.enabled || !this.admission) return;
+    if (
+      this.timer ||
+      (!this.enabled && !this.localPreparationEnabled) ||
+      !this.admission
+    )
+      return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
       void this.prepare();
     }, 250);
   }
   private async prepare() {
-    if (!this.enabled || !this.admission) return;
+    if ((!this.enabled && !this.localPreparationEnabled) || !this.admission)
+      return;
     void this.flush().catch(() => undefined);
     const epoch = this.epoch;
     for (const kind of ["metadata", "asset"] as const) {
@@ -519,6 +530,7 @@ export class LocalDataRuntime {
       const recipe = [...this.recipes.values()].find(
         (item) =>
           item.kind === kind &&
+          this.canPrepare(item) &&
           (this.recipeDue.get(item.id) ?? 0) <= this.now(),
       );
       if (!recipe) continue;
@@ -553,11 +565,24 @@ export class LocalDataRuntime {
         }
       })();
     }
-    if (this.recipes.size && !this.timer)
-      this.timer = setTimeout(() => {
-        this.timer = undefined;
-        this.wake();
-      }, 5000);
+    // Honor the next eligible due time instead of adding a five-second idle
+    // poll to every continuation. In-flight kinds wake us when they release.
+    const due = Math.min(
+      ...[...this.recipes.values()]
+        .filter(
+          (recipe) =>
+            this.canPrepare(recipe) && !this.preparation.has(recipe.kind),
+        )
+        .map((recipe) => this.recipeDue.get(recipe.id) ?? 0),
+    );
+    if (Number.isFinite(due) && !this.timer)
+      this.timer = setTimeout(
+        () => {
+          this.timer = undefined;
+          void this.prepare();
+        },
+        Math.max(250, due - this.now()),
+      );
   }
   flush(): Promise<void> {
     if (this.replay) return this.replay;

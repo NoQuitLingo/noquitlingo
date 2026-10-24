@@ -170,6 +170,12 @@ batch and yield; checkpoints survive restart. Foreground reads query local stora
 without a connectivity probe. Query observes local data with `networkMode: always`;
 remote synchronization has its own lifecycle and failure state.
 
+Recipes marked `localOnly`, including `statistics:cleanup`, remain eligible in the
+foreground while offline; they must not make remote requests or enable replay.
+Normal recipes and command replay still require foreground online/loopback
+availability. Backgrounding pauses all preparation scheduling, including local-only
+recipes; already-started transactions retain their completion owner.
+
 A successful network response is not a durable receipt. Preparation can claim
 ready only after committed metadata and essential content are present. A failed
 refresh does not hide committed data or prevent local pagination.
@@ -292,7 +298,21 @@ acquisition leaves the previous snapshot visible. Transport acknowledgment never
 suppresses a local contribution: only an
 exact inclusion in that visible snapshot does. Review milliseconds merge before
 flooring. Offline date rollover reprojects known days and reports partial coverage;
-UI exposes the saved as-of time. Cleanup only removes superseded sync artifacts.
+UI exposes the saved as-of time.
+
+SQLite and IndexedDB schema 3 clear duplicate ID-valued ordering on existing
+`statistics-inclusions`, preserving exact IDs, payloads and pending work.
+New inclusions use empty ordering plus the existing ID tie-breaker. Mobile
+establishes DELETE/FULL durability before the SQLite migration.
+
+`statistics:cleanup` persists a bounded metadata scan cursor across restarts and
+advances past protected first pages. It preserves each timezone's active snapshot
+and partial acquisition, removing superseded day/feed/inclusion children in
+bounded batches before their metadata. Activity contributions and pending operations
+are never cleanup targets. Removal commits check the active checkpoint atomically;
+statistics reads revalidate publication before returning, preventing totals from
+being combined with a partially removed inclusion set. This is logical artifact
+cleanup, not file compaction; startup does not run automatic `VACUUM`.
 
 ## Lists, notes, vocabulary and preferences
 
