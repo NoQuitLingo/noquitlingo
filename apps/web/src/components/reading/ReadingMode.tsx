@@ -49,6 +49,7 @@ import type {
 } from "../content/types";
 import {
   useReadingBookItem,
+  isFinalBookChapter,
   type LookupOrigin,
   type ReviewActivityItem,
 } from "@lumoralingo/shared";
@@ -449,8 +450,11 @@ const ScopedReadingMode = () => {
     useState<ReadingArticleData | null>(null);
   const terminalBookSection =
     !isContentReviewMode &&
-    Boolean(selectedArticle?.id.startsWith("epub:")) &&
-    selectedArticle?.reader_bootstrap?.navigation?.next === null;
+    isFinalBookChapter(
+      selectedArticle?.id ?? "",
+      selectedArticle?.metadata,
+      selectedArticle?.reader_bootstrap?.navigation,
+    );
   const rawBookId =
     selectedArticle?.metadata?.source_item_id ||
     selectedArticle?.metadata?.filename;
@@ -458,6 +462,10 @@ const ScopedReadingMode = () => {
     cache,
     request: authFetch,
     itemId: typeof rawBookId === "string" ? rawBookId : "",
+    filename:
+      typeof selectedArticle?.metadata?.filename === "string"
+        ? selectedArticle.metadata.filename
+        : undefined,
     enabled: terminalBookSection,
   });
   const [finaleActive, setFinaleActive] = useState(false);

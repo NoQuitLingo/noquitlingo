@@ -103,6 +103,14 @@ tombstones or a validated complete snapshot before retiring membership.
 
 ## Retained representations
 
+Reading finale readiness uses revision-bound chapter index/count metadata from
+retained content, not the arrival of live learning state or the absence of a TOC
+successor. An explicit live successor still takes precedence. Library ingestion
+and admitted book opens retain bounded canonical/filename pointers to the existing
+`library-items` row; finale artwork reads those pointers locally, respects removal
+markers, and falls back to a one-item lookup only when identity is missing. It must
+not scan the shelf or delay the pull affordance behind optional metadata refresh.
+
 Content delivery opt-in and tickets use v3. The public resolution shape stays v1.
 The backend admits exact content before adding `X-Lumora-Local-Retention: v1`,
 `X-Lumora-Content-Key`, `X-Lumora-Content-Revision`, an ETag, and

@@ -9,18 +9,20 @@ export function useReadingBookItem({
   cache,
   request,
   itemId,
+  filename,
   enabled,
 }: {
   cache: ClientReadCache;
   request: NavigationRequest;
   itemId: string;
+  filename?: string;
   enabled: boolean;
 }) {
   const runtime = getLocalDataRuntime(cache);
   if (!runtime) throw new Error("Local data unavailable");
   const resource = useMemo(
-    () => readingBookLocalResource(request, itemId),
-    [request, itemId],
+    () => readingBookLocalResource(request, itemId, filename),
+    [request, itemId, filename],
   );
   const result = useLocalDataResource({
     runtime,

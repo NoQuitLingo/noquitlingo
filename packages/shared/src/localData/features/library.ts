@@ -23,6 +23,7 @@ import {
 } from "../records";
 import { defineFeatureData } from "../registry";
 import type { LocalDataRuntime } from "../runtime";
+import { readingBookIdentityRecords } from "./readingBook";
 
 import {
   registerDedicatedShelfPreparation,
@@ -228,6 +229,9 @@ export async function synchronizeLibraryPage(
     ).map((row) => [row.id, row]),
   );
   const records = source.items.flatMap((item, index) => [
+    ...(source.source_id === "builtin:reading:local"
+      ? readingBookIdentityRecords(item.item_db_id, item.open_targets?.reading)
+      : []),
     projectedRecord(
       "library-items",
       String(item.item_db_id),

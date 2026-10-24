@@ -3,6 +3,7 @@ import { projectSourceOpenTarget } from "../../utils/sourceOpenTarget";
 import { LocalDataError } from "../contracts";
 import { projectedRecord, readRecord } from "../records";
 import { getLocalDataRuntime } from "../runtime";
+import { readingBookIdentityRecords } from "./readingBook";
 
 /** Library, Continue/history and chapter navigation share the same trusted
  * canonical target. A URL is never synthesized from a title or local filename. */
@@ -20,6 +21,12 @@ export async function resolveLocalSourceOpenTarget(
   const removed = context
     ? await readRecord(context, "library-memberships", `removed:${itemDbId}`)
     : undefined;
+  const retainBookIdentity = async (target: SourceOpenResponse) => {
+    const upserts = readingBookIdentityRecords(itemDbId, target);
+    if (context && upserts.length)
+      await context.commit({ origin: "remote", upserts });
+    return target;
+  };
   const embedded = removed
     ? undefined
     : projectSourceOpenTarget(item?.open_targets?.[mode], mode);
@@ -27,7 +34,7 @@ export async function resolveLocalSourceOpenTarget(
     embedded?.document_revision &&
     embedded.document_revision === item?.content_revision
   )
-    return embedded;
+    return retainBookIdentity(embedded);
   const saved = context
     ? await readRecord(context, "open-targets", `${itemDbId}:${mode}`)
     : undefined;
@@ -44,7 +51,7 @@ export async function resolveLocalSourceOpenTarget(
           item.index_status ?? "",
         )))
   )
-    return target;
+    return retainBookIdentity(target);
   const response = await resolveOnline();
   if (context?.signal.aborted) throw new LocalDataError("retired");
   const verified = projectSourceOpenTarget(response, mode);
@@ -57,6 +64,7 @@ export async function resolveLocalSourceOpenTarget(
           parent: String(itemDbId),
           revision: verified.document_revision,
         }),
+        ...readingBookIdentityRecords(itemDbId, verified),
       ],
     });
   return verified;

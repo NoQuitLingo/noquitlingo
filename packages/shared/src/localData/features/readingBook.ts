@@ -1,28 +1,67 @@
-import type { SourceShelfItem } from "@lumoralingo/api";
+import type { SourceOpenResponse, SourceShelfItem } from "@lumoralingo/api";
 import type { NavigationRequest } from "../../clientCache/resources/navigation";
 import { sourceLibraryPageResource } from "../../clientCache/resources/sourceLibrary";
 import { LocalDataError, type LocalResource } from "../contracts";
-import { projectedRecord, readRecord, recordObject } from "../records";
+import {
+  projectedRecord,
+  readRecord,
+  readRecords,
+  recordObject,
+} from "../records";
+
+const bookPointerId = (itemId: string) => `reading:book-item:${itemId}`;
+
+/** The admitted Library target already links its canonical identity and reader
+ * filename. Retain that bounded link without duplicating the book metadata. */
+export function readingBookIdentityRecords(
+  itemDbId: number,
+  target: SourceOpenResponse | undefined,
+) {
+  if (
+    target?.path !== "/reading" ||
+    !target.document_revision ||
+    !target.canonical_source_id ||
+    !target.query?.book_id
+  )
+    return [];
+  return [...new Set([target.canonical_source_id, target.query.book_id])].map(
+    (itemId) =>
+      projectedRecord("open-targets", bookPointerId(itemId), {
+        itemDbId,
+        canonicalItemId: target.canonical_source_id,
+      }),
+  );
+}
 
 /** Resolve one canonical book, not a chapter title or an unbounded shelf scan.
  * The pointer is retained; the artwork/title still live in the Library owner. */
 export function readingBookLocalResource(
   request: NavigationRequest,
   itemId: string,
+  filename?: string,
 ): LocalResource<SourceShelfItem | null> {
-  const id = `reading:book-item:${itemId}`;
-  return {
+  const id = bookPointerId(itemId);
+  const pointerIds = [
+    ...new Set([id, ...(filename ? [bookPointerId(filename)] : [])]),
+  ];
+  const resource: LocalResource<SourceShelfItem | null> = {
     feature: "library",
     id,
     collections: ["open-targets", "library-items", "library-memberships"],
     checkpoints: [id],
-    recordIds: { "open-targets": [id] },
+    recordIds: { "open-targets": pointerIds },
     refreshMs: 60_000,
     async read(context) {
-      const pointer =
-        recordObject(await readRecord(context, "open-targets", id)) ?? {};
-      if (pointer.itemDbId === null) return { data: null, complete: true };
-      if (typeof pointer.itemDbId !== "number") return { complete: false };
+      const pointers = (
+        await readRecords(context, "open-targets", pointerIds)
+      ).map(recordObject);
+      const pointer = pointers.find(
+        (value) => typeof value?.itemDbId === "number",
+      );
+      if (!pointer)
+        return pointers.some((value) => value?.itemDbId === null)
+          ? { data: null, complete: true }
+          : { complete: false };
       const key = String(pointer.itemDbId);
       const [item, removed] = await Promise.all([
         readRecord(context, "library-items", key),
@@ -34,6 +73,10 @@ export function readingBookLocalResource(
         : { complete: false };
     },
     async synchronize(context) {
+      // Library owns refresh and withdrawal for known identities. A missing
+      // pointer alone needs the bounded compatibility lookup; retained artwork
+      // must not create an extra request on every chapter entry.
+      if ((await resource.read(context)).data) return;
       const removalFence = (await context.checkpoint("library:removals"))
         ?.snapshot;
       const response = await sourceLibraryPageResource(request, {
@@ -97,4 +140,5 @@ export function readingBookLocalResource(
       });
     },
   };
+  return resource;
 }

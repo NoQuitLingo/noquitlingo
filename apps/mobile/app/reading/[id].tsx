@@ -23,6 +23,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import {
   useReadingWordWise,
   useReadingBookItem,
+  isFinalBookChapter,
   ReadingWordWiseContext,
   useCollocationLoader,
   createCollocationLevelFilter,
@@ -2623,16 +2624,22 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
 
   const previousPageSection = adjacentTocSections.previous;
   const nextPageSection = adjacentTocSections.next;
-  // An absent/partial TOC is not proof that the book has ended.
   const canCloseBook =
     !isContentReviewMode &&
     !isPageReader &&
-    articleSourceId.startsWith("epub:") &&
-    article?.reader_bootstrap?.navigation?.next === null;
+    isFinalBookChapter(
+      articleSourceId,
+      article?.metadata,
+      article?.reader_bootstrap?.navigation,
+    );
   const finaleBook = useReadingBookItem({
     cache: getMobileClientCache(),
     request: mobileReadingRequest,
     itemId: tocSourceItemId,
+    filename:
+      typeof article?.metadata?.filename === "string"
+        ? article.metadata.filename
+        : undefined,
     enabled: canCloseBook,
   });
 
