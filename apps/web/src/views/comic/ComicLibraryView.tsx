@@ -447,7 +447,7 @@ export default function ComicLibraryView() {
               ) : undefined
             }
             activeCollectionKey={activeCollectionKey}
-            itemCount={items.length}
+            itemCount={library.data.hasContent ? items.length : null}
             onSelect={setActiveCollection}
             options={collectionOptions}
           />

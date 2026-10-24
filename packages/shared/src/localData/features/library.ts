@@ -472,6 +472,18 @@ export function libraryPageLocalResource(
         }
         return { complete: false };
       }
+      // Directory metadata can arrive before this shelf (or collection) has
+      // ever been acquired. It is not a usable empty page. Likewise, an empty
+      // partial acquisition cannot attest emptiness while more items are known.
+      if (
+        !members.records.length &&
+        marker?.coverage !== "complete" &&
+        (!marker ||
+          Number(
+            (marker.cursor as { offset?: number } | undefined)?.offset ?? 0,
+          ) === 0)
+      )
+        return { complete: false };
       const removed = new Set(
         (
           await readRecords(

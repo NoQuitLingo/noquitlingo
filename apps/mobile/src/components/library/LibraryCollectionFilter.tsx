@@ -72,7 +72,7 @@ export function LibraryCollectionFilter({
 }: {
   action?: ReactNode;
   activeCollectionKey: string | null;
-  itemCount: number;
+  itemCount: number | null;
   onSelect: (collectionKey: string | null) => void;
   options: readonly MobileLibraryCollectionOption[];
   resetVersion?: number;
@@ -86,15 +86,18 @@ export function LibraryCollectionFilter({
     key,
     label,
   }: {
-    count: number;
+    count: number | null;
     key: string | null;
     label: string;
   }) => {
     const active = activeCollectionKey === key;
-    const countLabel = t("sources:library.itemCount", {
-      count,
-      formattedCount: formatter.formatNumber(count),
-    });
+    const countLabel =
+      count === null
+        ? t("common:status.loading")
+        : t("sources:library.itemCount", {
+            count,
+            formattedCount: formatter.formatNumber(count),
+          });
     return (
       <CollectionChip
         key={key ?? "all"}
@@ -104,10 +107,14 @@ export function LibraryCollectionFilter({
           count: countLabel,
         })}
         label={label}
-        count={formatter.formatNumber(count, {
-          maximumFractionDigits: 1,
-          notation: "compact",
-        })}
+        count={
+          count === null
+            ? "—"
+            : formatter.formatNumber(count, {
+                maximumFractionDigits: 1,
+                notation: "compact",
+              })
+        }
         onPress={() => {
           onSelect(key);
           if (!active) playMobileHaptic("selection");

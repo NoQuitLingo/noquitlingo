@@ -246,6 +246,9 @@ export default function AudiobookTabScreen({
       ),
     [collectionFilteredBooks, librarySearchQuery, locale],
   );
+  const catalogComplete =
+    data.coverage === "complete" && downloads.data !== undefined;
+  const acquiring = data.isLoading || data.isRefreshing || downloads.isLoading;
   const organizerSource =
     collectionSource &&
     supportsLibraryCollectionOrganizer(collectionSource) &&
@@ -425,6 +428,8 @@ export default function AudiobookTabScreen({
     <>
       <AudiobookLibraryContent
         books={visibleBooks}
+        loadingResults={!catalogComplete && acquiring}
+        resultsUnavailable={!catalogComplete && !acquiring}
         embeddedInLibraryPager={embeddedInLibraryPager}
         collectionFilter={
           <LibraryCollectionFilter
@@ -438,7 +443,7 @@ export default function AudiobookTabScreen({
               ) : undefined
             }
             activeCollectionKey={activeCollectionKey}
-            itemCount={books.length}
+            itemCount={catalogComplete ? books.length : null}
             onSelect={setActiveCollectionKey}
             options={collectionOptions}
             resetVersion={collectionFilterResetVersion}

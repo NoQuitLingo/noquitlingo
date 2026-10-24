@@ -315,6 +315,12 @@ export function useSourceLibraryReadModel({
     data: {
       sources,
       sourceId: selectedId,
+      // The selected page may report a collection total, not the whole source.
+      directoryItemCount: denied
+        ? undefined
+        : directory.data?.sources.find(
+            (source) => source.source_id === selectedId,
+          )?.item_count,
       hasDirectory: !!directory.data,
       hasPage: !!page.data || !selectedId,
       isLoadMoreError: !!pageError,

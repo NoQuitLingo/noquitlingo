@@ -206,8 +206,22 @@ acquisition have separate identities and error states.
 
 `features/library.ts` persists directory/entities/membership; shelf responses carry
 server-verified open targets bound to canonical item and document revision. The
-shared resolver uses those targets before requesting an online resolution. Explicit
-Library Entry removal hides local membership while retaining learning content.
+shared resolver uses those targets before requesting an online resolution. A source
+metadata row does not attest that its shelf or selected collection has loaded.
+Without acquired membership or a complete page checkpoint, the page remains
+unknown; never project metadata-only storage as an empty page or a zero count.
+An acquired partial shelf remains queryable, including zero matches in its saved
+membership; this is distinct from a shelf that has never been acquired. Usable
+partial pages remain visible, and a complete empty page or an authoritative absent
+source remains a valid empty result. Dedicated catalog/filter views must not claim
+no matches while later catalog pages are still loading. Composite audiobook reads
+wait for each applicable backend, device-library and download owner before claiming
+an empty union. Directory collection chips may appear before a dedicated catalog;
+represent its unknown All count as unknown, not zero. In Books, the read model's
+`directoryItemCount` is the whole-source count; a selected page's `item_count` may
+be collection-scoped and must not relabel the All chip. Podcast feed metadata alone
+similarly does not establish an acquired episode window for the selected filter.
+Explicit Library Entry removal hides local membership while retaining learning content.
 Absence from a filtered or offset response cannot retire membership. A refreshed
 page may nominate stale rows for bounded, exact canonical `item_id` checks against
 the unfiltered source; only a successful empty exact lookup can publish a removal

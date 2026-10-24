@@ -18,6 +18,8 @@ let mockBooks: AudiobookLibraryItem[] = [];
 let mockHasContent = true;
 let mockFailure: Error | null = null;
 let mockLoading = false;
+let mockCoverage: "complete" | "partial" = "complete";
+let mockRefreshing = false;
 let mockDownloadsLoading = false;
 const retainedDownloads = [
   {
@@ -52,6 +54,8 @@ jest.mock("@lumoralingo/shared", () => ({
       books: mockBooks,
       hasContent: mockHasContent,
       isLoading: mockLoading,
+      coverage: mockCoverage,
+      isRefreshing: mockRefreshing,
       failure: mockFailure,
     },
     actions: { refresh: mockRefresh },
@@ -167,10 +171,37 @@ beforeEach(() => {
   mockHasContent = true;
   mockFailure = null;
   mockLoading = false;
+  mockCoverage = "complete";
+  mockRefreshing = false;
   mockDownloadsLoading = false;
   mockDownloads = retainedDownloads;
 });
 afterEach(() => mockCache.dispose());
+
+it("keeps a zero-match filter pending while later catalog pages load, then permits genuine empty results", () => {
+  mockCoverage = "partial";
+  mockRefreshing = true;
+  mockDownloads = [];
+  const view = render(<AudiobookLibraryScreen embeddedInLibraryPager />);
+  fireEvent.changeText(screen.getByLabelText("Search audio"), "later title");
+  expect(screen.getAllByTestId("mobile-library-skeleton-row")).toHaveLength(2);
+  expect(screen.queryByText("No matching audio")).toBeNull();
+  expect(screen.getByLabelText("Search audio")).toBeTruthy();
+
+  mockRefreshing = false;
+  mockFailure = new Error("unavailable");
+  view.rerender(<AudiobookLibraryScreen embeddedInLibraryPager />);
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  expect(screen.queryByText("No matching audio")).toBeNull();
+
+  mockCoverage = "complete";
+  mockFailure = null;
+  view.rerender(<AudiobookLibraryScreen embeddedInLibraryPager />);
+  expect(screen.queryAllByTestId("mobile-library-skeleton-row")).toHaveLength(
+    0,
+  );
+  expect(screen.getByText("No matching audio")).toBeTruthy();
+});
 
 it.each(["server", "downloads"])(
   "does not show the empty onboarding shelf while %s is still unknown",

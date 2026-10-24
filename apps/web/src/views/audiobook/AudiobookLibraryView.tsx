@@ -158,6 +158,13 @@ function AudiobookLibraryContent({
       ),
     [collectionFilteredAudiobooks, librarySearchQuery, locale],
   );
+  const pendingResults =
+    visibleAudiobooks.length === 0 &&
+    !data.isComplete &&
+    !error &&
+    (isLoading || data.isRefreshing);
+  const resultsUnavailable =
+    visibleAudiobooks.length === 0 && !data.isComplete && !pendingResults;
   const searchNoun = t("sources:library.searchNouns.audiobook");
   const activeItemCount = activeCollection?.count ?? audiobooks.length;
   const organizerSource =
@@ -333,7 +340,7 @@ function AudiobookLibraryContent({
         >
           <LibraryHubToolbar
             summary={
-              isLoading ? (
+              !data.isComplete && !activeCollection ? (
                 <span
                   aria-hidden="true"
                   className="block h-4 w-28 rounded-full bg-surface-raised motion-safe:animate-pulse"
@@ -404,12 +411,12 @@ function AudiobookLibraryContent({
               ) : undefined
             }
             activeCollectionKey={activeCollectionKey}
-            itemCount={audiobooks.length}
+            itemCount={data.isComplete ? audiobooks.length : null}
             onSelect={setActiveCollection}
             options={collectionOptions}
           />
 
-          {isLoading ? (
+          {isLoading || pendingResults ? (
             <div
               role="status"
               aria-label={t("common:status.loading")}
@@ -423,7 +430,7 @@ function AudiobookLibraryContent({
                 </div>
               ))}
             </div>
-          ) : error && !data.hasContent ? (
+          ) : (error && !data.hasContent) || resultsUnavailable ? (
             <div className="max-w-md rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-card backdrop-blur-xl">
               <h2 className="text-base font-semibold text-text-primary sm:text-lg">
                 {t("content:audiobook.unavailable")}

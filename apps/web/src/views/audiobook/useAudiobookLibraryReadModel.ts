@@ -239,18 +239,25 @@ export function useAudiobookLibraryReadModel() {
     core.data.hasContent ||
     (localData?.catalog && !sharesBackend),
   );
+  const pending =
+    core.data.isLoading ||
+    (core.data.coverage !== "complete" && core.data.isRefreshing) ||
+    (!sharesBackend && Boolean(scope) && local.isPending) ||
+    (downloadsEnabled && downloadsPending);
+  const isComplete =
+    core.data.coverage === "complete" &&
+    (sharesBackend || !scope || localData !== undefined) &&
+    (!downloadsEnabled || downloadRecords !== undefined);
   return {
     data: {
       books: mergedBooks,
       removableLibraryEntryIds,
       hasContent,
-      isLoading:
-        !denied &&
-        !hasContent &&
-        (core.data.isLoading ||
-          local.isPending ||
-          (downloadsEnabled && downloadsPending)),
-      failure: core.data.failure ?? local.error,
+      isLoading: !denied && mergedBooks.length === 0 && pending,
+      isRefreshing:
+        core.data.isRefreshing || local.isFetching || downloads.isFetching,
+      isComplete,
+      failure: core.data.failure ?? local.error ?? downloads.error,
       scope,
     },
     actions: { refresh },

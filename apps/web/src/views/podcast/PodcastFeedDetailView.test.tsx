@@ -327,6 +327,44 @@ describe("PodcastFeedDetailView", () => {
     expect(screen.queryByRole("link", { name: "again" })).toBeNull();
   });
 
+  it("retains the feed header without declaring an unacquired episode filter empty", async () => {
+    renderDetail();
+    expect(await screen.findByText("Episode 101")).toBeTruthy();
+    const pending = createDeferred<typeof finishedFeedDetailResponse>();
+    mocks.getFeedDetail.mockImplementation(
+      (_id, _limit, _offset, _query, filter) =>
+        filter === "finished"
+          ? pending.promise
+          : Promise.resolve(feedDetailResponse),
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Finished" })[0]!);
+    await waitFor(() =>
+      expect(mocks.getFeedDetail).toHaveBeenCalledWith(
+        2,
+        50,
+        0,
+        "",
+        "finished",
+      ),
+    );
+    expect(
+      screen.getByRole("heading", { name: "6 Minute English" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("status", { name: /Loading/ })).toBeTruthy();
+    expect(screen.queryByText(/No .*episodes/i)).toBeNull();
+    await act(async () =>
+      pending.resolve({
+        ...finishedFeedDetailResponse,
+        episodes: [],
+        total_episodes: 0,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("status", { name: /Loading/ })).toBeNull(),
+    );
+    expect(screen.getByText(/No .*episodes/i)).toBeTruthy();
+  });
+
   it("shows the cached filtered detail while its remote refresh is in flight", async () => {
     const pendingFilteredLoad =
       createDeferred<typeof finishedFeedDetailResponse>();

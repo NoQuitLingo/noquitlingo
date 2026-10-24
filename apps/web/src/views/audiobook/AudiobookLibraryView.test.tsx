@@ -384,6 +384,67 @@ describe("AudiobookLibraryView card actions", () => {
     });
   });
 
+  it("keeps filters and unknown totals while a matching book is on a pending catalog page", async () => {
+    const catalog = Array.from({ length: 51 }, (_, index) => ({
+      id: `book-${index}`,
+      title: index === 50 ? "Later title" : `Book ${index}`,
+      source_kind: "managed",
+    }));
+    let release!: (value: typeof catalog) => void;
+    const pending = new Promise<typeof catalog>((resolve) => {
+      release = resolve;
+    });
+    mocks.collectionSource = {
+      source_id: "builtin:audiobook:local",
+      source_type: "audiobook",
+      title: "Audiobooks",
+      source_db_id: 101,
+      item_count: 51,
+      items: [],
+      library_collections: [
+        {
+          collection_db_id: 1,
+          collection_key: "manual:later",
+          title: "Later",
+          item_count: 1,
+          origin: "manual",
+          pinned_home: false,
+          match_rules: { item_ids: ["book-50"] },
+        },
+      ],
+    };
+    mocks.listAudiobooks
+      .mockImplementationOnce(async () => catalog)
+      .mockReturnValue(pending);
+    render(
+      <MemoryRouter>
+        <AudiobookLibraryView />
+      </MemoryRouter>,
+    );
+    await screen.findAllByRole("button", {
+      name: "Play Remote server audiobook Book 0",
+    });
+    const all = await screen.findByRole("button", { name: "All collections" });
+    expect(within(all).getByText("—")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search audio" }), {
+      target: { value: "Later title" },
+    });
+    expect(screen.getByRole("status", { name: /Loading/ })).toBeTruthy();
+    expect(screen.queryByText("No matching audio")).toBeNull();
+    expect(
+      screen.getByRole("searchbox", { name: "Search audio" }),
+    ).toBeTruthy();
+    await act(async () => release(catalog));
+    await screen.findAllByRole("button", {
+      name: "Play Remote server audiobook Later title",
+    });
+    await waitFor(() => expect(within(all).getByText("51")).toBeTruthy());
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search audio" }), {
+      target: { value: "absent" },
+    });
+    expect(screen.getByText("No matching audio")).toBeTruthy();
+  });
+
   it("offers RSS, file, and folder methods from one Add audiobook action", async () => {
     render(
       <MemoryRouter>

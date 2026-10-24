@@ -192,6 +192,49 @@ describe.each([
   });
 });
 
+it.each(["backend", "local", "downloads"])(
+  "does not declare an empty union while its %s owner is pending",
+  async (pendingOwner) => {
+    let release!: (value: unknown) => void;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    transport.local.mockResolvedValue({
+      sharesActiveBackend: false,
+      items: [],
+    });
+    const owner =
+      pendingOwner === "backend"
+        ? transport.request
+        : pendingOwner === "local"
+          ? transport.local
+          : transport.downloads;
+    owner.mockReturnValue(pending);
+    const view = renderHook(() => useWebAudiobookLibrary());
+    await waitFor(() => expect(view.result.current.data.hasContent).toBe(true));
+    expect(view.result.current.data.books).toEqual([]);
+    expect(view.result.current.data.isLoading).toBe(true);
+    expect(view.result.current.data.isComplete).toBe(false);
+    await act(async () =>
+      release(
+        pendingOwner === "backend"
+          ? Response.json({
+              items: [book("later")],
+              total: 1,
+              limit: 50,
+              offset: 0,
+            })
+          : pendingOwner === "local"
+            ? { sharesActiveBackend: false, items: [book("later")] }
+            : [{ parentId: "later", parentTitle: "later" }],
+      ),
+    );
+    await waitFor(() => expect(view.result.current.data.books).toHaveLength(1));
+    await waitFor(() => expect(view.result.current.data.isComplete).toBe(true));
+    expect(view.result.current.data.isLoading).toBe(false);
+  },
+);
+
 describe("Web/Desktop account removal eligibility", () => {
   it("uses exact operator/managed backend IDs, excluding RSS, downloads, and unrelated same-ID local books", async () => {
     rows = [

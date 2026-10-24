@@ -11,7 +11,7 @@ export function LibraryCollectionFilter({
 }: {
   action?: ReactNode;
   activeCollectionKey: string | null;
-  itemCount: number;
+  itemCount: number | null;
   onSelect: (collectionKey: string | null) => void;
   options: LibraryCatalogCollectionOption[];
 }) {
@@ -44,7 +44,7 @@ export function LibraryCollectionFilter({
       >
         <span>{t("sources:library.collections.all")}</span>
         <span aria-hidden="true" className="text-[10px] opacity-70">
-          {formatCompactCount(itemCount)}
+          {itemCount === null ? "—" : formatCompactCount(itemCount)}
         </span>
       </button>
       {options.map((option) => (

@@ -70,6 +70,23 @@ it("gives the horizontal collection rail native gesture ownership before the sur
   expect(onSelect).toHaveBeenLastCalledWith(null);
 });
 
+it("keeps collection controls without announcing an unknown total as zero", () => {
+  const props = { activeCollectionKey: null, onSelect: jest.fn(), options };
+  const view = render(<LibraryCollectionFilter {...props} itemCount={null} />);
+  expect(
+    screen.queryByRole("button", { name: "All collections, 0 items" }),
+  ).toBeNull();
+  expect(
+    screen.getByRole("button", { name: /All collections, Loading/ }),
+  ).toBeTruthy();
+  expect(screen.getByText("—")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Fiction, 8 items" })).toBeTruthy();
+  view.rerender(<LibraryCollectionFilter {...props} itemCount={0} />);
+  expect(
+    screen.getByRole("button", { name: "All collections, 0 items" }),
+  ).toBeTruthy();
+});
+
 it("keeps the chip fill and label aligned on the first selection commit", () => {
   const props = { itemCount: 12, onSelect: jest.fn(), options };
   const view = render(

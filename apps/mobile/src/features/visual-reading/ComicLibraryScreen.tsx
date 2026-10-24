@@ -399,7 +399,7 @@ export default function ComicLibraryScreen({
                 ) : undefined
               }
               activeCollectionKey={activeCollectionKey}
-              itemCount={sortedItems.length}
+              itemCount={library.data.hasContent ? sortedItems.length : null}
               onSelect={setActiveCollectionKey}
               options={collectionOptions}
               resetVersion={collectionFilterResetVersion}

@@ -798,6 +798,51 @@ describe("BooksLibraryScreen", () => {
     expect(screen.queryByText("Comic One")).toBeNull();
   });
 
+  it("keeps the first shelf loading after directory metadata arrives without showing a zero count", async () => {
+    let releasePage!: () => void;
+    const pendingPage = new Promise<void>((resolve) => {
+      releasePage = resolve;
+    });
+    const request = cacheFixture.request.getMockImplementation()!;
+    cacheFixture.request.mockImplementation(async (path: string) => {
+      if (new URL(path, "https://fixture.test").searchParams.has("source_id"))
+        await pendingPage;
+      return request(path);
+    });
+    try {
+      await renderSourcesScreen();
+      await waitFor(() =>
+        expect(screen.getByLabelText("All collections, 2 items")).toBeTruthy(),
+      );
+      // Let the real local page reader settle against directory-only SQL.
+      await act(async () => {
+        await cacheFixture.queries.client.refetchQueries({
+          predicate: (query) =>
+            query.queryKey[0] === "local-data" &&
+            query.queryKey[3] === "library",
+        });
+      });
+      expect(screen.queryByLabelText("All collections, 0 items")).toBeNull();
+      expect(
+        screen.queryByText("No items in this source shelf yet."),
+      ).toBeNull();
+      expect(screen.queryByText("No books yet")).toBeNull();
+      expect(screen.queryByLabelText("Try again")).toBeNull();
+      expect(
+        screen.getAllByLabelText("Loading shelf items…").length,
+      ).toBeGreaterThan(0);
+
+      await act(async () => releasePage());
+      await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
+      expect(screen.getByLabelText("All collections, 2 items")).toBeTruthy();
+      expect(screen.queryAllByLabelText("Loading shelf items…")).toHaveLength(
+        0,
+      );
+    } finally {
+      releasePage();
+    }
+  });
+
   it("does not report an unknown directory as an empty library and recovers through the actual owner", async () => {
     cacheFixture.request.mockRejectedValue(
       new TypeError("private-host unavailable"),
@@ -1690,6 +1735,8 @@ describe("BooksLibraryScreen", () => {
     await waitFor(() => {
       expect(screen.getByLabelText("Open PDF One details")).toBeTruthy();
     });
+    expect(screen.getByLabelText("All collections, 2 items")).toBeTruthy();
+    expect(screen.queryByLabelText("All collections, 1 item")).toBeNull();
     expect(screen.queryByText("No items in this source shelf yet.")).toBeNull();
   });
 

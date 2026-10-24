@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCacheScope } from "../../clientCache/identity";
 import { LocalDataRuntime } from "../runtime";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
-import { libraryPageLocalResource, synchronizeLibraryPage } from "./library";
+import {
+  libraryDirectoryLocalResource,
+  libraryPageLocalResource,
+  synchronizeLibraryPage,
+} from "./library";
 
 const sourceId = "builtin:reading:local";
 const scope = createCacheScope("https://library-continuation.test", "alice");
@@ -61,6 +65,76 @@ function transport(sizes: number[], total: number) {
 }
 
 describe("committed library continuation", () => {
+  it.each([null, "manual:books"])(
+    "keeps a shelf unknown when only its directory metadata is committed (collection=%s)",
+    async (collectionKey) => {
+      const run = await (await fixture()).start();
+      const request = transport([0], 262);
+      const directory = libraryDirectoryLocalResource(request, "en-US");
+      await directory.synchronize(run.context);
+      expect(await directory.read(run.context)).toMatchObject({
+        complete: true,
+        data: { sources: [{ item_count: 262 }] },
+      });
+      expect(
+        await libraryPageLocalResource(request, {
+          sourceId,
+          collectionKey,
+          locale: "en-US",
+          limit: 36,
+        }).read(run.context),
+      ).toEqual({ complete: false });
+    },
+  );
+
+  it("keeps zero-match local search usable within an acquired partial catalog", async () => {
+    const run = await (await fixture()).start();
+    const request = transport([2], 5);
+    await synchronizeLibraryPage(run.context, request, {
+      sourceId,
+      locale: "en-US",
+    });
+    expect(
+      await libraryPageLocalResource(request, {
+        sourceId,
+        locale: "en-US",
+        limit: 36,
+        search: "no matching title",
+      }).read(run.context),
+    ).toMatchObject({
+      complete: false,
+      data: { source: { items: [], item_count: 5 }, hasMoreRemote: true },
+    });
+  });
+
+  it("does not publish an empty shelf until an empty acquisition attests completion", async () => {
+    const run = await (await fixture()).start();
+    const request = transport([0], 1);
+    const resource = libraryPageLocalResource(request, {
+      sourceId,
+      locale: "en-US",
+      limit: 36,
+    });
+    await synchronizeLibraryPage(run.context, request, {
+      sourceId,
+      locale: "en-US",
+    });
+    expect(await resource.read(run.context)).toEqual({ complete: false });
+
+    await synchronizeLibraryPage(run.context, transport([0], 0), {
+      sourceId,
+      locale: "en-US",
+      head: true,
+    });
+    expect(await resource.read(run.context)).toMatchObject({
+      complete: true,
+      data: {
+        source: { item_count: 0, items: [] },
+        hasMoreLocal: false,
+        hasMoreRemote: false,
+      },
+    });
+  });
   it("searches advertised format and relative folder names from committed SQL after reopening", async () => {
     const f = await fixture();
     let run = await f.start();

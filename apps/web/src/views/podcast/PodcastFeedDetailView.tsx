@@ -295,6 +295,8 @@ export default function PodcastFeedDetailView() {
   const loading = feedModel.data.isLoading;
   const loadingMore = feedModel.data.isLoadingMore;
   const totalEpisodes = feedModel.data.totalEpisodes;
+  const hasEpisodeWindow =
+    episodes.length > 0 || feedModel.data.coverage === "complete";
   const offset = episodes.length;
   const readFailure =
     feedModel.data.failure ??
@@ -1634,10 +1636,12 @@ export default function PodcastFeedDetailView() {
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="text-action-primary-bg font-mono bg-action-primary-bg/10 px-2 py-1 rounded border border-action-primary-bg/20">
-                {t("podcast:counts.episode", {
-                  count: totalEpisodes,
-                  formattedCount: formatter.formatNumber(totalEpisodes),
-                })}
+                {hasEpisodeWindow
+                  ? t("podcast:counts.episode", {
+                      count: totalEpisodes,
+                      formattedCount: formatter.formatNumber(totalEpisodes),
+                    })
+                  : "—"}
               </span>
               {localOnlyMode && (
                 <span className="flex items-center gap-1.5 text-text-secondary font-mono bg-surface-raised px-2 py-1 rounded border border-border">
@@ -1770,7 +1774,7 @@ export default function PodcastFeedDetailView() {
             })}
           </div>
 
-          {episodeQuery && (
+          {episodeQuery && hasEpisodeWindow && (
             <p className="text-xs text-text-muted font-mono uppercase tracking-wider">
               {t("podcast:feed.searchSummary", {
                 queryLabel: t("podcast:feed.searchQuery", {
@@ -1783,7 +1787,32 @@ export default function PodcastFeedDetailView() {
           )}
 
           <div className="space-y-2">
-            {visibleEpisodes.length === 0 && (
+            {!hasEpisodeWindow &&
+              !error &&
+              (loading || feedModel.data.isRefreshing ? (
+                <div
+                  role="status"
+                  aria-label={t("common:status.loading")}
+                  className="flex justify-center p-8"
+                >
+                  <Loader2
+                    className="h-6 w-6 animate-spin text-text-muted"
+                    aria-hidden="true"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-3 p-8 text-center text-text-secondary">
+                  <p>{t("podcast:errors.feedLoad")}</p>
+                  <button
+                    type="button"
+                    onClick={() => void retryReads()}
+                    className="text-action-primary-bg"
+                  >
+                    {t("common:actions.retry")}
+                  </button>
+                </div>
+              ))}
+            {visibleEpisodes.length === 0 && hasEpisodeWindow && (
               <div className="bg-surface-card/90 border border-border/60 rounded-2xl p-8 text-center text-text-secondary text-sm">
                 {formatMessage(emptyEpisodeMessage)}
               </div>

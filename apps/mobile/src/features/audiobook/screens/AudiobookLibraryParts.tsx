@@ -56,6 +56,8 @@ type AudiobookLibraryContentProps = {
   resolvingBookId?: string | null;
   searchQuery?: string;
   unfilteredBookCount?: number;
+  loadingResults?: boolean;
+  resultsUnavailable?: boolean;
 };
 
 function AudiobookLibraryShell({
@@ -155,6 +157,8 @@ export function AudiobookLibraryContent({
   resolvingBookId = null,
   searchQuery = "",
   unfilteredBookCount = books.length,
+  loadingResults = false,
+  resultsUnavailable = false,
 }: AudiobookLibraryContentProps) {
   const { t } = useI18n();
   const styles = useThemedStyles(audiobookLibraryStyles);
@@ -222,7 +226,14 @@ export function AudiobookLibraryContent({
           />
         )}
         ListEmptyComponent={
-          unfilteredBookCount > 0 ? (
+          loadingResults ? (
+            <MobileLibraryGridSkeleton label={t("common:status.loading")} />
+          ) : resultsUnavailable ? (
+            <AudiobookLibraryErrorState
+              embeddedInLibraryPager
+              onRetry={onRefresh}
+            />
+          ) : unfilteredBookCount > 0 ? (
             <AudiobookLibraryFilteredEmptyState onShowAll={onClearFilters} />
           ) : (
             <AudiobookLibraryEmptyState onAddAudiobook={onAddAudiobook} />

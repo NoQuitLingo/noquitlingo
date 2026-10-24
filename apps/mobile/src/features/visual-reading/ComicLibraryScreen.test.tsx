@@ -59,6 +59,9 @@ vi.mock("../../utils/analyticsTracker", () => ({
   trackEvent: vi.fn(),
   trackScreenView: vi.fn(),
 }));
+vi.mock("../sources/screens/LibraryCollectionOrganizer", () => ({
+  LibraryCollectionOrganizer: () => null,
+}));
 vi.mock("../../components/nav/MobileNavBackdrop", () => ({
   MobileNavBackdrop: () => null,
 }));
@@ -98,49 +101,76 @@ afterEach(() => {
 });
 
 describe("ComicLibraryScreen OCR ownership", () => {
-  it("uses the shared Library cover-grid skeleton while loading", () => {
-    mocks.collections.mockReturnValue({
-      data: {
-        source: null,
-        hasDirectory: false,
-        isLoading: true,
-        isRefreshing: false,
-        failure: null,
-      },
-      actions: { refresh: vi.fn(async () => undefined) },
-    });
-    mocks.library.mockReturnValue({
-      data: {
-        items: [],
-        hasContent: false,
-        hasState: false,
-        isLoading: true,
-        isRefreshing: false,
-        failure: null,
-      },
-      actions: { refresh: vi.fn(async () => undefined) },
-    });
-    const client = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    const view = render(
-      <QueryClientProvider client={client}>
-        <ComicLibraryScreen embeddedInLibraryPager />
-      </QueryClientProvider>,
-    );
+  it.each([false, true])(
+    "keeps unknown catalog counts out of the loading header (directoryReady=%s)",
+    (directoryReady) => {
+      mocks.collections.mockReturnValue({
+        data: {
+          source: directoryReady
+            ? {
+                source_db_id: 1,
+                source_id: "builtin:visual-reading:local",
+                source_type: "visual-reading",
+                title: "Comics",
+                items: [],
+                item_count: 4,
+                library_collections: [
+                  {
+                    collection_db_id: 1,
+                    collection_key: "intent:first",
+                    title: "First picks",
+                    item_count: 2,
+                    origin: "intent_llm",
+                    pinned_home: false,
+                    match_rules: { item_ids: ["one"] },
+                  },
+                ],
+              }
+            : null,
+          hasDirectory: directoryReady,
+          isLoading: !directoryReady,
+          isRefreshing: false,
+          failure: null,
+        },
+        actions: { refresh: vi.fn(async () => undefined) },
+      });
+      mocks.library.mockReturnValue({
+        data: {
+          items: [],
+          hasContent: false,
+          hasState: false,
+          isLoading: true,
+          isRefreshing: false,
+          failure: null,
+        },
+        actions: { refresh: vi.fn(async () => undefined) },
+      });
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const view = render(
+        <QueryClientProvider client={client}>
+          <ComicLibraryScreen embeddedInLibraryPager />
+        </QueryClientProvider>,
+      );
 
-    expect(screen.getAllByTestId("mobile-library-skeleton-row")).toHaveLength(
-      2,
-    );
-    expect(screen.getByLabelText("Search comics")).toBeTruthy();
-    expect(screen.getByLabelText("Refresh")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Add files"));
-    expect(mocks.chooseFiles).toHaveBeenCalledExactlyOnceWith("comic");
-    expect(screen.queryByText(/\d+ items?$/)).toBeNull();
+      expect(screen.getAllByTestId("mobile-library-skeleton-row")).toHaveLength(
+        2,
+      );
+      expect(screen.getByLabelText("Search comics")).toBeTruthy();
+      expect(screen.getByLabelText("Refresh")).toBeTruthy();
+      fireEvent.press(screen.getByLabelText("Add files"));
+      expect(mocks.chooseFiles).toHaveBeenCalledExactlyOnceWith("comic");
+      expect(screen.queryByLabelText("All collections, 0 items")).toBeNull();
+      if (directoryReady) {
+        expect(screen.getByLabelText(/All collections, Loading/)).toBeTruthy();
+        expect(screen.getByLabelText("First picks, 2 items")).toBeTruthy();
+      }
 
-    view.unmount();
-    client.clear();
-  });
+      view.unmount();
+      client.clear();
+    },
+  );
 
   it("filters the unified comic grid by search and collection", async () => {
     const items = [

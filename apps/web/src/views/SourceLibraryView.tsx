@@ -1620,8 +1620,7 @@ export default function SourceLibraryView() {
                     itemCount={
                       directoryItemCount ??
                       activeSource?.item_count ??
-                      activeSource?.items.length ??
-                      0
+                      (shelf.data.hasPage ? activeSource.items.length : null)
                     }
                     onSelect={handleSelectLibraryCollection}
                     options={libraryCollectionOptions}

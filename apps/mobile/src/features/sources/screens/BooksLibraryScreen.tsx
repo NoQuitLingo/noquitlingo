@@ -1107,7 +1107,13 @@ export function BooksLibraryScreen({
           }
           activeCollectionKey={activeLibraryCollectionKey}
           itemCount={
-            activeSource?.item_count ?? activeSource?.items.length ?? 0
+            library.data.directoryItemCount ??
+            (activeLibraryCollectionKey
+              ? null
+              : (activeSource?.item_count ??
+                (library.data.hasPage
+                  ? (activeSource?.items.length ?? 0)
+                  : null)))
           }
           onSelect={handleSelectLibraryCollection}
           options={libraryCollectionOptions}
