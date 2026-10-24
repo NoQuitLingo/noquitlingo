@@ -9,6 +9,7 @@ import {
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from "react";
 import { useSemanticBackgroundActivitySources } from "@lumoralingo/shared/current-activity";
 import { GlobalProvider } from "./context/GlobalContext";
+import { BookFinaleProvider } from "./components/reading/BookFinaleProvider";
 import { FeatureRoute } from "./components/FeatureRoute";
 import { useFeatureEnabled } from "./hooks/useFeatureEnabled";
 import { resetWebComicOcrRuntime } from "./api/comic";
@@ -668,7 +669,9 @@ function App() {
       <AuthProvider>
         <BrowserRouter>
           <DesktopRuntimeGate>
-            <RuntimeScopedApp />
+            <BookFinaleProvider>
+              <RuntimeScopedApp />
+            </BookFinaleProvider>
           </DesktopRuntimeGate>
         </BrowserRouter>
       </AuthProvider>

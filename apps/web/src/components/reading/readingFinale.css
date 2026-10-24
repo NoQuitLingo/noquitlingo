@@ -6,6 +6,13 @@
   overflow: hidden;
   background: rgb(var(--color-surface-canvas-rgb));
 }
+.book-finale-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  overflow: hidden;
+  outline: none;
+}
 .reader-finale-page,
 .reader-finale-cover,
 .reader-finale-confetti,
@@ -89,9 +96,6 @@
   font-weight: 700;
   overflow-wrap: anywhere;
 }
-.reader-finale-stage[data-phase="reading"] .reader-finale-art {
-  pointer-events: none;
-}
 .reader-finale-confetti {
   pointer-events: none;
 }
@@ -116,8 +120,7 @@
   transition: opacity 180ms ease;
   outline: none;
 }
-.reader-finale-stage[data-phase="celebrating"] .reader-finale-title,
-.reader-finale-stage[data-phase="exiting"] .reader-finale-title {
+.book-finale-overlay[data-phase="celebrating"] .reader-finale-title {
   opacity: 1;
 }
 .reader-finale-trigger {

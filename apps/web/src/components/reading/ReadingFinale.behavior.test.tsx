@@ -1,8 +1,25 @@
 import { useState } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
 import { ReadingFinale, ReadingFinaleFooter } from "./ReadingFinale";
+import { BookFinaleProvider } from "./BookFinaleProvider";
 
+const fixture = vi.hoisted(() => ({
+  cache: null as unknown as ClientReadCache,
+}));
+vi.mock("../../lib/webClientCache", () => ({
+  getWebClientCache: () => fixture.cache,
+}));
 const burst = vi.hoisted(() => Object.assign(vi.fn(), { reset: vi.fn() }));
 vi.mock("canvas-confetti", () => ({ default: { create: () => burst } }));
 const book = {
@@ -17,6 +34,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   reduced = false;
   burst.mockClear();
+  fixture.cache = new ClientReadCache(createMemoryCacheStorage());
+  fixture.cache.setScope("account-a");
   vi.stubGlobal("matchMedia", () => ({
     matches: reduced,
     addEventListener: vi.fn(),
@@ -31,10 +50,12 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  cleanup();
+  fixture.cache.dispose();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
-function mount(enabled = true, exitReader = true) {
+function mount(enabled = true, exitAfter?: Promise<void>) {
   const onExit = vi.fn();
   function Route() {
     const [reading, setReading] = useState(true);
@@ -44,7 +65,8 @@ function mount(enabled = true, exitReader = true) {
         item={book}
         onExit={() => {
           onExit();
-          if (exitReader) setReading(false);
+          if (exitAfter) return exitAfter.then(() => setReading(false));
+          setReading(false);
         }}
       >
         <main data-reading-scroll-root data-testid="scroller">
@@ -53,16 +75,16 @@ function mount(enabled = true, exitReader = true) {
         </main>
       </ReadingFinale>
     ) : (
-      <p>Book chapters</p>
+      <button>Actual Home screen</button>
     );
   }
-  const view = render(<Route />);
-  const stage = screen.getByTestId("reading-finale-stage");
-  const scroller = screen.getByTestId("scroller");
-  Object.defineProperties(stage, {
-    clientWidth: { value: 1200 },
-    clientHeight: { value: 800 },
-  });
+  const view = render(
+    <BookFinaleProvider>
+      <Route />
+    </BookFinaleProvider>,
+  );
+  const stage = screen.getByTestId("reading-finale-stage"),
+    scroller = screen.getByTestId("scroller");
   Object.defineProperties(scroller, {
     clientHeight: { value: 500 },
     scrollHeight: { value: 1000 },
@@ -70,15 +92,25 @@ function mount(enabled = true, exitReader = true) {
   });
   return { ...view, stage, scroller, onExit };
 }
-const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+const advance = (ms: number) =>
+  act(async () => {
+    vi.advanceTimersByTime(ms);
+  });
 const progress = (stage: HTMLElement) =>
   Number(stage.style.getPropertyValue("--finale-pull-progress"));
-function untilClosed(stage: HTMLElement) {
-  for (let i = 0; i < 60 && stage.dataset.phase !== "celebrating"; i++)
-    advance(16);
-  expect(stage.dataset.phase).toBe("celebrating");
+async function untilClosed() {
+  await act(async () => {});
+  const overlay = screen.getByTestId("book-finale-overlay");
+  Object.defineProperties(overlay, {
+    clientWidth: { value: 1200, configurable: true },
+    clientHeight: { value: 800, configurable: true },
+  });
+  for (let i = 0; i < 60 && overlay.dataset.phase !== "celebrating"; i++)
+    await advance(16);
+  expect(overlay.dataset.phase).toBe("celebrating");
+  return overlay;
 }
-it("fills only the circle until release, celebrates, then exits reading after three seconds", () => {
+it("shows the return screen underneath the still-visible celebration, then removes only the overlay", async () => {
   const { stage, scroller, onExit } = mount();
   fireEvent.wheel(scroller, { deltaY: 120 });
   expect(progress(stage)).toBe(0);
@@ -86,47 +118,46 @@ it("fills only the circle until release, celebrates, then exits reading after th
   fireEvent.wheel(scroller, { deltaY: 40 });
   expect(progress(stage)).toBeGreaterThan(0);
   expect(progress(stage)).toBeLessThan(1);
-  expect(stage.dataset.fold).toBe("0");
-  expect(scroller.parentElement).toHaveStyle({ opacity: "1" });
-  expect(
-    screen.getByTestId("reading-finale-pull-progress-ring"),
-  ).toBeInTheDocument();
-  // Reaching readiness still does not animate until the wheel gesture ends.
+  expect(screen.queryByTestId("book-finale-overlay")).toBeNull();
   fireEvent.wheel(stage, { deltaY: 100 });
   expect(progress(stage)).toBe(1);
-  expect(stage.dataset.fold).toBe("0");
-  expect(burst).not.toHaveBeenCalled();
-  advance(150);
-  untilClosed(stage);
-  expect(screen.getByRole("status")).toHaveTextContent(book.title);
-  expect(scroller.parentElement?.inert).toBe(true);
-  expect(scroller.parentElement).toHaveStyle({ opacity: "0" });
-  expect(burst).toHaveBeenCalledTimes(2);
-  expect(screen.queryByText("Open book again")).not.toBeInTheDocument();
-  expect(screen.getByTestId("reading-finale-sheet")).toBeInTheDocument();
-  // jsdom does not reflect inert as an attribute; count outside that subtree.
-  expect(
-    Array.from(stage.querySelectorAll("button")).filter(
-      (button) => !scroller.parentElement?.contains(button),
-    ),
-  ).toEqual([screen.getByTestId("reading-finale-dismiss")]);
-  advance(2900);
   expect(onExit).not.toHaveBeenCalled();
-  advance(100);
+  expect(burst).not.toHaveBeenCalled();
+  await advance(150);
+  const overlay = await untilClosed();
+  const destination = screen.getByText("Actual Home screen");
+  expect(destination).toBeVisible();
+  expect(screen.getByTestId("book-finale-underlay").inert).toBe(true);
+  expect(screen.queryByText("Last paragraph")).toBeNull();
+  expect(screen.queryByTestId("reading-finale-stage")).toBeNull();
+  expect(screen.getByRole("status")).toHaveTextContent(book.title);
+  expect(burst).toHaveBeenCalledTimes(2);
+  expect(overlay.querySelectorAll("button")).toHaveLength(1);
   expect(onExit).toHaveBeenCalledOnce();
-  expect(screen.getByText("Book chapters")).toBeInTheDocument();
-  expect(screen.queryByTestId("reading-finale-stage")).not.toBeInTheDocument();
-  expect(screen.queryByText("Last paragraph")).not.toBeInTheDocument();
+  await advance(2900);
+  expect(screen.getByTestId("book-finale-overlay")).toBe(overlay);
+  await advance(100);
+  expect(screen.queryByTestId("book-finale-overlay")).toBeNull();
+  expect(screen.getByText("Actual Home screen")).toBe(destination);
+  expect(screen.getByTestId("book-finale-underlay").inert).toBe(false);
+  expect(onExit).toHaveBeenCalledOnce();
 });
-it("keeps the cover portrait-shaped throughout the committed animation", () => {
-  const { stage, scroller } = mount();
-  fireEvent.click(screen.getByTestId("reading-finale-trigger"));
+it("keeps the cover portrait-shaped throughout closing over the destination", async () => {
+  mount();
+  await act(async () => {
+    fireEvent.click(screen.getByTestId("reading-finale-trigger"));
+  });
+  const overlay = screen.getByTestId("book-finale-overlay");
+  Object.defineProperties(overlay, {
+    clientWidth: { value: 1200, configurable: true },
+    clientHeight: { value: 800, configurable: true },
+  });
+  expect(screen.getByText("Actual Home screen")).toBeVisible();
   const folds = new Set<number>();
   for (let step = 0; step < 12; step++) {
-    advance(48);
-    folds.add(Number(stage.dataset.fold));
-    expect(scroller.parentElement).toHaveStyle({ transform: "none" });
-    const cover = stage.querySelector<HTMLElement>(".reader-finale-book")!;
+    await advance(48);
+    folds.add(Number(overlay.dataset.fold));
+    const cover = overlay.querySelector<HTMLElement>(".reader-finale-book")!;
     expect(
       parseFloat(cover.style.width) / parseFloat(cover.style.height),
     ).toBeCloseTo(2 / 3);
@@ -136,70 +167,88 @@ it("keeps the cover portrait-shaped throughout the committed animation", () => {
       .map(Number);
     expect(scale).toHaveLength(1);
     expect(scale![0]).toBeGreaterThanOrEqual(1);
-    expect(
-      stage.querySelector<HTMLElement>(".reader-finale-art")!.style.transform,
-    ).toBe("");
   }
   expect(folds.size).toBeGreaterThan(4);
-  untilClosed(stage);
+  await untilClosed();
 });
-it("cancels short pulls and requests one exit without reopening while navigation is pending", () => {
-  const { stage, scroller, onExit, unmount } = mount(true, false);
+it("cancels a short pull; outside dismissal never navigates a second time", async () => {
+  const { stage, scroller, onExit } = mount();
   scroller.scrollTop = 500;
   fireEvent.wheel(scroller, { deltaY: 40 });
-  advance(400);
+  await advance(400);
   expect(progress(stage)).toBe(0);
-  expect(stage.dataset.fold).toBe("0");
-  expect(stage.dataset.phase).toBe("reading");
+  expect(onExit).not.toHaveBeenCalled();
+  expect(screen.queryByTestId("book-finale-overlay")).toBeNull();
   fireEvent.click(screen.getByTestId("reading-finale-trigger"));
-  untilClosed(stage);
+  await untilClosed();
+  const destination = screen.getByText("Actual Home screen");
   fireEvent.click(screen.getByTestId("reading-finale-dismiss"));
-  fireEvent.click(screen.getByTestId("reading-finale-dismiss"));
-  fireEvent.keyDown(window, { key: "Escape" });
-  advance(5000);
+  await advance(5000);
   expect(onExit).toHaveBeenCalledOnce();
-  expect(stage.dataset.phase).toBe("exiting");
-  expect(scroller.parentElement).toHaveStyle({ opacity: "0" });
-  unmount();
-
-  const next = mount();
-  fireEvent.click(screen.getByTestId("reading-finale-trigger"));
-  untilClosed(next.stage);
-  next.unmount();
-  advance(5000);
-  expect(next.onExit).not.toHaveBeenCalled();
+  expect(screen.getByText("Actual Home screen")).toBe(destination);
+  expect(screen.queryByTestId("book-finale-overlay")).toBeNull();
 });
-it("waits for a full touch circle and release rather than animating during the pull", () => {
-  const { stage, scroller } = mount();
+it("waits for a full touch circle and release before exiting Reading", async () => {
+  const { stage, scroller, onExit } = mount();
   scroller.scrollTop = 500;
   const finger = (clientY: number) => [{ clientX: 100, clientY }];
   fireEvent.touchStart(scroller, { touches: finger(500) });
   fireEvent.touchMove(scroller, { touches: finger(450) });
   fireEvent.touchEnd(scroller);
   expect(progress(stage)).toBe(0);
-  expect(stage.dataset.fold).toBe("0");
   fireEvent.touchStart(scroller, { touches: finger(500) });
   fireEvent.touchMove(scroller, { touches: finger(350) });
   expect(progress(stage)).toBe(1);
-  expect(stage.dataset.fold).toBe("0");
-  advance(500);
-  expect(stage.dataset.phase).toBe("reading");
+  await advance(500);
+  expect(onExit).not.toHaveBeenCalled();
+  expect(screen.queryByTestId("book-finale-overlay")).toBeNull();
   fireEvent.touchEnd(scroller);
-  untilClosed(stage);
-});
-it("supports reduced-motion completion and exit, and hides the trigger outside the final chapter", () => {
-  reduced = true;
-  const { stage, scroller, onExit, unmount } = mount();
-  fireEvent.click(screen.getByTestId("reading-finale-trigger"));
-  untilClosed(stage);
-  expect(scroller.parentElement).toHaveStyle({ opacity: "0" });
-  expect(burst).not.toHaveBeenCalled();
-  fireEvent.keyDown(window, { key: "Escape" });
+  await untilClosed();
   expect(onExit).toHaveBeenCalledOnce();
-  expect(screen.getByText("Book chapters")).toBeInTheDocument();
+});
+it("supports reduced motion and Escape, and hides nonterminal actions", async () => {
+  reduced = true;
+  const { onExit, unmount } = mount();
+  fireEvent.click(screen.getByTestId("reading-finale-trigger"));
+  await untilClosed();
+  expect(burst).not.toHaveBeenCalled();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(onExit).toHaveBeenCalledOnce();
+  expect(screen.getByText("Actual Home screen")).toBeVisible();
+  expect(screen.queryByTestId("book-finale-overlay")).toBeNull();
   unmount();
   mount(false);
-  expect(
-    screen.queryByTestId("reading-finale-trigger"),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByTestId("reading-finale-trigger")).toBeNull();
+});
+it("holds an early dismissal until progress flush makes the destination available", async () => {
+  let finish!: () => void;
+  const flush = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const { onExit } = mount(true, flush);
+  await act(async () => {
+    fireEvent.click(screen.getByTestId("reading-finale-trigger"));
+  });
+  fireEvent.click(screen.getByTestId("reading-finale-dismiss"));
+  expect(screen.getByTestId("book-finale-overlay")).toBeInTheDocument();
+  expect(screen.queryByText("Actual Home screen")).toBeNull();
+  await act(async () => finish());
+  expect(screen.queryByTestId("book-finale-overlay")).toBeNull();
+  expect(screen.getByText("Actual Home screen")).toBeVisible();
+  expect(onExit).toHaveBeenCalledOnce();
+  expect(burst).not.toHaveBeenCalled();
+});
+it("withdraws artwork across account epochs and retires its timer on unmount", async () => {
+  const { onExit, unmount } = mount();
+  fireEvent.click(screen.getByTestId("reading-finale-trigger"));
+  await untilClosed();
+  act(() => {
+    fixture.cache.setScope("account-b");
+    fixture.cache.setScope("account-a");
+  });
+  expect(screen.queryByTestId("book-finale-overlay")).toBeNull();
+  expect(screen.getByTestId("book-finale-underlay").inert).toBe(false);
+  unmount();
+  await advance(5000);
+  expect(onExit).toHaveBeenCalledOnce();
 });

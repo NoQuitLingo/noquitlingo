@@ -1,11 +1,24 @@
 import React from "react";
-import { Pressable, Text } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { renderWithProviders as render } from "../../../test/renderWithProviders";
 import { ReadingFinale } from "./ReadingFinale";
+import { BookFinaleProvider } from "./BookFinaleProvider";
 import { useReadingFinale } from "./ReadingFinalePull";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
 
+let mockAdmission = { scope: "account-a", epoch: 0 };
+const mockListeners = new Set<() => void>();
+const mockCache = {
+  getAdmission: () => mockAdmission,
+  subscribe: (listener: () => void) => {
+    mockListeners.add(listener);
+    return () => mockListeners.delete(listener);
+  },
+};
+jest.mock("../../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => mockCache,
+}));
 jest.mock("../../sources/components/AnimatedBook", () => ({
   AnimatedBook: () => null,
 }));
@@ -27,6 +40,8 @@ jest.mock("react-native-gesture-handler", () => ({
     }),
   },
   GestureDetector: ({ children }: { children: React.ReactNode }) => children,
+  GestureHandlerRootView: ({ children }: { children: React.ReactNode }) =>
+    children,
 }));
 jest.mock("react-native-reanimated", () => ({
   ...require("react-native-reanimated/mock"),
@@ -66,91 +81,130 @@ function Page() {
     </Pressable>
   );
 }
-function mount(exitReader = true) {
+function mount(exitAfter?: Promise<void>) {
   const onExit = jest.fn();
-  function Route({ enabled = true }: { enabled?: boolean }) {
+  function Route() {
     const [reading, setReading] = React.useState(true);
     return reading ? (
       <ReadingFinale
-        enabled={enabled}
+        enabled
         item={book}
         imageAuthToken={null}
         onExit={() => {
           onExit();
-          if (exitReader) setReading(false);
+          if (exitAfter) return exitAfter.then(() => setReading(false));
+          setReading(false);
         }}
       >
         <Page />
       </ReadingFinale>
     ) : (
-      <Text>Book chapters</Text>
+      <View>
+        <Text>Actual Home screen</Text>
+      </View>
     );
   }
-  const view = render(<Route />);
   return {
-    ...view,
+    ...render(
+      <BookFinaleProvider>
+        <Route />
+      </BookFinaleProvider>,
+    ),
     onExit,
-    setEnabled: (enabled: boolean) =>
-      view.rerender(<Route enabled={enabled} />),
   };
+}
+async function celebrate() {
+  fireEvent.press(screen.getByRole("button", { name: "Finish reading" }));
+  await act(async () => {
+    fireEvent(screen.getByTestId("book-finale-overlay"), "show");
+  });
 }
 beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
+  mockAdmission = { scope: "account-a", epoch: 0 };
+  mockListeners.clear();
 });
 afterEach(() => jest.useRealTimers());
-it("celebrates with haptics, then exits reading after three seconds", async () => {
+it("keeps a transparent celebration over the real destination, then only removes the modal", async () => {
   const { onExit } = mount();
   await act(async () => {});
   expect(playMobileHaptic).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByRole("button", { name: "Finish reading" }));
+  await celebrate();
+  const modal = screen.getByTestId("book-finale-overlay");
+  expect(modal.props.transparent).toBe(true);
+  expect(modal.props.presentationStyle).toBe("overFullScreen");
   expect(screen.getByRole("header", { name: book.title })).toBeVisible();
-  expect(playMobileHaptic).toHaveBeenCalledTimes(1);
+  expect(
+    screen.queryByTestId("reading-finale-stage", {
+      includeHiddenElements: true,
+    }),
+  ).toBeNull();
+  const destination = screen.getByText("Actual Home screen", {
+    includeHiddenElements: true,
+  });
+  expect(destination).toBeOnTheScreen();
+  expect(
+    screen.getByTestId("book-finale-underlay", { includeHiddenElements: true })
+      .props.pointerEvents,
+  ).toBe("none");
+  expect(onExit).toHaveBeenCalledTimes(1);
   expect(playMobileHaptic).toHaveBeenCalledWith(
     "celebrate",
     expect.any(Function),
   );
   const isCurrent = jest.mocked(playMobileHaptic).mock.calls[0][1]!;
   expect(isCurrent()).toBe(true);
-  expect(screen.queryByText("Last paragraph")).toBeNull();
-  expect(screen.queryByText("Open book again")).toBeNull();
-  expect(
-    screen.getByTestId("reading-finale-sheet", { includeHiddenElements: true }),
-  ).toBeTruthy();
   expect(screen.getAllByRole("button")).toHaveLength(1);
-  expect(
-    screen.getByRole("button", { name: "Dismiss book cover" }),
-  ).toBeVisible();
   act(() => jest.advanceTimersByTime(2999));
-  expect(screen.getByTestId("reading-finale-dismiss")).toBeTruthy();
+  expect(screen.getByTestId("book-finale-overlay")).toBeTruthy();
   act(() => jest.advanceTimersByTime(1));
+  expect(screen.queryByTestId("book-finale-overlay")).toBeNull();
+  expect(screen.getByText("Actual Home screen")).toBe(destination);
+  expect(screen.getByTestId("book-finale-underlay").props.pointerEvents).toBe(
+    "auto",
+  );
   expect(onExit).toHaveBeenCalledTimes(1);
-  expect(screen.getByText("Book chapters")).toBeVisible();
-  expect(screen.queryByTestId("reading-finale-stage")).toBeNull();
   expect(isCurrent()).toBe(false);
 });
-it("exits once without reopening while the owner navigates; unmount retires timers", async () => {
-  const view = mount(false);
+it("outside dismissal leaves the destination in place without another Back action", async () => {
+  const { onExit } = mount();
   await act(async () => {});
-  fireEvent.press(screen.getByRole("button", { name: "Finish reading" }));
-  act(() => jest.advanceTimersByTime(1000));
-  fireEvent.press(screen.getByTestId("reading-finale-dismiss"));
+  await celebrate();
   fireEvent.press(screen.getByTestId("reading-finale-dismiss"));
   act(() => jest.advanceTimersByTime(5000));
-  expect(view.onExit).toHaveBeenCalledTimes(1);
-  expect(screen.queryByText("Last paragraph")).toBeNull();
-  view.setEnabled(false);
-  expect(
-    screen.getByTestId("reading-finale-backdrop", {
-      includeHiddenElements: true,
-    }),
-  ).toHaveStyle({ opacity: 1 });
-  view.unmount();
-
-  const next = mount();
+  expect(screen.getByText("Actual Home screen")).toBeVisible();
+  expect(screen.queryByTestId("book-finale-overlay")).toBeNull();
+  expect(onExit).toHaveBeenCalledTimes(1);
+});
+it("does not reveal Reading if dismissed before the exit has finished", async () => {
+  let finish!: () => void;
+  const flush = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const { onExit } = mount(flush);
   await act(async () => {});
-  fireEvent.press(screen.getByRole("button", { name: "Finish reading" }));
-  next.unmount();
+  await celebrate();
+  fireEvent.press(screen.getByTestId("reading-finale-dismiss"));
+  expect(screen.getByTestId("book-finale-overlay")).toBeTruthy();
+  await act(async () => finish());
+  expect(screen.queryByTestId("book-finale-overlay")).toBeNull();
+  expect(screen.getByText("Actual Home screen")).toBeVisible();
+  expect(onExit).toHaveBeenCalledTimes(1);
+  expect(playMobileHaptic).not.toHaveBeenCalled();
+});
+it("withdraws the global artwork and queued haptics across account epochs", async () => {
+  const { onExit, unmount } = mount();
+  await act(async () => {});
+  await celebrate();
+  const isCurrent = jest.mocked(playMobileHaptic).mock.calls[0][1]!;
+  act(() => {
+    mockAdmission = { scope: "account-a", epoch: 2 };
+    mockListeners.forEach((listener) => listener());
+  });
+  expect(screen.queryByTestId("book-finale-overlay")).toBeNull();
+  expect(isCurrent()).toBe(false);
+  unmount();
   act(() => jest.advanceTimersByTime(5000));
-  expect(next.onExit).not.toHaveBeenCalled();
+  expect(onExit).toHaveBeenCalledTimes(1);
 });
