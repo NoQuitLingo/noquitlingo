@@ -45,6 +45,8 @@ export function stripDeprecatedSettings(
   delete supportedState.realtimeCaptionProvider;
   delete supportedState.setRealtimeCaptionProvider;
   delete supportedState.realtimeCaptionWsUrl;
+  delete supportedState.mobileHapticsEnabled;
+  delete supportedState.setMobileHapticsEnabled;
   return supportedState;
 }
 
@@ -63,9 +65,6 @@ export const useSettingsStore = create<SettingsState>()(
       podcastKeymapMode: "vim",
       voiceId: "en-US-AndrewMultilingualNeural",
       notificationsEnabled: false,
-      mobileHapticsEnabled: true,
-      setMobileHapticsEnabled: (enabled) =>
-        set({ mobileHapticsEnabled: enabled !== false }),
       reminderTime: "20:00",
       autoPronounce: true,
       lookupPronunciationSource: "client",
@@ -168,8 +167,6 @@ export const useSettingsStore = create<SettingsState>()(
           ...current,
           ...supportedPersisted,
           betaFeaturesEnabled: supportedPersisted.betaFeaturesEnabled === true,
-          mobileHapticsEnabled:
-            supportedPersisted.mobileHapticsEnabled !== false,
           enabledDictionarySourceSelectionExplicit:
             supportedPersisted.enabledDictionarySourceSelectionExplicit ===
             true,

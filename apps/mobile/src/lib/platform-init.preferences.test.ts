@@ -173,15 +173,20 @@ afterEach(() => {
 });
 
 describe("mobile account preference synchronization", () => {
-  it("keeps the durable device haptics opt-out out of account synchronization", async () => {
+  it("drops a retired haptics opt-out during hydration and ignores remote copies", async () => {
     const runtime = await createRuntime();
     await runtime.initialize();
-    expect(runtime.store.getState().mobileHapticsEnabled).toBe(true);
-    runtime.store.getState().setMobileHapticsEnabled(false);
+    await runtime.storage.setItem(
+      "lumoralingo-settings",
+      JSON.stringify({ state: { mobileHapticsEnabled: false }, version: 1 }),
+    );
     await runtime.store.persist.rehydrate();
-    expect(runtime.store.getState().mobileHapticsEnabled).toBe(false);
-    runtime.apply({ mobileHapticsEnabled: true, betaFeaturesEnabled: true });
-    expect(runtime.store.getState().mobileHapticsEnabled).toBe(false);
+    expect(runtime.store.getState()).not.toHaveProperty("mobileHapticsEnabled");
+    expect(runtime.store.getState()).not.toHaveProperty(
+      "setMobileHapticsEnabled",
+    );
+    runtime.apply({ mobileHapticsEnabled: false });
+    expect(runtime.store.getState()).not.toHaveProperty("mobileHapticsEnabled");
     expect(runtime.patchPreferences).not.toHaveBeenCalled();
   });
 

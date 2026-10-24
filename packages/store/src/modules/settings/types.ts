@@ -18,9 +18,6 @@ export interface SettingsState {
   podcastKeymapMode: "standard" | "vim";
   voiceId: string;
   notificationsEnabled: boolean;
-  /** Device-only mobile preference; intentionally excluded from account sync. */
-  mobileHapticsEnabled: boolean;
-  setMobileHapticsEnabled: (enabled: boolean) => void;
   reminderTime: string;
   autoPronounce: boolean;
   lookupPronunciationSource: LookupPronunciationSource;

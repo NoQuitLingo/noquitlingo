@@ -1,7 +1,5 @@
 import { AppState, Platform } from "react-native";
 
-import { useSettingsStore } from "@lumoralingo/store";
-
 export type MobileHaptic =
   | "selection"
   | "confirm"
@@ -10,13 +8,6 @@ export type MobileHaptic =
   | "celebrate"
   | "gesture"
   | "error";
-
-export const getMobileHapticsEnabled = () =>
-  useSettingsStore.getState().mobileHapticsEnabled !== false;
-
-export const setMobileHapticsEnabled = (enabled: boolean) => {
-  useSettingsStore.getState().setMobileHapticsEnabled(enabled);
-};
 
 let captureSuppressions = 0;
 
@@ -43,7 +34,6 @@ export function playMobileHaptic(
     (Platform.OS === "ios" || Platform.OS === "android") &&
     AppState.currentState === "active" &&
     captureSuppressions === 0 &&
-    getMobileHapticsEnabled() &&
     isCurrent();
 
   try {
@@ -51,7 +41,7 @@ export function playMobileHaptic(
     nativeHaptics ??= import("expo-haptics");
     void nativeHaptics
       .then((haptics) => {
-        // The preference, foreground state or originating owner may have changed
+        // The capture, foreground state or originating owner may have changed
         // while the module loaded. A resolved promise never guarantees output.
         if (!canPlay()) return;
         if (

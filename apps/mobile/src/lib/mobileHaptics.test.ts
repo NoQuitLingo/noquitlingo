@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   platform: { OS: "ios", Version: 18 },
   appState: { currentState: "active" },
-  settings: { mobileHapticsEnabled: true },
   selectionAsync: vi.fn(),
   impactAsync: vi.fn(),
   notificationAsync: vi.fn(),
@@ -13,16 +12,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("react-native", () => ({
   Platform: mocks.platform,
   AppState: mocks.appState,
-}));
-vi.mock("@lumoralingo/store", () => ({
-  useSettingsStore: {
-    getState: () => ({
-      ...mocks.settings,
-      setMobileHapticsEnabled: (enabled: boolean) => {
-        mocks.settings.mobileHapticsEnabled = enabled;
-      },
-    }),
-  },
 }));
 vi.mock("expo-haptics", () => ({
   selectionAsync: mocks.selectionAsync,
@@ -41,12 +30,7 @@ vi.mock("expo-haptics", () => ({
   },
 }));
 
-import {
-  getMobileHapticsEnabled,
-  playMobileHaptic,
-  setMobileHapticsEnabled,
-  suppressMobileHaptics,
-} from "./mobileHaptics";
+import { playMobileHaptic, suppressMobileHaptics } from "./mobileHaptics";
 
 const settle = () => vi.dynamicImportSettled();
 const outputCount = () =>
@@ -59,21 +43,13 @@ const outputCount = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.settings.mobileHapticsEnabled = true;
   mocks.platform.OS = "ios";
   mocks.platform.Version = 18;
   mocks.appState.currentState = "active";
 });
 
 describe("mobile haptics", () => {
-  it("defaults on and honors the device preference", async () => {
-    expect(getMobileHapticsEnabled()).toBe(true);
-    setMobileHapticsEnabled(false);
-    playMobileHaptic("complete");
-    await settle();
-    expect(getMobileHapticsEnabled()).toBe(false);
-    expect(outputCount()).toBe(0);
-    setMobileHapticsEnabled(true);
+  it("plays feedback by default without an app preference", async () => {
     playMobileHaptic("confirm");
     await settle();
     expect(mocks.impactAsync).toHaveBeenCalledWith("light");
@@ -90,12 +66,12 @@ describe("mobile haptics", () => {
     },
   );
 
-  it("rechecks opt-out and owner retirement before deferred native delivery", async () => {
+  it("rechecks foreground state and owner retirement before deferred native delivery", async () => {
     playMobileHaptic("complete");
-    setMobileHapticsEnabled(false);
+    mocks.appState.currentState = "background";
     await settle();
     expect(outputCount()).toBe(0);
-    setMobileHapticsEnabled(true);
+    mocks.appState.currentState = "active";
     let current = true;
     playMobileHaptic("confirm", () => current);
     current = false;
