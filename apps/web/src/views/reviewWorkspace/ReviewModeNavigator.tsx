@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Link } from "react-router-dom";
 import { BookOpen, Brain, Headphones } from "lucide-react";
 import type { MessageKey } from "@lumoralingo/i18n";
@@ -36,6 +37,7 @@ export function ReviewModeNavigator({
   statusByMode?: Partial<Record<ReviewModeId, string>>;
 }) {
   const { formatter, t } = useI18n();
+  const statusIdPrefix = useId();
   return (
     <nav
       aria-label={t("learning:reviewHub.reviewModes")}
@@ -53,12 +55,14 @@ export function ReviewModeNavigator({
               formattedCount: formatter.formatNumber(dueCount),
             });
           const Icon = ICONS[mode];
+          const statusId = `${statusIdPrefix}-${mode}`;
           return (
             <Link
               key={mode}
               to={href}
               aria-current={active ? "page" : undefined}
-              aria-label={`${t(LABEL_KEYS[mode])}, ${status}`}
+              aria-label={t(LABEL_KEYS[mode])}
+              aria-describedby={statusId}
               title={status}
               onClick={(event) => {
                 if (onBeforeNavigate && !onBeforeNavigate(mode, href)) {
@@ -73,7 +77,9 @@ export function ReviewModeNavigator({
             >
               <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
               <span>{t(SHORT_LABEL_KEYS[mode])}</span>
-              <span className="sr-only">{status}</span>
+              <span id={statusId} className="sr-only">
+                {status}
+              </span>
             </Link>
           );
         })}
