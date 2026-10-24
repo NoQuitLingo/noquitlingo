@@ -169,6 +169,78 @@ describe("committed library continuation", () => {
     expect(request).toHaveBeenCalledTimes(3);
   });
 
+  it.each([false, true])(
+    "verifies an omitted item before withdrawal (still a member: %s)",
+    async (retained) => {
+      const f = await fixture(),
+        run = await f.start();
+      const options = { sourceId, locale: "en-US" };
+      await synchronizeLibraryPage(run.context, transport([4], 4), options);
+      const total = retained ? 5 : 3;
+      const batches = [
+        [item(0), item(2)],
+        retained ? [item(1), item(3), item(4)] : [item(3)],
+      ];
+      const request = vi.fn(async (path: string) => {
+        const query = new URL(path, "https://library-continuation.test")
+          .searchParams;
+        const offset = Number(query.get("items_offset"));
+        const exact = query.has("item_id");
+        if (exact) {
+          expect(query.get("item_id")).toBe(item(1).item_id);
+          expect(query.has("collection_key")).toBe(false);
+        }
+        const items = exact ? (retained ? [item(1)] : []) : batches.shift()!;
+        return Response.json({
+          sources: [
+            {
+              source_db_id: 1,
+              source_id: sourceId,
+              source_type: "reading",
+              title: "Reading",
+              items,
+              item_count: exact ? items.length : total,
+              items_offset: offset,
+              items_limit: exact ? 1 : 50,
+              has_more_items: !exact && offset + items.length < total,
+            },
+          ],
+        });
+      });
+      const resource = libraryPageLocalResource(request, {
+        ...options,
+        limit: 50,
+      });
+      await synchronizeLibraryPage(run.context, request, {
+        ...options,
+        head: true,
+      });
+      expect(
+        (await resource.read(run.context)).data?.source?.items
+          .map((row) => row.item_db_id)
+          .sort(),
+      ).toEqual(retained ? [1, 2, 3, 4] : [1, 3, 4]);
+      expect((await resource.read(run.context)).data?.hasMoreRemote).toBe(true);
+      await synchronizeLibraryPage(run.context, request, options);
+      expect(
+        (await resource.read(run.context)).data?.source?.items.map(
+          (row) => row.item_db_id,
+        ),
+      ).toEqual(retained ? [1, 3, 2, 4, 5] : [1, 3, 4]);
+      expect((await resource.read(run.context)).complete).toBe(true);
+      // Membership withdrawal is not deletion of retained content/learning data.
+      expect(
+        (
+          await run.context.query({
+            collection: "library-items",
+            ids: ["2"],
+            limit: 1,
+          })
+        ).records,
+      ).toHaveLength(1);
+    },
+  );
+
   it("does not attest a partial catalog complete after an empty continuation", async () => {
     const f = await fixture(),
       run = await f.start();

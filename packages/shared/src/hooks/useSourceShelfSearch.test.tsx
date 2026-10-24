@@ -37,6 +37,7 @@ let cache: ClientReadCache;
 let renderer: ReactTestRenderer | undefined;
 let model: ReturnType<typeof useSourceShelfSearch>;
 let query: string;
+let revision = 0;
 let search: ReturnType<
   typeof vi.fn<
     (input: SourceShelfSearchRequest) => Promise<ReturnType<typeof response>>
@@ -48,6 +49,7 @@ function View() {
     collectionKey: null,
     pageSize: 1,
     query,
+    revision,
     search,
     sourceId: "builtin:reading:local",
   });
@@ -69,6 +71,7 @@ beforeEach(() => {
   cache = new ClientReadCache(createMemoryCacheStorage());
   cache.setScope("user:server-a");
   query = "book";
+  revision = 0;
   search = vi.fn(async () => response("First"));
 });
 afterEach(async () => {
@@ -121,6 +124,31 @@ describe("online shelf search lifecycle", () => {
     expect(model.data.items).toEqual([]);
     await tick();
     expect(search).toHaveBeenCalledTimes(3);
+  });
+
+  it("rereads the loaded window when committed membership changes without retyping", async () => {
+    search.mockResolvedValueOnce(response("First", true));
+    await mount();
+    search.mockResolvedValueOnce(response("Second"));
+    await act(async () => {
+      await model.actions.loadMore();
+    });
+    expect(model.data.items.map((item) => item.title)).toEqual([
+      "First",
+      "Second",
+    ]);
+    search.mockResolvedValueOnce(response("Second"));
+    revision++;
+    await act(async () => {
+      renderer!.update(<View />);
+    });
+    await tick();
+    expect(search.mock.calls[2][0]).toMatchObject({
+      itemsOffset: 0,
+      itemsLimit: 2,
+      searchQuery: "book",
+    });
+    expect(model.data.items.map((item) => item.title)).toEqual(["Second"]);
   });
 
   it("retains valid search rows on page failure and only retries explicitly", async () => {

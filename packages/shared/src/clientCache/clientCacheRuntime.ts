@@ -1,7 +1,11 @@
 import { ClientReadCache } from "./clientReadCache";
 import { MediaReadCache } from "./media/mediaReadCache";
 import { PAGE_IMAGE_CACHE_LIMITS, type MediaStorage } from "./media/types";
-import type { CacheDomain, ClientCacheStorage } from "./types";
+import type {
+  CacheDenialReason,
+  CacheDomain,
+  ClientCacheStorage,
+} from "./types";
 import { createClientCacheDiagnostics } from "./diagnostics";
 
 const IMAGE_DOMAINS = new Set<CacheDomain>([
@@ -11,8 +15,14 @@ const IMAGE_DOMAINS = new Set<CacheDomain>([
   "visual-content",
   "player-core",
 ]);
-const affectsImages = (domains?: readonly CacheDomain[]) =>
-  !domains || domains.some((domain) => IMAGE_DOMAINS.has(domain));
+const affectsImages = (
+  domains?: readonly CacheDomain[],
+  reason?: CacheDenialReason,
+) =>
+  // A missing chapter/JSON projection says nothing about other image resources.
+  // Media endpoint denials remain key-scoped; account-wide denials still clear.
+  !(reason === "not-found" && domains?.length) &&
+  (!domains || domains.some((domain) => IMAGE_DOMAINS.has(domain)));
 
 /** Runtime ownership seam: account eligibility and cleanup cannot diverge between
  * JSON and images, even if no image component is mounted when an account leaves. */
@@ -33,7 +43,7 @@ export function createClientCacheRuntime(
       async invalidate(scope, domains, reason, mode) {
         const maintenance =
           !reason && (mode === "repair" || (mode === "refresh" && domains));
-        if (!maintenance && affectsImages(domains)) {
+        if (!maintenance && affectsImages(domains, reason)) {
           const cleared = await Promise.all(
             imageOwners.map((owner) => owner.invalidateScope(scope, reason)),
           );
@@ -54,7 +64,7 @@ export function createClientCacheRuntime(
     else if (
       change.scope &&
       (change.mode !== "refresh" || change.reason || !change.domains) &&
-      affectsImages(change.domains)
+      affectsImages(change.domains, change.reason)
     )
       imageOwners.forEach((owner) =>
         owner.acceptInvalidation(change.scope!, change.reason),

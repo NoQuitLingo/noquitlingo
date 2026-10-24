@@ -185,7 +185,11 @@ not add arbitrary sleeps or make production publication await cache writes.
 `401`, `403`, `404`, `410`, and confirmed document revision replacement are
 terminal withdrawals for the affected projection. Cancel matching work, clear
 visible owners, advance the durable generation, and require an explicit retry.
-Do not turn a denial into a focus/reconnect retry loop.
+Do not turn a denial into a focus/reconnect retry loop. A domain-scoped JSON
+`404`/`410` is not account-wide image revocation: a missing chapter must not
+withdraw unrelated book, audiobook or comic covers. Image endpoint denials still
+retire their matching media keys; authentication/access denial and explicit
+account-wide clears retain their existing image-withdrawal semantics.
 
 At most 64 logical flights and four network fetches run in one cache owner. Equal
 scope/key reads share work. One consumer abort does not cancel remaining

@@ -52,6 +52,8 @@ import {
   synchronizeLibraryPage,
 } from "../../../../../../packages/shared/src/localData/features/library";
 
+import { projectedRecord } from "../../../../../../packages/shared/src/localData/records";
+
 let business: MobileLocalFixture;
 let removeLibraryOwner: (() => void) | undefined;
 let removeLibraryPreparationRecipes: Array<() => void>;
@@ -1503,6 +1505,71 @@ describe("BooksLibraryScreen", () => {
     await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
     expect(screen.getAllByText("PDF One").length).toBeGreaterThan(0);
     expect(screen.queryByText(/Course 101 Volume/)).toBeNull();
+  });
+
+  it("updates active search when committed membership changes without retyping", async () => {
+    const source = localLibrary.sources[0]!;
+    const title = "Mummies and Pyramids";
+    let items = [447, 565].map((id) => ({
+      ...source.items[0]!,
+      item_db_id: id,
+      item_id: `book-${id}`,
+      title,
+    }));
+    sourcesScreenMocks.getLocalSourceLibrary.mockImplementation(
+      async (request) => ({
+        ...localLibrary,
+        sources: [
+          {
+            ...source,
+            item_count: items.length,
+            items: request.itemsLimit === 0 ? [] : items,
+            items_offset: 0,
+            items_limit: request.itemsLimit,
+            has_more_items: false,
+          },
+        ],
+      }),
+    );
+    await renderSourcesScreen();
+    const cards = () =>
+      screen.getAllByRole("button", { name: `Open ${title} details` });
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    fireEvent.changeText(screen.getByLabelText("Search books"), "mummies");
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    // The remote deletion precedes its committed local receipt. Concurrent
+    // ordinary shelf refreshes must observe the same authoritative membership.
+    items = items.filter((item) => item.item_db_id !== 565);
+    await act(async () => {
+      const context = await business.runtime.context();
+      await context.commit({
+        origin: "remote",
+        upserts: [
+          projectedRecord("library-memberships", "removed:565", {
+            removed: true,
+          }),
+        ],
+        checkpoint: {
+          id: "library:removals",
+          recipe: 1,
+          cursor: null,
+          coverage: "complete",
+          snapshot: "remote-removal",
+          synchronizedAt: Date.now(),
+        },
+      });
+      const local = await libraryPageLocalResource(cacheFixture.request, {
+        sourceId: source.source_id,
+        locale: "en-US",
+        search: "mummies",
+        limit: 36,
+      }).read(context);
+      expect(local.data?.source?.items.map((item) => item.item_db_id)).toEqual([
+        447,
+      ]);
+    });
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    expect(screen.getByLabelText("Search books").props.value).toBe("mummies");
   });
 
   it("disables visible-content anchoring while search changes the shelf data", async () => {

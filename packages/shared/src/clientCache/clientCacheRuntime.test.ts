@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { createClientCacheRuntime } from "./clientCacheRuntime";
 import { createMemoryCacheStorage } from "./memoryStorage";
+import { readingCoreResource } from "./resources/readingCore";
 import type { CacheDomain, CacheInvalidation, CacheResource } from "./types";
 import type { MediaStorage } from "./media/types";
 import { publishApiMutation } from "@lumoralingo/api";
@@ -19,6 +20,59 @@ function mediaStore(): MediaStorage {
     usage: vi.fn(async () => ({ entries: 0, bytes: 0 })),
   };
 }
+
+it.each([404, 410, 403, 401])(
+  "isolates missing chapter images but still honors access denial (%s)",
+  async (status) => {
+    const runtime = createClientCacheRuntime(
+      createMemoryCacheStorage(),
+      mediaStore(),
+      mediaStore(),
+    );
+    runtime.cache.setScope("alice");
+    const owners = [runtime.media, runtime.pageImages!];
+    for (const owner of owners) {
+      owner.warm
+        .remember("unrelated-artwork", "cover-447", {
+          file: { uri: "file:///447.webp", bytes: 12, release: vi.fn() },
+          updatedAt: Date.now(),
+          source: "disk",
+          refreshFailed: false,
+        })
+        .file!.release();
+      expect(owner.warm.peek("unrelated-artwork")?.result.file?.uri).toBe(
+        "file:///447.webp",
+      );
+    }
+    try {
+      await expect(
+        runtime.cache.read(
+          readingCoreResource(async () => new Response(null, { status }), {
+            sourceId: "epub:deleted-book:13",
+            locale: "en-US",
+            includeSentences: false,
+          }),
+        ),
+      ).rejects.toMatchObject({
+        code:
+          status === 401
+            ? "unauthorized"
+            : status === 403
+              ? "forbidden"
+              : "not-found",
+      });
+      for (const owner of owners) {
+        if (status === 404 || status === 410)
+          expect(owner.warm.peek("unrelated-artwork")?.result.file?.uri).toBe(
+            "file:///447.webp",
+          );
+        else expect(owner.warm.peek("unrelated-artwork")).toBeUndefined();
+      }
+    } finally {
+      runtime.dispose();
+    }
+  },
+);
 
 it("preserves both books and media when a route-only open completes in either account", async () => {
   const covers = mediaStore();

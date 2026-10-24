@@ -195,6 +195,38 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       };
     }
 
+    it("does not automatically retry a deleted chapter after restart, but allows explicit retry", async () => {
+      const f = await fixture();
+      f.request.mockImplementation(
+        async () => new Response(null, { status: 404 }),
+      );
+      await expect(
+        prepareReadingMaterial(
+          await f.context(),
+          f.owner(),
+          sourceId,
+          revision,
+          false,
+        ),
+      ).resolves.toEqual({ attempted: true, ready: false });
+      const context = await f.restart();
+      f.advance(f.now() + 600_000);
+      await expect(
+        prepareReadingMaterial(context, f.owner(), sourceId, revision, false),
+      ).resolves.toEqual({ attempted: false, ready: false });
+      expect(f.request).toHaveBeenCalledOnce();
+      await expect(
+        prepareReadingMaterial(
+          { ...context, refreshRequested: true },
+          f.owner(),
+          sourceId,
+          revision,
+          false,
+        ),
+      ).resolves.toEqual({ attempted: true, ready: false });
+      expect(f.request).toHaveBeenCalledTimes(2);
+    });
+
     it("keeps independent representation checkpoints and success/failure cooldowns across owner restart", async () => {
       const f = await fixture();
       const context = await f.context();
@@ -349,11 +381,10 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
     it("acquires five images in 2/2/1 turns, restores progress, and reopens all images locally before completing", async () => {
       const f = await fixture(5);
       let context = await f.context();
-      const warm = vi.spyOn(f.owner().cache, "prefetch");
       await expect(
         prepareReadingMaterial(context, f.owner(), sourceId, revision, false),
       ).resolves.toEqual({ attempted: true, ready: false });
-      expect(warm).toHaveBeenCalledTimes(1);
+      expect(f.request).toHaveBeenCalledOnce();
       expect(f.prepareImage.mock.calls.map(([uri]) => uri)).toEqual([
         imageUri(0),
         imageUri(1),
@@ -374,15 +405,12 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         ).records,
       ).toHaveLength(1);
       context = await f.restart();
-      const reopenedWarm = vi.spyOn(f.owner().cache, "prefetch");
       const perTurn: number[] = [2];
       for (const ready of [false, true]) {
-        const before = f.prepareImage.mock.calls.length,
-          beforeWarm = reopenedWarm.mock.calls.length;
+        const before = f.prepareImage.mock.calls.length;
         await expect(
           prepareReadingMaterial(context, f.owner(), sourceId, revision, false),
         ).resolves.toEqual({ attempted: true, ready });
-        expect(reopenedWarm.mock.calls.length - beforeWarm).toBe(1);
         perTurn.push(
           f.prepareImage.mock.calls
             .slice(before)

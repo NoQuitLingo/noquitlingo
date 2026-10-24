@@ -301,7 +301,8 @@ describe("AudiobookLibraryContent", () => {
     render(card(book));
     const image = screen.getByTestId("cached-audiobook-cover");
     fireEvent(image, "display");
-    fireEvent(image, "error");
+    // Managed withdrawal deliberately does not emit a provider-fallback error.
+    fireEvent(image, "unavailable");
     fireEvent(image, "settled");
     expect(screen.getByLabelText(generatedCoverLabel)).toBeTruthy();
     expect(withTiming).toHaveBeenCalledTimes(1);

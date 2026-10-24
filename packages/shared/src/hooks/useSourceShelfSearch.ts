@@ -31,6 +31,8 @@ type UseSourceShelfSearchOptions = {
   debounceMs?: number;
   pageSize: number;
   query: string;
+  /** Committed shelf snapshot; refresh the loaded window when it changes. */
+  revision?: unknown;
   search: (
     request: SourceShelfSearchRequest,
   ) => Promise<SourceShelfSearchResponse>;
@@ -52,6 +54,7 @@ export function useSourceShelfSearch({
   debounceMs = 250,
   pageSize,
   query,
+  revision,
   search,
   sourceId,
 }: UseSourceShelfSearchOptions) {
@@ -80,6 +83,7 @@ export function useSourceShelfSearch({
   const [retryVersion, setRetryVersion] = useState(0);
   const requestVersionRef = useRef(0);
   const loadMoreInFlightRef = useRef(false);
+  const windowRef = useRef({ key: searchKey, limit: pageSize });
 
   useEffect(() => {
     const requestVersion = ++requestVersionRef.current;
@@ -93,11 +97,14 @@ export function useSourceShelfSearch({
       return;
     }
 
+    if (windowRef.current.key !== searchKey) {
+      windowRef.current = { key: searchKey, limit: pageSize };
+    }
     setIsInitialLoading(true);
     const timer = setTimeout(() => {
       void search({
         collectionKey,
-        itemsLimit: pageSize,
+        itemsLimit: Math.max(pageSize, windowRef.current.limit),
         itemsOffset: 0,
         searchQuery: normalizedQuery,
         sourceId,
@@ -150,6 +157,7 @@ export function useSourceShelfSearch({
     normalizedQuery,
     pageSize,
     retryVersion,
+    revision,
     search,
     searchKey,
     sourceId,
@@ -171,6 +179,10 @@ export function useSourceShelfSearch({
 
       const requestVersion = requestVersionRef.current;
       loadMoreInFlightRef.current = true;
+      windowRef.current = {
+        key: searchKey,
+        limit: activeResult.items.length + pageSize,
+      };
       setIsLoadingMore(true);
       setFailure(null);
       try {

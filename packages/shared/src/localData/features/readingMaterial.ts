@@ -23,6 +23,7 @@ interface MaterialCursor {
   images: number;
   failures: number;
   retryAt: number;
+  blocked?: boolean;
 }
 
 export const readingMaterialCheckpoint = (
@@ -48,7 +49,10 @@ export async function prepareReadingMaterial(
     checkpoint?.snapshot === revision
       ? (checkpoint.cursor as unknown as MaterialCursor)
       : undefined;
-  if ((previous?.retryAt ?? 0) > Date.now()) {
+  if (
+    !context.refreshRequested &&
+    (previous?.blocked || (previous?.retryAt ?? 0) > Date.now())
+  ) {
     return { attempted: false, ready: checkpoint?.coverage === "complete" };
   }
   if (owner.cache.getScope() !== context.scope || context.signal.aborted) {
@@ -59,6 +63,7 @@ export async function prepareReadingMaterial(
   let assetsReady = false;
   let prepared = 0;
   let failures = 0;
+  let blocked = false;
   try {
     const resource = readingCoreResource(owner.request, {
       sourceId,
@@ -66,7 +71,9 @@ export async function prepareReadingMaterial(
       includeSentences,
       delivery: owner.delivery,
     });
-    await owner.cache.prefetch(resource, { signal: context.signal });
+    // Unlike prefetch(), read() preserves terminal failures for the persisted
+    // preparation state instead of silently turning them into a cache miss.
+    await owner.cache.read(resource, { signal: context.signal });
     // A settled attempt is not proof of a retained, committed representation.
     const saved = await owner.cache.read(resource, {
       cacheOnly: true,
@@ -133,6 +140,15 @@ export async function prepareReadingMaterial(
     )
       throw error;
     assetsReady = false;
+    blocked =
+      error instanceof CacheReadError &&
+      [
+        "unauthorized",
+        "forbidden",
+        "not-found",
+        "revision-changed",
+        "delivery-terminal",
+      ].includes(error.code);
     failures = Math.min(8, (previous?.failures ?? 0) + 1);
   }
   const cursor: MaterialCursor = {
@@ -142,6 +158,7 @@ export async function prepareReadingMaterial(
     assetsReady,
     images: prepared,
     failures,
+    blocked,
     retryAt:
       Date.now() +
       (failures

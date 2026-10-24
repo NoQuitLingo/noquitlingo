@@ -219,11 +219,9 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
           () => nextCache.dispose(),
           remove,
         );
-        const warm = vi.spyOn(nextCache, "prefetch");
         return {
           runtime: next,
           context,
-          warm,
           recipes,
           owner,
           recipe: recipes.find(
@@ -249,6 +247,15 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       return {
         storage,
         request,
+        coreRequests: () =>
+          request.mock.calls.map(([path]) => {
+            const query = new URL(path, "https://reading-preparation.test")
+              .searchParams;
+            return {
+              sourceId: query.get("source_id")!,
+              sentences: query.get("include_sentences") === "true",
+            };
+          }),
         failedSources,
         imageCounts,
         prepareImage,
@@ -345,29 +352,21 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         expected.map((sourceId) => ({ sourceId, revision })),
       );
       const query = vi.spyOn(run.context, "query");
-      const requested: Array<{ sourceId: string; sentences: boolean }> = [];
       for (let turn = 0; turn < expected.length * 2; turn++) {
-        const before = run.warm.mock.calls.length;
+        const before = f.request.mock.calls.length;
         expect(await run.recipe.run(run.context)).toBe(true);
         // Exactly one chapter variant per turn, including the final candidate.
-        expect(run.warm.mock.calls.length - before).toBe(1);
-        const resource = run.warm.mock.calls[before][0];
-        requested.push({
-          sourceId: resource.id,
-          sentences: (resource.parameters as { includeSentences: boolean })
-            .includeSentences,
-        });
+        expect(f.request.mock.calls.length - before).toBe(1);
       }
-      expect(requested).toEqual(
+      expect(f.coreRequests()).toEqual(
         expected.flatMap((sourceId) => [
           { sourceId, sentences: false },
           { sourceId, sentences: true },
         ]),
       );
-      expect(f.request).toHaveBeenCalledTimes(expected.length * 2);
-      const before = run.warm.mock.calls.length;
+      const before = f.request.mock.calls.length;
       expect(await run.recipe.run(run.context)).toBe(false);
-      expect(run.warm).toHaveBeenCalledTimes(before);
+      expect(f.request).toHaveBeenCalledTimes(before);
       // IndexedDB must not revisit 225 unrelated historical rows per chapter.
       // One discovery at sweep start and one at wrap still observes the catalog.
       expect(
@@ -379,16 +378,18 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         ),
       ).toHaveLength(4);
       expect(
-        requested.some((request) =>
-          [
-            a(5),
-            a(6),
-            b(4),
-            distant,
-            preparedOnly,
-            "epub:prepared-only:1",
-          ].includes(request.sourceId),
-        ),
+        f
+          .coreRequests()
+          .some((request) =>
+            [
+              a(5),
+              a(6),
+              b(4),
+              distant,
+              preparedOnly,
+              "epub:prepared-only:1",
+            ].includes(request.sourceId),
+          ),
       ).toBe(false);
       // Preparation writes do not recursively expand the root neighborhood.
       expect(await readingPreparationCandidates(run.context)).toEqual(
@@ -407,7 +408,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         ...directory("changing", [[0, first]]),
       ]);
       expect(await run.recipe.run(run.context)).toBe(true);
-      expect(run.warm.mock.calls.at(-1)?.[0].id).toBe(first);
+      expect(f.coreRequests().at(-1)?.sourceId).toBe(first);
       await f.seed(
         run.context,
         directory("changing", [
@@ -416,15 +417,15 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         ]),
       );
       expect(await run.recipe.run(run.context)).toBe(true);
-      expect(run.warm.mock.calls.at(-1)?.[0]).toMatchObject({
-        id: first,
-        parameters: { includeSentences: true },
+      expect(f.coreRequests().at(-1)).toEqual({
+        sourceId: first,
+        sentences: true,
       });
       expect(await run.recipe.run(run.context)).toBe(true);
-      expect(run.warm.mock.calls.at(-1)?.[0].id).toBe(next);
+      expect(f.coreRequests().at(-1)?.sourceId).toBe(next);
       await f.seed(run.context, [active(other)]);
       expect(await run.recipe.run(run.context)).toBe(true);
-      expect(run.warm.mock.calls.at(-1)?.[0].id).toBe(other);
+      expect(f.coreRequests().at(-1)?.sourceId).toBe(other);
     });
 
     it("limits history roots to the latest twenty saved entries", async () => {
@@ -444,9 +445,9 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         sources.slice(0, 20).map((sourceId) => ({ sourceId, revision })),
       );
       for (let turn = 0; turn < 40; turn++) {
-        const before = run.warm.mock.calls.length;
+        const before = f.request.mock.calls.length;
         expect(await run.recipe.run(run.context)).toBe(true);
-        expect(run.warm.mock.calls.length - before).toBe(1);
+        expect(f.request.mock.calls.length - before).toBe(1);
       }
       expect(await run.recipe.run(run.context)).toBe(false);
       expect(
@@ -470,11 +471,9 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         if (state === "failure") f.failedSources.add(first);
         else f.imageCounts.set(first, 5);
         expect(await run.recipe.run(run.context)).toBe(true);
-        expect(run.warm).toHaveBeenCalledTimes(1);
-        expect(run.warm.mock.calls[0][0]).toMatchObject({
-          id: first,
-          parameters: { includeSentences: false },
-        });
+        expect(f.coreRequests()).toEqual([
+          { sourceId: first, sentences: false },
+        ]);
         expect(
           await run.context.checkpoint(readingMaterialCheckpoint(first, false)),
         ).toMatchObject({
@@ -489,11 +488,10 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
           cursor,
         );
         expect(await run.recipe.run(run.context)).toBe(true);
-        expect(run.warm).toHaveBeenCalledTimes(1);
-        expect(run.warm.mock.calls[0][0]).toMatchObject({
-          id: first,
-          parameters: { includeSentences: true },
-        });
+        expect(f.coreRequests()).toEqual([
+          { sourceId: first, sentences: false },
+          { sourceId: first, sentences: true },
+        ]);
         const afterSecondVariant =
           await run.context.checkpoint("reading:neighbors");
         expect(afterSecondVariant?.cursor).not.toEqual(cursor?.cursor);
@@ -502,29 +500,16 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
           afterSecondVariant,
         );
         expect(await run.recipe.run(run.context)).toBe(true);
-        expect(run.warm).toHaveBeenCalledTimes(1);
-        expect(run.warm.mock.calls[0][0]).toMatchObject({
-          id: second,
-          parameters: { includeSentences: false },
-        });
+        expect(f.coreRequests()).toEqual([
+          { sourceId: first, sentences: false },
+          { sourceId: first, sentences: true },
+          { sourceId: second, sentences: false },
+        ]);
         expect(
           await run.context.checkpoint(
             readingMaterialCheckpoint(second, false),
           ),
         ).toMatchObject({ coverage: "complete" });
-        const firstRequests = f.request.mock.calls.filter(
-          ([path]) =>
-            new URL(path, "https://reading-preparation.test").searchParams.get(
-              "source_id",
-            ) === first,
-        );
-        expect(
-          firstRequests.map(([path]) =>
-            new URL(path, "https://reading-preparation.test").searchParams.get(
-              "include_sentences",
-            ),
-          ),
-        ).toEqual(["false", "true"]);
         if (state === "partial")
           expect(
             f.prepareImage.mock.calls.filter((call) => !call[4]?.localOnly),
@@ -545,11 +530,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         }),
       ]);
       expect(await run.recipe.run(run.context)).toBe(true);
-      expect(run.warm).toHaveBeenCalledTimes(1);
-      expect(run.warm.mock.calls[0][0]).toMatchObject({
-        id: sourceId,
-        parameters: { includeSentences: false },
-      });
+      expect(f.coreRequests()).toEqual([{ sourceId, sentences: false }]);
       expect(
         f.prepareImage.mock.calls.filter((call) => !call[4]?.localOnly),
       ).toHaveLength(2);
@@ -623,7 +604,11 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         const before = requested.length;
         expect(await recipe.run(run.context)).toBe(true);
         expect(requested.length - before).toBe(1);
-        expect(run.warm).not.toHaveBeenCalled();
+        // Study validates each chapter's capability without preparing its images.
+        expect(f.coreRequests()).toEqual(
+          requested.map((sourceId) => ({ sourceId, sentences: false })),
+        );
+        expect(f.prepareImage).not.toHaveBeenCalled();
       }
       await turn();
       expect(requested).toEqual([root]);

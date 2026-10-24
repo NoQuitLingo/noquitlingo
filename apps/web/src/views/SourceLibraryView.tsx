@@ -1003,6 +1003,7 @@ export default function SourceLibraryView() {
     collectionKey: activeLibraryCollectionKey,
     pageSize: LOCAL_LIBRARY_PAGE_SIZE,
     query: shelfSearchQuery,
+    revision: shelf.data.sources,
     search: searchCommittedShelf,
     sourceId: activeSourceId,
   });

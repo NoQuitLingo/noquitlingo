@@ -208,7 +208,12 @@ acquisition have separate identities and error states.
 server-verified open targets bound to canonical item and document revision. The
 shared resolver uses those targets before requesting an online resolution. Explicit
 Library Entry removal hides local membership while retaining learning content.
-Absence from a filtered or offset response cannot retire membership.
+Absence from a filtered or offset response cannot retire membership. A refreshed
+page may nominate stale rows for bounded, exact canonical `item_id` checks against
+the unfiltered source; only a successful empty exact lookup can publish a removal
+marker, fenced against concurrent Library edits. Keep retained content and learning
+records. Active local search must reread its loaded window when committed shelf
+state changes, without requiring the user to retype.
 
 Reading unit directories retain exact document revisions. Mobile Reading and
 Sentence Study selectors share the account-scoped catalog and mode-aware directory
@@ -223,7 +228,9 @@ material. Reading uses the active chapter plus at most 20 recent entries as root
 with their known previous/next-two directory positions. Sparse directory pages
 cannot turn distant units into neighbors, and prepared chapters never become new
 roots. Persist the candidate cursor and per-representation retry state so a missing
-or large chapter cannot monopolize preparation after restart.
+or large chapter cannot monopolize preparation after restart. Terminal chapter
+failures stop automatic preparation for that revision until an explicit retry;
+ordinary unavailable/network failures retain their bounded backoff.
 
 Reading's block representation (`includeSentences: false`) and Study's explicit
 sentence representation (`true`) are separate retained identities. Prepare both

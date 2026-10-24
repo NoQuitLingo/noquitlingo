@@ -461,6 +461,34 @@ it("fails closed on unavailable transient capacity and permits a later explicit 
   h.cache.dispose();
 });
 
+it("keeps an admitted managed cover visible when background validation returns 503", async () => {
+  const h = harness();
+  const d = deliveryHarness(h);
+  const initial = d.image();
+  initial.headers.set("Cache-Control", "private, max-age=0");
+  initial.headers.set("X-Lumora-Local-Retention", "v1");
+  initial.headers.set("X-Lumora-Content-Key", "book-cover/42/cover-thumb");
+  initial.headers.set("X-Lumora-Content-Revision", "r1");
+  d.request.mockResolvedValueOnce(initial);
+  const displayed = await h.cache.read(d.media);
+  let refreshed: MediaReadResult | undefined;
+  try {
+    expect(displayed.file).not.toBeNull();
+    d.request.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    refreshed = await h.cache.read(d.media, { force: true });
+    expect(refreshed).toMatchObject({
+      file: { uri: displayed.file!.uri },
+      refreshFailed: true,
+    });
+    expect(d.events).not.toContain("delivery-terminal");
+    expect(h.entries.size).toBe(1);
+  } finally {
+    displayed.file?.release();
+    refreshed?.file?.release();
+    h.cache.dispose();
+  }
+});
+
 it("does not convert an unknown post-transport managed exception into stale outage display", async () => {
   const h = harness();
   (await h.cache.read(resource())).file?.release();

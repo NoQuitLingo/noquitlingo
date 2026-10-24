@@ -294,6 +294,7 @@ function AudiobookLibraryCover({
           contentFit="cover"
           onDisplay={handleDisplay}
           onError={handleUnavailable}
+          onUnavailable={handleUnavailable}
           onSettled={handleSettled}
           priority={imagePriority}
           recyclingKey={coverUrl}

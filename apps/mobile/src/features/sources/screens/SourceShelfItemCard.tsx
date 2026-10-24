@@ -128,6 +128,10 @@ function SourceShelfItemCardContent({
     setSettled(true);
   }, [activeSourceType]);
   const handleSettled = useCallback(() => setSettled(true), []);
+  const handleUnavailable = useCallback(() => {
+    setDisplayed(false);
+    setSettled(true);
+  }, []);
 
   useEffect(() => {
     if (!settled) return;
@@ -225,6 +229,7 @@ function SourceShelfItemCardContent({
                   transition={0}
                   onDisplay={handleDisplay}
                   onSettled={handleSettled}
+                  onUnavailable={handleUnavailable}
                 />
               ) : null}
               <Animated.View

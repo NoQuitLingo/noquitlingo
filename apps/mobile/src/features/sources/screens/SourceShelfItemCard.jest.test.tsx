@@ -207,17 +207,22 @@ it("animates generated covers too and does not replay for unchanged metadata", (
   expect(withTiming).toHaveBeenCalledTimes(1);
 });
 
-it("settles terminal unavailability to a local generated cover and reveals the card", () => {
-  render(card(book(1)));
-  expect(
-    screen.queryByLabelText("Generated cover for Book 1, Book"),
-  ).toBeNull();
-  fireEvent(screen.getByTestId("shelf-native-cover"), "settled");
-  expect(
-    screen.getByLabelText("Generated cover for Book 1, Book"),
-  ).toBeTruthy();
-  expect(withTiming).toHaveBeenCalledTimes(1);
-});
+it.each([false, true])(
+  "settles terminal unavailability to a generated cover (previously displayed: %s)",
+  (displayed) => {
+    render(card(book(1)));
+    expect(
+      screen.queryByLabelText("Generated cover for Book 1, Book"),
+    ).toBeNull();
+    if (displayed)
+      fireEvent(screen.getByTestId("shelf-native-cover"), "display");
+    fireEvent(screen.getByTestId("shelf-native-cover"), "unavailable");
+    expect(
+      screen.getByLabelText("Generated cover for Book 1, Book"),
+    ).toBeTruthy();
+    expect(withTiming).toHaveBeenCalledTimes(1);
+  },
+);
 
 it("resets a recycled card and ignores the previous image's late display callback", () => {
   const { rerender } = render(card(book(1)));

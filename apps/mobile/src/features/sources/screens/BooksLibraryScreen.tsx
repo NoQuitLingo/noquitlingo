@@ -410,6 +410,7 @@ export function BooksLibraryScreen({
     collectionKey: activeLibraryCollectionKey,
     pageSize: LOCAL_LIBRARY_PAGE_SIZE,
     query: shelfSearchQuery,
+    revision: library.data.sources,
     search: searchCommittedShelf,
     sourceId: BOOKS_LIBRARY_SOURCE_ID,
   });

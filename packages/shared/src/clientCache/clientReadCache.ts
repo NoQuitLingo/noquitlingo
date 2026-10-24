@@ -168,6 +168,7 @@ export class ClientReadCache {
           kind: "invalidate",
           scope,
           domains,
+          ...(reason ? { reason } : {}),
           ...(!reason && domains && mode === "refresh" ? { mode } : {}),
         });
       },
@@ -260,6 +261,7 @@ export class ClientReadCache {
         kind: "invalidate",
         scope,
         domains: effectiveDomains,
+        ...(reason ? { reason } : {}),
         ...(effectiveMode ? { mode: effectiveMode } : {}),
       });
     }

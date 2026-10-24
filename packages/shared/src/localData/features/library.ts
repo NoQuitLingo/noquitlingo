@@ -201,7 +201,7 @@ export async function synchronizeLibraryPage(
     options.head || saved?.coverage === "complete"
       ? 0
       : Number((saved?.cursor as { offset?: number } | undefined)?.offset ?? 0);
-  const removalFence = (await context.checkpoint("library:removals"))?.snapshot;
+  let removalFence = (await context.checkpoint("library:removals"))?.snapshot;
   const response = await sourceLibraryPageResource(request, {
     sourceId: options.sourceId,
     collectionKey: options.collectionKey ?? undefined,
@@ -256,6 +256,96 @@ export async function synchronizeLibraryPage(
   const prior = saved?.cursor as
     { offset?: number; total?: number } | undefined;
   const received = offset + source.items.length;
+  // A page gap only nominates candidates. Verify each against an exact,
+  // unfiltered canonical lookup before withdrawing any membership.
+  const incoming = new Set(source.items.map((item) => String(item.item_db_id)));
+  const candidates = new Set<string>();
+  const end =
+    received < (source.item_count ?? received)
+      ? String(received).padStart(12, "0")
+      : null;
+  let after = { order: String(offset).padStart(12, "0"), id };
+  if (source.items.length || end === null) {
+    for (;;) {
+      const page = await context.query({
+        collection: "library-memberships",
+        parent: id,
+        after,
+        limit: PAGE,
+      });
+      for (const row of page.records) {
+        const itemId = (row.value as { itemId: string }).itemId;
+        if ((!end || row.order < end) && !incoming.has(itemId))
+          candidates.add(itemId);
+      }
+      if (!page.next || (end && page.next.order >= end)) break;
+      after = page.next;
+    }
+  }
+  const removed = new Set(
+    (
+      await readRecords(
+        context,
+        "library-memberships",
+        [...candidates].map((itemId) => `removed:${itemId}`),
+      )
+    ).map((row) => row.id.slice(8)),
+  );
+  const withdrawn: string[] = [];
+  for (const row of await readRecords(context, "library-items", [
+    ...candidates,
+  ])) {
+    if (removed.has(row.id)) {
+      withdrawn.push(row.id);
+      continue;
+    }
+    const item =
+      row.value as unknown as LocalSourceLibrarySource["items"][number];
+    if (!item.item_id) continue;
+    const exact = await sourceLibraryPageResource(request, {
+      sourceId: options.sourceId,
+      itemId: item.item_id,
+      locale: options.locale,
+      pageSize: 1,
+      offset: 0,
+      index: 0,
+    }).fetch({ signal: context.signal, validators: {} });
+    if (
+      exact.status === "modified" &&
+      exact.data.source?.item_count === 0 &&
+      exact.data.source.items.length === 0
+    )
+      withdrawn.push(row.id);
+  }
+  if (withdrawn.length) {
+    const snapshot = newReadingProgressWriteId();
+    const result = await context.commit({
+      origin: "remote",
+      ifCheckpoint: { id: "library:removals", snapshot: removalFence ?? null },
+      upserts: withdrawn.map((itemId) =>
+        projectedRecord(
+          "library-memberships",
+          `removed:${itemId}`,
+          { removed: true },
+          { parent: "removed" },
+        ),
+      ),
+      removals: withdrawn.map((itemId) => ({
+        collection: "library-memberships",
+        id: `${id}:${itemId}`,
+      })),
+      checkpoint: {
+        id: "library:removals",
+        recipe: 1,
+        cursor: null,
+        coverage: "complete",
+        snapshot,
+        synchronizedAt: Date.now(),
+      },
+    });
+    if (result.status === "obsolete") throw new LocalDataError("retired");
+    removalFence = snapshot;
+  }
   const next =
     options.head && prior && prior.total === source.item_count
       ? Math.max(received, prior.offset ?? 0)
@@ -288,8 +378,9 @@ export async function synchronizeLibraryPage(
       { order: source.title, search: source.title },
     ),
   );
-  await context.commit({
+  const committed = await context.commit({
     origin: "remote",
+    ifCheckpoint: { id: "library:removals", snapshot: removalFence ?? null },
     upserts: records,
     removals: source.items.map((item) => ({
       collection: "library-memberships" as const,
@@ -304,6 +395,7 @@ export async function synchronizeLibraryPage(
       synchronizedAt: Date.now(),
     },
   });
+  if (committed.status === "obsolete") throw new LocalDataError("retired");
   return more;
 }
 export interface LocalLibraryPage {

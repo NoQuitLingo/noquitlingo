@@ -532,6 +532,35 @@ it("settles a managed cover without invoking parent/provider fallback when displ
   expect(onError).not.toHaveBeenCalled();
 });
 
+it("reports withdrawn artwork without provider fallback and ignores late native display", async () => {
+  fixture.read.mockResolvedValue(cached());
+  const onError = vi.fn(),
+    onUnavailable = vi.fn(),
+    onDisplay = vi.fn();
+  render(
+    <CachedCoverImage
+      testID="cover"
+      source={managedCoverUri}
+      onError={onError}
+      onUnavailable={onUnavailable}
+      onDisplay={onDisplay}
+    />,
+  );
+  await waitFor(() =>
+    expect(screen.getByTestId("cover").props.source?.uri).toContain("file:///"),
+  );
+  const lateDisplay = screen.getByTestId("cover").props.onDisplay;
+  fireEvent(screen.getByTestId("cover"), "display");
+  await act(async () =>
+    emit({ kind: "denied", scope: "alice", reason: "not-found" }),
+  );
+  expect(screen.getByTestId("cover").props.source).toBeNull();
+  expect(onUnavailable).toHaveBeenCalledOnce();
+  expect(onError).not.toHaveBeenCalled();
+  act(() => lateDisplay());
+  expect(onDisplay).toHaveBeenCalledOnce();
+});
+
 it("cannot start a captured managed resource under a later same-account runtime", async () => {
   let resource!: MediaResource;
   fixture.read.mockImplementation(async (input) => {

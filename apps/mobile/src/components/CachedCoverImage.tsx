@@ -8,6 +8,8 @@ type Props = ImageProps & {
   cacheOnly?: boolean;
   /** Native display or terminal unavailability; not a provider-fallback signal. */
   onSettled?: () => void;
+  /** Withdrawn/missing artwork; show a local placeholder, never a provider fallback. */
+  onUnavailable?: () => void;
 };
 
 function RemoteCover({
@@ -17,6 +19,7 @@ function RemoteCover({
   onError,
   onDisplay,
   onSettled,
+  onUnavailable,
   ...props
 }: Omit<Props, "source"> & { source: ImageSource & { uri: string } }) {
   const model = useMobileCachedImage(
@@ -26,10 +29,10 @@ function RemoteCover({
     true,
     cacheOnly,
   );
-  const handlers = useRef({ onError, onSettled });
+  const handlers = useRef({ onError, onSettled, onUnavailable });
   useEffect(() => {
-    handlers.current = { onError, onSettled };
-  }, [onError, onSettled]);
+    handlers.current = { onError, onSettled, onUnavailable };
+  }, [onError, onSettled, onUnavailable]);
   useEffect(() => {
     if (model.data.status === "unavailable" && !model.managedCover) {
       handlers.current.onError?.({ error: "cover_unavailable" });
@@ -37,12 +40,15 @@ function RemoteCover({
     // Managed delivery owns any permitted fallback. Neither its failures nor
     // denial may escape to the parent's alternate provider/raw-image source.
     if (model.data.status === "unavailable" || model.data.status === "denied") {
+      handlers.current.onUnavailable?.();
       handlers.current.onSettled?.();
     }
   }, [model.data.status, model.managedCover]);
   const uri = model.data.uri;
   const transient = model.data.transient === true;
   const identity = JSON.stringify([model.scope, source.uri, version ?? null]);
+  const display = useRef({ identity, uri });
+  display.current = { identity, uri };
   return (
     <Image
       {...props}
@@ -60,14 +66,16 @@ function RemoteCover({
       // response bytes must not enter a second native cache.
       cachePolicy={transient || model.managedCover ? "none" : "memory"}
       recyclingKey={identity}
-      onDisplay={
-        onSettled
-          ? () => {
-              onDisplay?.();
-              onSettled();
-            }
-          : onDisplay
-      }
+      onDisplay={() => {
+        if (
+          !uri ||
+          display.current.identity !== identity ||
+          display.current.uri !== uri
+        )
+          return;
+        onDisplay?.();
+        onSettled?.();
+      }}
       onError={() => {
         model.actions.failed();
       }}
@@ -82,6 +90,7 @@ export function CachedCoverImage({
   version,
   cacheOnly,
   onSettled,
+  onUnavailable,
   onDisplay,
   onError,
   ...props
@@ -104,6 +113,7 @@ export function CachedCoverImage({
         onDisplay={onDisplay}
         onError={onError}
         onSettled={onSettled}
+        onUnavailable={onUnavailable}
       />
     );
   }
@@ -120,10 +130,11 @@ export function CachedCoverImage({
           : onDisplay
       }
       onError={
-        onSettled
+        onSettled || onUnavailable
           ? (event) => {
               onError?.(event);
-              onSettled();
+              onUnavailable?.();
+              onSettled?.();
             }
           : onError
       }

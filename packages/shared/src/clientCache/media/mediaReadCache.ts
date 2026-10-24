@@ -434,13 +434,15 @@ export class MediaReadCache {
           : new CacheReadError("unavailable");
       if (
         imageSession.managed &&
-        ![
-          "obsolete",
-          "unauthorized",
-          "forbidden",
-          "not-found",
-          "revision-changed",
-        ].includes(failure.code)
+        (!(error instanceof CacheReadError) ||
+          ![
+            "obsolete",
+            "unavailable",
+            "unauthorized",
+            "forbidden",
+            "not-found",
+            "revision-changed",
+          ].includes(failure.code))
       )
         return new CacheReadError("delivery-terminal");
       return failure;
