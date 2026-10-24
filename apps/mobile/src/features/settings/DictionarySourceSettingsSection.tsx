@@ -72,7 +72,6 @@ const styles = createThemedStyles(({ colors }) => ({
   dragHandleDisabled: {
     opacity: 0.35,
   },
-  optionsSpace: { width: 44 },
   sourceTitle: {
     flex: 1,
     minWidth: 0,
@@ -243,7 +242,6 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
             </View>
           </View>
         </TouchableOpacity>
-        {embedded && <View style={themedStyles.optionsSpace} />}
       </View>
     </View>
   );

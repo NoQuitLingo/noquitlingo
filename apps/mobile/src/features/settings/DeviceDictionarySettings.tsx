@@ -347,11 +347,8 @@ export function DeviceDictionarySettings({
         <View testID="dictionary-settings-toolbar" style={styles.row}>
           <Text
             accessibilityRole="header"
-            style={[
-              styles.title,
-              styles.sourceTitle,
-              { color: colors.text.primary },
-            ]}
+            className="text-3xl font-serif font-bold"
+            style={[styles.sourceTitle, { color: colors.text.primary }]}
           >
             {t("settings:dictionaries.title")}
           </Text>
@@ -359,6 +356,7 @@ export function DeviceDictionarySettings({
             <StyledPressable
               accessibilityRole="button"
               accessibilityLabel={t("dictionary:linked.link")}
+              hitSlop={4}
               accessibilityState={{ disabled: busy }}
               disabled={busy}
               onPress={() =>
@@ -370,6 +368,7 @@ export function DeviceDictionarySettings({
               style={({ pressed }) => [
                 styles.button,
                 styles.row,
+                styles.addButton,
                 {
                   backgroundColor: pressed
                     ? colors.action.primaryBgPressed
@@ -377,9 +376,13 @@ export function DeviceDictionarySettings({
                 },
               ]}
             >
-              <FolderPlus size={18} color={colors.action.primaryFg} />
+              <FolderPlus size={14} color={colors.action.primaryFg} />
               <Text
-                style={[styles.buttonLabel, { color: colors.action.primaryFg }]}
+                style={[
+                  styles.buttonLabel,
+                  styles.addButtonLabel,
+                  { color: colors.action.primaryFg },
+                ]}
               >
                 {t("common:actions.add")}
               </Text>
@@ -715,7 +718,7 @@ export function DeviceDictionarySettings({
   );
 }
 const styles = StyleSheet.create({
-  panel: { padding: 16, gap: 12 },
+  panel: { gap: 12 },
   title: { fontSize: 16, fontWeight: "600" },
   caption: { fontSize: 12, lineHeight: 18, marginTop: 2 },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -728,6 +731,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   buttonLabel: { fontSize: 14, fontWeight: "500" },
+  addButton: { minHeight: 36, paddingVertical: 6, gap: 6 },
+  addButtonLabel: { fontSize: 12 },
   sourceHeading: { alignItems: "flex-start" },
   originIcon: { height: 20, alignItems: "center", justifyContent: "center" },
   folderTitle: { fontSize: 13, fontWeight: "500" },
