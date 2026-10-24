@@ -816,11 +816,14 @@ const WordInspector = ({
 
           {/* Dictionary section - show for both single words and phrases */}
           <>
-            {typedInspectorData?.dictionaryState === "unavailable" &&
+            {!isInspecting &&
+            typedInspectorData?.dictionaryState === "unavailable" &&
             onRetryDictionary ? (
               <DictionaryReadFailure onRetry={onRetryDictionary} />
             ) : null}
-            {isInspecting && !typedInspectorData ? (
+            {isInspecting &&
+            !typedInspectorData?.found &&
+            !typedInspectorData?.sources?.length ? (
               <div className="flex flex-col items-center justify-center space-y-4 p-12 text-text-muted">
                 <div className="relative">
                   <div className="absolute inset-0 bg-action-primary-bg/20 blur-xl rounded-full animate-pulse" />

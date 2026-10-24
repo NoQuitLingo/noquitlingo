@@ -144,6 +144,24 @@ const contextualModalProps = {
 };
 
 describe("DictionaryModal lookup recovery", () => {
+  it("shows loading rather than a failure while unavailable definitions are pending", () => {
+    render(
+      <DictionaryModal
+        {...contextualModalProps}
+        isInspecting
+        onRetryDictionary={jest.fn()}
+        inspectorData={{
+          found: false,
+          sources: [],
+          dictionaryState: "unavailable",
+        }}
+      />,
+    );
+    expect(screen.queryByText("Couldn't load definitions.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByRole("progressbar")).toBeTruthy();
+  });
+
   it("keeps usable definitions quiet and offers retry only for an unavailable lookup", () => {
     const retry = jest.fn();
     const { rerender } = render(

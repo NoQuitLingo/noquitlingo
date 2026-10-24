@@ -1767,9 +1767,14 @@ function DictionaryModalContent({
           >
             {explanationContent}
             <DictionaryLoadingState
-              isVisible={isInspecting && !inspectorData}
+              isVisible={
+                isInspecting &&
+                !inspectorData?.found &&
+                !inspectorData?.sources?.length
+              }
             />
-            {inspectorData?.dictionaryState === "unavailable" &&
+            {!isInspecting &&
+            inspectorData?.dictionaryState === "unavailable" &&
             onRetryDictionary ? (
               <DictionaryReadFailure onRetry={onRetryDictionary} />
             ) : null}

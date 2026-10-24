@@ -314,6 +314,38 @@ describe("WordInspector behavior", () => {
     );
     await waitFor(() => expect(getWordContexts).toHaveBeenCalledTimes(1));
   });
+  it("shows loading instead of a read failure while unavailable definitions are still pending", () => {
+    const retry = vi.fn();
+    const { rerender } = render(
+      <WordInspector
+        {...baseProps}
+        isInspecting
+        onRetryDictionary={retry}
+        inspectorData={{
+          found: false,
+          sources: [],
+          dictionaryState: "unavailable",
+        }}
+      />,
+    );
+    expect(screen.queryByText("Couldn't load definitions.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByText("Retrieving data…")).toBeVisible();
+
+    rerender(
+      <WordInspector
+        {...baseProps}
+        onRetryDictionary={retry}
+        inspectorData={{
+          found: true,
+          sources: makeDictionarySources(),
+        }}
+      />,
+    );
+    expect(screen.getByText("the past")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
   it("keeps usable definitions quiet and offers retry only for an unavailable lookup", async () => {
     const retry = vi.fn();
     const { rerender } = render(
