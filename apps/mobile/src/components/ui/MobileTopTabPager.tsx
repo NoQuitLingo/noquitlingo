@@ -11,6 +11,7 @@ import {
 import {
   AccessibilityInfo,
   I18nManager,
+  type LayoutChangeEvent,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -38,6 +39,7 @@ export type MobileTopTab = {
   label: string;
   Icon?: LucideIcon;
   testID?: string;
+  accessibilityHint?: string;
 };
 type Tab = MobileTopTab;
 
@@ -63,12 +65,12 @@ const TabLabel = memo(function TabLabel({
 }: {
   tab: Tab;
   index: number;
-  position: SharedValue<number>;
+  position?: SharedValue<number>;
   testIDPrefix: string;
 }) {
   const { colors } = useMobileTheme();
   const highlightStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0, 1 - Math.abs(position.value - index)),
+    opacity: position ? Math.max(0, 1 - Math.abs(position.value - index)) : 0,
   }));
   return (
     <>
@@ -110,7 +112,48 @@ const TabLabel = memo(function TabLabel({
   );
 });
 
-function TabIndicator({
+export function MobileTopTabButton({
+  tab,
+  index,
+  position,
+  selected,
+  rtl,
+  onPress,
+  onLayout,
+  testIDPrefix,
+}: {
+  tab: MobileTopTab;
+  index: number;
+  position?: SharedValue<number>;
+  selected: boolean;
+  rtl: boolean;
+  onPress: () => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
+  testIDPrefix: string;
+}) {
+  return (
+    <Pressable
+      accessible
+      accessibilityRole="tab"
+      accessibilityState={{ selected }}
+      accessibilityLabel={tab.label}
+      accessibilityHint={tab.accessibilityHint}
+      testID={tab.testID ?? `${testIDPrefix}-tab-${tab.key}`}
+      onLayout={onLayout}
+      onPress={onPress}
+      style={[styles.tab, { flexDirection: rtl ? "row-reverse" : "row" }]}
+    >
+      <TabLabel
+        tab={tab}
+        index={index}
+        position={position}
+        testIDPrefix={testIDPrefix}
+      />
+    </Pressable>
+  );
+}
+
+export function MobileTopTabIndicator({
   layouts,
   position,
   scrollOffset,
@@ -350,15 +393,17 @@ export function MobileTopTabPager({
           testID={`${testIDPrefix}-tab-strip`}
         >
           {physicalTabs.map((tab, index) => {
-            const { key, label } = tab;
+            const { key } = tab;
             const selected = key === activeTab;
             return (
-              <Pressable
+              <MobileTopTabButton
                 key={key}
-                accessibilityRole="tab"
-                accessibilityState={{ selected }}
-                accessibilityLabel={label}
-                testID={tab.testID ?? `${testIDPrefix}-tab-${key}`}
+                tab={tab}
+                index={index}
+                position={position}
+                selected={selected}
+                rtl={rtl}
+                testIDPrefix={testIDPrefix}
                 onLayout={({ nativeEvent: { layout } }) =>
                   setTabLayouts((previous) => {
                     const old = previous[key];
@@ -376,25 +421,14 @@ export function MobileTopTabPager({
                   // A tap on the committed tab also cancels an uncommitted swipe.
                   onTabChange(key);
                 }}
-                style={[
-                  styles.tab,
-                  { flexDirection: rtl ? "row-reverse" : "row" },
-                ]}
-              >
-                <TabLabel
-                  tab={tab}
-                  index={index}
-                  position={position}
-                  testIDPrefix={testIDPrefix}
-                />
-              </Pressable>
+              />
             );
           })}
         </Animated.ScrollView>
         {/* Keep this outside native scrolling content: Fabric may paint its
             transform one frame after scrollTo, making an inside line recoil. */}
         {indicatorReady ? (
-          <TabIndicator
+          <MobileTopTabIndicator
             layouts={layouts}
             position={position}
             scrollOffset={tabScrollOffset}

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { BookOpen, Brain, Headphones } from "lucide-react";
 import type { MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -21,6 +22,8 @@ const SHORT_LABEL_KEYS: Record<ReviewModeId, MessageKey> = {
   podcast: "learning:reviewHub.modes.podcast.short",
 };
 
+const ICONS = { sentence: Brain, reading: BookOpen, podcast: Headphones };
+
 export function ReviewModeNavigator({
   activeMode,
   data,
@@ -36,49 +39,41 @@ export function ReviewModeNavigator({
   return (
     <nav
       aria-label={t("learning:reviewHub.reviewModes")}
-      className="mx-auto w-full max-w-5xl overflow-hidden rounded-[1.75rem] border border-border bg-surface-card/90 shadow-sm backdrop-blur-xl"
+      className="relative z-40 shrink-0 border-b border-border-default bg-surface-canvas/95 backdrop-blur-xl"
     >
-      <div className="grid grid-cols-3 divide-x divide-border">
-        {REVIEW_MODE_ORDER.map((mode, index) => {
+      <div className="no-scrollbar mx-auto flex w-full max-w-7xl items-center gap-0.5 overflow-x-auto px-4 pt-3 sm:gap-1 sm:px-6 sm:pt-4 lg:px-8">
+        {REVIEW_MODE_ORDER.map((mode) => {
           const active = mode === activeMode;
           const dueCount = data[mode].dueCount;
           const href = buildReviewWorkspaceTabHref(mode);
+          const status =
+            statusByMode?.[mode] ??
+            t("learning:reviewHub.due", {
+              count: dueCount,
+              formattedCount: formatter.formatNumber(dueCount),
+            });
+          const Icon = ICONS[mode];
           return (
             <Link
               key={mode}
               to={href}
               aria-current={active ? "page" : undefined}
+              aria-label={`${t(LABEL_KEYS[mode])}, ${status}`}
+              title={status}
               onClick={(event) => {
                 if (onBeforeNavigate && !onBeforeNavigate(mode, href)) {
                   event.preventDefault();
                 }
               }}
-              className="flex min-w-0 items-center justify-center gap-2 px-2 py-4 text-center transition-colors hover:bg-surface-raisedHover sm:px-4"
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-focus-ring/50 sm:gap-2 sm:px-4 sm:py-3 ${
+                active
+                  ? "border-action-primary-bg text-action-primary-bg"
+                  : "rounded-t-lg border-transparent text-text-muted hover:text-text-primary hover:bg-surface-cardHover"
+              }`}
             >
-              <span
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${
-                  active
-                    ? "border-text-primary bg-text-primary text-text-inverse"
-                    : "border-border bg-surface-canvas text-text-secondary"
-                }`}
-              >
-                {formatter.formatNumber(index + 1)}
-              </span>
-              <span className="min-w-0 text-start">
-                <span className="block truncate text-xs font-semibold text-text-primary sm:text-sm">
-                  <span className="sm:hidden">{t(SHORT_LABEL_KEYS[mode])}</span>
-                  <span className="hidden sm:inline">
-                    {t(LABEL_KEYS[mode])}
-                  </span>
-                </span>
-                <span className="mt-0.5 block truncate text-[11px] text-text-muted">
-                  {statusByMode?.[mode] ??
-                    t("learning:reviewHub.due", {
-                      count: dueCount,
-                      formattedCount: formatter.formatNumber(dueCount),
-                    })}
-                </span>
-              </span>
+              <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+              <span>{t(SHORT_LABEL_KEYS[mode])}</span>
+              <span className="sr-only">{status}</span>
             </Link>
           );
         })}

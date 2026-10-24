@@ -30,10 +30,16 @@ import {
 } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
-  useAnimatedStyle,
+  useAnimatedScrollHandler,
+  useDerivedValue,
+  useSharedValue,
   type SharedValue,
 } from "react-native-reanimated";
 import { useReviewModePager } from "../useReviewModePager";
+import {
+  MobileTopTabButton,
+  MobileTopTabIndicator,
+} from "../../../components/ui/MobileTopTabPager";
 import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -651,6 +657,12 @@ export default function ReviewHubScreen() {
 
   return (
     <MobileTabScreen testID="review-hub-screen">
+      <ReviewModeNavigator
+        modes={modeCards}
+        activeMode={selectedMode}
+        position={modePosition}
+        onSelect={selectModeWithMotion}
+      />
       <ScrollView
         testID="review-hub-scroll"
         className="flex-1"
@@ -667,13 +679,6 @@ export default function ReviewHubScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <ReviewModeNavigator
-          modes={modeCards}
-          activeMode={selectedMode}
-          position={modePosition}
-          onSelect={selectModeWithMotion}
-        />
-
         {error ? (
           <ReviewHubFeedbackNotice
             message={error}
@@ -769,39 +774,6 @@ export default function ReviewHubScreen() {
   );
 }
 
-function ReviewModeStep({
-  index,
-  label,
-  position,
-}: {
-  index: number;
-  label: string;
-  position: SharedValue<number>;
-}) {
-  const { nativeWindFallbacks } = useMobileTheme();
-  const styles = useThemedStyles(reviewHubStyles);
-  const activeStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0, 1 - Math.abs(position.value - index)),
-  }));
-  return (
-    <View
-      className="h-7 w-7 items-center justify-center rounded-full border"
-      style={[nativeWindFallbacks.borderDefault, styles.inactiveStep]}
-    >
-      <Text className="text-xs font-bold text-text-secondary">{label}</Text>
-      <Animated.View
-        accessible={false}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        className="items-center justify-center rounded-full"
-        style={[StyleSheet.absoluteFill, styles.activeStep, activeStyle]}
-      >
-        <Text className="text-xs font-bold text-text-inverse">{label}</Text>
-      </Animated.View>
-    </View>
-  );
-}
-
 function ReviewModeNavigator({
   modes,
   activeMode,
@@ -813,58 +785,77 @@ function ReviewModeNavigator({
   position: SharedValue<number>;
   onSelect: (mode: ReviewModeId) => void;
 }) {
-  const { nativeWindFallbacks } = useMobileTheme();
-  const { formatter, t } = useI18n();
-  const themedReviewHubStyles = useThemedStyles(reviewHubStyles);
+  const { colors } = useMobileTheme();
+  const { direction, formatter, t } = useI18n();
+  const styles = useThemedStyles(reviewHubStyles);
+  const rtl = direction === "rtl";
+  const count = modes.length;
+  const physicalModes = rtl ? [...modes].reverse() : modes;
+  const physicalPosition = useDerivedValue(() =>
+    rtl ? count - 1 - position.value : position.value,
+  );
+  const scrollOffset = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollOffset.value = event.contentOffset.x;
+  });
+  const [tabLayouts, setTabLayouts] = useState<
+    Record<string, { x: number; width: number }>
+  >({});
+  const layouts = physicalModes.map((mode) => tabLayouts[mode.id]);
   return (
-    <View
-      accessibilityRole="tablist"
-      className="overflow-hidden rounded-[28px] border border-border-default bg-surface-card"
-      style={nativeWindFallbacks.borderDefault}
-    >
-      <View className="flex-row">
-        {modes.map((mode, index) => {
-          const active = mode.id === activeMode;
-          return (
-            <Pressable
-              key={mode.id}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              className="min-w-0 flex-1 flex-row items-center justify-center gap-2 px-2 py-4"
-              style={
-                index < modes.length - 1
-                  ? themedReviewHubStyles.queueDivider
-                  : undefined
-              }
-              onPress={() => onSelect(mode.id)}
-            >
-              <ReviewModeStep
-                index={index}
-                label={formatter.formatNumber(index + 1)}
-                position={position}
-              />
-              <View className="min-w-0">
-                <Text
-                  className="text-xs font-bold text-text-primary"
-                  numberOfLines={1}
-                >
-                  {mode.shortTitle}
-                </Text>
-                <Text
-                  className="mt-0.5 text-[11px] text-text-muted"
-                  numberOfLines={1}
-                >
-                  {mode.countLabel ||
-                    t("learning:reviewHub.due", {
-                      count: mode.dueCount,
-                      formattedCount: formatter.formatNumber(mode.dueCount),
-                    })}
-                </Text>
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
+    <View accessibilityRole="tablist" style={styles.modeTabBar}>
+      <Animated.ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.modeTabScroll}
+        contentContainerStyle={styles.modeTabStrip}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        testID="review-tab-strip"
+      >
+        {physicalModes.map((mode, index) => (
+          <MobileTopTabButton
+            key={mode.id}
+            tab={{
+              key: mode.id,
+              label: mode.shortTitle,
+              Icon: mode.icon,
+              accessibilityHint:
+                mode.countLabel ||
+                t("learning:reviewHub.due", {
+                  count: mode.dueCount,
+                  formattedCount: formatter.formatNumber(mode.dueCount),
+                }),
+            }}
+            index={index}
+            position={activeMode ? physicalPosition : undefined}
+            selected={mode.id === activeMode}
+            rtl={rtl}
+            testIDPrefix="review"
+            onPress={() => onSelect(mode.id)}
+            onLayout={({ nativeEvent: { layout } }) =>
+              setTabLayouts((previous) => {
+                const old = previous[mode.id];
+                return old?.x === layout.x && old.width === layout.width
+                  ? previous
+                  : {
+                      ...previous,
+                      [mode.id]: { x: layout.x, width: layout.width },
+                    };
+              })
+            }
+          />
+        ))}
+      </Animated.ScrollView>
+      {activeMode && layouts.every(Boolean) ? (
+        <MobileTopTabIndicator
+          layouts={layouts}
+          position={physicalPosition}
+          scrollOffset={scrollOffset}
+          color={colors.action.primaryBg}
+          testID="review-tab-indicator"
+        />
+      ) : null}
     </View>
   );
 }
@@ -1242,17 +1233,9 @@ const reviewHubStyles = createThemedStyles(({ colors }) => ({
   coverOverlay: {
     backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.18),
   },
-  queueDivider: {
-    borderRightColor: colors.border.default,
-    borderRightWidth: StyleSheet.hairlineWidth,
-  },
-  activeStep: {
-    backgroundColor: colors.text.primary,
-    borderColor: colors.text.primary,
-  },
-  inactiveStep: {
-    backgroundColor: colors.surface.canvas,
-  },
+  modeTabBar: { direction: "ltr", marginHorizontal: 16, overflow: "hidden" },
+  modeTabScroll: { flexGrow: 0 },
+  modeTabStrip: { direction: "ltr", flexDirection: "row" },
   modePagerPane: {
     flexShrink: 0,
     width: "100%",

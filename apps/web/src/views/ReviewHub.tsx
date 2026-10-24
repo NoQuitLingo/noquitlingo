@@ -701,23 +701,22 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
 
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-surface-raised via-surface-canvas to-surface-canvas lg:hidden" />
+        <ReviewModeNavigator
+          activeMode={activeMode}
+          data={data}
+          statusByMode={{
+            sentence: ready.sentence ? undefined : "—",
+            reading: ready.reading ? undefined : "—",
+            podcast: ready.podcast
+              ? t("learning:reviewHub.dueNew", {
+                  due: formatter.formatNumber(data.podcast.dueCount),
+                  newCount: formatter.formatNumber(data.podcast.newCount),
+                })
+              : "—",
+          }}
+        />
         <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-4 pt-4 md:px-8 md:pb-6 md:pt-8">
           <div className="mx-auto flex min-h-full w-full max-w-6xl flex-1 flex-col">
-            <ReviewModeNavigator
-              activeMode={activeMode}
-              data={data}
-              statusByMode={{
-                sentence: ready.sentence ? undefined : "—",
-                reading: ready.reading ? undefined : "—",
-                podcast: ready.podcast
-                  ? t("learning:reviewHub.dueNew", {
-                      due: formatter.formatNumber(data.podcast.dueCount),
-                      newCount: formatter.formatNumber(data.podcast.newCount),
-                    })
-                  : "—",
-              }}
-            />
-
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {loading ? <ReviewWorkspaceLoading /> : null}
               {error ? (

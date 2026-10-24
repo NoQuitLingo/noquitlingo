@@ -242,12 +242,16 @@ describe("ReviewHubScreen", () => {
       expect(screen.getByText("Sentence Review")).toBeTruthy();
     });
 
-    expect(screen.getByText("Sentence")).toBeTruthy();
-    expect(screen.getByText("Article")).toBeTruthy();
-    expect(screen.getByText("Podcast")).toBeTruthy();
-    expect(screen.getAllByText("2 due").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("1 due").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("1 due · 0 new")).toBeTruthy();
+    expect(
+      screen.getByRole("tab", { name: "Sentence" }).props.accessibilityHint,
+    ).toBe("2 due");
+    expect(
+      screen.getByRole("tab", { name: "Article" }).props.accessibilityHint,
+    ).toBe("1 due");
+    expect(
+      screen.getByRole("tab", { name: "Podcast" }).props.accessibilityHint,
+    ).toBe("1 due · 0 new");
+    expect(screen.getByText("2 due")).toBeTruthy();
     expect(screen.getByText("Continue sentence review")).toBeTruthy();
     expect(screen.getByLabelText("Cover first review item")).toBeTruthy();
     expect(screen.queryByText("Review focus")).toBeNull();
@@ -308,8 +312,12 @@ describe("ReviewHubScreen", () => {
     await waitFor(() => {
       expect(screen.getByText("Continue sentence review")).toBeTruthy();
     });
-    expect(screen.getAllByText("2 due").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("1 due").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("2 due")).toBeTruthy();
+    expect(
+      screen.getByRole("tab", { name: "Article" }).props.accessibilityHint,
+    ).toBe("1 due");
+    fireEvent.press(screen.getByRole("tab", { name: "Article" }));
+    expect(await screen.findByText("1 due")).toBeTruthy();
     expect(screen.queryByText("Review queues could not be loaded.")).toBeNull();
     warn.mockRestore();
   });
@@ -462,7 +470,12 @@ describe("ReviewHubScreen", () => {
         ).toBeTruthy();
         expect(screen.getByText("Try again")).toBeTruthy();
       });
-      expect(screen.getAllByText("0 due")).toHaveLength(2);
+      expect(
+        screen.getByRole("tab", { name: "Sentence" }).props.accessibilityHint,
+      ).toBe("0 due");
+      expect(
+        screen.getByRole("tab", { name: "Article" }).props.accessibilityHint,
+      ).toBe("0 due");
       expect(screen.queryByTestId("review-hub-loading")).toBeNull();
       expect(reviewHubMocks.setLastReviewMode).not.toHaveBeenCalled();
       expect(reviewHubMocks.push).not.toHaveBeenCalled();

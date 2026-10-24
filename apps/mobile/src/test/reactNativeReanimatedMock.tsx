@@ -21,6 +21,11 @@ export const useDerivedValue = <T,>(factory: () => T) => {
   }).current;
 };
 
+export const useAnimatedScrollHandler =
+  (handler: (event: ReactNative.NativeScrollEvent) => void) =>
+  (event: ReactNative.NativeSyntheticEvent<ReactNative.NativeScrollEvent>) =>
+    handler(event.nativeEvent);
+
 export const useAnimatedReaction = () => undefined;
 
 export const useReducedMotion = () => false;
