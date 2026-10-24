@@ -271,6 +271,14 @@ vi.mock("lucide-react-native", () => ({
   User: () => null,
   FlaskConical: () => null,
   Volume2: () => null,
+  WholeWord: () => null,
+  Highlighter: () => null,
+  Zap: () => null,
+  Link2: () => null,
+  MessagesSquare: () => null,
+  Keyboard: () => null,
+  Repeat2: () => null,
+  Eye: () => null,
   X: () => null,
 }));
 

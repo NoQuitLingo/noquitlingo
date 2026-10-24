@@ -58,6 +58,14 @@ import {
   Camera,
   Palette,
   Languages,
+  WholeWord,
+  Highlighter,
+  Zap,
+  Link2,
+  MessagesSquare,
+  Keyboard,
+  Repeat2,
+  Eye,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import {
@@ -1866,14 +1874,14 @@ function SettingsScreen({
           onPickerChange={setExplanationLocale}
         />
         <Item
-          icon={Languages}
+          icon={WholeWord}
           label={t("reading:wordWise.toggle")}
           isSwitch
           switchValue={readingWordWiseEnabled}
           onSwitch={setReadingWordWiseEnabled}
         />
         <Item
-          icon={Languages}
+          icon={Highlighter}
           label={t("reading:wordWise.includeUnhighlightedCollocations")}
           isSwitch
           controlTestID="wordwise-unhighlighted-collocations-switch"
@@ -1884,42 +1892,42 @@ function SettingsScreen({
           {t("reading:wordWise.includeUnhighlightedCollocationsDescription")}
         </Text>
         <Item
-          icon={Gauge}
+          icon={Zap}
           label={t("settings:learning.markerPrefetch")}
           isSwitch
           switchValue={markerModePrefetchExplanation}
           onSwitch={setMarkerModePrefetchExplanation}
         />
         <Item
-          icon={Gauge}
+          icon={Link2}
           label={t("settings:learning.collocationLevel")}
           segmentedValue={collocationDisplayLevel}
           segmentedOptions={collocationDisplayLevelOptions}
           onSegmentedChange={setCollocationDisplayLevel}
         />
         <Item
-          icon={Gauge}
+          icon={MessagesSquare}
           label={t("settings:learning.lookupLimit")}
           pickerValue={contextualLookupMaxTurns}
           pickerOptions={contextualLookupTurnOptions}
           onPickerChange={setContextualLookupMaxTurns}
         />
         <Item
-          icon={Gauge}
+          icon={Keyboard}
           label={t("settings:learning.podcastShortcutMode")}
           segmentedValue={normalizedPodcastKeymapMode}
           segmentedOptions={podcastKeymapModeOptions}
           onSegmentedChange={setPodcastKeymapMode}
         />
         <Item
-          icon={Gauge}
+          icon={Repeat2}
           label={t("settings:learning.replayAfterMark")}
           pickerValue={unclearMarkAutoReplayCount}
           pickerOptions={unclearReplayCountOptions}
           onPickerChange={setUnclearMarkAutoReplayCount}
         />
         <Item
-          icon={Gauge}
+          icon={Eye}
           label={t("settings:learning.revealContext")}
           isSwitch
           switchValue={unclearMarkRevealContextOnFinalReplay}
