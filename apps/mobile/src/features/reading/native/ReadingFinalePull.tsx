@@ -46,6 +46,8 @@ export function ReadingFinaleFooter({
       <PullProgressAffordance
         direction="up"
         idleVisible
+        progressRingTestID="reading-finale-pull-progress-ring"
+        testID="reading-finale-pull-affordance"
         pullValue={pullProgress}
         translateDistance={12}
       >

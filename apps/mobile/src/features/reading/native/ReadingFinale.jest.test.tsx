@@ -4,6 +4,7 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import { renderWithProviders as render } from "../../../test/renderWithProviders";
 import { ReadingFinale } from "./ReadingFinale";
 import { useReadingFinale } from "./ReadingFinalePull";
+import { playMobileHaptic } from "../../../lib/mobileHaptics";
 
 jest.mock("../../sources/components/AnimatedBook", () => ({
   AnimatedBook: () => null,
@@ -37,7 +38,6 @@ jest.mock("react-native-reanimated", () => ({
     },
   }),
   useReducedMotion: () => false,
-  useAnimatedStyle: () => ({}),
   withTiming: (
     value: number,
     _config: unknown,
@@ -66,38 +66,91 @@ function Page() {
     </Pressable>
   );
 }
-function mount() {
-  return render(
-    <ReadingFinale enabled item={book} imageAuthToken={null}>
-      <Page />
-    </ReadingFinale>,
-  );
+function mount(exitReader = true) {
+  const onExit = jest.fn();
+  function Route({ enabled = true }: { enabled?: boolean }) {
+    const [reading, setReading] = React.useState(true);
+    return reading ? (
+      <ReadingFinale
+        enabled={enabled}
+        item={book}
+        imageAuthToken={null}
+        onExit={() => {
+          onExit();
+          if (exitReader) setReading(false);
+        }}
+      >
+        <Page />
+      </ReadingFinale>
+    ) : (
+      <Text>Book chapters</Text>
+    );
+  }
+  const view = render(<Route />);
+  return {
+    ...view,
+    onExit,
+    setEnabled: (enabled: boolean) =>
+      view.rerender(<Route enabled={enabled} />),
+  };
 }
-beforeEach(() => jest.useFakeTimers());
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.clearAllMocks();
+});
 afterEach(() => jest.useRealTimers());
-it("shows only the real title, keeps the reader mounted, and dismisses after three seconds", async () => {
-  mount();
+it("celebrates with haptics, then exits reading after three seconds", async () => {
+  const { onExit } = mount();
   await act(async () => {});
+  expect(playMobileHaptic).not.toHaveBeenCalled();
   fireEvent.press(screen.getByRole("button", { name: "Finish reading" }));
   expect(screen.getByRole("header", { name: book.title })).toBeVisible();
+  expect(playMobileHaptic).toHaveBeenCalledTimes(1);
+  expect(playMobileHaptic).toHaveBeenCalledWith(
+    "celebrate",
+    expect.any(Function),
+  );
+  const isCurrent = jest.mocked(playMobileHaptic).mock.calls[0][1]!;
+  expect(isCurrent()).toBe(true);
   expect(screen.queryByText("Last paragraph")).toBeNull();
   expect(screen.queryByText("Open book again")).toBeNull();
+  expect(
+    screen.getByTestId("reading-finale-sheet", { includeHiddenElements: true }),
+  ).toBeTruthy();
+  expect(screen.getAllByRole("button")).toHaveLength(1);
+  expect(
+    screen.getByRole("button", { name: "Dismiss book cover" }),
+  ).toBeVisible();
   act(() => jest.advanceTimersByTime(2999));
   expect(screen.getByTestId("reading-finale-dismiss")).toBeTruthy();
   act(() => jest.advanceTimersByTime(1));
-  expect(screen.getByText("Last paragraph")).toBeVisible();
-  expect(screen.queryByTestId("reading-finale-dismiss")).toBeNull();
+  expect(onExit).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("Book chapters")).toBeVisible();
+  expect(screen.queryByTestId("reading-finale-stage")).toBeNull();
+  expect(isCurrent()).toBe(false);
 });
-it("outside dismissal cancels the old timer; unmount retires callbacks", async () => {
-  const view = mount();
+it("exits once without reopening while the owner navigates; unmount retires timers", async () => {
+  const view = mount(false);
   await act(async () => {});
   fireEvent.press(screen.getByRole("button", { name: "Finish reading" }));
   act(() => jest.advanceTimersByTime(1000));
   fireEvent.press(screen.getByTestId("reading-finale-dismiss"));
-  fireEvent.press(screen.getByRole("button", { name: "Finish reading" }));
-  act(() => jest.advanceTimersByTime(2000));
-  expect(screen.getByRole("header", { name: book.title })).toBeVisible();
-  view.unmount();
+  fireEvent.press(screen.getByTestId("reading-finale-dismiss"));
   act(() => jest.advanceTimersByTime(5000));
-  expect(view.toJSON()).toBeNull();
+  expect(view.onExit).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("Last paragraph")).toBeNull();
+  view.setEnabled(false);
+  expect(
+    screen.getByTestId("reading-finale-backdrop", {
+      includeHiddenElements: true,
+    }),
+  ).toHaveStyle({ opacity: 1 });
+  view.unmount();
+
+  const next = mount();
+  await act(async () => {});
+  fireEvent.press(screen.getByRole("button", { name: "Finish reading" }));
+  next.unmount();
+  act(() => jest.advanceTimersByTime(5000));
+  expect(next.onExit).not.toHaveBeenCalled();
 });

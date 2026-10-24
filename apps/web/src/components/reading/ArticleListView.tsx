@@ -45,6 +45,7 @@ interface ArticleListViewProps {
   books?: BookItem[];
   selectedBookFilename?: string;
   onBookSelect: (bookId: string) => void;
+  onBack?: () => void;
   onArticleClick: (sourceId: string) => void;
   onArticleMarkRead?: (article: ArticleItem) => void | Promise<void>;
   markingReadSourceIds?: Set<string>;

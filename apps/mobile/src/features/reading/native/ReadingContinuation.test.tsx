@@ -118,7 +118,7 @@ beforeEach(() => {
 });
 
 describe("ReadingContinuation", () => {
-  it("closes a final chapter only after a deliberate bottom pull, without navigating", async () => {
+  it("fills the chapter-pull circle before releasing to start the finale", async () => {
     const finish = vi.fn();
     const navigate = vi.fn();
     finale.action = {
@@ -152,17 +152,20 @@ describe("ReadingContinuation", () => {
       });
       pan.__handlers.onBegin();
       pan.__handlers.onUpdate({ translationX: 0, translationY: -50 });
-      expect(finale.action?.pullProgress.value).toBeGreaterThan(0);
+      expect(finale.action!.pullProgress.value).toBeGreaterThan(0);
+      expect(finale.action!.pullProgress.value).toBeLessThan(1);
+      pan.__handlers.onEnd({}, true);
+      pan.__handlers.onFinalize();
+      expect(finale.action!.pullProgress.value).toBe(0);
       expect(finish).not.toHaveBeenCalled();
+      pan.__handlers.onBegin();
       pan.__handlers.onUpdate({ translationX: 0, translationY: -110 });
-      const thresholdProgress = finale.action!.pullProgress.value;
+      expect(finale.action!.pullProgress.value).toBe(1);
       pan.__handlers.onUpdate({ translationX: 0, translationY: -240 });
-      const releaseProgress = finale.action!.pullProgress.value;
-      expect(releaseProgress).toBeGreaterThan(thresholdProgress);
-      expect(releaseProgress).toBeGreaterThan(1);
+      expect(finale.action!.pullProgress.value).toBe(1);
       expect(finish).not.toHaveBeenCalled();
       pan.__handlers.onEnd({}, true);
-      expect(finale.action!.pullProgress.value).toBe(releaseProgress);
+      expect(finale.action!.pullProgress.value).toBe(1);
       pan.__handlers.onFinalize();
       await Promise.resolve();
     });

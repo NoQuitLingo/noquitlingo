@@ -190,6 +190,7 @@ import {
 } from "../../src/features/reading/readingProgressReporting";
 import { ReadingLocalSaveNotice } from "../../src/features/reading/ReadingLocalSaveNotice";
 import { useReadingNavigationFlow } from "../../src/features/reading/ReadingNavigationFlow";
+import { useReadingFlowExit } from "../../src/features/reading/useReadingFlowExit";
 import { getMobileReaderChromeState } from "../../src/features/reading/native/readerMode";
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
 import { ReadingReviewSheet } from "../../src/features/reading/native/ReadingReviewSheet";
@@ -450,6 +451,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   }>();
   const router = useRouter();
   const chapterNavigation = useNavigation();
+  const exitReading = useReadingFlowExit();
   const { prepareChapterNavigation, retire: retireNavigation } =
     useReadingNavigationFlow();
   const isContentReviewMode =
@@ -673,6 +675,11 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     paused:
       isReaderScrolling || shouldSuppressAnchorReportForRestore(restorePhase),
   });
+
+  const handleBookComplete = useCallback(() => {
+    retireNavigation();
+    exitReading();
+  }, [exitReading, retireNavigation]);
 
   const returnToReadingReview = useCallback(async () => {
     retireNavigation();
@@ -3726,6 +3733,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         enabled={canCloseBook}
         item={finaleBook}
         imageAuthToken={accessToken || null}
+        onExit={handleBookComplete}
       >
         <CollapsibleReadingToolbar
           hidden={chrome.data.hidden}

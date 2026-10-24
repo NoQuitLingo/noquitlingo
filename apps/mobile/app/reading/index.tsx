@@ -8,7 +8,7 @@ import {
   buildReadingArticleRoute,
   normalizeInitialReadingBookId,
 } from "../../src/features/reading/readingEntryRoute";
-import { mobileRoutes } from "../../src/navigation/routes";
+import { useReadingFlowExit } from "../../src/features/reading/useReadingFlowExit";
 import { getMobileReadingCatalog } from "../../src/lib/mobileReadingCatalog";
 
 const readingArticleListDataSource: UnifiedArticleListMobileDataSource = {
@@ -20,6 +20,7 @@ const readingArticleListDataSource: UnifiedArticleListMobileDataSource = {
 
 export default function ReadingIndexRoute() {
   const router = useRouter();
+  const exitReading = useReadingFlowExit();
   const { t } = useI18n();
   const { book_id } = useLocalSearchParams<{ book_id?: string | string[] }>();
 
@@ -31,13 +32,7 @@ export default function ReadingIndexRoute() {
       showMarkRead
       initialBookId={normalizeInitialReadingBookId(book_id)}
       dataSource={readingArticleListDataSource}
-      onBackPress={() => {
-        if (router.canGoBack()) {
-          router.back();
-          return;
-        }
-        router.replace(mobileRoutes.tabLibrary() as never);
-      }}
+      onBackPress={exitReading}
       onArticlePress={(sourceId, sourceTitle) =>
         router.push(buildReadingArticleRoute(sourceId, sourceTitle) as never)
       }

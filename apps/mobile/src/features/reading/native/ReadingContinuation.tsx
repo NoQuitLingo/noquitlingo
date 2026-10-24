@@ -98,7 +98,7 @@ export const useReadingContinuation = ({
   }, [contentHeightValue, contentKey]);
 
   const requestNextSection = useCallback(async () => {
-    // The terminal action is presentation-only, never a synthetic next chapter.
+    // Start the terminal celebration, never a synthetic next chapter.
     if (finale) {
       scheduleOnUI(finale.finish);
       return;
@@ -194,8 +194,8 @@ export const useReadingContinuation = ({
 
         const nextProgress =
           (verticalPull - PULL_ACTIVATION_DISTANCE) / PULL_TRIGGER_DISTANCE;
-        // The next-chapter affordance saturates; the book must keep folding.
-        pullProgress.value = finale ? nextProgress : Math.min(1, nextProgress);
+        // Final-book completion uses the same full-circle readiness affordance.
+        pullProgress.value = Math.min(1, nextProgress);
         pullReady.value = nextProgress >= 1;
         if (pullReady.value && !pullAcknowledged.value) {
           pullAcknowledged.value = true;
@@ -206,7 +206,7 @@ export const useReadingContinuation = ({
         if (success && pullReady.value) {
           pullCommitted.value = true;
           if (finale) {
-            // Stay on the UI thread and settle from the actual held position.
+            // Start the animation only after releasing a full progress circle.
             finale.finish();
           } else {
             pullProgress.value = withTiming(1, { duration: 100 });

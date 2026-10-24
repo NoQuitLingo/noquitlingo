@@ -664,6 +664,7 @@ const readerProps = {
   markerModeEnabled: false,
   setMarkerModeEnabled: vi.fn(),
   onBackToLibrary: vi.fn(),
+  onBookComplete: vi.fn(),
   onImageClick: vi.fn(),
 };
 

@@ -8,11 +8,7 @@ import {
 } from "react";
 import confetti from "canvas-confetti";
 import type { SourceShelfItem } from "@lumoralingo/api";
-import {
-  BOOK_FINALE_HOLD_MS,
-  bookCloseDuration,
-  bookFoldForPull,
-} from "@lumoralingo/shared";
+import { BOOK_FINALE_HOLD_MS, bookCloseDuration } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { CoverArtwork } from "../../views/navDashboard/coverCard";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
@@ -34,7 +30,22 @@ export function ReadingFinaleFooter() {
       onClick={finale.close}
       aria-label={t("reading:finale.close")}
     >
-      <span aria-hidden="true">↑</span>
+      <span className="reader-finale-pull" aria-hidden="true">
+        <svg viewBox="0 0 46 46" className="reader-finale-pull-ring">
+          <circle cx="23" cy="23" r="19" className="reader-finale-pull-track" />
+          <circle
+            cx="23"
+            cy="23"
+            r="19"
+            pathLength="100"
+            strokeDasharray="100"
+            transform="rotate(-90 23 23)"
+            className="reader-finale-pull-progress"
+            data-testid="reading-finale-pull-progress-ring"
+          />
+        </svg>
+        <span className="reader-finale-pull-arrow">↑</span>
+      </span>
       {t(finale.ready ? "reading:finale.release" : "reading:finale.pull")}
     </button>
   );
@@ -45,7 +56,9 @@ export function ReadingFinale({
   enabled,
   children,
   onActiveChange,
+  onExit,
 }: {
+  onExit: () => void;
   onActiveChange?: (active: boolean) => void;
   item: SourceShelfItem | null | undefined;
   enabled: boolean;
@@ -55,6 +68,10 @@ export function ReadingFinale({
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const controls = useRef({ close: () => {}, dismiss: () => {} });
+  const exitRef = useRef(onExit);
+  useEffect(() => {
+    exitRef.current = onExit;
+  }, [onExit]);
   const [ready, setReady] = useState(false);
   const [phase, setPhase] = useState("reading");
   const [reduced, setReduced] = useState(false);
@@ -81,6 +98,10 @@ export function ReadingFinale({
     const face = host.querySelector<HTMLElement>(".reader-finale-cover")!;
     const art = host.querySelector<HTMLElement>(".reader-finale-art")!;
     const title = host.querySelector<HTMLElement>(".reader-finale-title")!;
+    const backdrop = host.querySelector<HTMLElement>(
+      ".reader-finale-backdrop",
+    )!;
+    const sheet = host.querySelector<HTMLElement>(".reader-finale-sheet")!;
     const burst = available
       ? confetti.create(canvasRef.current!, { resize: true, useWorker: true })
       : null;
@@ -97,7 +118,6 @@ export function ReadingFinale({
       scroller: HTMLElement;
       dragging: boolean;
     } | null = null;
-    let previousFocus: HTMLElement | null = null;
     const paint = (next: number) => {
       fold = next;
       host.dataset.fold = String(next);
@@ -107,37 +127,47 @@ export function ReadingFinale({
         88,
         Math.min(220, (width - 48) * 0.52, height * 0.25),
       );
-      const ch = cw * 1.5,
-        lift = -Math.min(40, height * 0.06);
+      const ch = cw * 1.5;
+      const centerY = height * 0.6;
+      const coverScale = 1 + (height / ch - 1) * (1 - next);
+      // The cover has its own portrait-sized host. Scaling the full reader's
+      // width and height independently used to squash the artwork mid-fold.
+      book.style.width = `${cw}px`;
+      book.style.height = `${ch}px`;
+      book.style.left = `${(width - cw) / 2}px`;
+      book.style.top = `${(height - ch) / 2}px`;
       book.style.transform = reduced
-        ? "none"
-        : `translateY(${lift * next}px) scale(${1 + (cw / width - 1) * next}, ${1 + (ch / height - 1) * next})`;
-      page.style.transform = reduced
-        ? "none"
-        : `perspective(1400px) rotateY(${-78 * next}deg)`;
+        ? `translateY(${height * 0.1}px)`
+        : `translateY(${height * 0.1 * next}px) scale(${coverScale})`;
+      // The live virtualizer measures viewport-space rectangles. Transforming
+      // it changes item sizes mid-pull, losing the bottom position. Only the
+      // decorative cover folds; keep the mounted reader's geometry stable.
+      page.style.transform = "none";
       page.style.opacity = String(
-        reduced ? 1 - next : Math.max(0, Math.min(1, (0.95 - next) / 0.45)),
+        reduced ? 1 - next : Math.max(0, Math.min(1, (0.55 - next) / 0.35)),
       );
+      backdrop.style.opacity = String(next);
+      const panelProgress = Math.max(0, Math.min(1, (next - 0.5) / 0.5));
+      sheet.style.top = `${centerY}px`;
+      sheet.style.opacity = String(reduced ? next : panelProgress);
+      sheet.style.transform = reduced
+        ? "none"
+        : `translateY(${(height - centerY) * (1 - panelProgress)}px)`;
       face.style.opacity = String(
         reduced ? next : Math.max(0, Math.min(1, (next - 0.12) / 0.26)),
       );
       face.style.transform = reduced
-        ? `translateY(${lift}px)`
+        ? "none"
         : `perspective(1400px) rotateY(${-90 + 90 * Math.max(0, (next - 0.15) / 0.85)}deg)`;
       art.style.width = `${cw}px`;
       art.style.height = `${ch}px`;
-      art.style.transform = reduced
-        ? "none"
-        : `scale(${width / cw}, ${height / ch})`;
-      title.style.top = `${height / 2 + lift + ch / 2 + 24}px`;
+      title.style.top = `${centerY + ch / 2 + 24}px`;
     };
     const mark = (next: string) => {
       mode = next;
       setPhase(next);
       host.dataset.phase = next;
       page.inert = next !== "reading";
-      if (next === "reading" && previousFocus?.isConnected)
-        previousFocus.focus({ preventScroll: true });
     };
     const animate = (to: number, duration: number, done: () => void) => {
       cancelAnimationFrame(raf);
@@ -151,28 +181,31 @@ export function ReadingFinale({
       };
       raf = requestAnimationFrame(tick);
     };
-    const clearPull = () => {
+    const showPull = (progress: number) => {
+      const value = Math.max(0, Math.min(1, progress));
+      host.style.setProperty("--finale-pull-progress", String(value));
+      setReady(value >= 1);
+    };
+    const clearPull = (progress = 0) => {
       touch = null;
       wheelScroller = null;
       distance = 0;
       clearTimeout(wheelEnd);
-      setReady(false);
+      showPull(progress);
     };
     const dismiss = () => {
-      if (mode === "reading" || mode === "opening") return;
+      if (mode === "reading" || mode === "exiting") return;
       clearTimeout(hold);
       clearPull();
+      cancelAnimationFrame(raf);
       burst?.reset();
-      mark("opening");
-      animate(0, reduced ? 120 : 300, () => mark("reading"));
+      // Keep the cover over the chapter while the route owner flushes/exits.
+      mark("exiting");
+      exitRef.current();
     };
     const close = () => {
       if (!available || mode !== "reading") return;
-      previousFocus =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
-      clearPull();
+      clearPull(1);
       mark("closing");
       animate(1, reduced ? 120 : bookCloseDuration(fold), () => {
         mark("celebrating");
@@ -192,7 +225,6 @@ export function ReadingFinale({
     };
     const cancel = () => {
       clearPull();
-      if (mode === "reading") animate(0, reduced ? 120 : 180, () => {});
     };
     const release = () => {
       if (mode !== "reading") return;
@@ -208,8 +240,8 @@ export function ReadingFinale({
         ? target.closest<HTMLElement>("[data-reading-scroll-root]")
         : null;
     const wheel = (event: WheelEvent) => {
-      // Keep the stationary host in charge after the page moves away from
-      // the pointer. Only the initial wheel event must hit the bottom scroller.
+      // Keep the started gesture owned even if its wheel target changes.
+      // Only the initial event must hit the bottom scroller.
       const scroller = wheelScroller ?? findScroller(event.target);
       if (
         !available ||
@@ -234,8 +266,7 @@ export function ReadingFinale({
           : event.deltaMode === 2
             ? scroller.clientHeight
             : 1);
-      setReady(distance >= 96);
-      paint(reduced ? 0 : bookFoldForPull(distance));
+      showPull(distance / 96);
       clearTimeout(wheelEnd);
       wheelEnd = setTimeout(release, 150);
     };
@@ -278,8 +309,7 @@ export function ReadingFinale({
       }
       distance = Math.max(0, vertical - 8);
       if (distance > 0) event.preventDefault();
-      setReady(distance >= 96);
-      paint(reduced ? 0 : bookFoldForPull(distance));
+      showPull(distance / 96);
     };
     const end = () => {
       if (touch) release();
@@ -308,6 +338,7 @@ export function ReadingFinale({
     controls.current = { close, dismiss };
     mark("reading");
     paint(0);
+    showPull(0);
     return () => {
       cancelAnimationFrame(raf);
       clearTimeout(hold);
@@ -340,6 +371,22 @@ export function ReadingFinale({
         data-testid="reading-finale-stage"
         data-phase="reading"
       >
+        <div className="reader-finale-page">{children}</div>
+        <div className="reader-finale-backdrop" aria-hidden="true" />
+        <div
+          className="reader-finale-sheet"
+          data-testid="reading-finale-sheet"
+          aria-hidden="true"
+        >
+          <svg
+            viewBox="0 0 100 32"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path d="M 0 0 Q 50 24 100 0 L 100 32 L 0 32 Z" />
+          </svg>
+          <div className="reader-finale-sheet-fill" />
+        </div>
         {phase !== "reading" && (
           <button
             type="button"
@@ -350,7 +397,6 @@ export function ReadingFinale({
           />
         )}
         <div className="reader-finale-book">
-          <div className="reader-finale-page">{children}</div>
           <div className="reader-finale-cover" aria-hidden="true">
             <div className="reader-finale-art">
               {coverUrl && coverUrl !== failedCover ? (
@@ -378,7 +424,7 @@ export function ReadingFinale({
           className="reader-finale-title font-sans"
           tabIndex={-1}
           role={phase === "celebrating" ? "status" : undefined}
-          aria-hidden={phase !== "celebrating"}
+          aria-hidden={phase !== "celebrating" && phase !== "exiting"}
           data-testid="reading-finale-title"
         >
           {item?.title}

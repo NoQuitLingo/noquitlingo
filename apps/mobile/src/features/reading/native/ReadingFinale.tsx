@@ -17,6 +17,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Svg, { Path } from "react-native-svg";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -29,17 +30,13 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
+import { scheduleOnRN } from "react-native-worklets";
 import {
   CannonConfetti,
   type CannonConfettiMethods,
 } from "react-native-fast-confetti";
 import type { SourceShelfItem } from "@lumoralingo/api";
-import {
-  BOOK_FINALE_HOLD_MS,
-  bookCloseDuration,
-  bookFoldForPull,
-} from "@lumoralingo/shared";
+import { BOOK_FINALE_HOLD_MS, bookCloseDuration } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { AnimatedBook } from "../../sources/components/AnimatedBook";
 import {
@@ -49,6 +46,7 @@ import {
 import { FinaleContext, type FinaleAction } from "./ReadingFinalePull";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
+import { rgbaToken } from "../../../styles/tokens";
 
 const FinaleBurst = React.memo(function FinaleBurst({
   width,
@@ -93,17 +91,19 @@ const FinaleBurst = React.memo(function FinaleBurst({
   );
 });
 
-/** The reader stays mounted. The stationary host owns its terminal pan while
- * only the page and Library artwork transform; particles never gate movement. */
+/** The continuation circle owns the pull. Only a committed action starts
+ * the cover animation; dismissal exits the reader through its route owner. */
 export function ReadingFinale({
   enabled,
   item,
   imageAuthToken,
+  onExit,
   children,
 }: {
   enabled: boolean;
   item: SourceShelfItem | null | undefined;
   imageAuthToken: string | null;
+  onExit: () => void;
   children: React.ReactNode;
 }) {
   const { colors } = useMobileTheme();
@@ -114,7 +114,7 @@ export function ReadingFinale({
     height: dimensions.height,
   });
   const [phase, setPhase] = useState<
-    "reading" | "closing" | "celebrating" | "opening"
+    "reading" | "closing" | "celebrating" | "exiting"
   >("reading");
   const [pan, registerPanGesture] = useState<ReturnType<
     typeof Gesture.Pan
@@ -124,21 +124,15 @@ export function ReadingFinale({
   const [reduced, setReduced] = useState(startupReduced);
   const cannon = useRef<CannonConfettiMethods>(null);
   const alive = useRef(true);
+  const exiting = useRef(false);
   const pullProgress = useSharedValue(0);
-  const settling = useSharedValue(0);
-  const mode = useSharedValue(0); // reading, closing, closed, opening
+  // Pull progress belongs only to the footer. Once committed, retain the
+  // fold even if navigation withdraws the reader's book eligibility.
+  const fold = useSharedValue(0);
+  const mode = useSharedValue(0); // reading, closing, closed, exiting
   const generation = useSharedValue(0);
   const reveal = useSharedValue(0);
   const available = enabled && Boolean(item);
-  const fold = useDerivedValue(() =>
-    !available
-      ? 0
-      : mode.value === 0
-        ? reduced
-          ? 0
-          : bookFoldForPull(pullProgress.value * 76)
-        : settling.value,
-  );
   const depth = useDerivedValue(() =>
     interpolate(fold.value, [0.65, 1], [0, 1], Extrapolation.CLAMP),
   );
@@ -150,7 +144,8 @@ export function ReadingFinale({
     fontScale: dimensions.fontScale,
   }).bookWidth;
   const coverHeight = coverWidth * 1.5;
-  const lift = -Math.min(40, height * 0.06);
+  const centerY = height * 0.6;
+  const waveHeight = Math.min(width * 0.12, 48);
 
   useEffect(() => {
     let current = true;
@@ -180,7 +175,7 @@ export function ReadingFinale({
       setPhase("celebrating");
       if (!reduced) cannon.current?.restart();
       playMobileHaptic(
-        "complete",
+        "celebrate",
         () => alive.current && generation.value === id,
       );
       if (item) AccessibilityInfo.announceForAccessibility(item.title);
@@ -190,14 +185,13 @@ export function ReadingFinale({
   const finish = useCallback(() => {
     "worklet";
     if (mode.value !== 0 || !available) return;
-    settling.value = fold.value;
     mode.value = 1;
     const id = ++generation.value;
     scheduleOnRN(setPhase, "closing");
-    settling.value = withTiming(
+    fold.value = withTiming(
       1,
       {
-        duration: reduced ? 120 : bookCloseDuration(settling.value),
+        duration: reduced ? 120 : bookCloseDuration(fold.value),
         easing: Easing.out(Easing.cubic),
         reduceMotion: ReduceMotion.Never,
       },
@@ -208,38 +202,20 @@ export function ReadingFinale({
         scheduleOnRN(didClose, id);
       },
     );
-  }, [available, didClose, fold, generation, mode, reduced, reveal, settling]);
-  const didOpen = useCallback(
-    (id: number) => {
-      if (alive.current && generation.value === id) setPhase("reading");
-    },
-    [generation],
-  );
+  }, [available, didClose, fold, generation, mode, reduced, reveal]);
   const dismiss = useCallback(() => {
+    if (!alive.current || exiting.current) return;
+    exiting.current = true;
+    generation.value += 1;
+    mode.value = 3;
+    cancelAnimation(fold);
+    cancelAnimation(reveal);
     cannon.current?.reset();
-    setPhase("opening");
-    scheduleOnUI(() => {
-      "worklet";
-      const id = ++generation.value;
-      mode.value = 3;
-      pullProgress.value = 0;
-      cancelAnimation(reveal);
-      reveal.value = 0;
-      settling.value = withTiming(
-        0,
-        {
-          duration: reduced ? 120 : 300,
-          easing: Easing.out(Easing.cubic),
-          reduceMotion: ReduceMotion.Never,
-        },
-        (finished) => {
-          if (!finished || generation.value !== id) return;
-          mode.value = 0;
-          scheduleOnRN(didOpen, id);
-        },
-      );
-    });
-  }, [didOpen, generation, mode, pullProgress, reduced, reveal, settling]);
+    setPhase("exiting");
+    // Leave the cover in place until the route owner retires the reader.
+    // Never reverse the fold and briefly expose the completed chapter.
+    onExit();
+  }, [fold, generation, mode, onExit, reveal]);
   useEffect(() => {
     if (phase !== "celebrating") return;
     const timer = setTimeout(dismiss, BOOK_FINALE_HOLD_MS);
@@ -264,11 +240,11 @@ export function ReadingFinale({
     return () => {
       alive.current = false;
       generation.value += 1;
-      cancelAnimation(settling);
+      cancelAnimation(fold);
       cancelAnimation(pullProgress);
       cancelAnimation(reveal);
     };
-  }, [generation, pullProgress, reveal, settling]);
+  }, [fold, generation, pullProgress, reveal]);
   const action = useMemo<FinaleAction | null>(
     () =>
       available
@@ -281,31 +257,52 @@ export function ReadingFinale({
         : null,
     [available, finish, phase, pullProgress],
   );
+  // A portrait-sized cover owns one uniform scale, independently of the
+  // reader. Stretching both to a full-screen rectangle squashes the artwork.
   const bookMotion = useAnimatedStyle((): ViewStyle => ({
     transform: reduced
-      ? []
+      ? [{ translateY: height * 0.1 }]
       : [
-          { translateY: lift * fold.value },
-          { scaleX: interpolate(fold.value, [0, 1], [1, coverWidth / width]) },
-          {
-            scaleY: interpolate(fold.value, [0, 1], [1, coverHeight / height]),
-          },
+          { translateY: height * 0.1 * fold.value },
+          { scale: interpolate(fold.value, [0, 1], [height / coverHeight, 1]) },
         ],
   }));
   const pageMotion = useAnimatedStyle((): ViewStyle => ({
+    // Retain reading position without showing the chapter behind the sheet.
     opacity: reduced
       ? 1 - fold.value
-      : interpolate(fold.value, [0, 0.5, 0.95, 1], [1, 1, 0, 0]),
-    transform: reduced
-      ? []
-      : [{ perspective: 1400 }, { rotateY: `${-78 * fold.value}deg` }],
+      : interpolate(
+          fold.value,
+          [0, 0.2, 0.55, 1],
+          [1, 1, 0, 0],
+          Extrapolation.CLAMP,
+        ),
+    transform:
+      reduced || fold.value >= 0.65
+        ? []
+        : [{ perspective: 1400 }, { rotateY: `${-78 * fold.value}deg` }],
   }));
+  const backdropMotion = useAnimatedStyle(() => ({ opacity: fold.value }));
+  const sheetMotion = useAnimatedStyle(() => {
+    const progress = interpolate(
+      fold.value,
+      [0.5, 1],
+      [0, 1],
+      Extrapolation.CLAMP,
+    );
+    return {
+      opacity: reduced ? fold.value : progress,
+      transform: reduced
+        ? []
+        : [{ translateY: (height - centerY) * (1 - progress) }],
+    };
+  });
   const coverMotion = useAnimatedStyle((): ViewStyle => ({
     opacity: reduced
       ? fold.value
       : interpolate(fold.value, [0, 0.12, 0.38, 1], [0, 0, 1, 1]),
     transform: reduced
-      ? [{ translateY: lift }]
+      ? []
       : [
           { perspective: 1400 },
           {
@@ -315,6 +312,7 @@ export function ReadingFinale({
   }));
   const titleMotion = useAnimatedStyle(() => ({ opacity: reveal.value }));
   const reading = phase === "reading";
+  const titleVisible = phase === "celebrating" || phase === "exiting";
   const artworkReady = useCallback(() => {}, []);
   return (
     <FinaleContext.Provider value={action}>
@@ -330,6 +328,58 @@ export function ReadingFinale({
             )
           }
         >
+          <Animated.View
+            testID="reading-finale-reader"
+            renderToHardwareTextureAndroid={available}
+            pointerEvents={reading ? "auto" : "none"}
+            accessibilityElementsHidden={!reading}
+            importantForAccessibility={reading ? "auto" : "no-hide-descendants"}
+            style={[
+              StyleSheet.absoluteFill,
+              styles.hinge,
+              { backgroundColor: colors.surface.canvas },
+              pageMotion,
+            ]}
+          >
+            {children}
+          </Animated.View>
+          <Animated.View
+            testID="reading-finale-backdrop"
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.48) },
+              backdropMotion,
+            ]}
+          />
+          <Animated.View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            testID="reading-finale-sheet"
+            style={[styles.sheet, { top: centerY }, sheetMotion]}
+          >
+            <Svg
+              width="100%"
+              height={waveHeight}
+              viewBox="0 0 100 32"
+              preserveAspectRatio="none"
+            >
+              <Path
+                d="M 0 0 Q 50 24 100 0 L 100 32 L 0 32 Z"
+                fill={colors.surface.card}
+              />
+            </Svg>
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  top: waveHeight - StyleSheet.hairlineWidth,
+                  backgroundColor: colors.surface.card,
+                },
+              ]}
+            />
+          </Animated.View>
           {!reading && (
             <Pressable
               testID="reading-finale-dismiss"
@@ -341,24 +391,17 @@ export function ReadingFinale({
           )}
           <Animated.View
             pointerEvents="box-none"
-            style={[StyleSheet.absoluteFill, bookMotion]}
+            style={[
+              styles.book,
+              {
+                width: coverWidth,
+                height: coverHeight,
+                left: (width - coverWidth) / 2,
+                top: (height - coverHeight) / 2,
+              },
+              bookMotion,
+            ]}
           >
-            <Animated.View
-              renderToHardwareTextureAndroid={available}
-              pointerEvents={reading ? "auto" : "none"}
-              accessibilityElementsHidden={!reading}
-              importantForAccessibility={
-                reading ? "auto" : "no-hide-descendants"
-              }
-              style={[
-                StyleSheet.absoluteFill,
-                styles.hinge,
-                { backgroundColor: colors.surface.canvas },
-                pageMotion,
-              ]}
-            >
-              {children}
-            </Animated.View>
             {available && item && (
               <Animated.View
                 pointerEvents={reading ? "none" : "box-none"}
@@ -376,12 +419,6 @@ export function ReadingFinale({
                   style={{
                     width: coverWidth,
                     height: coverHeight,
-                    transform: reduced
-                      ? []
-                      : [
-                          { scaleX: width / coverWidth },
-                          { scaleY: height / coverHeight },
-                        ],
                   }}
                 >
                   <AnimatedBook
@@ -411,13 +448,13 @@ export function ReadingFinale({
           )}
           <Animated.View
             pointerEvents="none"
-            accessibilityElementsHidden={phase !== "celebrating"}
+            accessibilityElementsHidden={!titleVisible}
             importantForAccessibility={
-              phase === "celebrating" ? "auto" : "no-hide-descendants"
+              titleVisible ? "auto" : "no-hide-descendants"
             }
             style={[
               styles.title,
-              { top: height / 2 + lift + coverHeight / 2 + 24 },
+              { top: centerY + coverHeight / 2 + 24 },
               titleMotion,
             ]}
           >
@@ -439,6 +476,8 @@ const styles = StyleSheet.create({
   stage: { flex: 1, overflow: "hidden" },
   hinge: { transformOrigin: "left center" },
   coverFace: { alignItems: "center", justifyContent: "center" },
+  book: { position: "absolute" },
+  sheet: { position: "absolute", left: 0, right: 0, bottom: 0 },
   title: { position: "absolute", left: 24, right: 24, alignItems: "center" },
   titleText: { fontSize: 20, fontWeight: "700", textAlign: "center" },
 });

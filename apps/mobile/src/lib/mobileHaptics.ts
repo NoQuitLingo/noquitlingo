@@ -3,7 +3,13 @@ import { AppState, Platform } from "react-native";
 import { useSettingsStore } from "@lumoralingo/store";
 
 export type MobileHaptic =
-  "selection" | "confirm" | "double-confirm" | "complete" | "gesture" | "error";
+  | "selection"
+  | "confirm"
+  | "double-confirm"
+  | "complete"
+  | "celebrate"
+  | "gesture"
+  | "error";
 
 export const getMobileHapticsEnabled = () =>
   useSettingsStore.getState().mobileHapticsEnabled !== false;
@@ -48,7 +54,12 @@ export function playMobileHaptic(
         // The preference, foreground state or originating owner may have changed
         // while the module loaded. A resolved promise never guarantees output.
         if (!canPlay()) return;
-        if (cue === "double-confirm") {
+        if (
+          cue === "double-confirm" ||
+          (cue === "celebrate" && Platform.OS === "android")
+        ) {
+          // Celebration gets two distinct, system-respecting Android pulses;
+          // iOS uses its native success notification below.
           // Begin spacing only once the native module is ready, otherwise a
           // slow first import can collapse both pulses into the same frame.
           playMobileHaptic("confirm", isCurrent);
@@ -76,11 +87,11 @@ export function playMobileHaptic(
           if (effect) return haptics.performAndroidHapticsAsync(effect);
           return;
         }
-        if (cue === "complete" || cue === "error") {
+        if (cue === "complete" || cue === "celebrate" || cue === "error") {
           return haptics.notificationAsync(
-            cue === "complete"
-              ? haptics.NotificationFeedbackType.Success
-              : haptics.NotificationFeedbackType.Error,
+            cue === "error"
+              ? haptics.NotificationFeedbackType.Error
+              : haptics.NotificationFeedbackType.Success,
           );
         }
         if (cue === "selection") return haptics.selectionAsync();

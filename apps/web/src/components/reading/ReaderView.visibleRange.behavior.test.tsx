@@ -74,6 +74,7 @@ const makeProps = (): ComponentProps<typeof ReaderView> => ({
   markerModeEnabled: false,
   setMarkerModeEnabled: vi.fn(),
   onBackToLibrary: vi.fn(),
+  onBookComplete: vi.fn(),
   onImageClick: vi.fn(),
   loadCollocations: vi.fn(),
   onVisibleSentenceRangeChange: vi.fn(),

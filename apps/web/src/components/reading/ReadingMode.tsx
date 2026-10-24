@@ -33,6 +33,7 @@ import ArticleListView from "./ArticleListView";
 import { ReadingLoadState } from "./ReadingLoadState";
 import { ReadingOpeningState } from "./ReadingOpeningState";
 import ReaderView from "./ReaderView";
+import { useReadingFlowNavigation } from "./useReadingFlowNavigation";
 import type { ReadingTocProgress } from "./ReadingTocPanel";
 import { ReadingContentReviewSidebar } from "./ReadingContentReviewSidebar";
 import { ReadingConfirmDialog } from "./ReadingConfirmDialog";
@@ -419,6 +420,7 @@ const ScopedReadingMode = () => {
   const refreshReadingRef = useRef<() => void>(() => {});
   const location = useLocation();
   const navigate = useNavigate();
+  const { openChapter, exitReading } = useReadingFlowNavigation();
   const desktopRuntime = useOptionalDesktopRuntime();
   const readingTrackerApi = useMemo(
     () => createContentProgressApiClient(api, desktopRuntime?.settings ?? null),
@@ -3066,17 +3068,32 @@ const ScopedReadingMode = () => {
     ],
   );
 
+  const retireReader = useCallback(async () => {
+    const epoch = ++articleLoadEpochRef.current;
+    readAbortRef.current?.abort();
+    requestedReadingSourceRef.current = null;
+    await shutdownTracker();
+    if (isUnmountedRef.current || articleLoadEpochRef.current !== epoch) {
+      return false;
+    }
+    activeReadingDocumentRef.current = null;
+    return true;
+  }, [shutdownTracker]);
+
+  const handleBookComplete = useCallback(async () => {
+    if (!(await retireReader())) return;
+    // Keep the completed cover mounted until the whole Reading route exits.
+    // Clearing selectedArticle here would briefly reveal the chapter list.
+    exitReading();
+  }, [exitReading, retireReader]);
+
   const handleBackToLibrary = useCallback(async () => {
     if (isContentReviewMode) {
       await exitContentReviewTo("/review?tab=reading");
       return;
     }
 
-    articleLoadEpochRef.current += 1;
-    readAbortRef.current?.abort();
-    requestedReadingSourceRef.current = null;
-    await shutdownTracker();
-    activeReadingDocumentRef.current = null;
+    if (!(await retireReader())) return;
     setIsLoading(false);
     setArticleLoadFailure(null);
     setSelectedArticle(null);
@@ -3101,8 +3118,8 @@ const ScopedReadingMode = () => {
     exitContentReviewTo,
     fetchArticleList,
     isContentReviewMode,
+    retireReader,
     selectedBookFilename,
-    shutdownTracker,
   ]);
 
   const handleCompleteContentReview = useCallback(async () => {
@@ -3501,9 +3518,7 @@ const ScopedReadingMode = () => {
           // Preserve the library selection while making the chosen chapter
           // addressable on reload/share. Bootstrap only owns the first entry;
           // this explicit click remains the sole load owner for this navigation.
-          const query = new URLSearchParams(location.search);
-          query.set("source_id", sourceId);
-          navigate({ pathname: location.pathname, search: query.toString() });
+          openChapter(sourceId);
           return loadArticle(sourceId);
         }}
         onArticleMarkRead={handleMarkArticleRead}
@@ -3511,6 +3526,7 @@ const ScopedReadingMode = () => {
         books={books}
         selectedBookFilename={selectedBookFilename}
         onBookSelect={setSelectedBookFilename}
+        onBack={exitReading}
         hasMore={articleListPage.hasMore}
         isLoadingMore={isLoadingMoreArticles}
         onLoadMore={handleLoadMoreArticles}
@@ -3588,6 +3604,7 @@ const ScopedReadingMode = () => {
               );
             }}
             onBackToLibrary={handleBackToLibrary}
+            onBookComplete={handleBookComplete}
             onNavigateToSource={handleReaderNavigateToSource}
             onImageClick={handleImageClick}
             trackerRef={

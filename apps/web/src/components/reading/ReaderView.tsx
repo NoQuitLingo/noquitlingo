@@ -123,6 +123,7 @@ interface ReaderViewProps {
   onMarkKnown?: (word: string) => void;
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
   onBackToLibrary: () => void;
+  onBookComplete: () => void;
   onNavigateToSource?: (
     sourceId: string,
     fragment?: string | null,
@@ -175,6 +176,7 @@ const ReaderView = ({
   onMarkKnown,
   onSentenceClick, // NEW: Handle unclear sentence clicks
   onBackToLibrary,
+  onBookComplete,
   onNavigateToSource,
   onImageClick,
   onVisibleSentenceRangeChange,
@@ -1121,6 +1123,7 @@ const ReaderView = ({
         }
         item={finaleBook}
         onActiveChange={onFinaleActiveChange}
+        onExit={onBookComplete}
       >
         {/* GLOBAL NOISE TEXTURE OVERLAY */}
         <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('/noise.svg')]"></div>

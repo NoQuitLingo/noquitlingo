@@ -8,7 +8,13 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
-import { MemoryRouter } from "react-router-dom";
+import {
+  BrowserRouter,
+  Link,
+  MemoryRouter,
+  Route,
+  Routes,
+} from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MessageDescriptor } from "@lumoralingo/i18n";
@@ -96,6 +102,7 @@ interface MockReaderViewProps {
     knownWords?: Set<string>;
   };
   onBackToLibrary: () => void;
+  onBookComplete: () => void;
   onNavigateToSource?: (sourceId: string) => void;
   onWordClick: (word: string, sentence: string, keyWord?: string) => void;
   trackerRef?: React.RefObject<{
@@ -344,6 +351,9 @@ vi.mock("./ReaderView", async () => {
           </button>
           <button type="button" onClick={props.onBackToLibrary}>
             Back
+          </button>
+          <button type="button" onClick={props.onBookComplete}>
+            Finish book
           </button>
           <button
             type="button"
@@ -870,6 +880,66 @@ describe("ReadingMode behavior", () => {
       );
       expect(sharedMocks.useReadingBookItem).toHaveBeenLastCalledWith(
         expect.objectContaining({ itemId: "book-one", enabled: terminal }),
+      );
+    },
+  );
+
+  it.each([false, true])(
+    "completion exits only after its flush and while its owner is current (retired: %s)",
+    async (retired) => {
+      window.history.replaceState({ idx: 0 }, "", "/nav");
+      const user = userEvent.setup();
+      const finished = createDeferred<void>();
+      readingApiMocks.getReadingBundle.mockResolvedValue({
+        ...readingBundle(2, "Final chapter"),
+        reader_bootstrap: {
+          lookup: { count: 0, capped: false },
+          navigation: { next: null },
+        },
+      });
+      const view = render(
+        <ToastProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route
+                path="/nav"
+                element={
+                  <>
+                    <h1>Home destination</h1>
+                    <Link to="/reading?source_id=epub%3Abook-one%3A2">
+                      Read final chapter
+                    </Link>
+                  </>
+                }
+              />
+              <Route path="/reading" element={<ReadingMode />} />
+            </Routes>
+          </BrowserRouter>
+        </ToastProvider>,
+      );
+      await user.click(screen.getByText("Read final chapter"));
+      await screen.findByTestId("reader-view");
+      readingTrackerMocks.end.mockReturnValueOnce(finished.promise);
+      const libraryReads =
+        readingApiMocks.getEpubUnitsWithStatus.mock.calls.length;
+      await user.click(screen.getByRole("button", { name: "Finish book" }));
+      expect(screen.getByTestId("reader-view")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("heading", { name: "Home destination" }),
+      ).toBeNull();
+      const go = vi.spyOn(window.history, "go");
+      if (retired) view.unmount();
+      await act(async () => finished.resolve());
+      if (retired) {
+        expect(go).not.toHaveBeenCalled();
+      } else {
+        await screen.findByRole("heading", { name: "Home destination" });
+        expect(screen.queryByTestId("reader-view")).toBeNull();
+      }
+      go.mockRestore();
+      expect(readingTrackerMocks.end).toHaveBeenCalledWith("epub:book-one:2");
+      expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalledTimes(
+        libraryReads,
       );
     },
   );

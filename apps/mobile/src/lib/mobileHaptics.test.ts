@@ -103,15 +103,18 @@ describe("mobile haptics", () => {
     expect(outputCount()).toBe(0);
   });
 
-  it("distinguishes a neutral selection from completion on iOS", async () => {
-    playMobileHaptic("selection");
-    await settle();
-    expect(mocks.selectionAsync).toHaveBeenCalledOnce();
-    expect(mocks.notificationAsync).not.toHaveBeenCalled();
-    playMobileHaptic("complete");
-    await settle();
-    expect(mocks.notificationAsync).toHaveBeenCalledWith("success");
-  });
+  it.each(["complete", "celebrate"] as const)(
+    "distinguishes a neutral selection from %s on iOS",
+    async (cue) => {
+      playMobileHaptic("selection");
+      await settle();
+      expect(mocks.selectionAsync).toHaveBeenCalledOnce();
+      expect(mocks.notificationAsync).not.toHaveBeenCalled();
+      playMobileHaptic(cue);
+      await settle();
+      expect(mocks.notificationAsync).toHaveBeenCalledWith("success");
+    },
+  );
 
   it.each([
     [24, "selection", "clock-tick"],
@@ -136,20 +139,24 @@ describe("mobile haptics", () => {
     },
   );
 
-  it.each(["ios", "android"])(
-    "separates double confirmation into two guarded pulses on %s",
-    async (platform) => {
+  it.each([
+    ["ios", "double-confirm"],
+    ["android", "double-confirm"],
+    ["android", "celebrate"],
+  ] as const)(
+    "separates %s %s into two guarded pulses",
+    async (platform, cue) => {
       vi.useFakeTimers();
       try {
         mocks.platform.OS = platform;
         mocks.platform.Version = 34;
         let current = true;
-        playMobileHaptic("double-confirm", () => current);
+        playMobileHaptic(cue, () => current);
         await settle();
         expect(outputCount()).toBe(1);
         await vi.advanceTimersByTimeAsync(150);
         expect(outputCount()).toBe(2);
-        playMobileHaptic("double-confirm", () => current);
+        playMobileHaptic(cue, () => current);
         await settle();
         expect(outputCount()).toBe(3);
         current = false;

@@ -404,6 +404,7 @@ const renderReader = (
           }}
           suppressReadingControls={review}
           onBackToLibrary={() => {}}
+          onBookComplete={() => {}}
           onImageClick={() => {}}
         />
       </MemoryRouter>
