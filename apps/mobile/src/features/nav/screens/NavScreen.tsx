@@ -24,8 +24,8 @@ import { onlineManager } from "@tanstack/react-query";
 import { authFetch, authService } from "@lumoralingo/api";
 import {
   assertReadRefreshSucceeded,
-  pickStablePreviewSources,
   useNavigationReadModel,
+  useStablePreviewSources,
   type ReadRefreshOutcome,
 } from "@lumoralingo/shared";
 import { Download, ListMusic, Search } from "lucide-react-native";
@@ -391,31 +391,13 @@ const NavDashboard = memo(function NavDashboard({
       }),
     [formatter, sourceSummary, t],
   );
-  const homePreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(
-    () => ({
-      reading: pickStablePreviewSources(
-        sourceSummaryPreviewSources.reading,
-        12,
-        sourcePreviewSeed,
-      ),
-      audiobook: pickStablePreviewSources(
-        sourceSummaryPreviewSources.audiobook,
-        12,
-        sourcePreviewSeed,
-      ),
-      podcast: pickStablePreviewSources(
-        sourceSummaryPreviewSources.podcast,
-        12,
-        sourcePreviewSeed,
-      ),
-      "visual-reading": pickStablePreviewSources(
-        sourceSummaryPreviewSources["visual-reading"],
-        12,
-        sourcePreviewSeed,
-      ),
-    }),
-    [sourcePreviewSeed, sourceSummaryPreviewSources],
-  );
+  const homePreviewSources = useStablePreviewSources({
+    sources: sourceSummaryPreviewSources,
+    counts: collectionCounts,
+    limit: 12,
+    seed: sourcePreviewSeed,
+    admission: getMobileClientCache().getAdmission(),
+  });
 
   const continueItems = useMemo<ContinueItem[]>(
     () =>

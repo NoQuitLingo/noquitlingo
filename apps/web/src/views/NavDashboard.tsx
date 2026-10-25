@@ -21,8 +21,8 @@ import { subscribeContentUploadBatchCompletions } from "@lumoralingo/api";
 import { HomePreviewCard } from "./navDashboard/HomePreviewCard";
 import "../components/ui/navigationEntrance.css";
 import {
-  pickStablePreviewSources,
   useNavigationReadModel,
+  useStablePreviewSources,
 } from "@lumoralingo/shared";
 import {
   BookOpen,
@@ -288,11 +288,12 @@ export default function NavDashboard() {
     previewLimit: HOME_COLLECTION_PREVIEW_LIMIT,
   });
   const { continued, summary } = navigation.data;
-  const { refresh, revalidate, refreshSummary } = navigation.actions;
-  const desktopSummary = useDesktopNavigationSummary(summary, locale);
+  const { refreshContinue, revalidate, refreshSummary } = navigation.actions;
+  const { value: desktopSummaryValue, refresh: refreshDesktopSummary } =
+    useDesktopNavigationSummary(summary, locale);
   const sourceSummary = useMemo(
-    () => filterNavigationSummary(desktopSummary.value ?? null, betaEnabled),
-    [desktopSummary.value, betaEnabled],
+    () => filterNavigationSummary(desktopSummaryValue ?? null, betaEnabled),
+    [desktopSummaryValue, betaEnabled],
   );
   const continueRecords = useMemo(
     () =>
@@ -343,23 +344,39 @@ export default function NavDashboard() {
   >({});
 
   const refreshSourcePreviews = useCallback(() => {
-    setSourcePreviewSeed(Math.floor(Math.random() * 0x100000000));
+    setSourcePreviewSeed((seed) => (seed + 1) >>> 0);
   }, []);
 
-  const loadDashboard = useCallback(
-    () =>
-      Promise.all([refresh(), desktopSummary.refresh()]).catch(() => undefined),
-    [refresh, desktopSummary.refresh],
-  );
+  const loadDashboard = useCallback(async () => {
+    const cache = getWebClientCache();
+    const admission = cache.getAdmission();
+    try {
+      await Promise.all([
+        refreshContinue(),
+        refreshSummary().then((result) => {
+          // Rotate the refreshed sample, not the old batch before the request ends.
+          if (!result.isError && cache.getAdmission() === admission)
+            refreshSourcePreviews();
+        }),
+        refreshDesktopSummary(),
+      ]);
+    } catch {
+      // The read models own recovery; retain the usable cards on failure.
+    }
+  }, [
+    refreshContinue,
+    refreshSummary,
+    refreshDesktopSummary,
+    refreshSourcePreviews,
+  ]);
   const refreshReadingSourceSummary = useCallback(
     (scope: string) => {
       if (getWebClientCache().getScope() !== scope) return;
       // Refresh the summary section, not Continue. Replace its complete entity
       // rather than maintaining independently aged fragments in screen state.
       void refreshSummary().catch(() => undefined);
-      refreshSourcePreviews();
     },
-    [refreshSummary, refreshSourcePreviews],
+    [refreshSummary],
   );
 
   useEffect(
@@ -403,13 +420,6 @@ export default function NavDashboard() {
     };
   }, [revalidate]);
 
-  useEffect(() => {
-    if (view === "home") {
-      setActiveTab("home");
-      refreshSourcePreviews();
-    }
-  }, [refreshSourcePreviews, view]);
-
   const sourceSummaryPreviewSources = useMemo<
     Record<CollectionId, SourceCard[]>
   >(
@@ -446,31 +456,13 @@ export default function NavDashboard() {
     [collections, continueRecords.length],
   );
 
-  const homePreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
-    const previewSources = sourceSummaryPreviewSources;
-    return {
-      reading: pickStablePreviewSources(
-        previewSources.reading,
-        HOME_COLLECTION_PREVIEW_LIMIT,
-        sourcePreviewSeed,
-      ),
-      podcast: pickStablePreviewSources(
-        previewSources.podcast,
-        HOME_COLLECTION_PREVIEW_LIMIT,
-        sourcePreviewSeed,
-      ),
-      audiobook: pickStablePreviewSources(
-        previewSources.audiobook,
-        HOME_COLLECTION_PREVIEW_LIMIT,
-        sourcePreviewSeed,
-      ),
-      "visual-reading": pickStablePreviewSources(
-        previewSources["visual-reading"],
-        HOME_COLLECTION_PREVIEW_LIMIT,
-        sourcePreviewSeed,
-      ),
-    };
-  }, [sourcePreviewSeed, sourceSummaryPreviewSources]);
+  const homePreviewSources = useStablePreviewSources({
+    sources: sourceSummaryPreviewSources,
+    counts: collectionCounts,
+    limit: HOME_COLLECTION_PREVIEW_LIMIT,
+    seed: sourcePreviewSeed,
+    admission: getWebClientCache().getAdmission(),
+  });
 
   const continueItems = useMemo<ContinueItem[]>(() => {
     return groupContinueItems(continueRecords, {
@@ -731,7 +723,6 @@ export default function NavDashboard() {
   };
 
   const goHome = () => {
-    refreshSourcePreviews();
     void loadDashboard();
     navigate("/nav", { replace: true });
     const scrollContainer = contentScrollRef.current;

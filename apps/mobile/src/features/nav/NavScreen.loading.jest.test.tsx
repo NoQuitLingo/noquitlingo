@@ -57,9 +57,16 @@ jest.mock("./components/NavCoverAuthBoundary", () => ({
 jest.mock("../../components/nav/MobileNavBackdrop", () => ({
   MobileNavBackdrop: () => null,
 }));
-jest.mock("./components/HomeCollectionRail", () => ({
-  HomeCollectionRail: () => null,
-}));
+jest.mock("./components/HomeCollectionRail", () => {
+  const { Text } = require("react-native");
+  return {
+    HomeCollectionRail: ({
+      sources,
+    }: {
+      sources: Array<{ id: string; title: string }>;
+    }) => sources.map((item) => <Text key={item.id}>{item.title}</Text>),
+  };
+});
 jest.mock("./stackedContinueCard", () => {
   const { Text } = require("react-native");
   return {
@@ -102,6 +109,61 @@ afterEach(async () => {
   fixture.dispose();
   mockCache.dispose();
   jest.restoreAllMocks();
+});
+
+it("keeps restored Home books when startup validation returns a different sample", async () => {
+  const payload = (id: string, title: string) => ({
+    schema_version: "1",
+    collections: {
+      reading: {
+        count: 262,
+        previews: Array.from({ length: 12 }, (_, index) => ({
+          id: `${id}-${index}`,
+          source_type: "epub",
+          item_id: `${id}-${index}`,
+          title: index === 0 ? title : `${title} ${index}`,
+        })),
+      },
+      podcast: { count: 0, previews: [] },
+      audiobook: { count: 0, previews: [] },
+      "visual-reading": { count: 0, previews: [] },
+    },
+  });
+  mockRequest.mockResolvedValue(Response.json(payload("old", "Saved book")));
+  const summary = snapshotLocalResource(
+    "navigation",
+    navigationSummaryResource(mockRequest, {
+      locale: "en-US",
+      previewLimit: 12,
+    }),
+  );
+  const clock = jest
+    .spyOn(Date, "now")
+    .mockReturnValue(Date.now() - 8 * 60 * 60_000);
+  try {
+    await summary.synchronize(await fixture.runtime.context());
+  } finally {
+    clock.mockRestore();
+  }
+  let release!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  mockRequest.mockImplementation((path: string) =>
+    path.includes("/source-summary?")
+      ? pending
+      : Promise.resolve(Response.json({ items: [] })),
+  );
+  render(
+    <QueryClientProvider client={client}>
+      <NavScreen />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("Saved book")).toBeVisible();
+  await act(async () => release(Response.json(payload("new", "Next batch"))));
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(screen.getByText("Saved book")).toBeVisible();
+  expect(screen.queryByText("Next batch")).toBeNull();
 });
 
 it("waits for the saved summary before promoting a Continue miss to a dashboard error", async () => {

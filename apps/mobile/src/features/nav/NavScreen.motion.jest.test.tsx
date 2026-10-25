@@ -83,8 +83,11 @@ jest.mock("@lumoralingo/shared", () => ({
     title: record.title,
     subtitle: "Continue listening",
   }),
-  pickStablePreviewSources: (items: unknown[], count: number) =>
-    items.slice(0, count),
+  useStablePreviewSources: ({
+    sources,
+  }: {
+    sources: Record<string, unknown[]>;
+  }) => sources,
   useNavigationReadModel: () => mockNavigationReadModel(),
 }));
 // Saved-query warming has its own storage/idle tests; this suite isolates motion.

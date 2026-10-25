@@ -20,6 +20,7 @@ export * from "./useClientReadInfiniteQuery";
 export * from "./clientReadQueryLifecycle";
 export * from "./useSourceLibraryReadModel";
 export * from "./useNavigationReadModel";
+export * from "./useStablePreviewSources";
 export * from "./useCacheAdmission";
 export * from "./useSpeechSynthesisProviders";
 export * from "./useLibraryCatalogReadModels";

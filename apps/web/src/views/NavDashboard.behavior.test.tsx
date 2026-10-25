@@ -238,8 +238,6 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@lumoralingo/shared")>();
   return {
     ...actual,
-    pickStablePreviewSources: <T,>(items: T[], count: number) =>
-      items.slice(0, count),
     subscribeContentProgressChanged: navMocks.subscribeContentProgressChanged,
   };
 });
@@ -991,6 +989,55 @@ describe("NavDashboard behavior", () => {
       }
     },
   );
+
+  it("keeps the restored preview batch when startup validation resamples unchanged inventory", async () => {
+    const cached = sourceSummaryWithReadingPreviews();
+    cached.collections.reading.count = 262;
+    const template = cached.collections.reading.previews[0];
+    cached.collections.reading.previews = Array.from(
+      { length: 12 },
+      (_, index) => ({
+        ...template,
+        id: `epub:${index}:cached-book`,
+        item_id: `cached-book-${index}`,
+        title: index === 0 ? "Book One" : `Saved Book ${index}`,
+      }),
+    );
+    navMocks.getSourceSummary.mockResolvedValue(cached);
+    await warmSummary(8 * 60 * 60_000);
+
+    const pending = createDeferred<typeof cached>();
+    navMocks.getSourceSummary.mockReturnValue(pending.promise);
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+    const firstBook = await screen.findByRole("button", { name: "Book One" });
+    const refreshed = sourceSummaryWithReadingPreviews();
+    refreshed.collections.reading.count = 262;
+    refreshed.collections.reading.previews =
+      cached.collections.reading.previews.map((item) => ({
+        ...item,
+        id: `new:${item.id}`,
+        item_id: `new-${item.item_id}`,
+        title: `New ${item.title}`,
+      }));
+
+    await act(async () => pending.resolve(refreshed));
+    await waitFor(() =>
+      expect(cacheFixture.queries.client.isFetching()).toBe(0),
+    );
+    expect(screen.queryAllByText("New Book One")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Book One" })).toBe(firstBook);
+
+    // A deliberate refresh can rotate to the latest server sample.
+    fireEvent.click(screen.getByRole("button", { name: "Home" }));
+    await waitFor(() =>
+      expect(screen.queryAllByText("New Book One").length).toBeGreaterThan(0),
+    );
+  });
 
   it("reserves Continue while only the eight-hour-old source summary can restore", async () => {
     // Continue expires for restoration after 15 minutes; source summaries do not.
