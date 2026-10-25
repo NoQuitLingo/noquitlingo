@@ -223,6 +223,12 @@ export function DeviceDictionarySettings({
     );
     const disabled =
       busy || (!source.enabled && source.status === "unsupported");
+    const toggleSource = () =>
+      void perform({
+        operation: "enabled",
+        installationId: source.installationId,
+        enabled: !source.enabled,
+      });
     return (
       <View
         style={[
@@ -242,13 +248,7 @@ export function DeviceDictionarySettings({
             accessibilityHint={t("dictionary:linked.title")}
             accessibilityState={{ checked: source.enabled, disabled }}
             disabled={disabled}
-            onPress={() =>
-              void perform({
-                operation: "enabled",
-                installationId: source.installationId,
-                enabled: !source.enabled,
-              })
-            }
+            onPress={toggleSource}
             style={[styles.sourceToggle, styles.row]}
           >
             <View style={styles.sourceTitle}>
@@ -299,6 +299,17 @@ export function DeviceDictionarySettings({
                 </Text>
               )}
             </View>
+          </Pressable>
+          {options("source", source.installationId, source.title)}
+          {/* Keep one accessible toggle; the visible checkbox shares its action. */}
+          <Pressable
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            disabled={disabled}
+            onPress={toggleSource}
+            style={[styles.iconButton, styles.trailingCheckbox]}
+          >
             <View
               style={[
                 styles.checkbox,
@@ -317,7 +328,6 @@ export function DeviceDictionarySettings({
               )}
             </View>
           </Pressable>
-          {options("source", source.installationId, source.title)}
         </View>
         {source.enabled &&
           source.status === "error" &&
@@ -728,7 +738,8 @@ const styles = StyleSheet.create({
   originIcon: { height: 20, alignItems: "center", justifyContent: "center" },
   folderTitle: { fontSize: 13, fontWeight: "500" },
   source: { paddingVertical: 12, gap: 8 },
-  sourceToggle: { flex: 1, minHeight: 44 },
+  sourceToggle: { flex: 1, minWidth: 0, minHeight: 44 },
+  trailingCheckbox: { alignItems: "flex-end" },
   sourceTitle: { flex: 1, minWidth: 0 },
   sourceName: {
     fontSize: 14,
