@@ -19,7 +19,7 @@ jest.mock("lucide-react-native", () => ({
 }));
 
 describe("StudyBasketDrawerContent", () => {
-  it("collapses and expands each section from its heading", () => {
+  it("shows one category at a time with counts and selected tab semantics", () => {
     render(
       <StudyBasketDrawerContent
         lookupItems={[
@@ -59,29 +59,20 @@ describe("StudyBasketDrawerContent", () => {
     );
 
     const sections = [
-      { name: "Lookups", content: "mobile lookup" },
-      { name: "Saved Sentences", content: "Unique mobile saved sentence." },
-      { name: "Unclear Marks", content: "Unique mobile unclear sentence." },
+      { name: "Lookups (1)", content: "mobile lookup" },
+      { name: "Saved Sentences (1)", content: "Unique mobile saved sentence." },
+      { name: "Unclear Marks (1)", content: "Unique mobile unclear sentence." },
     ];
 
     for (const section of sections) {
-      const collapseButton = screen.getByLabelText(`Collapse ${section.name}`);
-      expect(collapseButton.props.accessibilityState).toEqual({
-        expanded: true,
-      });
-      expect(screen.getByText(section.content)).toBeTruthy();
-
-      fireEvent.press(collapseButton);
-
-      expect(screen.queryByText(section.content)).toBeNull();
-      const expandButton = screen.getByLabelText(`Expand ${section.name}`);
-      expect(expandButton.props.accessibilityState).toEqual({
-        expanded: false,
-      });
-
-      fireEvent.press(expandButton);
-
-      expect(screen.getByText(section.content)).toBeTruthy();
+      fireEvent.press(screen.getByRole("tab", { name: section.name }));
+      expect(
+        screen.getByRole("tab", { name: section.name, selected: true }),
+      ).toBeTruthy();
+      expect(screen.getByText(section.content)).toBeVisible();
+      for (const other of sections.filter((item) => item !== section)) {
+        expect(screen.queryByText(other.content)).toBeNull();
+      }
     }
   });
 
@@ -139,6 +130,8 @@ describe("StudyBasketDrawerContent", () => {
       borderColor: rgbaToken(colorTokensByTheme.light.action.primaryBgRgb, 0.6),
     });
 
+    fireEvent.press(screen.getByLabelText("Remove lookup mobile lookup"));
+    fireEvent.press(screen.getByRole("tab", { name: "Saved Sentences (1)" }));
     fireEvent.press(
       screen.getByLabelText(
         "Open saved sentence Unique mobile saved sentence.",
@@ -146,7 +139,6 @@ describe("StudyBasketDrawerContent", () => {
     );
     expect(onFocusBookmark).toHaveBeenCalledTimes(1);
 
-    fireEvent.press(screen.getByLabelText("Remove lookup mobile lookup"));
     fireEvent.press(
       screen.getByLabelText(
         "Remove saved sentence Unique mobile saved sentence.",
@@ -156,7 +148,7 @@ describe("StudyBasketDrawerContent", () => {
     expect(onRemoveBookmark).toHaveBeenCalledWith("sentence-1");
   });
 
-  it("matches Web unclear-mark metadata and on-demand transcript reveal", () => {
+  it("keeps meaningful mark counts secondary and preserves on-demand transcript reveal", () => {
     const onPlayUnclearMark = jest.fn();
 
     render(
@@ -183,7 +175,9 @@ describe("StudyBasketDrawerContent", () => {
       />,
     );
 
-    expect(screen.getByText("#3 · 0:04 · mark ×2 · jump ×5")).toBeTruthy();
+    expect(screen.getByText("0:04")).toBeVisible();
+    expect(screen.getByText("mark ×2")).toBeVisible();
+    expect(screen.getByText("jump ×5")).toBeVisible();
     expect(screen.queryByText("Unique mobile unclear sentence.")).toBeNull();
 
     fireEvent.press(screen.getByLabelText("Show unclear transcript"));
@@ -217,6 +211,57 @@ describe("StudyBasketDrawerContent", () => {
       backgroundColor: colorTokensByTheme.light.surface.card,
       borderColor: colorTokensByTheme.light.border.default,
     });
+  });
+
+  it("opens populated content after hydration without overriding an explicit empty-tab choice", () => {
+    const props = {
+      lookupItems: [],
+      bookmarkedSentences: [],
+      unclearMarks: [],
+      onFocusLookup: jest.fn(),
+      onRemoveLookup: jest.fn(),
+      onFocusBookmark: jest.fn(),
+      onRemoveBookmark: jest.fn(),
+      onPlayUnclearMark: jest.fn(),
+      onRemoveUnclearMark: jest.fn(),
+    };
+    const { rerender } = render(<StudyBasketDrawerContent {...props} />);
+    expect(
+      screen.getByRole("tab", { name: "Lookups (0)", selected: true }),
+    ).toBeTruthy();
+    const marks = [
+      { id: "mark-1", text: "A difficult sentence.", markTime: 5 },
+    ];
+    rerender(<StudyBasketDrawerContent {...props} unclearMarks={marks} />);
+    expect(
+      screen.getByRole("tab", { name: "Unclear Marks (1)", selected: true }),
+    ).toBeTruthy();
+    expect(screen.getByText("A difficult sentence.")).toBeVisible();
+    expect(screen.queryByText("mark ×1")).toBeNull();
+    expect(screen.queryByText("jump ×0")).toBeNull();
+    expect(
+      screen.queryByText(
+        "Click words or collocations in active subtitle lines.",
+      ),
+    ).toBeNull();
+    expect(
+      screen.queryByText("Bookmark useful subtitle sentences first."),
+    ).toBeNull();
+    expect(
+      screen.queryByText(
+        "Collect lookup history, saved lines, and unclear marks while you study.",
+      ),
+    ).toBeNull();
+
+    fireEvent.press(screen.getByRole("tab", { name: "Lookups (0)" }));
+    rerender(<StudyBasketDrawerContent {...props} unclearMarks={[...marks]} />);
+    expect(
+      screen.getByRole("tab", { name: "Lookups (0)", selected: true }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Click words or collocations in active subtitle lines."),
+    ).toBeVisible();
+    expect(screen.queryByText("A difficult sentence.")).toBeNull();
   });
 
   it("keeps basket action colors in explicit React Native styles", () => {

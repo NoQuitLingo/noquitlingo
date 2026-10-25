@@ -61,7 +61,6 @@ import {
 } from "../../../src/utils/analyticsTracker";
 import {
   ArrowLeft,
-  ArrowRight,
   Bookmark,
   ChevronLeft,
   CircleAlert,
@@ -176,14 +175,23 @@ const TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS = 2;
 const playerRouteStyles = createThemedStyles(({ colors }) => ({
   studyBasketClipBadge: {
     backgroundColor: colors.action.primaryBg,
-    position: "absolute",
-    right: -6,
-    top: -6,
+    borderRadius: 8,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  studyBasketClipCount: {
+    color: colors.action.primaryFg,
+    fontSize: 11,
+    fontWeight: "600",
   },
   studyBasketHeader: {
     backgroundColor: colors.surface.card,
   },
   studyBasketHeaderButton: {
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: 8,
+    paddingHorizontal: 10,
     backgroundColor: "transparent",
     borderColor: colors.border.default,
     borderWidth: 1,
@@ -3673,11 +3681,14 @@ export default function UnifiedPlayerRoute() {
             ]}
           >
             <View className="flex-1 pr-3">
-              <Text className="text-text-muted text-xs uppercase tracking-widest font-mono">
+              <Text
+                accessibilityRole="header"
+                className="text-text-primary text-lg font-semibold"
+              >
                 {t("player:basket.title")}
               </Text>
             </View>
-            <View className="flex-row items-center gap-1">
+            <View className="flex-row items-center gap-2">
               {podcastClipAvailable ? (
                 <TouchableOpacity
                   accessibilityLabel={t(
@@ -3691,7 +3702,7 @@ export default function UnifiedPlayerRoute() {
                     selected: podcastClipPlanVisible,
                   }}
                   onPress={togglePodcastClipPlan}
-                  className="relative h-7 w-7 rounded border border-border-default items-center justify-center"
+                  className="flex-row items-center justify-center gap-1.5"
                   style={[
                     themedPlayerRouteStyles.studyBasketHeaderButton,
                     podcastClipPlanVisible
@@ -3700,36 +3711,39 @@ export default function UnifiedPlayerRoute() {
                   ]}
                 >
                   <Scissors
-                    size={14}
+                    size={16}
                     color={
                       podcastClipPlanVisible
                         ? colors.action.primaryBg
                         : colors.text.muted
                     }
                   />
+                  <Text className="text-text-secondary text-xs font-medium">
+                    {t("player:actions.clip")}
+                  </Text>
                   {podcastClipCandidateCount > 0 ? (
                     <View
                       pointerEvents="none"
-                      className="min-w-4 h-4 rounded-full items-center justify-center px-1"
                       style={themedPlayerRouteStyles.studyBasketClipBadge}
                     >
-                      <Text className="text-[9px] font-bold text-text-inverse">
+                      <Text
+                        style={themedPlayerRouteStyles.studyBasketClipCount}
+                      >
                         {podcastClipCandidateCount > 99
                           ? "99+"
-                          : podcastClipCandidateCount}
+                          : formatter.formatNumber(podcastClipCandidateCount)}
                       </Text>
                     </View>
                   ) : null}
                 </TouchableOpacity>
               ) : null}
               <TouchableOpacity
-                accessibilityLabel={t("player:basket.collapse")}
+                accessibilityLabel={t("player:basket.close")}
                 accessibilityRole="button"
                 onPress={() => setShowStudyBasketDrawer(false)}
-                className="h-7 w-7 rounded border border-border-default items-center justify-center"
-                style={themedPlayerRouteStyles.studyBasketHeaderButton}
+                className="h-11 w-11 items-center justify-center"
               >
-                <ArrowRight size={14} color={colors.text.muted} />
+                <X size={20} color={colors.text.secondary} />
               </TouchableOpacity>
             </View>
           </View>

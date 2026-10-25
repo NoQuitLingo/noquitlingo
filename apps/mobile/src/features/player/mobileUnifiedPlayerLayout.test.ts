@@ -86,11 +86,11 @@ describe("mobile unified player layout", () => {
     expect(sheetSource).toBeDefined();
     expect(sheetSource).toContain("backgroundColor={colors.surface.card}");
     expect(sheetSource).toContain(
-      'accessibilityLabel={t("player:basket.collapse")}',
+      'accessibilityLabel={t("player:basket.close")}',
     );
-    expect(sheetSource).toContain("<ArrowRight");
-    expect(sheetSource).not.toContain("<ArrowLeft");
-    expect(sheetSource?.match(/(?:relative )?h-7 w-7/g)).toHaveLength(2);
+    expect(sheetSource).toContain("<X");
+    expect(sheetSource).not.toContain("<ArrowRight");
+    expect(sheetSource).not.toContain("h-7 w-7");
     expect(sheetSource).not.toContain("bg-surface-canvas");
     expect(sheetSource).not.toContain("colors.surface.canvas");
   });

@@ -8,14 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import {
-  Bookmark,
-  ChevronDown,
-  Flag,
-  Plus,
-  Scissors,
-  Trash2,
-} from "lucide-react-native";
+import { Bookmark, Flag, Plus, Scissors, Trash2 } from "lucide-react-native";
 
 import { rgbaToken } from "../../styles/tokens";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
@@ -33,7 +26,6 @@ import {
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
-import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 
 const transcriptRowStyles = createThemedStyles(({ colors }) => ({
   base: {
@@ -95,13 +87,74 @@ const playerControlStyles = createThemedStyles(({ colors }) => ({
   },
 }));
 
+type StudyBasketSection = "lookups" | "saved" | "unclear";
+
 const studyBasketDrawerStyles = createThemedStyles(({ colors }) => ({
+  tabs: {
+    flexDirection: "row",
+    gap: 6,
+    marginBottom: 16,
+  },
+  tab: {
+    flex: 1,
+    minHeight: 48,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border.default,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  tabSelected: {
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.text.primary,
+  },
+  tabLabel: {
+    flexShrink: 1,
+    color: colors.text.secondary,
+    fontSize: 12,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  tabLabelSelected: {
+    color: colors.text.primary,
+  },
+  tabCount: {
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    backgroundColor: colors.surface.raised,
+  },
+  tabCountSelected: {
+    backgroundColor: colors.action.primaryBg,
+  },
+  tabCountText: {
+    color: colors.text.secondary,
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  tabCountTextSelected: {
+    color: colors.action.primaryFg,
+  },
+  emptyState: {
+    borderRadius: 12,
+    padding: 20,
+    backgroundColor: colors.surface.raised,
+  },
   actionButton: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 12,
     backgroundColor: colors.surface.card,
     borderColor: colors.border.default,
     borderWidth: 1,
   },
   itemCard: {
+    borderRadius: 12,
+    padding: 12,
     backgroundColor: colors.surface.card,
     borderColor: colors.border.default,
     borderWidth: 1,
@@ -127,7 +180,14 @@ function formatStudyBasketTime(seconds: number | undefined): string {
 }
 
 function EmptyBasketSection({ children }: { children: string }) {
-  return <Text className="text-text-muted text-xs">{children}</Text>;
+  const styles = useThemedStyles(studyBasketDrawerStyles);
+  return (
+    <View style={styles.emptyState}>
+      <Text className="text-text-secondary text-sm leading-5 text-center">
+        {children}
+      </Text>
+    </View>
+  );
 }
 
 export function StudyBasketDrawerContent({
@@ -158,9 +218,50 @@ export function StudyBasketDrawerContent({
   const themedStudyBasketDrawerStyles = useThemedStyles(
     studyBasketDrawerStyles,
   );
-  const [lookupsExpanded, setLookupsExpanded] = useState(true);
-  const [savedSentencesExpanded, setSavedSentencesExpanded] = useState(true);
-  const [unclearMarksExpanded, setUnclearMarksExpanded] = useState(true);
+  const [selectedSection, setSelectedSection] =
+    useState<StudyBasketSection | null>(null);
+  // Prefer collected content on entry, including when persisted data arrives late.
+  // Once the learner chooses a tab, keep that choice even if it becomes empty.
+  const activeSection =
+    selectedSection ??
+    (lookupItems.length > 0
+      ? "lookups"
+      : bookmarkedSentences.length > 0
+        ? "saved"
+        : unclearMarks.length > 0
+          ? "unclear"
+          : "lookups");
+  const sections: {
+    key: StudyBasketSection;
+    label: string;
+    accessibleLabel: string;
+    count: number;
+  }[] = [
+    {
+      key: "lookups",
+      label: t("player:basket.lookups"),
+      accessibleLabel: t("player:basket.lookupsCount", {
+        count: formatter.formatNumber(lookupItems.length),
+      }),
+      count: lookupItems.length,
+    },
+    {
+      key: "saved",
+      label: t("player:basket.saved"),
+      accessibleLabel: t("player:basket.savedSentencesCount", {
+        count: formatter.formatNumber(bookmarkedSentences.length),
+      }),
+      count: bookmarkedSentences.length,
+    },
+    {
+      key: "unclear",
+      label: t("player:basket.unclearMarks"),
+      accessibleLabel: t("player:basket.unclearMarksCount", {
+        count: formatter.formatNumber(unclearMarks.length),
+      }),
+      count: unclearMarks.length,
+    },
+  ];
   const [selectedItemKey, setSelectedItemKey] = useState<string | null>(null);
   const [revealedUnclearMarkIds, setRevealedUnclearMarkIds] = useState(
     () => new Set<string>(),
@@ -185,35 +286,56 @@ export function StudyBasketDrawerContent({
   };
 
   return (
-    <View className="gap-3">
-      <Text className="text-text-muted text-xs leading-5">
-        {t("player:basket.description")}
-      </Text>
+    <View>
+      <View
+        accessibilityRole="tablist"
+        style={themedStudyBasketDrawerStyles.tabs}
+      >
+        {sections.map((section) => {
+          const selected = activeSection === section.key;
+          return (
+            <TouchableOpacity
+              key={section.key}
+              accessibilityRole="tab"
+              accessibilityLabel={section.accessibleLabel}
+              accessibilityState={{ selected }}
+              onPress={() => setSelectedSection(section.key)}
+              style={[
+                themedStudyBasketDrawerStyles.tab,
+                selected && themedStudyBasketDrawerStyles.tabSelected,
+              ]}
+            >
+              <Text
+                style={[
+                  themedStudyBasketDrawerStyles.tabLabel,
+                  selected && themedStudyBasketDrawerStyles.tabLabelSelected,
+                ]}
+              >
+                {section.label}
+              </Text>
+              <View
+                style={[
+                  themedStudyBasketDrawerStyles.tabCount,
+                  selected && themedStudyBasketDrawerStyles.tabCountSelected,
+                ]}
+              >
+                <Text
+                  style={[
+                    themedStudyBasketDrawerStyles.tabCountText,
+                    selected &&
+                      themedStudyBasketDrawerStyles.tabCountTextSelected,
+                  ]}
+                >
+                  {formatter.formatNumber(section.count)}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
 
       <View>
-        <TouchableOpacity
-          accessibilityLabel={t(
-            lookupsExpanded
-              ? "player:basket.collapseLookups"
-              : "player:basket.expandLookups",
-          )}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: lookupsExpanded }}
-          onPress={() => setLookupsExpanded((expanded) => !expanded)}
-          className="mb-2 flex-row items-center justify-between gap-2"
-        >
-          <Text className="text-text-muted text-[11px] uppercase tracking-wider">
-            {t("player:basket.lookupsCount", {
-              count: formatter.formatNumber(lookupItems.length),
-            })}
-          </Text>
-          {lookupsExpanded ? (
-            <ChevronDown size={15} color={colors.text.muted} />
-          ) : (
-            <ForwardChevronIcon size={15} color={colors.text.muted} />
-          )}
-        </TouchableOpacity>
-        {lookupsExpanded ? (
+        {activeSection === "lookups" ? (
           <View>
             {lookupItems.length === 0 ? (
               <EmptyBasketSection>
@@ -284,29 +406,7 @@ export function StudyBasketDrawerContent({
       </View>
 
       <View>
-        <TouchableOpacity
-          accessibilityLabel={t(
-            savedSentencesExpanded
-              ? "player:basket.collapseSentences"
-              : "player:basket.expandSentences",
-          )}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: savedSentencesExpanded }}
-          onPress={() => setSavedSentencesExpanded((expanded) => !expanded)}
-          className="mb-2 flex-row items-center justify-between gap-2"
-        >
-          <Text className="text-text-muted text-[11px] uppercase tracking-wider">
-            {t("player:basket.savedSentencesCount", {
-              count: formatter.formatNumber(bookmarkedSentences.length),
-            })}
-          </Text>
-          {savedSentencesExpanded ? (
-            <ChevronDown size={15} color={colors.text.muted} />
-          ) : (
-            <ForwardChevronIcon size={15} color={colors.text.muted} />
-          )}
-        </TouchableOpacity>
-        {savedSentencesExpanded ? (
+        {activeSection === "saved" ? (
           <View>
             {bookmarkedSentences.length === 0 ? (
               <EmptyBasketSection>
@@ -339,7 +439,7 @@ export function StudyBasketDrawerContent({
                   }}
                 >
                   <View className="flex-row items-start justify-between gap-2">
-                    <Text className="flex-1 text-text-secondary text-sm leading-5">
+                    <Text className="flex-1 text-text-primary text-sm leading-5">
                       {item.text}
                     </Text>
                     <TouchableOpacity
@@ -367,29 +467,7 @@ export function StudyBasketDrawerContent({
       </View>
 
       <View>
-        <TouchableOpacity
-          accessibilityLabel={t(
-            unclearMarksExpanded
-              ? "player:basket.collapseMarks"
-              : "player:basket.expandMarks",
-          )}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: unclearMarksExpanded }}
-          onPress={() => setUnclearMarksExpanded((expanded) => !expanded)}
-          className="mb-2 flex-row items-center justify-between gap-2"
-        >
-          <Text className="text-text-muted text-[11px] uppercase tracking-wider">
-            {t("player:basket.unclearMarksCount", {
-              count: formatter.formatNumber(unclearMarks.length),
-            })}
-          </Text>
-          {unclearMarksExpanded ? (
-            <ChevronDown size={15} color={colors.text.muted} />
-          ) : (
-            <ForwardChevronIcon size={15} color={colors.text.muted} />
-          )}
-        </TouchableOpacity>
-        {unclearMarksExpanded ? (
+        {activeSection === "unclear" ? (
           <View>
             {unclearMarks.length === 0 ? (
               <EmptyBasketSection>
@@ -428,19 +506,25 @@ export function StudyBasketDrawerContent({
                   onPress={() => play()}
                 >
                   <View className="flex-row items-center justify-between gap-2">
-                    <Text
-                      className="flex-1 text-text-muted text-[11px] font-mono"
-                      numberOfLines={1}
-                    >
-                      #{mark.sentenceIndex ?? "—"} · {timeLabel} ·{" "}
-                      {t("player:basket.markCount", {
-                        count: formatter.formatNumber(mark.markCount ?? 1),
-                      })}{" "}
-                      ·{" "}
-                      {t("player:basket.jumpCount", {
-                        count: formatter.formatNumber(mark.jumpCount ?? 0),
-                      })}
-                    </Text>
+                    <View className="flex-1 flex-row flex-wrap items-center gap-2">
+                      <Text className="text-text-primary text-xs font-mono font-semibold">
+                        {timeLabel}
+                      </Text>
+                      {(mark.markCount ?? 1) > 1 ? (
+                        <Text className="text-text-muted text-[11px]">
+                          {t("player:basket.markCount", {
+                            count: formatter.formatNumber(mark.markCount ?? 1),
+                          })}
+                        </Text>
+                      ) : null}
+                      {(mark.jumpCount ?? 0) > 0 ? (
+                        <Text className="text-text-muted text-[11px]">
+                          {t("player:basket.jumpCount", {
+                            count: formatter.formatNumber(mark.jumpCount ?? 0),
+                          })}
+                        </Text>
+                      ) : null}
+                    </View>
                     <TouchableOpacity
                       accessibilityLabel={t("player:basket.removeMarkA11y", {
                         time: timeLabel,
@@ -459,7 +543,7 @@ export function StudyBasketDrawerContent({
                   </View>
 
                   {showTranscript ? (
-                    <Text className="mt-1 text-text-secondary text-sm leading-5">
+                    <Text className="mt-1 text-text-primary text-sm leading-5">
                       {mark.text || t("player:basket.noTranscriptText")}
                     </Text>
                   ) : (
