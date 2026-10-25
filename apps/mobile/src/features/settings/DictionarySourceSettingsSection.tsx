@@ -175,7 +175,7 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
 
   return (
     <View
-      className={`px-3 py-3 ${!isLast ? "border-b border-border-subtle" : ""}`}
+      className={`${embedded ? "" : "px-3 "}py-3 ${!isLast ? "border-b border-border-subtle" : ""}`}
       style={[
         !isLast ? nativeWindFallbacks.borderBottomSubtle : null,
         rowVisuallyDisabled ? themedStyles.rowDisabled : null,

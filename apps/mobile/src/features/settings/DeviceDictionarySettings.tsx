@@ -482,16 +482,7 @@ export function DeviceDictionarySettings({
           </Text>
         ) : null}
         {(sources.length > 0 || onlineSources) && (
-          <View
-            testID="dictionary-source-list"
-            style={[
-              styles.sourceList,
-              {
-                borderColor: colors.border.subtle,
-                borderWidth: hasSources ? 1 : 0,
-              },
-            ]}
-          >
+          <View testID="dictionary-source-list">
             {sources.length > 0 && (
               <Sortable.Grid
                 data={sources}
@@ -736,8 +727,7 @@ const styles = StyleSheet.create({
   sourceHeading: { alignItems: "flex-start" },
   originIcon: { height: 20, alignItems: "center", justifyContent: "center" },
   folderTitle: { fontSize: 13, fontWeight: "500" },
-  sourceList: { borderWidth: 1, borderRadius: 12, overflow: "hidden" },
-  source: { padding: 12, gap: 8 },
+  source: { paddingVertical: 12, gap: 8 },
   sourceToggle: { flex: 1, minHeight: 44 },
   sourceTitle: { flex: 1, minWidth: 0 },
   sourceName: {
