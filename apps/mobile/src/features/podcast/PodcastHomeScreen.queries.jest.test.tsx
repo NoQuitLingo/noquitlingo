@@ -183,24 +183,6 @@ jest.mock("./PodcastCards", () => {
     },
   };
 });
-jest.mock("./PodcastHomeSurfaces", () => {
-  const { Text, Button } = require("react-native");
-  return {
-    ...jest.requireActual("./PodcastHomeSurfaces"),
-    PodcastHomeFavoriteEpisodeRow: ({
-      title,
-      onToggleDownload,
-    }: {
-      title: string;
-      onToggleDownload: () => void;
-    }) => (
-      <>
-        <Text>{title}</Text>
-        <Button title={`Download ${title}`} onPress={onToggleDownload} />
-      </>
-    ),
-  };
-});
 jest.mock("./PodcastArtworkImage", () => ({
   PodcastArtworkImage: (props: unknown) => {
     mockArtworkRender(props);
@@ -717,22 +699,51 @@ it("keeps unprepared neighboring Favorites pending without requesting its list u
   expect(podcastApi.getFavorites).toHaveBeenCalledTimes(1);
 });
 
-it("resolves live download metadata instead of downloading a cached Favorites preview", async () => {
+it("shows Favorites download preparation, scoped progress across tabs, retry and completion using live metadata", async () => {
   mockParams.tab = "favorites";
   const episode = {
     id: 42,
     title: "Saved favorite",
-    audio_url: "https://media.test/audio?token=fresh",
+    audio_url: "https://media.test/audio",
   };
-  jest.mocked(resolvePodcastReadAction).mockResolvedValueOnce(episode as never);
-  renderHome();
+  const task = {
+    episodeId: 42,
+    episode,
+    progress: 0.45,
+    status: "downloading",
+    scopeId: "account-a",
+  };
+  // A matching ID in another account must not change this row's action.
+  mockDownloads.activeDownloads = { "other:42": { ...task, scopeId: "other" } };
+  let resolveMetadata!: (value: any) => void;
+  jest.mocked(resolvePodcastReadAction).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveMetadata = resolve;
+      }),
+  );
+  jest
+    .mocked(downloadService.downloadEpisode)
+    .mockImplementationOnce(async () => {
+      mockDownloads.activeDownloads = {
+        ...mockDownloads.activeDownloads,
+        "account-a:42": task,
+      };
+    });
+  const view = renderHome();
   await screen.findByText("Saved favorite");
   fireEvent.press(
     screen.getByRole("button", { name: "Download Saved favorite" }),
   );
-  await waitFor(() =>
-    expect(downloadService.downloadEpisode).toHaveBeenCalledWith(episode, true),
-  );
+  expect(screen.getByText("Saving")).toBeVisible();
+  const busyButton = screen.getByRole("button", {
+    name: "Download progress for Saved favorite",
+  });
+  expect(busyButton).toBeDisabled();
+  fireEvent.press(busyButton);
+  expect(resolvePodcastReadAction).toHaveBeenCalledTimes(1);
+  await act(async () => resolveMetadata(episode));
+  expect(downloadService.downloadEpisode).toHaveBeenCalledWith(episode, true);
   expect(resolvePodcastReadAction).toHaveBeenCalledWith(
     42,
     expect.objectContaining({
@@ -740,6 +751,115 @@ it("resolves live download metadata instead of downloading a cached Favorites pr
       expectedScope: accountA,
     }),
   );
+  expect(screen.getByText("Downloading 45%")).toBeVisible();
+  selectTab("downloads");
+  expect(screen.getByText("Downloading 45%")).toBeVisible();
+  selectTab("favorites");
+  expect(screen.getByText("Downloading 45%")).toBeVisible();
+  expect(
+    screen.getByRole("progressbar", {
+      name: "Download progress for Saved favorite",
+    }),
+  ).toHaveAccessibilityValue({ now: 45 });
+
+  mockDownloads.activeDownloads = {
+    "account-a:42": { ...task, status: "error", error: "private-file-path" },
+  };
+  rerenderHome(view);
+  expect(screen.getByText("Download failed")).toBeVisible();
+  expect(screen.queryByText(/private-file-path|45%/)).toBeNull();
+  fireEvent.press(
+    screen.getByRole("button", { name: "Retry download for Saved favorite" }),
+  );
+  expect(downloadService.retryDownload).toHaveBeenCalledWith(42, true);
+
+  mockDownloads.activeDownloads = {};
+  mockDownloads.downloads = {
+    "account-a:42": {
+      episode,
+      scopeId: "account-a",
+      downloadedAt: 1,
+      size: 1024,
+      localPath: "file:///saved.mp3",
+    },
+  };
+  rerenderHome(view);
+  expect(
+    screen.getByRole("button", { name: "Delete download for Saved favorite" }),
+  ).toBeEnabled();
+  expect(screen.queryByText("Download failed")).toBeNull();
+});
+
+it("restores the idle Favorites action after download metadata fails", async () => {
+  mockParams.tab = "favorites";
+  jest
+    .mocked(resolvePodcastReadAction)
+    .mockRejectedValueOnce(new Error("Unavailable metadata"));
+  renderHome();
+  await screen.findByText("Saved favorite");
+  fireEvent.press(
+    screen.getByRole("button", { name: "Download Saved favorite" }),
+  );
+  expect(screen.getByText("Saving")).toBeVisible();
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Download Saved favorite" }),
+    ).toBeEnabled(),
+  );
+  expect(downloadService.downloadEpisode).not.toHaveBeenCalled();
+});
+
+it("refreshes downloaded transcript readiness even when artwork has not changed", async () => {
+  mockParams.tab = "downloads";
+  const episode = {
+    id: 42,
+    title: "Retained audio",
+    transcript_status: "none",
+  };
+  mockDownloads.downloads = {
+    "account-a:42": {
+      episode,
+      scopeId: "account-a",
+      downloadedAt: 1,
+      localPath: "file:///saved.mp3",
+      size: 1024,
+    },
+  };
+  jest.mocked(podcastApi.getEpisodesBatch).mockResolvedValueOnce([
+    {
+      episode: { ...episode, transcript_status: "completed" },
+      feed: { id: 7, title: "Feed" },
+    },
+  ] as never);
+  mockDownloads.updateDownloadEpisode.mockImplementationOnce(
+    (id, update, scopeId) => {
+      const key = `${scopeId}:${id}`;
+      mockDownloads.downloads = {
+        ...mockDownloads.downloads,
+        [key]: {
+          ...mockDownloads.downloads[key],
+          episode: { ...episode, ...update },
+        },
+      };
+    },
+  );
+  const view = renderHome();
+  const intensive = () =>
+    screen.getByRole("button", {
+      name: "Open Retained audio in Intensive Listening",
+    });
+  expect(intensive().props.accessibilityHint).toBe(
+    "Generate for Intensive Listening",
+  );
+  await waitFor(() =>
+    expect(mockDownloads.updateDownloadEpisode).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({ transcript_status: "completed" }),
+      "account-a",
+    ),
+  );
+  rerenderHome(view);
+  expect(intensive().props.accessibilityHint).toBe("Open Intensive Listening");
 });
 
 it("never paints an empty library before account admission or subscription restoration", async () => {

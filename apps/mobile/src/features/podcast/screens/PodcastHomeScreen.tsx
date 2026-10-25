@@ -468,6 +468,10 @@ export function PodcastHomeScreen() {
   const [removingFavorite, setRemovingFavorite] = useState<
     Record<number, boolean>
   >({});
+  const [preparingFavoriteDownloads, setPreparingFavoriteDownloads] = useState<
+    Record<string, boolean>
+  >({});
+  const favoriteDownloadRequestsRef = useRef(new Map<string, () => boolean>());
   const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
   const playlistsActive = activeTab === "playlists" || playlistModalOpen;
   const {
@@ -541,6 +545,7 @@ export function PodcastHomeScreen() {
   useEffect(() => {
     latestDownloadScopeKeyRef.current = downloadScopeKey;
     setDownloadCoverImageByEpisodeId({});
+    setTranscriptStatus({});
   }, [downloadScopeKey]);
 
   const upsertEpisodeTranscriptStatus = useCallback(
@@ -567,6 +572,11 @@ export function PodcastHomeScreen() {
     () =>
       selectScopedPodcastActiveDownloads(activeDownloadMap, downloadScopeKey),
     [activeDownloadMap, downloadScopeKey],
+  );
+
+  const activeDownloadByEpisodeId = useMemo(
+    () => new Map(activeDownloads.map((task) => [task.episodeId, task])),
+    [activeDownloads],
   );
 
   const sortedDownloads = useMemo(
@@ -682,8 +692,15 @@ export function PodcastHomeScreen() {
       return;
     }
 
+    const isCurrent = authService.captureRuntimeGuard();
     try {
       const items = await podcastApi.getEpisodesBatch(episodeIds);
+      if (
+        !isCurrent() ||
+        !isMountedRef.current ||
+        latestDownloadScopeKeyRef.current !== downloadScopeKey
+      )
+        return;
       const hydratedCoverImages = buildDownloadCoverImageMap(
         items,
         resolveAssetUrl,
@@ -718,23 +735,31 @@ export function PodcastHomeScreen() {
           item.episode.id,
           downloadScopeKey,
         );
+        if (!current) continue;
         const nextMetadata = normalizeDownloadEpisodeMetadata(
           item,
           resolveAssetUrl,
         );
-        const currentImageUrl = current?.episode.image_url?.trim() || undefined;
+        const update: Partial<PodcastEpisode> = {};
         if (
-          !current ||
-          !nextMetadata.image_url ||
-          nextMetadata.image_url === currentImageUrl
+          nextMetadata.image_url &&
+          nextMetadata.image_url !== current.episode.image_url?.trim()
         ) {
-          continue;
+          update.image_url = nextMetadata.image_url;
         }
-        store.updateDownloadEpisode(
-          item.episode.id,
-          { image_url: nextMetadata.image_url },
-          downloadScopeKey,
-        );
+        if (
+          typeof item.episode.transcript_status === "string" &&
+          item.episode.transcript_status !== current.episode.transcript_status
+        ) {
+          update.transcript_status = item.episode.transcript_status;
+        }
+        if (Object.keys(update).length > 0) {
+          store.updateDownloadEpisode(
+            item.episode.id,
+            update,
+            downloadScopeKey,
+          );
+        }
       }
     } catch (error) {
       reportMobileActionFailure(error, {
@@ -1355,39 +1380,66 @@ export function PodcastHomeScreen() {
     }
   }, [router, searchInput]);
 
-  const downloadFavoriteEpisode = useCallback(async (episodeId: number) => {
-    const isCurrent = authService.captureRuntimeGuard();
-    try {
-      const episode = await resolvePodcastReadAction(episodeId, {
-        expectedScope: getMobileClientCache().getScope(),
-        allowDownloadedAudio: false,
-        signal: new AbortController().signal,
-      });
-      if (isCurrent()) await downloadService.downloadEpisode(episode, true);
-    } catch (error) {
-      if (!isCurrent()) return;
-      void showNativeAlert(
-        getMobileActionFailureFeedback(
-          error,
-          {
-            titleDescriptor: describeMessage(
-              "podcast:player.download.failedTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "podcast:player.download.failedMessage",
-            ),
-          },
-          { operation: "podcast.favorite.download" },
-        ),
-      );
-    }
-  }, []);
+  const downloadFavoriteEpisode = useCallback(
+    async (episodeId: number) => {
+      if (!downloadScopeKey) return;
+      const requestKey = `${downloadScopeKey}:${episodeId}`;
+      if (favoriteDownloadRequestsRef.current.get(requestKey)?.()) return;
+      const isCurrent = authService.captureRuntimeGuard();
+      favoriteDownloadRequestsRef.current.set(requestKey, isCurrent);
+      // Metadata resolution precedes the shared transfer task. Acknowledge the tap
+      // now, then let the account-scoped download store own progress and completion.
+      setPreparingFavoriteDownloads((previous) => ({
+        ...previous,
+        [requestKey]: true,
+      }));
+      try {
+        const episode = await resolvePodcastReadAction(episodeId, {
+          expectedScope: getMobileClientCache().getScope(),
+          allowDownloadedAudio: false,
+          signal: new AbortController().signal,
+        });
+        if (isCurrent()) await downloadService.downloadEpisode(episode, true);
+      } catch (error) {
+        if (!isCurrent()) return;
+        void showNativeAlert(
+          getMobileActionFailureFeedback(
+            error,
+            {
+              titleDescriptor: describeMessage(
+                "podcast:player.download.failedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "podcast:player.download.failedMessage",
+              ),
+            },
+            { operation: "podcast.favorite.download" },
+          ),
+        );
+      } finally {
+        if (favoriteDownloadRequestsRef.current.get(requestKey) === isCurrent) {
+          favoriteDownloadRequestsRef.current.delete(requestKey);
+          if (isMountedRef.current) {
+            setPreparingFavoriteDownloads((previous) => {
+              const next = { ...previous };
+              delete next[requestKey];
+              return next;
+            });
+          }
+        }
+      }
+    },
+    [downloadScopeKey],
+  );
 
   const renderFavoriteEpisodeRow = useCallback(
     (item: PodcastFavoriteItem, showFeedTitle: boolean) => {
       const episodeId = item.episode.id;
       const isCurrent = currentPodcastEpisode?.id === episodeId;
       const isOffline = downloadedEpisodeIdSet.has(episodeId);
+      const activeDownload = activeDownloadByEpisodeId.get(episodeId);
+      const preparingDownload =
+        preparingFavoriteDownloads[`${downloadScopeKey}:${episodeId}`];
       const episodeWithFeedArtwork = withFeedImageFallback(
         item.episode,
         resolvePodcastArtworkImageUrl(item.feed, resolveAssetUrl),
@@ -1406,6 +1458,14 @@ export function PodcastHomeScreen() {
           isCurrentAndBuffering={isCurrent && isCurrentPodcastBuffering}
           isCurrentAndPlaying={isCurrent && isCurrentPodcastPlaying}
           isOffline={isOffline}
+          downloadStatus={
+            activeDownload?.status ??
+            (preparingDownload ? "pending" : undefined)
+          }
+          downloadProgress={activeDownload?.progress}
+          transcriptStatus={
+            transcriptStatus[episodeId] ?? item.episode.transcript_status
+          }
           onAddToPlaylist={() => void handleAddToPlaylist(episodeId)}
           onOpenIntensive={() => handleOpenIntensive(episodeWithFeedArtwork)}
           onPress={() => handlePlay(episodeId, "favorites")}
@@ -1413,7 +1473,12 @@ export function PodcastHomeScreen() {
           onToggleDownload={() => {
             if (isOffline) {
               void handleDeleteDownload(episodeId);
-            } else {
+            } else if (
+              activeDownload?.status === "error" ||
+              activeDownload?.status === "paused"
+            ) {
+              void handleRetryDownload(episodeId);
+            } else if (!activeDownload && !preparingDownload) {
               void downloadFavoriteEpisode(episodeId);
             }
           }}
@@ -1423,17 +1488,22 @@ export function PodcastHomeScreen() {
       );
     },
     [
+      activeDownloadByEpisodeId,
       currentPodcastEpisode,
       downloadedEpisodeIdSet,
       downloadFavoriteEpisode,
+      downloadScopeKey,
       handleAddToPlaylist,
       handleDeleteDownload,
       handleOpenIntensive,
       handlePlay,
       handleToggleFavorite,
+      handleRetryDownload,
       isCurrentPodcastBuffering,
       isCurrentPodcastPlaying,
+      preparingFavoriteDownloads,
       removingFavorite,
+      transcriptStatus,
     ],
   );
 
@@ -2056,6 +2126,10 @@ export function PodcastHomeScreen() {
                     isCurrentDownloadEpisode && isCurrentPodcastBuffering
                   }
                   isFinished={isFinished}
+                  transcriptStatus={
+                    transcriptStatus[item.episode.id] ??
+                    item.episode.transcript_status
+                  }
                   isFavorite={isFavorite}
                   favoriteBusy={Boolean(removingFavorite[item.episode.id])}
                   testID={`downloaded-episode-row-${item.episode.id}`}
@@ -2100,6 +2174,7 @@ export function PodcastHomeScreen() {
         sortedDownloads,
         t,
         themedStyles,
+        transcriptStatus,
       ],
     ),
     favorites: useMemo(

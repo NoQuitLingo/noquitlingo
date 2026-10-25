@@ -18,6 +18,7 @@ import {
   Pause,
   Play,
   Rss,
+  RefreshCw,
   Search,
   Trash2,
 } from "lucide-react-native";
@@ -34,6 +35,8 @@ import {
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
+import { getPodcastTranscriptAction } from "./transcriptionAction";
+import type { PodcastDownloadTaskStatus } from "./PodcastDownloadTaskRow";
 
 type PressHandler = () => void;
 
@@ -155,6 +158,17 @@ const styles = createThemedStyles(({ colors, themeId }) => {
       fontSize: 11,
       lineHeight: 14,
     },
+    downloadStatus: {
+      marginTop: 4,
+    },
+    downloadStatusText: {
+      color: colors.text.secondary,
+      fontSize: 11,
+      lineHeight: 16,
+    },
+    downloadStatusFailed: {
+      color: colors.status.error,
+    },
     episodeActions: {
       alignSelf: "flex-end",
       flexDirection: "row",
@@ -263,6 +277,7 @@ export function PodcastHomeDownloadedEpisodeRow({
   isPlaying = false,
   isBuffering = false,
   isFinished = false,
+  transcriptStatus,
   isFavorite = false,
   favoriteBusy = false,
   testID,
@@ -279,6 +294,7 @@ export function PodcastHomeDownloadedEpisodeRow({
   isPlaying?: boolean;
   isBuffering?: boolean;
   isFinished?: boolean;
+  transcriptStatus?: string;
   isFavorite?: boolean;
   favoriteBusy?: boolean;
   testID?: string;
@@ -297,6 +313,7 @@ export function PodcastHomeDownloadedEpisodeRow({
       isPlaying={isPlaying}
       isBuffering={isBuffering}
       isFinished={isFinished}
+      transcriptStatus={transcriptStatus}
       isFavorite={isFavorite}
       favoriteBusy={favoriteBusy}
       downloadAction="delete"
@@ -318,6 +335,9 @@ export function PodcastHomeFavoriteEpisodeRow({
   isCurrentAndPlaying = false,
   isCurrentAndBuffering = false,
   isOffline = false,
+  downloadStatus,
+  downloadProgress = 0,
+  transcriptStatus,
   favoriteBusy = false,
   testID,
   onPress,
@@ -333,6 +353,9 @@ export function PodcastHomeFavoriteEpisodeRow({
   isCurrentAndPlaying?: boolean;
   isCurrentAndBuffering?: boolean;
   isOffline?: boolean;
+  downloadStatus?: PodcastDownloadTaskStatus;
+  downloadProgress?: number;
+  transcriptStatus?: string;
   favoriteBusy?: boolean;
   testID?: string;
   onPress?: PressHandler;
@@ -352,6 +375,9 @@ export function PodcastHomeFavoriteEpisodeRow({
       isFavorite
       favoriteBusy={favoriteBusy}
       downloadAction={isOffline ? "downloaded" : "download"}
+      downloadStatus={isOffline ? undefined : downloadStatus}
+      downloadProgress={downloadProgress}
+      transcriptStatus={transcriptStatus}
       testID={testID}
       onPress={onPress}
       onToggleFavorite={onRemoveFavorite}
@@ -373,6 +399,9 @@ function PodcastHomeEpisodeRow({
   isFavorite,
   favoriteBusy,
   downloadAction,
+  downloadStatus,
+  downloadProgress = 0,
+  transcriptStatus,
   testID,
   onPress,
   onToggleFavorite,
@@ -390,6 +419,9 @@ function PodcastHomeEpisodeRow({
   isFavorite: boolean;
   favoriteBusy: boolean;
   downloadAction: "download" | "downloaded" | "delete";
+  downloadStatus?: PodcastDownloadTaskStatus;
+  downloadProgress?: number;
+  transcriptStatus?: string;
   testID?: string;
   onPress?: PressHandler;
   onToggleFavorite?: PressHandler;
@@ -399,7 +431,28 @@ function PodcastHomeEpisodeRow({
 }) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
-  const { t } = useI18n();
+  const { t, formatter, formatMessage } = useI18n();
+  const transcriptAction = getPodcastTranscriptAction(transcriptStatus);
+  const downloadBusy =
+    downloadStatus === "pending" || downloadStatus === "downloading";
+  const downloadRetry =
+    downloadStatus === "error" || downloadStatus === "paused";
+  const progress = Number.isFinite(downloadProgress)
+    ? Math.max(0, Math.min(1, downloadProgress))
+    : 0;
+  const downloadStatusLabel =
+    downloadStatus === "error"
+      ? t("podcast:feed.episodeState.downloadFailed")
+      : downloadStatus === "paused"
+        ? t("podcast:feed.episodeState.downloadPaused")
+        : downloadStatus === "pending"
+          ? t("podcast:player.download.saving")
+          : t("podcast:feed.episodeState.downloading", {
+              progress: formatter.formatNumber(progress, {
+                style: "percent",
+                maximumFractionDigits: 0,
+              }),
+            });
   const playbackBadgeState = resolvePodcastFavoritePlaybackBadgeState({
     isCurrent,
     isPlaying,
@@ -483,6 +536,43 @@ function PodcastHomeEpisodeRow({
           ) : null}
         </Pressable>
 
+        {downloadStatus ? (
+          <View
+            style={themedStyles.downloadStatus}
+            accessible
+            accessibilityRole={
+              downloadStatus === "downloading" ? "progressbar" : "text"
+            }
+            accessibilityLabel={
+              downloadStatus === "downloading"
+                ? t("podcast:downloads.progress", { title })
+                : downloadStatusLabel
+            }
+            accessibilityValue={
+              downloadStatus === "downloading"
+                ? {
+                    min: 0,
+                    max: 100,
+                    now: Math.round(progress * 100),
+                    text: downloadStatusLabel,
+                  }
+                : undefined
+            }
+          >
+            <Text
+              accessibilityLiveRegion={
+                downloadStatus === "error" ? "polite" : "none"
+              }
+              style={[
+                themedStyles.downloadStatusText,
+                downloadStatus === "error" && themedStyles.downloadStatusFailed,
+              ]}
+            >
+              {downloadStatusLabel}
+            </Text>
+          </View>
+        ) : null}
+
         <View
           style={themedStyles.episodeActions}
           testID={testID ? `${testID}-actions` : undefined}
@@ -540,26 +630,46 @@ function PodcastHomeEpisodeRow({
             accessibilityLabel={t("podcast:actions.openNamedIntensive", {
               title,
             })}
+            accessibilityHint={formatMessage(
+              transcriptAction.descriptionDescriptor,
+            )}
             accessibilityRole="button"
             hitSlop={7}
             onPress={onOpenIntensive}
             style={themedStyles.episodeActionButton}
           >
-            <BookOpen size={16} color={colors.action.primaryBg} />
+            <BookOpen
+              size={16}
+              color={
+                transcriptAction.kind === "open"
+                  ? colors.action.primaryBg
+                  : colors.text.muted
+              }
+            />
           </Pressable>
           <Pressable
             accessibilityLabel={t(
-              downloadAction === "download"
-                ? "podcast:actions.downloadNamed"
-                : "podcast:actions.deleteNamedDownload",
+              downloadBusy
+                ? "podcast:downloads.progress"
+                : downloadRetry
+                  ? "podcast:actions.retryDownload"
+                  : downloadAction === "download"
+                    ? "podcast:actions.downloadNamed"
+                    : "podcast:actions.deleteNamedDownload",
               { title },
             )}
             accessibilityRole="button"
+            accessibilityState={{ busy: downloadBusy, disabled: downloadBusy }}
+            disabled={downloadBusy}
             hitSlop={7}
             onPress={onToggleDownload}
             style={themedStyles.episodeActionButton}
           >
-            {downloadAction === "delete" ? (
+            {downloadBusy ? (
+              <ActivityIndicator size="small" color={colors.text.muted} />
+            ) : downloadRetry ? (
+              <RefreshCw size={16} color={colors.text.muted} />
+            ) : downloadAction === "delete" ? (
               <Trash2 size={16} color={colors.status.error} />
             ) : downloadAction === "downloaded" ? (
               <CheckCheck size={19} color={colors.status.success} />
