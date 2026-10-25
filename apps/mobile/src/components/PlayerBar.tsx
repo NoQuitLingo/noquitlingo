@@ -19,6 +19,7 @@ import {
   shouldPausePodcastPlayerOnToggle,
 } from "../features/podcast/playerControls";
 import { PlayerBarView } from "./PlayerBarView";
+import { CurrentPodcastArtworkImage } from "../features/podcast/CurrentPodcastArtwork";
 import {
   PodcastCurrentListModal,
   playPodcastCurrentListItem,
@@ -221,10 +222,13 @@ export default function PlayerBar() {
     <>
       <PlayerBarView
         title={currentEpisode.title}
-        artworkSource={
-          currentEpisode.image_url
-            ? { uri: currentEpisode.image_url }
-            : undefined
+        artwork={
+          <CurrentPodcastArtworkImage
+            episode={currentEpisode}
+            style={{ width: 40, height: 40, borderRadius: 6, marginRight: 12 }}
+            fallbackIconSize={16}
+            testID="mini-player-artwork"
+          />
         }
         durationSeconds={currentEpisode.duration_seconds}
         isPlaying={isPlaying}

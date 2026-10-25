@@ -2,6 +2,7 @@ import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AppState, Text, type AppStateStatus } from "react-native";
 import { authService } from "@lumoralingo/api";
+import { Freeze } from "react-freeze";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -132,6 +133,53 @@ it("keeps initials visible until the native image is displayed", async () => {
   expect(refresh).toHaveBeenCalledTimes(1);
   act(() => fireEvent(image(), "display"));
   expect(screen.queryByText("R")).toBeNull();
+});
+
+it("keeps a displayed avatar visible while a same-account token is renewed", async () => {
+  render(tree());
+  await act(async () => {});
+  act(() => fireEvent(image(), "display"));
+  const displayedSource = image().props.source;
+  const displayedKey = image().props.recyclingKey;
+  const token = deferred<string>();
+  tokenRead.mockReturnValueOnce(token.promise);
+
+  act(() => notify("renewed-token"));
+  expect(screen.queryByText("R") === null).toBe(true);
+  expect(image().props.source).toBe(displayedSource);
+
+  await act(async () => token.resolve("renewed-token"));
+  expect(screen.queryByText("R")).toBeNull();
+  expect(image().props.recyclingKey).toBe(displayedKey);
+});
+
+it("still withdraws a displayed avatar when credential revalidation fails", async () => {
+  render(tree());
+  await act(async () => {});
+  act(() => fireEvent(image(), "display"));
+
+  tokenRead.mockResolvedValue(null);
+  await act(async () => notify(null));
+  expect(screen.queryByTestId("avatar")).toBeNull();
+  expect(screen.getByText("R")).toBeTruthy();
+});
+
+it("keeps the loaded avatar when a retained Settings tab freezes and resumes", async () => {
+  const content = (freeze: boolean) => (
+    <Freeze freeze={freeze}>{tree()}</Freeze>
+  );
+  const view = render(content(false));
+  await act(async () => {});
+  act(() => fireEvent(image(), "display"));
+  const displayedSource = image().props.source;
+  const reads = tokenRead.mock.calls.length;
+
+  view.rerender(content(true));
+  view.rerender(content(false));
+  expect(screen.queryByText("R") === null).toBe(true);
+  expect(image().props.source).toBe(displayedSource);
+  await act(async () => {});
+  expect(tokenRead).toHaveBeenCalledTimes(reads);
 });
 
 it("cannot let a previous image's display event hide a replacement's initials", async () => {

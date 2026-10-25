@@ -43,6 +43,7 @@ import {
   waitForMobilePreferenceLocalWrites,
 } from "../src/lib/platform-init";
 import PlayerBar from "../src/components/PlayerBar";
+import { CurrentPodcastArtworkProvider } from "../src/features/podcast/CurrentPodcastArtwork";
 import { BookFinaleProvider } from "../src/features/reading/native/BookFinaleProvider";
 import { isLocalDictionaryAvailable } from "../modules/local-dictionaries";
 import {
@@ -487,37 +488,42 @@ function RootContent() {
   return (
     <MobileContentUploadProvider>
       <BookFinaleProvider>
-        <View style={surfaces.appRoot} onLayout={onReadyShellLayout}>
-          <Stack
-            screenOptions={{ headerShown: false, contentStyle: surfaces.page }}
-          >
-            <Stack.Screen name="nav" />
-            <Stack.Screen name="(tabs)" dangerouslySingular />
-            <Stack.Screen name="auth" />
-            <Stack.Screen name="reading" />
-            <Stack.Screen name="podcast" />
-            <Stack.Screen name="audiobook" />
-            <Stack.Screen name="performance" />
-            <Stack.Screen name="voice" />
-            <Stack.Screen name="voice-lab" />
-            <Stack.Screen name="settings" options={settingsTransition} />
-            <Stack.Screen name="sentence-study" />
-            <Stack.Screen name="review-queue" />
-            <Stack.Screen name="weak-points" />
-            <Stack.Screen name="debug/design-system" />
-            <Stack.Screen name="study/[id]" />
-            <Stack.Screen name="books" />
-            <Stack.Screen name="books/[filename]" />
-            <Stack.Screen name="player/[sourceType]/[contentId]" />
-          </Stack>
-          <MobileRouteActivityBridge />
-          <MobilePodcastActivityBridge />
-          <MobileAudiobookActivityBridge />
-          <PodcastPlaybackErrorAlert />
-          <NativeDialogHost />
-          <MobileGlobalFeedbackHosts bottomOffset={noticeBottomOffset} />
-          <PlayerBar />
-        </View>
+        <CurrentPodcastArtworkProvider>
+          <View style={surfaces.appRoot} onLayout={onReadyShellLayout}>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: surfaces.page,
+              }}
+            >
+              <Stack.Screen name="nav" />
+              <Stack.Screen name="(tabs)" dangerouslySingular />
+              <Stack.Screen name="auth" />
+              <Stack.Screen name="reading" />
+              <Stack.Screen name="podcast" />
+              <Stack.Screen name="audiobook" />
+              <Stack.Screen name="performance" />
+              <Stack.Screen name="voice" />
+              <Stack.Screen name="voice-lab" />
+              <Stack.Screen name="settings" options={settingsTransition} />
+              <Stack.Screen name="sentence-study" />
+              <Stack.Screen name="review-queue" />
+              <Stack.Screen name="weak-points" />
+              <Stack.Screen name="debug/design-system" />
+              <Stack.Screen name="study/[id]" />
+              <Stack.Screen name="books" />
+              <Stack.Screen name="books/[filename]" />
+              <Stack.Screen name="player/[sourceType]/[contentId]" />
+            </Stack>
+            <MobileRouteActivityBridge />
+            <MobilePodcastActivityBridge />
+            <MobileAudiobookActivityBridge />
+            <PodcastPlaybackErrorAlert />
+            <NativeDialogHost />
+            <MobileGlobalFeedbackHosts bottomOffset={noticeBottomOffset} />
+            <PlayerBar />
+          </View>
+        </CurrentPodcastArtworkProvider>
       </BookFinaleProvider>
     </MobileContentUploadProvider>
   );

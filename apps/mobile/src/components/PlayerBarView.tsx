@@ -6,6 +6,7 @@ import {
   View,
 } from "react-native";
 import type { ImageProps } from "expo-image";
+import type { ReactNode } from "react";
 
 import { ListMusic, Music, Pause, Play, X } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -19,6 +20,7 @@ import { StyledPressable } from "./ui/StyledPressable";
 export type PlayerBarViewProps = {
   title: string;
   artworkSource?: ImageProps["source"];
+  artwork?: ReactNode;
   durationSeconds?: number | null;
   isPlaying: boolean;
   isLoading: boolean;
@@ -40,6 +42,7 @@ export type PlayerBarViewProps = {
 export function PlayerBarView({
   title,
   artworkSource,
+  artwork,
   durationSeconds,
   isPlaying,
   isLoading,
@@ -93,21 +96,22 @@ export function PlayerBarView({
           accessibilityRole="button"
           accessibilityLabel={openPlayerLabel ?? t("podcast:player.openPlayer")}
         >
-          {artworkSource ? (
-            <CachedCoverImage
-              source={artworkSource}
-              contentFit="cover"
-              style={styles.artwork}
-              transition={0}
-            />
-          ) : (
-            <View
-              className="w-10 h-10 rounded-md mr-3 items-center justify-center"
-              style={STYLE_PLAYER_COVER_FALLBACK}
-            >
-              <Music size={16} color={colors.text.muted} />
-            </View>
-          )}
+          {artwork ??
+            (artworkSource ? (
+              <CachedCoverImage
+                source={artworkSource}
+                contentFit="cover"
+                style={styles.artwork}
+                transition={0}
+              />
+            ) : (
+              <View
+                className="w-10 h-10 rounded-md mr-3 items-center justify-center"
+                style={STYLE_PLAYER_COVER_FALLBACK}
+              >
+                <Music size={16} color={colors.text.muted} />
+              </View>
+            ))}
 
           <View className="flex-1">
             <Text

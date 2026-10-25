@@ -1,0 +1,247 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { Image, type ImageProps, type ImageRef } from "expo-image";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Headphones } from "lucide-react-native";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
+import { selectCurrentEpisode, usePodcastStore } from "@lumoralingo/store";
+import type { PodcastEpisode } from "@lumoralingo/api";
+import { useCacheAdmission } from "@lumoralingo/shared";
+import { getMobileMediaCache } from "../../lib/mobileClientCache";
+
+import { useMobileCachedImage } from "../../hooks/useMobileCachedImage";
+import { resolvePodcastPlayerArtworkUrls } from "./playerDisplayEpisode";
+import { PodcastArtworkImage } from "./PodcastArtworkImage";
+
+type ArtworkModel = ReturnType<typeof useMobileCachedImage>;
+type DecodedArtwork = {
+  identity: string;
+  uri: string;
+  image: ImageRef;
+  isCurrent(): boolean;
+};
+type CurrentArtwork = {
+  episodeId: number | undefined;
+  identity: string;
+  model: ArtworkModel;
+  decoded: DecodedArtwork | null;
+  onError(): void;
+};
+const ArtworkContext = createContext<CurrentArtwork | null>(null);
+
+/** One visible playback session owns its artwork even while its routes are
+ * closed. This is a mounted media lease, not a longer-lived general warm cache. */
+export function CurrentPodcastArtworkProvider({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const episode = usePodcastStore(selectCurrentEpisode);
+  const candidates = episode ? resolvePodcastPlayerArtworkUrls(episode) : [];
+  const admission = useCacheAdmission(getMobileMediaCache());
+  const candidateIdentity = JSON.stringify([admission, candidates[0]]);
+  const [failed, setFailed] = useState({ identity: "", uris: [] as string[] });
+  const requestedUri = candidates.find(
+    (uri) =>
+      failed.identity !== candidateIdentity || !failed.uris.includes(uri),
+  );
+  const model = useMobileCachedImage(
+    requestedUri ?? "",
+    undefined,
+    "covers",
+    true,
+    !requestedUri,
+  );
+  const identity = JSON.stringify([
+    model.admission.epoch,
+    model.displayEpoch,
+    model.scope,
+    episode?.id,
+    requestedUri,
+  ]);
+  const uri = model.data.uri;
+  const transient = model.data.transient === true;
+  const [decoded, setDecoded] = useState<DecodedArtwork | null>(null);
+
+  useEffect(() => {
+    if (
+      requestedUri &&
+      model.data.status === "unavailable" &&
+      !model.managedCover
+    ) {
+      setFailed((previous) => ({
+        identity: candidateIdentity,
+        uris: [
+          ...(previous.identity === candidateIdentity ? previous.uris : []),
+          requestedUri,
+        ],
+      }));
+    }
+  }, [candidateIdentity, requestedUri, model.data.status, model.managedCover]);
+
+  useEffect(() => {
+    // loadAsync uses the native disk cache. Only decode already-retainable local
+    // podcast files here, never a remote URL or private/no-store display bytes.
+    if (!uri?.startsWith("file://") || transient || model.managedCover) return;
+    let current = true;
+    let retained: ImageRef | undefined;
+    void Image.loadAsync({ uri }, { maxWidth: 1024, maxHeight: 1024 }).then(
+      (image) => {
+        if (!current) {
+          image.release();
+          return;
+        }
+        retained = image;
+        setDecoded({ identity, uri, image, isCurrent: () => current });
+      },
+      () => {
+        // The ordinary image view still owns decode-error repair/fallback.
+      },
+    );
+    return () => {
+      current = false;
+      retained?.release();
+    };
+  }, [identity, uri, transient, model.managedCover]);
+
+  return (
+    <ArtworkContext.Provider
+      value={{
+        episodeId: episode?.id,
+        identity,
+        model,
+        onError: () => {
+          setDecoded(null);
+          model.actions.failed();
+        },
+        decoded:
+          !transient &&
+          !model.managedCover &&
+          decoded?.identity === identity &&
+          decoded.uri === uri &&
+          decoded.isCurrent()
+            ? decoded
+            : null,
+      }}
+    >
+      {children}
+    </ArtworkContext.Provider>
+  );
+}
+
+/** Mini/full player consume the same admitted source and, when available, the
+ * same decoded native image. Non-current episodes keep the ordinary owner. */
+export function CurrentPodcastArtworkImage({
+  episode,
+  style,
+  className,
+  fallbackIconSize = 24,
+  testID = "podcast-artwork-image",
+}: {
+  episode: Pick<PodcastEpisode, "id" | "image_url">;
+  style?: ImageProps["style"];
+  className?: string;
+  fallbackIconSize?: number;
+  testID?: string;
+}) {
+  const current = useContext(ArtworkContext);
+  if (!current || current.episodeId !== episode.id) {
+    return (
+      <PodcastArtworkImage
+        uris={resolvePodcastPlayerArtworkUrls(episode)}
+        style={style}
+        className={className}
+        fallbackIconSize={fallbackIconSize}
+        testID={testID}
+      />
+    );
+  }
+  return (
+    <PlaybackArtworkImage
+      artwork={current}
+      style={style}
+      className={className}
+      testID={testID}
+      fallbackIconSize={fallbackIconSize}
+    />
+  );
+}
+
+function PlaybackArtworkImage({
+  artwork,
+  style,
+  className,
+  testID,
+  fallbackIconSize,
+}: {
+  artwork: CurrentArtwork;
+  fallbackIconSize: number;
+} & Pick<ImageProps, "style" | "className" | "testID">) {
+  const { identity, model, decoded } = artwork;
+  const { colors } = useMobileTheme();
+  const uri = model.data.uri;
+  const [displayed, setDisplayed] = useState<string | null>(null);
+  const displayIdentity = JSON.stringify([identity, uri]);
+  const current = useRef(displayIdentity);
+  current.current = displayIdentity;
+  const ready = !!uri && (!!decoded || displayed === displayIdentity);
+  return (
+    <View
+      className={className}
+      style={[styles.frame, style as StyleProp<ViewStyle>]}
+    >
+      <Image
+        style={StyleSheet.absoluteFill}
+        testID={testID}
+        source={
+          decoded?.image ??
+          (uri
+            ? {
+                uri,
+                cacheKey: model.data.transient
+                  ? undefined
+                  : JSON.stringify([identity, uri]),
+              }
+            : null)
+        }
+        contentFit="cover"
+        cachePolicy={
+          model.data.transient || model.managedCover ? "none" : "memory"
+        }
+        recyclingKey={identity}
+        transition={0}
+        onError={() => {
+          if (current.current === displayIdentity) artwork.onError();
+        }}
+        onDisplay={() => {
+          if (uri && current.current === displayIdentity)
+            setDisplayed(displayIdentity);
+        }}
+      />
+      {!ready ? (
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            styles.fallback,
+            { backgroundColor: colors.surface.raised },
+          ]}
+          testID={`${testID}-placeholder`}
+        >
+          <Headphones size={fallbackIconSize} color={colors.text.muted} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  frame: { overflow: "hidden" },
+  fallback: { alignItems: "center", justifyContent: "center" },
+});

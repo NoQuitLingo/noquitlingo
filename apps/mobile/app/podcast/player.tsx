@@ -90,11 +90,8 @@ import {
   getScopedPodcastActiveDownload,
   getScopedPodcastDownload,
 } from "../../src/features/podcast/downloadScope";
-import {
-  resolvePodcastPlayerArtworkUrls,
-  resolvePodcastPlayerDisplayEpisode,
-} from "../../src/features/podcast/playerDisplayEpisode";
-import { PodcastArtworkImage } from "../../src/features/podcast/PodcastArtworkImage";
+import { resolvePodcastPlayerDisplayEpisode } from "../../src/features/podcast/playerDisplayEpisode";
+import { CurrentPodcastArtworkImage } from "../../src/features/podcast/CurrentPodcastArtwork";
 import { resolvePodcastPlayerRouteSyncAction } from "../../src/features/podcast/playerRouteSync";
 import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
 import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
@@ -183,14 +180,13 @@ const formatCaptionLookaheadLabel = (
 
 function ArtworkTitleStage({ episode }: { episode: PodcastEpisode }) {
   const { t } = useI18n();
-  const artworkUrls = resolvePodcastPlayerArtworkUrls(episode);
   return (
     <PodcastArtworkTitleStage
       title={episode.title}
       subtitle={t("podcast:player.episode")}
       artwork={
-        <PodcastArtworkImage
-          uris={artworkUrls}
+        <CurrentPodcastArtworkImage
+          episode={episode}
           className="w-full h-full"
           fallbackIconSize={44}
         />
