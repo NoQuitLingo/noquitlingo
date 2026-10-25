@@ -145,7 +145,10 @@ import {
   type MobileTranscriptVisibility,
 } from "../../../src/features/player/mobileUnifiedPlayerLayout";
 import { buildNativeSentenceTokenSpans } from "../../../src/features/reading/native/renderSentenceTokens";
-import { getNativeSentenceTokenStyle } from "../../../src/features/reading/native/NativeSentence";
+import {
+  getNativeSentenceTokenJoinStyle,
+  getNativeSentenceTokenStyle,
+} from "../../../src/features/reading/native/NativeSentence";
 import { mobileRoutes } from "../../../src/navigation/routes";
 import {
   getHighlightStateSnapshot,
@@ -340,7 +343,10 @@ function InteractiveSegmentText({
             trackLookupItem(lookupText, segment);
           });
         }}
-        style={getNativeSentenceTokenStyle(span.variant, themeId)}
+        style={[
+          getNativeSentenceTokenStyle(span.variant, themeId),
+          getNativeSentenceTokenJoinStyle(span),
+        ]}
       >
         <Text className={tokenTextClass}>{span.text}</Text>
       </Pressable>

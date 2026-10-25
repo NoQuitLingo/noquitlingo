@@ -1,7 +1,13 @@
 import React from "react";
-import { FlatList } from "react-native";
+import { FlatList, StyleSheet } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native";
 import { useSettingsStore } from "@lumoralingo/store";
 
 import UnifiedPlayerRoute from "../../../app/player/[sourceType]/[contentId]";
@@ -336,6 +342,37 @@ it("keeps multiple manually revealed rows visible through time/navigation and re
   mockParams.contentId = "811";
   await player.tick(3);
   expect(screen.queryByText("listening")).toBeNull();
+});
+
+it("joins collocation underline edges across words and spaces in the real transcript renderer", async () => {
+  await renderPlayer();
+  fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+
+  const underlinedTokens = screen.root.findAll(
+    (token) =>
+      typeof token.type === "string" &&
+      StyleSheet.flatten(token.props.style)?.borderBottomWidth === 1.5,
+  );
+  const firstWord = underlinedTokens.find((token) =>
+    within(token).queryByText("Take"),
+  )!;
+  const lastWord = underlinedTokens.find((token) =>
+    within(token).queryByText("care"),
+  )!;
+  expect(StyleSheet.flatten(firstWord.props.style)).toMatchObject({
+    borderBottomRightRadius: 0,
+  });
+  const spacer = underlinedTokens[underlinedTokens.indexOf(firstWord) + 1];
+  expect(StyleSheet.flatten(spacer.props.style)).toMatchObject({
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    marginLeft: -1,
+    paddingHorizontal: 0,
+  });
+  expect(StyleSheet.flatten(lastWord.props.style)).toMatchObject({
+    borderBottomLeftRadius: 0,
+    marginLeft: -1,
+  });
 });
 
 it("allows word/collocation lookup in inactive revealed rows, including outside the preview window, without seeking or resuming follow", async () => {
