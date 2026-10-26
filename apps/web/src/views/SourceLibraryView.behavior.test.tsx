@@ -1064,22 +1064,25 @@ describe("SourceLibraryView", () => {
         expect(request).toEqual({
           sourceId: source.source_id,
           collectionKey: null,
-          itemsLimit: 50,
-          itemsOffset: 50,
+          itemsLimit: 49,
+          itemsOffset: 49,
         });
         return {
           sources: [
             {
               ...source,
               has_more_items: false,
-              items_offset: 50,
-              items: Array.from({ length: 5 }, (_, index) => ({
-                item_db_id: 101 + index,
-                item_id: `course-101-volume-${index + 1}`,
-                title: `Course 101 Volume ${index + 1}`,
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
-              })),
+              items_offset: 49,
+              items: [
+                firstPage[49]!,
+                ...Array.from({ length: 5 }, (_, index) => ({
+                  item_db_id: 101 + index,
+                  item_id: `course-101-volume-${index + 1}`,
+                  title: `Course 101 Volume ${index + 1}`,
+                  item_type: "book",
+                  mode_capabilities: { reading: "native" },
+                })),
+              ],
             },
           ],
         };
@@ -1261,7 +1264,7 @@ describe("SourceLibraryView", () => {
     });
     expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(2, {
       collectionKey: null,
-      itemsLimit: 50,
+      itemsLimit: 49,
       itemsOffset: 0,
       sourceId: "builtin:reading:local",
     });
@@ -1279,7 +1282,7 @@ describe("SourceLibraryView", () => {
     expect(screen.getAllByText("First Book").length).toBeGreaterThan(0);
     expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(3, {
       collectionKey: null,
-      itemsLimit: 50,
+      itemsLimit: 49,
       itemsOffset: 2,
       sourceId: "builtin:reading:local",
     });

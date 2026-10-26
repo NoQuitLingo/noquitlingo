@@ -929,7 +929,7 @@ describe("BooksLibraryScreen", () => {
       expect(pageRequests[0]!.path).toContain(
         "source_id=builtin%3Areading%3Alocal",
       );
-      expect(pageRequests[0]!.path).toContain("items_limit=50");
+      expect(pageRequests[0]!.path).toContain("items_limit=49");
       expect(
         pending
           .filter(({ path }) => !path.includes("source_id="))
@@ -952,7 +952,7 @@ describe("BooksLibraryScreen", () => {
                   ...readingSource,
                   items: [uploadedBook, ...(empty ? [] : readingSource.items)],
                   item_count: empty ? 1 : readingSource.items.length + 1,
-                  items_limit: 50,
+                  items_limit: 49,
                   items_offset: 0,
                   has_more_items: false,
                 },
@@ -1535,8 +1535,8 @@ describe("BooksLibraryScreen", () => {
     });
     expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
       collectionKey: null,
-      itemsLimit: 50,
-      itemsOffset: 50,
+      itemsLimit: 49,
+      itemsOffset: 49,
       sourceId: source.source_id,
     });
     const acquisitions = cacheFixture.request.mock.calls.length;
@@ -1707,7 +1707,7 @@ describe("BooksLibraryScreen", () => {
     await waitFor(() =>
       expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
         collectionKey: technologyCollection.collection_key,
-        itemsLimit: 50,
+        itemsLimit: 49,
         itemsOffset: 0,
         sourceId: "builtin:reading:local",
       }),
@@ -1717,7 +1717,7 @@ describe("BooksLibraryScreen", () => {
     await waitFor(() =>
       expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
         collectionKey: unclassifiedCollection.collection_key,
-        itemsLimit: 50,
+        itemsLimit: 49,
         itemsOffset: 0,
         sourceId: "builtin:reading:local",
       }),
@@ -2292,7 +2292,7 @@ describe("BooksLibraryScreen", () => {
           summary: "Local EPUB books",
           cover_url: null,
           item_count: 236,
-          items_limit: 50,
+          items_limit: 49,
           items_offset: 0,
           has_more_items: true,
           library_collections: [],
@@ -2340,8 +2340,8 @@ describe("BooksLibraryScreen", () => {
           summary: "Local EPUB books",
           cover_url: null,
           item_count: 236,
-          items_limit: 50,
-          items_offset: 50,
+          items_limit: 49,
+          items_offset: 49,
           has_more_items: true,
           library_collections: [],
           items: [
@@ -2369,17 +2369,17 @@ describe("BooksLibraryScreen", () => {
       title: `Page book ${index}`,
     });
     head.sources[0]!.items.push(
-      ...Array.from({ length: 48 }, (_, index) => filler(index)),
+      ...Array.from({ length: 47 }, (_, index) => filler(index)),
     );
     tail.sources[0]!.items.push(
-      ...Array.from({ length: 49 }, (_, index) => filler(48 + index)),
+      ...Array.from({ length: 48 }, (_, index) => filler(47 + index)),
     );
     // Background preparation can advance past the two foreground pages. Returning
-    // the head again at offset 100 relocates those IDs and invents an order change.
+    // the head again at offset 98 relocates those IDs and invents an order change.
     const allItems = [
       ...head.sources[0]!.items,
       ...tail.sources[0]!.items,
-      ...Array.from({ length: 136 }, (_, index) => filler(97 + index)),
+      ...Array.from({ length: 138 }, (_, index) => filler(95 + index)),
     ];
     let releaseTailPage!: () => void;
     let tailPageStarted!: () => void;
@@ -2401,14 +2401,14 @@ describe("BooksLibraryScreen", () => {
       async (request) => {
         if (request.itemsLimit === 0) return directory;
         const offset = request.itemsOffset ?? 0;
-        if (offset === 50) {
+        if (offset === 49) {
           tailPageStarted();
           await tailPage;
         }
         // Keep preparation live, but control its third response at the transport
-        // boundary. A 108-row local window legitimately fills beyond 100 once
+        // boundary. A 108-row local window legitimately fills beyond 98 once
         // that background page publishes; it is not a third foreground gesture.
-        if (offset >= 100) {
+        if (offset >= 98) {
           laterPageStarted();
           await laterPage;
         }
@@ -2438,7 +2438,7 @@ describe("BooksLibraryScreen", () => {
       });
       expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
         collectionKey: null,
-        itemsLimit: 50,
+        itemsLimit: 49,
         itemsOffset: 0,
         sourceId: "builtin:reading:local",
       });
@@ -2455,7 +2455,7 @@ describe("BooksLibraryScreen", () => {
       const acquisitions = cacheFixture.request.mock.calls.length;
       fireEvent(screen.getByTestId("source-shelf-grid"), "onEndReached");
       await waitFor(() =>
-        expect(screen.getAllByLabelText(/^Open .* details$/)).toHaveLength(50),
+        expect(screen.getAllByLabelText(/^Open .* details$/)).toHaveLength(49),
       );
       expect(cacheFixture.request).toHaveBeenCalledTimes(acquisitions);
       fireEvent(screen.getByTestId("source-shelf-grid"), "onEndReached");
@@ -2465,8 +2465,8 @@ describe("BooksLibraryScreen", () => {
       );
       expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
         collectionKey: null,
-        itemsLimit: 50,
-        itemsOffset: 50,
+        itemsLimit: 49,
+        itemsOffset: 49,
         sourceId: "builtin:reading:local",
       });
       expect(screen.getByLabelText("All collections, 236 items")).toBeTruthy();
@@ -2481,9 +2481,9 @@ describe("BooksLibraryScreen", () => {
             ),
           ),
         ),
-      ).toEqual([0, 50, 100]);
+      ).toEqual([0, 49, 98]);
       await waitFor(() =>
-        expect(screen.getAllByLabelText(/^Open .* details$/)).toHaveLength(100),
+        expect(screen.getAllByLabelText(/^Open .* details$/)).toHaveLength(98),
       );
       const itemButtons = screen
         .UNSAFE_getAllByType(Pressable)
@@ -2498,7 +2498,7 @@ describe("BooksLibraryScreen", () => {
         "Open Blocked Book details",
         "Open Book Two details",
       ]);
-      expect(itemButtons).toHaveLength(100);
+      expect(itemButtons).toHaveLength(98);
       await act(async () => {
         releaseLaterPage();
       });

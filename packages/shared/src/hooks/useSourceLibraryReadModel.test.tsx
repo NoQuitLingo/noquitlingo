@@ -671,14 +671,15 @@ describe("source library content and short-lived state model", () => {
           "items_offset",
         ) ?? 0,
       );
-      data.sources[0].items = Array.from({ length: 50 }, (_, index) => ({
+      // Short transport batches need not match the acquisition page bucket.
+      data.sources[0].items = Array.from({ length: 40 }, (_, index) => ({
         ...data.sources[0].items[0],
-        item_db_id: index < 49 ? index + 1 : 50 + offset / 50,
-        item_id: String(index < 49 ? index + 1 : 50 + offset / 50),
+        item_db_id: index < 39 ? index + 1 : 40 + offset / 40,
+        item_id: String(index < 39 ? index + 1 : 40 + offset / 40),
       }));
-      data.sources[0].item_count = 150;
+      data.sources[0].item_count = 120;
       data.sources[0].items_offset = offset;
-      data.sources[0].has_more_items = offset < 100;
+      data.sources[0].has_more_items = offset < 80;
       return Response.json(data);
     });
     await mount();
@@ -688,7 +689,7 @@ describe("source library content and short-lived state model", () => {
     await flush();
     expect(model.data.sources[0].items).toHaveLength(4);
     // Read the complete committed window without changing the remote cursor.
-    while (model.data.sources[0].items.length < 50) {
+    while (model.data.sources[0].items.length < 40) {
       await act(async () => {
         await model.actions.loadMore();
       });
@@ -703,7 +704,7 @@ describe("source library content and short-lived state model", () => {
         ([path]) =>
           new URL(path, "https://backend.test").searchParams.get(
             "items_offset",
-          ) === "50",
+          ) === "40",
       ),
     ).toBe(true);
     await act(async () => {
@@ -715,10 +716,10 @@ describe("source library content and short-lived state model", () => {
         ([path]) =>
           new URL(path, "https://backend.test").searchParams.get(
             "items_offset",
-          ) === "100",
+          ) === "80",
       ),
     ).toBe(true);
-    expect(model.data.sources[0].items).toHaveLength(52);
+    expect(model.data.sources[0].items).toHaveLength(42);
     expect(model.data.hasNextPage).toBe(false);
   });
 

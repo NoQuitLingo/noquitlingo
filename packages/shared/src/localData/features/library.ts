@@ -13,6 +13,7 @@ import {
   type LocalReadContext,
   type LocalResource,
   LocalDataError,
+  LOCAL_DATA_LIMITS,
 } from "../contracts";
 import {
   projectedRecord,
@@ -30,7 +31,9 @@ import {
   withdrawDedicatedShelfItem,
 } from "./libraryCatalog";
 
-const PAGE = 50;
+// Each EPUB can add two identity pointers, an item and a membership. Reserve
+// one more record for the source so the page and checkpoint still save atomically.
+const PAGE = Math.min(50, Math.floor((LOCAL_DATA_LIMITS.batchRecords - 1) / 4));
 const itemSearch = (item: LocalSourceLibrarySource["items"][number]) =>
   [
     item.title,

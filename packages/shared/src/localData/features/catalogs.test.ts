@@ -133,9 +133,9 @@ describe("retained catalog journeys", () => {
   it("keeps source items and local pagination after a page failure", async () => {
     const ctx = await context();
     const request = async (url: string) => {
-      const offset = Number(
-        new URL(url, "https://backend.test").searchParams.get("items_offset"),
-      );
+      const params = new URL(url, "https://backend.test").searchParams;
+      const offset = Number(params.get("items_offset"));
+      const limit = Number(params.get("items_limit"));
       return Response.json({
         sources: [
           {
@@ -144,9 +144,9 @@ describe("retained catalog journeys", () => {
             source_type: "reading",
             title: "Books",
             item_count: 180,
-            has_more_items: offset + 50 < 180,
+            has_more_items: offset + limit < 180,
             items: Array.from(
-              { length: Math.min(50, 180 - offset) },
+              { length: Math.min(limit, 180 - offset) },
               (_, index) => ({
                 item_db_id: offset + index + 1,
                 item_id: `book-${offset + index}`,

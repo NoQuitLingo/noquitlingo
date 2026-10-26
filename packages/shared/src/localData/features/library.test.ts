@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCacheScope } from "../../clientCache/identity";
 import { LocalDataRuntime } from "../runtime";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
+import { readingBookLocalResource } from "./readingBook";
 import {
   libraryDirectoryLocalResource,
   libraryPageLocalResource,
@@ -65,6 +66,66 @@ function transport(sizes: number[], total: number) {
 }
 
 describe("committed library continuation", () => {
+  it("acquires a full EPUB collection with canonical and filename pointers within atomic write limits", async () => {
+    const run = await (await fixture()).start();
+    const collectionKey = "intent:series:1";
+    const books = Array.from({ length: 80 }, (_, index) => ({
+      ...item(index),
+      content_revision: "rev1",
+      open_targets: {
+        reading: {
+          path: "/reading",
+          query: { book_id: `book-${index}.epub` },
+          canonical_source_id: item(index).item_id,
+          document_revision: "rev1",
+        },
+      },
+    }));
+    const request = vi.fn(async (path: string) => {
+      const query = new URL(path, "https://library-continuation.test")
+        .searchParams;
+      expect(query.get("collection_key")).toBe(collectionKey);
+      const offset = Number(query.get("items_offset"));
+      const limit = Number(query.get("items_limit"));
+      const items = books.slice(offset, offset + limit);
+      return Response.json({
+        sources: [
+          {
+            source_db_id: 1,
+            source_id: sourceId,
+            source_type: "reading",
+            title: "Reading",
+            items,
+            item_count: 80,
+            items_offset: offset,
+            items_limit: limit,
+            has_more_items: offset + items.length < 80,
+          },
+        ],
+      });
+    });
+    const options = { sourceId, collectionKey, locale: "en-US" };
+    expect(await synchronizeLibraryPage(run.context, request, options)).toBe(
+      true,
+    );
+    expect(await synchronizeLibraryPage(run.context, request, options)).toBe(
+      false,
+    );
+    const saved = await libraryPageLocalResource(request, {
+      ...options,
+      limit: 80,
+    }).read(run.context);
+    expect(saved.complete).toBe(true);
+    expect(saved.data?.source?.items.map((row) => row.item_db_id)).toEqual(
+      Array.from({ length: 80 }, (_, index) => index + 1),
+    );
+    for (const identity of ["epub:book-79:0", "book-79.epub"])
+      expect(
+        (await readingBookLocalResource(request, identity).read(run.context))
+          .data?.item_db_id,
+      ).toBe(80);
+  });
+
   it.each([null, "manual:books"])(
     "keeps a shelf unknown when only its directory metadata is committed (collection=%s)",
     async (collectionKey) => {
