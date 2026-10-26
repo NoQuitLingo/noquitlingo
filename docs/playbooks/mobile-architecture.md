@@ -111,7 +111,11 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   `MobileTopTabPager`, including icon/text metrics, native-scroll highlight, and
   underline behavior. Audiobook listening and Comic reader routes remain
   domain-owned; shared chrome does not merge queries, caches, mutations, or item
-  schemas.
+  schemas. Library uses the pager's lazy selected/adjacent-page mounting and
+  retains visited pages; do not eagerly mount distant category lists on Books
+  entry. Books estimates row height from its two-column, 2:3-cover geometry and
+  keeps roughly one extra row of render distance rather than several screens
+  of offscreen cards competing for React work and image requests.
 - Feature changes remove unavailable pages before mount and normalize an unavailable
   category to Books. The pager realigns physical indices when its category set changes,
   including RTL, without remounting retained shelves. Comic file routes use `FeatureRoute`;

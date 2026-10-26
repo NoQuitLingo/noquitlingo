@@ -143,7 +143,6 @@ export default function LibraryTabRoute() {
       <MobileNavBackdrop />
       <MobileTopTabPager
         activeTab={activeCategory}
-        mountAllPages
         navigationRequest={navigationRequest}
         onTabChange={handleCategoryChange}
         renderPage={renderPage}

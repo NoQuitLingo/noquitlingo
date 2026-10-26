@@ -4,6 +4,7 @@ import {
   type NativeSyntheticEvent,
   type StyleProp,
   Text,
+  useWindowDimensions,
   View,
   type ViewStyle,
 } from "react-native";
@@ -108,6 +109,12 @@ export function SourceShelfGrid({
   onSelectItem,
 }: SourceShelfGridProps) {
   const themedStyles = useThemedStyles(styles);
+  const { width } = useWindowDimensions();
+  // Two columns: 16pt side padding, 12pt gap, 2:3 covers and 84pt of
+  // metadata/row spacing. Underestimating these tall rows over-allocates cells
+  // before measurement and starts offscreen image work ahead of visible covers.
+  const estimatedRowHeight =
+    ((width - 44) / SOURCE_SHELF_COLUMN_COUNT) * 1.5 + 84;
   const { t } = useI18n();
   const resolvedEmptyMessage = emptyMessage ?? t("sources:library.empty.shelf");
   const resolvedLoadingMessage =
@@ -375,8 +382,8 @@ export function SourceShelfGrid({
           }}
           scrollEventThrottle={16}
           recycleItems
-          drawDistance={900}
-          estimatedItemSize={250}
+          drawDistance={estimatedRowHeight}
+          estimatedItemSize={estimatedRowHeight}
         />
       </View>
     </SelectedShelfContext.Provider>
