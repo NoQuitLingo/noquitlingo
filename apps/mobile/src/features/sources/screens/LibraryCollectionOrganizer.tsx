@@ -18,6 +18,7 @@ import {
 import {
   MAX_AI_PREVIEW_BOOKS,
   libraryCollectionOrganizerTitle,
+  libraryCollectionPreviewContext,
   hasConfirmedIntentScheme,
   itemCountForSource,
   pendingItemCount,
@@ -156,6 +157,9 @@ function SourceCollectionOrganizer({
   const { formatMessage, formatter, t } = useI18n();
   const router = useRouter();
   const requestControllerRef = useRef<AbortController | null>(null);
+  const previousPreviewRef = useRef<LibraryCollectionAIPreviewResponse | null>(
+    null,
+  );
   const [visible, setVisible] = useState(false);
   const [mode, setMode] = useState<OrganizerMode>("initial");
   const [step, setStep] = useState<OrganizerStep>("prompt");
@@ -204,6 +208,7 @@ function SourceCollectionOrganizer({
 
   const closeDialog = () => {
     if (step === "applying") return;
+    previousPreviewRef.current = null;
     requestControllerRef.current?.abort();
     requestControllerRef.current = null;
     setVisible(false);
@@ -214,6 +219,7 @@ function SourceCollectionOrganizer({
   };
 
   const finishSuccessfully = async (message: string) => {
+    previousPreviewRef.current = null;
     playMobileHaptic("confirm");
     requestControllerRef.current = null;
     setVisible(false);
@@ -235,10 +241,18 @@ function SourceCollectionOrganizer({
         {
           source_id: source.source_id,
           instruction: normalizedInstruction,
+          ...(previousPreviewRef.current
+            ? {
+                previous_preview: libraryCollectionPreviewContext(
+                  previousPreviewRef.current,
+                ),
+              }
+            : {}),
         },
         controller.signal,
       );
       if (controller.signal.aborted) return;
+      previousPreviewRef.current = preview;
       setInitialPreview(preview);
       setStep("initial-preview");
     } catch (requestError) {
@@ -291,6 +305,7 @@ function SourceCollectionOrganizer({
   };
 
   const openOrganizer = () => {
+    previousPreviewRef.current = null;
     setVisible(true);
     setError(null);
     setInitialPreview(null);

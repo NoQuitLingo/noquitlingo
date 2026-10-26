@@ -299,6 +299,67 @@ describe("LibraryCollectionOrganizer", () => {
     expect(onApplied).not.toHaveBeenCalled();
   });
 
+  it("refines the last proposal and forgets it when the organizer closes", async () => {
+    const client = createClient();
+    const revised = "Use English names and cover more topics.";
+    client.previewLibraryCollectionAI
+      .mockResolvedValueOnce(initialPreview)
+      .mockResolvedValue({ ...initialPreview, instruction: revised });
+    render(
+      <LibraryCollectionOrganizer
+        client={client}
+        onApplied={jest.fn()}
+        source={source()}
+      />,
+    );
+    fireEvent.press(screen.getByLabelText("Organize with AI"));
+    fireEvent.changeText(
+      screen.getByLabelText("How should this shelf be organized?"),
+      "Group by topic",
+    );
+    fireEvent.press(screen.getByRole("button", { name: "Send instruction" }));
+    expect(await screen.findByText("Technology")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Edit instruction" }));
+    fireEvent.changeText(
+      screen.getByLabelText("How should this shelf be organized?"),
+      revised,
+    );
+    fireEvent.press(screen.getByRole("button", { name: "Send instruction" }));
+    await waitFor(() =>
+      expect(client.previewLibraryCollectionAI).toHaveBeenNthCalledWith(
+        2,
+        {
+          source_id: "builtin:reading:local",
+          instruction: revised,
+          previous_preview: {
+            instruction: "Group by topic",
+            collections: [
+              {
+                title: "Technology",
+                summary: "Software and computing",
+                item_ids: ["book-a", "book-b"],
+              },
+            ],
+            unclassified_item_ids: ["book-c"],
+          },
+        },
+        expect.anything(),
+      ),
+    );
+    expect(await screen.findByText("Technology")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Close dialog" }));
+    fireEvent.press(screen.getByLabelText("Organize with AI"));
+    fireEvent.press(screen.getByRole("button", { name: "Send instruction" }));
+    await waitFor(() =>
+      expect(client.previewLibraryCollectionAI).toHaveBeenNthCalledWith(
+        3,
+        { source_id: "builtin:reading:local", instruction: revised },
+        expect.anything(),
+      ),
+    );
+    expect(await screen.findByText("Technology")).toBeTruthy();
+  });
+
   it("waits for explicit input, previews checked suggestions, and applies them", async () => {
     const client = createClient();
     const onApplied = jest.fn().mockResolvedValue(undefined);

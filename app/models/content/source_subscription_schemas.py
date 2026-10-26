@@ -120,23 +120,6 @@ class LocalSourceLibraryItem(BaseModel):
     updated_at: Optional[datetime] = None
 
 
-class LibraryCollectionAIPreviewRequest(BaseModel):
-    source_id: str = Field(
-        default="builtin:reading:local",
-        min_length=1,
-        max_length=200,
-    )
-    instruction: str = Field(min_length=1, max_length=1000)
-
-    @field_validator("source_id", "instruction")
-    @classmethod
-    def _strip_required_text(cls, value: str) -> str:
-        cleaned = value.strip()
-        if not cleaned:
-            raise ValueError("must not be blank")
-        return cleaned
-
-
 class LibraryCollectionAIBook(BaseModel):
     item_id: str
     title: str
@@ -175,6 +158,43 @@ class LibraryCollectionAICollection(BaseModel):
         )
         if any(len(value) > 500 for value in cleaned):
             raise ValueError("item ids must not exceed 500 characters")
+        return cleaned
+
+
+class LibraryCollectionAIPreviewContext(BaseModel):
+    instruction: str = Field(min_length=1, max_length=1000)
+    collections: List[LibraryCollectionAICollection] = Field(default_factory=list)
+    unclassified_item_ids: List[str] = Field(default_factory=list, max_length=300)
+
+    @field_validator("instruction")
+    @classmethod
+    def _strip_instruction(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("must not be blank")
+        return cleaned
+
+    @field_validator("unclassified_item_ids")
+    @classmethod
+    def _clean_item_ids(cls, values: List[str]) -> List[str]:
+        return LibraryCollectionAICollection._clean_item_ids(values)
+
+
+class LibraryCollectionAIPreviewRequest(BaseModel):
+    source_id: str = Field(
+        default="builtin:reading:local",
+        min_length=1,
+        max_length=200,
+    )
+    instruction: str = Field(min_length=1, max_length=1000)
+    previous_preview: Optional[LibraryCollectionAIPreviewContext] = None
+
+    @field_validator("source_id", "instruction")
+    @classmethod
+    def _strip_required_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("must not be blank")
         return cleaned
 
 
@@ -284,11 +304,9 @@ class LibraryCollectionAIPendingApplyRequest(BaseModel):
     pending_item_ids: List[str] = Field(min_length=1, max_length=300)
     existing_assignments: List[LibraryCollectionAIExistingAssignment] = Field(
         default_factory=list,
-        max_length=12,
     )
     proposed_collections: List[LibraryCollectionAICollection] = Field(
         default_factory=list,
-        max_length=12,
     )
 
     @field_validator("source_id", "inventory_fingerprint", "collection_fingerprint")
@@ -329,10 +347,7 @@ class LibraryCollectionAIApplyRequest(BaseModel):
     )
     instruction: str = Field(min_length=1, max_length=1000)
     inventory_fingerprint: str = Field(min_length=64, max_length=64)
-    collections: List[LibraryCollectionAICollection] = Field(
-        min_length=1,
-        max_length=12,
-    )
+    collections: List[LibraryCollectionAICollection] = Field(min_length=1)
 
     @field_validator("source_id", "instruction", "inventory_fingerprint")
     @classmethod

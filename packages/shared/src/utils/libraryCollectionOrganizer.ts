@@ -1,11 +1,28 @@
 import type {
   LibraryCollectionAIPendingPreviewResponse,
+  LibraryCollectionAIPreviewRequest,
+  LibraryCollectionAIPreviewResponse,
   LocalSourceLibrarySource,
 } from "@lumoralingo/api";
 
 import type { I18nRuntime } from "@lumoralingo/i18n";
 
 export const MAX_AI_PREVIEW_BOOKS = 300;
+
+/** Keep only the previous proposal's decision context, not item metadata or diagnostics. */
+export const libraryCollectionPreviewContext = (
+  preview: LibraryCollectionAIPreviewResponse,
+): NonNullable<LibraryCollectionAIPreviewRequest["previous_preview"]> => ({
+  instruction: preview.instruction,
+  collections: (preview.collections ?? []).map((collection) => ({
+    title: collection.title,
+    summary: collection.summary,
+    item_ids: collection.item_ids ?? [],
+  })),
+  unclassified_item_ids: (preview.unclassified_items ?? []).map(
+    (item) => item.item_id,
+  ),
+});
 
 export const supportsLibraryCollectionOrganizer = (
   source: LocalSourceLibrarySource | null | undefined,

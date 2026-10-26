@@ -101,6 +101,7 @@ async def preview_ai_library_collections(
             user_id=user_id,
             source_id=payload.source_id,
             instruction=payload.instruction,
+            previous_preview=payload.previous_preview,
         )
     except library_collection_intent_service.LibraryCollectionIntentError as exc:
         _raise_collection_intent_http_error(exc)

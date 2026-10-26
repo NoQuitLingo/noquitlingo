@@ -9015,6 +9015,15 @@ export interface components {
             /** Unclassified Items */
             unclassified_items?: components["schemas"]["LibraryCollectionAIBook"][];
         };
+        /** LibraryCollectionAIPreviewContext */
+        LibraryCollectionAIPreviewContext: {
+            /** Instruction */
+            instruction: string;
+            /** Collections */
+            collections?: components["schemas"]["LibraryCollectionAICollection"][];
+            /** Unclassified Item Ids */
+            unclassified_item_ids?: string[];
+        };
         /** LibraryCollectionAIPreviewQuality */
         LibraryCollectionAIPreviewQuality: {
             /**
@@ -9046,6 +9055,7 @@ export interface components {
             source_id: string;
             /** Instruction */
             instruction: string;
+            previous_preview?: components["schemas"]["LibraryCollectionAIPreviewContext"] | null;
         };
         /** LibraryCollectionAIPreviewResponse */
         LibraryCollectionAIPreviewResponse: {

@@ -6,6 +6,7 @@ import type { LocalSourceLibrarySource } from "@lumoralingo/api";
 import {
   MAX_AI_PREVIEW_BOOKS,
   libraryCollectionOrganizerTitle,
+  libraryCollectionPreviewContext,
   hasConfirmedIntentScheme,
   itemCountForSource,
   pendingItemCount,
@@ -122,6 +123,9 @@ function SourceCollectionOrganizer({
   const { formatter, t } = useI18n();
   const navigate = useNavigate();
   const requestControllerRef = useRef<AbortController | null>(null);
+  const previousPreviewRef = useRef<LibraryCollectionAIPreviewResponse | null>(
+    null,
+  );
   const [isOpen, setIsOpen] = useState(false);
   const [mode, setMode] = useState<OrganizerMode>("initial");
   const [step, setStep] = useState<OrganizerStep>("prompt");
@@ -171,6 +175,7 @@ function SourceCollectionOrganizer({
 
   const closeDialog = () => {
     if (step === "applying") return;
+    previousPreviewRef.current = null;
     requestControllerRef.current?.abort();
     requestControllerRef.current = null;
     setIsOpen(false);
@@ -181,6 +186,7 @@ function SourceCollectionOrganizer({
   };
 
   const finishSuccessfully = async (message: string) => {
+    previousPreviewRef.current = null;
     requestControllerRef.current = null;
     setIsOpen(false);
     setStep("prompt");
@@ -201,10 +207,18 @@ function SourceCollectionOrganizer({
         {
           source_id: source.source_id,
           instruction: normalizedInstruction,
+          ...(previousPreviewRef.current
+            ? {
+                previous_preview: libraryCollectionPreviewContext(
+                  previousPreviewRef.current,
+                ),
+              }
+            : {}),
         },
         controller.signal,
       );
       if (controller.signal.aborted) return;
+      previousPreviewRef.current = preview;
       setInitialPreview(preview);
       setStep("initial-preview");
     } catch (requestError) {
@@ -243,6 +257,7 @@ function SourceCollectionOrganizer({
   };
 
   const openOrganizer = () => {
+    previousPreviewRef.current = null;
     setIsOpen(true);
     setError(null);
     setInitialPreview(null);

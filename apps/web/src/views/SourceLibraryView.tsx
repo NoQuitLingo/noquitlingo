@@ -1611,6 +1611,7 @@ export default function SourceLibraryView() {
                     action={
                       aiOrganizerSource ? (
                         <LibraryCollectionOrganizer
+                          key={getWebClientCache().getScope() ?? "unbound"}
                           source={aiOrganizerSource}
                           onApplied={handleLibraryCollectionsApplied}
                         />

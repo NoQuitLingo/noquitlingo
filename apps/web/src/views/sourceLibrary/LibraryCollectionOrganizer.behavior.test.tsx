@@ -219,6 +219,84 @@ describe("LibraryCollectionOrganizer", () => {
     expect(onApplied).not.toHaveBeenCalled();
   });
 
+  it("refines the last proposal and forgets it when the organizer closes", async () => {
+    const user = userEvent.setup();
+    const revised = "Use English names and cover more topics.";
+    const preview = {
+      source_id: "builtin:reading:local",
+      instruction: "Group by topic",
+      inventory_fingerprint: inventoryFingerprint,
+      collections: [
+        {
+          candidate_key: "candidate:technology",
+          title: "Technology",
+          summary: "Software and systems",
+          item_ids: [book.item_id],
+          item_count: 1,
+          items: [book],
+        },
+      ],
+      unclassified_items: [{ item_id: "other-book", title: "Another book" }],
+    };
+    libraryCollectionAIMocks.preview
+      .mockResolvedValueOnce(preview)
+      .mockResolvedValue({ ...preview, instruction: revised });
+    renderOrganizer(initialSource());
+    await user.click(screen.getByRole("button", { name: "Organize with AI" }));
+    await user.type(
+      screen.getByLabelText("How should this shelf be organized?"),
+      "Group by topic",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Preview organization" }),
+    );
+    expect(await screen.findByText("Technology")).toBeVisible();
+    await user.click(
+      screen.getByRole("button", { name: "Change instruction" }),
+    );
+    const input = screen.getByLabelText("How should this shelf be organized?");
+    await user.clear(input);
+    await user.type(input, revised);
+    await user.click(
+      screen.getByRole("button", { name: "Preview organization" }),
+    );
+    await waitFor(() =>
+      expect(libraryCollectionAIMocks.preview).toHaveBeenNthCalledWith(
+        2,
+        {
+          source_id: "builtin:reading:local",
+          instruction: revised,
+          previous_preview: {
+            instruction: "Group by topic",
+            collections: [
+              {
+                title: "Technology",
+                summary: "Software and systems",
+                item_ids: [book.item_id],
+              },
+            ],
+            unclassified_item_ids: ["other-book"],
+          },
+        },
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(await screen.findByText("Technology")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Close dialog" }));
+    await user.click(screen.getByRole("button", { name: "Organize with AI" }));
+    await user.click(
+      screen.getByRole("button", { name: "Preview organization" }),
+    );
+    await waitFor(() =>
+      expect(libraryCollectionAIMocks.preview).toHaveBeenNthCalledWith(
+        3,
+        { source_id: "builtin:reading:local", instruction: revised },
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(await screen.findByText("Technology")).toBeVisible();
+  });
+
   it("previews and applies an initial organization only after user actions", async () => {
     const user = userEvent.setup();
     const onApplied = renderOrganizer(initialSource());

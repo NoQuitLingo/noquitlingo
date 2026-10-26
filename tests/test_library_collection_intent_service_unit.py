@@ -6,6 +6,9 @@ from contextlib import asynccontextmanager
 import pytest
 from sqlalchemy import select
 
+from app.models.content.source_subscription_schemas import (
+    LibraryCollectionAIPendingApplyRequest,
+)
 from app.models.orm import (
     ContentSource,
     LibraryCollectionIntent,
@@ -435,7 +438,252 @@ async def test_pending_state_sync_does_not_write_when_item_ids_are_unchanged(
 
 
 @pytest.mark.asyncio
-async def test_preview_repairs_oversized_taxonomy_and_falls_back_on_disagreement(
+async def test_preview_refines_previous_proposal_without_anchoring_the_verifier(
+    client, db_session, monkeypatch
+):
+    source = await _add_reading_source(db_session)
+    db_session.add_all(
+        [
+            _book(
+                source,
+                item_id="dune",
+                title="Dune",
+                author="Frank Herbert",
+                summary="Science fiction.",
+            ),
+            _book(
+                source,
+                item_id="xunit",
+                title="xUnit Test Patterns",
+                author="Gerard Meszaros",
+                summary="Software testing.",
+            ),
+        ]
+    )
+    await db_session.flush()
+    await _include_books(db_session, "dune", "xunit")
+    previous = {
+        "instruction": "Group fiction books.",
+        "collections": [
+            {
+                "title": "Fiction",
+                "summary": "Fiction books.",
+                "item_ids": ["dune", "removed-book"],
+            }
+        ],
+        "unclassified_item_ids": ["xunit", "not-visible"],
+    }
+    taxonomy = {
+        "collections": [
+            {"title": "Fiction", "summary": "Fiction books."},
+            {"title": "Software", "summary": "Software engineering and testing."},
+        ]
+    }
+    assignments = {
+        "assignments": [
+            {"item_id": "dune", "collection_keys": ["candidate:1"]},
+            {"item_id": "xunit", "collection_keys": ["candidate:2"]},
+        ]
+    }
+    fake_llm = FakeLLMService(
+        json.dumps(taxonomy), json.dumps(assignments), json.dumps(assignments)
+    )
+    monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
+    instruction = "Keep fiction and cover the previously unclassified software books."
+    response = await client.post(
+        "/api/content/library-collections/ai/preview",
+        json={"instruction": instruction, "previous_preview": previous},
+    )
+    assert response.status_code == 200
+    taxonomy_input = json.loads(fake_llm.calls[0]["messages"][1]["content"])
+    assert taxonomy_input["instruction"] == instruction
+    assert taxonomy_input["previous_preview"] == {
+        "instruction": "Group fiction books.",
+        "collections": [
+            {"title": "Fiction", "summary": "Fiction books.", "item_ids": ["dune"]}
+        ],
+        "unclassified_item_ids": ["xunit"],
+    }
+    assert response.json()["unclassified_items"] == []
+    for call in fake_llm.calls[1:]:
+        assert "previous_preview" not in json.loads(call["messages"][1]["content"])
+
+
+@pytest.mark.asyncio
+async def test_preview_and_apply_do_not_impose_an_arbitrary_collection_count(
+    client, db_session, monkeypatch
+):
+    source = await _add_reading_source(db_session)
+    db_session.add(
+        _book(
+            source,
+            item_id="dune",
+            title="Dune",
+            author="Frank Herbert",
+            summary="Science fiction.",
+        )
+    )
+    await db_session.flush()
+    await _include_books(db_session, "dune")
+    taxonomy = {
+        "collections": [
+            {"title": f"Category {index}", "summary": f"Reusable criterion {index}."}
+            for index in range(1, 14)
+        ]
+    }
+    assignments = {
+        "assignments": [{"item_id": "dune", "collection_keys": ["candidate:13"]}]
+    }
+    fake_llm = FakeLLMService(
+        json.dumps(taxonomy), json.dumps(assignments), json.dumps(assignments)
+    )
+    monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
+    response = await client.post(
+        "/api/content/library-collections/ai/preview",
+        json={"instruction": "Use as many useful collections as needed."},
+    )
+    assert response.status_code == 200
+    preview = response.json()
+    assert len(preview["collections"]) == 13
+    assert preview["collections"][-1]["item_ids"] == ["dune"]
+    applied = await client.post(
+        "/api/content/library-collections/ai/apply", json=_apply_payload(preview)
+    )
+    assert applied.status_code == 200
+    assert (
+        len(
+            [
+                group
+                for group in applied.json()["collections"]
+                if group["origin"] == "intent_llm"
+            ]
+        )
+        == 13
+    )
+
+
+@pytest.mark.asyncio
+async def test_refinement_context_budget_fails_explicitly_before_ai(
+    client, db_session, monkeypatch
+):
+    source = await _add_reading_source(db_session)
+    db_session.add(
+        _book(
+            source,
+            item_id="dune",
+            title="Dune",
+            author="Frank Herbert",
+            summary="Science fiction.",
+        )
+    )
+    await db_session.flush()
+    await _include_books(db_session, "dune")
+    fake_llm = FakeLLMService()
+    monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
+    monkeypatch.setattr(
+        library_collection_intent_service, "MAX_PREVIEW_CONTEXT_CHARS", 1400
+    )
+    response = await client.post(
+        "/api/content/library-collections/ai/preview",
+        json={
+            "instruction": "Improve coverage.",
+            "previous_preview": {
+                "instruction": "Group by topic.",
+                "collections": [
+                    {
+                        "title": f"Topic {index}",
+                        "summary": "x" * 500,
+                        "item_ids": ["dune"],
+                    }
+                    for index in range(3)
+                ],
+                "unclassified_item_ids": [],
+            },
+        },
+    )
+    assert response.status_code == 413
+    assert fake_llm.calls == []
+
+
+@pytest.mark.asyncio
+async def test_pending_preview_and_apply_allow_new_topics_after_twelve_collections(
+    monkeypatch,
+):
+    existing = [
+        {
+            "collection_key": f"intent:{index}",
+            "title": f"Topic {index}",
+            "criterion": f"Criterion {index}",
+        }
+        for index in range(13)
+    ]
+    fake_llm = FakeLLMService(
+        json.dumps(
+            {
+                "collections": [
+                    {"title": "Running", "summary": "Running training and fitness."}
+                ]
+            }
+        )
+    )
+    monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
+    (
+        groups,
+        warnings,
+    ) = await library_collection_intent_service._generate_pending_taxonomy(
+        instruction="Group by topic.",
+        existing_categories=existing,
+        contexts=[
+            library_collection_intent_service._BookContext(
+                item_id="new",
+                title="Marathon Training",
+                author=None,
+                summary="Running training.",
+                language="en",
+                source_format="epub",
+                published_at=None,
+                folder_label=None,
+            )
+        ],
+    )
+    assert [group["title"] for group in groups] == ["Running"]
+    assert warnings == []
+    payload = LibraryCollectionAIPendingApplyRequest(
+        inventory_fingerprint="a" * 64,
+        collection_fingerprint="b" * 64,
+        pending_item_ids=["new"],
+        existing_assignments=[
+            {"collection_key": category["collection_key"], "item_ids": []}
+            for category in existing
+        ],
+        proposed_collections=[
+            {
+                "title": "Running",
+                "summary": "Running training and fitness.",
+                "item_ids": ["new"],
+            }
+        ],
+    )
+    assignments, proposed, covered = (
+        library_collection_intent_service._validate_pending_apply_decisions(
+            pending_item_ids={"new"},
+            intent_collections=[
+                UserLibraryCollection(
+                    collection_key=category["collection_key"], title=category["title"]
+                )
+                for category in existing
+            ],
+            existing_assignments=payload.existing_assignments,
+            proposed_collections=payload.proposed_collections,
+        )
+    )
+    assert len(assignments) == 13
+    assert [group["title"] for group in proposed] == ["Running"]
+    assert covered == {"new"}
+
+
+@pytest.mark.asyncio
+async def test_preview_repairs_invalid_taxonomy_and_falls_back_on_disagreement(
     client,
     db_session,
     monkeypatch,
@@ -461,15 +709,12 @@ async def test_preview_repairs_oversized_taxonomy_and_falls_back_on_disagreement
     )
     await db_session.flush()
     await _include_books(db_session, "tree-house", "xunit")
-    oversized_taxonomy = [
-        {
-            "title": f"Category {index}",
-            "summary": f"Criterion {index}",
-        }
-        for index in range(1, 14)
+    invalid_taxonomy = [
+        {"title": "All", "summary": "A reserved system collection."},
+        {"title": "Fiction", "summary": "Fiction books."},
     ]
     fake_llm = FakeLLMService(
-        json.dumps({"collections": oversized_taxonomy}),
+        json.dumps({"collections": invalid_taxonomy}),
         json.dumps(
             {
                 "collections": [
@@ -535,7 +780,7 @@ async def test_preview_repairs_oversized_taxonomy_and_falls_back_on_disagreement
         "fallback_item_count": 1,
         "fallback_item_ids": ["xunit"],
         "warnings": [
-            "The first taxonomy exceeded 12 collections and was regenerated.",
+            "The first taxonomy failed validation and was regenerated.",
             "1 book had inconsistent AI assignments; disputed memberships were left unclassified.",
         ],
     }
@@ -605,7 +850,7 @@ async def test_preview_uses_primary_assignments_when_verifier_is_unavailable(
 
 
 @pytest.mark.asyncio
-async def test_preview_uses_first_twelve_taxonomy_groups_when_repair_is_unavailable(
+async def test_preview_keeps_valid_taxonomy_groups_when_repair_is_unavailable(
     client,
     db_session,
     monkeypatch,
@@ -631,6 +876,7 @@ async def test_preview_uses_first_twelve_taxonomy_groups_when_repair_is_unavaila
                     }
                     for index in range(1, 14)
                 ]
+                + [{"title": "All", "summary": "A reserved system collection."}]
             }
         ),
         RuntimeError("taxonomy repair unavailable"),
@@ -654,19 +900,19 @@ async def test_preview_uses_first_twelve_taxonomy_groups_when_repair_is_unavaila
     await _include_books(db_session, "dune")
     response = await client.post(
         "/api/content/library-collections/ai/preview",
-        json={"instruction": "Use no more than twelve categories"},
+        json={"instruction": "Use as many useful categories as needed"},
     )
 
     assert response.status_code == 200
     payload = response.json()
-    assert len(payload["collections"]) == 12
+    assert len(payload["collections"]) == 13
     assert payload["quality"] == {
         "status": "degraded",
         "checked_item_count": 1,
         "fallback_item_count": 0,
         "fallback_item_ids": [],
         "warnings": [
-            "Taxonomy repair was unavailable; the first 12 valid collections were used."
+            "Taxonomy repair was unavailable; all 13 valid collections were used."
         ],
     }
 
