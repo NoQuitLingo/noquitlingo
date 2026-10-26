@@ -1,5 +1,5 @@
 diff --git a/android/src/main/java/expo/modules/audio/AudioModule.kt b/android/src/main/java/expo/modules/audio/AudioModule.kt
-index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..109afa9e652f2fe8db3440fa11d1066eca091166 100644
+index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..b3b34eed0fd37f0f769574d00ae1cdb99e3ddd04 100644
 --- a/android/src/main/java/expo/modules/audio/AudioModule.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioModule.kt
 @@ -6,6 +6,7 @@ import android.content.Context
@@ -40,7 +40,52 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..109afa9e652f2fe8db3440fa11d1066e
        }
      }
  
-@@ -668,7 +672,8 @@ class AudioModule : Module() {
+@@ -351,7 +355,7 @@ class AudioModule : Module() {
+     }
+ 
+     Class(AudioPlayer::class) {
+-      Constructor { source: AudioSource?, updateInterval: Double, keepAudioSessionActive: Boolean, preferredForwardBufferDuration: Double ->
++      Constructor { source: AudioSource?, updateInterval: Double, keepAudioSessionActive: Boolean, preferredForwardBufferDuration: Double, enableRecentAudio: Boolean? ->
+         val mediaSource = createMediaItem(source)
+         val bufferDurationMs = (preferredForwardBufferDuration * 1000).toLong()
+         runOnMain {
+@@ -360,7 +364,8 @@ class AudioModule : Module() {
+             appContext,
+             mediaSource,
+             updateInterval,
+-            bufferDurationMs
++            bufferDurationMs,
++            if (enableRecentAudio == true) RecentPcmRing() else null
+           )
+           player.onPlaybackStateChange = { isPlaying ->
+             if (!isPlaying && shouldReleaseFocus()) {
+@@ -531,7 +536,25 @@ class AudioModule : Module() {
+         }
+       }
+ 
++      Property("recentAudioEpoch") { player -> player.recentAudio?.epoch()?.toDouble() ?: -1.0 }
++
++      AsyncFunction("snapshotRecentAudio") { player: AudioPlayer, seconds: Int ->
++        val head = runOnMain {
++          if (player.ref.playbackState == Player.STATE_BUFFERING) Double.NaN else player.currentTime
++        }
++        val captured = player.recentAudio?.snapshot(head, seconds)
++        captured?.let {
++          mapOf(
++            "pcmBase64" to android.util.Base64.encodeToString(it.pcm, android.util.Base64.NO_WRAP),
++            "mediaStartSeconds" to it.mediaStart,
++            "mediaEndSeconds" to it.mediaEnd,
++            "epoch" to it.epoch.toDouble()
++          )
++        }
++      }
++
+       AsyncFunction("seekTo") { player: AudioPlayer, seekTime: Double, _: Double?, _: Double? ->
++        player.recentAudio?.reset(seekTime * 1e6)
+         player.seekTo(seekTime)
+       }.runOnQueue(Queues.MAIN)
+ 
+@@ -668,7 +691,8 @@ class AudioModule : Module() {
              appContext,
              sources,
              updateInterval,
@@ -50,7 +95,7 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..109afa9e652f2fe8db3440fa11d1066e
            )
            playlist.loopMode = loop
            playlist.setMediaItemCreator { source ->
-@@ -915,9 +920,57 @@ class AudioModule : Module() {
+@@ -915,9 +939,57 @@ class AudioModule : Module() {
    }
  
    @Suppress("DEPRECATION")
@@ -111,6 +156,39 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..109afa9e652f2fe8db3440fa11d1066e
    }
  
    private fun retrieveStreamType(uri: Uri): Int = Util.inferContentType(uri)
+diff --git a/android/src/main/java/expo/modules/audio/AudioPlayer.kt b/android/src/main/java/expo/modules/audio/AudioPlayer.kt
+index c76a9fd2a53743a691782e0f67d0d71401df58f6..fd0c04b9c5c0c415ebac8423fd7a492043b47f0d 100644
+--- a/android/src/main/java/expo/modules/audio/AudioPlayer.kt
++++ b/android/src/main/java/expo/modules/audio/AudioPlayer.kt
+@@ -32,9 +32,11 @@ class AudioPlayer(
+   appContext: AppContext,
+   source: MediaSource?,
+   updateInterval: Double,
+-  bufferDurationMs: Long = 0
++  bufferDurationMs: Long = 0,
++  val recentAudio: RecentPcmRing? = null
+ ) : BaseAudioPlayer(
+   player = ExoPlayer.Builder(context)
++    .apply { if (recentAudio != null) setRenderersFactory(RecentAudioRenderersFactory(context, recentAudio)) }
+     .setLooper(context.mainLooper)
+     .setAudioAttributes(AudioAttributes.DEFAULT, false)
+     .setSeekForwardIncrementMs(SEEK_JUMP_INTERVAL_MS)
+@@ -91,6 +93,7 @@ class AudioPlayer(
+   }
+ 
+   fun setMediaSource(source: MediaSource) {
++    recentAudio?.reset(0.0)
+     previousPlaybackState = Player.STATE_IDLE
+     ref.setMediaSource(source)
+     ref.prepare()
+@@ -277,6 +280,7 @@ class AudioPlayer(
+   }
+ 
+   override fun releasePlayer() {
++    recentAudio?.reset(Double.NaN)
+     mediaSession.release()
+     if (isActiveForLockScreen) {
+       serviceConnection.playbackServiceBinder?.service?.unregisterPlayer()
 diff --git a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
 index f3536d571535db7d6af57f568fce0d7c0b3fb674..fb225760fe6d6f3239b30d8969ca142be7ddbbeb 100644
 --- a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
@@ -216,11 +294,206 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..1bcd60b1cfc6dc4832d07aaf3dc33f1c
    }
  
    private fun startCaptureLoop(recorder: AudioRecord, config: ResolvedAudioConfig) {
+diff --git a/android/src/main/java/expo/modules/audio/RecentAudioRenderersFactory.kt b/android/src/main/java/expo/modules/audio/RecentAudioRenderersFactory.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..0a57a441951b0a1a589f6c5cbf9199651973d0a6
+--- /dev/null
++++ b/android/src/main/java/expo/modules/audio/RecentAudioRenderersFactory.kt
+@@ -0,0 +1,64 @@
++package expo.modules.audio
++
++import android.content.Context
++import androidx.media3.common.C
++import androidx.media3.common.Format
++import androidx.media3.common.MimeTypes
++import androidx.media3.common.util.UnstableApi
++import androidx.media3.exoplayer.DefaultRenderersFactory
++import androidx.media3.exoplayer.audio.AudioOffloadSupport
++import androidx.media3.exoplayer.audio.AudioSink
++import androidx.media3.exoplayer.audio.DefaultAudioSink
++import androidx.media3.exoplayer.audio.ForwardingAudioSink
++import java.nio.ByteBuffer
++
++@UnstableApi
++internal class RecentAudioRenderersFactory(context: Context, private val ring: RecentPcmRing) : DefaultRenderersFactory(context) {
++  override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink {
++    return RecentAudioSink(DefaultAudioSink.Builder(context).setEnableFloatOutput(false).setEnableAudioTrackPlaybackParams(false).build(), ring)
++  }
++}
++
++@UnstableApi
++private class RecentAudioSink(delegate: AudioSink, private val ring: RecentPcmRing) : ForwardingAudioSink(delegate) {
++  private var rate = 0
++  private var channels = 0
++  private var streamOffsetUs = 0L
++  private var bufferIdentity = 0
++  private var bufferTimeUs = Long.MIN_VALUE
++  private var bufferLimit = 0
++  private var firstPosition = 0
++
++  override fun configure(format: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
++    super.configure(format, specifiedBufferSize, outputChannels)
++    rate = if (format.sampleMimeType == MimeTypes.AUDIO_RAW && format.pcmEncoding == C.ENCODING_PCM_16BIT) format.sampleRate else 0
++    channels = format.channelCount
++    ring.configure(rate)
++  }
++
++  override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
++    val before = buffer.position()
++    val result = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
++    if (rate <= 0 || channels <= 0 || channels > 8 || presentationTimeUs == C.TIME_UNSET) return result
++    val identity = System.identityHashCode(buffer)
++    if (identity != bufferIdentity || presentationTimeUs != bufferTimeUs || buffer.limit() != bufferLimit || before < firstPosition) {
++      bufferIdentity = identity; bufferTimeUs = presentationTimeUs; bufferLimit = buffer.limit(); firstPosition = before
++    }
++    val offset = (before - firstPosition) / (channels * 2)
++    val frames = (buffer.position() - before) / (channels * 2)
++    ring.append(buffer, before, frames, channels, (presentationTimeUs - streamOffsetUs).toDouble() + offset * 1e6 / rate)
++    return result
++  }
++
++  override fun setOutputStreamOffsetUs(value: Long) { streamOffsetUs = value; super.setOutputStreamOffsetUs(value) }
++  private fun resetHistory() { bufferTimeUs = Long.MIN_VALUE; ring.reset(Double.NaN) }
++  override fun flush() { resetHistory(); super.flush() }
++  override fun reset() { resetHistory(); super.reset() }
++  override fun release() { resetHistory(); super.release() }
++  override fun handleDiscontinuity() { resetHistory(); super.handleDiscontinuity() }
++  override fun supportsFormat(format: Format): Boolean = format.sampleMimeType == MimeTypes.AUDIO_RAW && super.supportsFormat(format)
++  override fun getFormatSupport(format: Format): Int = if (format.sampleMimeType == MimeTypes.AUDIO_RAW) super.getFormatSupport(format) else AudioSink.SINK_FORMAT_UNSUPPORTED
++  override fun getFormatOffloadSupport(format: Format): AudioOffloadSupport = AudioOffloadSupport.DEFAULT_UNSUPPORTED
++  override fun setOffloadMode(offloadMode: Int) { super.setOffloadMode(AudioSink.OFFLOAD_MODE_DISABLED) }
++  override fun enableTunnelingV21() { super.disableTunneling() }
++}
+diff --git a/android/src/main/java/expo/modules/audio/RecentPcmRing.java b/android/src/main/java/expo/modules/audio/RecentPcmRing.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..992b297a3814e3b0ae534c65396cb1625bc4ce23
+--- /dev/null
++++ b/android/src/main/java/expo/modules/audio/RecentPcmRing.java
+@@ -0,0 +1,110 @@
++package expo.modules.audio;
++
++import java.nio.ByteBuffer;
++import java.nio.ByteOrder;
++import java.nio.ShortBuffer;
++
++/** Bounded pre-speed audio history. No JS callbacks, file IO or network in the tap. */
++public final class RecentPcmRing {
++  private short[] pcm = new short[0];
++  private final short[] scratch = new short[8192];
++  private int sampleRate;
++  private long epoch, written;
++  private double originUs, targetUs = Double.NaN;
++  private boolean hasOrigin;
++
++  public synchronized long epoch() { return epoch; }
++
++  public synchronized void reset(double targetUs) {
++    this.targetUs = targetUs;
++    epoch++;
++    written = 0;
++    hasOrigin = false;
++  }
++
++  public synchronized void configure(int rate) {
++    if (rate <= 0 || rate > 96000) { reset(Double.NaN); sampleRate = 0; return; }
++    if (sampleRate != rate) {
++      pcm = new short[rate * 35];
++      sampleRate = rate;
++      reset(Double.NaN);
++    }
++  }
++
++  public synchronized void append(ByteBuffer input, int offset, int frames, int channels, double startUs) {
++    if (sampleRate == 0 || frames <= 0 || channels <= 0 || channels > 8 || !Double.isFinite(startUs)) return;
++    double endUs = startUs + frames * 1e6 / sampleRate;
++    if (Double.isFinite(targetUs)) {
++      if (endUs < targetUs - 50000 || startUs > targetUs + 1000000) return;
++      targetUs = Double.NaN;
++    }
++    if (hasOrigin && Math.abs(startUs - (originUs + written * 1e6 / sampleRate)) > 2e6 / sampleRate + 2) reset(Double.NaN);
++    if (!hasOrigin) { originUs = startUs; hasOrigin = true; }
++    ByteBuffer bytes = input.duplicate().order(ByteOrder.LITTLE_ENDIAN);
++    bytes.position(offset);
++    bytes.limit(offset + frames * channels * 2);
++    ShortBuffer samples = bytes.asShortBuffer();
++    for (int first = 0; first < frames;) {
++      int count = Math.min(frames - first, scratch.length / channels);
++      samples.get(scratch, 0, count * channels);
++      for (int frame = 0; frame < count; frame++) {
++        int sum = 0;
++        for (int channel = 0; channel < channels; channel++) sum += scratch[frame * channels + channel];
++        pcm[(int) ((written + first + frame) % pcm.length)] = (short) (sum / channels);
++      }
++      first += count;
++    }
++    written += frames;
++  }
++
++  public Snapshot snapshot(double playhead, int seconds) {
++    short[] storage;
++    long first, end, capturedEpoch;
++    int rate;
++    double startTime, endTime;
++    synchronized (this) {
++      if (!hasOrigin || sampleRate == 0 || !Double.isFinite(playhead) || (seconds != 15 && seconds != 30)) return null;
++      first = (long) Math.ceil((playhead - seconds - originUs / 1e6) * sampleRate - 1e-5);
++      end = (long) Math.floor((playhead - originUs / 1e6) * sampleRate + 1e-5);
++      if (first < Math.max(0, written - pcm.length) || end > written || end <= first || end - first > pcm.length) return null;
++      startTime = originUs / 1e6 + first / (double) sampleRate;
++      endTime = originUs / 1e6 + end / (double) sampleRate;
++      capturedEpoch = epoch;
++      rate = sampleRate;
++      storage = pcm;
++    }
++    short[] copy = new short[(int) (end - first)];
++    int offset = (int) (first % storage.length);
++    int initial = Math.min(copy.length, storage.length - offset);
++    System.arraycopy(storage, offset, copy, 0, initial);
++    if (initial < copy.length) System.arraycopy(storage, 0, copy, initial, copy.length - initial);
++    synchronized (this) {
++      if (epoch != capturedEpoch || storage != pcm || written - first > storage.length) return null;
++    }
++    return new Snapshot(resample(copy, rate), startTime, endTime, capturedEpoch);
++  }
++
++  /** Area resampling once per frozen window; no fractional packet-time drift. */
++  static byte[] resample(short[] samples, int rate) {
++    int frames = (int) Math.floor(samples.length * 16000.0 / rate);
++    ByteBuffer output = ByteBuffer.allocate(frames * 2).order(ByteOrder.LITTLE_ENDIAN);
++    double step = rate / 16000.0;
++    for (int index = 0; index < frames; index++) {
++      double start = index * step, end = (index + 1) * step, sum = 0;
++      for (int frame = (int) start; frame < Math.ceil(end) && frame < samples.length; frame++) {
++        sum += samples[frame] * (Math.min(end, frame + 1.0) - Math.max(start, frame));
++      }
++      output.putShort((short) Math.round(sum / step));
++    }
++    return output.array();
++  }
++
++  public static final class Snapshot {
++    public final byte[] pcm;
++    public final double mediaStart, mediaEnd;
++    public final long epoch;
++    Snapshot(byte[] pcm, double start, double end, long epoch) {
++      this.pcm = pcm; mediaStart = start; mediaEnd = end; this.epoch = epoch;
++    }
++  }
++}
 diff --git a/build/Audio.types.d.ts b/build/Audio.types.d.ts
-index 25604783649fe9b64f6655172f08471a5efcbf45..a5c70153dd104074b5ade29ab5ff32cf044aed83 100644
+index 25604783649fe9b64f6655172f08471a5efcbf45..2c8cfdf7d91450ec3479d642737f3e74809f94c3 100644
 --- a/build/Audio.types.d.ts
 +++ b/build/Audio.types.d.ts
-@@ -565,6 +565,14 @@ export type AudioMode = {
+@@ -39,6 +39,8 @@ export type AudioSource = string | number | null | {
+  * Options for configuring audio player behavior.
+  */
+ export type AudioPlayerOptions = {
++  /** Lumora: opt-in native, pre-speed rolling history. Requires a rebuilt client. */
++  enableRecentAudio?: boolean;
+     /**
+      * How often (in milliseconds) to emit playback status updates. Defaults to 500ms.
+      *
+@@ -565,6 +567,14 @@ export type AudioMode = {
       * @default false
       */
      shouldRouteThroughEarpiece: boolean;
@@ -235,11 +508,66 @@ index 25604783649fe9b64f6655172f08471a5efcbf45..a5c70153dd104074b5ade29ab5ff32cf
      /**
       * Whether audio recording should continue when the app moves to the background.
       *
+diff --git a/build/AudioModule.types.d.ts b/build/AudioModule.types.d.ts
+index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..e4c5c2b45fb9471af14340deb474e170735e832e 100644
+--- a/build/AudioModule.types.d.ts
++++ b/build/AudioModule.types.d.ts
+@@ -26,7 +26,15 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
+      * Initializes a new audio player instance with the given source.
+      * @hidden
+      */
+-    constructor(source: AudioSource, updateInterval: number, keepAudioSessionActive: boolean, preferredForwardBufferDuration: number);
++    constructor(source: AudioSource, updateInterval: number, keepAudioSessionActive: boolean, preferredForwardBufferDuration: number, enableRecentAudio?: boolean);
++  readonly recentAudioEpoch: number;
++  snapshotRecentAudio(seconds: 15 | 30): Promise<{
++    pcmBase64: string;
++    mediaStartSeconds: number;
++    mediaEndSeconds: number;
++    epoch: number;
++  } | null>;
++
+     /**
+      * Unique identifier for the player object.
+      */
 diff --git a/build/ExpoAudio.js b/build/ExpoAudio.js
-index 977ef78d69ddfa720f7897ee8f6392be9f33d988..afc53a3eaf5d4e157c3b96f286cc9f274e4c6391 100644
+index 977ef78d69ddfa720f7897ee8f6392be9f33d988..b6e58d233c82ed6a141bff8b052e5d3c91ab6189 100644
 --- a/build/ExpoAudio.js
 +++ b/build/ExpoAudio.js
-@@ -407,6 +407,7 @@ export async function setAudioModeAsync(mode) {
+@@ -68,18 +68,19 @@ if (!Platform.isTV || Platform.OS !== 'ios') {
+  * ```
+  */
+ export function useAudioPlayer(source = null, options = {}) {
+-    const { updateInterval = 500, downloadFirst = false, keepAudioSessionActive = false, preferredForwardBufferDuration = 0, } = options;
++    const { updateInterval = 500, downloadFirst = false, keepAudioSessionActive = false, preferredForwardBufferDuration = 0, enableRecentAudio = false, } = options;
+     // If downloadFirst is true, we don't need to resolve the source, because it will be resolved in the useEffect below.
+     // If downloadFirst is false, we resolve the source here.
+     // we call .replace() in the useEffect below to replace the source with the downloaded one.
+     const initialSource = useMemo(() => {
+         return downloadFirst ? null : resolveSource(source);
+     }, [JSON.stringify(source), downloadFirst]);
+-    const player = useReleasingSharedObject(() => new AudioModule.AudioPlayer(initialSource, updateInterval, keepAudioSessionActive, preferredForwardBufferDuration), [
++    const player = useReleasingSharedObject(() => new AudioModule.AudioPlayer(initialSource, updateInterval, keepAudioSessionActive, preferredForwardBufferDuration, enableRecentAudio), [
+         JSON.stringify(initialSource),
+         updateInterval,
+         keepAudioSessionActive,
+         preferredForwardBufferDuration,
++        enableRecentAudio,
+     ]);
+     // Handle async source resolution for downloadFirst
+     useEffect(() => {
+@@ -328,9 +329,9 @@ export function createAudioPlaylist(options = {}) {
+  * @param options Audio player configuration options.
+  */
+ export function createAudioPlayer(source = null, options = {}) {
+-    const { updateInterval = 500, downloadFirst = false, keepAudioSessionActive = false, preferredForwardBufferDuration = 0, } = options;
++    const { updateInterval = 500, downloadFirst = false, keepAudioSessionActive = false, preferredForwardBufferDuration = 0, enableRecentAudio = false, } = options;
+     const initialSource = downloadFirst ? null : resolveSource(source);
+-    const player = new AudioModule.AudioPlayer(initialSource, updateInterval, keepAudioSessionActive, preferredForwardBufferDuration);
++    const player = new AudioModule.AudioPlayer(initialSource, updateInterval, keepAudioSessionActive, preferredForwardBufferDuration, enableRecentAudio);
+     if (downloadFirst && source) {
+         resolveSourceWithDownload(source)
+             .then((resolved) => {
+@@ -407,6 +408,7 @@ export async function setAudioModeAsync(mode) {
          : {
              shouldPlayInBackground: mode.shouldPlayInBackground,
              shouldRouteThroughEarpiece: mode.shouldRouteThroughEarpiece,
@@ -248,7 +576,7 @@ index 977ef78d69ddfa720f7897ee8f6392be9f33d988..afc53a3eaf5d4e157c3b96f286cc9f27
              allowsBackgroundRecording: mode.allowsBackgroundRecording,
              playsInSilentMode: mode.playsInSilentMode,
 diff --git a/expo-module.config.json b/expo-module.config.json
-index 0e90deb3fedae8f08474e550164ada1dc0b7b084..9a131dd948d2eb5adf3cf9b759829a0e8fed15a1 100644
+index 0e90deb3fedae8f08474e550164ada1dc0b7b084..3eab223feef37f0f0b9e5c2e4b209c1e27b07c03 100644
 --- a/expo-module.config.json
 +++ b/expo-module.config.json
 @@ -4,12 +4,6 @@
@@ -265,8 +593,133 @@ index 0e90deb3fedae8f08474e550164ada1dc0b7b084..9a131dd948d2eb5adf3cf9b759829a0e
 +    "modules": ["expo.modules.audio.AudioModule"]
    }
  }
+diff --git a/ios/AudioModule.swift b/ios/AudioModule.swift
+index d26560627c2dfa97370440ad28304617f3f9f0f7..faa92421bc7e407863cdaf103a31d754b8a51be2 100644
+--- a/ios/AudioModule.swift
++++ b/ios/AudioModule.swift
+@@ -119,7 +119,7 @@ public class AudioModule: Module {
+ 
+     // swiftlint:disable:next closure_body_length
+     Class(AudioPlayer.self) {
+-      Constructor { (source: AudioSource?, updateInterval: Double, keepAudioSessionActive: Bool, preferredForwardBufferDuration: Double) -> AudioPlayer in
++      Constructor { (source: AudioSource?, updateInterval: Double, keepAudioSessionActive: Bool, preferredForwardBufferDuration: Double, enableRecentAudio: Bool?) -> AudioPlayer in
+         let avPlayer: AVPlayer
+         if let uri = source?.uri?.absoluteString, let cachedPlayer = self.registry.removePreloadedPlayer(forKey: uri) {
+           avPlayer = cachedPlayer
+@@ -130,6 +130,7 @@ public class AudioModule: Module {
+           }
+         }
+         let player = AudioPlayer(avPlayer, interval: updateInterval, source: source)
++        if enableRecentAudio == true { player.enableRecentAudio() }
+         player.owningRegistry = self.registry
+         player.keepAudioSessionActive = keepAudioSessionActive
+         player.onPlaybackComplete = { [weak self] in
+@@ -252,6 +253,21 @@ public class AudioModule: Module {
+         self.registry.remove(player)
+       }
+ 
++      Property("recentAudioEpoch") { player in
++        player.recentAudio?.epoch ?? -1
++      }
++
++      AsyncFunction("snapshotRecentAudio") { (player: AudioPlayer, seconds: Int, promise: Promise) in
++        guard let capture = player.recentAudio, !player.isBuffering else {
++          promise.resolve(nil as [String: Any]?)
++          return
++        }
++        let head = player.currentTime
++        DispatchQueue.global(qos: .userInitiated).async {
++          promise.resolve(capture.snapshot(at: head, seconds: seconds))
++        }
++      }.runOnQueue(.main)
++
+       Function("setAudioSamplingEnabled") { (player, enabled: Bool) in
+         if player.samplingEnabled != enabled {
+           player.setSamplingEnabled(enabled: enabled)
+diff --git a/ios/AudioPlayer.swift b/ios/AudioPlayer.swift
+index 074294321e872bb53c0b2d41044dac3c612f14f0..aeb897fe05c327261162e09be7943aef50020844 100644
+--- a/ios/AudioPlayer.swift
++++ b/ios/AudioPlayer.swift
+@@ -23,6 +23,12 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+     ref.rate == 0.0
+   }
+   var samplingEnabled = false
++  var recentAudio: RecentAudioTap?
++
++  func enableRecentAudio() {
++    recentAudio = RecentAudioTap(player: ref)
++    recentAudio?.install()
++  }
+   var keepAudioSessionActive = false
+ 
+   var isLooping = false {
+@@ -114,6 +120,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+ 
+   func setSamplingEnabled(enabled: Bool) {
++    // The alignment tap owns this item's audio mix. Intensive playback does
++    // not also run Live CC; do not replace its tap with a JS sample stream.
++    if recentAudio != nil { return }
+     if samplingEnabled == enabled {
+       return
+     }
+@@ -177,6 +186,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+ 
+   func seekTo(seconds: Double, toleranceMillisBefore: Double? = nil, toleranceMillisAfter: Double? = nil) async {
++    recentAudio?.reset(at: seconds)
+     let time = CMTime(seconds: seconds, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
+     let toleranceBefore = toleranceMillisBefore.map {
+       CMTime(seconds: $0 / 1000.0, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
+@@ -204,6 +214,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+           return
+         }
+         if status == .readyToPlay {
++          self.recentAudio?.install()
+           self.updateStatus(with: [
+             "isLoaded": true
+           ])
+@@ -228,6 +239,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+         guard let self else {
+           return
+         }
++        self.recentAudio?.invalidate()
++        self.recentAudio?.install()
+         if self.isLooping {
+           self.enqueueNextLoopItem()
+           self.addPlaybackEndNotification()
+@@ -308,9 +321,11 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+ 
+   private func replacePlayer(with source: AudioSource, restoreSampling: Bool) {
++    let restoreRecentAudio = recentAudio != nil
+     teardownPlayer()
+ 
+     ref = AudioUtils.createAVPlayer(from: source)
++    if restoreRecentAudio { enableRecentAudio() }
+     setupPublisher()
+ 
+     if restoreSampling {
+@@ -319,6 +334,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+ 
+   private func teardownPlayer() {
++    recentAudio?.invalidate()
++    recentAudio = nil
+     removeQueuedLoopItems()
+     if samplingEnabled {
+       uninstallTap()
+@@ -513,6 +530,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+ 
+     teardownPlayer()
+ 
++    recentAudio?.invalidate()
++    recentAudio = nil
+     audioProcessor?.invalidate()
+     audioProcessor = nil
+   }
 diff --git a/ios/AudioStream.swift b/ios/AudioStream.swift
-index f938eff05ed5f2f21692fc686e36877b120281fa..29c17f5232f3d81d4b50f3463c9c889a609ea6ba 100644
+index f938eff05ed5f2f21692fc686e36877b120281fa..bd95ea1b8d0161bf5188c6564493c6715d8f93e2 100644
 --- a/ios/AudioStream.swift
 +++ b/ios/AudioStream.swift
 @@ -30,13 +30,35 @@ class AudioStream: SharedObject {
@@ -303,15 +756,246 @@ index f938eff05ed5f2f21692fc686e36877b120281fa..29c17f5232f3d81d4b50f3463c9c889a
 +    else {
 +      throw AudioStreamException("Microphone input is unavailable on this device.")
 +    }
--
-+
+ 
      let targetSampleRate = requestedSampleRate
      let targetChannels = AVAudioChannelCount(requestedChannels)
+diff --git a/ios/RecentAudioTap.h b/ios/RecentAudioTap.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..2812d0513d9a9d7d2337856f1f58404be4e76c31
+--- /dev/null
++++ b/ios/RecentAudioTap.h
+@@ -0,0 +1,13 @@
++#import <AVFoundation/AVFoundation.h>
++
++NS_ASSUME_NONNULL_BEGIN
++/** Opt-in pre-effects PCM history for the currently played AVPlayer asset. */
++@interface RecentAudioTap : NSObject
++@property(nonatomic, readonly) double epoch;
++- (instancetype)initWithPlayer:(AVPlayer *)player;
++- (void)install;
++- (void)resetAt:(double)position NS_SWIFT_NAME(reset(at:));
++- (nullable NSDictionary *)snapshotAt:(double)playhead seconds:(NSInteger)seconds NS_SWIFT_NAME(snapshot(at:seconds:));
++- (void)invalidate;
++@end
++NS_ASSUME_NONNULL_END
+diff --git a/ios/RecentAudioTap.m b/ios/RecentAudioTap.m
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c922a4b3a7da4389dd61079ac7bf8c49c6c7fb8
+--- /dev/null
++++ b/ios/RecentAudioTap.m
+@@ -0,0 +1,198 @@
++#import "RecentAudioTap.h"
++#import <MediaToolbox/MediaToolbox.h>
++#import <os/lock.h>
++#include <stdatomic.h>
++#include <math.h>
++
++#define PCM_CAPACITY (96000 * 35)
++#define BLOCK_CAPACITY 4096
++
++typedef struct { uint64_t firstFrame; uint32_t frames; double start, duration; } RecentBlock;
++typedef struct { AudioStreamBasicDescription format; void *owner; uint64_t source; } RecentTapState;
++static atomic_uint_fast64_t nextEpoch = 1;
++
++@interface RecentAudioTap () {
++  os_unfair_lock _lock;
++  _Atomic(int16_t) *_pcm;
++  RecentBlock _blocks[BLOCK_CAPACITY];
++  uint64_t _frames, _firstBlock, _nextBlock, _epoch, _source;
++  double _rate, _latestEnd, _target;
++  BOOL _awaitingTarget;
++  __weak AVPlayer *_player;
++  __weak AVPlayerItem *_item;
++}
++- (void)append:(AudioBufferList *)buffers frames:(CMItemCount)frames range:(CMTimeRange)range state:(RecentTapState *)state;
++@end
++
++static void recentInit(MTAudioProcessingTapRef tap, void *info, void **storage) { *storage = info; }
++static void recentFinalize(MTAudioProcessingTapRef tap) {
++  RecentTapState *state = MTAudioProcessingTapGetStorage(tap);
++  if (state) { CFBridgingRelease(state->owner); free(state); }
++}
++static void recentPrepare(MTAudioProcessingTapRef tap, CMItemCount maxFrames, const AudioStreamBasicDescription *format) {
++  ((RecentTapState *)MTAudioProcessingTapGetStorage(tap))->format = *format;
++}
++static void recentProcess(MTAudioProcessingTapRef tap, CMItemCount requested, MTAudioProcessingTapFlags flags, AudioBufferList *buffers, CMItemCount *actual, MTAudioProcessingTapFlags *outFlags) {
++  CMTimeRange range = kCMTimeRangeInvalid;
++  if (MTAudioProcessingTapGetSourceAudio(tap, requested, buffers, outFlags, &range, actual) != noErr || *actual <= 0) return;
++  RecentTapState *state = MTAudioProcessingTapGetStorage(tap);
++  RecentAudioTap *owner = (__bridge RecentAudioTap *)state->owner;
++  [owner append:buffers frames:*actual range:range state:state];
++}
++
++@implementation RecentAudioTap
++- (instancetype)initWithPlayer:(AVPlayer *)player {
++  self = [super init];
++  if (self) {
++    _Static_assert(ATOMIC_SHORT_LOCK_FREE == 2, "Audio snapshots require atomic PCM samples");
++    _lock = OS_UNFAIR_LOCK_INIT;
++    _pcm = calloc(PCM_CAPACITY, sizeof(*_pcm));
++    if (!_pcm) return nil;
++    for (NSUInteger i = 0; i < PCM_CAPACITY; i++) atomic_init(&_pcm[i], 0);
++    _player = player;
++    _latestEnd = NAN;
++    _epoch = atomic_fetch_add(&nextEpoch, 1);
++  }
++  return self;
++}
++- (void)dealloc { free(_pcm); }
++- (void)resetLocked:(double)target {
++  _epoch = atomic_fetch_add(&nextEpoch, 1);
++  _frames = _firstBlock = _nextBlock = 0;
++  _latestEnd = NAN;
++  _awaitingTarget = isfinite(target);
++  _target = target;
++}
++- (void)resetAt:(double)position {
++  os_unfair_lock_lock(&_lock);
++  [self resetLocked:position];
++  os_unfair_lock_unlock(&_lock);
++}
++- (double)epoch {
++  os_unfair_lock_lock(&_lock);
++  double epoch = _epoch;
++  os_unfair_lock_unlock(&_lock);
++  return epoch;
++}
++- (void)invalidate {
++  os_unfair_lock_lock(&_lock);
++  _source++;
++  [self resetLocked:NAN];
++  os_unfair_lock_unlock(&_lock);
++  _item.audioMix = nil;
++  _item = nil;
++}
++- (void)install {
++  AVPlayerItem *item = _player.currentItem;
++  if (!item || item == _item || item.status != AVPlayerItemStatusReadyToPlay) return;
++  AVAssetTrack *track = nil;
++  for (AVPlayerItemTrack *candidate in item.tracks) {
++    if ([candidate.assetTrack.mediaType isEqual:AVMediaTypeAudio]) { track = candidate.assetTrack; break; }
++  }
++  if (!track) return;
++  [self invalidate];
++  [self resetAt:CMTimeGetSeconds(_player.currentTime)];
++  RecentTapState *state = calloc(1, sizeof(*state));
++  if (!state) return;
++  state->owner = (__bridge_retained void *)self;
++  state->source = _source;
++  MTAudioProcessingTapCallbacks callbacks = {0};
++  callbacks.version = kMTAudioProcessingTapCallbacksVersion_0;
++  callbacks.clientInfo = state;
++  callbacks.init = recentInit; callbacks.finalize = recentFinalize;
++  callbacks.prepare = recentPrepare; callbacks.process = recentProcess;
++  MTAudioProcessingTapRef tap = NULL;
++  OSStatus status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PreEffects, &tap);
++  if (status != noErr) { CFBridgingRelease(state->owner); free(state); return; }
++  AVMutableAudioMixInputParameters *parameters = [AVMutableAudioMixInputParameters audioMixInputParametersWithTrack:track];
++  parameters.audioTapProcessor = tap;
++  CFRelease(tap);
++  AVMutableAudioMix *mix = [AVMutableAudioMix audioMix];
++  mix.inputParameters = @[parameters];
++  _item = item;
++  item.audioMix = mix;
++}
++- (void)append:(AudioBufferList *)buffers frames:(CMItemCount)frames range:(CMTimeRange)range state:(RecentTapState *)state {
++  AudioStreamBasicDescription f = state->format;
++  double start = CMTimeGetSeconds(range.start), duration = CMTimeGetSeconds(range.duration);
++  BOOL float32 = (f.mFormatFlags & kAudioFormatFlagIsFloat) && f.mBitsPerChannel == 32;
++  BOOL int16 = (f.mFormatFlags & kAudioFormatFlagIsSignedInteger) && f.mBitsPerChannel == 16;
++  if (!CMTIMERANGE_IS_VALID(range) || !isfinite(start) || !isfinite(duration) || duration <= 0 || start < 0 || f.mFormatID != kAudioFormatLinearPCM || (!float32 && !int16) || f.mSampleRate <= 0 || f.mSampleRate > 96000 || frames >= PCM_CAPACITY) return;
++  // Never wait on a snapshot's metadata lock from the realtime callback. A
++  // skipped block is detected as a timeline gap at the next append.
++  if (!os_unfair_lock_trylock(&_lock)) return;
++  if (state->source != _source) { os_unfair_lock_unlock(&_lock); return; }
++  if (_awaitingTarget) {
++    if (start + duration < _target - .05 || start > _target + 1) { os_unfair_lock_unlock(&_lock); return; }
++    _awaitingTarget = NO;
++  }
++  if (_nextBlock > _firstBlock && (fabs(start - _latestEnd) > 2 / f.mSampleRate || fabs(_rate - f.mSampleRate) > .1)) [self resetLocked:NAN];
++  _rate = f.mSampleRate;
++  while (_nextBlock > _firstBlock && (_nextBlock - _firstBlock >= BLOCK_CAPACITY || _frames + frames - _blocks[_firstBlock % BLOCK_CAPACITY].firstFrame > PCM_CAPACITY)) _firstBlock++;
++  RecentBlock block = {_frames, (uint32_t)frames, start, duration};
++  for (CMItemCount frame = 0; frame < frames; frame++) {
++    double sum = 0; uint32_t channels = 0;
++    for (uint32_t b = 0; b < buffers->mNumberBuffers; b++) {
++      AudioBuffer buffer = buffers->mBuffers[b];
++      if (!buffer.mData) continue;
++      for (uint32_t channel = 0; channel < buffer.mNumberChannels; channel++) {
++        size_t index = (size_t)frame * buffer.mNumberChannels + channel;
++        if ((index + 1) * (float32 ? 4 : 2) > buffer.mDataByteSize) continue;
++        sum += float32 ? ((float *)buffer.mData)[index] : ((int16_t *)buffer.mData)[index] / 32768.0;
++        channels++;
++      }
++    }
++    double value = channels ? sum / channels : 0;
++    atomic_store_explicit(&_pcm[(_frames + frame) % PCM_CAPACITY], (int16_t)lrint(fmax(-1, fmin(1, value)) * 32767), memory_order_relaxed);
++  }
++  _frames += frames;
++  _blocks[_nextBlock++ % BLOCK_CAPACITY] = block;
++  _latestEnd = start + duration;
++  while (_nextBlock > _firstBlock + 1 && _latestEnd - (_blocks[_firstBlock % BLOCK_CAPACITY].start + _blocks[_firstBlock % BLOCK_CAPACITY].duration) > 35) _firstBlock++;
++  os_unfair_lock_unlock(&_lock);
++}
++- (NSDictionary *)snapshotAt:(double)playhead seconds:(NSInteger)seconds {
++  if (!isfinite(playhead) || (seconds != 15 && seconds != 30)) return nil;
++  RecentBlock blocks[BLOCK_CAPACITY]; uint32_t blockCount = 0;
++  uint64_t epoch, firstNeeded = 0;
++  double rate, latest;
++  os_unfair_lock_lock(&_lock);
++  epoch = _epoch; rate = _rate; latest = _latestEnd;
++  for (uint64_t i = _firstBlock; i < _nextBlock; i++) blocks[blockCount++] = _blocks[i % BLOCK_CAPACITY];
++  os_unfair_lock_unlock(&_lock);
++  double wantedStart = playhead - seconds;
++  if (!blockCount || wantedStart < blocks[0].start - 2 / fmax(rate, 1) || playhead > latest + 2 / fmax(rate, 1)) return nil;
++  int16_t *copy = malloc(PCM_CAPACITY * sizeof(int16_t));
++  if (!copy) return nil;
++  uint32_t count = 0; double first = NAN, last = NAN, cursor = wantedStart;
++  BOOL valid = YES;
++  for (uint32_t index = 0; index < blockCount; index++) {
++    RecentBlock b = blocks[index]; double step = b.duration / b.frames;
++    if (b.start + b.duration <= wantedStart || b.start >= playhead) continue;
++    int lo = (int)fmax(0, ceil((wantedStart - b.start) / step - 1e-6));
++    int hi = (int)fmin(b.frames, floor((playhead - b.start) / step + 1e-6));
++    if (hi <= lo) continue;
++    double a = b.start + lo * step, z = b.start + hi * step;
++    if (a - cursor > 2.5 * step || count + hi - lo > PCM_CAPACITY) { valid = NO; break; }
++    if (!isfinite(first)) { first = a; firstNeeded = b.firstFrame + lo; }
++    for (int i = lo; i < hi; i++) copy[count++] = atomic_load_explicit(&_pcm[(b.firstFrame + i) % PCM_CAPACITY], memory_order_relaxed);
++    cursor = z; last = z;
++  }
++  if (!count || playhead - cursor > 2.5 / fmax(rate, 1)) valid = NO;
++  os_unfair_lock_lock(&_lock);
++  if (_epoch != epoch || _frames - firstNeeded > PCM_CAPACITY) valid = NO;
++  os_unfair_lock_unlock(&_lock);
++  if (!valid) { free(copy); return nil; }
++  NSUInteger outputCount = (NSUInteger)floor(count * 16000.0 / rate);
++  NSMutableData *output = [NSMutableData dataWithLength:outputCount * 2];
++  int16_t *samples = output.mutableBytes;
++  double step = rate / 16000.0;
++  for (NSUInteger index = 0; index < outputCount; index++) {
++    double start = index * step, end = (index + 1) * step, sum = 0;
++    for (NSUInteger frame = (NSUInteger)start; frame < ceil(end) && frame < count; frame++) sum += copy[frame] * (fmin(end, frame + 1.0) - fmax(start, frame));
++    samples[index] = CFSwapInt16HostToLittle((int16_t)lrint(sum / step));
++  }
++  free(copy);
++  return @{ @"pcmBase64": [output base64EncodedStringWithOptions:0], @"mediaStartSeconds": @(first), @"mediaEndSeconds": @(last), @"epoch": @(epoch) };
++}
++@end
 diff --git a/src/Audio.types.ts b/src/Audio.types.ts
-index 906753fa4fcab4323c391bc71c77e7c9f39b7379..a65bd6083adf415f2d33158959b9baa2abcfc4dc 100644
+index 906753fa4fcab4323c391bc71c77e7c9f39b7379..e61b1c22a2ddafa6fe79ec70115ec3b74f2fdcc3 100644
 --- a/src/Audio.types.ts
 +++ b/src/Audio.types.ts
-@@ -598,6 +598,14 @@ export type AudioMode = {
+@@ -47,6 +47,8 @@ export type AudioSource =
+  * Options for configuring audio player behavior.
+  */
+ export type AudioPlayerOptions = {
++  /** Lumora: opt-in native, pre-speed rolling history. Requires a rebuilt client. */
++  enableRecentAudio?: boolean;
+   /**
+    * How often (in milliseconds) to emit playback status updates. Defaults to 500ms.
+    *
+@@ -598,6 +600,14 @@ export type AudioMode = {
     * @default false
     */
    shouldRouteThroughEarpiece: boolean;
@@ -326,11 +1010,76 @@ index 906753fa4fcab4323c391bc71c77e7c9f39b7379..a65bd6083adf415f2d33158959b9baa2
    /**
     * Whether audio recording should continue when the app moves to the background.
     *
+diff --git a/src/AudioModule.types.ts b/src/AudioModule.types.ts
+index 7e7537173d067fecef767a03dc0f1860c8aca7ac..2852ce0ae05a41513351d62bd71d6f9998a1303c 100644
+--- a/src/AudioModule.types.ts
++++ b/src/AudioModule.types.ts
+@@ -48,8 +48,17 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
+     source: AudioSource,
+     updateInterval: number,
+     keepAudioSessionActive: boolean,
+-    preferredForwardBufferDuration: number
++    preferredForwardBufferDuration: number,
++    enableRecentAudio?: boolean
+   );
++  readonly recentAudioEpoch: number;
++  snapshotRecentAudio(seconds: 15 | 30): Promise<{
++    pcmBase64: string;
++    mediaStartSeconds: number;
++    mediaEndSeconds: number;
++    epoch: number;
++  } | null>;
++
+ 
+   /**
+    * Unique identifier for the player object.
 diff --git a/src/ExpoAudio.ts b/src/ExpoAudio.ts
-index af5998e20da101e74084baaf07f2ab1aa1ae0a00..9605cbd1692199ad9efb0c1f29c56bfa6b98f01c 100644
+index af5998e20da101e74084baaf07f2ab1aa1ae0a00..5ca5a84d5a8edefa644cd8add7d63fff4d6a5bc3 100644
 --- a/src/ExpoAudio.ts
 +++ b/src/ExpoAudio.ts
-@@ -496,6 +496,8 @@ export async function setAudioModeAsync(mode: Partial<AudioMode>): Promise<void>
+@@ -101,6 +101,7 @@ export function useAudioPlayer(
+     downloadFirst = false,
+     keepAudioSessionActive = false,
+     preferredForwardBufferDuration = 0,
++    enableRecentAudio = false,
+   } = options;
+ 
+   // If downloadFirst is true, we don't need to resolve the source, because it will be resolved in the useEffect below.
+@@ -116,13 +117,15 @@ export function useAudioPlayer(
+         initialSource,
+         updateInterval,
+         keepAudioSessionActive,
+-        preferredForwardBufferDuration
++        preferredForwardBufferDuration,
++        enableRecentAudio
+       ),
+     [
+       JSON.stringify(initialSource),
+       updateInterval,
+       keepAudioSessionActive,
+       preferredForwardBufferDuration,
++      enableRecentAudio,
+     ]
+   );
+ 
+@@ -407,13 +410,15 @@ export function createAudioPlayer(
+     downloadFirst = false,
+     keepAudioSessionActive = false,
+     preferredForwardBufferDuration = 0,
++    enableRecentAudio = false,
+   } = options;
+   const initialSource = downloadFirst ? null : resolveSource(source);
+   const player = new AudioModule.AudioPlayer(
+     initialSource,
+     updateInterval,
+     keepAudioSessionActive,
+-    preferredForwardBufferDuration
++    preferredForwardBufferDuration,
++    enableRecentAudio
+   );
+ 
+   if (downloadFirst && source) {
+@@ -496,6 +501,8 @@ export async function setAudioModeAsync(mode: Partial<AudioMode>): Promise<void>
        : {
            shouldPlayInBackground: mode.shouldPlayInBackground,
            shouldRouteThroughEarpiece: mode.shouldRouteThroughEarpiece,

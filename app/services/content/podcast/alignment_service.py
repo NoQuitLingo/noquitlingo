@@ -1,0 +1,212 @@
+"""Bounded, ephemeral ASR of played PCM. No publisher fetch or transcript writes."""
+
+import asyncio
+import base64
+from contextlib import contextmanager, suppress
+import uuid
+
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import select
+
+from app.config import Settings, settings
+from app.core.db import AsyncSessionFactory, open_async_session
+from app.models.content.podcast_alignment_schemas import (
+    PodcastAlignmentRequest,
+    PodcastAlignmentResponse,
+)
+from app.models.content.podcast_orm import PodcastEpisode
+from app.services.voice.realtime_caption.models import (
+    CaptionProviderTerminal,
+    CaptionTranscriptFinal,
+    FunAsrCaptionSettings,
+)
+from app.services.voice.realtime_caption.providers.fun_asr import (
+    FunAsrRealtimeCaptionAdapter,
+)
+from app.services.voice.shared.errors import ProviderProtocolError, VoiceError
+from app.services.voice.shared.profiles import ProviderSessionMetadata
+from .alignment import TimedText, estimate_alignment
+
+
+class AlignmentBusy(Exception):
+    pass
+
+
+class EpisodeNotFound(Exception):
+    pass
+
+
+class PodcastAlignmentService:
+    def __init__(self, *, config: Settings = settings, adapter=None) -> None:
+        self.config = config
+        self.adapter = adapter or FunAsrRealtimeCaptionAdapter(include_word_timing=True)
+        self._active_users: set[str] = set()
+
+    def available(self) -> bool:
+        return bool(
+            self.config.PODCAST_ALIGNMENT_ENABLED
+            and "fun_asr" in self.config.REALTIME_CAPTION_ENABLED_PROVIDERS
+            and self.config.DASHSCOPE_API_KEY.strip()
+            and self.config.FUN_ASR_REALTIME_MODEL.strip()
+            and self.config.FUN_ASR_REALTIME_FORMAT == "pcm"
+            and self.config.FUN_ASR_REALTIME_SAMPLE_RATE == 16_000
+        )
+
+    @contextmanager
+    def admission(self, user_id: str):
+        """Reserve capacity before accepting any PCM (including HTTP upload)."""
+        if not self.available():
+            raise VoiceError("provider_disabled")
+        if user_id in self._active_users or len(self._active_users) >= 4:
+            raise AlignmentBusy()
+        self._active_users.add(user_id)
+        try:
+            yield self._align
+        finally:
+            self._active_users.discard(user_id)
+
+    async def align(
+        self,
+        *,
+        user_id: str,
+        episode_id: int,
+        request: PodcastAlignmentRequest,
+        session_factory: AsyncSessionFactory,
+    ) -> PodcastAlignmentResponse:
+        with self.admission(user_id) as operation:
+            return await operation(episode_id, request, session_factory)
+
+    async def _align(self, episode_id, request, session_factory):
+        def response(status, revision, offset=None):
+            return PodcastAlignmentResponse(
+                status=status,
+                transcript_revision=revision,
+                offset_seconds=offset,
+                media_start_seconds=request.media_start_seconds,
+                media_end_seconds=request.media_end_seconds,
+            )
+
+        # Same authenticated shared-episode access as the podcast player bundle.
+        # Return only plain values; no SQL session crosses the provider wait.
+        async with open_async_session(session_factory) as db:
+            row = (
+                await db.execute(
+                    select(
+                        PodcastEpisode.transcript_revision,
+                        PodcastEpisode.transcript_segments,
+                    ).where(PodcastEpisode.id == episode_id)
+                )
+            ).first()
+            if row is None:
+                raise EpisodeNotFound()
+            revision, segments = row
+        if not segments:
+            return response("transcript_unavailable", revision)
+        if revision != request.transcript_revision:
+            return response("transcript_changed", revision)
+
+        pcm = base64.b64decode(request.pcm_base64, validate=True)
+        duration = len(pcm) / 32_000
+        try:
+            words = await self._recognize(pcm, duration)
+        except ProviderProtocolError:
+            return response("invalid_timing", revision)
+        scale = (request.media_end_seconds - request.media_start_seconds) / duration
+        try:
+            reference = [
+                TimedText(
+                    str(item["text"]),
+                    float(item["start_time"]),
+                    float(item["end_time"]),
+                )
+                for item in segments
+            ]
+        except (KeyError, TypeError, ValueError):
+            return response("transcript_unavailable", revision)
+        result = await run_in_threadpool(
+            estimate_alignment,
+            reference,
+            words,
+            media_start=request.media_start_seconds,
+            media_seconds_per_audio_second=scale,
+        )
+        async with open_async_session(session_factory) as db:
+            current_revision = await db.scalar(
+                select(PodcastEpisode.transcript_revision).where(
+                    PodcastEpisode.id == episode_id
+                )
+            )
+        if current_revision is None:
+            raise EpisodeNotFound()
+        if current_revision != revision:
+            return response("transcript_changed", current_revision)
+        return response(result.status, revision, result.offset_seconds)
+
+    async def _recognize(self, pcm: bytes, duration: float) -> list[TimedText]:
+        config = self.config
+        provider_settings = FunAsrCaptionSettings(
+            api_key=config.DASHSCOPE_API_KEY.strip(),
+            model=config.FUN_ASR_REALTIME_MODEL.strip(),
+            audio_format="pcm",
+            sample_rate_hz=16_000,
+            proxy=(config.PROXY_URL.strip() or True)
+            if config.REALTIME_CAPTION_USE_PROXY
+            else None,
+        )
+        identity = uuid.uuid4().hex
+        session = None
+        sender = None
+        try:
+            async with asyncio.timeout(60):
+                session = await self.adapter.open(
+                    provider_settings,
+                    ProviderSessionMetadata(
+                        identity, identity, "", "podcast-alignment", "dashscope-api-key"
+                    ),
+                )
+
+                async def send():
+                    for start in range(0, len(pcm), 3200):
+                        await session.send_audio(pcm[start : start + 3200])
+                        await asyncio.sleep(0)
+                    await session.finish_input()
+
+                sender = asyncio.create_task(send())
+                words = []
+                previous_end = 0.0
+                async for event in session.events():
+                    if isinstance(event, CaptionTranscriptFinal):
+                        if not event.words:
+                            raise ProviderProtocolError("Missing timing")
+                        for word in event.words:
+                            # A clipped last word can slightly overhang the
+                            # window; no out-of-window starts or overlapping times.
+                            if (
+                                word.start_time < previous_end
+                                or word.start_time >= duration
+                                or word.end_time > duration + 1
+                            ):
+                                raise ProviderProtocolError(
+                                    "Timing outside captured window"
+                                )
+                            end = min(duration, word.end_time)
+                            words.append(TimedText(word.text, word.start_time, end))
+                            previous_end = end
+                        if len(words) > 2_000:
+                            raise ProviderProtocolError("Too many timing tokens")
+                    elif isinstance(event, CaptionProviderTerminal):
+                        await sender
+                        return words
+                raise ProviderProtocolError("Recognition did not finish")
+        except TimeoutError as exc:
+            raise VoiceError("provider_timeout") from exc
+        finally:
+            if sender is not None:
+                sender.cancel()
+                with suppress(asyncio.CancelledError, Exception):
+                    await sender
+            if session is not None:
+                await session.close()
+
+
+podcast_alignment_service = PodcastAlignmentService()

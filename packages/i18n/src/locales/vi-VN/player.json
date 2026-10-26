@@ -1,4 +1,12 @@
 {
+  "alignment": {
+    "action": "Căn chỉnh phụ đề",
+    "busy": "Đang căn chỉnh…",
+    "aligned": "Đã căn chỉnh phụ đề.",
+    "notReady": "Tiếp tục phát rồi thử lại.",
+    "noMatch": "Chưa tìm thấy đoạn khớp rõ ràng. Hãy thử lại khi có lời nói.",
+    "unavailable": "Hiện chưa thể căn chỉnh. Hãy thử lại sau."
+  },
   "status": {
     "loadingContent": "Đang tải nội dung…",
     "contentUnavailable": "Nội dung không khả dụng",

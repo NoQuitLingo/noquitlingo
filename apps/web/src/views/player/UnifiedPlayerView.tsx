@@ -9,6 +9,7 @@ import {
   startTransition,
   useState,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useCallback,
   useRef,
@@ -35,6 +36,8 @@ import {
   useAudioPlayer,
   useCollocationLoader,
   usePodcastClipPlan,
+  usePodcastAlignmentOffset,
+  usePodcastTranscriptAlignment,
 } from "@lumoralingo/shared";
 import type {
   AudioLoopReplayEvent,
@@ -64,6 +67,7 @@ import {
 import WordInspector from "../../components/reading/WordInspector";
 import { useToast } from "../../components/ui/Toast";
 import { useStudyBasket } from "./useStudyBasket";
+import { useRecentPodcastAudio } from "./useRecentPodcastAudio";
 import {
   formatSubtitleOffset,
   SUBTITLE_OFFSET_STEP_SECONDS,
@@ -537,11 +541,43 @@ export default function UnifiedPlayerView() {
   const [revealedUnclearKeys, setRevealedUnclearKeys] = useState<Set<string>>(
     new Set(),
   );
-  const { subtitleOffsetSeconds, adjustSubtitleOffset, resetSubtitleOffset } =
-    useSubtitleOffset({
-      sourceType,
-      contentId: scopedContentId,
-    });
+  const {
+    subtitleOffsetSeconds: manualSubtitleOffset,
+    adjustSubtitleOffset: adjustManualOffset,
+    resetSubtitleOffset: resetManualOffset,
+  } = useSubtitleOffset({ sourceType, contentId: scopedContentId });
+  const podcastTranscriptRevision =
+    typeof bundle?.metadata?.transcript_revision === "string"
+      ? bundle.metadata.transcript_revision
+      : null;
+  const alignmentIdentity =
+    sourceType === "podcast" && audioUrl && podcastTranscriptRevision
+      ? JSON.stringify([scopedContentId, audioUrl, podcastTranscriptRevision])
+      : null;
+  const alignedOffset = usePodcastAlignmentOffset(
+    alignmentIdentity,
+    manualSubtitleOffset,
+  );
+  const subtitleOffsetSeconds = alignedOffset.seconds;
+  const {
+    isAutomatic,
+    adjust: adjustAutomaticOffset,
+    clear: clearAutomaticOffset,
+  } = alignedOffset;
+  const cancelAlignmentRef = useRef<() => void>(() => undefined);
+  const adjustSubtitleOffset = useCallback(
+    (delta: number) => {
+      cancelAlignmentRef.current();
+      if (isAutomatic) adjustAutomaticOffset(delta);
+      else adjustManualOffset(delta);
+    },
+    [isAutomatic, adjustAutomaticOffset, adjustManualOffset],
+  );
+  const resetSubtitleOffset = useCallback(() => {
+    cancelAlignmentRef.current();
+    clearAutomaticOffset();
+    resetManualOffset();
+  }, [clearAutomaticOffset, resetManualOffset]);
   const playerShellRef = useRef<HTMLDivElement | null>(null);
   const focusReplayCueContextRef = useRef<AudioContext | null>(null);
   const focusReplayStartTimerRef = useRef<number | null>(null);
@@ -895,6 +931,11 @@ export default function UnifiedPlayerView() {
     [claimIntensiveOwnership],
   );
 
+  const canCapturePodcastAudio =
+    sourceType === "podcast" &&
+    Boolean(audioUrl) &&
+    Boolean(podcastAudioSource) &&
+    podcastAudioSource !== "remote";
   // Audio Player Hook
   const {
     state: audioState,
@@ -905,12 +946,40 @@ export default function UnifiedPlayerView() {
       accessTokenFallback: "never",
     }),
     segments: subtitleSyncedSegments,
+    crossOrigin: canCapturePodcastAudio ? "anonymous" : undefined,
     initialPlaybackRate: settings.podcastSpeed || 1,
     autoPlay: shouldAutoPlay,
     sourcePending: audioSourcePending,
     onBeforePlay: claimIntensiveOwnership,
     onLoopReplay: handleAudioLoopReplay,
   });
+
+  const snapshotAlignmentAudio = useRecentPodcastAudio(
+    audioRef,
+    canCapturePodcastAudio,
+  );
+  const transcriptAlignment = usePodcastTranscriptAlignment({
+    episodeId: canCapturePodcastAudio ? Number(contentId) : null,
+    identity: alignmentIdentity,
+    transcriptRevision: podcastTranscriptRevision,
+    currentOffset: subtitleOffsetSeconds,
+    snapshot: snapshotAlignmentAudio,
+    onAligned: (seconds, window) =>
+      alignedOffset.apply(seconds, window.isSameSource),
+  });
+  const { align: runTranscriptAlignment, cancel: cancelTranscriptAlignment } =
+    transcriptAlignment;
+  useLayoutEffect(() => {
+    cancelAlignmentRef.current = cancelTranscriptAlignment;
+  }, [cancelTranscriptAlignment]);
+  const alignSubtitles = useCallback(async () => {
+    const feedback = await runTranscriptAlignment();
+    if (feedback)
+      addToast(
+        t(`player:alignment.${feedback}`),
+        feedback === "aligned" ? "success" : "info",
+      );
+  }, [runTranscriptAlignment, addToast, t]);
 
   const { markPodcastInteraction, podcastSessionId } =
     usePodcastSessionLifecycle({
@@ -3110,6 +3179,8 @@ export default function UnifiedPlayerView() {
           replayCount={unclearAutoReplayCount || lastEnabledReplayCount}
           revealContextOnFinalReplay={revealContextOnFinalReplay}
           subtitleOffsetLabel={formatSubtitleOffset(subtitleOffsetSeconds)}
+          onAlignSubtitles={alignSubtitles}
+          alignmentBusy={transcriptAlignment.busy}
           keymapMode={settings.podcastKeymapMode || "vim"}
           onSetReplayEnabled={(enabled) => {
             cancelFocusReplayFlow();

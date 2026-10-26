@@ -280,6 +280,8 @@ export type DesktopApi = {
     filePath: string,
   ) => Promise<DesktopBinaryFilePayload | null>;
   createLocalMediaUrl?: (filePath: string) => Promise<string | null>;
+  createPodcastMediaUrl?: (url: string) => Promise<string | null>;
+  releasePodcastMediaUrl?: (url: string) => Promise<void>;
   writeTextFile?: (request: {
     filePath: string;
     content: string;
@@ -642,6 +644,18 @@ export async function readDesktopBinaryFile(
     return null;
   }
   return desktopApi.readBinaryFile(filePath);
+}
+
+export async function createDesktopPodcastMediaUrl(
+  url: string,
+): Promise<string | null> {
+  return (await getDesktopApi()?.createPodcastMediaUrl?.(url)) ?? null;
+}
+
+export async function releaseDesktopPodcastMediaUrl(
+  url: string,
+): Promise<void> {
+  await getDesktopApi()?.releasePodcastMediaUrl?.(url);
 }
 
 export async function createDesktopLocalMediaUrl(

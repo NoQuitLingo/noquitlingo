@@ -8,6 +8,8 @@ import {
   Flag,
   Keyboard,
   LocateFixed,
+  LoaderCircle,
+  ScanLine,
   Minus,
   MoreHorizontal,
   Plus,
@@ -177,6 +179,8 @@ interface PodcastSessionToolsPanelProps {
   onSetRevealContextOnFinalReplay: (enabled: boolean) => void;
   onAdjustSubtitleOffset: (delta: number) => void;
   onResetSubtitleOffset: () => void;
+  onAlignSubtitles?: () => void;
+  alignmentBusy?: boolean;
   onSetKeymapMode: (mode: PodcastKeymapMode) => void;
   onOpenShortcutMap: () => void;
 }
@@ -192,6 +196,8 @@ function PodcastSessionToolsPanel({
   onSetRevealContextOnFinalReplay,
   onAdjustSubtitleOffset,
   onResetSubtitleOffset,
+  onAlignSubtitles,
+  alignmentBusy = false,
   onSetKeymapMode,
   onOpenShortcutMap,
 }: PodcastSessionToolsPanelProps) {
@@ -323,6 +329,27 @@ function PodcastSessionToolsPanel({
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
+            {onAlignSubtitles ? (
+              <button
+                type="button"
+                onClick={onAlignSubtitles}
+                disabled={alignmentBusy}
+                aria-busy={alignmentBusy}
+                aria-label={t("player:alignment.action")}
+                title={t(
+                  alignmentBusy
+                    ? "player:alignment.busy"
+                    : "player:alignment.action",
+                )}
+                className={`inline-flex h-8 w-8 items-center justify-center border-s border-border text-text-secondary hover:text-action-primary-bg disabled:opacity-60 ${focusRingClass}`}
+              >
+                {alignmentBusy ? (
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ScanLine className="h-4 w-4" />
+                )}
+              </button>
+            ) : null}
           </div>
         </div>
       </section>

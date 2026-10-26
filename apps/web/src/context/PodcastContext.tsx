@@ -594,6 +594,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     addToast,
   });
   const ownedAudioObjectUrlRef = useRef<string | null>(null);
+  const releaseAudioTransportRef = useRef<(() => void) | undefined>(undefined);
   const audioSourceRequestIdRef = useRef(0);
 
   const revokeOwnedAudioObjectUrl = useCallback((objectUrl: string | null) => {
@@ -609,7 +610,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const replaceOwnedAudioObjectUrl = useCallback(
-    (nextObjectUrl: string | null) => {
+    (nextObjectUrl: string | null, releaseTransport?: () => void) => {
+      releaseAudioTransportRef.current?.();
+      releaseAudioTransportRef.current = releaseTransport;
       const previousObjectUrl = ownedAudioObjectUrlRef.current;
       if (previousObjectUrl && previousObjectUrl !== nextObjectUrl) {
         revokeOwnedAudioObjectUrl(previousObjectUrl);
@@ -1895,6 +1898,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
             : null);
         if (!isCurrentRequest()) {
           revokeOwnedAudioObjectUrl(ownedObjectUrl);
+          resolvedSource.release?.();
           return;
         }
         setLiveCaptionAudioSource(resolvedSource.source, audioSrc);
@@ -1909,7 +1913,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
             : null;
 
         // Now set the source - this triggers loading
-        replaceOwnedAudioObjectUrl(ownedObjectUrl);
+        replaceOwnedAudioObjectUrl(ownedObjectUrl, resolvedSource.release);
         userPauseInFlightRef.current = true;
         if (options.preserveRecoveryAttempt) {
           dispatchPlaybackRecovery({

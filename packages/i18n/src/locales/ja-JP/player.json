@@ -1,4 +1,12 @@
 {
+  "alignment": {
+    "action": "字幕を合わせる",
+    "busy": "調整中…",
+    "aligned": "字幕を合わせました。",
+    "notReady": "もう少し再生してから、もう一度お試しください。",
+    "noMatch": "一致する部分が見つかりません。会話中にもう一度お試しください。",
+    "unavailable": "今は調整できません。しばらくしてからお試しください。"
+  },
   "status": {
     "loadingContent": "コンテンツを読み込み中…",
     "contentUnavailable": "コンテンツを利用できません",

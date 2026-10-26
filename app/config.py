@@ -267,6 +267,8 @@ class Settings(BaseSettings):
     REALTIME_CAPTION_VOXTRAL_MODEL: str = "mistralai/Voxtral-Mini-4B-Realtime-2602"
     REALTIME_CAPTION_MAX_SECONDS: int = 60
     REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS: int = 4 * 60 * 60
+    # Transcript alignment uses Fun-ASR only, independently of Live CC's default.
+    PODCAST_ALIGNMENT_ENABLED: bool = True
     FUN_ASR_REALTIME_MODEL: str = "fun-asr-realtime"
     FUN_ASR_REALTIME_SAMPLE_RATE: int = 16000
     FUN_ASR_REALTIME_FORMAT: str = "pcm"

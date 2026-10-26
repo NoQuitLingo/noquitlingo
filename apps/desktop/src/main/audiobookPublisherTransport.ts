@@ -53,6 +53,27 @@ export async function fetchAudiobookPublisher(
   signal: AbortSignal,
   network?: DesktopNetworkSettings,
 ): Promise<Response> {
+  return (await fetchPublicAudio(value, signal, network)).response;
+}
+
+/** Public publisher transport for a scoped podcast playback capability. */
+export async function fetchPodcastPublisher(
+  value: string,
+  signal: AbortSignal,
+  network: DesktopNetworkSettings | undefined,
+  range: string | null,
+): Promise<{ response: Response; resolvedUrl: string }> {
+  if (range && !/^bytes=\d*-\d*$/.test(range))
+    throw new AudiobookPublisherError("unsafe_url");
+  return fetchPublicAudio(value, signal, network, range);
+}
+
+async function fetchPublicAudio(
+  value: string,
+  signal: AbortSignal,
+  network?: DesktopNetworkSettings,
+  range?: string | null,
+): Promise<{ response: Response; resolvedUrl: string }> {
   let policy;
   try {
     policy = createOutboundDnsPolicy(network);
@@ -95,6 +116,7 @@ export async function fetchAudiobookPublisher(
             headers: {
               "Accept-Encoding": "identity",
               "User-Agent": "LumoraLingo-Audiobook",
+              ...(range ? { Range: range } : {}),
             },
           },
           resolve,
@@ -124,7 +146,10 @@ export async function fetchAudiobookPublisher(
       url = next;
       continue;
     }
-    if (status !== 200) {
+    if (
+      status !== 200 &&
+      !(range !== undefined && [206, 416].includes(status))
+    ) {
       upstream.destroy();
       throw new AudiobookPublisherError("network", status);
     }
@@ -133,10 +158,13 @@ export async function fetchAudiobookPublisher(
       if (values !== undefined)
         headers.set(name, Array.isArray(values) ? values.join(", ") : values);
     }
-    return new Response(
-      Readable.toWeb(upstream) as ReadableStream<Uint8Array>,
-      { status, headers },
-    );
+    return {
+      resolvedUrl: url.href,
+      response: new Response(
+        Readable.toWeb(upstream) as ReadableStream<Uint8Array>,
+        { status, headers },
+      ),
+    };
   }
   throw new AudiobookPublisherError("unsafe_url");
 }

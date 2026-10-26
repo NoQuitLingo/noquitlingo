@@ -1,4 +1,12 @@
 {
+  "alignment": {
+    "action": "對齊字幕",
+    "busy": "正在對齊…",
+    "aligned": "字幕已對齊。",
+    "notReady": "繼續播放一會兒，再試一次。",
+    "noMatch": "找不到明確匹配，請在有人說話時重試。",
+    "unavailable": "暫時無法對齊，請稍後重試。"
+  },
   "status": {
     "loadingContent": "正在載入內容…",
     "contentUnavailable": "內容不可用",

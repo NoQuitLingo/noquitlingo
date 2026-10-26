@@ -462,6 +462,10 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
     }
     return result as ReadBinaryFilePayload;
   },
+  createPodcastMediaUrl: (url: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.createPodcastMediaUrl, url),
+  releasePodcastMediaUrl: (url: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.releasePodcastMediaUrl, url),
   createLocalMediaUrl: async (filePath: string) => {
     const result = await ipcRenderer.invoke(
       IPC_CHANNELS.createLocalMediaUrl,

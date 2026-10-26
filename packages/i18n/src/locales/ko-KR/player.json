@@ -1,4 +1,12 @@
 {
+  "alignment": {
+    "action": "자막 맞추기",
+    "busy": "맞추는 중…",
+    "aligned": "자막을 맞췄어요.",
+    "notReady": "조금 더 재생한 뒤 다시 시도해 주세요.",
+    "noMatch": "일치하는 부분을 찾지 못했어요. 말소리가 나올 때 다시 시도해 주세요.",
+    "unavailable": "지금은 맞출 수 없어요. 나중에 다시 시도해 주세요."
+  },
   "status": {
     "loadingContent": "콘텐츠 불러오는 중…",
     "contentUnavailable": "콘텐츠를 사용할 수 없음",

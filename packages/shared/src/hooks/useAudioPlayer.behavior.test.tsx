@@ -59,6 +59,39 @@ describe("useAudioPlayer pending source", () => {
     expect(result.current.state.isLoading).toBe(true);
   });
 
+  it("replaces a capturable element before returning to no-CORS playback", () => {
+    const elements: HTMLAudioElement[] = [];
+    vi.stubGlobal(
+      "Audio",
+      vi.fn(function () {
+        const audio = document.createElement("audio");
+        Object.defineProperty(audio, "pause", { value: vi.fn() });
+        elements.push(audio);
+        return audio;
+      }),
+    );
+    const { result, rerender } = renderHook(
+      ({ readable }) =>
+        useAudioPlayer({
+          audioUrl: readable
+            ? "blob:download"
+            : "https://publisher.test/audio.mp3",
+          crossOrigin: readable ? "anonymous" : undefined,
+        }),
+      { initialProps: { readable: true } },
+    );
+    const capturedElement = result.current.audioRef.current;
+    expect(capturedElement?.crossOrigin).toBe("anonymous");
+    rerender({ readable: false });
+    expect(result.current.audioRef.current).not.toBe(capturedElement);
+    expect(result.current.audioRef.current?.crossOrigin).toBeNull();
+    expect(result.current.audioRef.current?.src).toBe(
+      "https://publisher.test/audio.mp3",
+    );
+    expect(capturedElement?.pause).toHaveBeenCalled();
+    expect(elements).toHaveLength(2);
+  });
+
   it("hands off playback before starting its audio element", async () => {
     const events: string[] = [];
     const audio = document.createElement("audio");

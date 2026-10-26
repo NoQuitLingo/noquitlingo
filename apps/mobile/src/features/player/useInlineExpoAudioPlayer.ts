@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { PodcastAlignmentWindow } from "@lumoralingo/shared";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import {
   createAudioPlayer,
@@ -411,7 +412,10 @@ export function useInlineExpoAudioPlayer({
       try {
         const sound = createAudioPlayer(
           { uri: playbackUrl },
-          { updateInterval: INLINE_EXPO_AUDIO_UPDATE_INTERVAL_MS },
+          {
+            updateInterval: INLINE_EXPO_AUDIO_UPDATE_INTERVAL_MS,
+            enableRecentAudio: sourceType === "podcast",
+          },
         );
         pendingSound = sound;
         const subscription = sound.addListener(
@@ -616,6 +620,33 @@ export function useInlineExpoAudioPlayer({
     stopOwnedPlayer,
   ]);
 
+  const snapshotRecentAudio = useCallback(
+    async (seconds: 15 | 30): Promise<PodcastAlignmentWindow | null> => {
+      const player = soundRef.current;
+      if (!player || typeof player.snapshotRecentAudio !== "function")
+        throw new Error("capture_unavailable");
+      const captured = await player.snapshotRecentAudio(seconds);
+      if (!captured || soundRef.current !== player) return null;
+      return {
+        pcmBase64: captured.pcmBase64,
+        mediaStartSeconds: captured.mediaStartSeconds,
+        mediaEndSeconds: captured.mediaEndSeconds,
+        isSameSource: () => soundRef.current === player,
+        isCurrent: () => {
+          try {
+            return (
+              soundRef.current === player &&
+              player.recentAudioEpoch === captured.epoch
+            );
+          } catch {
+            return false;
+          }
+        },
+      };
+    },
+    [],
+  );
+
   const retryAudioLoad = useCallback(() => {
     setAudioLoadFailed(false);
     setIsAudioBuffering(true);
@@ -641,6 +672,7 @@ export function useInlineExpoAudioPlayer({
     seekAudio,
     setAudioPlaybackRate,
     retryAudioLoad,
+    snapshotRecentAudio,
     toggleAudioPlay,
   };
 }

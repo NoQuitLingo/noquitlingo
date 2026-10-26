@@ -66,6 +66,7 @@ describe("PodcastIntensiveHeader", () => {
     const onAdjustSubtitleOffset = vi.fn();
     const onResetSubtitleOffset = vi.fn();
     const onSetKeymapMode = vi.fn();
+    const onAlignSubtitles = vi.fn();
     const onTranscriptVisibilityChange = vi.fn();
 
     render(
@@ -90,6 +91,7 @@ describe("PodcastIntensiveHeader", () => {
         onAdjustSubtitleOffset={onAdjustSubtitleOffset}
         onResetSubtitleOffset={onResetSubtitleOffset}
         onSetKeymapMode={onSetKeymapMode}
+        onAlignSubtitles={onAlignSubtitles}
       />,
     );
 
@@ -125,6 +127,11 @@ describe("PodcastIntensiveHeader", () => {
     expect(onAdjustSubtitleOffset).toHaveBeenCalledWith(-0.25);
     expect(onResetSubtitleOffset).toHaveBeenCalledTimes(1);
     expect(onSetKeymapMode).toHaveBeenCalledWith("vim");
+    fireEvent.click(screen.getByRole("button", { name: "Align subtitles" }));
+    expect(onAlignSubtitles).toHaveBeenCalledOnce();
+    expect(
+      screen.getByRole("button", { name: "Align subtitles" }),
+    ).toHaveAttribute("title", "Align subtitles");
   });
 
   it("dismisses Session Tools when the user clicks outside it", () => {

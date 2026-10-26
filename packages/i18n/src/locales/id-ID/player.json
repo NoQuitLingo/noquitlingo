@@ -1,4 +1,12 @@
 {
+  "alignment": {
+    "action": "Selaraskan subtitel",
+    "busy": "Menyelaraskan…",
+    "aligned": "Subtitel sudah selaras.",
+    "notReady": "Lanjutkan pemutaran, lalu coba lagi.",
+    "noMatch": "Tidak ada kecocokan yang jelas. Coba lagi saat ada percakapan.",
+    "unavailable": "Belum bisa menyelaraskan. Coba lagi nanti."
+  },
   "status": {
     "loadingContent": "Memuat konten…",
     "contentUnavailable": "Konten tidak tersedia",

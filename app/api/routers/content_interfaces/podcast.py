@@ -8,6 +8,7 @@ from fastapi import APIRouter
 
 from app.models.content.podcast_schemas import PositionSyncRequest
 
+from .podcast_alignment_routes import router as alignment_router
 from .podcast_common import proxy_image as _proxy_image
 from .podcast_common import sign_url, verify_signed_url
 from .podcast_download_routes import (
@@ -26,6 +27,7 @@ router.include_router(playlist_router)
 router.include_router(session_router)
 router.include_router(download_router)
 router.include_router(transcription_router)
+router.include_router(alignment_router)
 
 __all__ = [
     "router",

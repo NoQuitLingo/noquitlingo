@@ -1,4 +1,12 @@
 {
+  "alignment": {
+    "action": "Align subtitles",
+    "busy": "Aligning…",
+    "aligned": "Subtitles aligned.",
+    "notReady": "Keep playing, then try again.",
+    "noMatch": "No clear match. Try again during speech.",
+    "unavailable": "Can't align right now. Try again later."
+  },
   "status": {
     "loadingContent": "Loading content…",
     "contentUnavailable": "Content unavailable",

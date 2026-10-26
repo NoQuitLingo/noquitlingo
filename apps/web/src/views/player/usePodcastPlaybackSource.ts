@@ -42,12 +42,15 @@ export function usePodcastPlaybackSource({
     if (!enabled || !scope || !episodeId) return;
     const controller = new AbortController();
     let ownedUrl: string | undefined;
+    let releaseTransport: (() => void) | undefined;
     setAudio(undefined);
     const current = () =>
       !controller.signal.aborted && cache.getScope() === scope;
     const release = () => {
       if (ownedUrl) URL.revokeObjectURL(ownedUrl);
       ownedUrl = undefined;
+      releaseTransport?.();
+      releaseTransport = undefined;
     };
     const adopt = (resolved: ResolvedPodcastAudioSource) => {
       const url =
@@ -55,9 +58,11 @@ export function usePodcastPlaybackSource({
         (resolved.audioUrl.startsWith("blob:") ? resolved.audioUrl : undefined);
       if (!current()) {
         if (url) URL.revokeObjectURL(url);
+        resolved.release?.();
         return false;
       }
       ownedUrl = url;
+      releaseTransport = resolved.release;
       return true;
     };
     void (async () => {

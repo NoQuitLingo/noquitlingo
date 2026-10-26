@@ -54,6 +54,11 @@ import {
 } from "./windowFrame";
 import { registerFileSystemIpcHandlers } from "./fileSystemIpc";
 import {
+  PODCAST_MEDIA_SCHEME,
+  PodcastMediaTransport,
+  registerPodcastMediaIpc,
+} from "./podcastMediaProtocol";
+import {
   registerLocalDictionaryIpc,
   DICTIONARY_PROTOCOL_SCHEME,
 } from "./localDictionaries/ipc";
@@ -195,7 +200,19 @@ if (parseBool(process.env.LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION)) {
   app.disableHardwareAcceleration();
   app.commandLine.appendSwitch("disable-gpu");
 }
-registerLocalMediaProtocolScheme([DICTIONARY_PROTOCOL_SCHEME]);
+registerLocalMediaProtocolScheme([
+  DICTIONARY_PROTOCOL_SCHEME,
+  {
+    scheme: PODCAST_MEDIA_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      corsEnabled: true,
+      stream: true,
+      supportFetchAPI: true,
+    },
+  },
+]);
 
 const desktopAutoUpdater = createDesktopAutoUpdater({
   isPackaged: app.isPackaged,
@@ -2098,6 +2115,15 @@ ipcMain.handle(IPC_CHANNELS.exportDiagnosticsBundle, async (event) => {
   }
 });
 
+const podcastMediaTransport = new PodcastMediaTransport(
+  () => readDesktopSettingsSnapshot().network,
+);
+registerPodcastMediaIpc({
+  ipcMain,
+  transport: podcastMediaTransport,
+  assertTrustedIpcSender,
+});
+
 registerFileSystemIpcHandlers({
   getMainWindow: () => mainWindow,
   assertTrustedIpcSender,
@@ -2303,6 +2329,9 @@ app.whenReady().then(async () => {
     getMainWindow: () => mainWindow,
     assertTrustedIpcSender,
   });
+  protocol.handle(PODCAST_MEDIA_SCHEME, (request) =>
+    podcastMediaTransport.respond(request),
+  );
   registerLocalMediaProtocolHandler({
     isDesktopPathAllowed,
     logDesktop,

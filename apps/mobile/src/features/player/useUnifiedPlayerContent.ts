@@ -755,6 +755,11 @@ export function useUnifiedPlayerContent({
       typeof coreData?.metadata?.media_revision === "string"
         ? coreData.metadata.media_revision
         : null,
+    podcastTranscriptRevision:
+      normalizedSourceType === "podcast" &&
+      typeof coreQuery.data?.metadata?.transcript_revision === "string"
+        ? coreQuery.data.metadata.transcript_revision
+        : null,
     audiobookTranscriptRevision:
       typeof coreData?.metadata?.subtitle_revision === "string"
         ? coreData.metadata.subtitle_revision

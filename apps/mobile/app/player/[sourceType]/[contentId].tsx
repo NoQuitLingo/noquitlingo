@@ -47,6 +47,8 @@ import {
   mergeLookupItemsIntoStudyHighlights,
   useCollocationLoader,
   usePodcastClipPlan,
+  usePodcastAlignmentOffset,
+  usePodcastTranscriptAlignment,
   type LookupOrigin,
 } from "@lumoralingo/shared";
 import {
@@ -70,6 +72,7 @@ import {
   LocateFixed,
   Repeat,
   Scissors,
+  ScanLine,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -537,7 +540,7 @@ export default function UnifiedPlayerRoute() {
     recordLookupInteraction,
   } = useWordExplainer();
 
-  const subtitleOffsetSeconds =
+  const manualSubtitleOffsetSeconds =
     sourceType === "podcast"
       ? podcastSubtitleOffsetSeconds
       : audiobookSubtitleOffsetSeconds;
@@ -549,7 +552,9 @@ export default function UnifiedPlayerRoute() {
     restrictionError,
     retry: retryContentLoad,
     title,
-    adjustedSegments,
+    segments: unshiftedSegments,
+    adjustedSegments: manuallyAdjustedSegments,
+    podcastTranscriptRevision,
     playbackUrl,
     playbackSessionKey,
     downloadedPodcastAudioPath,
@@ -564,10 +569,46 @@ export default function UnifiedPlayerRoute() {
   } = useUnifiedPlayerContent({
     sourceType,
     contentId,
-    subtitleOffsetSeconds,
+    subtitleOffsetSeconds: manualSubtitleOffsetSeconds,
     podcastScopeKey: podcastAccountScopeKey,
     audiobookTrackIndex,
   });
+
+  const alignmentIdentity =
+    normalizedSourceType === "podcast" &&
+    playbackUrl &&
+    podcastTranscriptRevision
+      ? JSON.stringify([
+          playbackSessionKey,
+          playbackUrl,
+          podcastTranscriptRevision,
+        ])
+      : null;
+  const alignedOffset = usePodcastAlignmentOffset(
+    alignmentIdentity,
+    manualSubtitleOffsetSeconds,
+  );
+  const subtitleOffsetSeconds = alignedOffset.seconds;
+  const cancelAlignmentRef = useRef<() => void>(() => undefined);
+  const adjustedSegments = useMemo(() => {
+    if (!alignedOffset.isAutomatic) return manuallyAdjustedSegments;
+    return unshiftedSegments.map((segment) => {
+      const startTime = Math.max(0, segment.startTime + subtitleOffsetSeconds);
+      return {
+        ...segment,
+        startTime,
+        endTime: Math.max(
+          startTime + 0.1,
+          segment.endTime + subtitleOffsetSeconds,
+        ),
+      };
+    });
+  }, [
+    alignedOffset.isAutomatic,
+    manuallyAdjustedSegments,
+    unshiftedSegments,
+    subtitleOffsetSeconds,
+  ]);
 
   useEffect(() => {
     if (!error) return;
@@ -676,6 +717,13 @@ export default function UnifiedPlayerRoute() {
   );
 
   const setSubtitleOffsetSeconds = (value: number) => {
+    cancelAlignmentRef.current();
+    if (value === 0) alignedOffset.clear();
+    else if (alignedOffset.isAutomatic) {
+      alignedOffset.adjust(value - subtitleOffsetSeconds);
+      return;
+    }
+    value = clamp(value, -5, 5);
     if (normalizedSourceType === "podcast") {
       setPodcastSubtitleOffsetSeconds(value);
       return;
@@ -801,6 +849,7 @@ export default function UnifiedPlayerRoute() {
     seekAudio,
     setAudioPlaybackRate,
     retryAudioLoad,
+    snapshotRecentAudio,
     toggleAudioPlay,
   } = useInlineExpoAudioPlayer({
     sourceType: normalizedSourceType,
@@ -823,6 +872,26 @@ export default function UnifiedPlayerRoute() {
         : 0,
     onResetReplay: resetReplay,
   });
+  const transcriptAlignment = usePodcastTranscriptAlignment({
+    episodeId: normalizedSourceType === "podcast" ? podcastEpisodeId : null,
+    identity: alignmentIdentity,
+    transcriptRevision: podcastTranscriptRevision,
+    currentOffset: subtitleOffsetSeconds,
+    snapshot: snapshotRecentAudio,
+    onAligned: (seconds, window) =>
+      alignedOffset.apply(seconds, window.isSameSource),
+  });
+  cancelAlignmentRef.current = transcriptAlignment.cancel;
+  const alignSubtitles = useCallback(async () => {
+    const feedback = await transcriptAlignment.align();
+    if (feedback)
+      showNativeNotice({
+        message: describeMessage(`player:alignment.${feedback}`),
+        tone: feedback === "aligned" ? "success" : "info",
+        dedupeKey: "podcast-alignment",
+      });
+  }, [transcriptAlignment.align]);
+
   const changeAudiobookTrack = useCallback(
     (index: number) => {
       router.replace({
@@ -3046,7 +3115,7 @@ export default function UnifiedPlayerRoute() {
             ) : null}
 
             <View className="flex-row items-center justify-between gap-3">
-              <View>
+              <View className="flex-1">
                 <Text className="text-text-primary text-xs font-semibold">
                   {t("player:session.subtitleOffset")}
                 </Text>
@@ -3061,9 +3130,7 @@ export default function UnifiedPlayerRoute() {
                   className="h-8 w-8 rounded-lg border border-border-default items-center justify-center"
                   style={nativeWindFallbacks.borderDefault}
                   onPress={() =>
-                    setSubtitleOffsetSeconds(
-                      clamp(subtitleOffsetSeconds - 0.1, -5, 5),
-                    )
+                    setSubtitleOffsetSeconds(subtitleOffsetSeconds - 0.1)
                   }
                 >
                   <Text className="text-text-secondary text-sm font-bold">
@@ -3095,15 +3162,42 @@ export default function UnifiedPlayerRoute() {
                   className="h-8 w-8 rounded-lg border border-border-default items-center justify-center"
                   style={nativeWindFallbacks.borderDefault}
                   onPress={() =>
-                    setSubtitleOffsetSeconds(
-                      clamp(subtitleOffsetSeconds + 0.1, -5, 5),
-                    )
+                    setSubtitleOffsetSeconds(subtitleOffsetSeconds + 0.1)
                   }
                 >
                   <Text className="text-text-secondary text-sm font-bold">
                     +
                   </Text>
                 </Pressable>
+                {normalizedSourceType === "podcast" ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t("player:alignment.action")}
+                    accessibilityHint={t(
+                      transcriptAlignment.busy
+                        ? "player:alignment.busy"
+                        : "player:alignment.action",
+                    )}
+                    accessibilityState={{
+                      busy: transcriptAlignment.busy,
+                      disabled: transcriptAlignment.busy,
+                    }}
+                    disabled={transcriptAlignment.busy}
+                    onPress={alignSubtitles}
+                    hitSlop={6}
+                    className="ms-1 h-8 w-8 items-center justify-center rounded-lg border border-border-default"
+                    style={nativeWindFallbacks.borderDefault}
+                  >
+                    {transcriptAlignment.busy ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={colors.text.secondary}
+                      />
+                    ) : (
+                      <ScanLine size={16} color={colors.text.secondary} />
+                    )}
+                  </Pressable>
+                ) : null}
               </View>
             </View>
           </View>

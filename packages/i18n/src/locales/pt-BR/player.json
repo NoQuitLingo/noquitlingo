@@ -1,4 +1,12 @@
 {
+  "alignment": {
+    "action": "Alinhar legendas",
+    "busy": "Alinhando…",
+    "aligned": "Legendas alinhadas.",
+    "notReady": "Continue a reprodução e tente novamente.",
+    "noMatch": "Nenhuma correspondência clara. Tente quando alguém estiver falando.",
+    "unavailable": "Não foi possível alinhar agora. Tente mais tarde."
+  },
   "status": {
     "loadingContent": "Carregando conteúdo…",
     "contentUnavailable": "Conteúdo indisponível",

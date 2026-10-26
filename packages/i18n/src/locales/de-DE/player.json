@@ -1,4 +1,12 @@
 {
+  "alignment": {
+    "action": "Untertitel ausrichten",
+    "busy": "Wird ausgerichtet…",
+    "aligned": "Untertitel ausgerichtet.",
+    "notReady": "Lass die Wiedergabe weiterlaufen und versuche es erneut.",
+    "noMatch": "Keine eindeutige Übereinstimmung. Versuche es während einer gesprochenen Passage erneut.",
+    "unavailable": "Ausrichten ist gerade nicht möglich. Versuche es später erneut."
+  },
   "status": {
     "loadingContent": "Inhalt wird geladen…",
     "contentUnavailable": "Inhalt nicht verfügbar",

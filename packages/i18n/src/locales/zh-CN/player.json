@@ -1,4 +1,12 @@
 {
+  "alignment": {
+    "action": "对齐字幕",
+    "busy": "正在对齐…",
+    "aligned": "字幕已对齐。",
+    "notReady": "继续播放一会儿，再试一次。",
+    "noMatch": "未找到明确匹配，请在有人说话时重试。",
+    "unavailable": "暂时无法对齐，请稍后重试。"
+  },
   "status": {
     "loadingContent": "正在加载内容…",
     "contentUnavailable": "内容不可用",

@@ -1,4 +1,12 @@
 {
+  "alignment": {
+    "action": "Alinear subtítulos",
+    "busy": "Alineando…",
+    "aligned": "Subtítulos alineados.",
+    "notReady": "Sigue reproduciendo y vuelve a intentarlo.",
+    "noMatch": "No hay una coincidencia clara. Inténtalo cuando alguien esté hablando.",
+    "unavailable": "No se puede alinear ahora. Inténtalo más tarde."
+  },
   "status": {
     "loadingContent": "Cargando contenido…",
     "contentUnavailable": "Contenido no disponible",

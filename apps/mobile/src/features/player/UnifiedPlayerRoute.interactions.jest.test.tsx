@@ -9,6 +9,7 @@ import {
   within,
 } from "@testing-library/react-native";
 import { useSettingsStore } from "@lumoralingo/store";
+import { podcastApi, type PodcastAlignmentResponse } from "@lumoralingo/api";
 
 import UnifiedPlayerRoute from "../../../app/player/[sourceType]/[contentId]";
 
@@ -70,13 +71,21 @@ const mockAudio = {
   setAudioPlaybackRate: jest.fn(),
   retryAudioLoad: jest.fn(),
   toggleAudioPlay: jest.fn(),
+  snapshotRecentAudio: jest.fn(async (seconds: 15 | 30) => ({
+    pcmBase64: `captured-${seconds}`,
+    mediaStartSeconds: 60 - seconds,
+    mediaEndSeconds: 60,
+    isCurrent: () => true,
+  })),
 };
 const mockContent = {
   normalizedSourceType: "podcast",
   loading: false,
   error: null,
   title: "Mobile intensive interactions",
+  segments,
   adjustedSegments: segments,
+  podcastTranscriptRevision: "r1",
   playbackUrl: "https://api.test/podcast/810/audio",
   playbackSessionKey: "podcast:810",
   transcriptChoices: [],
@@ -243,6 +252,7 @@ jest.mock("lucide-react-native", () =>
       "SlidersHorizontal",
       "Trash2",
       "X",
+      "ScanLine",
     ].map((name) => [name, () => null]),
   ),
 );
@@ -292,6 +302,11 @@ const browseTranscript = () => {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
+  jest.spyOn(podcastApi, "alignmentCapability").mockResolvedValue({
+    available: true,
+    window_seconds: 15,
+    max_window_seconds: 30,
+  });
   mockParams.contentId = "810";
   mockAudio.currentAudioSeconds = 3;
   mockAudio.audioPositionSecondsRef.current = 3;
@@ -342,6 +357,40 @@ it("keeps multiple manually revealed rows visible through time/navigation and re
   mockParams.contentId = "811";
   await player.tick(3);
   expect(screen.queryByText("listening")).toBeNull();
+});
+
+it("aligns from the offset control and keeps large automatic offsets adjustable", async () => {
+  let finish!: (value: PodcastAlignmentResponse) => void;
+  const post = jest.spyOn(podcastApi, "alignTranscript").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await renderPlayer();
+  fireEvent.press(screen.getByRole("button", { name: "Session tools" }));
+  await act(async () => {
+    fireEvent.press(screen.getByRole("button", { name: "Align subtitles" }));
+  });
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post.mock.calls[0][1].pcm_base64).toBe("captured-15");
+  expect(
+    screen.getByRole("button", { name: "Align subtitles" }),
+  ).toBeDisabled();
+  await act(async () =>
+    finish({
+      status: "matched",
+      transcript_revision: "r1",
+      offset_seconds: 37,
+      media_start_seconds: 45,
+      media_end_seconds: 60,
+    }),
+  );
+  expect(screen.getByText("+37.0s")).toBeVisible();
+  fireEvent.press(
+    screen.getByRole("button", { name: "Decrease subtitle offset" }),
+  );
+  expect(screen.getByText("+36.9s")).toBeVisible();
 });
 
 it("joins collocation underline edges across words and spaces in the real transcript renderer", async () => {

@@ -7,6 +7,13 @@ import {
   ApiError,
 } from "../auth";
 
+import type { components, operations } from "../schema";
+
+export type PodcastAlignmentRequest =
+  operations["align_transcript_api_podcast_episode__episode_id__align_transcript_post"]["requestBody"]["content"]["application/json"];
+export type PodcastAlignmentResponse =
+  components["schemas"]["PodcastAlignmentResponse"];
+
 export function resolveClientTimezone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone?.trim() || "UTC";
@@ -574,6 +581,23 @@ function parseApiErrorMessage(text: string, fallback: string) {
 }
 
 export const podcastApi = {
+  alignmentCapability(options?: { signal?: AbortSignal }) {
+    return apiGet<components["schemas"]["PodcastAlignmentCapability"]>(
+      "/api/podcast/alignment/capability",
+      options,
+    );
+  },
+  alignTranscript(
+    episodeId: number,
+    request: PodcastAlignmentRequest,
+    options?: { signal?: AbortSignal },
+  ) {
+    return apiPost<PodcastAlignmentResponse>(
+      `/api/podcast/episode/${episodeId}/align-transcript`,
+      request,
+      options,
+    );
+  },
   async search(query: string, limit = 20, category?: string | null) {
     const params = new URLSearchParams({
       q: query,

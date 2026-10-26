@@ -3,6 +3,8 @@ import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
 import { getPodcastEpisodeOfflineKey } from "../../utils/podcastOfflineIdentity";
 import {
   createDesktopLocalMediaUrl,
+  createDesktopPodcastMediaUrl,
+  releaseDesktopPodcastMediaUrl,
   isDesktopRuntime,
   readDesktopBinaryFile,
   statDesktopPath,
@@ -12,12 +14,13 @@ import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { authFetch } from "../../api/auth";
 
 export type PodcastAudioUrlSource =
-  "desktop-file" | "cache" | "backend-proxy" | "remote";
+  "desktop-file" | "desktop-remote" | "cache" | "backend-proxy" | "remote";
 
 export type ResolvedPodcastAudioSource = {
   audioUrl: string;
   source: PodcastAudioUrlSource;
   ownedObjectUrl?: string;
+  release?: () => void;
   reason?: string;
 };
 
@@ -208,6 +211,7 @@ export async function resolvePodcastAudioSource(
   );
   if (!isCurrent()) {
     if (resolved.ownedObjectUrl) URL.revokeObjectURL(resolved.ownedObjectUrl);
+    resolved.release?.();
     throw new AuthRuntimeChangedError();
   }
   return resolved;
@@ -297,6 +301,20 @@ async function resolveAudioForRuntime(
         reason: "proxy-playback-enabled",
       };
     }
+  }
+
+  if (isDesktopRuntime() && remoteAudioUrl) {
+    if (!isCurrent()) throw new AuthRuntimeChangedError();
+    const mediaUrl = await createDesktopPodcastMediaUrl(remoteAudioUrl);
+    if (mediaUrl)
+      return {
+        audioUrl: mediaUrl,
+        source: "desktop-remote",
+        reason: "desktop-publisher-stream",
+        release: () => {
+          void releaseDesktopPodcastMediaUrl(mediaUrl).catch(() => undefined);
+        },
+      };
   }
 
   return {

@@ -414,6 +414,49 @@ pnpm --filter @lumoralingo/mobile typecheck
 - The old native `/podcast/intensive` page is not a product surface; visible mobile entries should go through transcript status and open `/player/podcast/{episodeId}` only when transcript status is `completed`.
 - Mobile entries from feed detail, normal player, downloads, favorites, and continue surfaces should share one transcript-action path: generate/download/upload when missing, wait while pending/processing, retry on failed, and open Intensive Listening when completed.
 
+## Played-audio Transcript Alignment
+
+- `GET /api/podcast/alignment/capability` and authenticated
+  `POST /api/podcast/episode/{id}/align-transcript` are ephemeral, read-only
+  alignment boundaries, separate from full-episode transcription jobs.
+- Input is a bounded 15/30-media-second window of actual playback PCM16 mono
+  16 kHz, its media start/end, and the displayed transcript revision. No publisher
+  URL or local file path is accepted. Post-speed PCM timestamps are mapped through
+  the supplied media interval; native pre-speed PCM retains a 1:1 mapping.
+- Alignment uses Fun-ASR explicitly, independently of the Live CC default.
+  It requires `PODCAST_ALIGNMENT_ENABLED` (default true), `fun_asr` in
+  `REALTIME_CAPTION_ENABLED_PROVIDERS`, and valid existing Fun-ASR configuration.
+  Missing configuration is unavailable; there is no provider fallback.
+- Preserve native word timing through text normalization and confidence checks.
+  Ambiguous/repeated text, unrelated speech and contradictory timing anchors
+  return no offset. Only `matched` contains a correction; positive offsets delay
+  subtitle presentation. Never publish a client's correction into the shared
+  transcript or infer a whole-episode guarantee from one short window.
+- Admission is one active request per account and four per process with no queue.
+  Upload size/time and provider execution are bounded. SQL sessions close before
+  ASR; transcript revision is rechecked afterward. Disconnect cancels the owned
+  request. PCM, recognized text and provider errors are not logged or persisted.
+- Intensive players expose an icon beside manual offset controls. Capture is
+  bounded rolling history, not microphone input or whole-file decoding. Upload
+  occurs only on the user's action: try 15 seconds first, with a same-session
+  30-second fallback only for eligible insufficient-match results.
+- Automatic corrections are transient and scoped to audio source/session and
+  transcript revision. They do not overwrite manual preferences or share state
+  between clients. Source retirement, account changes, manual edits and seeks
+  fence in-flight results; an ordinary seek does not itself erase an applied
+  correction. A later ad can require another user-triggered alignment.
+- Mobile capture is an opt-in `expo-audio` native patch and requires a rebuilt
+  native binary; shipping only JavaScript is insufficient. Ordinary playback
+  outside Intensive does not enable this buffer.
+- Desktop remote playback uses a renderer-owned `lumoralingo-podcast` capability:
+  publisher bytes stream through the main-process transport with Range support,
+  while playback and AudioWorklet capture remain in the renderer. Existing
+  trusted-DNS network settings apply; fake-IP proxy ranges are not auto-trusted.
+  The alignment action never swaps to an independently downloaded audio variant.
+- Browser capture is limited to readable downloaded/cached/proxied sources.
+  Direct publisher playback retains its existing non-CORS path and reports
+  alignment unavailable rather than weakening browser security.
+
 ## Client Subtitle Read Ownership
 
 - Prepared subtitles in Web normal playback and transcript context in Web episode review share the bounded `player-core` read cache. A cached subtitle is not a playback credential, current progress, or review session.

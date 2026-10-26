@@ -29,6 +29,15 @@ const server = createServer((request, response) => {
     response.end();
     return;
   }
+  if (request.url === "/range") {
+    response.writeHead(206, {
+      "Content-Type": "audio/mpeg",
+      "Content-Range": "bytes 2-5/10",
+      "Content-Length": "4",
+    });
+    response.end("2345");
+    return;
+  }
   if (request.url === "/missing") {
     response.writeHead(404);
     response.end("publisher secret error");
@@ -115,9 +124,23 @@ try {
   });
   const {
     fetchAudiobookPublisher: fetchPublisher,
+    fetchPodcastPublisher,
     canRelayAudiobookPublisherError: canRelay,
     AudiobookPublisherError,
   } = await import(pathToFileURL(output).href);
+  const ranged = await fetchPodcastPublisher(
+    "https://publisher.example.test/range",
+    new AbortController().signal,
+    undefined,
+    "bytes=2-5",
+  );
+  assert.equal(ranged.resolvedUrl, "https://publisher.example.test/range");
+  assert.equal(ranged.response.status, 206);
+  assert.equal(await ranged.response.text(), "2345");
+  assert.equal(requests.at(-1).headers.range, "bytes=2-5");
+  requests.length = 0;
+  harness.lookups.length = 0;
+  harness.pins.length = 0;
   const {
     isPublicOutboundAddress: isPublic,
     normalizeDesktopNetworkSettings: normalizeNetwork,

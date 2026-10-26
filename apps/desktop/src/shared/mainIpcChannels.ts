@@ -66,6 +66,8 @@ export const MAIN_IPC_CHANNELS = {
   readTextFile: "desktop:read-text-file",
   readBinaryFile: "desktop:read-binary-file",
   createLocalMediaUrl: "desktop:create-local-media-url",
+  createPodcastMediaUrl: "desktop:create-podcast-media-url",
+  releasePodcastMediaUrl: "desktop:release-podcast-media-url",
   writeTextFile: "desktop:write-text-file",
   deletePath: "desktop:delete-path",
   pathExists: "desktop:path-exists",

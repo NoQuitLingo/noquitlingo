@@ -2759,6 +2759,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/podcast/alignment/capability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Alignment Capability */
+        get: operations["alignment_capability_api_podcast_alignment_capability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/episode/{episode_id}/align-transcript": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Align Transcript */
+        post: operations["align_transcript_api_podcast_episode__episode_id__align_transcript_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/source-summary": {
         parameters: {
             query?: never;
@@ -10129,6 +10163,39 @@ export interface components {
             fileName?: string | null;
             /** Mimetype */
             mimeType?: string | null;
+        };
+        /** PodcastAlignmentCapability */
+        PodcastAlignmentCapability: {
+            /** Available */
+            available: boolean;
+            /**
+             * Window Seconds
+             * @default 15
+             * @constant
+             */
+            window_seconds: 15;
+            /**
+             * Max Window Seconds
+             * @default 30
+             * @constant
+             */
+            max_window_seconds: 30;
+        };
+        /** PodcastAlignmentResponse */
+        PodcastAlignmentResponse: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "matched" | "insufficient_speech" | "no_match" | "ambiguous_text" | "insufficient_timing_anchors" | "inconsistent_timing" | "invalid_timing" | "transcript_changed" | "transcript_unavailable";
+            /** Transcript Revision */
+            transcript_revision: string;
+            /** Offset Seconds */
+            offset_seconds?: number | null;
+            /** Media Start Seconds */
+            media_start_seconds: number;
+            /** Media End Seconds */
+            media_end_seconds: number;
         };
         /** PodcastArtworkResource */
         PodcastArtworkResource: {
@@ -19763,6 +19830,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TranscribeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    alignment_capability_api_podcast_alignment_capability_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastAlignmentCapability"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    align_transcript_api_podcast_episode__episode_id__align_transcript_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Transcript Revision */
+                    transcript_revision: string;
+                    /** Pcm Base64 */
+                    pcm_base64: string;
+                    /** Media Start Seconds */
+                    media_start_seconds: number;
+                    /** Media End Seconds */
+                    media_end_seconds: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastAlignmentResponse"];
                 };
             };
             /** @description Validation Error */
