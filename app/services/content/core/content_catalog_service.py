@@ -63,6 +63,8 @@ EPUB_UNIT_INDEX_METADATA_FIELDS = (
 
 _EPUB_INTERNAL_SPAN_FIELDS = {
     "sentence_anchor_digest",
+    "physical_document_sentence_anchor_digest",
+    "physical_document_sentence_count",
     "previous_unit_model_version",
     "previous_sentence_anchor_map",
     "previous_sentence_anchor_pairs",

@@ -6,7 +6,7 @@ heading splits, and spine fallback units.
 """
 
 import hashlib
-from itertools import chain
+from itertools import chain, zip_longest
 import posixpath
 import re
 from collections.abc import Callable, Iterable, Sequence
@@ -578,7 +578,19 @@ class _LogicalUnitPlanner:
             return [], report
 
         selected = self._select_logical_candidate(candidates)
-        if selected.get("strategy") == "toc_fragment":
+        mixed_toc = self._recover_complete_mixed_toc(
+            articles, package, selected, candidates
+        )
+        if mixed_toc is not None:
+            selected = mixed_toc
+        recovered_pages = self._recover_numeric_page_toc_ranges(
+            articles, package, selected, candidates
+        )
+        if recovered_pages is not None:
+            selected = recovered_pages
+        if selected.get("strategy") == "toc_fragment" and not selected.get(
+            "corroborated_mixed_toc"
+        ):
             expanded = self._build_toc_fragment_candidate(
                 articles, package, include_document_starts=True
             )
@@ -603,6 +615,11 @@ class _LogicalUnitPlanner:
         continued = self._recover_toc_continuations(articles, package, selected)
         if continued is not None:
             selected = continued
+        authored = self._recover_short_authored_toc_sections(
+            articles, package, selected
+        )
+        if authored is not None:
+            selected = authored
         report = self._build_parse_report(selected, package)
         if report.get("quality_status") == "failed":
             return [], report
@@ -622,6 +639,472 @@ class _LogicalUnitPlanner:
                 article["progress_unit"] = get_article_progress_unit("mixed")
             article["unit_model_version"] = EPUB_UNIT_MODEL_VERSION
         return logical_articles, report
+
+    def _recover_complete_mixed_toc(
+        self,
+        articles: List[Dict[str, Any]],
+        package: Optional[EpubPackage],
+        selected: Dict[str, Any],
+        candidates: List[Dict[str, Any]],
+    ) -> Optional[Dict[str, Any]]:
+        """Reconsider a complete, corroborated mixed TOC, not partial fragments.
+
+        Whole-document starts normally expand only an already winning fragment
+        plan. A giant spine fallback can therefore defeat a genuine chapter plan
+        before its first chapters and ancillary documents ever enter the score.
+        Keep the ordinary weights and guards; certify complete source ownership
+        before admitting this narrowly corroborated alternative.
+        """
+        fragment_plan = next(
+            (c for c in candidates if c.get("strategy") == "toc_fragment"), None
+        )
+        if (
+            package is None
+            or selected.get("strategy") != "spine_fallback"
+            or "giant_unit" not in selected.get("warnings", [])
+            or fragment_plan is None
+            or (fragment_plan.get("metrics") or {}).get("fragment_match_rate") != 1
+            or int(
+                (fragment_plan.get("metrics") or {}).get("matched_fragment_count") or 0
+            )
+            < 3
+        ):
+            return None
+
+        old_units = selected.get("units") or []
+        old_by_path = {str(u.get("document_path") or ""): u for u in old_units}
+        if "" in old_by_path or len(old_by_path) != len(old_units):
+            return None
+        sources = {
+            str(a.get("document_path") or ""): a
+            for a in articles
+            if str(a.get("document_path") or "") in old_by_path
+        }
+        if len(sources) != len(old_by_path) or sum(
+            str(a.get("document_path") or "") in old_by_path for a in articles
+        ) != len(sources):
+            return None
+        positions = {
+            str(a.get("document_path") or ""): i for i, a in enumerate(articles)
+        }
+        blocks_by_path = {path: self._article_blocks(a) for path, a in sources.items()}
+        targets: Dict[str, list[tuple[int, Optional[str], EpubTocItem]]] = {
+            path: [] for path in sources
+        }
+        fragment_indexes = {}
+        for path, blocks in blocks_by_path.items():
+            indexes = {}
+            for index, block in enumerate(blocks):
+                if block.source_fragment:
+                    key = block.source_fragment
+                    indexes[key] = index if key not in indexes else None
+            fragment_indexes[path] = indexes
+
+        def title_key(value):
+            return " ".join(str(value or "").split()).casefold()
+
+        last_document = -1
+        for item in self._iter_toc_items(list(package.toc)):
+            path, fragment = self._split_toc_href(item.href)
+            matches = [p for p in sources if self._same_epub_path(path, p, package)]
+            if len(matches) > 1:
+                return None
+            if not matches:
+                continue
+            document = matches[0]
+            if positions[document] < last_document:
+                return None
+            last_document = positions[document]
+            blocks = blocks_by_path[document]
+            if fragment:
+                aliases = {fragment, unquote(fragment)}
+                indexes = {
+                    fragment_indexes[document][alias]
+                    for alias in aliases
+                    if alias in fragment_indexes[document]
+                }
+                if len(indexes) != 1 or None in indexes:
+                    return None
+                start = next(iter(indexes))
+                heading = blocks[start]
+                if (
+                    heading.type != BlockType.HEADING
+                    or heading.level not in {1, 2, 3}
+                    or title_key(heading.text) != title_key(item.title)
+                    or not any(char.isalpha() for char in str(item.title or ""))
+                    or self._is_generated_title(item.title)
+                    or self._is_navigation_title(item.title)
+                    or self._is_filename_like_title(item.title)
+                ):
+                    return None
+            else:
+                start = 0
+            if targets[document] and start <= targets[document][-1][0]:
+                return None
+            targets[document].append((start, fragment, item))
+
+        fragmented = {
+            p for p, entries in targets.items() if any(f for _, f, _ in entries)
+        }
+        if not fragmented or not any(targets[p][0][1] is None for p in fragmented):
+            return None
+        for path in fragmented:
+            entries = targets[path]
+            if entries[0][0] != 0:
+                return None
+            if entries[0][1] is None:
+                first = next(
+                    (b for b in blocks_by_path[path] if str(b.text or "").strip()), None
+                )
+                if (
+                    first is None
+                    or first.type != BlockType.HEADING
+                    or first.level not in {1, 2, 3}
+                    or title_key(first.text) != title_key(entries[0][2].title)
+                ):
+                    return None
+
+        expanded = self._build_toc_fragment_candidate(
+            articles,
+            package,
+            include_document_starts=True,
+            preserve_zero_sentence_prefix=True,
+        )
+        if expanded is None:
+            return None
+        units = []
+        for old in old_units:
+            path = str(old["document_path"])
+            if path not in fragmented:
+                # Preserve even an unindexed zero-sentence ancillary article.
+                units.append(dict(old))
+                continue
+            pieces = [u for u in expanded["units"] if u.get("document_path") == path]
+            blocks = blocks_by_path[path]
+            if not pieces or any(
+                left != right
+                for left, right in zip_longest(
+                    blocks, chain.from_iterable(self._article_blocks(u) for u in pieces)
+                )
+            ):
+                return None
+            total = self.get_block_sentence_count(sources[path])
+            whole_digest = self._sentence_anchor_digest(blocks)
+            old_spans = old.get("document_spans") or []
+            if (
+                len(old_spans) != 1
+                or old_spans[0].get("document_path") != path
+                or old_spans[0].get("physical_start") != 0
+                or old_spans[0].get("physical_end") != total
+                or old_spans[0].get("logical_start") != 0
+                or old_spans[0].get("logical_end") != total
+                or old_spans[0].get("sentence_anchor_digest") != whole_digest
+            ):
+                return None
+            cursor = 0
+            for piece in pieces:
+                count = self.get_block_sentence_count(piece)
+                spans = piece.get("document_spans") or []
+                if (
+                    count < 3
+                    or len(spans) != 1
+                    or spans[0].get("document_path") != path
+                    or spans[0].get("physical_start") != cursor
+                    or spans[0].get("physical_end") != cursor + count
+                    or spans[0].get("logical_start") != 0
+                    or spans[0].get("logical_end") != count
+                    or spans[0].get("sentence_anchor_digest")
+                    != self._sentence_anchor_digest(self._article_blocks(piece))
+                ):
+                    return None
+                # The complete actual block partition above, not merely these
+                # declarations, binds fragment content to physical coordinates.
+                piece = dict(piece)
+                piece["document_spans"] = [
+                    {
+                        **spans[0],
+                        "physical_document_sentence_anchor_digest": whole_digest,
+                        "physical_document_sentence_count": total,
+                    }
+                ]
+                units.append(piece)
+                cursor += count
+            if cursor != total:
+                return None
+        # Recompute coverage after retaining ancillary articles; carry only
+        # the independently resolved TOC counters from the expansion.
+        candidate = self._make_candidate(
+            "toc_fragment",
+            units,
+            package,
+            extra_metrics={
+                key: expanded["metrics"][key]
+                for key in (
+                    "toc_fragment_count",
+                    "matched_fragment_count",
+                    "whole_document_toc_entry_count",
+                    "fragment_match_rate",
+                )
+            },
+        )
+        if candidate["score"] <= selected["score"]:
+            return None
+        candidate["corroborated_mixed_toc"] = True
+        return candidate
+
+    def _recover_numeric_page_toc_ranges(
+        self,
+        articles: List[Dict[str, Any]],
+        package: Optional[EpubPackage],
+        selected: Dict[str, Any],
+        candidates: List[Dict[str, Any]],
+    ) -> Optional[Dict[str, Any]]:
+        """Prefer corroborated official Parts to irregular printed-page splits.
+
+        Prove whole-document containment before subdividing ownership. Only this
+        recovery carries old digest subspans into the complete official ranges;
+        ordinary scoring, range merging and repeated-path guards stay unchanged.
+        """
+        if (
+            package is None
+            or selected.get("strategy") != "heading_fallback"
+            or int(
+                (selected.get("metrics") or {}).get("numeric_sequence_anomaly_count")
+                or 0
+            )
+            <= 0
+        ):
+            return None
+        old_units = list(selected.get("units") or ())
+        paths = [str(article.get("document_path") or "") for article in articles]
+        identities = [
+            posixpath.normpath(unquote(path).replace("\\", "/").split("#", 1)[0])
+            .lstrip("./")
+            .casefold()
+            for path in paths
+        ]
+        if not all(identities) or len(set(identities)) != len(paths):
+            return None
+        aliases: Dict[str, int] = {}
+        for index, path in enumerate(paths):
+            for alias in toc_path_aliases(path, package):
+                if alias in aliases and aliases[alias] != index:
+                    return None
+                aliases[alias] = index
+        targets = []
+        # The ordinary builder sorts/coalesces anchors. Inspect the original TOC
+        # first: that output cannot prove unique, ordered, document-only targets.
+        for item in self._iter_toc_items(list(package.toc)):
+            path, fragment = self._split_toc_href(item.href)
+            title = " ".join(str(item.title or "").split())
+            index = (
+                aliases.get(posixpath.normpath(path.replace("\\", "/")))
+                if path
+                else None
+            )
+            if (
+                fragment is not None
+                or index is None
+                or not title
+                or len(title) > 120
+                or not any(char.isalpha() for char in title)
+                or self._is_generated_title(title)
+                or self._is_filename_like_title(title)
+                or self._is_navigation_title(title)
+                or self._is_generated_file_stem(title)
+                or (targets and index <= targets[-1][0])
+            ):
+                return None
+            targets.append((index, title))
+        if len(targets) < 3:
+            return None
+        ranges = next(
+            (
+                candidate
+                for candidate in candidates
+                if candidate.get("strategy") == "toc_spine_range"
+            ),
+            None,
+        )
+        if (
+            ranges is None
+            or len(ranges.get("units") or ()) != len(targets)
+            or int((ranges.get("metrics") or {}).get("useful_unit_count") or 0)
+            != len(targets)
+            or float((ranges.get("metrics") or {}).get("sentence_coverage_ratio") or 0)
+            < 0.9
+            or set(ranges.get("warnings") or ()).intersection(
+                {"weak_toc", "collapsed_units", "generated_units"}
+            )
+            or not self._range_covers_fragment_units(ranges, selected)
+        ):
+            return None
+        grouped: Dict[str, List[Dict[str, Any]]] = {
+            paths[index]: [] for index, _ in targets
+        }
+        for old in old_units:
+            spans = old.get("document_spans") or ()
+            owned = self._article_blocks(old)
+            title = str(old.get("title") or "").strip()
+            path = str(old.get("document_path") or "")
+            if (
+                path not in grouped
+                or len(spans) != 1
+                or spans[0].get("document_path") != path
+                or not re.fullmatch(r"\d{1,3}", title)
+                or not owned
+                or owned[0].type != BlockType.PARAGRAPH
+                or str(owned[0].text or "").strip() != title
+                or owned[0].list_kind is not None
+                or owned[0].white_space != "normal"
+                or owned[0].semantic_role not in {None, "p"}
+                or not owned[0].sentences
+                or any(span.kind == "link" for span in owned[0].inline_spans)
+            ):
+                return None
+            grouped[path].append(old)
+        if [id(old) for owners in grouped.values() for old in owners] != [
+            id(old) for old in old_units
+        ]:
+            return None
+        recovered = []
+        for (index, title), unit in zip(targets, ranges["units"]):
+            source = articles[index]
+            path = paths[index]
+            spans = unit.get("document_spans") or ()
+            blocks = self._article_blocks(source)
+            if (
+                not grouped[path]
+                or len(spans) != 1
+                or spans[0].get("document_path") != path
+                or unit.get("document_path") != path
+                or " ".join(str(unit.get("title") or "").split()) != title
+                or source.get("is_toc")
+                or self._is_front_matter_unit(source)
+                or source.get("content_profile") != "prose"
+                or not blocks
+                or blocks[0].type != BlockType.HEADING
+                or " ".join(str(blocks[0].text or "").split()).casefold()
+                != title.casefold()
+            ):
+                return None
+            partition = self._numeric_page_owner_partition(source, grouped[path])
+            if partition is None:
+                return None
+            recovered.append({**unit, "document_spans": partition})
+        return self._make_candidate(
+            "toc_spine_range",
+            recovered,
+            package,
+            extra_metrics={"recovered_numeric_page_document_count": len(recovered)},
+        )
+
+    def _numeric_page_owner_partition(
+        self, source: Dict[str, Any], owners: List[Dict[str, Any]]
+    ) -> Optional[List[Dict[str, Any]]]:
+        """Stream physical boundaries once, then compare disjoint old slices.
+
+        Positive-sentence numeric starts make each requested boundary unique.
+        Keep only O(owner-count) offsets, not a full scratch-backed prefix array.
+        Old previous-version maps remain in their physical coordinates untouched.
+        """
+        blocks = self._article_blocks(source)
+        path = str(source.get("document_path") or "")
+        requested = {}
+        last_end = -1
+        for old in owners:
+            span = old["document_spans"][0]
+            start, end = span.get("physical_start"), span.get("physical_end")
+            owned = self._article_blocks(old)
+            count = self.get_block_sentence_count(old)
+            if (
+                type(start) is not int
+                or type(end) is not int
+                or not 0 <= start < end
+                or start < last_end
+                or start in requested
+                or end - start != count
+                or span.get("logical_start") != 0
+                or span.get("logical_end") != count
+                or span.get("sentence_anchor_digest")
+                != self._sentence_anchor_digest(owned)
+            ):
+                return None
+            requested[start] = (old, span)
+            last_end = end
+        positions = {}
+        total = 0
+        for index, block in enumerate(blocks):
+            if index and block.type == BlockType.HEADING:
+                return None  # Do not swallow actual semantic chapter boundaries.
+            weight = (
+                len(block.sentences or ()) if block.type == BlockType.PARAGRAPH else 0
+            )
+            if weight and total in requested:
+                positions[total] = index
+            total += weight
+        physical_spans = source.get("document_spans") or ()
+        if (
+            len(positions) != len(requested)
+            or not positions
+            or positions[min(positions)] == 0
+            or len(physical_spans) != 1
+            or physical_spans[0].get("document_path") != path
+            or physical_spans[0].get("physical_start") != 0
+            or physical_spans[0].get("physical_end") != total
+        ):
+            return None
+        partition = []
+        block_cursor = sentence_cursor = 0
+
+        def complement(stop: int, sentence_end: int) -> bool:
+            if block_cursor == stop:
+                return sentence_cursor == sentence_end
+            piece = self._build_segment_article(
+                article=source,
+                segment_blocks=blocks[block_cursor:stop],
+                title=str(source.get("title") or ""),
+                href=path,
+                start_fragment=None,
+                end_fragment=None,
+                split_strategy="toc_spine_range",
+                sentence_start=sentence_cursor,
+                physical_sentence_count=total,
+                for_merge=True,
+            )
+            spans = () if piece is None else piece.get("document_spans") or ()
+            if len(spans) != 1 or spans[0].get("physical_end") != sentence_end:
+                return False
+            partition.append(
+                {
+                    **spans[0],
+                    "logical_start": sentence_cursor,
+                    "logical_end": sentence_end,
+                }
+            )
+            return True
+
+        for start, (old, span) in requested.items():
+            begin = positions[start]
+            owned = self._article_blocks(old)
+            stop = begin + len(owned)
+            if (
+                begin < block_cursor
+                or stop > len(blocks)
+                or span["physical_end"] > total
+                or not all(
+                    left == right for left, right in zip(blocks[begin:stop], owned)
+                )
+                or not complement(begin, start)
+            ):
+                return None
+            partition.append(
+                {**span, "logical_start": start, "logical_end": span["physical_end"]}
+            )
+            block_cursor, sentence_cursor = stop, span["physical_end"]
+        if not complement(len(blocks), total):
+            return None
+        return partition
 
     def _recover_fixed_layout_pages(
         self,
@@ -1536,6 +2019,390 @@ class _LogicalUnitPlanner:
                 pieces.append(piece)
         return pieces
 
+    def _recover_short_authored_toc_sections(
+        self,
+        articles: List[Dict[str, Any]],
+        package: Optional[EpubPackage],
+        selected: Dict[str, Any],
+    ) -> Optional[Dict[str, Any]]:
+        """Keep short authored children inside a proved parent, not a sibling.
+
+        Ordinary candidate scoring and standalone admission remain unchanged.
+        Complete old digest spans and new complements partition each recovered
+        owner; unit-level learning conflicts still refuse atomic activation.
+        """
+        if (
+            package is None
+            or not package.toc
+            or selected.get("strategy") != "toc_fragment"
+            or selected.get("corroborated_mixed_toc")
+            or float(
+                (selected.get("metrics") or {}).get("sentence_coverage_ratio") or 0
+            )
+            >= 1
+        ):
+            return None
+        paths = [str(article.get("document_path") or "") for article in articles]
+        identities = [
+            posixpath.normpath(unquote(path).replace("\\", "/").split("#", 1)[0])
+            .lstrip("./")
+            .casefold()
+            for path in paths
+        ]
+        if not all(identities) or len(set(identities)) != len(paths):
+            return None
+
+        records = {}
+        by_href = {}
+
+        def visit(items, ancestors=()):
+            for ordinal, item in enumerate(items):
+                key = ancestors + (ordinal,)
+                records[key] = item
+                by_href.setdefault(item.href, []).append(key)
+                visit(list(item.children), key)
+
+        visit(list(package.toc))
+
+        def title_key(value):
+            return " ".join(str(value or "").split()).casefold()
+
+        def heading_at(source, fragment, title):
+            aliases = {fragment, unquote(fragment)}
+            matches = [
+                block
+                for block in self._article_blocks(source)
+                if block.source_fragment in aliases
+            ]
+            if len(matches) != 1:
+                return None
+            block = matches[0]
+            if (
+                block.type != BlockType.HEADING
+                or block.level not in {1, 2, 3}
+                or title_key(block.text) != title_key(title)
+            ):
+                return None
+            return block
+
+        def physically_contains(parent_source, parent_heading, source):
+            parent_positions = [
+                index
+                for index, item in enumerate(package.spine)
+                if self._same_epub_path(
+                    item.normalized_path,
+                    str(parent_source.get("document_path") or ""),
+                    package,
+                )
+            ]
+            source_positions = [
+                index
+                for index, item in enumerate(package.spine)
+                if self._same_epub_path(
+                    item.normalized_path,
+                    str(source.get("document_path") or ""),
+                    package,
+                )
+            ]
+            if (
+                len(parent_positions) != 1
+                or len(source_positions) != 1
+                or parent_positions[0] > source_positions[0]
+            ):
+                return False
+            for position in range(parent_positions[0], source_positions[0] + 1):
+                item = package.spine[position]
+                matches = [
+                    article
+                    for article in articles
+                    if self._same_epub_path(
+                        item.normalized_path,
+                        str(article.get("document_path") or ""),
+                        package,
+                    )
+                ]
+                if (
+                    not item.linear
+                    or len(matches) != 1
+                    or matches[0].get("is_toc")
+                    or self._is_front_matter_unit(matches[0])
+                    or matches[0].get("content_profile") != "prose"
+                ):
+                    return False
+                blocks = self._article_blocks(matches[0])
+                begin = 0
+                if position == parent_positions[0]:
+                    positions = [
+                        index
+                        for index, block in enumerate(blocks)
+                        if block == parent_heading
+                    ]
+                    if len(positions) != 1:
+                        return False
+                    if matches[0] is source and positions[0] != 0:
+                        return False
+                    begin = positions[0] + 1
+                # TOC ancestry cannot move a child before its real parent or
+                # past another physical heading that closes that parent.
+                if any(
+                    block.type == BlockType.HEADING
+                    and (block.level is None or block.level <= parent_heading.level)
+                    for block in blocks[begin:]
+                ):
+                    return False
+            return True
+
+        old_units = list(selected.get("units") or ())
+        replacements = {}
+        recovered_sections = recovered_sentences = matched_added = 0
+        for source, path in zip(articles, paths, strict=True):
+            if (
+                source.get("is_toc")
+                or self._is_front_matter_unit(source)
+                or source.get("content_profile") != "prose"
+            ):
+                continue
+            spine_items = [
+                item
+                for item in package.spine
+                if self._same_epub_path(item.normalized_path, path, package)
+            ]
+            if len(spine_items) != 1 or not spine_items[0].linear:
+                continue
+            old = [unit for unit in old_units if unit.get("document_path") == path]
+            if len(old) < 2 or any(
+                len(unit.get("document_spans") or ()) != 1
+                or unit["document_spans"][0].get("document_path") != path
+                for unit in old
+            ):
+                continue
+            parts = self._split_article_by_toc_fragments(
+                source, package, retain_short_for_recovery=True
+            )
+            short = [
+                part for part in parts if 0 < self.get_block_sentence_count(part) < 3
+            ]
+            if not short:
+                continue
+            targets = [by_href.get(part.get("toc_href"), []) for part in parts]
+            if any(len(keys) != 1 for keys in targets):
+                continue
+            keys = [values[0] for values in targets]
+            declared = [
+                key
+                for key, item in records.items()
+                if self._same_epub_path(
+                    self._split_toc_href(item.href)[0], path, package
+                )
+            ]
+            if len(declared) != len(keys) or set(declared) != set(keys):
+                # An unresolved/duplicate target is not an authored interval.
+                continue
+            common = keys[0]
+            while common and any(key[: len(common)] != common for key in keys):
+                common = common[:-1]
+            parent = records.get(common)
+            if (
+                parent is None
+                or not parent.children
+                or self._is_generated_title(parent.title)
+                or self._is_navigation_title(parent.title)
+                or self._is_filename_like_title(parent.title)
+                or any(
+                    key != common and (key[:-1] != common or records[key].children)
+                    for key in keys
+                )
+            ):
+                continue
+            parent_path, parent_fragment = self._split_toc_href(parent.href)
+            parent_sources = [
+                article
+                for article in articles
+                if self._same_epub_path(
+                    parent_path, str(article.get("document_path") or ""), package
+                )
+            ]
+            if (
+                len(parent_sources) != 1
+                or not parent_fragment
+                or parent_sources[0].get("is_toc")
+                or self._is_front_matter_unit(parent_sources[0])
+            ):
+                continue
+            parent_heading = heading_at(
+                parent_sources[0], parent_fragment, parent.title
+            )
+            if parent_heading is None or not physically_contains(
+                parent_sources[0], parent_heading, source
+            ):
+                continue
+            if parent_sources[0] is source and keys[0] != common:
+                continue
+            valid = True
+            for part, key in zip(parts, keys, strict=True):
+                item = records[key]
+                target_path, fragment = self._split_toc_href(item.href)
+                owners = [
+                    article
+                    for article in articles
+                    if self._same_epub_path(
+                        target_path, str(article.get("document_path") or ""), package
+                    )
+                ]
+                blocks = self._article_blocks(part)
+                if (
+                    len(owners) != 1
+                    or owners[0] is not source
+                    or not fragment
+                    or not blocks
+                    or heading_at(source, fragment, item.title) != blocks[0]
+                    or self._is_generated_title(item.title)
+                    or self._is_navigation_title(item.title)
+                    or self._is_filename_like_title(item.title)
+                    or (key != common and blocks[0].level <= parent_heading.level)
+                ):
+                    valid = False
+                    break
+            if not valid or any(
+                block.type == BlockType.PARAGRAPH
+                and (
+                    block.list_kind
+                    or block.white_space == "pre"
+                    or block.semantic_role not in {None, "p", "div"}
+                    or any(span.kind == "link" for span in block.inline_spans)
+                )
+                for part in short
+                for block in self._article_blocks(part)
+            ):
+                continue
+            blocks = self._article_blocks(source)
+            if any(
+                left != right
+                for left, right in zip_longest(
+                    blocks,
+                    chain.from_iterable(self._article_blocks(part) for part in parts),
+                )
+            ):
+                continue
+            retained = [
+                part for part in parts if self.get_block_sentence_count(part) >= 3
+            ]
+            if len(retained) != len(old) or any(
+                any(
+                    before.get(field) != after.get(field)
+                    for field in (
+                        "title",
+                        "toc_href",
+                        "start_fragment",
+                        "end_fragment",
+                        "sentence_anchor_digest",
+                        "physical_sentence_start",
+                        "physical_sentence_end",
+                        "document_spans",
+                    )
+                )
+                or any(
+                    left != right
+                    for left, right in zip_longest(
+                        self._article_blocks(before), self._article_blocks(after)
+                    )
+                )
+                for before, after in zip(old, retained)
+            ):
+                continue
+            if (
+                self._locate_retained_heading_owners([source], [0, len(blocks)], old)
+                is None
+            ):
+                continue
+            spans = []
+            cursor = 0
+            for part in parts:
+                count = self.get_block_sentence_count(part)
+                evidence = part.get("document_spans") or ()
+                if (
+                    len(evidence) != 1
+                    or evidence[0].get("physical_end") != cursor + count
+                    or evidence[0].get("physical_start") != cursor
+                ):
+                    valid = False
+                    break
+                if count:
+                    spans.append(
+                        {
+                            **evidence[0],
+                            "logical_start": cursor,
+                            "logical_end": cursor + count,
+                        }
+                    )
+                cursor += count
+            if not valid or cursor != self.get_block_sentence_count(source):
+                continue
+            first_fragment = parts[0].get("start_fragment")
+            owner = self._merge_article_units(
+                parts,
+                EpubTocItem(
+                    id=parent.id, title=parent.title, href=parts[0]["toc_href"]
+                ),
+                first_fragment,
+            )
+            owner["document_spans"] = spans
+            owner["split_strategy"] = "toc_authored_parent"
+            replacements[path] = owner
+            recovered_sections += len(short)
+            recovered_sentences += sum(
+                self.get_block_sentence_count(part) for part in short
+            )
+            matched_added += len(parts) - len(old)
+        if not replacements:
+            return None
+        units = []
+        emitted = set()
+        for unit in old_units:
+            path = str(unit.get("document_path") or "")
+            if path not in replacements:
+                units.append(unit)
+            elif path not in emitted:
+                units.append(replacements[path])
+                emitted.add(path)
+        previous = selected.get("metrics") or {}
+        extra = {
+            key: previous[key]
+            for key in (
+                "toc_fragment_count",
+                "matched_fragment_count",
+                "whole_document_toc_entry_count",
+                "fragment_match_rate",
+            )
+            if key in previous
+        }
+        extra.update(
+            recovered_short_authored_section_count=recovered_sections,
+            recovered_short_authored_sentence_count=recovered_sentences,
+            recovered_authored_parent_document_count=len(replacements),
+        )
+        extra["matched_fragment_count"] = (
+            int(previous.get("matched_fragment_count") or 0) + matched_added
+        )
+        extra["fragment_match_rate"] = extra["matched_fragment_count"] / max(
+            int(previous.get("toc_fragment_count") or 0), 1
+        )
+        result = self._make_candidate(
+            "toc_fragment", units, package, extra_metrics=extra
+        )
+        if len(result["units"]) != len(units) or float(
+            result["metrics"].get("sentence_overflow_ratio") or 0
+        ) > float(previous.get("sentence_overflow_ratio") or 0):
+            return None
+        result["warnings"] = sorted(
+            {
+                *result["warnings"],
+                *selected.get("warnings", []),
+                "short_authored_toc_sections_recovered",
+            }
+        )
+        return result
+
     def _recover_toc_continuations(
         self,
         articles: List[Dict[str, Any]],
@@ -2435,6 +3302,7 @@ class _LogicalUnitPlanner:
         package: Optional[EpubPackage],
         *,
         include_document_starts: bool = False,
+        preserve_zero_sentence_prefix: bool = False,
     ) -> Optional[Dict[str, Any]]:
         if package is None or not package.toc:
             return None
@@ -2450,7 +3318,10 @@ class _LogicalUnitPlanner:
             if article.get("is_toc") or self._is_front_matter_unit(article):
                 continue
             split_articles = self._split_article_by_toc_fragments(
-                article, package, include_document_starts=include_document_starts
+                article,
+                package,
+                include_document_starts=include_document_starts,
+                preserve_zero_sentence_prefix=preserve_zero_sentence_prefix,
             )
             matched_fragments += sum(
                 bool(unit.get("start_fragment")) for unit in split_articles
@@ -3086,6 +3957,8 @@ class _LogicalUnitPlanner:
         package: Optional[EpubPackage],
         *,
         include_document_starts: bool = False,
+        preserve_zero_sentence_prefix: bool = False,
+        retain_short_for_recovery: bool = False,
     ) -> List[Dict[str, Any]]:
         if (
             package is None
@@ -3156,6 +4029,26 @@ class _LogicalUnitPlanner:
         ):
             return []
 
+        if (
+            preserve_zero_sentence_prefix
+            and len(candidates) > 1
+            and candidates[0][0] == 0
+            and candidates[0][1] is None
+        ):
+            prefix = blocks[: candidates[1][0]]
+            if all(
+                not (block.type == BlockType.PARAGRAPH and block.sentences)
+                and block.type != BlockType.IMAGE
+                and (
+                    not str(block.text or "").strip() or block.type == BlockType.HEADING
+                )
+                for block in prefix
+            ):
+                # A corroborated section label has no sentence coordinate but
+                # still belongs in the first essay's unchanged block stream.
+                _, fragment, item = candidates[1]
+                candidates = [(0, fragment, item), *candidates[2:]]
+
         physical_sentence_count, sentence_offsets = self._sentence_offsets_for_splits(
             blocks, (block_index for block_index, _, _ in candidates)
         )
@@ -3184,6 +4077,7 @@ class _LogicalUnitPlanner:
                 split_strategy="toc_fragment",
                 sentence_start=sentence_start,
                 physical_sentence_count=physical_sentence_count,
+                for_merge=retain_short_for_recovery,
             )
             if split_article is not None:
                 split_articles.append(split_article)

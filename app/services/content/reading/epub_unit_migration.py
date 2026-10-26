@@ -43,7 +43,9 @@ EPUB_UNIT_ALIAS_DETAIL_KEY = "epub_unit_aliases"
 # adds previously unselected content elsewhere in the same physical document.
 # Version 5 migrates live Reading Review evidence/session coordinates and keys
 # with exact-only ownership, preserving completed history and deduplication.
-EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 5
+# Version 6 also admits complete one-to-many physical partitions certified by
+# the producer against the actual full-document sentence stream.
+EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 6
 # Retained aliases may traverse every older generation, including unversioned
 # v1 ids. Keep a finite budget that does not strand a valid chain at v10+.
 _EPUB_UNIT_ALIAS_MAX_HOPS = max(8, EPUB_UNIT_MODEL_VERSION)
@@ -391,6 +393,193 @@ def _document_anchor_layout_is_stable(
         )
 
     return digest_signature(old_spans) == digest_signature(new_spans)
+
+
+def _certified_full_document_layouts(
+    old_units: Sequence[Any], new_units: Sequence[Mapping[str, Any]]
+) -> set[str]:
+    """Opt in to a producer-certified repartition, without sanitizing its proof.
+
+    A fragment digest cannot be combined with other SHA-256 digests to prove a
+    document. The producer must certify its actual ordered content; this reader
+    verifies the complete declarations and matches the old whole-owner digest.
+    The anchor policy is unchanged, and absent evidence preserves legacy behavior.
+    """
+    digest_key = "physical_document_sentence_anchor_digest"
+    count_key = "physical_document_sentence_count"
+
+    def value(unit, name, default=None):
+        return (
+            unit.get(name, default)
+            if isinstance(unit, Mapping)
+            else getattr(unit, name, default)
+        )
+
+    def valid_digest(digest):
+        return (
+            isinstance(digest, str)
+            and len(digest) == 64
+            and all(char in "0123456789abcdef" for char in digest)
+        )
+
+    def raw_spans(unit):
+        detail = value(unit, "detail_json")
+        spans = detail.get("document_spans") if isinstance(detail, Mapping) else None
+        return spans if isinstance(spans, list) else []
+
+    if not any(
+        isinstance(span, Mapping) and (digest_key in span or count_key in span)
+        for unit in new_units
+        for span in raw_spans(unit)
+    ):
+        return set()
+
+    def declarations(units):
+        identities = set()
+        seen_ids = set()
+        groups = {}
+        blocked = set()
+        for unit in units:
+            source_id = value(unit, "source_id")
+            if not isinstance(source_id, str) or len(source_id.split(":")) != 3:
+                return None
+            parsed = parse_source_id(source_id)
+            if parsed is None or parsed.source_type != "epub" or parsed.unit_index < 0:
+                return None
+            if source_id in seen_ids:
+                return None
+            seen_ids.add(source_id)
+            identities.add(parsed.item_id)
+            detail = value(unit, "detail_json")
+            if not isinstance(detail, Mapping):
+                return None
+            spans = detail.get("document_spans")
+            if value(unit, "progress_unit") != "sentence":
+                # Page owners can identify their document through the same
+                # top-level fallback used by the effective span reader.
+                blocked.add(_document_path({"detail_json": dict(detail)}))
+                for span in spans if isinstance(spans, list) else []:
+                    if isinstance(span, Mapping):
+                        blocked.add(_normalized_path(span.get("document_path")))
+                continue
+            total = value(unit, "progress_total")
+            if (
+                type(total) is not int
+                or total <= 0
+                or not isinstance(spans, list)
+                or not spans
+            ):
+                return None
+            logical_intervals = []
+            for span in spans:
+                if not isinstance(span, Mapping):
+                    return None
+                previous_version = span.get("previous_unit_model_version")
+                if previous_version is not None and (
+                    type(previous_version) is not int or previous_version < 0
+                ):
+                    return None
+                raw_path = span.get("document_path")
+                if (
+                    not isinstance(raw_path, str)
+                    or not raw_path
+                    or not _normalized_path(raw_path)
+                ):
+                    return None
+                fields = [
+                    span.get(k)
+                    for k in (
+                        "physical_start",
+                        "physical_end",
+                        "logical_start",
+                        "logical_end",
+                    )
+                ]
+                if any(type(field) is not int for field in fields):
+                    return None
+                ps, pe, ls, le = fields
+                if (
+                    ps < 0
+                    or ls < 0
+                    or pe <= ps
+                    or le <= ls
+                    or pe - ps != le - ls
+                    or le > total
+                ):
+                    return None
+                if not valid_digest(span.get("sentence_anchor_digest")):
+                    return None
+                logical_intervals.append((ls, le))
+                groups.setdefault(_normalized_path(raw_path), []).append((span, total))
+            logical_intervals.sort()
+            if any(
+                left[1] > right[0]
+                for left, right in zip(logical_intervals, logical_intervals[1:])
+            ):
+                return None
+            # Bind this owner's raw proof to the exact non-fallback spans the
+            # mapper will consume. A dropped span must not enable unverified
+            # top-level coordinates, even if those form a plausible partition.
+            effective = _document_spans(snapshot_epub_unit(unit))
+            bounds = ("physical_start", "physical_end", "logical_start", "logical_end")
+            if len(effective) != len(spans) or any(
+                (
+                    parsed_span["raw_document_path"],
+                    parsed_span["document_path"],
+                    *(parsed_span[key] for key in bounds),
+                    parsed_span["sentence_anchor_digest"],
+                )
+                != (
+                    raw_span["document_path"],
+                    _normalized_path(raw_span["document_path"]),
+                    *(raw_span[key] for key in bounds),
+                    raw_span["sentence_anchor_digest"],
+                )
+                for raw_span, parsed_span in zip(spans, effective)
+            ):
+                return None
+        if len(identities) != 1:
+            return None
+        return identities, groups, blocked
+
+    old = declarations(old_units)
+    new = declarations(new_units)
+    if old is None or new is None or old[0] != new[0]:
+        return set()
+    certified = set()
+    for path, pieces in new[1].items():
+        prior = old[1].get(path, [])
+        if len(prior) != 1 or path in old[2] or path in new[2]:
+            continue
+        original, old_total = prior[0]
+        count = original["physical_end"]
+        digest = original["sentence_anchor_digest"]
+        if (
+            original["physical_start"] != 0
+            or original["logical_start"] != 0
+            or original["logical_end"] != count
+            or old_total != count
+        ):
+            continue
+        # Normalized aliases must never conceal two distinct raw documents.
+        if {span["document_path"] for span, _ in [*prior, *pieces]} != {
+            original["document_path"]
+        }:
+            continue
+        cursor = 0
+        for span, _ in sorted(pieces, key=lambda item: item[0]["physical_start"]):
+            if (
+                span["physical_start"] != cursor
+                or span.get(digest_key) != digest
+                or type(span.get(count_key)) is not int
+                or span[count_key] != count
+            ):
+                break
+            cursor = span["physical_end"]
+        else:
+            if cursor == count:
+                certified.add(path)
+    return certified
 
 
 def _preserved_digest_span_target(
@@ -752,6 +941,9 @@ def build_epub_unit_alias_payload(
             [span for _, span in new_by_document[document_path]],
         )
     }
+    # Validate original values before snapshot/span coercion can hide malformed
+    # proof, then use the existing exact physical-coordinate mapping below.
+    stable_documents.update(_certified_full_document_layouts(old_units, new_entries))
 
     for old in old_snapshots:
         old_source_id = str(old.get("source_id") or "")
