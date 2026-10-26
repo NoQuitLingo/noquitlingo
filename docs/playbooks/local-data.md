@@ -185,6 +185,11 @@ Accepted API mutations map cache domains to affected local feature IDs in
 recipes due, including their in-flight continuation revisions; the no-argument
 form remains global. The broad `user-state-preview` domain still conservatively
 refreshes its shared readers. This is refresh eligibility, not a replay-backoff reset.
+Accepted native Podcast completion-sync mutations additionally acquire the existing
+Recently Played snapshot immediately, outside the ambient metadata recipe lane.
+They retire an older foreground acquisition before obtaining the post-acknowledgment
+snapshot, and retain account-epoch and foreground-availability fences. This does
+not introduce another progress owner or infer completion from ordinary position sync.
 
 Commit notifications carry bounded record identities and checkpoint IDs, not
 record payloads. Resources may declare exact `recordIds` for selected collections

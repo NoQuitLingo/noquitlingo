@@ -1,6 +1,7 @@
 import {
   bindPodcastRecordIngestion,
   podcastApi,
+  subscribeApiMutations,
   type PodcastRecordInput,
   type PodcastEpisodeProgressFilter,
 } from "@lumoralingo/api";
@@ -482,6 +483,35 @@ export function registerPodcastPreparation(
       return false;
     },
   });
+  let disposed = false;
+  const removeCompletionRefresh = subscribeApiMutations((event) => {
+    const admission = runtime.getAdmission();
+    if (
+      event.method !== "POST" ||
+      !/^\/api\/podcast\/episode\/\d+\/position\/completion-sync$/.test(
+        event.path,
+      ) ||
+      !admission ||
+      admission.scope !== event.scope
+    )
+      return;
+    // Foreground history may have started before the completion was accepted.
+    // Invalidate its revision, then acquire the same snapshot without waiting for
+    // every other metadata recipe. Yield past the other mutation subscribers so
+    // their refresh revisions are included in this acquisition as well.
+    runtime.requestRefresh(["podcast"]);
+    void Promise.resolve()
+      .then(() => {
+        if (
+          disposed ||
+          runtime.getAdmission()?.epoch !== admission.epoch ||
+          !runtime.canSynchronize()
+        )
+          return;
+        return runtime.synchronize(recent, true);
+      })
+      .catch(() => undefined);
+  });
   const removeSubscriptions = runtime.registerRecipe({
     id: "podcast:subscriptions",
     feature: "podcast",
@@ -527,6 +557,8 @@ export function registerPodcastPreparation(
     },
   });
   return () => {
+    disposed = true;
+    removeCompletionRefresh();
     removeRecent();
     removeIngestion();
     removeSubscriptions();
