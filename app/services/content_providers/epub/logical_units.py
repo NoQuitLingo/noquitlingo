@@ -620,6 +620,9 @@ class _LogicalUnitPlanner:
         )
         if authored is not None:
             selected = authored
+        styled = self._recover_strong_paragraph_sections(articles, package, selected)
+        if styled is not None:
+            selected = styled
         report = self._build_parse_report(selected, package)
         if report.get("quality_status") == "failed":
             return [], report
@@ -1994,6 +1997,8 @@ class _LogicalUnitPlanner:
         offsets: List[int],
         begin: int,
         end: int,
+        *,
+        sentence_offsets: Optional[Dict[tuple[int, int], int]] = None,
     ) -> List[Dict[str, Any]]:
         pieces = []
         for index, article in enumerate(articles):
@@ -2002,7 +2007,14 @@ class _LogicalUnitPlanner:
             blocks = self._article_blocks(article)
             start = max(begin - offsets[index], 0)
             stop = min(end - offsets[index], len(blocks))
-            prefix = self._recovery_sentence_prefix(blocks)
+            if sentence_offsets is None:
+                prefix = self._recovery_sentence_prefix(blocks)
+                sentence_start, physical_count = prefix[start], prefix[-1]
+            else:
+                sentence_start = sentence_offsets.get((index, start))
+                physical_count = sentence_offsets.get((index, len(blocks)))
+                if sentence_start is None or physical_count is None:
+                    return []
             piece = self._build_segment_article(
                 article=article,
                 segment_blocks=blocks[start:stop],
@@ -2011,8 +2023,8 @@ class _LogicalUnitPlanner:
                 start_fragment=None,
                 end_fragment=None,
                 split_strategy="toc_spine_range",
-                sentence_start=prefix[start],
-                physical_sentence_count=prefix[-1],
+                sentence_start=sentence_start,
+                physical_sentence_count=physical_count,
                 for_merge=True,
             )
             if piece is not None:
@@ -2400,6 +2412,321 @@ class _LogicalUnitPlanner:
                 *selected.get("warnings", []),
                 "short_authored_toc_sections_recovered",
             }
+        )
+        return result
+
+    def _recover_strong_paragraph_sections(
+        self,
+        articles: List[Dict[str, Any]],
+        package: Optional[EpubPackage],
+        selected: Dict[str, Any],
+    ) -> Optional[Dict[str, Any]]:
+        """Recover a sparse, bookended title series without reinterpreting bold prose.
+
+        This is a last-resort canonical-content heuristic, not CSS classification
+        or an official TOC. Keep covers, leading matter and converter continuations;
+        never change source blocks, ordinary heading admission or candidate scores.
+        """
+        warnings = set(selected.get("warnings") or ())
+        if (
+            package is None
+            or selected.get("strategy") != "spine_fallback"
+            or not {"weak_toc", "giant_unit"} <= warnings
+            or self._classify_parse_quality(selected) != "degraded"
+            or any(
+                not self._is_generated_title(item.title)
+                and not self._is_navigation_title(item.title)
+                and not self._is_filename_like_title(item.title)
+                for item in self._iter_toc_items(list(package.toc or ()))
+            )
+        ):
+            return None
+
+        paths = [str(article.get("document_path") or "") for article in articles]
+        identities = [
+            posixpath.normpath(unquote(path).replace("\\", "/").split("#", 1)[0])
+            .lstrip("./")
+            .casefold()
+            for path in paths
+        ]
+        if not all(paths) or not all(identities) or len(set(identities)) != len(paths):
+            return None
+        sources = dict(zip(paths, articles))
+        old_units = list(selected.get("units") or ())
+        old_paths = [str(unit.get("document_path") or "") for unit in old_units]
+        if (
+            not old_paths
+            or len(set(old_paths)) != len(old_paths)
+            or any(path not in sources for path in old_paths)
+        ):
+            return None
+        body_positions = [
+            i
+            for i, path in enumerate(old_paths)
+            if sources[path].get("content_profile") == "prose"
+        ]
+        if not body_positions or body_positions != list(
+            range(body_positions[0], body_positions[-1] + 1)
+        ):
+            return None
+        body = [sources[old_paths[i]] for i in body_positions]
+        positions = {path: index for index, path in enumerate(paths)}
+        source_positions = [
+            positions[str(article["document_path"])] for article in body
+        ]
+        if source_positions != list(
+            range(source_positions[0], source_positions[-1] + 1)
+        ):
+            return None
+        indexes = [article.get("spine_index") for article in body]
+        if any(type(index) is not int for index in indexes) or any(
+            left >= right for left, right in zip(indexes, indexes[1:])
+        ):
+            return None
+        offsets = [0]
+        boundaries = []
+        sentence_offsets = {}
+        for source_index, article in enumerate(body):
+            blocks = self._article_blocks(article)
+            sentence_cursor = 0
+            sentence_offsets[source_index, 0] = 0
+            for index, block in enumerate(blocks):
+                if block.type != BlockType.PARAGRAPH:
+                    continue
+                sentence_start = sentence_cursor
+                paragraph_count = len(block.sentences or ())
+                sentence_cursor += paragraph_count
+                spans = block.inline_spans or ()
+                sentence_spans = block.sentence_spans or ()
+                if not sentence_spans:
+                    if any(span.kind == "strong" and span.start == 0 for span in spans):
+                        return None
+                    continue
+                extent = sentence_spans[len(sentence_spans) - 1].end
+                if not any(
+                    span.kind == "strong" and span.start == 0 and span.end == extent
+                    for span in spans
+                ):
+                    continue
+                # Inspect only a short, single-sentence possible title. Ordinary
+                # body text (including giant Scratch-backed paragraphs) stays lazy.
+                if (
+                    len(spans) != 1
+                    or len(sentence_spans) != 1
+                    or extent > 120
+                    or block.list_kind
+                    or block.white_space == "pre"
+                    or block.semantic_role not in {None, "p", "div"}
+                ):
+                    return None
+                text = str(block.text or "")
+                title = " ".join(text.split())
+                first_letter = next((char for char in title if char.isalpha()), "")
+                if (
+                    not title
+                    or len(title) > 120
+                    or len(title.split()) > 12
+                    or not first_letter.isupper()
+                    or title[0] in "\"'\u2018\u2019\u201c\u201d\u00ab\u00bb"
+                    or title[-1] in ".!?;:\u3002\uff01\uff1f"
+                    or block.list_kind
+                    or block.white_space == "pre"
+                    or block.semantic_role not in {None, "p", "div"}
+                    or len(spans) != 1
+                    or len(block.sentences or ()) != 1
+                    or len(sentence_spans) != 1
+                    or sentence_spans[0].start != 0
+                    or sentence_spans[0].end != len(text)
+                    or self._is_generated_title(title)
+                    or self._is_navigation_title(title)
+                    or self._is_filename_like_title(title)
+                ):
+                    return None
+                boundaries.append((offsets[-1] + index, title))
+                sentence_offsets[source_index, index] = sentence_start
+                # Bound an optional heuristic, not the size of supported books.
+                if len(boundaries) > 256:
+                    return None
+            offsets.append(offsets[-1] + len(blocks))
+            sentence_offsets[source_index, len(blocks)] = sentence_cursor
+        titles = [title.casefold() for _, title in boundaries]
+        if (
+            len(boundaries) < 5
+            or len(set(titles)) != len(titles)
+            or titles[0] != "prologue"
+            or titles[-1] != "epilogue"
+            or boundaries[0][0] >= offsets[1]
+            or boundaries[-1][0] < offsets[-2]
+        ):
+            return None
+
+        # Expensive ownership/digest checks belong only to a complete cohort,
+        # not every otherwise degraded book that has no styled-title evidence.
+        physical_anchors = {}
+        for unit, path in zip(old_units, old_paths, strict=True):
+            source = sources[path]
+            count = self.get_block_sentence_count(source)
+            whole_digest = self._sentence_anchor_digest(self._article_blocks(source))
+            spans = unit.get("document_spans") or ()
+            source_spans = source.get("document_spans") or ()
+            if (
+                len(spans) != 1
+                or len(source_spans) != 1
+                or spans[0] != source_spans[0]
+                or spans[0].get("document_path") != path
+                or spans[0].get("physical_start") != 0
+                or spans[0].get("physical_end") != count
+                or spans[0].get("logical_start") != 0
+                or spans[0].get("logical_end") != count
+                or spans[0].get("sentence_anchor_digest") != whole_digest
+                or self.get_block_sentence_count(unit) != count
+                or any(
+                    left != right
+                    for left, right in zip_longest(
+                        self._article_blocks(source), self._article_blocks(unit)
+                    )
+                )
+            ):
+                return None
+            physical_anchors[path] = (count, whole_digest)
+        for article in body:
+            items = [
+                item
+                for item in package.spine
+                if self._same_epub_path(
+                    item.normalized_path, str(article["document_path"]), package
+                )
+            ]
+            if len(items) != 1 or not items[0].linear or article.get("is_toc"):
+                return None
+
+        recovered = []
+        starts = [begin for begin, _ in boundaries]
+        if starts[0]:
+            prefix = self._recovery_interval_pieces(
+                body, offsets, 0, starts[0], sentence_offsets=sentence_offsets
+            )
+            count = sum(self.get_block_sentence_count(piece) for piece in prefix)
+            if 0 < count < 3:
+                return None
+            if count:
+                recovered.append(
+                    self._merge_article_units(
+                        prefix,
+                        EpubTocItem(
+                            "",
+                            str(body[0].get("title") or ""),
+                            str(body[0]["document_path"]),
+                        ),
+                        None,
+                    )
+                )
+            else:
+                # Only zero-sentence leading context can join the first label.
+                starts[0] = 0
+        for ordinal, ((_, title), begin) in enumerate(
+            zip(boundaries, starts, strict=True)
+        ):
+            end = starts[ordinal + 1] if ordinal + 1 < len(starts) else offsets[-1]
+            pieces = self._recovery_interval_pieces(
+                body, offsets, begin, end, sentence_offsets=sentence_offsets
+            )
+            if not pieces:
+                return None
+            ordinary_blocks = ordinary_sentences = 0
+            cursor = begin
+            for piece in pieces:
+                for block in self._article_blocks(piece):
+                    position = cursor
+                    cursor += 1
+                    if position <= boundaries[ordinal][0]:
+                        continue
+                    if (
+                        block.type == BlockType.HEADING
+                        or block.semantic_role == "heading"
+                    ):
+                        return None
+                    if (
+                        block.type != BlockType.PARAGRAPH
+                        or block.list_kind
+                        or block.white_space == "pre"
+                        or block.semantic_role not in {None, "p", "div"}
+                    ):
+                        continue
+                    sentence_spans = block.sentence_spans or ()
+                    if (
+                        sentence_spans
+                        and sentence_spans[len(sentence_spans) - 1].end <= 120
+                        and self._is_chapter_heading_candidate(str(block.text or ""))
+                    ):
+                        return None
+                    unlinked = sum(
+                        not any(
+                            span.kind == "link"
+                            and span.start < sentence.end
+                            and span.end > sentence.start
+                            for span in block.inline_spans
+                        )
+                        for sentence in block.sentence_spans
+                    )
+                    ordinary_blocks += bool(unlinked)
+                    ordinary_sentences += unlinked
+            if ordinary_blocks < 8 or ordinary_sentences < 24:
+                return None
+            unit = self._merge_article_units(
+                pieces, EpubTocItem("", title, str(pieces[0]["document_path"])), None
+            )
+            unit.pop("toc_href", None)
+            unit.update(
+                title=title,
+                heading_title=title,
+                split_strategy="strong_paragraph_sections",
+            )
+            recovered.append(unit)
+        # Prefix metadata is not an invented official TOC target either.
+        for unit in recovered:
+            unit.pop("toc_href", None)
+            unit["split_strategy"] = "strong_paragraph_sections"
+        units = [
+            *old_units[: body_positions[0]],
+            *recovered,
+            *old_units[body_positions[-1] + 1 :],
+        ]
+        if any(
+            left != right
+            for left, right in zip_longest(
+                chain.from_iterable(self._article_blocks(unit) for unit in old_units),
+                chain.from_iterable(self._article_blocks(unit) for unit in units),
+            )
+        ):
+            return None
+        # Fragment digests cannot certify a repartitioned document on their own.
+        # Exact source/block tiling above permits the existing migration reader
+        # to prove the complete unchanged physical sentence layout once per doc.
+        for unit in recovered:
+            for span in unit.get("document_spans") or ():
+                proof = physical_anchors.get(str(span.get("document_path") or ""))
+                if proof is None:
+                    return None
+                span["physical_document_sentence_count"] = proof[0]
+                span["physical_document_sentence_anchor_digest"] = proof[1]
+        result = self._make_candidate(
+            "heading_fallback",
+            units,
+            package,
+            extra_metrics={"recovered_strong_paragraph_section_count": len(boundaries)},
+        )
+        if (
+            len(result["units"]) != len(units)
+            or result["metrics"].get("total_sentence_count")
+            != selected["metrics"].get("total_sentence_count")
+            or float(result["metrics"].get("sentence_overflow_ratio") or 0) > 0
+            or self._classify_parse_quality(result)
+            not in {"ready", "ready_with_warnings"}
+        ):
+            return None
+        result["warnings"] = sorted(
+            {*result["warnings"], "strong_paragraph_sections_recovered"}
         )
         return result
 
