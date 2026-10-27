@@ -679,7 +679,7 @@ def _ordered_unique_sentence_pairs(
     *,
     scratch: EpubScratch | None = None,
 ) -> Sequence[tuple[int, int]]:
-    """Return unambiguous ordered anchors while allowing removed sentences."""
+    """Anchor unique ordered text before resolving duplicates inside each gap."""
 
     if not previous:
         return ()
@@ -688,36 +688,58 @@ def _ordered_unique_sentence_pairs(
     positions: defaultdict[str, list[int]] = defaultdict(list)
     for index, sentence in enumerate(current):
         positions[sentence].append(index)
+    previous_counts = Counter(previous)
+    candidates = [
+        (old_index, positions[sentence][0])
+        for old_index, sentence in enumerate(previous)
+        if previous_counts[sentence] == 1 and len(positions.get(sentence, ())) == 1
+    ]
+    suffix_min = [len(current)] * (len(candidates) + 1)
+    for index in range(len(candidates) - 1, -1, -1):
+        suffix_min[index] = min(candidates[index][1], suffix_min[index + 1])
+    anchors = []
+    prefix_max = -1
+    for index, pair in enumerate(candidates):
+        # Reject every crossing unique candidate, rather than choosing an
+        # arbitrary increasing subsequence and treating that choice as exact.
+        if prefix_max < pair[1] < suffix_min[index + 1]:
+            anchors.append(pair)
+        prefix_max = max(prefix_max, pair[1])
 
-    forward: dict[int, int] = {}
-    cursor = -1
-    for old_index, sentence in enumerate(previous):
-        choices = positions.get(sentence, [])
-        choice_index = bisect_right(choices, cursor)
-        if choice_index >= len(choices):
-            continue
-        cursor = choices[choice_index]
-        forward[old_index] = cursor
-
-    backward: dict[int, int] = {}
-    cursor = len(current)
-    for old_index in range(len(previous) - 1, -1, -1):
-        choices = positions.get(previous[old_index], [])
-        choice_index = bisect_left(choices, cursor) - 1
-        if choice_index < 0:
-            continue
-        cursor = choices[choice_index]
-        backward[old_index] = cursor
-
-    return tuple(
-        (old_index, new_index)
-        for old_index, new_index in forward.items()
-        if backward.get(old_index) == new_index
-    )
+    pairs = []
+    left_old = left_new = -1
+    for right_old, right_new in chain(anchors, ((len(previous), len(current)),)):
+        forward: dict[int, int] = {}
+        cursor = left_new
+        for old_index in range(left_old + 1, right_old):
+            choices = positions.get(previous[old_index], ())
+            choice_index = bisect_right(choices, cursor)
+            if choice_index >= len(choices) or choices[choice_index] >= right_new:
+                continue
+            cursor = choices[choice_index]
+            forward[old_index] = cursor
+        backward: dict[int, int] = {}
+        cursor = right_new
+        for old_index in range(right_old - 1, left_old, -1):
+            choices = positions.get(previous[old_index], ())
+            choice_index = bisect_left(choices, cursor) - 1
+            if choice_index < 0 or choices[choice_index] <= left_new:
+                continue
+            cursor = choices[choice_index]
+            backward[old_index] = cursor
+        pairs.extend(
+            (old_index, new_index)
+            for old_index, new_index in forward.items()
+            if backward.get(old_index) == new_index
+        )
+        if right_old < len(previous):
+            pairs.append((right_old, right_new))
+        left_old, left_new = right_old, right_new
+    return tuple(pairs)
 
 
 def _disk_ordered_unique_sentence_pairs(previous, current, scratch):
-    """The same forward/backward uniqueness test, with indexed disk lookups."""
+    """The same anchored gap alignment, with disk-backed text and lookups."""
     pairs = scratch.sequence()
     with closing(open_scratch_database()) as db:
         db.executescript("""
@@ -727,32 +749,76 @@ def _disk_ordered_unique_sentence_pairs(previous, current, scratch):
             PRAGMA temp_store=FILE;
             CREATE TABLE sentences (ordinal INTEGER PRIMARY KEY, text TEXT NOT NULL);
             CREATE INDEX sentence_positions ON sentences(text, ordinal);
+            CREATE TABLE previous_sentences (ordinal INTEGER PRIMARY KEY, text TEXT NOT NULL);
+            CREATE INDEX previous_positions ON previous_sentences(text, ordinal);
+            CREATE TABLE unique_candidates (old_index INTEGER PRIMARY KEY, new_index INTEGER NOT NULL);
             CREATE TABLE forward (old_index INTEGER PRIMARY KEY, new_index INTEGER);
         """)
         db.executemany("INSERT INTO sentences VALUES (?, ?)", enumerate(current))
-        cursor = -1
-        for old_index, sentence in enumerate(previous):
-            row = db.execute(
-                "SELECT ordinal FROM sentences WHERE text=? AND ordinal>? ORDER BY ordinal LIMIT 1",
-                (sentence, cursor),
-            ).fetchone()
-            if row is not None:
+        db.executemany(
+            "INSERT INTO previous_sentences VALUES (?, ?)", enumerate(previous)
+        )
+        db.execute("""
+            INSERT INTO unique_candidates
+            SELECT old.ordinal, current.ordinal
+            FROM (
+                SELECT text, MIN(ordinal) AS ordinal FROM previous_sentences
+                GROUP BY text HAVING COUNT(*) = 1
+            ) AS old
+            JOIN (
+                SELECT text, MIN(ordinal) AS ordinal FROM sentences
+                GROUP BY text HAVING COUNT(*) = 1
+            ) AS current ON current.text = old.text
+        """)
+        anchors = db.execute("""
+            SELECT old_index, new_index FROM (
+                SELECT old_index, new_index,
+                    MAX(new_index) OVER (
+                        ORDER BY old_index ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+                    ) AS prefix_max,
+                    MIN(new_index) OVER (
+                        ORDER BY old_index ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING
+                    ) AS suffix_min
+                FROM unique_candidates
+            )
+            WHERE (prefix_max IS NULL OR new_index > prefix_max)
+              AND (suffix_min IS NULL OR new_index < suffix_min)
+            ORDER BY old_index
+        """)
+        left_old = left_new = -1
+        for right_old, right_new in chain(anchors, ((len(previous), len(current)),)):
+            cursor = left_new
+            for old_index, sentence in db.execute(
+                "SELECT ordinal, text FROM previous_sentences WHERE ordinal>? AND ordinal<? ORDER BY ordinal",
+                (left_old, right_old),
+            ):
+                row = db.execute(
+                    "SELECT ordinal FROM sentences WHERE text=? AND ordinal>? AND ordinal<? ORDER BY ordinal LIMIT 1",
+                    (sentence, cursor, right_new),
+                ).fetchone()
+                if row is not None:
+                    cursor = row[0]
+                    db.execute("INSERT INTO forward VALUES (?, ?)", (old_index, cursor))
+            cursor = right_new
+            for old_index, sentence in db.execute(
+                "SELECT ordinal, text FROM previous_sentences WHERE ordinal>? AND ordinal<? ORDER BY ordinal DESC",
+                (left_old, right_old),
+            ):
+                row = db.execute(
+                    "SELECT ordinal FROM sentences WHERE text=? AND ordinal<? AND ordinal>? ORDER BY ordinal DESC LIMIT 1",
+                    (sentence, cursor, left_new),
+                ).fetchone()
+                if row is None:
+                    continue
                 cursor = row[0]
-                db.execute("INSERT INTO forward VALUES (?, ?)", (old_index, cursor))
-        cursor = len(current)
-        for old_index in range(len(previous) - 1, -1, -1):
-            row = db.execute(
-                "SELECT ordinal FROM sentences WHERE text=? AND ordinal<? ORDER BY ordinal DESC LIMIT 1",
-                (previous[old_index], cursor),
-            ).fetchone()
-            if row is None:
-                continue
-            cursor = row[0]
-            match = db.execute(
-                "SELECT new_index FROM forward WHERE old_index=?", (old_index,)
-            ).fetchone()
-            if match is not None and match[0] == cursor:
-                pairs.append((old_index, cursor), sort_key=old_index)
+                match = db.execute(
+                    "SELECT new_index FROM forward WHERE old_index=?", (old_index,)
+                ).fetchone()
+                if match is not None and match[0] == cursor:
+                    pairs.append((old_index, cursor), sort_key=old_index)
+            if right_old < len(previous):
+                pairs.append((right_old, right_new), sort_key=right_old)
+            left_old, left_new = right_old, right_new
     pairs.sorted = True
     return pairs
 
