@@ -115,6 +115,7 @@ const expectLibraryFade = () => {
       duration: motionTokens.duration.standard,
       reduceMotion: ReduceMotion.System,
     }),
+    expect.any(Function),
   );
 };
 
