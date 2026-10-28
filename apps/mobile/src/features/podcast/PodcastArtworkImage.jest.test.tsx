@@ -1,4 +1,5 @@
 import React from "react";
+import { AppState } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { ReduceMotion, withTiming } from "react-native-reanimated";
 import type { PodcastFeed } from "@lumoralingo/api";
@@ -27,7 +28,16 @@ jest.mock("react-native-reanimated", () => ({
   withTiming: jest.fn((value) => value),
 }));
 
-beforeEach(() => jest.clearAllMocks());
+const originalAppState = AppState.currentState;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  AppState.currentState = "active";
+});
+
+afterEach(() => {
+  AppState.currentState = originalAppState;
+});
 
 const getRenderedImageUri = () =>
   (screen.getByTestId("podcast-artwork-image").props.source as { uri: string })

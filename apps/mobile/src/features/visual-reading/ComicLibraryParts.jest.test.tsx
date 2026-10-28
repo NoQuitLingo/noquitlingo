@@ -1,4 +1,5 @@
 import React from "react";
+import { AppState } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { ReduceMotion, withTiming } from "react-native-reanimated";
 
@@ -52,7 +53,16 @@ const expectLibraryFade = () => {
   );
 };
 
-beforeEach(() => jest.clearAllMocks());
+const originalAppState = AppState.currentState;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  AppState.currentState = "active";
+});
+
+afterEach(() => {
+  AppState.currentState = originalAppState;
+});
 
 it("reveals only the comic artwork after display while metadata and controls remain usable", () => {
   const onOpen = jest.fn();
