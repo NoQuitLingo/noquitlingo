@@ -2,12 +2,12 @@
 
 This document records pitfalls encountered when debugging the Mobile Reading benchmark, Expo dev client, ADB/logcat, and React Profiler. The goal is stable metrics, a reliable entry point, and clear interpretation the next time data is collected. Follow [Application Performance Benchmarking](application-performance-benchmarking.md) for general scenario identity, cache, ready-signal, sampling, and reporting conventions.
 
-> **Entry point archived**: There is currently no `/reading-benchmark` route under `apps/mobile/app/`.
-> The route wrapper is retained at `apps/mobile/archive/reading-benchmark-entry/reading-benchmark.route.tsx`,
-> and the fixture/harness is retained under `apps/mobile/src/features/reading/benchmark/`.
+> **Entry point removed**: There is currently no `/reading-benchmark` route under `apps/mobile/app/`.
+> The former dashboard card and route wrapper have been removed from the source tree.
+> The fixture, harness, and renderer regression tests remain under `apps/mobile/src/features/reading/benchmark/`.
 > The deep links and fixed data below document a historical fixture, not an available product entry point or a general performance budget.
 > If a temporary entry point is needed, retain the existing auth guard and complete preflight with a development account; do not add an anonymous allowlist entry.
-> Archive and remove the temporary entry point afterward, then run the full gate. Follow
+> Remove the temporary entry point afterward, then run the full gate. Follow
 > [Mobile React Profiler](mobile-react-profiler.md) for collection and cleanup in new experiments.
 
 ## Key Conclusions

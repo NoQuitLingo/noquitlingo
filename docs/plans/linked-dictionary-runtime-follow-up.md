@@ -234,7 +234,7 @@ My recommendation is the separate-process popup spike, explicit resource admissi
 
 ## Evidence, reproducibility and cleanup
 
-Synthetic experiment source is preserved under `scripts/experiments/dictionary-runtime/`; follow its README to copy it into an ignored workspace. These are diagnostic hosts, not reusable production adapters.
+The synthetic diagnostic hosts used for these experiments have been retired from the source tree. Their sources remain recoverable from Git history; this report preserves the measured outcomes and limitations.
 
 Local raw receipts, logs, verified binary, APK build and source snapshots are under `tmp/dictionary-popup-fix/qualification-round2/`; the earlier publisher experiments remain under `tmp/dictionary-popup-fix/compat-experiments/`. The local results index identifies exact successful and failed runs.
 
