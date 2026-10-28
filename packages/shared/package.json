@@ -95,11 +95,11 @@
     "@lumoralingo/api": "workspace:*",
     "@lumoralingo/i18n": "workspace:*",
     "@noble/hashes": "^2.3.0",
-    "@tanstack/react-query": "^5.102.4",
-    "axios": "^1.20.0",
+    "@tanstack/react-query": "^5.105.0",
+    "axios": "^1.21.0",
     "css-tree": "3.2.1",
     "parse5": "7.3.0",
-    "zustand": "^5.0.15"
+    "zustand": "^5.0.16"
   },
   "devDependencies": {
     "@types/css-tree": "2.3.11",

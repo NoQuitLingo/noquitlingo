@@ -81,7 +81,7 @@
   },
   "devDependencies": {
     "@types/node": "^25.9.5",
-    "concurrently": "^10.0.5",
+    "concurrently": "^10.0.6",
     "electron": "44.7.0",
     "electron-builder": "26.15.6",
     "electron-vite": "^5.0.0",

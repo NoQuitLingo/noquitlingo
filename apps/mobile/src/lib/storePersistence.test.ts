@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PodcastEpisode } from "@lumoralingo/api";
 
+// Transform the shared package during collection; each case still resets its
+// module registry to exercise fresh stores before the real adapter is installed.
+import "@lumoralingo/store";
+
 const episode: PodcastEpisode = {
   id: 42,
   guid: "zustand-persistence-fixture",

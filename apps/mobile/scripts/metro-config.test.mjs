@@ -32,6 +32,10 @@ function isBlocked(blockList, filePath) {
   });
 }
 
+// Load Expo and NativeWind during collection; each assertion below still
+// reloads the project config without timing their first dependency import.
+loadMetroConfig();
+
 describe("mobile Metro config", () => {
   it("watches source workspaces without watching hoisted node_modules or sibling apps", () => {
     const config = loadMetroConfig();

@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet } from "react-native";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   fireEvent,
@@ -87,8 +87,10 @@ vi.mock("../native/NativeParagraphBlock", async () => {
   };
 });
 
-let ReadingBenchmarkPinnedChunks: typeof import("./ReadingBenchmarkPinnedChunks").ReadingBenchmarkPinnedChunks;
-let NativePinnedReadingRenderer: typeof import("../native/NativePinnedReadingRenderer").NativePinnedReadingRenderer;
+const { ReadingBenchmarkPinnedChunks } =
+  await import("./ReadingBenchmarkPinnedChunks");
+const { NativePinnedReadingRenderer } =
+  await import("../native/NativePinnedReadingRenderer");
 
 const makeParagraph = (
   nodeId: string,
@@ -177,13 +179,6 @@ const flushPinnedChunkScheduler = async () => {
 };
 
 describe("ReadingBenchmarkPinnedChunks", () => {
-  beforeAll(async () => {
-    const module = await import("./ReadingBenchmarkPinnedChunks");
-    ({ ReadingBenchmarkPinnedChunks } = module);
-    ({ NativePinnedReadingRenderer } =
-      await import("../native/NativePinnedReadingRenderer"));
-  });
-
   afterEach(() => {
     paragraphBlockMock.render.mockClear();
     vi.useRealTimers();
