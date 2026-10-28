@@ -106,29 +106,48 @@ describe("Library tab route", () => {
     mocks.setParams.mockReset();
   });
 
-  it("mounts and retains all three category screens from the first frame", () => {
+  it("mounts Books and its adjacent shelf while deferring Comics until navigation", () => {
     render(<LibraryTabRoute />);
 
     expect(getScreen("books")).toBeTruthy();
     expect(getScreen("audiobooks")).toBeTruthy();
-    expect(getScreen("comics")).toBeTruthy();
-    expect(mocks.mounts).toEqual({ audiobooks: 1, books: 1, comics: 1 });
+    expect(
+      screen.queryByTestId("comics-library-screen", {
+        includeHiddenElements: true,
+      }),
+    ).toBeNull();
+    expect(mocks.mounts).toEqual({ audiobooks: 1, books: 1, comics: 0 });
     expect(getPage("books").props.pointerEvents).toBe("auto");
     expect(getScreen("books").props.activeInLibraryPager).toBe(true);
+
+    fireEvent.press(screen.getByTestId("library-tab-comics"));
+    expect(getScreen("comics").props.activeInLibraryPager).toBe(true);
+    fireEvent.press(screen.getByTestId("library-tab-books"));
     expect(getScreen("comics").props.activeInLibraryPager).toBe(false);
+    expect(mocks.mounts).toEqual({ audiobooks: 1, books: 1, comics: 1 });
   });
 
   it.each(["audiobooks", "comics"] as const)(
-    "selects the initial %s page without unmounting adjacent pages",
+    "mounts the initial %s page and its adjacent shelves",
     (category) => {
       mocks.params = { category };
 
       render(<LibraryTabRoute />);
 
       expect(getPage(category).props.pointerEvents).toBe("auto");
-      expect(getScreen("books")).toBeTruthy();
       expect(getScreen("audiobooks")).toBeTruthy();
       expect(getScreen("comics")).toBeTruthy();
+      if (category === "audiobooks") {
+        expect(getScreen("books")).toBeTruthy();
+        expect(mocks.mounts).toEqual({ audiobooks: 1, books: 1, comics: 1 });
+      } else {
+        expect(
+          screen.queryByTestId("books-library-screen", {
+            includeHiddenElements: true,
+          }),
+        ).toBeNull();
+        expect(mocks.mounts).toEqual({ audiobooks: 1, books: 0, comics: 1 });
+      }
     },
   );
 
