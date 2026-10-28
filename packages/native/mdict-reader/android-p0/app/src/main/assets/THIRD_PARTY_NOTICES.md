@@ -7559,7 +7559,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 
-## rustix 1.1.5
+## rustix 1.1.6
 
 Declared license: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT.
 
@@ -9170,7 +9170,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 
-## serde_json 1.0.151
+## serde_json 1.0.154
 
 Declared license: MIT OR Apache-2.0.
 
