@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useEffect, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { StateTransition } from "../../components/ui/StateTransition";
 import {
@@ -92,21 +92,24 @@ type StudyBasketSection = "lookups" | "saved" | "unclear";
 const studyBasketDrawerStyles = createThemedStyles(({ colors }) => ({
   tabs: {
     flexDirection: "row",
-    gap: 6,
-    marginBottom: 16,
+    gap: 4,
+    marginBottom: 12,
   },
   tab: {
-    flex: 1,
-    minHeight: 48,
-    paddingHorizontal: 8,
-    paddingVertical: 10,
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    minHeight: 38,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
     borderRadius: 10,
+    borderCurve: "continuous",
     borderWidth: 1,
     borderColor: colors.border.default,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
+    gap: 4,
   },
   tabSelected: {
     backgroundColor: colors.surface.raised,
@@ -114,6 +117,7 @@ const studyBasketDrawerStyles = createThemedStyles(({ colors }) => ({
   },
   tabLabel: {
     flexShrink: 1,
+    minWidth: 0,
     color: colors.text.secondary,
     fontSize: 12,
     fontWeight: "600",
@@ -123,8 +127,10 @@ const studyBasketDrawerStyles = createThemedStyles(({ colors }) => ({
     color: colors.text.primary,
   },
   tabCount: {
+    flexShrink: 0,
     borderRadius: 8,
-    paddingHorizontal: 6,
+    borderCurve: "continuous",
+    paddingHorizontal: 5,
     paddingVertical: 2,
     backgroundColor: colors.surface.raised,
   },
@@ -133,7 +139,7 @@ const studyBasketDrawerStyles = createThemedStyles(({ colors }) => ({
   },
   tabCountText: {
     color: colors.text.secondary,
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "600",
   },
   tabCountTextSelected: {
@@ -145,9 +151,12 @@ const studyBasketDrawerStyles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.surface.raised,
   },
   actionButton: {
-    minHeight: 44,
+    minHeight: 30,
     justifyContent: "center",
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderCurve: "continuous",
     backgroundColor: colors.surface.card,
     borderColor: colors.border.default,
     borderWidth: 1,
@@ -177,6 +186,29 @@ function formatStudyBasketTime(seconds: number | undefined): string {
   const minutes = Math.floor(totalSeconds / 60);
   const remainingSeconds = totalSeconds % 60;
   return `${minutes}:${String(remainingSeconds).padStart(2, "0")}`;
+}
+
+// Match Desktop's latest-first display without reordering persisted marks.
+function sortStudyBasketUnclearMarks(marks: UnclearMark[]): UnclearMark[] {
+  const toSafeNumber = (value: number | undefined) =>
+    typeof value === "number" && Number.isFinite(value) ? value : 0;
+
+  return [...marks].sort((a, b) => {
+    const startA = toSafeNumber(a.startTime ?? a.markTime);
+    const startB = toSafeNumber(b.startTime ?? b.markTime);
+    if (startA !== startB) return startB - startA;
+
+    const endA = toSafeNumber(a.endTime);
+    const endB = toSafeNumber(b.endTime);
+    if (endA !== endB) return endB - endA;
+
+    const indexA = toSafeNumber(a.sentenceIndex);
+    const indexB = toSafeNumber(b.sentenceIndex);
+    if (indexA !== indexB) return indexB - indexA;
+
+    if (a.id === b.id) return 0;
+    return b.id < a.id ? -1 : 1;
+  });
 }
 
 function EmptyBasketSection({ children }: { children: string }) {
@@ -231,6 +263,10 @@ export function StudyBasketDrawerContent({
         : unclearMarks.length > 0
           ? "unclear"
           : "lookups");
+  const sortedUnclearMarks = useMemo(
+    () => sortStudyBasketUnclearMarks(unclearMarks),
+    [unclearMarks],
+  );
   const sections: {
     key: StudyBasketSection;
     label: string;
@@ -300,6 +336,7 @@ export function StudyBasketDrawerContent({
               accessibilityLabel={section.accessibleLabel}
               accessibilityState={{ selected }}
               onPress={() => setSelectedSection(section.key)}
+              hitSlop={3}
               style={[
                 themedStudyBasketDrawerStyles.tab,
                 selected && themedStudyBasketDrawerStyles.tabSelected,
@@ -310,6 +347,7 @@ export function StudyBasketDrawerContent({
                   themedStudyBasketDrawerStyles.tabLabel,
                   selected && themedStudyBasketDrawerStyles.tabLabelSelected,
                 ]}
+                numberOfLines={1}
               >
                 {section.label}
               </Text>
@@ -474,7 +512,7 @@ export function StudyBasketDrawerContent({
                 {t("player:basket.markHint")}
               </EmptyBasketSection>
             ) : null}
-            {unclearMarks.map((mark) => {
+            {sortedUnclearMarks.map((mark) => {
               const selectionKey = `unclear:${mark.id}`;
               const selected = selectedItemKey === selectionKey;
               const showTranscript =
@@ -559,6 +597,7 @@ export function StudyBasketDrawerContent({
                       })}
                       accessibilityRole="button"
                       className="rounded border border-border-default px-2 py-1"
+                      hitSlop={7}
                       style={themedStudyBasketDrawerStyles.actionButton}
                       testID={`study-basket-unclear-play-${mark.id}`}
                       onPress={(event) => {
@@ -584,6 +623,7 @@ export function StudyBasketDrawerContent({
                         )}
                         accessibilityRole="button"
                         className="rounded border border-border-default px-2 py-1"
+                        hitSlop={7}
                         style={themedStudyBasketDrawerStyles.actionButton}
                         onPress={(event) => {
                           event?.stopPropagation();
@@ -606,6 +646,7 @@ export function StudyBasketDrawerContent({
                         )}
                         accessibilityRole="button"
                         className="rounded border border-border-default px-2 py-1"
+                        hitSlop={7}
                         style={themedStudyBasketDrawerStyles.actionButton}
                         onPress={(event) => {
                           event?.stopPropagation();
@@ -613,11 +654,9 @@ export function StudyBasketDrawerContent({
                         }}
                       >
                         <Text className="text-text-secondary text-[11px]">
-                          {t(
-                            showTranscript
-                              ? "player:transcript.hideUnclear"
-                              : "player:transcript.showUnclear",
-                          )}
+                          {showTranscript
+                            ? t("player:transcript.mask")
+                            : t("player:transcript.show")}
                         </Text>
                       </TouchableOpacity>
                     ) : null}

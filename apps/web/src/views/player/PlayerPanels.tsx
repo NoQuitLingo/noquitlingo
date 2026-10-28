@@ -426,7 +426,7 @@ export function getStudyBasketItemCardClass(
 }
 
 export function getStudyBasketActionButtonClass(_isScrolling = false) {
-  return "px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover";
+  return "h-7 px-2 rounded border border-border text-[11px] leading-none text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover";
 }
 
 interface LookupStudyBasketCardProps {
@@ -657,17 +657,20 @@ const UnclearStudyBasketCard = memo(function UnclearStudyBasketCard({
         </button>
         {focusTranscriptRevealOnDemand && (
           <button
+            aria-label={t(
+              showSentence
+                ? "player:transcript.hideUnclear"
+                : "player:transcript.showUnclear",
+            )}
             onClick={(event) => {
               event.stopPropagation();
               toggleRevealUnclearSentence(item.key);
             }}
             className={getStudyBasketActionButtonClass(isScrolling)}
           >
-            {t(
-              showSentence
-                ? "player:transcript.hideUnclear"
-                : "player:transcript.showUnclear",
-            )}
+            {showSentence
+              ? t("player:transcript.mask")
+              : t("player:transcript.show")}
           </button>
         )}
       </div>

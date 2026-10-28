@@ -1,3 +1,14 @@
+diff --git a/android/build.gradle b/android/build.gradle
+index f465e68db548adeff856a5dd3d01162dbd2bf3d9..7cd1cdc7bdc773b619f3a9955c8fcd5abc0821f1 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -29,4 +29,5 @@ dependencies {
+-  def androidxMedia3Version = "1.9.0"
++  // Compile the PCM sink against the same API packaged by lumora-media3-audio.
++  def androidxMedia3Version = "1.11.1"
+   implementation "androidx.media3:media3-session:$androidxMedia3Version"
+   implementation "androidx.media3:media3-ui:$androidxMedia3Version"
+   implementation "androidx.media3:media3-exoplayer:$androidxMedia3Version"
 diff --git a/android/src/main/java/expo/modules/audio/AudioModule.kt b/android/src/main/java/expo/modules/audio/AudioModule.kt
 index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..b3b34eed0fd37f0f769574d00ae1cdb99e3ddd04 100644
 --- a/android/src/main/java/expo/modules/audio/AudioModule.kt
@@ -190,7 +201,7 @@ index c76a9fd2a53743a691782e0f67d0d71401df58f6..fd0c04b9c5c0c415ebac8423fd7a4920
      if (isActiveForLockScreen) {
        serviceConnection.playbackServiceBinder?.service?.unregisterPlayer()
 diff --git a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
-index f3536d571535db7d6af57f568fce0d7c0b3fb674..fb225760fe6d6f3239b30d8969ca142be7ddbbeb 100644
+index f3536d571535db7d6af57f568fce0d7c0b3fb674..cdbee4ac66489e4c9c7e01070cf034b700fbd2c1 100644
 --- a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
 @@ -2,6 +2,7 @@ package expo.modules.audio
@@ -233,7 +244,7 @@ index f3536d571535db7d6af57f568fce0d7c0b3fb674..fb225760fe6d6f3239b30d8969ca142b
      .build(),
    appContext = appContext,
 diff --git a/android/src/main/java/expo/modules/audio/AudioRecords.kt b/android/src/main/java/expo/modules/audio/AudioRecords.kt
-index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..bb1cc97469eb0f8fbd5dc1aa91a33e242b4aff7b 100644
+index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..6748b88d942806dcabda11b6b3066357d15de847 100644
 --- a/android/src/main/java/expo/modules/audio/AudioRecords.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioRecords.kt
 @@ -25,6 +25,7 @@ enum class LoopMode(val value: String) : Enumerable {
@@ -245,7 +256,7 @@ index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..bb1cc97469eb0f8fbd5dc1aa91a33e24
    @Field val allowsBackgroundRecording: Boolean = false,
    @Field val playsInSilentMode: Boolean = true
 diff --git a/android/src/main/java/expo/modules/audio/AudioStream.kt b/android/src/main/java/expo/modules/audio/AudioStream.kt
-index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..1bcd60b1cfc6dc4832d07aaf3dc33f1c54cafff5 100644
+index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..5488ece8333907b9c36ead1e004820e61a589139 100644
 --- a/android/src/main/java/expo/modules/audio/AudioStream.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioStream.kt
 @@ -138,24 +138,31 @@ class AudioStream(
@@ -296,10 +307,10 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..1bcd60b1cfc6dc4832d07aaf3dc33f1c
    private fun startCaptureLoop(recorder: AudioRecord, config: ResolvedAudioConfig) {
 diff --git a/android/src/main/java/expo/modules/audio/RecentAudioRenderersFactory.kt b/android/src/main/java/expo/modules/audio/RecentAudioRenderersFactory.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..0a57a441951b0a1a589f6c5cbf9199651973d0a6
+index 0000000000000000000000000000000000000000..5c447a9b134f02647d11e7fd6dbe556174786c9b
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/RecentAudioRenderersFactory.kt
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,65 @@
 +package expo.modules.audio
 +
 +import android.content.Context
@@ -331,8 +342,9 @@ index 0000000000000000000000000000000000000000..0a57a441951b0a1a589f6c5cbf919965
 +  private var bufferLimit = 0
 +  private var firstPosition = 0
 +
-+  override fun configure(format: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
-+    super.configure(format, specifiedBufferSize, outputChannels)
++  override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
++    super.configure(audioSinkConfig)
++    val format = audioSinkConfig.format
 +    rate = if (format.sampleMimeType == MimeTypes.AUDIO_RAW && format.pcmEncoding == C.ENCODING_PCM_16BIT) format.sampleRate else 0
 +    channels = format.channelCount
 +    ring.configure(rate)
@@ -576,7 +588,7 @@ index 977ef78d69ddfa720f7897ee8f6392be9f33d988..b6e58d233c82ed6a141bff8b052e5d3c
              allowsBackgroundRecording: mode.allowsBackgroundRecording,
              playsInSilentMode: mode.playsInSilentMode,
 diff --git a/expo-module.config.json b/expo-module.config.json
-index 0e90deb3fedae8f08474e550164ada1dc0b7b084..3eab223feef37f0f0b9e5c2e4b209c1e27b07c03 100644
+index 0e90deb3fedae8f08474e550164ada1dc0b7b084..9a131dd948d2eb5adf3cf9b759829a0e8fed15a1 100644
 --- a/expo-module.config.json
 +++ b/expo-module.config.json
 @@ -4,12 +4,6 @@
@@ -719,7 +731,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..aeb897fe05c327261162e09be7943aef
      audioProcessor = nil
    }
 diff --git a/ios/AudioStream.swift b/ios/AudioStream.swift
-index f938eff05ed5f2f21692fc686e36877b120281fa..bd95ea1b8d0161bf5188c6564493c6715d8f93e2 100644
+index f938eff05ed5f2f21692fc686e36877b120281fa..29c17f5232f3d81d4b50f3463c9c889a609ea6ba 100644
 --- a/ios/AudioStream.swift
 +++ b/ios/AudioStream.swift
 @@ -30,13 +30,35 @@ class AudioStream: SharedObject {

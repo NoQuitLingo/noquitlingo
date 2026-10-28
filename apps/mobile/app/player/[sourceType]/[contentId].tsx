@@ -191,10 +191,12 @@ const playerRouteStyles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.surface.card,
   },
   studyBasketHeaderButton: {
-    minWidth: 44,
-    minHeight: 44,
+    minWidth: 36,
+    minHeight: 32,
     borderRadius: 8,
-    paddingHorizontal: 10,
+    borderCurve: "continuous",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     backgroundColor: "transparent",
     borderColor: colors.border.default,
     borderWidth: 1,
@@ -3795,6 +3797,7 @@ export default function UnifiedPlayerRoute() {
                     expanded: podcastClipPlanVisible,
                     selected: podcastClipPlanVisible,
                   }}
+                  hitSlop={6}
                   onPress={togglePodcastClipPlan}
                   className="flex-row items-center justify-center gap-1.5"
                   style={[

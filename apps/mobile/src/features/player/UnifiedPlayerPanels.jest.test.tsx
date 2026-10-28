@@ -182,7 +182,7 @@ describe("StudyBasketDrawerContent", () => {
 
     fireEvent.press(screen.getByLabelText("Show unclear transcript"));
     expect(screen.getByText("Unique mobile unclear sentence.")).toBeTruthy();
-    expect(screen.getByText("Hide unclear transcript")).toBeTruthy();
+    expect(screen.getByText("Mask")).toBeTruthy();
 
     fireEvent.press(screen.getByLabelText("Play unclear mark at 0:04"));
     expect(onPlayUnclearMark).toHaveBeenLastCalledWith(
