@@ -42,6 +42,7 @@ import {
   sanitizeWriteTextFileRequest,
 } from "./fileDialogUtils";
 import { isValidNativePathName } from "./pathSecurity";
+import { fetchPodcastDownload } from "./podcastDownloadTransport";
 
 const MAX_READ_FILE_BYTES = 100 * 1024 * 1024;
 const MAX_LIST_DIRECTORY_ENTRIES = 2000;
@@ -72,6 +73,7 @@ async function isDesktopReadableFileAllowed(
 
 interface RegisterFileSystemIpcHandlersOptions {
   getMainWindow: () => BrowserWindow | null;
+  getBackendBaseUrl: () => string;
   assertTrustedIpcSender: (event: IpcMainInvokeEvent, channel: string) => void;
   isDesktopPathAllowed: (targetPath: string) => boolean;
   logDesktop: (message: string) => void;
@@ -79,11 +81,15 @@ interface RegisterFileSystemIpcHandlersOptions {
 
 export function registerFileSystemIpcHandlers({
   getMainWindow,
+  getBackendBaseUrl,
   assertTrustedIpcSender,
   isDesktopPathAllowed,
   logDesktop,
 }: RegisterFileSystemIpcHandlersOptions): void {
-  const activePodcastDownloads = new Map<string, AbortController>();
+  const activePodcastDownloads = new Map<
+    string,
+    { controller: AbortController; sender: IpcMainInvokeEvent["sender"] }
+  >();
 
   ipcMain.handle(
     IPC_CHANNELS.openFileDialog,
@@ -298,9 +304,26 @@ export function registerFileSystemIpcHandlers({
         } satisfies SaveFileToPathResult;
       }
 
+      if (
+        activePodcastDownloads.has(request.transferId) ||
+        _event.sender.isDestroyed()
+      ) {
+        return {
+          ok: false,
+          errorCode: "invalid_request",
+        } satisfies SaveFileToPathResult;
+      }
+
       let tempPath: string | null = null;
+      let tempCreated = false;
+      let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
       const controller = new AbortController();
-      activePodcastDownloads.set(request.transferId, controller);
+      const onDestroyed = (): void => controller.abort();
+      _event.sender.once("destroyed", onDestroyed);
+      activePodcastDownloads.set(request.transferId, {
+        controller,
+        sender: _event.sender,
+      });
 
       try {
         if (!isDesktopPathAllowed(request.directoryPath)) {
@@ -322,21 +345,31 @@ export function registerFileSystemIpcHandlers({
           String(Date.now()),
         ].join("-");
 
-        const response = await fetch(request.url, {
-          headers: request.headers,
-          signal: controller.signal,
-        });
-        if (!response.ok) {
+        const response = await fetchPodcastDownload(
+          {
+            url: request.url,
+            // The dialog sanitizer drops malformed headers. Authorization must
+            // inspect the original input so invalid headers fail closed.
+            headers: (rawRequest as { headers?: Record<string, string> })
+              .headers,
+          },
+          controller.signal,
+          getBackendBaseUrl(),
+        );
+        reader = response.body?.getReader();
+        if (response.status !== 200) {
           throw new Error(`Download failed (${response.status})`);
         }
-        if (!response.body) {
+        if (!reader) {
           throw new Error("Download response did not include a readable body.");
         }
 
         const contentLengthHeader = response.headers.get("content-length");
-        const total = contentLengthHeader
-          ? Number.parseInt(contentLengthHeader, 10)
-          : 0;
+        const expectedLength =
+          contentLengthHeader !== null && /^\d+$/.test(contentLengthHeader)
+            ? Number(contentLengthHeader)
+            : null;
+        const total = expectedLength ?? 0;
         let received = 0;
         let lastProgressSentAt = 0;
         let lastProgressPercent = -1;
@@ -358,6 +391,10 @@ export function registerFileSystemIpcHandlers({
 
           lastProgressSentAt = now;
           lastProgressPercent = progressPercent;
+          if (_event.sender.isDestroyed()) {
+            controller.abort();
+            controller.signal.throwIfAborted();
+          }
           _event.sender.send(IPC_CHANNELS.podcastDownloadProgress, {
             transferId: request.transferId,
             received,
@@ -365,11 +402,14 @@ export function registerFileSystemIpcHandlers({
           });
         };
 
-        const reader = response.body.getReader();
-        const fileHandle = await openAsync(tempPath, "w");
+        controller.signal.throwIfAborted();
+        const fileHandle = await openAsync(tempPath, "wx");
+        tempCreated = true;
         try {
           while (true) {
+            controller.signal.throwIfAborted();
             const { done, value } = await reader.read();
+            controller.signal.throwIfAborted();
             if (done) {
               break;
             }
@@ -377,29 +417,46 @@ export function registerFileSystemIpcHandlers({
               continue;
             }
 
-            await fileHandle.write(value);
+            await fileHandle.writeFile(value);
             received += value.byteLength;
             sendProgress();
           }
         } finally {
-          await fileHandle.close().catch(() => undefined);
+          await fileHandle.close();
         }
 
+        if (
+          received === 0 ||
+          (expectedLength !== null && received !== expectedLength)
+        ) {
+          throw new Error("Incomplete download.");
+        }
         sendProgress(true);
+        controller.signal.throwIfAborted();
 
-        renameSync(tempPath, targetPath);
+        // Another transfer can finish while this one awaits the network/disk.
+        // Select and publish synchronously so concurrent IPC handlers cannot
+        // choose the same final path and overwrite a successful download.
+        const publishedPath = resolveUniqueFilePath(
+          request.directoryPath,
+          request.fileName,
+        );
+        renameSync(tempPath, publishedPath);
         tempPath = null;
 
         return {
           ok: true,
-          savedPath: targetPath,
+          savedPath: publishedPath,
         } satisfies SaveFileToPathResult;
       } catch (error) {
-        if (tempPath && existsSync(tempPath)) {
+        const cancelled = controller.signal.aborted;
+        // Disk failures and rejected responses must stop Chromium as well.
+        controller.abort();
+        if (tempCreated && tempPath && existsSync(tempPath)) {
           await unlinkAsync(tempPath).catch(() => undefined);
         }
 
-        if (controller.signal.aborted) {
+        if (cancelled) {
           return {
             ok: false,
             errorCode: "cancelled",
@@ -415,7 +472,15 @@ export function registerFileSystemIpcHandlers({
           errorCode: "write_failed",
         } satisfies SaveFileToPathResult;
       } finally {
-        activePodcastDownloads.delete(request.transferId);
+        try {
+          await reader?.cancel();
+        } catch {
+          // An errored or aborted stream still needs its lock released.
+        } finally {
+          reader?.releaseLock();
+          _event.sender.removeListener("destroyed", onDestroyed);
+          activePodcastDownloads.delete(request.transferId);
+        }
       }
     },
   );
@@ -434,11 +499,11 @@ export function registerFileSystemIpcHandlers({
       }
 
       const activeDownload = activePodcastDownloads.get(request.transferId);
-      if (!activeDownload) {
+      if (!activeDownload || activeDownload.sender !== _event.sender) {
         return false;
       }
 
-      activeDownload.abort();
+      activeDownload.controller.abort();
       return true;
     },
   );

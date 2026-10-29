@@ -175,6 +175,9 @@ await build({
             contents: `
               const harness = globalThis.__lumoraAudiobookElectronHarness;
               export const net = { fetch: (...args) => harness.fetch(...args) };
+              export const session = { fromPartition() {
+                throw new Error("Unexpected live publisher session in retained-download fixture");
+              } };
               export const protocol = {
                 handle: (_scheme, handler) => { harness.protocolHandler = handler; },
               };

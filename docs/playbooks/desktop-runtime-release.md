@@ -16,6 +16,7 @@ pnpm --filter @lumoralingo/desktop test:contracts # Node/VM boundaries, no app b
 pnpm --filter @lumoralingo/desktop test:runtime   # build once, then Electron smoke
 pnpm test:desktop:smoke                         # both phases
 pnpm test:desktop:e2e
+pnpm --filter @lumoralingo/desktop test:audio-network # isolated proxy, media and download IPC
 pnpm dist:desktop:win
 ```
 
@@ -222,46 +223,47 @@ clearing are separate operations.
   storage handle; progress totals may be unknown. Audio bytes never cross IPC
   as base64 or a whole-buffer result.
 
-## Host-Local Network Trust
+## System Audio Networking and Host-Local Backend Trust
 
-For a trusted TUN/fake-IP proxy, quit Desktop and edit the `network` field in
-its user-data `desktop-settings.json`, preserving other settings:
+Podcast publisher playback, direct Podcast file downloads, and retained audiobook
+publisher downloads use Electron `net.request` through the nonpersistent
+`lumoralingo-public-audio` session. The session uses system proxy/PAC configuration,
+disables disk caching, and omits cookies and session authentication. Publisher
+requests never carry renderer headers or application credentials.
 
-```json
-{
-  "network": {
-    "trustedDnsCidrs": ["198.18.0.0/16"]
-  }
-}
-```
+Every URL and redirect must be HTTP(S), without URL credentials, unsafe literal
+addresses, local hostnames or HTTPS downgrade. DIRECT routes screen hostname DNS
+answers through the same Electron session, admitting public addresses and the
+reserved `198.18.0.0/15` fake-IP pool automatically. Explicit proxy routes delegate
+DNS to the configured system proxy, including proxy-only hostnames. A TUN may
+report DIRECT; it must actually route the fake IPs. Users do not need to edit
+Desktop DNS trust to play or directly download publisher audio.
 
-This is a machine-local setting, not an account preference or a permission
-supplied by RSS/download capabilities. Desktop currently accepts canonical IPv4
-subnets within the reserved fake-IP pool `198.18.0.0/15` only. Use
-`198.18.0.0/16`, not the proxy's host-bit notation `198.18.0.1/16`.
-Whitespace/duplicates are normalized; malformed or broader ranges are rejected
-on settings writes. Invalid on-disk network settings disable additional DNS
-trust without resetting the rest of the runtime/provider settings.
+This is DNS screening, not approved-IP connection pinning: Chromium can resolve
+again, and proxies hide their final destination. The system resolver, proxy and
+TUN are trusted network infrastructure. TLS verification, credential isolation,
+per-hop URL checks and signed audiobook source approval remain required. Playback
+also retains its separate final-URL/ETag/length asset checks across ranges.
 
-The default is no additional Desktop DNS trust. Publisher downloads capture the
-policy when the transfer starts, validate every redirect and DNS answer, and
-pin the approved address. The exception never admits a literal fake/private IP
-URL, local hostname, unsafe IPv6 form, or HTTPS downgrade. TLS verification,
-credential isolation and the signed download capability remain unchanged.
-The TUN must actually route the fake IPs; this setting does not configure a proxy.
-Trusting that route delegates the hidden final destination to the proxy.
+Authenticated Podcast proxy downloads are a separate path. Main admits only the
+current backend's exact episode download endpoint and allowlisted authorization
+headers; Electron rejects redirects so credentials cannot follow a publisher URL.
+Local transcription consumes the downloaded file (or its repaired sibling), and
+an HTTP transcription worker receives a file upload. It does not fetch that
+publisher URL again.
 
-The same explicit setting is passed to Desktop-owned managed/sidecar backend
-processes as the existing `PODCAST_TRUSTED_DNS_CIDRS`, which already covers
-Podcast and RSS audiobook audio. An explicit empty list withdraws that
-additional trust; an absent setting leaves the backend operator environment
-unchanged. Settings patches restart only owned backends when the network field
-changes; external/remote backends are never configured by Desktop. Account
-switches and ordinary renderer settings patches preserve this field.
-This does not change ordinary browser/native fetch, RSS XML/artwork fetching,
-or provider-endpoint policies. See
-[Environment Configuration](environment-configuration.md) for independently
-administered server settings.
+The existing machine-local `network.trustedDnsCidrs` field remains available for
+Desktop-owned managed/sidecar Python processes as `PODCAST_TRUSTED_DNS_CIDRS`.
+Canonical IPv4 subnets within `198.18.0.0/15` are accepted; malformed/broader ranges
+are rejected. An explicit empty list withdraws additional Python trust; an absent
+setting preserves the backend operator environment. Invalid on-disk settings fail
+closed without resetting other runtime/provider settings. Network changes restart
+only owned backends; external/remote backends are never configured by Desktop.
+Account switches and ordinary renderer patches preserve this field. This field
+does not select Chromium's audio route or disable automatic Desktop fake-IP
+support. Python/server, RSS XML/artwork and provider-endpoint policies remain
+independently administered; see
+[Environment Configuration](environment-configuration.md).
 
 ## Main Process Structure
 
@@ -271,8 +273,9 @@ administered server settings.
   - `ipcFileHandlers.ts`
   - `audiobookDownloadIpc.ts` for capability approval, retained audiobook
     storage, and the range-capable local protocol
-  - `audiobookPublisherTransport.ts` for credential-free, DNS-pinned publisher
-    requests and redirect validation
+  - `audiobookPublisherTransport.ts` for isolated Chromium publisher requests,
+    system proxy routing, DNS screening and redirect validation
+  - `podcastDownloadTransport.ts` for publisher/backend download authorization
   - `outboundNetworkPolicy.ts` for shared host-local public-address/fake-IP DNS
     admission and strict configuration validation
 - Backend lifecycle orchestration lives in `backendLifecycle.ts`.
@@ -290,8 +293,8 @@ administered server settings.
 - Audiobook retention is narrower than generic file IPC. Main accepts only
   signed chapter-scoped `download-source` capabilities on the active backend,
   validates sender/frame, owner admission, and the returned source identity,
-  then downloads from the publisher with public-or-explicitly-trusted fake-IP
-  DNS validation/pinning at every redirect. No renderer headers, app cookies, or bearer tokens reach publishers.
+  then downloads through isolated Chromium networking with per-hop URL checks
+  and system-route DNS screening. No renderer headers, app cookies, or bearer tokens reach publishers.
   Only a capability-approved relay may be attempted, once, after an eligible
   network/access failure. Storage, cancellation, invalid files, and unsafe URLs
   do not relay. Main uses opaque owner/chapter tokens, rejects path/symlink

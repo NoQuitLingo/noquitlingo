@@ -16,6 +16,27 @@ try {
     format: "esm",
     platform: "node",
     logLevel: "silent",
+    plugins: [
+      {
+        name: "unused-electron-runtime",
+        setup(context) {
+          context.onResolve({ filter: /^electron$/ }, () => ({
+            path: "electron",
+            namespace: "fixture-electron",
+          }));
+          context.onLoad(
+            { filter: /.*/, namespace: "fixture-electron" },
+            () => ({
+              loader: "js",
+              contents: `
+              export const net = { request() { throw new Error("Unexpected real publisher request"); } };
+              export const session = { fromPartition() { throw new Error("Unexpected real publisher session"); } };
+            `,
+            }),
+          );
+        },
+      },
+    ],
   });
   const { PodcastMediaTransport } = await import(pathToFileURL(output).href);
   const calls = [];

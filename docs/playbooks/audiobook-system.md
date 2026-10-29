@@ -307,8 +307,12 @@ Only source-owned, authorized chapter URLs may cross the download/relay boundary
 Keep credential-free public HTTP(S) validation and redirect checks. Desktop main
 obtains publisher URLs from an approved same-backend download-source capability;
 the renderer cannot turn file IPC into an arbitrary external downloader. App
-credentials and cookies must never be forwarded to the publisher. Desktop pins
-validated public DNS answers. Mobile uses installed Expo fetch/file APIs with
+credentials and cookies must never be forwarded to the publisher. Desktop uses
+an isolated Electron Chromium session with system proxy/PAC support. DIRECT routes
+screen public or reserved fake-IP DNS answers; proxy routes delegate DNS to the
+trusted system proxy. Screening does not pin the final connection IP; see
+[Desktop system audio networking](desktop-runtime-release.md#system-audio-networking-and-host-local-backend-trust).
+Mobile uses installed Expo fetch/file APIs with
 omitted credentials and manually validated redirects; its device OS resolves
 hostnames, not the backend DNS-pinning mechanism. IPv6 literals fail closed on
 Mobile; hostname-based IPv6 remains supported. Cover requests stay on the backend

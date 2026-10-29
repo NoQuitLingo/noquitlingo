@@ -394,10 +394,13 @@ Entries must be IPv4/IPv6 network CIDRs with no host bits. Surrounding whitespac
 is trimmed and duplicates are removed; invalid JSON, non-string entries, and
 invalid CIDRs fail startup. This is a deliberate trust decision for backend
 Podcast and RSS audiobook audio fetching (including relay/transcription), not a
-global network bypass or a Mobile setting. Desktop has a separate machine-local
-`network.trustedDnsCidrs` setting; it is also passed to Desktop-owned backend
-processes under this existing environment key. It never changes a remote
-server's policy. See [Desktop Runtime](desktop-runtime-release.md#host-local-network-trust).
+global network bypass or a Mobile setting. Desktop's existing machine-local
+`network.trustedDnsCidrs` setting is passed only to Desktop-owned backend
+processes under this environment key. It never changes a remote server's policy.
+Desktop publisher playback and direct downloads use isolated Electron system
+networking, with automatic reserved fake-IP support; they do not require this
+backend exception. See
+[Desktop Runtime](desktop-runtime-release.md#system-audio-networking-and-host-local-backend-trust).
 Mobile Podcast Proxy can stay on while `PROXY_URL` is unset. Every DNS answer and
 redirect must pass validation, and requests still connect to the approved IP
 with the logical HTTP Host/TLS SNI. The exception applies only to DNS answers,

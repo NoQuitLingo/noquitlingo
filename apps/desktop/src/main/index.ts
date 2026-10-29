@@ -2126,6 +2126,7 @@ registerPodcastMediaIpc({
 
 registerFileSystemIpcHandlers({
   getMainWindow: () => mainWindow,
+  getBackendBaseUrl: getEffectiveBackendBaseUrl,
   assertTrustedIpcSender,
   isDesktopPathAllowed,
   logDesktop,

@@ -450,9 +450,15 @@ pnpm --filter @lumoralingo/mobile typecheck
   outside Intensive does not enable this buffer.
 - Desktop remote playback uses a renderer-owned `lumoralingo-podcast` capability:
   publisher bytes stream through the main-process transport with Range support,
-  while playback and AudioWorklet capture remain in the renderer. Existing
-  trusted-DNS network settings apply; fake-IP proxy ranges are not auto-trusted.
+  while playback and AudioWorklet capture remain in the renderer. Publisher
+  playback and direct file downloads share isolated Electron system networking:
+  system proxy/PAC routing and automatic reserved fake-IP DNS screening apply.
+  Screening does not pin the final connection IP; see
+  [Desktop networking](desktop-runtime-release.md#system-audio-networking-and-host-local-backend-trust).
   The alignment action never swaps to an independently downloaded audio variant.
+  Desktop transcript generation reuses or downloads a local file before submitting
+  `local_file_path` to the loopback Python runtime. Repair and HTTP worker uploads
+  consume that file; the server Podcast executor is a separate URL-fetch path.
 - Browser capture is limited to readable downloaded/cached/proxied sources.
   Direct publisher playback retains its existing non-CORS path and reports
   alignment unavailable rather than weakening browser security.
