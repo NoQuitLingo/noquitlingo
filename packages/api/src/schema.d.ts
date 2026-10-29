@@ -13,8 +13,7 @@ export interface paths {
         };
         /**
          * Get Registration Status
-         * @description Check if public registration is allowed.
-         *     Useful for frontend to show/hide registration link.
+         * @description Public, deployment-specific signup requirements; never expose secrets.
          */
         get: operations["get_registration_status_api_auth_registration_status_get"];
         put?: never;
@@ -12236,6 +12235,22 @@ export interface components {
             /** Refresh Token */
             refresh_token: string;
         };
+        /** RegistrationStatusResponse */
+        RegistrationStatusResponse: {
+            /** Registration Allowed */
+            registration_allowed: boolean;
+            /** Message */
+            message: string;
+            /**
+             * Turnstile Required
+             * @default false
+             */
+            turnstile_required: boolean;
+            /** Turnstile Site Key */
+            turnstile_site_key?: string | null;
+            /** Challenge Page Url */
+            challenge_page_url?: string | null;
+        };
         /** ReviewContextResponse */
         ReviewContextResponse: {
             /** Previous Sentence */
@@ -13344,6 +13359,8 @@ export interface components {
             password: string;
             /** Username */
             username?: string | null;
+            /** Turnstile Token */
+            turnstile_token?: string | null;
         };
         /**
          * UserResponse
@@ -13826,9 +13843,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["RegistrationStatusResponse"];
                 };
             };
         };

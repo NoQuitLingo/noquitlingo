@@ -1,7 +1,15 @@
 /**
  * Register Page - Modern glassmorphism design with validation
  */
-import { useState, useEffect, type ChangeEvent, type FormEvent } from "react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
+import { authService, type RegistrationStatus } from "@lumoralingo/api";
 import { useNavigate, Link } from "react-router-dom";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -11,6 +19,7 @@ import {
   activateAccountById,
   getAuthBaseUrl,
   initializeAuthBaseUrlFromStorage,
+  subscribeAuthSessionScope,
 } from "../../api/auth";
 import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
 import {
@@ -20,6 +29,7 @@ import {
 } from "./loginAccountPersistence";
 import { useAuth } from "../../context/AuthContext";
 import { RegistrationClosedPanel } from "./RegistrationClosedPanel";
+import { RegistrationChallenge } from "./RegistrationChallenge";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 interface AuthContextValue {
@@ -50,15 +60,27 @@ export default function RegisterPage() {
   const [checkingStatus, setCheckingStatus] = useState(true);
   const [statusError, setStatusError] = useState("");
   const [statusReloadVersion, setStatusReloadVersion] = useState(0);
+  const backendBaseUrl = useSyncExternalStore(
+    subscribeAuthSessionScope,
+    getAuthBaseUrl,
+  );
+  const [settings, setSettings] = useState<RegistrationStatus | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [challengeAttempt, setChallengeAttempt] = useState(0);
+  const statusIsCurrent = useRef<() => boolean>(() => false);
 
   useEffect(() => {
     let cancelled = false;
     setCheckingStatus(true);
     setStatusError("");
+    setTurnstileToken(null);
+    const isCurrent = authService.captureRuntimeGuard();
+    statusIsCurrent.current = isCurrent;
 
     void checkRegistrationStatus()
       .then((status) => {
         if (!cancelled) {
+          setSettings(status);
           setRegistrationClosed(!status.registration_allowed);
         }
       })
@@ -83,7 +105,7 @@ export default function RegisterPage() {
     return () => {
       cancelled = true;
     };
-  }, [statusReloadVersion, t]);
+  }, [backendBaseUrl, statusReloadVersion, t]);
 
   const checkPasswordStrength = (password: string) => {
     let strength = 0;
@@ -109,6 +131,21 @@ export default function RegisterPage() {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
+    if (loading) return;
+    if (
+      !settings ||
+      checkingStatus ||
+      statusError ||
+      !statusIsCurrent.current()
+    ) {
+      setStatusReloadVersion((value) => value + 1);
+      return;
+    }
+    if (!settings.registration_allowed) return;
+    if (settings.turnstile_required && !turnstileToken) {
+      setError(t("auth:register.botCheck.required"));
+      return;
+    }
 
     // Validation
     if (formData.password !== formData.confirmPassword) {
@@ -139,6 +176,7 @@ export default function RegisterPage() {
         formData.email,
         formData.password,
         formData.username || null,
+        turnstileToken,
       );
       // Auto login after registration
       await login(formData.email, formData.password);
@@ -160,6 +198,10 @@ export default function RegisterPage() {
       );
       setError(feedback.message);
     } finally {
+      setTurnstileToken(null);
+      setChallengeAttempt((value) => value + 1);
+      if (!statusIsCurrent.current())
+        setStatusReloadVersion((value) => value + 1);
       setLoading(false);
     }
   };
@@ -364,9 +406,22 @@ export default function RegisterPage() {
                 />
               </div>
 
+              {settings?.turnstile_required ? (
+                <RegistrationChallenge
+                  key={backendBaseUrl}
+                  settings={settings}
+                  attempt={challengeAttempt}
+                  onToken={setTurnstileToken}
+                />
+              ) : null}
+
               <button
                 type="submit"
-                disabled={loading}
+                disabled={
+                  loading ||
+                  !settings ||
+                  (settings.turnstile_required && !turnstileToken)
+                }
                 className="w-full py-3.5 px-4 bg-action-primary-bg text-text-inverse font-bold uppercase text-sm tracking-widest rounded-xl hover:bg-action-primary-bg/90 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.2)] hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.4)] hover:scale-[1.02] active:scale-[0.98]"
               >
                 {loading ? (

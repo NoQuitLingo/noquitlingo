@@ -18,6 +18,7 @@ class UserRegister(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
     username: Optional[str] = Field(None, min_length=3, max_length=50)
+    turnstile_token: str | None = Field(default=None, max_length=2048, repr=False)
 
     @field_validator("password")
     @classmethod
@@ -101,6 +102,14 @@ class AccountDeletionResponse(BaseModel):
 
 
 # --- Response Schemas ---
+
+
+class RegistrationStatusResponse(BaseModel):
+    registration_allowed: bool
+    message: str
+    turnstile_required: bool = False
+    turnstile_site_key: str | None = None
+    challenge_page_url: str | None = None
 
 
 class UserResponse(BaseModel):

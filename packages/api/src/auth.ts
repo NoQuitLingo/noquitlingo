@@ -1,4 +1,7 @@
 import { TokenStorage, localStorageAdapter } from "./storage";
+import type { components } from "./schema";
+export type RegistrationStatus =
+  components["schemas"]["RegistrationStatusResponse"];
 import { publishApiMutation } from "./apiMutations";
 import { RequestTimeoutError, runWithRequestDeadline } from "./requestDeadline";
 import {
@@ -756,16 +759,44 @@ export class AuthService {
   /**
    * Check if registration is allowed on this server
    */
-  async checkRegistrationStatus() {
-    try {
+  async checkRegistrationStatus(): Promise<RegistrationStatus> {
+    const generation = this.runtimeGeneration;
+    return runWithRequestDeadline(async (signal) => {
       const response = await this.requestFetch(
         this.getFullUrl(`${API_BASE}/registration-status`),
+        { signal },
       );
-      if (!response.ok) return { registration_allowed: true };
-      return await response.json();
-    } catch {
-      return { registration_allowed: true };
-    }
+      if (!response.ok) {
+        throw await apiErrorFromResponse(
+          response,
+          "Registration status unavailable.",
+        );
+      }
+      const data: unknown = await response.json();
+      this.assertRuntime(generation);
+      throwIfRequestAborted(signal);
+      if (
+        !isRecord(data) ||
+        typeof data.registration_allowed !== "boolean" ||
+        (data.turnstile_required !== undefined &&
+          typeof data.turnstile_required !== "boolean")
+      ) {
+        throw new Error("Invalid registration status response.");
+      }
+      return {
+        registration_allowed: data.registration_allowed,
+        message: typeof data.message === "string" ? data.message : "",
+        turnstile_required: data.turnstile_required === true,
+        turnstile_site_key:
+          typeof data.turnstile_site_key === "string"
+            ? data.turnstile_site_key
+            : null,
+        challenge_page_url:
+          typeof data.challenge_page_url === "string"
+            ? data.challenge_page_url
+            : null,
+      };
+    }, 15_000);
   }
 
   /**
@@ -857,9 +888,17 @@ export class AuthService {
     email: string,
     password: string,
     username: string | null = null,
+    turnstileToken: string | null = null,
   ) {
     return runWithRequestDeadline(
-      (signal) => this.registerInternal(email, password, username, signal),
+      (signal) =>
+        this.registerInternal(
+          email,
+          password,
+          username,
+          turnstileToken,
+          signal,
+        ),
       15_000,
     );
   }
@@ -868,6 +907,7 @@ export class AuthService {
     email: string,
     password: string,
     username: string | null,
+    turnstileToken: string | null,
     signal: AbortSignal,
   ) {
     const generation = this.runtimeGeneration;
@@ -876,7 +916,12 @@ export class AuthService {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, username }),
+        body: JSON.stringify({
+          email,
+          password,
+          username,
+          turnstile_token: turnstileToken,
+        }),
         signal,
       },
     );

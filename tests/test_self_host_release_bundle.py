@@ -285,6 +285,21 @@ def test_gateway_serves_acme_challenges_without_stopping_runtime() -> None:
     assert "reload-tls" in cli
 
 
+def test_public_bot_check_is_frameable_without_relaxing_other_pages() -> None:
+    gateway_root = SELF_HOST_ROOT / "gateway"
+    locations = (gateway_root / "server-locations.conf").read_text(encoding="utf-8")
+    nginx = (gateway_root / "nginx.conf").read_text(encoding="utf-8")
+    challenge = locations.split("location = /auth/bot-check {", 1)[1].split("}", 1)[0]
+    assert "try_files /index.html =404;" in challenge
+    assert 'add_header Cache-Control "no-store" always;' in challenge
+    assert 'add_header Referrer-Policy "no-referrer" always;' in challenge
+    assert "X-Frame-Options" not in challenge
+    assert "add_header Strict-Transport-Security $challenge_hsts always;" in challenge
+    assert "map $https $challenge_hsts" in nginx
+    assert 'on "max-age=31536000";' in nginx
+    assert 'add_header X-Frame-Options "SAMEORIGIN" always;' in locations
+
+
 def test_self_host_gateway_serves_baked_web_assets_without_app_proxy() -> None:
     gateway_root = SELF_HOST_ROOT / "gateway"
     dockerfile = Path("Dockerfile").read_text(encoding="utf-8")

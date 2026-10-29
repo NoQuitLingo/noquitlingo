@@ -30,6 +30,7 @@ from app.models.auth.auth_schemas import (
     AccountDeletionRequest,
     AccountDeletionResponse,
     UserRegister,
+    RegistrationStatusResponse,
     UserLogin,
     UserResponse,
     TokenResponse,
@@ -53,6 +54,10 @@ from app.api.deps.content_runtime import get_managed_user_avatars
 from app.services.core.managed_byte_response import managed_object_response
 from app.services.core.managed_user_avatar import ManagedUserAvatars, avatar_error
 from app.config import settings
+from app.services.core.registration_challenge import (
+    registration_status,
+    verify_registration_challenge,
+)
 from app.api.security.auth_deps import (
     AuthenticatedPrincipal,
     get_current_user,
@@ -95,24 +100,18 @@ def _verify_and_hash_password(
 # --- Registration ---
 
 
-@router.get("/registration-status")
-async def get_registration_status() -> dict:
-    """
-    Check if public registration is allowed.
-    Useful for frontend to show/hide registration link.
-    """
-    return {
-        "registration_allowed": settings.ALLOW_REGISTRATION,
-        "message": "Registration is open"
-        if settings.ALLOW_REGISTRATION
-        else "Registration is closed",
-    }
+@router.get("/registration-status", response_model=RegistrationStatusResponse)
+async def get_registration_status() -> RegistrationStatusResponse:
+    """Public, deployment-specific signup requirements; never expose secrets."""
+    return registration_status()
 
 
 @router.post(
     "/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED
 )
-async def register(user_data: UserRegister, db: AsyncSession = Depends(get_db)) -> User:
+async def register(
+    user_data: UserRegister, request: Request, db: AsyncSession = Depends(get_db)
+) -> User:
     """
     Register a new user account.
     Registration can be disabled via ALLOW_REGISTRATION setting.
@@ -124,6 +123,10 @@ async def register(user_data: UserRegister, db: AsyncSession = Depends(get_db)) 
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Registration is currently closed. Please contact the administrator.",
         )
+
+    await verify_registration_challenge(
+        user_data.turnstile_token, request.client.host if request.client else None
+    )
 
     try:
         user = await create_user(

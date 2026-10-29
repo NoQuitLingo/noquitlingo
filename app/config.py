@@ -446,6 +446,11 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15  # Short-lived access token
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7  # Longer-lived refresh token
     ALLOW_REGISTRATION: bool = True  # Set to False to disable public registration
+    AUTH_TURNSTILE_REQUIRED: bool = False
+    TURNSTILE_SITE_KEY: str = ""
+    TURNSTILE_SECRET_KEY: SecretStr = SecretStr("")
+    TURNSTILE_ALLOWED_HOSTNAMES: list[str] = Field(default_factory=list)
+    AUTH_CHALLENGE_PAGE_URL: str = ""
     USE_HTTPS: bool = False  # Set to True if running over HTTPS
 
     # Network Settings

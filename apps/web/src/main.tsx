@@ -15,11 +15,15 @@ import { initializeWebThemeFromStorage } from "./theme";
 import { initializeWebI18n } from "./i18n/webI18n";
 
 async function bootstrapWebApp() {
+  // A Turnstile WebView is not a PDF host and carries no account credentials.
+  const challengePage = window.location.pathname === "/auth/bot-check";
   // Desktop keeps a main-process mirror so recovery and first paint agree even
   // when renderer storage has not been hydrated yet.
   let desktopLocalePreference: unknown;
   try {
-    const desktopSettings = await window.lumoraDesktop?.getSettingsSnapshot?.();
+    const desktopSettings = challengePage
+      ? undefined
+      : await window.lumoraDesktop?.getSettingsSnapshot?.();
     desktopLocalePreference = desktopSettings?.uiLocalePreference;
   } catch {
     desktopLocalePreference = undefined;
@@ -27,8 +31,10 @@ async function bootstrapWebApp() {
 
   // Apply storage first so an admitted native host can override the theme.
   initializeWebThemeFromStorage();
-  if (!(await waitForNativePdfBootstrap())) return;
-  const nativePdfMode = initializeNativePdfRuntime();
+  if (!challengePage && !(await waitForNativePdfBootstrap())) return;
+  const nativePdfMode = challengePage
+    ? "browser"
+    : initializeNativePdfRuntime();
 
   // Native modules need the scoped host binding, but not a ready translator.
   // Overlap their download with catalogs; no UI (including boundaries) paints
@@ -40,24 +46,25 @@ async function bootstrapWebApp() {
       : import("./views/pdf/NativePdfReaderApp"),
   ]);
 
-  if (import.meta.env.DEV) {
+  if (import.meta.env.DEV && !challengePage) {
     initLogBridge();
   }
 
-  if (nativePdfMode === "browser") {
+  if (nativePdfMode === "browser" && !challengePage) {
     // Bind auth before importing app modules, not merely before rendering them.
     initializeAuthBaseUrlFromStorage();
   }
-  const { default: App } =
-    nativeApp ??
-    (
-      await Promise.all([
-        import("./App"),
-        import("./lib/browserRuntime").then(({ initializeBrowserRuntime }) =>
-          initializeBrowserRuntime(),
-        ),
-      ])
-    )[0];
+  const { default: App } = challengePage
+    ? await import("./views/auth/TurnstileChallengePage")
+    : (nativeApp ??
+      (
+        await Promise.all([
+          import("./App"),
+          import("./lib/browserRuntime").then(({ initializeBrowserRuntime }) =>
+            initializeBrowserRuntime(),
+          ),
+        ])
+      )[0]);
 
   const rootElement = document.getElementById("root");
   if (!rootElement) {
@@ -68,11 +75,15 @@ async function bootstrapWebApp() {
     <StrictMode>
       <I18nProvider runtime={i18nRuntime}>
         <LogErrorBoundary>
-          <QueryClientProvider client={getWebClientReadQueryClient()}>
-            <ToastProvider>
-              <App />
-            </ToastProvider>
-          </QueryClientProvider>
+          {challengePage ? (
+            <App />
+          ) : (
+            <QueryClientProvider client={getWebClientReadQueryClient()}>
+              <ToastProvider>
+                <App />
+              </ToastProvider>
+            </QueryClientProvider>
+          )}
         </LogErrorBoundary>
       </I18nProvider>
     </StrictMode>,

@@ -167,9 +167,14 @@ export const useAuthStore = create<AuthState>()((set, get) => {
 
     login: (email, password) =>
       authenticate(() => authService.login(email, password), "Login failed"),
-    register: (email, password, username) =>
+    register: (email, password, username, turnstileToken) =>
       authenticate(async (check) => {
-        await authService.register(email, password, username || null);
+        await authService.register(
+          email,
+          password,
+          username || null,
+          turnstileToken,
+        );
         check();
         await authService.login(email, password);
       }, "Registration failed"),

@@ -34,7 +34,7 @@ describe("auth backend base url", () => {
 
     expect(fetchSpy).toHaveBeenCalledWith(
       "https://demo.example.com/api/auth/registration-status",
-      { headers: expect.any(Headers) },
+      expect.objectContaining({ headers: expect.any(Headers) }),
     );
     expect(authService.getBaseUrl()).toBe("https://demo.example.com");
   });
@@ -51,9 +51,10 @@ describe("auth backend base url", () => {
 
     await checkRegistrationStatus();
 
-    expect(fetchSpy).toHaveBeenCalledWith("/api/auth/registration-status", {
-      headers: expect.any(Headers),
-    });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/api/auth/registration-status",
+      expect.objectContaining({ headers: expect.any(Headers) }),
+    );
     expect(authService.getBaseUrl()).toBe("");
   });
 
@@ -78,7 +79,7 @@ describe("auth backend base url", () => {
 
     expect(fetchSpy).toHaveBeenCalledWith(
       "https://persisted.example.com/api/auth/registration-status",
-      { headers: expect.any(Headers) },
+      expect.objectContaining({ headers: expect.any(Headers) }),
     );
     expect(authService.getBaseUrl()).toBe("https://persisted.example.com");
   });

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   order: [] as string[],
@@ -58,6 +58,10 @@ beforeEach(() => {
     mocks.order.push("browser-import");
     return { default: () => null };
   });
+  vi.doMock("./views/auth/TurnstileChallengePage", () => {
+    mocks.order.push("challenge-import");
+    return { default: () => null };
+  });
   vi.clearAllMocks();
   mocks.order.length = 0;
   mocks.nativeEntry.mockResolvedValue(undefined);
@@ -71,7 +75,27 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
 describe("Web/native bootstrap ordering", () => {
+  it("loads the public bot-check WebView without PDF or account admission", async () => {
+    window.history.replaceState(null, "", "/auth/bot-check");
+    vi.stubGlobal("ReactNativeWebView", { postMessage: vi.fn() });
+    mocks.locale.mockResolvedValue({ runtime: {} });
+    await import("./main");
+    await vi.waitFor(() => expect(mocks.render).toHaveBeenCalledOnce());
+    expect(mocks.order).toContain("challenge-import");
+    expect(mocks.bootstrapReady).not.toHaveBeenCalled();
+    expect(mocks.nativeMode).not.toHaveBeenCalled();
+    expect(mocks.bindBrowser).not.toHaveBeenCalled();
+    expect(mocks.queryClient).not.toHaveBeenCalled();
+    expect(mocks.order).not.toContain("browser-runtime");
+    expect(mocks.order).not.toContain("browser-import");
+    expect(mocks.order).not.toContain("native-import");
+  });
   it.each([true, false])(
     "waits for credential delivery and respects document retirement (%s)",
     async (continueBootstrap) => {

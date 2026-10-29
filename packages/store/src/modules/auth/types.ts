@@ -30,6 +30,7 @@ export interface AuthState {
     email: string,
     password: string,
     username?: string,
+    turnstileToken?: string | null,
   ) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
   refreshUser: () => Promise<void>;

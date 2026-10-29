@@ -14,6 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 TEST_DATABASE_PATH = Path(gettempdir()) / f"lumoralingo-pytest-{os.getpid()}.db"
 TEST_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DATABASE_PATH.as_posix()}"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+# Signup tests explicitly opt into mocked Turnstile; never inherit live credentials.
+os.environ["AUTH_TURNSTILE_REQUIRED"] = "false"
+os.environ["TURNSTILE_SECRET_KEY"] = ""
 
 _PROVIDER_CREDENTIAL_ENV_NAMES = (
     "DEEPSEEK_API_KEY",

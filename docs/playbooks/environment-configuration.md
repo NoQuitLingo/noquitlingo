@@ -32,6 +32,64 @@ ALLOW_REGISTRATION=true
   user-owned configuration lives at `/opt/lumoralingo/shared/.env`.
 - For dictionary remote mode in local development, also verify the dictionary runtime env described in `docs/playbooks/dictionary-runtime.md`.
 
+## Public Signup Bot Protection
+
+Enable Turnstile on the hosted service with backend-owned configuration:
+
+```dotenv
+AUTH_TURNSTILE_REQUIRED=true
+TURNSTILE_SITE_KEY='your-public-site-key'
+TURNSTILE_SECRET_KEY='your-private-widget-secret'
+TURNSTILE_ALLOWED_HOSTNAMES='["app.lumoralingo.com"]'
+AUTH_CHALLENGE_PAGE_URL='https://app.lumoralingo.com/auth/bot-check'
+```
+
+Use the actual hostnames configured on that environment's existing widget. Keep
+the secret backend-only; do not compile it into Web, Mobile, or Desktop.
+`GET /api/auth/registration-status` publishes only the public requirements.
+`ALLOW_REGISTRATION=false` still closes signup. Missing or unsafe required
+configuration also closes signup, without blocking existing accounts' login.
+With `DEBUG=false`, local hostnames and Cloudflare dummy keys cannot enable
+signup. Self-host may explicitly leave `AUTH_TURNSTILE_REQUIRED=false`;
+Desktop Local-Only does not use public signup.
+
+Web and Mobile load the configured HTTPS challenge document; the shared Web UI
+also serves Desktop online signup. The standalone `/auth/bot-check` route must
+be served by the matching Web release, without an authenticated-route redirect
+or native-PDF/account bootstrap. Gateway permits framing only this public,
+credential-free document, with `no-store` and `no-referrer`; ordinary pages retain
+`SAMEORIGIN`. Preserve this exception if adding edge security headers.
+Only public widget configuration enters its URL fragment, never passwords.
+The bridge is scoped to the intended document and current challenge instance.
+Android origin-only message URLs are accepted with the current instance ID;
+this does not relax the full-document navigation guard.
+A new widget document replaces the previous one after every completed signup
+attempt or explicit retry; expired proofs are discarded. Server changes retire
+pending challenge state. Registration-status failures are not permission to
+register.
+
+The existing FastAPI registration handler calls Cloudflare Siteverify with a
+10-second timeout before account creation, requiring literal success, the
+`registration` action, and an allowed hostname. Tokens are single-use; there is
+no automatic replay or provider-failure bypass. This is bot protection only:
+email verification and email delivery are separate features.
+
+Keep signup closed while deploying the backend and compatible Web/Mobile
+clients. Qualify real-token success followed by replay rejection before opening
+it. Production must not allow `localhost`/`127.0.0.1` or dummy keys. Preserve
+the widget's existing pre-clearance setting. For installed Self-host, edit
+`/opt/lumoralingo/shared/.env` and recreate App using the reload command below;
+a container restart alone does not reload configuration.
+
+Focused checks:
+
+```bash
+uv run pytest tests/test_registration_challenge.py tests/test_core_auth_router.py tests/integration/test_auth_api_flow.py -m "not external and not manual"
+pnpm --filter @lumoralingo/api test src/auth.registration.test.ts
+pnpm --filter @lumoralingo/web test:ui src/main.bootstrap.behavior.test.tsx src/views/auth/RegistrationChallenge.behavior.test.tsx src/views/auth/TurnstileChallengePage.behavior.test.tsx
+pnpm --filter @lumoralingo/mobile test:jest --runTestsByPath src/components/auth/RegistrationChallenge.jest.test.tsx
+```
+
 ## Content Storage Root
 
 For a backend started directly from the repository, an empty or absent
