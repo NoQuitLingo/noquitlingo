@@ -51,6 +51,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (26, "local-pdf-annotations-v1"),
     (27, "wordbook-lifetime-v1"),
     (28, "account-deletion-v1"),
+    (29, "source-item-metadata-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -1155,6 +1156,12 @@ async def ensure_local_sqlite_schema(
                 from app.db.account_deletion_v1 import upgrade_account_deletion_v1
 
                 await conn.run_sync(upgrade_account_deletion_v1)
+            elif revision == 29:
+                from app.db.source_item_metadata_v1 import (
+                    upgrade_source_item_metadata_v1,
+                )
+
+                await conn.run_sync(upgrade_source_item_metadata_v1)
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(

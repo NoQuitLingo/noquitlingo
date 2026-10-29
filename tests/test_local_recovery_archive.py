@@ -285,6 +285,31 @@ def _record_older_schema(database, revision):
         if revision < 7:
             db.execute("DROP TABLE content_upload_claims")
             db.execute("DROP TABLE content_upload_assets")
+        if revision < 29:
+            for column in (
+                "source_format",
+                "index_status",
+                "local_book_id",
+                "plain_text_owner_user_id",
+                "library_folder_key",
+            ):
+                db.execute(f"ALTER TABLE source_items DROP COLUMN {column}")
+        db.execute(
+            "INSERT INTO content_sources (id, source_id, source_type, title, detail_json, status) "
+            "VALUES (901, 'builtin:reading:local', 'reading', 'Local', '{}', 'active')"
+        )
+        db.execute(
+            "INSERT INTO source_items (id, source_db_id, item_id, title, item_type, detail_json, "
+            "status, capabilities_json, resources_json) "
+            "VALUES (902, 901, 'retained-book', 'Retained book', 'book', ?, 'active', '{}', '{}')",
+            (json.dumps({"source_format": "epub", "local_book_id": "retained-book"}),),
+        )
+        db.execute(
+            "INSERT INTO source_item_units (id, source_item_id, source_id, source_type, unit_index, "
+            "title, progress_unit, progress_total, word_count, capabilities_json, detail_json, status, indexed_generation) "
+            "VALUES (903, 902, 'epub:retained-book:0', 'epub', 0, 'Retained unit', "
+            "'sentence', 20, 100, '{}', '{}', 'active', 1)"
+        )
         db.execute(
             "DELETE FROM local_schema_migrations WHERE revision > ?", (revision,)
         )
@@ -302,7 +327,7 @@ def _record_older_schema(database, revision):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("revision", [3, 4, 5, LOCAL_SCHEMA_REVISIONS[-1][0]])
+@pytest.mark.parametrize("revision", [3, 4, 5, 28, LOCAL_SCHEMA_REVISIONS[-1][0]])
 async def test_coordinator_installs_identity_notes_outbox_and_owned_content(
     recovery_source,
     revision,
@@ -360,6 +385,12 @@ async def test_coordinator_installs_identity_notes_outbox_and_owned_content(
         assert db.execute(
             "SELECT status, processed_targets, document_revision FROM content_ocr_jobs"
         ).fetchone() == ("completed", 12, None)
+        assert db.execute(
+            "SELECT id, source_format, local_book_id FROM source_items"
+        ).fetchone() == (902, "epub", "retained-book")
+        assert db.execute(
+            "SELECT id, source_item_id, source_id FROM source_item_units"
+        ).fetchone() == (903, 902, "epub:retained-book:0")
         assert db.execute("SELECT user_id, body FROM content_notes").fetchone() == (
             "local:profile_fixture",
             "Private authored note",

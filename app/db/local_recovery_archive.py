@@ -555,6 +555,10 @@ def _validate_database(
             if revision < 7:
                 required.pop("content_upload_claims")
                 required.pop("content_upload_assets")
+            if revision < 29:
+                from app.db.source_item_metadata_v1 import SOURCE_ITEM_METADATA_KEYS
+
+                required["source_items"].difference_update(SOURCE_ITEM_METADATA_KEYS)
         else:
             required = {
                 "local_profiles": {
