@@ -52,6 +52,7 @@ type CoverTarget = {
   view: AnimatedRef<View>;
   visible: boolean;
   circular: boolean;
+  cornerRadiusRatio?: number;
   layoutKey: string;
   ready?: boolean;
 };
@@ -243,11 +244,14 @@ export function PodcastCoverReturnProvider({
         if (!bounds || targets.current[size] !== target) return;
         const pose = {
           ...bounds,
-          radius: target.circular
-            ? Math.min(bounds.width, bounds.height) / 2
-            : size === "full"
-              ? 16
-              : 6,
+          radius:
+            target.cornerRadiusRatio !== undefined
+              ? Math.min(bounds.width, bounds.height) * target.cornerRadiusRatio
+              : target.circular
+                ? Math.min(bounds.width, bounds.height) / 2
+                : size === "full"
+                  ? 16
+                  : 6,
         };
         known.current[size] = {
           episodeId: target.episodeId,

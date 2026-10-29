@@ -11,17 +11,24 @@ import Animated from "react-native-reanimated";
 
 import { StateTransition } from "./ui/StateTransition";
 import {
+  MiniPlayerCrownSheen,
+  MiniPlayerProgressRing,
+} from "./ui/MiniPlayerProgressRing";
+import {
   useMiniPlayerMotion,
   type PlayerBarHandoff,
 } from "./ui/useMiniPlayerMotion";
 import { usePodcastStyles } from "./podcast/podcastStyles";
-import { useMobileTheme } from "../theme/mobileThemeContext";
+import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
+import { createThemedStyles } from "../theme/mobileTheme";
+import { rgbaToken } from "../styles/tokens";
 import { CachedCoverImage } from "./CachedCoverImage";
 
 export type PlayerBarViewProps = {
   title: string;
   artworkSource?: ImageProps["source"];
   artwork?: ReactNode;
+  progressRing?: ReactNode;
   artworkRef?: Ref<View>;
   handoff?: PlayerBarHandoff;
   onArtworkLayout?: () => void;
@@ -50,6 +57,7 @@ export function PlayerBarView({
   title,
   artworkSource,
   artwork,
+  progressRing,
   artworkRef,
   handoff,
   onArtworkLayout,
@@ -74,6 +82,7 @@ export function PlayerBarView({
   closeLabel,
 }: PlayerBarViewProps) {
   const { colors, floatingGlassSurface } = useMobileTheme();
+  const artworkDepth = useThemedStyles(artworkDepthStyles);
   const { formatter, t } = useI18n();
   const { STYLE_PLAYER_COVER_FALLBACK, STYLE_PLAYER_PRIMARY_BUTTON } =
     usePodcastStyles();
@@ -85,15 +94,22 @@ export function PlayerBarView({
     onLayout,
     visibilityStyle,
     interactionProps,
+    backingStyle,
     surfaceStyle,
     clipStyle,
     rowStyle,
     detailsStyle,
     artworkStyle,
+    artworkClipStyle,
+    artworkShadowStyle,
+    artworkEdgeStyle,
+    progressRingStyle,
+    crownSheenStyle,
   } = useMiniPlayerMotion({
     collapsed: controlledCollapsed,
     onCollapsedChange,
     visible: !hidden,
+    playing: isPlaying && !isLoading && !hasPlaybackError,
     handoff,
   });
   useEffect(() => {
@@ -138,11 +154,32 @@ export function PlayerBarView({
           onLayout={onLayout}
           style={styles.gestureHost}
         >
-          {/* One surface owns the shadow, visible bounds and touch area. The
-              stationary host above keeps a swipe alive as this surface shrinks. */}
+          {/* Retire the glass in place, never underneath a shrinking cover.
+              This decorative layer cannot intercept the foreground gestures. */}
           <Animated.View
-            style={[styles.surface, floatingGlassSurface, surfaceStyle]}
-          >
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[
+              StyleSheet.absoluteFill,
+              styles.backing,
+              floatingGlassSurface,
+              backingStyle,
+            ]}
+          />
+          <Animated.View style={[styles.surface, surfaceStyle]}>
+            {/* Only the cover casts this shadow. Keep its soft edges outside
+                the row clip without exposing the row or enlarging hit bounds. */}
+            <Animated.View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={[
+                styles.artworkShadow,
+                artworkDepth.shadow,
+                artworkShadowStyle,
+              ]}
+            />
             <Animated.View style={[styles.clip, clipStyle]}>
               <Animated.View style={[styles.row, rowStyle]}>
                 {/* Gesture Handler cancels a press when the parent pan wins.
@@ -167,11 +204,15 @@ export function PlayerBarView({
                 >
                   <Animated.View style={[styles.artworkFrame, artworkStyle]}>
                     {/* Measure the image independently of the folding clip. */}
-                    <View
+                    <Animated.View
                       ref={artworkRef}
                       onLayout={onArtworkLayout}
                       collapsable={false}
-                      style={styles.artwork}
+                      style={[
+                        styles.artwork,
+                        styles.artworkClip,
+                        artworkClipStyle,
+                      ]}
                     >
                       {artwork ??
                         (artworkSource ? (
@@ -192,7 +233,17 @@ export function PlayerBarView({
                             <Music size={16} color={colors.text.muted} />
                           </View>
                         ))}
-                    </View>
+                      <Animated.View
+                        pointerEvents="none"
+                        accessibilityElementsHidden
+                        importantForAccessibility="no-hide-descendants"
+                        style={[
+                          StyleSheet.absoluteFill,
+                          artworkDepth.edge,
+                          artworkEdgeStyle,
+                        ]}
+                      />
+                    </Animated.View>
                   </Animated.View>
                   <Animated.View style={[styles.title, detailsStyle]}>
                     <Text
@@ -319,6 +370,21 @@ export function PlayerBarView({
                   </GesturePressable>
                 </Animated.View>
               </Animated.View>
+              {/* The crown overlaps the cover, but never owns a separate tap. */}
+              <Animated.View
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={[styles.progressRing, progressRingStyle]}
+              >
+                {progressRing ?? <MiniPlayerProgressRing />}
+                <Animated.View
+                  pointerEvents="none"
+                  style={[StyleSheet.absoluteFill, crownSheenStyle]}
+                >
+                  <MiniPlayerCrownSheen />
+                </Animated.View>
+              </Animated.View>
             </Animated.View>
           </Animated.View>
         </View>
@@ -327,16 +393,61 @@ export function PlayerBarView({
   );
 }
 
+const artworkDepthStyles = createThemedStyles(({ colors, colorScheme }) => ({
+  shadow: {
+    // Values are for the unscaled 40pt frame; folding scales it to 44pt.
+    // Contact shadow first, then the softer downward lift from prototype G.
+    boxShadow: [
+      {
+        offsetX: 0,
+        offsetY: 0.94,
+        blurRadius: 1.38,
+        color: rgbaToken(
+          colors.overlay.scrimRgb,
+          colorScheme === "dark" ? 0.4 : 0.23,
+        ),
+      },
+      {
+        offsetX: 0,
+        offsetY: 4.38,
+        blurRadius: 7.25,
+        color: rgbaToken(
+          colors.overlay.scrimRgb,
+          colorScheme === "dark" ? 0.52 : 0.25,
+        ),
+      },
+    ],
+  },
+  edge: {
+    borderWidth: 0.5,
+    borderColor: rgbaToken(
+      colors.surface.inverseRgb,
+      colorScheme === "dark" ? 0.21 : 0.27,
+    ),
+  },
+}));
+
 const styles = StyleSheet.create({
   gestureHost: {
     alignItems: "flex-end",
     direction: "ltr",
   },
+  backing: {
+    borderWidth: 1,
+    borderRadius: 16,
+  },
   surface: {
     borderWidth: 1,
+    zIndex: 1,
   },
   clip: {
     overflow: "hidden",
+  },
+  progressRing: {
+    position: "absolute",
+    zIndex: 2,
+    // Match Android native stacking above the elevated artwork frame.
+    elevation: 3,
   },
   row: {
     minHeight: 56,
@@ -355,10 +466,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginRight: 8,
   },
+  artworkShadow: {
+    position: "absolute",
+    // The foreground has a 1pt border; absolute children start inside it.
+    left: 8,
+    width: 40,
+    height: 40,
+  },
   artworkFrame: {
     width: 40,
     height: 40,
     marginRight: 12,
+  },
+  artworkClip: {
     overflow: "hidden",
   },
   artwork: {

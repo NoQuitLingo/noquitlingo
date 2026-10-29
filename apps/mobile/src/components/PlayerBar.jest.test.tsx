@@ -64,6 +64,9 @@ import { audioService } from "../services/AudioService";
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import { colorTokensByTheme, rgbaToken } from "../styles/tokens";
 import PlayerBar from "./PlayerBar";
+import { PlayerBarView } from "./PlayerBarView";
+import { MiniPlayerProgressRing } from "./ui/MiniPlayerProgressRing";
+import { audiobookPlaybackService } from "../services/AudiobookPlaybackService";
 
 const mockAudioService = jest.mocked(audioService);
 const mockGetActiveMobilePersistenceScope = jest.mocked(
@@ -148,6 +151,55 @@ describe("PlayerBar podcast loading state under Jest", () => {
     fireEvent.press(screen.getByLabelText("Close podcast mini player"));
     expect(screen.queryByTestId("mini-player")).toBeNull();
     expect(mockAudioService.unload).toHaveBeenCalledTimes(1);
+  });
+
+  it("updates the dial from native timing, including rewinds and episode changes", () => {
+    act(() => usePodcastStore.getState().setProgress(30_000, 120_000));
+    render(<PlayerBar />);
+    const arc = () =>
+      screen.getByTestId("mini-player-progress-arc", {
+        includeHiddenElements: true,
+      });
+    // Native duration is 120 seconds, not the episode metadata's 600 seconds.
+    expect(arc().props.strokeDashoffset).toBeCloseTo(2 * Math.PI * 20 * 0.75);
+    act(() => usePodcastStore.getState().setProgress(12_000, 120_000));
+    expect(arc().props.strokeDashoffset).toBeCloseTo(2 * Math.PI * 20 * 0.9);
+    act(() =>
+      usePodcastStore.getState().setEpisodeProgress(
+        {
+          id: 43,
+          title: "Next episode",
+          audio_url: "https://example.com/next.mp3",
+        } as any,
+        0,
+        300_000,
+      ),
+    );
+    expect(arc().props.opacity).toBe(0);
+  });
+
+  it("uses audiobook track timing rather than podcast timing", () => {
+    const snapshot = {
+      ...audiobookPlaybackService.getSnapshot(),
+      activeBookId: "book-a",
+      currentTrackId: "track-a",
+      currentTrackTitle: "Chapter one",
+      audioPositionMillis: 75_000,
+      audioDurationMillis: 100_000,
+    };
+    const snapshotSpy = jest
+      .spyOn(audiobookPlaybackService, "getSnapshot")
+      .mockReturnValue(snapshot);
+    try {
+      render(<PlayerBar />);
+      expect(
+        screen.getByTestId("mini-player-progress-arc", {
+          includeHiddenElements: true,
+        }).props.strokeDashoffset,
+      ).toBeCloseTo(2 * Math.PI * 20 * 0.25);
+    } finally {
+      snapshotSpy.mockRestore();
+    }
   });
 
   it("pauses instead of resuming when tapped while buffering", () => {
@@ -354,4 +406,57 @@ describe("PlayerBar podcast loading state under Jest", () => {
       "https://example.com/other-account.jpg",
     );
   });
+});
+
+describe("folded progress dial", () => {
+  it("expands on tap without navigating or changing playback", () => {
+    const onCollapsedChange = jest.fn();
+    const onPress = jest.fn();
+    const onTogglePlay = jest.fn();
+    render(
+      <PlayerBarView
+        title="Episode under test"
+        collapsed
+        isPlaying={false}
+        isLoading={false}
+        shouldPauseOnToggle={false}
+        onCollapsedChange={onCollapsedChange}
+        onPress={onPress}
+        onTogglePlay={onTogglePlay}
+        onClose={jest.fn()}
+      />,
+    );
+    fireEvent.press(screen.getByRole("button", { expanded: false }));
+    expect(onCollapsedChange).toHaveBeenCalledWith(false);
+    expect(onPress).not.toHaveBeenCalled();
+    expect(onTogglePlay).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Resume podcast")).toBeNull();
+  });
+
+  it.each([
+    { position: 0, duration: 1000, expected: 0 },
+    { position: -100, duration: 1000, expected: 0 },
+    { position: 1100, duration: 1000, expected: 1 },
+    { position: 100, duration: 0, expected: 0 },
+    { position: 100, duration: 1, expected: 0 },
+    { position: Number.NaN, duration: 1000, expected: 0 },
+  ])(
+    "bounds the arc for $position / $duration",
+    ({ position, duration, expected }) => {
+      render(
+        <MiniPlayerProgressRing
+          positionMillis={position}
+          durationMillis={duration}
+        />,
+      );
+      const arc = screen.getByTestId("mini-player-progress-arc", {
+        includeHiddenElements: true,
+      });
+      // react-native-svg encodes a zero dash offset as native null.
+      expect(arc.props.strokeDashoffset ?? 0).toBeCloseTo(
+        2 * Math.PI * 20 * (1 - expected),
+      );
+      expect(arc.props.opacity).toBe(expected > 0 ? 1 : 0);
+    },
+  );
 });

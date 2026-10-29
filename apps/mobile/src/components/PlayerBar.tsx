@@ -27,6 +27,8 @@ import {
   shouldPausePodcastPlayerOnToggle,
 } from "../features/podcast/playerControls";
 import { PlayerBarView } from "./PlayerBarView";
+import { MiniPlayerProgressRing } from "./ui/MiniPlayerProgressRing";
+import { MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO } from "./ui/useMiniPlayerMotion";
 import { CurrentPodcastArtworkImage } from "../features/podcast/CurrentPodcastArtwork";
 import { usePodcastCoverReturn } from "../features/podcast/PodcastCoverReturnTransition";
 import {
@@ -37,7 +39,7 @@ import type {
   PodcastCurrentListItem,
   PodcastCurrentListResponse,
 } from "@lumoralingo/api";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { authService } from "@lumoralingo/api";
 import { useAudiobookPlayback } from "../features/audiobook/useAudiobookPlayback";
@@ -80,6 +82,20 @@ function persistCurrentDownloadedEpisodeCover(
       .updateDownloadEpisode(episodeId, { image_url: imageUrl }, scope.scopeId);
   });
 }
+
+// Keep frequent native timing updates out of the artwork/navigation owner.
+const PodcastMiniPlayerProgressRing = memo(
+  function PodcastMiniPlayerProgressRing() {
+    const positionMillis = usePodcastStore((state) => state.position);
+    const durationMillis = usePodcastStore((state) => state.duration);
+    return (
+      <MiniPlayerProgressRing
+        positionMillis={positionMillis}
+        durationMillis={durationMillis}
+      />
+    );
+  },
+);
 
 export default function PlayerBar() {
   const router = useRouter();
@@ -147,7 +163,10 @@ export default function PlayerBar() {
       episodeId: currentEpisodeId,
       view: miniArtworkRef,
       visible: !isHidden,
-      circular: miniPlayerCollapsed,
+      circular: false,
+      cornerRadiusRatio: miniPlayerCollapsed
+        ? MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO
+        : undefined,
       layoutKey: `${playerBarPath}:${bottomOffset}:${miniPlayerCollapsed}`,
     });
   }, [
@@ -207,6 +226,12 @@ export default function PlayerBar() {
           audiobookPlayback.artworkUrl
             ? { uri: audiobookPlayback.artworkUrl }
             : undefined
+        }
+        progressRing={
+          <MiniPlayerProgressRing
+            positionMillis={audiobookPlayback.audioPositionMillis}
+            durationMillis={audiobookPlayback.audioDurationMillis}
+          />
         }
         durationSeconds={audiobookPlayback.audioDurationMillis / 1000}
         isPlaying={audiobookPlayback.isAudioPlaying}
@@ -332,6 +357,7 @@ export default function PlayerBar() {
             testID="mini-player-artwork"
           />
         }
+        progressRing={<PodcastMiniPlayerProgressRing />}
         durationSeconds={currentEpisode.duration_seconds}
         isPlaying={isPlaying}
         isLoading={isLoading}
