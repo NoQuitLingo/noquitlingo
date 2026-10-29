@@ -232,6 +232,7 @@ const flushMicrotasks = async () => {
 
 vi.mock("expo-router", () => ({
   useIsFocused: () => true,
+  usePathname: () => "/settings",
   useFocusEffect: (callback: () => void | (() => void)) => {
     focusEffects.callbacks.push(callback);
   },

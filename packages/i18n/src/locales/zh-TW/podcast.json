@@ -384,6 +384,7 @@
     "list": "列表",
     "openList": "開啟目前Podcast列表",
     "openPlayer": "開啟Podcast播放器",
+    "expandMiniPlayer": "展開迷你播放器：{{title}}",
     "closeMiniPlayer": "關閉Podcast迷你播放器",
     "seek": "跳轉Podcast進度",
     "nextUnavailableTitle": "下一集不可用",

@@ -10,6 +10,14 @@ export default function PodcastLayout() {
         animation: "none",
         contentStyle: surfaces.page,
       }}
-    />
+    >
+      <Stack.Screen
+        name="player"
+        options={{
+          presentation: "transparentModal",
+          contentStyle: { backgroundColor: "transparent" },
+        }}
+      />
+    </Stack>
   );
 }

@@ -393,6 +393,7 @@
     "list": "リスト",
     "openList": "現在のポッドキャストリストを開く",
     "openPlayer": "ポッドキャストプレーヤーを開く",
+    "expandMiniPlayer": "ミニプレーヤーを展開：{{title}}",
     "closeMiniPlayer": "ポッドキャストのミニプレーヤーを閉じる",
     "seek": "ポッドキャストをシーク",
     "nextUnavailableTitle": "次のエピソードを利用できません",

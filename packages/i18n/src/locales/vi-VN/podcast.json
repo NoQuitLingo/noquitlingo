@@ -384,6 +384,7 @@
     "list": "Danh sách",
     "openList": "Mở danh sách podcast hiện tại",
     "openPlayer": "Mở trình phát podcast",
+    "expandMiniPlayer": "Mở rộng trình phát thu nhỏ: {{title}}",
     "closeMiniPlayer": "Đóng trình phát podcast thu nhỏ",
     "seek": "Tua podcast",
     "nextUnavailableTitle": "Tập tiếp theo không khả dụng",

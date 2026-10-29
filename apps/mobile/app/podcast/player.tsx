@@ -1,10 +1,31 @@
 import { playMobileHaptic } from "../../src/lib/mobileHaptics";
-import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ActivityIndicator,
+  BackHandler,
+  type LayoutChangeEvent,
+} from "react-native";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
+import {
+  useAnimatedRef,
+  useAnimatedStyle,
+  type AnimatedRef,
+} from "react-native-reanimated";
+import type { PlayerBarHandoff } from "../../src/components/ui/useMiniPlayerMotion";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import {
+  useFocusEffect,
+  useLocalSearchParams,
+  useNavigation,
+  useRouter,
+} from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   authService,
@@ -22,6 +43,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { StateTransition } from "../../src/components/ui/StateTransition";
 import { useDelayedPending } from "../../src/components/ui/useDelayedPending";
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -63,6 +85,7 @@ import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
 import {
   getPodcastPlayerCollapseFallback,
   mobileRoutes,
+  shouldHideGlobalPlayerBar,
 } from "../../src/navigation/routes";
 import {
   getPodcastDownloadActionPresentation,
@@ -92,6 +115,11 @@ import {
 } from "../../src/features/podcast/downloadScope";
 import { resolvePodcastPlayerDisplayEpisode } from "../../src/features/podcast/playerDisplayEpisode";
 import { CurrentPodcastArtworkImage } from "../../src/features/podcast/CurrentPodcastArtwork";
+import {
+  PodcastFullPlayerSurface,
+  usePodcastFullPlayerFocus,
+  usePodcastCoverReturn,
+} from "../../src/features/podcast/PodcastCoverReturnTransition";
 import { resolvePodcastPlayerRouteSyncAction } from "../../src/features/podcast/playerRouteSync";
 import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
 import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
@@ -178,10 +206,53 @@ const formatCaptionLookaheadLabel = (
   return formatted;
 };
 
-function ArtworkTitleStage({ episode }: { episode: PodcastEpisode }) {
+function ArtworkTitleStage({
+  episode,
+  artworkRef,
+  handoff,
+}: {
+  episode: PodcastEpisode;
+  artworkRef: AnimatedRef<View>;
+  handoff?: PlayerBarHandoff;
+}) {
   const { t } = useI18n();
+  const registerFullTarget = usePodcastCoverReturn()?.registerFullTarget;
+  const isFocused = usePodcastFullPlayerFocus();
+  const artworkVisibilityStyle = useAnimatedStyle(() => ({
+    opacity: handoff?.active.value ? 0 : 1,
+  }));
+  const [displayedEpisodeId, setDisplayedEpisodeId] = useState<number | null>(
+    null,
+  );
+  const [layoutKey, setLayoutKey] = useState("");
+  const rememberLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
+    const { x, y, width, height } = nativeEvent.layout;
+    setLayoutKey(JSON.stringify([x, y, width, height]));
+  }, []);
+  useEffect(() => {
+    if (!registerFullTarget || !layoutKey) return;
+    return registerFullTarget({
+      episodeId: episode.id,
+      view: artworkRef,
+      visible: isFocused,
+      circular: false,
+      layoutKey,
+      ready: displayedEpisodeId === episode.id,
+    });
+  }, [
+    artworkRef,
+    displayedEpisodeId,
+    episode.id,
+    isFocused,
+    layoutKey,
+    registerFullTarget,
+  ]);
+
   return (
     <PodcastArtworkTitleStage
+      artworkRef={artworkRef}
+      onArtworkLayout={rememberLayout}
+      artworkVisibilityStyle={artworkVisibilityStyle}
       title={episode.title}
       subtitle={t("podcast:player.episode")}
       artwork={
@@ -189,6 +260,7 @@ function ArtworkTitleStage({ episode }: { episode: PodcastEpisode }) {
           episode={episode}
           className="w-full h-full"
           fallbackIconSize={44}
+          onDisplay={() => setDisplayedEpisodeId(episode.id)}
         />
       }
     />
@@ -256,7 +328,7 @@ function LiveCaptionStage({
   );
 }
 
-export default function PodcastPlayerScreen() {
+function PodcastPlayerScreen() {
   const { STYLE_PLAYER_SPEED_OPTION } = usePodcastStyles();
   const { colors, surfaces } = useMobileTheme();
   const { formatter, locale, t } = useI18n();
@@ -271,12 +343,19 @@ export default function PodcastPlayerScreen() {
       sourceName?: string;
     }>();
   const router = useRouter();
+  const fullArtworkRef = useAnimatedRef<View>();
+  const coverReturn = usePodcastCoverReturn();
+  const returnToMiniPlayer = coverReturn?.returnToMiniPlayer;
   const parsedEpisodeId = Number.parseInt(
     typeof episodeId === "string" ? episodeId : "",
     10,
   );
   const isInvalidEpisodeId = !Number.isFinite(parsedEpisodeId);
   const id = isInvalidEpisodeId ? 0 : parsedEpisodeId;
+  const currentEpisode = usePodcastStore(selectCurrentEpisode);
+  const navigation = useNavigation();
+  const observeEpisode = navigation.isFocused() || currentEpisode?.id === id;
+  const insets = useSafeAreaInsets();
   const collapseTarget = getPodcastPlayerCollapseFallback(returnTo);
   const {
     activeAdjustment,
@@ -324,8 +403,8 @@ export default function PodcastPlayerScreen() {
   );
   const scopeKey = useActiveMobilePersistenceScopeKey();
   const podcastQueryOptions = useMemo(
-    () => ({ scopeKey, enabled: Boolean(scopeKey) }),
-    [scopeKey],
+    () => ({ scopeKey, enabled: Boolean(scopeKey) && observeEpisode }),
+    [observeEpisode, scopeKey],
   );
   const routePlaybackContext = useMemo(() => {
     const normalizedSourceType =
@@ -380,7 +459,7 @@ export default function PodcastPlayerScreen() {
   const retainedEpisode = usePodcastEpisodeReadModel(
     getMobileClientCache(),
     id,
-    { enabled: !isInvalidEpisodeId, observeOnly: true },
+    { enabled: !isInvalidEpisodeId && observeEpisode, observeOnly: true },
   );
   // Online playback authority is separate from the retained display metadata.
   const {
@@ -392,11 +471,10 @@ export default function PodcastPlayerScreen() {
   } = useQuery({
     queryKey: ["podcast", scopeKey, "episode", id],
     queryFn: () => podcastApi.getEpisode(id),
-    enabled: !isInvalidEpisodeId,
+    enabled: !isInvalidEpisodeId && observeEpisode,
   });
 
   // Global State
-  const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const playbackRate = usePodcastStore((state) => state.playbackRate);
   const captionLookaheadSeconds = useSettingsStore((state) =>
     normalizeCaptionLookahead(
@@ -479,88 +557,103 @@ export default function PodcastPlayerScreen() {
     (hasPlaybackAuthority ? displayEpisode?.audio_url : null) ??
     null;
 
-  useEffect(() => {
-    if (!scopeKey || !download || !displayEpisode || displayEpisode.id !== id) {
-      return;
-    }
+  useFocusEffect(
+    useCallback(() => {
+      if (
+        !scopeKey ||
+        !download ||
+        !displayEpisode ||
+        displayEpisode.id !== id
+      ) {
+        return;
+      }
 
-    const episodeWithArtwork = withFeedImageFallback(displayEpisode);
-    const imageUrl = episodeWithArtwork.image_url?.trim();
-    const currentImageUrl = download.episode.image_url?.trim();
-    if (!imageUrl || imageUrl === currentImageUrl) {
-      return;
-    }
-
-    useDownloadStore
-      .getState()
-      .updateDownloadEpisode(id, { image_url: imageUrl }, scopeKey);
-  }, [
-    displayEpisode,
-    download?.episode.id,
-    download?.episode.image_url,
-    id,
-    scopeKey,
-  ]);
-
-  // Initialize Audio if needed
-  useEffect(() => {
-    const routeChanged = routeSyncRef.current.routeEpisodeId !== id;
-    if (routeChanged) {
-      routeSyncRef.current = {
-        hasInitializedRoute: false,
-        routeEpisodeId: id,
-      };
-    }
-
-    const action = resolvePodcastPlayerRouteSyncAction({
-      currentEpisodeId: currentEpisode?.id,
-      displayEpisodeId: displayEpisode?.id,
-      hasInitializedRoute: routeSyncRef.current.hasInitializedRoute,
-      routeChanged,
-      routeEpisodeId: id,
-    });
-
-    if (action === "wait" || !displayEpisode) return;
-
-    if (action === "replace-route-with-current" && currentEpisode?.id) {
-      router.replace(
-        mobileRoutes.podcastPlayer(currentEpisode.id, returnTo) as never,
-      );
-      return;
-    }
-
-    if (action === "start-route-episode") {
-      if (!episode && !download) return;
-      routeSyncRef.current.hasInitializedRoute = true;
-      audioService.playEpisode(
-        displayEpisode,
-        undefined,
-        "normal",
-        routePlaybackContext,
-      );
-      return;
-    }
-
-    routeSyncRef.current.hasInitializedRoute = true;
-
-    if (
-      (episode || download) &&
-      shouldRefreshEpisodeMetadata(currentEpisode, displayEpisode)
-    ) {
       const episodeWithArtwork = withFeedImageFallback(displayEpisode);
-      usePodcastStore.getState().setEpisode(episodeWithArtwork);
-      audioService.updateEpisodeMetadata(episodeWithArtwork);
-    }
-  }, [
-    currentEpisode,
-    displayEpisode,
-    episode,
-    download,
-    id,
-    returnTo,
-    routePlaybackContext,
-    router,
-  ]);
+      const imageUrl = episodeWithArtwork.image_url?.trim();
+      const currentImageUrl = download.episode.image_url?.trim();
+      if (!imageUrl || imageUrl === currentImageUrl) {
+        return;
+      }
+
+      useDownloadStore
+        .getState()
+        .updateDownloadEpisode(id, { image_url: imageUrl }, scopeKey);
+    }, [
+      displayEpisode,
+      download?.episode.id,
+      download?.episode.image_url,
+      id,
+      scopeKey,
+    ]),
+  );
+
+  // A prefetched screen may prepare reads/layout, but must never start playback
+  // or replace a route before the user actually opens it.
+  useFocusEffect(
+    useCallback(() => {
+      // A stale preloaded route may no longer observe the active episode. Its
+      // focus event must still be able to load the explicitly requested route.
+      if (!displayEpisode && !isInvalidEpisodeId) void refetchEpisode();
+      const routeChanged = routeSyncRef.current.routeEpisodeId !== id;
+      if (routeChanged) {
+        routeSyncRef.current = {
+          hasInitializedRoute: false,
+          routeEpisodeId: id,
+        };
+      }
+
+      const action = resolvePodcastPlayerRouteSyncAction({
+        currentEpisodeId: currentEpisode?.id,
+        displayEpisodeId: displayEpisode?.id,
+        hasInitializedRoute: routeSyncRef.current.hasInitializedRoute,
+        routeChanged,
+        routeEpisodeId: id,
+      });
+
+      if (action === "wait" || !displayEpisode) return;
+
+      if (action === "replace-route-with-current" && currentEpisode?.id) {
+        router.replace(
+          mobileRoutes.podcastPlayer(currentEpisode.id, returnTo) as never,
+        );
+        return;
+      }
+
+      if (action === "start-route-episode") {
+        if (!episode && !download) return;
+        routeSyncRef.current.hasInitializedRoute = true;
+        audioService.playEpisode(
+          displayEpisode,
+          undefined,
+          "normal",
+          routePlaybackContext,
+        );
+        return;
+      }
+
+      routeSyncRef.current.hasInitializedRoute = true;
+
+      if (
+        (episode || download) &&
+        shouldRefreshEpisodeMetadata(currentEpisode, displayEpisode)
+      ) {
+        const episodeWithArtwork = withFeedImageFallback(displayEpisode);
+        usePodcastStore.getState().setEpisode(episodeWithArtwork);
+        audioService.updateEpisodeMetadata(episodeWithArtwork);
+      }
+    }, [
+      currentEpisode,
+      displayEpisode,
+      episode,
+      download,
+      id,
+      isInvalidEpisodeId,
+      refetchEpisode,
+      returnTo,
+      routePlaybackContext,
+      router,
+    ]),
+  );
 
   useEffect(() => {
     setFavoriteOverride(null);
@@ -629,38 +722,40 @@ export default function PodcastPlayerScreen() {
     },
   });
 
-  useEffect(() => {
-    const resolved = resolveTranscriptStatus(
-      transcriptStatusOverride || episode?.transcript_status,
-    );
+  useFocusEffect(
+    useCallback(() => {
+      const resolved = resolveTranscriptStatus(
+        transcriptStatusOverride || episode?.transcript_status,
+      );
 
-    if (resolved !== "pending" && resolved !== "processing") {
-      return;
-    }
+      if (resolved !== "pending" && resolved !== "processing") {
+        return;
+      }
 
-    const pollEpisodeId = id;
-    const timer = setInterval(() => {
-      void refetchEpisode().then((result) => {
-        if (!isActivePlayerRequest(pollEpisodeId)) {
-          return;
-        }
-        const nextStatus = result.data?.transcript_status;
-        if (nextStatus) {
-          setTranscriptStatusOverride(resolveTranscriptStatus(nextStatus));
-        }
-      });
-    }, 5000);
+      const pollEpisodeId = id;
+      const timer = setInterval(() => {
+        void refetchEpisode().then((result) => {
+          if (!isActivePlayerRequest(pollEpisodeId)) {
+            return;
+          }
+          const nextStatus = result.data?.transcript_status;
+          if (nextStatus) {
+            setTranscriptStatusOverride(resolveTranscriptStatus(nextStatus));
+          }
+        });
+      }, 5000);
 
-    return () => {
-      clearInterval(timer);
-    };
-  }, [
-    episode?.transcript_status,
-    id,
-    isActivePlayerRequest,
-    refetchEpisode,
-    transcriptStatusOverride,
-  ]);
+      return () => {
+        clearInterval(timer);
+      };
+    }, [
+      episode?.transcript_status,
+      id,
+      isActivePlayerRequest,
+      refetchEpisode,
+      transcriptStatusOverride,
+    ]),
+  );
   const getLiveCaptionSamplingAvailable = useCallback(
     () => audioService.isLiveCaptionSamplingAvailable(liveCaptionAudioUri),
     [liveCaptionAudioUri],
@@ -1325,14 +1420,42 @@ export default function PodcastPlayerScreen() {
     await openIntensiveListening(displayEpisode);
   };
 
-  const handleCollapse = () => {
-    collapseAdjustmentControl();
-    if (router.canGoBack()) {
-      router.back();
+  const handleCollapse = useCallback(() => {
+    const navigate = () => {
+      collapseAdjustmentControl();
+      if (router.canGoBack()) router.back();
+      else router.replace(collapseTarget as never);
+    };
+    if (
+      !returnToMiniPlayer ||
+      currentEpisode?.id !== id ||
+      shouldHideGlobalPlayerBar(collapseTarget)
+    ) {
+      navigate();
       return;
     }
-    router.replace(collapseTarget as never);
-  };
+    returnToMiniPlayer(id, navigate);
+  }, [
+    collapseAdjustmentControl,
+    collapseTarget,
+    currentEpisode?.id,
+    id,
+    returnToMiniPlayer,
+    router,
+  ]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        () => {
+          handleCollapse();
+          return true;
+        },
+      );
+      return () => subscription.remove();
+    }, [handleCollapse]),
+  );
 
   if (isInvalidEpisodeId) {
     return (
@@ -1432,292 +1555,320 @@ export default function PodcastPlayerScreen() {
   );
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
-      <PodcastListenHeader
-        onCollapse={handleCollapse}
-        collapseLabel={t("podcast:player.collapse")}
-        status={
-          <PodcastPlayerStatus
-            episodeId={id}
-            episodeDurationMillis={episodeDurationMillis}
-            isEpisodeLoading={isLoading && !displayEpisode}
-          />
-        }
-      />
-      <PodcastListenBody
-        liveCaptionsVisible={liveCaptions.stageVisible}
-        stage={
-          liveCaptions.stageVisible ? (
-            <LiveCaptionStage
-              episodeTitle={displayEpisode.title}
-              liveCaptions={liveCaptions}
+    // Native SafeAreaView reports different insets while preloaded/offscreen.
+    // Root-provided insets keep the prepared artwork pose identical on focus.
+    <PodcastFullPlayerSurface>
+      <View
+        className="flex-1 bg-surface-canvas"
+        style={[
+          surfaces.page,
+          {
+            paddingTop: insets.top,
+            paddingBottom: insets.bottom,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
+        ]}
+      >
+        <PodcastListenHeader
+          onCollapse={handleCollapse}
+          collapseLabel={t("podcast:player.collapse")}
+          status={
+            <PodcastPlayerStatus
+              episodeId={id}
+              episodeDurationMillis={episodeDurationMillis}
+              isEpisodeLoading={isLoading && !displayEpisode}
             />
-          ) : (
-            <ArtworkTitleStage episode={displayEpisode} />
-          )
-        }
-        actions={
-          <>
-            <PodcastPlaybackSpeedControl
-              expanded={activeAdjustment === "speed"}
-              rateLabel={playbackRateLabel}
-              canDecrease={canDecreaseSpeed}
-              canIncrease={canIncreaseSpeed}
-              onExpand={() => expandAdjustmentControl("speed")}
-              onCollapse={collapseAdjustmentControl}
-              onDecrease={() => stepPlaybackRate(-1)}
-              onIncrease={() => stepPlaybackRate(1)}
-            />
+          }
+        />
+        <PodcastListenBody
+          liveCaptionsVisible={liveCaptions.stageVisible}
+          stage={
+            liveCaptions.stageVisible ? (
+              <LiveCaptionStage
+                episodeTitle={displayEpisode.title}
+                liveCaptions={liveCaptions}
+              />
+            ) : (
+              <ArtworkTitleStage
+                episode={displayEpisode}
+                artworkRef={fullArtworkRef}
+                handoff={
+                  coverReturn?.episodeId === id
+                    ? coverReturn.handoff
+                    : undefined
+                }
+              />
+            )
+          }
+          actions={
+            <>
+              <PodcastPlaybackSpeedControl
+                expanded={activeAdjustment === "speed"}
+                rateLabel={playbackRateLabel}
+                canDecrease={canDecreaseSpeed}
+                canIncrease={canIncreaseSpeed}
+                onExpand={() => expandAdjustmentControl("speed")}
+                onCollapse={collapseAdjustmentControl}
+                onDecrease={() => stepPlaybackRate(-1)}
+                onIncrease={() => stepPlaybackRate(1)}
+              />
 
-            <PodcastLiveCaptionControl
-              enabled={liveCaptionsOpen}
-              expanded={activeAdjustment === "caption-offset"}
-              connecting={liveCaptions.status === "connecting"}
-              unavailable={liveCaptionButtonUnavailable}
-              unavailableMessage={liveCaptionUnavailableMessage}
-              timingLabel={captionLookaheadLabel}
-              canDecrease={canDecreaseCaptionLookahead}
-              canIncrease={canIncreaseCaptionLookahead}
-              onPress={() => {
-                void handleToggleLiveCaptions();
-              }}
-              onDecrease={() => stepCaptionLookahead(-1)}
-              onIncrease={() => stepCaptionLookahead(1)}
-            />
+              <PodcastLiveCaptionControl
+                enabled={liveCaptionsOpen}
+                expanded={activeAdjustment === "caption-offset"}
+                connecting={liveCaptions.status === "connecting"}
+                unavailable={liveCaptionButtonUnavailable}
+                unavailableMessage={liveCaptionUnavailableMessage}
+                timingLabel={captionLookaheadLabel}
+                canDecrease={canDecreaseCaptionLookahead}
+                canIncrease={canIncreaseCaptionLookahead}
+                onPress={() => {
+                  void handleToggleLiveCaptions();
+                }}
+                onDecrease={() => stepCaptionLookahead(-1)}
+                onIncrease={() => stepCaptionLookahead(1)}
+              />
 
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={t("podcast:player.favoriteA11y")}
-              accessibilityState={{
-                selected: isFavorite,
-                busy: favoriteLoading,
-              }}
-              disabled={favoriteLoading}
-              onPress={() => {
-                void handleToggleFavorite();
-              }}
-              className="h-11 rounded-full border flex-row items-center justify-center gap-1"
-              style={[
-                themedStyles.actionButton,
-                themedStyles.actionButtonWide,
-                STYLE_PLAYER_SPEED_OPTION,
-              ]}
-            >
-              <View
-                testID="podcast-favorite-action-icon-slot"
-                style={themedStyles.actionIconSlot}
-              >
-                <StateTransition
-                  stateKey={
-                    showFavoriteLoading
-                      ? "saving"
-                      : isFavorite
-                        ? "favorite"
-                        : "not-favorite"
-                  }
-                  animate={!showFavoriteLoading}
-                >
-                  {showFavoriteLoading ? (
-                    <ActivityIndicator size="small" color={colors.text.muted} />
-                  ) : (
-                    <Heart
-                      size={15}
-                      color={colors.text.muted}
-                      fill={isFavorite ? colors.text.muted : "none"}
-                    />
-                  )}
-                </StateTransition>
-              </View>
-              <Text
-                className="font-mono text-[11px] font-bold"
-                style={themedStyles.primaryActionText}
-                numberOfLines={1}
-              >
-                {t("podcast:player.favorite")}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={t("podcast:player.openList")}
-              onPress={() => {
-                collapseAdjustmentControl();
-                setCurrentListModalOpen(true);
-              }}
-              className="h-11 rounded-full border flex-row items-center justify-center gap-1"
-              style={[
-                themedStyles.actionButton,
-                themedStyles.actionButtonWide,
-                STYLE_PLAYER_SPEED_OPTION,
-              ]}
-            >
-              <View style={themedStyles.actionIconSlot}>
-                <ListMusic color={colors.text.muted} size={18} />
-              </View>
-              <Text
-                className="font-mono text-[11px] font-bold"
-                style={themedStyles.primaryActionText}
-                numberOfLines={1}
-              >
-                {t("podcast:player.list")}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={downloadAccessibilityLabel}
-              accessibilityState={{
-                busy: Boolean(activeDownload),
-                selected: downloadPresentation.selected,
-              }}
-              disabled={Boolean(activeDownload) || (!download && !episode)}
-              onPress={() => {
-                handleDownload();
-              }}
-              className="h-11 rounded-full border flex-row items-center justify-center gap-1"
-              style={[
-                themedStyles.actionButton,
-                themedStyles.actionButtonWide,
-                STYLE_PLAYER_SPEED_OPTION,
-              ]}
-            >
-              <View style={themedStyles.actionIconSlot}>
-                {activeDownload ? (
-                  <ActivityIndicator size="small" color={colors.text.muted} />
-                ) : downloadPresentation.selected ? (
-                  <CircleCheck size={15} color={colors.text.primary} />
-                ) : (
-                  <Download size={15} color={colors.text.muted} />
-                )}
-              </View>
-              <Text
-                className="font-mono text-[11px] font-bold"
-                style={themedStyles.primaryActionText}
-                numberOfLines={1}
-              >
-                {downloadLabel}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={t("podcast:player.addToPlaylist")}
-              onPress={() => {
-                void handleAddToPlaylist();
-              }}
-              className="h-11 rounded-full border flex-row items-center justify-center gap-1"
-              style={[
-                themedStyles.actionButton,
-                themedStyles.actionButtonWide,
-                STYLE_PLAYER_SPEED_OPTION,
-              ]}
-            >
-              <View style={themedStyles.actionIconSlot}>
-                <ListPlus size={15} color={colors.text.muted} />
-              </View>
-              <Text
-                className="font-mono text-[11px] font-bold"
-                style={themedStyles.primaryActionText}
-                numberOfLines={1}
-              >
-                {t("podcast:player.playlist")}
-              </Text>
-            </TouchableOpacity>
-
-            <PodcastTranscriptActionButton
-              action={
-                hasPlaybackAuthority
-                  ? transcriptAction
-                  : { ...transcriptAction, disabled: true }
-              }
-              isStarting={isTranscriptionStarting}
-              onPress={handleTranscriptAction}
-            />
-          </>
-        }
-        progress={
-          <>
-            {isMissingEpisodeAudio ? (
-              <View
-                accessibilityLiveRegion="polite"
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={t("podcast:player.favoriteA11y")}
+                accessibilityState={{
+                  selected: isFavorite,
+                  busy: favoriteLoading,
+                }}
+                disabled={favoriteLoading}
+                onPress={() => {
+                  void handleToggleFavorite();
+                }}
+                className="h-11 rounded-full border flex-row items-center justify-center gap-1"
                 style={[
-                  themedStyles.entryStateContent,
-                  themedStyles.audioRecovery,
+                  themedStyles.actionButton,
+                  themedStyles.actionButtonWide,
+                  STYLE_PLAYER_SPEED_OPTION,
                 ]}
               >
+                <View
+                  testID="podcast-favorite-action-icon-slot"
+                  style={themedStyles.actionIconSlot}
+                >
+                  <StateTransition
+                    stateKey={
+                      showFavoriteLoading
+                        ? "saving"
+                        : isFavorite
+                          ? "favorite"
+                          : "not-favorite"
+                    }
+                    animate={!showFavoriteLoading}
+                  >
+                    {showFavoriteLoading ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={colors.text.muted}
+                      />
+                    ) : (
+                      <Heart
+                        size={15}
+                        color={colors.text.muted}
+                        fill={isFavorite ? colors.text.muted : "none"}
+                      />
+                    )}
+                  </StateTransition>
+                </View>
                 <Text
-                  accessibilityRole="header"
-                  style={themedStyles.entryStateTitle}
+                  className="font-mono text-[11px] font-bold"
+                  style={themedStyles.primaryActionText}
+                  numberOfLines={1}
                 >
-                  {t("podcast:player.audioUnavailableTitle")}
+                  {t("podcast:player.favorite")}
                 </Text>
-                <Text style={themedStyles.entryStateMessage}>
-                  {t("podcast:player.episodeUnavailableMessage")}
-                </Text>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  onPress={handleRetryEpisode}
-                  style={themedStyles.entryRetryButton}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={t("podcast:player.openList")}
+                onPress={() => {
+                  collapseAdjustmentControl();
+                  setCurrentListModalOpen(true);
+                }}
+                className="h-11 rounded-full border flex-row items-center justify-center gap-1"
+                style={[
+                  themedStyles.actionButton,
+                  themedStyles.actionButtonWide,
+                  STYLE_PLAYER_SPEED_OPTION,
+                ]}
+              >
+                <View style={themedStyles.actionIconSlot}>
+                  <ListMusic color={colors.text.muted} size={18} />
+                </View>
+                <Text
+                  className="font-mono text-[11px] font-bold"
+                  style={themedStyles.primaryActionText}
+                  numberOfLines={1}
                 >
-                  <Text style={themedStyles.entryRetryText}>
-                    {t("podcast:actions.tryAgain")}
+                  {t("podcast:player.list")}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={downloadAccessibilityLabel}
+                accessibilityState={{
+                  busy: Boolean(activeDownload),
+                  selected: downloadPresentation.selected,
+                }}
+                disabled={Boolean(activeDownload) || (!download && !episode)}
+                onPress={() => {
+                  handleDownload();
+                }}
+                className="h-11 rounded-full border flex-row items-center justify-center gap-1"
+                style={[
+                  themedStyles.actionButton,
+                  themedStyles.actionButtonWide,
+                  STYLE_PLAYER_SPEED_OPTION,
+                ]}
+              >
+                <View style={themedStyles.actionIconSlot}>
+                  {activeDownload ? (
+                    <ActivityIndicator size="small" color={colors.text.muted} />
+                  ) : downloadPresentation.selected ? (
+                    <CircleCheck size={15} color={colors.text.primary} />
+                  ) : (
+                    <Download size={15} color={colors.text.muted} />
+                  )}
+                </View>
+                <Text
+                  className="font-mono text-[11px] font-bold"
+                  style={themedStyles.primaryActionText}
+                  numberOfLines={1}
+                >
+                  {downloadLabel}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={t("podcast:player.addToPlaylist")}
+                onPress={() => {
+                  void handleAddToPlaylist();
+                }}
+                className="h-11 rounded-full border flex-row items-center justify-center gap-1"
+                style={[
+                  themedStyles.actionButton,
+                  themedStyles.actionButtonWide,
+                  STYLE_PLAYER_SPEED_OPTION,
+                ]}
+              >
+                <View style={themedStyles.actionIconSlot}>
+                  <ListPlus size={15} color={colors.text.muted} />
+                </View>
+                <Text
+                  className="font-mono text-[11px] font-bold"
+                  style={themedStyles.primaryActionText}
+                  numberOfLines={1}
+                >
+                  {t("podcast:player.playlist")}
+                </Text>
+              </TouchableOpacity>
+
+              <PodcastTranscriptActionButton
+                action={
+                  hasPlaybackAuthority
+                    ? transcriptAction
+                    : { ...transcriptAction, disabled: true }
+                }
+                isStarting={isTranscriptionStarting}
+                onPress={handleTranscriptAction}
+              />
+            </>
+          }
+          progress={
+            <>
+              {isMissingEpisodeAudio ? (
+                <View
+                  accessibilityLiveRegion="polite"
+                  style={[
+                    themedStyles.entryStateContent,
+                    themedStyles.audioRecovery,
+                  ]}
+                >
+                  <Text
+                    accessibilityRole="header"
+                    style={themedStyles.entryStateTitle}
+                  >
+                    {t("podcast:player.audioUnavailableTitle")}
                   </Text>
-                </TouchableOpacity>
-              </View>
-            ) : null}
-            <PodcastPlayerProgress
-              episodeId={id}
-              episodePositionMillis={episodePositionMillis}
-              episodeDurationMillis={episodeDurationMillis}
-              episodeIsFinished={episodeIsFinished}
-              onSeek={seek}
-            />
-          </>
-        }
-        transport={
-          <>
-            <PodcastSkipButton
-              direction="back"
-              label={skipBackAccessibilityLabel}
-              onPress={() => seekBy(-skipBackSeconds * 1000)}
-            />
+                  <Text style={themedStyles.entryStateMessage}>
+                    {t("podcast:player.episodeUnavailableMessage")}
+                  </Text>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    onPress={handleRetryEpisode}
+                    style={themedStyles.entryRetryButton}
+                  >
+                    <Text style={themedStyles.entryRetryText}>
+                      {t("podcast:actions.tryAgain")}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+              <PodcastPlayerProgress
+                episodeId={id}
+                episodePositionMillis={episodePositionMillis}
+                episodeDurationMillis={episodeDurationMillis}
+                episodeIsFinished={episodeIsFinished}
+                onSeek={seek}
+              />
+            </>
+          }
+          transport={
+            <>
+              <PodcastSkipButton
+                direction="back"
+                label={skipBackAccessibilityLabel}
+                onPress={() => seekBy(-skipBackSeconds * 1000)}
+              />
 
-            <PodcastPlayerPlayButton
-              episodeId={id}
-              onToggle={handlePlaybackToggle}
-            />
+              <PodcastPlayerPlayButton
+                episodeId={id}
+                onToggle={handlePlaybackToggle}
+              />
 
-            <PodcastSkipButton
-              direction="forward"
-              label={skipForwardAccessibilityLabel}
-              onPress={() => seekBy(skipForwardSeconds * 1000)}
-            />
-          </>
-        }
-      />
-
-      <PodcastPlaylistModal
-        visible={playlistModalOpen}
-        episodeId={id}
-        playlists={playlists}
-        isSaving={playlistSaving}
-        feedbackMessage={playlistFeedback}
-        feedbackTone={playlistFeedbackTone}
-        onClose={handleClosePlaylistModal}
-        onCreatePlaylist={handleCreatePlaylistFromModal}
-        onSelectPlaylist={handleSelectPlaylist}
-      />
-      {currentListModalOpen ? (
-        <PodcastCurrentListModal
-          visible={true}
-          currentEpisodeId={currentEpisode?.id ?? id}
-          onClose={() => setCurrentListModalOpen(false)}
-          onSelectItem={handleSelectCurrentListItem}
+              <PodcastSkipButton
+                direction="forward"
+                label={skipForwardAccessibilityLabel}
+                onPress={() => seekBy(skipForwardSeconds * 1000)}
+              />
+            </>
+          }
         />
-      ) : null}
-    </SafeAreaView>
+
+        <PodcastPlaylistModal
+          visible={playlistModalOpen}
+          episodeId={id}
+          playlists={playlists}
+          isSaving={playlistSaving}
+          feedbackMessage={playlistFeedback}
+          feedbackTone={playlistFeedbackTone}
+          onClose={handleClosePlaylistModal}
+          onCreatePlaylist={handleCreatePlaylistFromModal}
+          onSelectPlaylist={handleSelectPlaylist}
+        />
+        {currentListModalOpen ? (
+          <PodcastCurrentListModal
+            visible={true}
+            currentEpisodeId={currentEpisode?.id ?? id}
+            onClose={() => setCurrentListModalOpen(false)}
+            onSelectItem={handleSelectCurrentListItem}
+          />
+        ) : null}
+      </View>
+    </PodcastFullPlayerSurface>
   );
 }
+
+export default memo(PodcastPlayerScreen);
 
 const styles = createThemedStyles(({ colors }) => ({
   entryState: {

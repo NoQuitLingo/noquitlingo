@@ -4,7 +4,10 @@ import { act, cleanup, render, screen } from "@testing-library/react-native";
 import { FocusedScreenContent } from "./FocusedScreenContent";
 
 let mockFocused = true;
-jest.mock("expo-router", () => ({ useIsFocused: () => mockFocused }));
+jest.mock("expo-router", () => ({
+  useIsFocused: () => mockFocused,
+  usePathname: () => (mockFocused ? "/" : "/settings"),
+}));
 
 beforeEach(() => {
   mockFocused = true;

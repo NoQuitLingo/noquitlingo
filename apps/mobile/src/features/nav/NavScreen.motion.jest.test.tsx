@@ -39,6 +39,7 @@ jest.mock("react-native-reanimated", () => ({
 
 jest.mock("expo-router", () => ({
   useIsFocused: () => true,
+  usePathname: () => "/nav",
   useRouter: () => ({ push: mockPush }),
   useLocalSearchParams: () => ({}),
   useFocusEffect: (effect: () => void | (() => void)) => {

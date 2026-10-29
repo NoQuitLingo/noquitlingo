@@ -9,7 +9,6 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
@@ -23,7 +22,10 @@ import { downloadService } from "../../services/DownloadService";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { mapBackendRouteToMobile } from "../../utils/mobileRouteMapper";
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
-import { setupUser } from "../../test/renderWithProviders";
+import {
+  renderWithProviders as render,
+  setupUser,
+} from "../../test/renderWithProviders";
 import { MobileLiveCaptionController } from "./mobileLiveCaptionController";
 import {
   ClientReadCache,
@@ -67,6 +69,7 @@ const mockRouter = {
   replace: jest.fn(),
 };
 let mockParams: Record<string, string>;
+const mockParamsContext = React.createContext<Record<string, string>>({});
 let mockScopeKey: string;
 const mockPodcastState = {
   currentEpisode: null as PodcastEpisode | null,
@@ -86,8 +89,14 @@ function publishPlaybackState(update: Partial<typeof mockPodcastState>) {
 const mockDownloadState = { downloads: {}, activeDownloads: {} };
 
 jest.mock("expo-router", () => ({
-  useLocalSearchParams: () => mockParams,
+  useLocalSearchParams: () => require("react").useContext(mockParamsContext),
   useRouter: () => mockRouter,
+  useNavigation: () => ({ isFocused: () => true }),
+  useIsFocused: () => true,
+  useFocusEffect: (effect: () => void | (() => void)) => {
+    const { useEffect } = require("react");
+    useEffect(effect, [effect]);
+  },
 }));
 jest.mock("@lumoralingo/api", () => ({
   ...jest.requireActual("@lumoralingo/api"),
@@ -333,6 +342,14 @@ function renderPlayer(client = createClient()) {
     <QueryClientProvider client={client}>
       <PodcastPlayerScreen />
     </QueryClientProvider>,
+    {
+      // Route updates notify memoized screens through context, not parent props.
+      wrapper: ({ children }) => (
+        <mockParamsContext.Provider value={{ ...mockParams }}>
+          {children}
+        </mockParamsContext.Provider>
+      ),
+    },
   );
   return { ...view, client };
 }

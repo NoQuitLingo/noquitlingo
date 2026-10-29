@@ -5,6 +5,7 @@ import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
 
 const mockRouter = {
   push: jest.fn(),
+  prefetch: jest.fn(),
 };
 const mockSegments = ["podcast", "1"];
 let pendingAnimationFrames: FrameRequestCallback[] = [];
@@ -27,6 +28,7 @@ jest.mock("react-native-reanimated", () => ({
 
 jest.mock("expo-router", () => ({
   usePathname: () => "/podcast/1",
+  useGlobalSearchParams: () => ({}),
   useRouter: () => mockRouter,
   useSegments: () => mockSegments,
 }));
@@ -69,6 +71,20 @@ const mockGetActiveMobilePersistenceScope = jest.mocked(
 );
 
 describe("PlayerBar podcast loading state under Jest", () => {
+  const originalRequestIdleCallback = global.requestIdleCallback;
+  const originalCancelIdleCallback = global.cancelIdleCallback;
+  beforeAll(() => {
+    global.requestIdleCallback = jest.fn((callback) => {
+      callback({ didTimeout: false, timeRemaining: () => 50 });
+      return 1;
+    });
+    global.cancelIdleCallback = jest.fn();
+  });
+  afterAll(() => {
+    global.requestIdleCallback = originalRequestIdleCallback;
+    global.cancelIdleCallback = originalCancelIdleCallback;
+  });
+
   beforeEach(() => {
     pendingAnimationFrames = [];
     requestAnimationFrameSpy = jest

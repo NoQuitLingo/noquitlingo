@@ -384,6 +384,7 @@
     "list": "列表",
     "openList": "打开当前播客列表",
     "openPlayer": "打开播客播放器",
+    "expandMiniPlayer": "展开迷你播放器：{{title}}",
     "closeMiniPlayer": "关闭播客迷你播放器",
     "seek": "跳转播客进度",
     "nextUnavailableTitle": "下一集不可用",

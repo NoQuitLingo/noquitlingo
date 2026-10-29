@@ -393,6 +393,7 @@
     "list": "목록",
     "openList": "현재 팟캐스트 목록 열기",
     "openPlayer": "팟캐스트 플레이어 열기",
+    "expandMiniPlayer": "미니 플레이어 펼치기: {{title}}",
     "closeMiniPlayer": "팟캐스트 미니 플레이어 닫기",
     "seek": "팟캐스트 탐색",
     "nextUnavailableTitle": "다음 에피소드를 사용할 수 없음",

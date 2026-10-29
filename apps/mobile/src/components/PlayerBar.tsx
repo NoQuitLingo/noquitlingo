@@ -1,4 +1,11 @@
-import { useRouter, usePathname, useSegments } from "expo-router";
+import {
+  useRouter,
+  usePathname,
+  useSegments,
+  useGlobalSearchParams,
+} from "expo-router";
+import { useAnimatedRef } from "react-native-reanimated";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getPlayerBarBottomOffset } from "../navigation/tabBarStyle";
 import {
@@ -11,6 +18,7 @@ import { audioService } from "../services/AudioService";
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import {
   isTabNavigatorPath,
+  getPodcastPlayerCollapseFallback,
   mobileRoutes,
   shouldHideGlobalPlayerBar,
 } from "../navigation/routes";
@@ -20,6 +28,7 @@ import {
 } from "../features/podcast/playerControls";
 import { PlayerBarView } from "./PlayerBarView";
 import { CurrentPodcastArtworkImage } from "../features/podcast/CurrentPodcastArtwork";
+import { usePodcastCoverReturn } from "../features/podcast/PodcastCoverReturnTransition";
 import {
   PodcastCurrentListModal,
   playPodcastCurrentListItem,
@@ -30,6 +39,7 @@ import type {
 } from "@lumoralingo/api";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { authService } from "@lumoralingo/api";
 import { useAudiobookPlayback } from "../features/audiobook/useAudiobookPlayback";
 import { audiobookPlaybackService } from "../services/AudiobookPlaybackService";
 
@@ -77,7 +87,14 @@ export default function PlayerBar() {
   const { t } = useI18n();
   const audiobookPlayback = useAudiobookPlayback();
   const segments = useSegments();
+  const miniArtworkRef = useAnimatedRef<View>();
+  const { returnTo } = useGlobalSearchParams<{
+    returnTo?: string | string[];
+  }>();
+  const coverReturn = usePodcastCoverReturn();
+  const registerCoverTarget = coverReturn?.registerTarget;
   const [currentListOpen, setCurrentListOpen] = useState(false);
+  const [miniPlayerCollapsed, setMiniPlayerCollapsed] = useState(false);
   const [dismissedEpisodeId, setDismissedEpisodeId] = useState<number | null>(
     null,
   );
@@ -99,11 +116,82 @@ export default function PlayerBar() {
   // Hide on player screen and auth screens
   const isHidden = shouldHideGlobalPlayerBar(pathname);
   const isDismissed = currentEpisode?.id === dismissedEpisodeId;
-  const isTabScreen = isTabNavigatorPath(pathname, segments);
+  // Prepare the hidden cover at the return route offset before Back begins.
+  const isFullPodcastPlayer = pathname.startsWith("/podcast/player");
+  const playerBarPath = isFullPodcastPlayer
+    ? getPodcastPlayerCollapseFallback(returnTo)
+    : pathname;
+  const isTabScreen = isTabNavigatorPath(
+    playerBarPath,
+    isFullPodcastPlayer ? [] : segments,
+  );
   const insets = useSafeAreaInsets();
   const bottomOffset = getPlayerBarBottomOffset(insets.bottom, isTabScreen);
+  const currentEpisodeId = currentEpisode?.id;
+  const hasActiveAudiobook = Boolean(
+    audiobookPlayback.activeBookId &&
+    audiobookPlayback.currentTrackId &&
+    audiobookPlayback.currentTrackTitle,
+  );
 
-  if (isHidden) return null;
+  useEffect(() => {
+    if (
+      !registerCoverTarget ||
+      !currentEpisodeId ||
+      hasActiveAudiobook ||
+      isDismissed
+    ) {
+      return;
+    }
+    return registerCoverTarget({
+      episodeId: currentEpisodeId,
+      view: miniArtworkRef,
+      visible: !isHidden,
+      circular: miniPlayerCollapsed,
+      layoutKey: `${playerBarPath}:${bottomOffset}:${miniPlayerCollapsed}`,
+    });
+  }, [
+    bottomOffset,
+    currentEpisodeId,
+    hasActiveAudiobook,
+    isDismissed,
+    isHidden,
+    miniPlayerCollapsed,
+    playerBarPath,
+    registerCoverTarget,
+  ]);
+
+  useEffect(() => {
+    if (isHidden || hasActiveAudiobook || isDismissed || !currentEpisodeId)
+      return;
+    const isRuntimeCurrent = authService.captureRuntimeGuard();
+    // Prepare this one active player while idle, not after its cover is already
+    // flying. The prefetched screen cannot start/replace playback until focused.
+    const idle = requestIdleCallback(
+      () => {
+        if (
+          !isRuntimeCurrent() ||
+          usePodcastStore.getState().currentEpisode?.id !== currentEpisodeId
+        )
+          return;
+        router.prefetch(
+          mobileRoutes.podcastPlayer(currentEpisodeId, pathname) as never,
+        );
+      },
+      { timeout: 1000 },
+    );
+    return () => cancelIdleCallback(idle);
+  }, [
+    currentEpisodeId,
+    hasActiveAudiobook,
+    isDismissed,
+    isHidden,
+    pathname,
+    router,
+  ]);
+
+  // Route changes only hide the overlay; keep its image view alive so going
+  // back does not reset the already-displayed cover to its placeholder.
   if (
     audiobookPlayback.activeBookId &&
     audiobookPlayback.currentTrackId &&
@@ -114,6 +202,7 @@ export default function PlayerBar() {
     return (
       <PlayerBarView
         title={audiobookPlayback.currentTrackTitle}
+        hidden={isHidden}
         artworkSource={
           audiobookPlayback.artworkUrl
             ? { uri: audiobookPlayback.artworkUrl }
@@ -126,6 +215,8 @@ export default function PlayerBar() {
         canRetryPlaybackError
         shouldPauseOnToggle={shouldPause}
         bottomOffset={bottomOffset}
+        collapsed={miniPlayerCollapsed}
+        onCollapsedChange={setMiniPlayerCollapsed}
         onPress={() =>
           router.push(
             mobileRoutes.audiobookNowPlaying(
@@ -158,9 +249,12 @@ export default function PlayerBar() {
   });
 
   const handlePress = () => {
-    router.push(
-      mobileRoutes.podcastPlayer(currentEpisode.id, pathname) as never,
-    );
+    const navigate = () =>
+      router.push(
+        mobileRoutes.podcastPlayer(currentEpisode.id, pathname) as never,
+      );
+    if (coverReturn) coverReturn.openFullPlayer(currentEpisode.id, navigate);
+    else navigate();
   };
 
   const togglePlay = () => {
@@ -222,10 +316,18 @@ export default function PlayerBar() {
     <>
       <PlayerBarView
         title={currentEpisode.title}
+        hidden={isHidden}
+        artworkRef={miniArtworkRef}
+        onArtworkLayout={coverReturn?.refreshMiniTarget}
+        handoff={
+          coverReturn?.episodeId === currentEpisode.id
+            ? coverReturn.handoff
+            : undefined
+        }
         artwork={
           <CurrentPodcastArtworkImage
             episode={currentEpisode}
-            style={{ width: 40, height: 40, borderRadius: 6, marginRight: 12 }}
+            style={{ width: 40, height: 40 }}
             fallbackIconSize={16}
             testID="mini-player-artwork"
           />
@@ -237,13 +339,15 @@ export default function PlayerBar() {
         canRetryPlaybackError={playbackError?.recoverable ?? false}
         shouldPauseOnToggle={shouldPauseOnToggle}
         bottomOffset={bottomOffset}
+        collapsed={miniPlayerCollapsed}
+        onCollapsedChange={setMiniPlayerCollapsed}
         onPress={handlePress}
         onTogglePlay={togglePlay}
         onOpenCurrentList={() => setCurrentListOpen(true)}
         onClose={closePlayer}
       />
       <PodcastCurrentListModal
-        visible={currentListOpen}
+        visible={currentListOpen && !isHidden}
         currentEpisodeId={currentEpisode.id}
         onClose={() => setCurrentListOpen(false)}
         onSelectItem={handleSelectCurrentListItem}

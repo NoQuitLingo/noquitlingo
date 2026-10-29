@@ -1,11 +1,14 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import {
   Text,
   TouchableOpacity,
   ScrollView,
   View,
   useWindowDimensions,
+  type LayoutChangeEvent,
+  type ViewProps,
 } from "react-native";
+import Animated, { type AnimatedProps } from "react-native-reanimated";
 import { ChevronDown, SkipBack, SkipForward } from "lucide-react-native";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import {
@@ -66,6 +69,9 @@ export function PodcastSkipButton({
 }
 export function PodcastArtworkTitleStage({
   artwork,
+  artworkRef,
+  onArtworkLayout,
+  artworkVisibilityStyle,
   artworkAspectRatio = 1,
   title,
   subtitle,
@@ -73,6 +79,9 @@ export function PodcastArtworkTitleStage({
   titleLabel,
 }: {
   artwork: ReactNode;
+  artworkRef?: Ref<View>;
+  onArtworkLayout?: (event: LayoutChangeEvent) => void;
+  artworkVisibilityStyle?: AnimatedProps<ViewProps>["style"];
   artworkAspectRatio?: number;
   title: string;
   subtitle: string;
@@ -108,13 +117,20 @@ export function PodcastArtworkTitleStage({
   );
   return (
     <>
-      <View
+      <Animated.View
+        ref={artworkRef}
+        onLayout={onArtworkLayout}
+        collapsable={false}
         testID="normal-player-artwork"
         className="rounded-2xl bg-surface-card border border-border-default shadow-xl mb-8 overflow-hidden"
-        style={[STYLE_BORDER_DEFAULT, artworkDimensions]}
+        style={[
+          STYLE_BORDER_DEFAULT,
+          artworkDimensions,
+          artworkVisibilityStyle,
+        ]}
       >
         {artwork}
-      </View>
+      </Animated.View>
       {onTitlePress ? (
         <TouchableOpacity
           className="w-full mb-8"

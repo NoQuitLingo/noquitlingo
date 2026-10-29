@@ -402,6 +402,7 @@
     "list": "Lista",
     "openList": "Abrir lista actual de podcasts",
     "openPlayer": "Abrir reproductor de podcasts",
+    "expandMiniPlayer": "Expandir el minirreproductor: {{title}}",
     "closeMiniPlayer": "Cerrar minirreproductor de podcasts",
     "seek": "Desplazarse por el podcast",
     "nextUnavailableTitle": "Siguiente episodio no disponible",

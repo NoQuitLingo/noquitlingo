@@ -41,6 +41,7 @@ vi.mock("expo-router", async () => {
       ReactModule.useEffect(effect, [effect]),
     useRouter: () => ({ push: mocks.push }),
     useIsFocused: () => mocks.focused,
+    usePathname: () => (mocks.focused ? "/nav" : "/settings"),
   };
 });
 

@@ -2862,6 +2862,7 @@ export const MESSAGE_KEYS = [
   "podcast:player.episodeTitleA11y",
   "podcast:player.episodeUnavailableMessage",
   "podcast:player.episodeUnavailableTitle",
+  "podcast:player.expandMiniPlayer",
   "podcast:player.favorite",
   "podcast:player.favoriteA11y",
   "podcast:player.goBack",

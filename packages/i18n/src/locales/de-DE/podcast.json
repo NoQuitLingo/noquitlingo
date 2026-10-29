@@ -393,6 +393,7 @@
     "list": "Liste",
     "openList": "Aktuelle Podcast-Liste öffnen",
     "openPlayer": "Podcast-Player öffnen",
+    "expandMiniPlayer": "Miniplayer erweitern: {{title}}",
     "closeMiniPlayer": "Podcast-Mini-Player schließen",
     "seek": "Podcast durchsuchen",
     "nextUnavailableTitle": "Nächste Folge nicht verfügbar",

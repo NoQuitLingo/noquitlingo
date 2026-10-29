@@ -143,12 +143,14 @@ export function CurrentPodcastArtworkImage({
   className,
   fallbackIconSize = 24,
   testID = "podcast-artwork-image",
+  onDisplay,
 }: {
   episode: Pick<PodcastEpisode, "id" | "image_url">;
   style?: ImageProps["style"];
   className?: string;
   fallbackIconSize?: number;
   testID?: string;
+  onDisplay?: () => void;
 }) {
   const current = useContext(ArtworkContext);
   if (!current || current.episodeId !== episode.id) {
@@ -159,6 +161,7 @@ export function CurrentPodcastArtworkImage({
         className={className}
         fallbackIconSize={fallbackIconSize}
         testID={testID}
+        onDisplay={onDisplay}
       />
     );
   }
@@ -169,6 +172,7 @@ export function CurrentPodcastArtworkImage({
       className={className}
       testID={testID}
       fallbackIconSize={fallbackIconSize}
+      onDisplay={onDisplay}
     />
   );
 }
@@ -179,9 +183,11 @@ function PlaybackArtworkImage({
   className,
   testID,
   fallbackIconSize,
+  onDisplay,
 }: {
   artwork: CurrentArtwork;
   fallbackIconSize: number;
+  onDisplay?: () => void;
 } & Pick<ImageProps, "style" | "className" | "testID">) {
   const { identity, model, decoded } = artwork;
   const { colors } = useMobileTheme();
@@ -220,8 +226,9 @@ function PlaybackArtworkImage({
           if (current.current === displayIdentity) artwork.onError();
         }}
         onDisplay={() => {
-          if (uri && current.current === displayIdentity)
-            setDisplayed(displayIdentity);
+          if (!uri || current.current !== displayIdentity) return;
+          setDisplayed(displayIdentity);
+          onDisplay?.();
         }}
       />
       {!ready ? (

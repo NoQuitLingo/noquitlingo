@@ -384,6 +384,7 @@
     "list": "Daftar",
     "openList": "Buka daftar podcast saat ini",
     "openPlayer": "Buka pemutar podcast",
+    "expandMiniPlayer": "Perluas pemutar mini: {{title}}",
     "closeMiniPlayer": "Tutup pemutar mini podcast",
     "seek": "Pindahkan posisi podcast",
     "nextUnavailableTitle": "Episode berikutnya tidak tersedia",

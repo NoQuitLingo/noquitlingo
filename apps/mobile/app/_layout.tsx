@@ -26,7 +26,7 @@ import { Inter_400Regular, Inter_700Bold } from "@expo-google-fonts/inter";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useLocales } from "expo-localization";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { View, ActivityIndicator, AppState } from "react-native";
 import type { I18nRuntime } from "@lumoralingo/i18n";
 import { I18nProvider, useI18n } from "@lumoralingo/i18n/react";
@@ -44,6 +44,10 @@ import {
 } from "../src/lib/platform-init";
 import PlayerBar from "../src/components/PlayerBar";
 import { CurrentPodcastArtworkProvider } from "../src/features/podcast/CurrentPodcastArtwork";
+import {
+  PodcastCoverReturnProvider,
+  PodcastPlayerSurfaceHost,
+} from "../src/features/podcast/PodcastCoverReturnTransition";
 import { BookFinaleProvider } from "../src/features/reading/native/BookFinaleProvider";
 import { isLocalDictionaryAvailable } from "../modules/local-dictionaries";
 import {
@@ -128,7 +132,21 @@ void SplashScreen.preventAutoHideAsync().catch((error) => {
   });
 });
 
-function MobileGlobalFeedbackHosts({ bottomOffset }: { bottomOffset: number }) {
+function MobileGlobalFeedbackHosts() {
+  const pathname = usePathname();
+  const segments = useSegments();
+  const hasPlayerEpisode = usePodcastStore((state) =>
+    Boolean(state.currentEpisode),
+  );
+  const audiobookPlayback = useAudiobookPlayback();
+  const hasGlobalPlayer =
+    hasPlayerEpisode || Boolean(audiobookPlayback.activeBookId);
+  const insets = useSafeAreaInsets();
+  const isTabScreen = isTabNavigatorPath(pathname, segments);
+  const bottomOffset =
+    getPlayerBarBottomOffset(insets.bottom, isTabScreen) +
+    (isTabScreen ? 12 : 0) +
+    (hasGlobalPlayer && !shouldHideGlobalPlayerBar(pathname) ? 76 : 0);
   const uploadSnapshot = useMobileContentUploadSnapshot();
   const noticeBottomOffset =
     bottomOffset + (uploadSnapshot.totalCount > 0 ? 88 : 0);
@@ -189,25 +207,12 @@ function RootContent() {
   useSemanticBackgroundActivitySources("mobile", "mobile");
   const { locale } = useI18n();
   const noticePathname = usePathname();
-  const noticeSegments = useSegments();
   useEffect(() => {
     if (noticePathname === "/nav")
       markStartupPhase("home-route-selected", false);
     if (noticePathname === "/library")
       markStartupPhase("books-route-selected", false);
   }, [noticePathname]);
-  const hasPlayerEpisode = usePodcastStore((state) =>
-    Boolean(state.currentEpisode),
-  );
-  const audiobookPlayback = useAudiobookPlayback();
-  const hasGlobalPlayer =
-    hasPlayerEpisode || Boolean(audiobookPlayback.activeBookId);
-  const insets = useSafeAreaInsets();
-  const isTabScreen = isTabNavigatorPath(noticePathname, noticeSegments);
-  const noticeBottomOffset =
-    getPlayerBarBottomOffset(insets.bottom, isTabScreen) +
-    (isTabScreen ? 12 : 0) +
-    (hasGlobalPlayer && !shouldHideGlobalPlayerBar(noticePathname) ? 76 : 0);
   const { colors, surfaces } = useMobileTheme();
   const isInitialized = useAuthStore((state) => state.isInitialized);
   const isAuthLoading = useAuthStore((state) => state.isLoading);
@@ -485,49 +490,72 @@ function RootContent() {
     );
   }
 
+  return <ReadyAppShell onLayout={onReadyShellLayout} />;
+}
+
+// Auth/route guards update on every navigation. Keep those updates from
+// rebuilding the navigator, retained screens and global artwork providers.
+const ReadyAppShell = memo(function ReadyAppShell({
+  onLayout,
+}: {
+  onLayout: () => void;
+}) {
+  const { surfaces } = useMobileTheme();
   return (
     <MobileContentUploadProvider>
       <BookFinaleProvider>
         <CurrentPodcastArtworkProvider>
-          <View style={surfaces.appRoot} onLayout={onReadyShellLayout}>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: surfaces.page,
-              }}
-            >
-              <Stack.Screen name="nav" />
-              <Stack.Screen name="(tabs)" dangerouslySingular />
-              <Stack.Screen name="auth" />
-              <Stack.Screen name="reading" />
-              <Stack.Screen name="podcast" />
-              <Stack.Screen name="audiobook" />
-              <Stack.Screen name="performance" />
-              <Stack.Screen name="voice" />
-              <Stack.Screen name="voice-lab" />
-              <Stack.Screen name="settings" options={settingsTransition} />
-              <Stack.Screen name="sentence-study" />
-              <Stack.Screen name="review-queue" />
-              <Stack.Screen name="weak-points" />
-              <Stack.Screen name="debug/design-system" />
-              <Stack.Screen name="study/[id]" />
-              <Stack.Screen name="books" />
-              <Stack.Screen name="books/[filename]" />
-              <Stack.Screen name="player/[sourceType]/[contentId]" />
-            </Stack>
-            <MobileRouteActivityBridge />
-            <MobilePodcastActivityBridge />
-            <MobileAudiobookActivityBridge />
-            <PodcastPlaybackErrorAlert />
-            <NativeDialogHost />
-            <MobileGlobalFeedbackHosts bottomOffset={noticeBottomOffset} />
-            <PlayerBar />
-          </View>
+          <PodcastCoverReturnProvider>
+            <View style={surfaces.appRoot} onLayout={onLayout}>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: surfaces.page,
+                }}
+              >
+                <Stack.Screen name="nav" />
+                <Stack.Screen name="(tabs)" dangerouslySingular />
+                <Stack.Screen name="auth" />
+                <Stack.Screen name="reading" />
+                <Stack.Screen
+                  name="podcast"
+                  // Match the nested podcast stack. A second native animation
+                  // would move the prepared cover destination during the handoff.
+                  options={{
+                    animation: "none",
+                    presentation: "transparentModal",
+                    contentStyle: { backgroundColor: "transparent" },
+                  }}
+                />
+                <Stack.Screen name="audiobook" />
+                <Stack.Screen name="performance" />
+                <Stack.Screen name="voice" />
+                <Stack.Screen name="voice-lab" />
+                <Stack.Screen name="settings" options={settingsTransition} />
+                <Stack.Screen name="sentence-study" />
+                <Stack.Screen name="review-queue" />
+                <Stack.Screen name="weak-points" />
+                <Stack.Screen name="debug/design-system" />
+                <Stack.Screen name="study/[id]" />
+                <Stack.Screen name="books" />
+                <Stack.Screen name="books/[filename]" />
+                <Stack.Screen name="player/[sourceType]/[contentId]" />
+              </Stack>
+              <PodcastPlayerSurfaceHost />
+              <MobileRouteActivityBridge />
+              <MobilePodcastActivityBridge />
+              <MobileAudiobookActivityBridge />
+              <PodcastPlaybackErrorAlert />
+              <NativeDialogHost />
+              <MobileGlobalFeedbackHosts />
+              <PlayerBar />
+            </View>
+          </PodcastCoverReturnProvider>
         </CurrentPodcastArtworkProvider>
       </BookFinaleProvider>
     </MobileContentUploadProvider>
   );
-}
+});
 
 function MobileThemeStatusBar() {
   const { colorScheme } = useMobileTheme();
