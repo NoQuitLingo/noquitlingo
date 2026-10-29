@@ -7,6 +7,28 @@ description: Use when modifying EPUB provider boundaries, source id parsing, con
 
 Use this playbook when changing provider-facing content contracts, especially EPUB and unified content endpoints. For PDF indexing, PDF.js, document Range loading, page images, and thumbnails, use [PDF Runtime](pdf-runtime.md).
 
+## Inventory and admission metadata
+
+`SourceItem.detail_json` remains the metadata write surface. Its `source_format`,
+`index_status`, `local_book_id`, `owner_user_id` and `library_folder_key` values
+have stored generated text projections on `source_items`; the owner projection
+is named `plain_text_owner_user_id`. PostgreSQL and Desktop SQLite calculate
+these columns atomically for ORM, Core and raw SQL writes. Do not assign them
+from application code or add per-writer synchronization.
+
+Home's full inventory/count/sample pass and the live library-membership
+fingerprint use the small columns, so they do not extract fields from each
+book's potentially large diagnostics JSON. Only selected previews hydrate the
+remaining cover/problem metadata. Preserve SQL admission, source/item liveness,
+reading eligibility, deduplication and reservoir sampling. The live fingerprint
+must still run on cache hits so withdrawal and availability changes are observed
+across workers. The plain-text owner column grants access only in the existing
+private plain-text branch; imported files still require active Library Entries.
+
+The fixed local-shelf visibility/rank expressions remain aligned with their
+PostgreSQL expression index. Replacing those expressions independently can lose
+the index even when the resulting rows are equivalent.
+
 ## EPUB Provider Boundary
 
 - Provider facade: `app/services/content_providers/epub_provider.py`

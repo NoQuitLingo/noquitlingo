@@ -130,16 +130,28 @@ describe("OP SQLite native driver", () => {
       accessedAt: 1,
       retainUntil: 1000,
     };
-    expect(
-      await index.commit(m, (await index.read("a", m.key, 1)).generation, 1),
-    ).toBe("stored");
+    const mediaGeneration = (await index.read("a", m.key, 1)).generation;
+    expect(await index.commit(m, mediaGeneration, 1)).toBe("stored");
     expect((await index.read("a", m.key, 1)).entry).toEqual({
       ...m,
       etag: null,
       lastModified: null,
     });
+    const sibling = {
+      ...m,
+      key: "c".repeat(64),
+      fileId: `${"d".repeat(32)}.image`,
+    };
+    const siblingGeneration = (await index.read("a", sibling.key, 1))
+      .generation;
+    await index.invalidate("a", m.key);
+    expect(await index.commit(m, mediaGeneration, 1)).toBe("obsolete");
+    expect(await index.commit(sibling, siblingGeneration, 1)).toBe("stored");
+    const refreshedGeneration = (await index.read("a", m.key, 1)).generation;
+    expect(await index.commit(m, refreshedGeneration, 1)).toBe("stored");
     await index.invalidate("a");
-    expect(await index.commit(m, 0, 1)).toBe("obsolete");
+    expect(await index.commit(m, refreshedGeneration, 1)).toBe("obsolete");
+    expect(await index.commit(sibling, siblingGeneration, 1)).toBe("obsolete");
     await expect(
       json.database.transaction(async (tx) => {
         await tx.run(

@@ -100,6 +100,51 @@ def upgrade() -> None:
         sa.Column("status", sa.Text(), nullable=False, server_default="active"),
         sa.Column("capabilities_json", sa.JSON(), nullable=False, server_default="{}"),
         sa.Column("detail_json", sa.JSON(), nullable=False, server_default="{}"),
+        sa.Column(
+            "source_format",
+            sa.Text(),
+            sa.Computed(
+                sa.column("detail_json", sa.JSON)["source_format"].as_string(),
+                persisted=True,
+            ),
+            nullable=True,
+        ),
+        sa.Column(
+            "index_status",
+            sa.Text(),
+            sa.Computed(
+                sa.column("detail_json", sa.JSON)["index_status"].as_string(),
+                persisted=True,
+            ),
+            nullable=True,
+        ),
+        sa.Column(
+            "local_book_id",
+            sa.Text(),
+            sa.Computed(
+                sa.column("detail_json", sa.JSON)["local_book_id"].as_string(),
+                persisted=True,
+            ),
+            nullable=True,
+        ),
+        sa.Column(
+            "plain_text_owner_user_id",
+            sa.Text(),
+            sa.Computed(
+                sa.column("detail_json", sa.JSON)["owner_user_id"].as_string(),
+                persisted=True,
+            ),
+            nullable=True,
+        ),
+        sa.Column(
+            "library_folder_key",
+            sa.Text(),
+            sa.Computed(
+                sa.column("detail_json", sa.JSON)["library_folder_key"].as_string(),
+                persisted=True,
+            ),
+            nullable=True,
+        ),
         sa.Column("resources_json", sa.JSON(), nullable=False, server_default="{}"),
         sa.Column(
             "created_at",

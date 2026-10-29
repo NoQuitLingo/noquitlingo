@@ -30,12 +30,35 @@ desktop_local_mutations local_command_receipts user_preferences user_goals user_
 )
 
 
+def sqlite_account_write_fence_statements(table_names: set[str]) -> dict[str, str]:
+    """Canonical trusted trigger definitions, also used to validate recovery data."""
+    if "users" not in table_names:
+        return {}
+    statements = {}
+    for table in sorted(ACCOUNT_TABLES & table_names):
+        owner = "owner_user_id" if table == "podcast_review_clip_assets" else "user_id"
+        for event, suffix in (("INSERT", "insert"), (f'UPDATE OF "{owner}"', "update")):
+            name = f"account_guard_{table}_{suffix}"
+            statements[name] = (
+                f'CREATE TRIGGER {name} BEFORE {event} ON "{table}" '
+                f'WHEN EXISTS (SELECT 1 FROM users WHERE CAST(id AS TEXT) = NEW."{owner}" AND deleted_at IS NOT NULL) '
+                "BEGIN SELECT RAISE(ABORT, 'account permanently deleted'); END"
+            )
+    statements["account_tombstone_guard"] = (
+        "CREATE TRIGGER account_tombstone_guard\n"
+        "BEFORE UPDATE ON users WHEN OLD.deleted_at IS NOT NULL AND (NEW.deleted_at IS NULL OR NEW.is_active != 0)\n"
+        "BEGIN SELECT RAISE(ABORT, 'account permanently deleted'); END"
+    )
+    return statements
+
+
 def install_account_write_fences(connection) -> None:
     inspector = sa.inspect(connection)
     names = set(inspector.get_table_names())
     if "users" not in names:
         return  # Partial content fixtures have no registered-account authority.
     pg = connection.dialect.name == "postgresql"
+    sqlite_statements = sqlite_account_write_fence_statements(names) if not pg else {}
     if pg:
         connection.execute(
             sa.text("""
@@ -67,15 +90,13 @@ END; $$ LANGUAGE plpgsql
                 )
             )
         else:
-            for event, suffix in (
-                ("INSERT", "insert"),
-                (f'UPDATE OF "{owner}"', "update"),
-            ):
+            for suffix in ("insert", "update"):
+                statement = sqlite_statements[f"account_guard_{name}_{suffix}"]
                 connection.execute(
                     sa.text(
-                        f'CREATE TRIGGER IF NOT EXISTS account_guard_{name}_{suffix} BEFORE {event} ON "{name}" '
-                        f'WHEN EXISTS (SELECT 1 FROM users WHERE CAST(id AS TEXT) = NEW."{owner}" AND deleted_at IS NOT NULL) '
-                        "BEGIN SELECT RAISE(ABORT, 'account permanently deleted'); END"
+                        statement.replace(
+                            "CREATE TRIGGER ", "CREATE TRIGGER IF NOT EXISTS ", 1
+                        )
                     )
                 )
     # A CLI/reactivation must never turn a deletion marker back into an account.
@@ -101,9 +122,11 @@ END; $$ LANGUAGE plpgsql
         )
     else:
         connection.execute(
-            sa.text("""CREATE TRIGGER IF NOT EXISTS account_tombstone_guard
-BEFORE UPDATE ON users WHEN OLD.deleted_at IS NOT NULL AND (NEW.deleted_at IS NULL OR NEW.is_active != 0)
-BEGIN SELECT RAISE(ABORT, 'account permanently deleted'); END""")
+            sa.text(
+                sqlite_statements["account_tombstone_guard"].replace(
+                    "CREATE TRIGGER ", "CREATE TRIGGER IF NOT EXISTS ", 1
+                )
+            )
         )
 
 

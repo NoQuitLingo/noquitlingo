@@ -160,9 +160,9 @@ async def _summary_source_item_rows(
             SourceItem.item_id,
             SourceItem.item_type,
             SourceItem.capabilities_json,
-            SourceItem.detail_json["index_status"].as_string().label("index_status"),
-            SourceItem.detail_json["local_book_id"].as_string().label("local_book_id"),
-            SourceItem.detail_json["source_format"].as_string().label("source_format"),
+            SourceItem.index_status,
+            SourceItem.local_book_id,
+            SourceItem.source_format,
         )
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(accessible_indexed_item_clause(user_id))
@@ -198,11 +198,11 @@ async def _preview_source_items_by_id(
             .as_string()
             .label("document_revision"),
             SourceItem.detail_json["cover"].label("cover"),
-            SourceItem.detail_json["local_book_id"].as_string().label("local_book_id"),
-            SourceItem.detail_json["source_format"].as_string().label("source_format"),
+            SourceItem.local_book_id,
+            SourceItem.source_format,
             SourceItem.detail_json["page_count"].as_integer().label("page_count"),
             SourceItem.detail_json["format"].as_string().label("format"),
-            SourceItem.detail_json["index_status"].as_string().label("index_status"),
+            SourceItem.index_status,
             SourceItem.detail_json["canonical_id"].as_string().label("canonical_id"),
             SourceItem.detail_json["track_count"].as_integer().label("track_count"),
             SourceItem.detail_json["metadata"]["problem_label"]
@@ -296,11 +296,9 @@ async def _source_item_inventories(
             SourceItem.source_db_id,
             SourceItem.item_id,
             SourceItem.item_type,
-            SourceItem.detail_json["local_book_id"].as_string().label("local_book_id"),
-            SourceItem.detail_json["source_format"].as_string().label("source_format"),
-            SourceItem.detail_json["library_folder_key"]
-            .as_string()
-            .label("library_folder_key"),
+            SourceItem.local_book_id,
+            SourceItem.source_format,
+            SourceItem.library_folder_key,
         )
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(accessible_indexed_item_clause(user_id))
@@ -535,10 +533,8 @@ async def _searched_source_item_page(
             SourceItem.item_id,
             SourceItem.title,
             SourceItem.summary,
-            SourceItem.detail_json["source_format"].as_string().label("source_format"),
-            SourceItem.detail_json["library_folder_key"]
-            .as_string()
-            .label("library_folder_key"),
+            SourceItem.source_format,
+            SourceItem.library_folder_key,
             SourceItem.detail_json["library_rel_path"]
             .as_string()
             .label("library_rel_path"),

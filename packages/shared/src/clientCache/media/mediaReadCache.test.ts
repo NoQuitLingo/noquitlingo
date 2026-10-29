@@ -42,13 +42,20 @@ function harness(limits: MediaCacheLimits = MEDIA_CACHE_LIMITS) {
   let seq = 0;
   const entries = new Map<string, MediaEntry>();
   const generations = new Map<string, number>();
+  const resourceGenerations = new Map<string, number>();
+  const invalidationSequences = new Map<string, number>();
   const release = vi.fn();
   const id = (scope: string, key: string) => `${scope}:${key}`;
+  const generation = (scope: string, key: string) =>
+    Math.max(
+      generations.get(scope) ?? 0,
+      resourceGenerations.get(id(scope, key)) ?? 0,
+    );
   const storage: MediaStorage = {
     read: vi.fn(async (scope, key) => {
       const entry = entries.get(id(scope, key)) ?? null;
       return {
-        generation: generations.get(scope) ?? 0,
+        generation: generation(scope, key),
         entry,
         file: entry
           ? {
@@ -60,7 +67,7 @@ function harness(limits: MediaCacheLimits = MEDIA_CACHE_LIMITS) {
       };
     }),
     commit: vi.fn(async (entry, _bytes, expected) => {
-      if (expected !== (generations.get(entry.scope) ?? 0)) return "obsolete";
+      if (expected !== generation(entry.scope, entry.key)) return "obsolete";
       entries.set(id(entry.scope, entry.key), {
         ...entry,
         fileId: `${(++seq).toString(16).padStart(32, "0")}.image`,
@@ -68,13 +75,16 @@ function harness(limits: MediaCacheLimits = MEDIA_CACHE_LIMITS) {
       return "stored";
     }),
     revalidate: vi.fn(async (entry, expected) => {
-      if (expected !== (generations.get(entry.scope) ?? 0)) return "obsolete";
+      if (expected !== generation(entry.scope, entry.key)) return "obsolete";
       if (!entries.has(id(entry.scope, entry.key))) return "rejected";
       entries.set(id(entry.scope, entry.key), entry);
       return "stored";
     }),
     invalidate: vi.fn(async (scope, resourceKey) => {
-      generations.set(scope, (generations.get(scope) ?? 0) + 1);
+      const next = (invalidationSequences.get(scope) ?? 0) + 1;
+      invalidationSequences.set(scope, next);
+      if (resourceKey === undefined) generations.set(scope, next);
+      else resourceGenerations.set(id(scope, resourceKey), next);
       for (const [key, entry] of entries)
         if (
           entry.scope === scope &&

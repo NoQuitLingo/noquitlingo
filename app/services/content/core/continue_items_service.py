@@ -1101,9 +1101,9 @@ async def _build_page_continue_items(
                 SourceItem.item_type == "comic_book",
                 ContentSource.status == "active",
                 ContentSource.source_id == BUILTIN_VISUAL_READING_SOURCE_ID,
-                func.coalesce(
-                    SourceItem.detail_json["index_status"].as_string(), ""
-                ).not_in(["unreadable", "failed"]),
+                func.coalesce(SourceItem.index_status, "").not_in(
+                    ["unreadable", "failed"]
+                ),
                 ContentProgress.document_revision == item_revision,
                 SourceItemUnit.detail_json["document_revision"].as_string()
                 == item_revision,
@@ -1196,7 +1196,7 @@ async def _build_page_continue_items(
                 "title": source_item.title or f"{title_fallback} {parsed.item_id}",
                 "subtitle": f"{subtitle_prefix} - {native_progress_label}",
                 "chapter_title": None,
-                "cover_image_url": source_item.cover_url,
+                "cover_image_url": build_list_cover_url(source_item),
                 "progress_percent": progress_percent,
                 "native_progress_label": native_progress_label,
                 "updated_at": _iso(progress_activity_at(progress)),

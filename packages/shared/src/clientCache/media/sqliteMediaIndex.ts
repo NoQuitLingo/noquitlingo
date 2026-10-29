@@ -12,7 +12,7 @@ import { hasRevisionRetention, restoreRetention } from "../localRetention";
 export const MEDIA_INDEX_APPLICATION_ID = 0x4c4c4d49;
 const columns =
   "scope, key, fileId, mime, bytes, validatedAt, accessedAt, retainUntil, etag, lastModified, retention";
-async function generation(tx: CacheSqlConnection, scope: string) {
+async function generation(tx: CacheSqlConnection, scope: string, key: string) {
   await tx.run(
     "INSERT OR IGNORE INTO media_scopes (scope, generation) VALUES (?, 0)",
     [scope],
@@ -20,8 +20,8 @@ async function generation(tx: CacheSqlConnection, scope: string) {
   return (
     (
       await tx.all<{ generation: number }>(
-        "SELECT generation FROM media_scopes WHERE scope = ?",
-        [scope],
+        "SELECT MAX(generation, COALESCE((SELECT generation FROM media_resource_generations WHERE scope = ? AND key = ?), 0)) AS generation FROM media_scopes WHERE scope = ?",
+        [scope, key, scope],
       )
     )[0]?.generation ?? 0
   );
@@ -50,8 +50,17 @@ export async function createSqliteMediaIndex(
     const [version] = await tx.all<{ user_version: number }>(
       "PRAGMA user_version",
     );
-    if (version.user_version !== 1 && version.user_version !== 2) {
-      await tx.run("UPDATE media_scopes SET generation = generation + 1");
+    await tx.run(
+      "CREATE TABLE IF NOT EXISTS media_resource_generations (scope TEXT NOT NULL, key TEXT NOT NULL, generation INTEGER NOT NULL, PRIMARY KEY(scope, key))",
+    );
+    await tx.run(
+      "CREATE INDEX IF NOT EXISTS media_resource_generations_sequence ON media_resource_generations(scope, generation)",
+    );
+    if (version.user_version !== 3) {
+      await tx.run(
+        "UPDATE media_scopes SET generation = MAX(generation, COALESCE((SELECT MAX(generation) FROM media_resource_generations WHERE scope = media_scopes.scope), 0)) + 1",
+      );
+      await tx.run("DELETE FROM media_resource_generations");
       await tx.run("DROP TABLE IF EXISTS media_entries");
     }
     await tx.run(`CREATE TABLE IF NOT EXISTS media_entries (
@@ -59,15 +68,10 @@ export async function createSqliteMediaIndex(
       mime TEXT NOT NULL, bytes INTEGER NOT NULL, validatedAt INTEGER NOT NULL,
       accessedAt INTEGER NOT NULL, retainUntil INTEGER NOT NULL, etag TEXT,
       lastModified TEXT, retention TEXT, PRIMARY KEY(scope, key))`);
-    const fields = await tx.all<{ name: string }>(
-      "PRAGMA table_info(media_entries)",
-    );
-    if (!fields.some((field) => field.name === "retention"))
-      await tx.run("ALTER TABLE media_entries ADD COLUMN retention TEXT");
     await tx.run(
       "CREATE INDEX IF NOT EXISTS media_entries_lru ON media_entries(accessedAt)",
     );
-    await tx.run("PRAGMA user_version = 2");
+    await tx.run("PRAGMA user_version = 3");
   });
   return {
     read: (scope, key, now) =>
@@ -97,13 +101,14 @@ export async function createSqliteMediaIndex(
             [scope, key],
           );
         return {
-          generation: await generation(tx, scope),
+          generation: await generation(tx, scope, key),
           entry: entry ? { ...entry, accessedAt: now } : null,
         };
       }),
     commit: (entry, expected, now) =>
       db.transaction(async (tx) => {
-        if (expected !== (await generation(tx, entry.scope))) return "obsolete";
+        if (expected !== (await generation(tx, entry.scope, entry.key)))
+          return "obsolete";
         if (
           !isMediaEntry(entry, limits) ||
           entry.validatedAt > now ||
@@ -161,10 +166,31 @@ export async function createSqliteMediaIndex(
       }),
     invalidate: (scope, key) =>
       db.transaction(async (tx) => {
+        // One monotonic sequence supplies both fences. A key clear must not
+        // obsolete healthy downloads, and an account clear must supersede every key.
         await tx.run(
-          "INSERT INTO media_scopes(scope, generation) VALUES (?, 1) ON CONFLICT(scope) DO UPDATE SET generation = generation + 1",
+          "INSERT OR IGNORE INTO media_scopes(scope, generation) VALUES (?, 0)",
           [scope],
         );
+        const [{ next }] = await tx.all<{ next: number }>(
+          "SELECT MAX(generation, COALESCE((SELECT MAX(generation) FROM media_resource_generations WHERE scope = ?), 0)) + 1 AS next FROM media_scopes WHERE scope = ?",
+          [scope, scope],
+        );
+        if (key === undefined) {
+          await tx.run(
+            "UPDATE media_scopes SET generation = ? WHERE scope = ?",
+            [next, scope],
+          );
+          await tx.run(
+            "DELETE FROM media_resource_generations WHERE scope = ?",
+            [scope],
+          );
+        } else {
+          await tx.run(
+            "INSERT INTO media_resource_generations(scope, key, generation) VALUES (?, ?, ?) ON CONFLICT(scope, key) DO UPDATE SET generation = excluded.generation",
+            [scope, key, next],
+          );
+        }
         await tx.run(
           `DELETE FROM media_entries WHERE scope = ?${key === undefined ? "" : " AND key = ?"}`,
           key === undefined ? [scope] : [scope, key],

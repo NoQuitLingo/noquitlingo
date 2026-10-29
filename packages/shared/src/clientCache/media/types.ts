@@ -45,6 +45,9 @@ export interface MediaEntry extends CacheValidators {
   retainUntil: number;
 }
 
+/** A generation is the later of the durable account and resource fences.
+ * Key invalidation leaves unrelated generations valid; account invalidation
+ * supersedes all resource fences. Never obtain a new token for old bytes. */
 export interface MediaIndex {
   read(
     scope: string,

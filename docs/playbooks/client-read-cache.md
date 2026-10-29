@@ -346,10 +346,16 @@ rejections and timed-out authoritative withdrawals still fail closed. Waiting
 readers retain the same bounded deadline, generations, and admission fences.
 Do not clear healthy media files merely to recover a late successful commit.
 
-Single-key browser media invalidation deletes the scoped compound key directly,
-without enumerating the media index. It still advances the account generation to
-fence older writers, including when that key is absent. Whole-scope invalidation
-retains its separate enumeration and must preserve other accounts.
+Single-key media invalidation advances a durable resource fence, including when
+that key is absent, without changing unrelated resources' write generations.
+Whole-scope invalidation advances the account fence and must preserve other
+accounts. Both fences use the account's monotonic invalidation sequence, so a
+read/commit still carries one numeric generation: the later of its account and
+resource fences. Never rebase downloaded bytes onto a newer generation. SQLite
+and IndexedDB retain fences across reopen; schema changes rebuild the owned,
+disposable media cache and fence pending writers.
+Browser single-key invalidation deletes the scoped compound key directly without
+enumerating the media index; whole-scope invalidation keeps its separate scan.
 
 File and index publication must be atomic. Repair removes orphaned index rows,
 orphaned files, and abandoned temporary files without crossing the owned root.

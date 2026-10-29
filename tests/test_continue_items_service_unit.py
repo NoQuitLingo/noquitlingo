@@ -1536,14 +1536,15 @@ async def test_epub_continue_scans_past_filtered_recent_progress(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("prepared_cover", [False, True])
 async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
-    db_session, monkeypatch
+    db_session, monkeypatch, prepared_cover
 ):
     user_id = "comic_continue_user"
     source_id = "comic:comic-id:0"
     revision = "sha256:" + "a" * 64
 
-    await _seed_indexed_source_item(
+    item, _ = await _seed_indexed_source_item(
         db_session,
         user_id=user_id,
         source_id="builtin:visual-reading:local",
@@ -1555,7 +1556,12 @@ async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
         progress_unit="page",
         progress_total=184,
         cover_url="/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
-        detail_json={"page_count": 184, "document_revision": revision},
+        detail_json={
+            "page_count": 184,
+            "document_revision": revision,
+            "storage_mode": "managed",
+            "cover": {"thumbnail_asset_key": "cover-thumb"} if prepared_cover else {},
+        },
         unit_detail_json={"document_revision": revision},
     )
 
@@ -1588,7 +1594,11 @@ async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
             "title": "Sample Comic",
             "subtitle": "Resume Visual Reading - Page 12/184",
             "chapter_title": None,
-            "cover_image_url": "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
+            "cover_image_url": (
+                f"/api/content/delivery/cover/{item.id}/cover-thumb?v=sha256%3A{'a' * 64}"
+                if prepared_cover
+                else "/api/content/asset?source_id=comic:comic-id:0&path=pages/0"
+            ),
             "progress_percent": 7,
             "native_progress_label": "Page 12/184",
             "updated_at": "2026-05-05T09:30:00+00:00",
@@ -1600,12 +1610,15 @@ async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
 
 
 @pytest.mark.asyncio
-async def test_pdf_continue_item_uses_page_progress_and_pdf_path(db_session):
+@pytest.mark.parametrize("prepared_cover", [False, True])
+async def test_pdf_continue_item_uses_page_progress_and_pdf_path(
+    db_session, prepared_cover
+):
     user_id = "pdf_continue_user"
     source_id = "pdf:design-patterns:0"
     revision = "sha256:" + "a" * 64
 
-    await _seed_indexed_source_item(
+    item, _ = await _seed_indexed_source_item(
         db_session,
         user_id=user_id,
         source_id="builtin:reading:local",
@@ -1622,6 +1635,8 @@ async def test_pdf_continue_item_uses_page_progress_and_pdf_path(db_session):
             "source_format": "pdf",
             "page_count": 395,
             "indexed_pdf_revision": revision,
+            "storage_mode": "managed",
+            "cover": {"thumbnail_asset_key": "cover-thumb"} if prepared_cover else {},
         },
         unit_detail_json={"document_revision": revision},
     )
@@ -1651,7 +1666,11 @@ async def test_pdf_continue_item_uses_page_progress_and_pdf_path(db_session):
             "title": "Design Patterns",
             "subtitle": "Resume PDF - Page 10/395",
             "chapter_title": None,
-            "cover_image_url": "/api/content/asset?source_id=pdf:design-patterns:0&path=pages/0",
+            "cover_image_url": (
+                f"/api/content/delivery/cover/{item.id}/cover-thumb?v=sha256%3A{'a' * 64}"
+                if prepared_cover
+                else "/api/content/asset?source_id=pdf:design-patterns:0&path=pages/0"
+            ),
             "progress_percent": 3,
             "native_progress_label": "Page 10/395",
             "updated_at": "2026-05-05T10:30:00+00:00",

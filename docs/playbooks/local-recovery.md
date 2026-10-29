@@ -30,9 +30,13 @@ Never expose arbitrary backup/restore paths or SQL through renderer IPC.
   and remote accounts must remain untouched.
 - ZIP members are stored, not compressed. Require the versioned manifest, exact
   member set, bounded sizes/counts, unique portable relative names, matching
-  checksums, both valid databases and matching profile identity. Do not call
-  `extractall`, trust archive absolute paths, execute archive code or open an
-  unverified archive as the active database.
+  checksums, both valid databases and matching profile identity. Validate stored
+  generated columns with `table_xinfo`; `table_info` omits them. Business-database
+  triggers must match the complete SQL definitions emitted by the account write
+  protection installer. Missing, modified or additional triggers and all views
+  are rejected; a trusted name alone is insufficient. Profile databases admit
+  no triggers or views. Do not call `extractall`, trust archive absolute paths,
+  execute archive code or open an unverified archive as the active database.
 - Archive publication is atomic/no-overwrite. Database snapshots and filesystem
   work run outside pooled transactions and off the event loop. The old logical
   export remains available and is not relabeled as a complete recovery backup.

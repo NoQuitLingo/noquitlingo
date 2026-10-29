@@ -70,8 +70,7 @@ def imported_content_clause(*, source=ContentSource, item=SourceItem):
             source.source_id == "builtin:reading:local",
             source.source_type == "reading",
             item.item_type == "book",
-            func.lower(func.coalesce(item.detail_json["source_format"].as_string(), ""))
-            != "plain_text",
+            func.lower(func.coalesce(item.source_format, "")) != "plain_text",
         ),
         and_(
             source.source_id == "builtin:visual-reading:local",
@@ -106,8 +105,8 @@ def accessible_indexed_item_clause(
             source.source_id == "builtin:reading:local",
             source.source_type == "reading",
             item.item_type == "book",
-            func.lower(item.detail_json["source_format"].as_string()) == "plain_text",
-            item.detail_json["owner_user_id"].as_string() == user_id,
+            func.lower(item.source_format) == "plain_text",
+            item.plain_text_owner_user_id == user_id,
         ),
     )
 

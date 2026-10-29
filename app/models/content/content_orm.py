@@ -12,6 +12,8 @@ from sqlalchemy import (
     JSON,
     CheckConstraint,
     UniqueConstraint,
+    Computed,
+    column,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
@@ -281,6 +283,41 @@ class SourceItem(Base):
     status: Mapped[str] = mapped_column(Text, default="active")
     capabilities_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
     detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    # Inventory and admission queries must not detoast the full diagnostics JSON.
+    # Stored generation keeps every ORM/Core/raw-SQL writer atomic with detail_json.
+    source_format: Mapped[Optional[str]] = mapped_column(
+        Text,
+        Computed(
+            column("detail_json", JSON)["source_format"].as_string(), persisted=True
+        ),
+    )
+    index_status: Mapped[Optional[str]] = mapped_column(
+        Text,
+        Computed(
+            column("detail_json", JSON)["index_status"].as_string(), persisted=True
+        ),
+    )
+    local_book_id: Mapped[Optional[str]] = mapped_column(
+        Text,
+        Computed(
+            column("detail_json", JSON)["local_book_id"].as_string(), persisted=True
+        ),
+    )
+    # Only the private plain-text admission branch uses this value. Imported
+    # content still requires an active LibraryEntry, regardless of JSON ownership.
+    plain_text_owner_user_id: Mapped[Optional[str]] = mapped_column(
+        Text,
+        Computed(
+            column("detail_json", JSON)["owner_user_id"].as_string(), persisted=True
+        ),
+    )
+    library_folder_key: Mapped[Optional[str]] = mapped_column(
+        Text,
+        Computed(
+            column("detail_json", JSON)["library_folder_key"].as_string(),
+            persisted=True,
+        ),
+    )
     resources_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

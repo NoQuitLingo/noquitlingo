@@ -33,8 +33,15 @@ function harness() {
   const readGate = deferred<void>();
   let holding = false;
   const generations = new Map<string, number>();
+  const resourceGenerations = new Map<string, number>();
+  const invalidationSequences = new Map<string, number>();
   let sequence = 0;
   const id = (scope: string, resourceKey: string) => `${scope}:${resourceKey}`;
+  const generation = (scope: string, resourceKey: string) =>
+    Math.max(
+      generations.get(scope) ?? 0,
+      resourceGenerations.get(id(scope, resourceKey)) ?? 0,
+    );
   const index: MediaIndex = {
     read: vi.fn(async (scope, resourceKey) => {
       if (holding) {
@@ -42,17 +49,20 @@ function harness() {
         await readGate.promise;
       }
       return {
-        generation: generations.get(scope) ?? 0,
+        generation: generation(scope, resourceKey),
         entry: entries.get(id(scope, resourceKey)) ?? null,
       };
     }),
     commit: vi.fn(async (entry, expected) => {
-      if (expected !== (generations.get(entry.scope) ?? 0)) return "obsolete";
+      if (expected !== generation(entry.scope, entry.key)) return "obsolete";
       entries.set(id(entry.scope, entry.key), entry);
       return "stored";
     }),
     invalidate: async (scope, resourceKey) => {
-      generations.set(scope, (generations.get(scope) ?? 0) + 1);
+      const next = (invalidationSequences.get(scope) ?? 0) + 1;
+      invalidationSequences.set(scope, next);
+      if (resourceKey === undefined) generations.set(scope, next);
+      else resourceGenerations.set(id(scope, resourceKey), next);
       for (const [entryId, entry] of entries)
         if (
           entry.scope === scope &&
@@ -438,7 +448,7 @@ it("waits for a no-store cover withdrawal before restoring and persisting unrela
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it("waits for a no-store withdrawal before fencing an unrelated download's old generation", async () => {
+it("persists an unrelated in-flight download after a no-store withdrawal without refetching", async () => {
   vi.useFakeTimers();
   const h = harness();
   const fetchEntered = deferred<void>();
@@ -477,16 +487,18 @@ it("waits for a no-store withdrawal before fencing an unrelated download's old g
   expect(settled).toBe(false);
   gate.resolve();
   await noStore;
-  expect(await outcome).toMatchObject({ error: { code: "obsolete" } });
-  expect(h.entries.size).toBe(0);
-  // The existing visible-image model retries an obsolete read with fresh input;
-  // never rebase this already-downloaded response onto the new generation.
-  const retried = await h.cache.read({
-    key: key(1),
-    fetch: async () => response(),
-  });
-  expect(retried.file).not.toBeNull();
-  retried.file?.release();
+  const completed = await outcome;
+  expect(completed).toMatchObject({ result: { source: "network" } });
+  if (!("result" in completed)) throw new Error("Download did not complete");
+  expect(completed.result.file).not.toBeNull();
+  completed.result.file?.release();
+  expect(h.entries.has(`alice:${key(0)}`)).toBe(false);
+  expect(h.entries.has(`alice:${key(1)}`)).toBe(true);
+  const fetch = vi.fn(async () => response());
+  const restored = await h.cache.read({ key: key(1), fetch });
+  expect(restored.source).toBe("disk");
+  expect(fetch).not.toHaveBeenCalled();
+  restored.file?.release();
   h.cache.dispose();
   expect(vi.getTimerCount()).toBe(0);
 });

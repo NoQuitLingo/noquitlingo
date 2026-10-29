@@ -458,6 +458,7 @@ async def test_content_source_summary_marks_blocked_epub_migration_as_problem(
 @pytest.mark.asyncio
 async def test_content_source_summary_does_not_sort_all_source_items(
     db_session,
+    db_engine,
     monkeypatch,
 ):
     reading_source = ContentSource(
@@ -477,6 +478,7 @@ async def test_content_source_summary_does_not_sort_all_source_items(
                 title=f"Summary Reading {index}",
                 item_type="book",
                 status="active",
+                detail_json={"diagnostics": "x" * 100_000},
                 capabilities_json={"reading": "native"},
             )
             for index in range(20)
@@ -496,6 +498,28 @@ async def test_content_source_summary_does_not_sort_all_source_items(
         "_sort_shelf_source_items",
         fail_if_full_sort_runs,
     )
+
+    inventory_statements = []
+
+    def record_inventory(_conn, _cursor, statement, _params, _context, _many):
+        if statement.lstrip().upper().startswith("SELECT"):
+            inventory_statements.append(statement)
+
+    event.listen(db_engine.sync_engine, "before_cursor_execute", record_inventory)
+    try:
+        token = await source_summary_service.library_membership_cache_token(
+            db_session, user_id="u1"
+        )
+        rows = await source_summary_service._summary_source_item_rows(
+            db_session, [reading_source.id], user_id="u1"
+        )
+    finally:
+        event.remove(db_engine.sync_engine, "before_cursor_execute", record_inventory)
+
+    assert token
+    assert len(rows) == 20
+    assert len(inventory_statements) == 2
+    assert all("detail_json" not in statement for statement in inventory_statements)
 
     response = await source_summary_service._build_content_source_summary(
         db_session,

@@ -4,12 +4,13 @@
 
 import asyncio
 from datetime import timedelta
+import json
 from uuid import uuid4
 
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import aliased
 
 from app.core.datetime_utils import utc_now
@@ -210,6 +211,78 @@ async def test_plain_text_keeps_its_private_domain_without_granting_file_access(
         ) == [file]
         assert historical != file
         await db.rollback()
+
+
+@pytest.mark.asyncio
+async def test_inventory_columns_follow_orm_core_and_raw_metadata_writes(
+    library_database,
+):
+    engine, sessions = library_database
+    item_id, *_ = await seed_runtime(engine, sessions)
+    projection = select(
+        SourceItem.source_format,
+        SourceItem.index_status,
+        SourceItem.local_book_id,
+        SourceItem.plain_text_owner_user_id,
+        SourceItem.library_folder_key,
+    ).where(SourceItem.id == item_id)
+    async with sessions() as db:
+        item = await db.get(SourceItem, item_id)
+        item.detail_json = {
+            "source_format": "epub",
+            "index_status": "indexed",
+            "local_book_id": "local-book",
+            "owner_user_id": "alice",
+            "library_folder_key": "Series A",
+            "diagnostics": "x" * 100_000,
+        }
+        await db.flush()
+        assert (await db.execute(projection)).one() == (
+            "epub",
+            "indexed",
+            "local-book",
+            "alice",
+            "Series A",
+        )
+        # An owner retained in imported metadata never grants a library entry.
+        admission = (
+            select(SourceItem.id)
+            .join(ContentSource)
+            .where(accessible_indexed_item_clause("alice"))
+        )
+        assert (await db.scalars(admission)).all() == []
+
+        await db.execute(
+            update(SourceItem)
+            .where(SourceItem.id == item_id)
+            .values(detail_json={"source_format": "PLAIN_TEXT", "owner_user_id": "bob"})
+        )
+        assert (await db.execute(projection)).one() == (
+            "PLAIN_TEXT",
+            None,
+            None,
+            "bob",
+            None,
+        )
+        assert (await db.scalars(admission)).all() == []
+        bob_admission = (
+            select(SourceItem.id)
+            .join(ContentSource)
+            .where(accessible_indexed_item_clause("bob"))
+        )
+        assert (await db.scalars(bob_admission)).all() == [item_id]
+
+        # Restore/recovery writers can issue SQL without the ORM. Removed/null
+        # metadata must also clear the stored projection and private admission.
+        await db.execute(
+            text("UPDATE source_items SET detail_json = :detail WHERE id = :id"),
+            {"detail": json.dumps({"source_format": None}), "id": item_id},
+        )
+        assert (await db.execute(projection)).one() == (None, None, None, None, None)
+        assert (await db.scalars(bob_admission)).all() == []
+        await db.commit()
+    async with sessions() as db:
+        assert (await db.execute(projection)).one() == (None, None, None, None, None)
 
 
 @pytest.mark.asyncio

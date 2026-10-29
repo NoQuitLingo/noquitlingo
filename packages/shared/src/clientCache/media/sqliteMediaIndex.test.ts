@@ -228,14 +228,41 @@ it("enforces the binary byte budget across all accounts, not JSON payload size",
   ).toBe("rejected");
 });
 
-it("invalidates a single cover without deleting other account images", async () => {
-  const index = await createSqliteMediaIndex(open().driver);
+it("fences only the invalidated resource across reopen, then fences every account writer on clear", async () => {
+  const { driver } = open();
+  const index = await createSqliteMediaIndex(driver);
+  const sibling = entry({ key: key(2), fileId: fileId(2) });
+  const absent = entry({ key: key(3), fileId: fileId(3) });
+  const foreign = entry({ scope: "account-b", fileId: fileId(4) });
   await index.commit(entry(), 0, 100);
-  await index.commit(entry({ key: key(2), fileId: fileId(2) }), 0, 100);
+  await index.commit(sibling, 0, 100);
+  await index.commit(foreign, 0, 100);
   await index.invalidate("account-a", key(1));
-  expect((await index.read("account-a", key(1), 101)).entry).toBeNull();
-  expect((await index.read("account-a", key(2), 101)).entry).not.toBeNull();
-  expect(await index.commit(entry(), 0, 101)).toBe("obsolete");
+  await index.invalidate("account-a", absent.key);
+  const reopened = await createSqliteMediaIndex(driver);
+  expect(await reopened.read("account-a", key(1), 101)).toEqual({
+    generation: 1,
+    entry: null,
+  });
+  expect(await reopened.commit(entry(), 0, 101)).toBe("obsolete");
+  expect(await reopened.commit(absent, 0, 101)).toBe("obsolete");
+  expect(await reopened.commit(sibling, 0, 101)).toBe("stored");
+  expect(await reopened.commit(foreign, 0, 101)).toBe("stored");
+  expect(await reopened.commit(absent, 2, 101)).toBe("stored");
+  await reopened.invalidate("account-a");
+  expect(await reopened.commit(absent, 2, 101)).toBe("obsolete");
+  expect(await reopened.commit(sibling, 0, 101)).toBe("obsolete");
+  expect(await reopened.read("account-a", key(1), 101)).toEqual({
+    generation: 3,
+    entry: null,
+  });
+  expect(await reopened.commit(entry(), 3, 101)).toBe("stored");
+  await reopened.invalidate("account-a", sibling.key);
+  expect(await reopened.commit(sibling, 3, 101)).toBe("obsolete");
+  expect(await reopened.commit(entry(), 3, 101)).toBe("stored");
+  expect(
+    (await reopened.read(foreign.scope, foreign.key, 101)).entry,
+  ).not.toBeNull();
 });
 
 it("publishes complete files before indexing and repairs only owned orphan/staging files", async () => {

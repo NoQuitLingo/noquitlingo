@@ -21,6 +21,7 @@ from typing import Callable
 import zipfile
 import unicodedata
 
+from app.db.account_deletion_v1 import sqlite_account_write_fence_statements
 from app.db.local_schema import LOCAL_SCHEMA_REVISIONS
 from app.db.sqlite_backup import backup_sqlite_database
 
@@ -493,9 +494,25 @@ def _validate_database(
 
         database.set_progress_handler(progress, 1000)
         database.execute("PRAGMA trusted_schema=OFF")
-        if database.execute(
-            "SELECT 1 FROM sqlite_master WHERE type IN ('trigger', 'view') LIMIT 1"
-        ).fetchone():
+        table_names = {
+            row[0]
+            for row in database.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        expected_triggers = (
+            sqlite_account_write_fence_statements(table_names) if business else {}
+        )
+        stored_triggers = {}
+        for kind, name, sql in database.execute(
+            "SELECT type, name, sql FROM sqlite_master WHERE type IN ('trigger', 'view')"
+        ):
+            # Compare the complete trusted definition, not just its name. Never
+            # execute DDL from an archive or admit additional executable objects.
+            if kind != "trigger" or expected_triggers.get(name) != sql:
+                raise RecoveryArchiveError("recovery.invalid_database")
+            stored_triggers[name] = sql
+        if stored_triggers != expected_triggers:
             raise RecoveryArchiveError("recovery.invalid_database")
         if (
             database.execute("PRAGMA quick_check").fetchall() != [("ok",)]
@@ -555,7 +572,7 @@ def _validate_database(
             actual = {
                 row[0]
                 for row in database.execute(
-                    "SELECT name FROM pragma_table_info(?)", (table,)
+                    "SELECT name FROM pragma_table_xinfo(?)", (table,)
                 )
             }
             if not columns <= actual:

@@ -143,6 +143,35 @@ async def test_full_archive_retains_profile_note_outbox_and_actual_content(
     assert not list(source["destination"].parent.glob(".lumora-recovery-*"))
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["modified", "extra", "missing", "view"])
+async def test_recovery_requires_exact_current_write_protection_triggers(
+    recovery_source, case
+):
+    source, _ = recovery_source
+    with closing(sqlite3.connect(source["business_database"])) as db:
+        if case in {"modified", "missing"}:
+            db.execute("DROP TRIGGER account_guard_content_notes_insert")
+        if case == "modified":
+            db.execute(
+                "CREATE TRIGGER account_guard_content_notes_insert "
+                "BEFORE INSERT ON content_notes BEGIN SELECT 1; END"
+            )
+        elif case == "extra":
+            db.execute(
+                "CREATE TRIGGER fixture_extra AFTER UPDATE ON source_items "
+                "BEGIN SELECT 1; END"
+            )
+        elif case == "view":
+            db.execute("CREATE VIEW fixture_view AS SELECT 1")
+        db.commit()
+    with pytest.raises(
+        recovery.RecoveryArchiveError, match="recovery.invalid_database"
+    ):
+        recovery.create_recovery_archive(**source)
+    assert not source["destination"].exists()
+
+
 @pytest.mark.parametrize(
     "case",
     [

@@ -10,7 +10,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("invalidates a compound key without scanning, retaining generation and account fences", async () => {
+it("fences only the compound key without scanning, retaining durable resource and account fences", async () => {
   vi.stubGlobal("indexedDB", new IDBFactory());
   const index = await createIndexedDbMediaIndex();
   cleanup.push(() => index.close());
@@ -48,21 +48,36 @@ it("invalidates a compound key without scanning, retaining generation and accoun
     entry: foreign,
   });
   expect(await index.commit(selected, 0, 100)).toBe("obsolete");
+  expect(await index.commit(sibling, 0, 100)).toBe("stored");
 
-  await index.invalidate(selected.scope, String(9).padStart(64, "0"));
-  expect(scans).not.toHaveBeenCalled();
-  expect((await index.read(sibling.scope, sibling.key, 100)).generation).toBe(
-    2,
-  );
-  expect(await index.commit(sibling, 1, 100)).toBe("obsolete");
+  const absent = entry(selected.scope, 9);
+  await index.invalidate(selected.scope, absent.key);
+  expect(scans).toHaveBeenCalledTimes(1); // Only the sibling commit enumerated for quota.
+  index.close();
+  const reopened = await createIndexedDbMediaIndex();
+  cleanup.push(() => reopened.close());
+  expect(
+    (await reopened.read(sibling.scope, sibling.key, 100)).generation,
+  ).toBe(0);
+  expect(await reopened.commit(selected, 0, 100)).toBe("obsolete");
+  expect(await reopened.commit(absent, 0, 100)).toBe("obsolete");
+  expect(await reopened.commit(sibling, 0, 100)).toBe("stored");
+  expect(await reopened.commit(absent, 2, 100)).toBe("stored");
 
-  await index.invalidate(selected.scope);
+  scans.mockClear();
+  await reopened.invalidate(selected.scope);
   expect(scans).toHaveBeenCalledTimes(1);
-  expect(await index.read(sibling.scope, sibling.key, 100)).toEqual({
+  expect(await reopened.commit(sibling, 0, 100)).toBe("obsolete");
+  expect(await reopened.commit(absent, 2, 100)).toBe("obsolete");
+  expect(await reopened.read(sibling.scope, sibling.key, 100)).toEqual({
     generation: 3,
     entry: null,
   });
-  expect(await index.read(foreign.scope, foreign.key, 100)).toEqual({
+  expect(await reopened.commit(selected, 3, 100)).toBe("stored");
+  await reopened.invalidate(sibling.scope, sibling.key);
+  expect(await reopened.commit(sibling, 3, 100)).toBe("obsolete");
+  expect(await reopened.commit(selected, 3, 100)).toBe("stored");
+  expect(await reopened.read(foreign.scope, foreign.key, 100)).toEqual({
     generation: 0,
     entry: foreign,
   });

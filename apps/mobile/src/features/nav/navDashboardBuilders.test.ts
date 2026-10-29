@@ -191,9 +191,10 @@ describe("mobile Home preview builders", () => {
     });
   });
 
-  it("builds resume cards for all domain-owned content types", () => {
+  it("builds resume cards preserving revision-bound comic and PDF thumbnail URLs", () => {
     const items = buildContinueItems({
-      assetUrlResolver: resolveAsset,
+      assetUrlResolver: (value) =>
+        value ? `https://fixture.test${value}` : undefined,
       continueRecords: [
         {
           id: "audio:1",
@@ -211,11 +212,21 @@ describe("mobile Home preview builders", () => {
           mode: "visual_reading",
           title: "Panels",
           path: "/comic/1",
+          cover_image_url: `/api/content/delivery/cover/42/cover-thumb?v=sha256%3A${"a".repeat(64)}`,
+        },
+        {
+          id: "pdf:reference",
+          source_type: "pdf",
+          content_id: "reference",
+          mode: "visual_reading",
+          title: "Reference Notes",
+          path: "/pdf/reference",
+          cover_image_url: `/api/content/delivery/cover/43/cover-thumb?v=sha256%3A${"b".repeat(64)}`,
         },
       ],
     });
 
-    expect(items).toHaveLength(2);
+    expect(items).toHaveLength(3);
     expect(items[0]).toMatchObject({
       title: "Alice",
       modeBadge: "Casual",
@@ -226,6 +237,12 @@ describe("mobile Home preview builders", () => {
       title: "Panels",
       modeBadge: "Comic",
       path: "/comic/1",
+      coverImage: `https://fixture.test/api/content/delivery/cover/42/cover-thumb?v=sha256%3A${"a".repeat(64)}`,
+    });
+    expect(items[2]).toMatchObject({
+      title: "Reference Notes",
+      path: "/pdf/reference",
+      coverImage: `https://fixture.test/api/content/delivery/cover/43/cover-thumb?v=sha256%3A${"b".repeat(64)}`,
     });
   });
 
