@@ -188,10 +188,10 @@ const activeTarget = {
   trackIndex: 0,
   locale: "en-US",
 };
-const retainedPlayer = () =>
+const retainedPlayer = (id = "7") =>
   new Response(
     JSON.stringify({
-      id: "podcast:7",
+      id: `podcast:${id}`,
       source_type: "podcast",
       title: "Saved transcript",
       metadata: {
@@ -210,15 +210,21 @@ const retainedPlayer = () =>
     {
       headers: {
         "X-Lumora-Local-Retention": "v1",
-        "X-Lumora-Content-Key": "player-core/podcast%3A7/v1",
+        "X-Lumora-Content-Key": `player-core/podcast%3A${id}/v1`,
         "X-Lumora-Content-Revision": "a".repeat(64),
         ETag: `"${"a".repeat(64)}"`,
         "Cache-Control": "private, max-age=0",
       },
     },
   );
-function unretainedPlayer() {
-  const response = retainedPlayer();
+const missingPublication = () =>
+  Response.json({
+    transcripts: { 7: { revision: "missing", available: false } },
+    // Job completion does not establish that usable subtitles were published.
+    jobs: { 7: { id: "job", episode_id: 7, status: "completed" } },
+  });
+function unretainedPlayer(id = "7") {
+  const response = retainedPlayer(id);
   for (const header of [
     "X-Lumora-Local-Retention",
     "X-Lumora-Content-Key",
@@ -248,7 +254,9 @@ async function audioRecipeFixture() {
     recipe = value;
     return () => undefined;
   });
-  const request = vi.fn(async () => retainedPlayer());
+  const request = vi.fn(async (_path: string, _init?: RequestInit) =>
+    retainedPlayer(),
+  );
   cleanups.push(registerAudioContent(runtime, cache, request));
   const context = await runtime.context();
   await rememberActiveAudio(cache, activeTarget);
@@ -752,6 +760,176 @@ it("fences late audio preparation across A to B to A while admitting a new A own
   await recipe.run(current);
   expect(request).toHaveBeenCalledTimes(1);
 });
+it("persists confirmed missing subtitles across restart and allows one explicit retry before suspending again", async () => {
+  const fixture = await reopenedAudioRecipeFixture();
+  fixture.request.mockImplementation(async (path, init) => {
+    if (path === "/api/podcast/transcription-jobs/batch") {
+      expect(JSON.parse(String(init?.body))).toEqual({ episode_ids: [7] });
+      return missingPublication();
+    }
+    return new Response(null, { status: 400 });
+  });
+  const first = fixture.owner();
+  await first.recipe.run(first.context);
+  expect(await first.context.checkpoint("audio:active")).toMatchObject({
+    cursor: { transcript: "missing" },
+    coverage: "partial",
+  });
+  expect(fixture.request).toHaveBeenCalledTimes(2);
+  const owner = await fixture.reopen();
+  for (let turn = 0; turn < 3; turn++)
+    expect(await owner.recipe.run(owner.context)).toBe(false);
+  expect(fixture.request).toHaveBeenCalledTimes(2);
+  expect(
+    (await owner.context.query({ collection: "open-targets", limit: 1 }))
+      .records[0]?.value,
+  ).toMatchObject({ contentId: "7" });
+  retryActiveAudioPreparation(owner.cache);
+  await owner.recipe.run(owner.context);
+  await owner.recipe.run(owner.context);
+  expect(fixture.request).toHaveBeenCalledTimes(4);
+  fixture.request.mockImplementation(async () => retainedPlayer());
+  retryActiveAudioPreparation(owner.cache);
+  await owner.recipe.run(owner.context);
+  expect(fixture.request).toHaveBeenCalledTimes(5);
+  expect(await owner.context.checkpoint("audio:active")).toMatchObject({
+    cursor: null,
+    coverage: "complete",
+  });
+});
+it("rechecks catalog publication without fetching missing bodies and resumes when subtitles become available", async () => {
+  const { cache, recipe, context, request } = await audioRecipeFixture();
+  let published = false;
+  request.mockImplementation(async (path) => {
+    if (path === "/api/podcast/transcription-jobs/batch")
+      return published
+        ? Response.json({
+            transcripts: { 7: { revision: "a".repeat(64), available: true } },
+            jobs: {},
+          })
+        : missingPublication();
+    return published ? retainedPlayer() : new Response(null, { status: 400 });
+  });
+  await recipe.run(context);
+  await cache.refresh(["podcast-catalog"]);
+  await recipe.run(context);
+  await recipe.run(context);
+  expect(request.mock.calls.map(([path]) => path)).toEqual([
+    "/api/content/player/podcast/7?core=true",
+    "/api/podcast/transcription-jobs/batch",
+    "/api/podcast/transcription-jobs/batch",
+  ]);
+  published = true;
+  await cache.refresh(["podcast-catalog"]);
+  await recipe.run(context);
+  expect(request.mock.calls.slice(-2).map(([path]) => path)).toEqual([
+    "/api/podcast/transcription-jobs/batch",
+    "/api/content/player/podcast/7?core=true",
+  ]);
+  expect(await context.checkpoint("audio:active")).toMatchObject({
+    cursor: null,
+    coverage: "complete",
+  });
+});
+it("resumes after foreground subtitle publication and does not suppress a different active episode", async () => {
+  const { cache, recipe, context, request } = await audioRecipeFixture();
+  request.mockImplementation(async (path) =>
+    path === "/api/podcast/transcription-jobs/batch"
+      ? missingPublication()
+      : new Response(null, { status: 400 }),
+  );
+  await recipe.run(context);
+  request.mockImplementation(async () => retainedPlayer());
+  // The canonical publication owner refreshed core bytes before remembering
+  // this target. No Retry is needed to consume those newly admitted subtitles.
+  await cache.prefetch(playerCoreResource(request, activeTarget), {
+    signal: context.signal,
+  });
+  await rememberActiveAudio(cache, activeTarget);
+  await recipe.run(context);
+  expect(await context.checkpoint("audio:active")).toMatchObject({
+    cursor: null,
+    coverage: "complete",
+  });
+  await cache.invalidate(["player-core"]);
+  request.mockImplementation(async (path) =>
+    path === "/api/podcast/transcription-jobs/batch"
+      ? missingPublication()
+      : new Response(null, { status: 400 }),
+  );
+  await recipe.run(context);
+  await rememberActiveAudio(cache, { ...activeTarget, contentId: "8" });
+  request.mockImplementation(async () => unretainedPlayer("8"));
+  await recipe.run(context);
+  expect(request.mock.calls.at(-1)?.[0]).toBe(
+    "/api/content/player/podcast/8?core=true",
+  );
+});
+it.each(["published", "foreign", "contradictory"] as const)(
+  "keeps ordinary acquisition retryable when publication evidence is %s",
+  async (evidence) => {
+    const { recipe, context, request } = await audioRecipeFixture();
+    request.mockImplementation(async (path) => {
+      if (path !== "/api/podcast/transcription-jobs/batch")
+        return new Response(null, { status: 400 });
+      return Response.json({
+        transcripts: {
+          [evidence === "foreign" ? 8 : 7]: {
+            revision: evidence === "published" ? "a".repeat(64) : "missing",
+            available: evidence !== "foreign",
+          },
+        },
+        jobs: {},
+      });
+    });
+    await expect(recipe.run(context)).rejects.toMatchObject({
+      code: evidence === "published" ? "unavailable" : "invalid-response",
+    });
+    expect(await context.checkpoint("audio:active")).toBeNull();
+    request.mockImplementation(async () => retainedPlayer());
+    await recipe.run(context);
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(await context.checkpoint("audio:active")).toMatchObject({
+      cursor: null,
+      coverage: "complete",
+    });
+  },
+);
+it.each(["denial", "explicit-Retry", "cancellation", "A-B-A"] as const)(
+  "does not publish a delayed missing-subtitle confirmation after %s",
+  async (retirement) => {
+    const { cache, runtime, recipe, context, request } =
+      await audioRecipeFixture();
+    const reached = deferred<void>(),
+      resume = deferred<Response>();
+    request.mockImplementation(async (path) => {
+      if (path !== "/api/podcast/transcription-jobs/batch")
+        return new Response(null, { status: 400 });
+      reached.resolve();
+      return resume.promise;
+    });
+    const caller = new AbortController();
+    const running = recipe.run({ ...context, signal: caller.signal });
+    await reached.promise;
+    const rejected = expect(running).rejects.toMatchObject({
+      code: "obsolete",
+    });
+    if (retirement === "denial")
+      await cache.invalidateScope(audioScope, ["player-core"], "forbidden");
+    else if (retirement === "explicit-Retry")
+      retryActiveAudioPreparation(cache);
+    else if (retirement === "cancellation") caller.abort();
+    else {
+      cache.setScope(createCacheScope("https://audio-preparation.test", "b"));
+      cache.setScope(audioScope);
+    }
+    resume.resolve(missingPublication());
+    await rejected;
+    expect(
+      await (await runtime.context()).checkpoint("audio:active"),
+    ).toBeNull();
+  },
+);
 it("propagates authoritative acquisition failure and cannot retry it from another recipe turn", async () => {
   const { recipe, request, context } = await audioRecipeFixture();
   request.mockResolvedValue(new Response(null, { status: 403 }));

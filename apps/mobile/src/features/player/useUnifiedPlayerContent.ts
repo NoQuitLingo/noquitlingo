@@ -22,6 +22,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { message } from "@lumoralingo/i18n";
 import {
   rememberActiveAudio,
+  retryActiveAudioPreparation,
   audiobookTranscriptResource,
 } from "@lumoralingo/shared/local-data";
 import { useDownloadStore } from "@lumoralingo/store";
@@ -685,6 +686,7 @@ export function useUnifiedPlayerContent({
   ]);
 
   const retry = async () => {
+    retryActiveAudioPreparation(cache);
     const operations: Promise<unknown>[] = isRssAudiobook
       ? [rssBookQuery.refetch(), rssTranscriptQuery.refetch()]
       : [coreQuery.refetch()];

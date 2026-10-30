@@ -344,9 +344,46 @@ export function audiobookTranscriptResource(
   };
 }
 
+type AudioRequest = (path: string, init: RequestInit) => Promise<Response>;
+
+async function podcastTranscriptMissing(
+  request: AudioRequest,
+  contentId: string,
+  signal: AbortSignal,
+) {
+  const status = await fetchConditionalCacheJson({
+    signal,
+    validators: {},
+    maxResponseBytes: 64 * 1024,
+    request: ({ signal }) =>
+      request("/api/podcast/transcription-jobs/batch", {
+        method: "POST",
+        cache: "no-store",
+        signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ episode_ids: [Number(contentId)] }),
+      }),
+    project: (value) => {
+      const transcript = obj(obj(obj(value).transcripts)[contentId]);
+      if (
+        typeof transcript.available !== "boolean" ||
+        !/^(missing|legacy|[a-f0-9]{64})$/.test(str(transcript.revision, 64)) ||
+        transcript.available !== (transcript.revision !== "missing")
+      )
+        invalid();
+      return transcript.revision === "missing";
+    },
+  });
+  if (status.status !== "modified")
+    throw new CacheReadError("invalid-response");
+  return status.data;
+}
+
 type AudioPreparationFence = {
   admission: ReturnType<ClientReadCache["getAdmission"]>;
   denied: boolean;
+  retryMissing?: boolean;
+  checkPublication?: boolean;
 };
 const audioPreparationFences = new WeakMap<
   ClientReadCache,
@@ -366,7 +403,12 @@ function audioPreparationFence(cache: ClientReadCache) {
  * Rotate the fence so a previously denied/retired attempt cannot publish later. */
 export function retryActiveAudioPreparation(cache: ClientReadCache) {
   const admission = cache.getAdmission();
-  audioPreparationFences.set(cache, { admission, denied: false });
+  audioPreparationFences.set(cache, {
+    admission,
+    denied: false,
+    retryMissing: true,
+  });
+  getLocalDataRuntime(cache)?.wakeRecipe("audio:active");
 }
 
 export async function rememberActiveAudio(
@@ -398,7 +440,7 @@ export async function rememberActiveAudio(
 export function registerAudioContent(
   runtime: LocalDataRuntime,
   cache: ClientReadCache,
-  request: NavigationRequest,
+  request: AudioRequest,
 ) {
   audioPreparationFence(cache);
   const unsubscribe = cache.subscribe((change) => {
@@ -408,6 +450,17 @@ export function registerAudioContent(
       (!change.domains || change.domains.includes("player-core"))
     )
       audioPreparationFence(cache).denied = true;
+    if (
+      change.kind === "invalidate" &&
+      change.scope === cache.getScope() &&
+      change.mode === "refresh" &&
+      change.domains?.includes("podcast-catalog")
+    ) {
+      // Feed/job owners signal publication through the catalog. Recheck its
+      // lightweight state before acquiring a previously missing transcript.
+      audioPreparationFence(cache).checkPublication = true;
+      runtime.wakeRecipe("audio:active");
+    }
   });
   const unbind = bindAudiobookContentReader({
     book: (id, options) =>
@@ -442,6 +495,8 @@ export function registerAudioContent(
         ?.value as unknown as Omit<PlayerCoreOptions, "locale"> | undefined;
       check();
       if (!active) return false;
+      const retryMissing = fence.retryMissing;
+      fence.retryMissing = false;
       let resource: CacheResource<unknown>;
       if (
         active.sourceType === "audiobook" &&
@@ -477,7 +532,66 @@ export function registerAudioContent(
       }
       check();
       if (!restored?.retained || restored.stale) {
-        await cache.prefetch(resource, { signal: context.signal });
+        const previous = await context.checkpoint("audio:active");
+        check();
+        const missing =
+          previous?.snapshot === localInputDigest(active) &&
+          (previous.cursor as { transcript?: unknown } | null)?.transcript ===
+            "missing";
+        // A fresh foreground read can resume preparation after publication.
+        // Catalog publication checks metadata first; explicit Retry tries core.
+        if (missing && (!restored || restored.stale)) {
+          if (!retryMissing) {
+            if (!fence.checkPublication) return false;
+            fence.checkPublication = false;
+            let stillMissing: boolean;
+            try {
+              stillMissing = await podcastTranscriptMissing(
+                request,
+                active.contentId,
+                context.signal,
+              );
+            } catch (error) {
+              check();
+              fence.checkPublication = true;
+              throw error;
+            }
+            check();
+            if (stillMissing) return false;
+          }
+        }
+        try {
+          await cache.prefetch(resource, { signal: context.signal });
+        } catch (error) {
+          if (
+            active.sourceType !== "podcast" ||
+            !(error instanceof CacheReadError) ||
+            error.code !== "unavailable"
+          )
+            throw error;
+          check();
+          // A 400 or network failure alone is not evidence of missing subtitles.
+          // Confirm the published state without storing live job data.
+          const missing = await podcastTranscriptMissing(
+            request,
+            active.contentId,
+            context.signal,
+          );
+          check();
+          if (!missing) throw error;
+          await context.commit({
+            origin: "remote",
+            checkpoint: {
+              id: "audio:active",
+              recipe: 1,
+              snapshot: localInputDigest(active),
+              cursor: { transcript: "missing" },
+              coverage: "partial",
+              synchronizedAt: Date.now(),
+            },
+          });
+          return false;
+        }
         check();
         restored = await cache.read(resource, {
           cacheOnly: true,
