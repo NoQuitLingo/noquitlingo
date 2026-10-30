@@ -437,11 +437,15 @@ export function registerReadingPreparation(
         limit: 1,
       });
       const item = page.records[0]?.value as unknown as
-        | { open_targets?: { reading?: { query?: { book_id?: string } } } }
+        | {
+            source_format?: string;
+            open_targets?: { reading?: { query?: { book_id?: string } } };
+          }
         | undefined;
       const book = item?.open_targets?.reading?.query?.book_id;
       let more = false;
-      if (book) {
+      // PDF items also publish a Reading target, but use their manifest owner.
+      if (book && item?.source_format?.trim().toLowerCase() !== "pdf") {
         const previous = await context.checkpoint(`reading:units:${book}`);
         const offset =
           previous?.coverage === "partial"

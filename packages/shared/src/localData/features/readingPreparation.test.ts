@@ -283,6 +283,73 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(f.request).not.toHaveBeenCalled();
     });
 
+    it("skips PDF reading targets and resumes prose directories across restart", async () => {
+      const f = await fixture();
+      let run = await f.start();
+      const books = [
+        { id: "document", format: " PDF ", sourceId: "pdf:document:0" },
+        { id: "novel", format: "epub", sourceId: "epub:novel:0" },
+        { id: "converted", format: "mobi", sourceId: "epub:converted:0" },
+        { id: "notes", format: "plain_text", sourceId: "plain_text:notes:0" },
+      ];
+      await f.seed(
+        run.context,
+        books.map((book, index) =>
+          projectedRecord(
+            "library-items",
+            book.id,
+            {
+              source_format: book.format,
+              open_targets: {
+                reading: { path: "/reading", query: { book_id: book.id } },
+              },
+            },
+            { order: String(index).padStart(4, "0") },
+          ),
+        ),
+      );
+      f.request.mockImplementation(async (path) => {
+        const query = new URL(path, "https://reading-preparation.test")
+          .searchParams;
+        const book = books.find((book) => book.id === query.get("item_id"));
+        if (!book || !path.startsWith("/api/content/units/epub?"))
+          throw new Error(`Unexpected directory request: ${path}`);
+        return Response.json({
+          item_id: book.id,
+          document_revision: revision,
+          total_units: 1,
+          offset: 0,
+          has_more: false,
+          units: [{ source_id: book.sourceId, title: book.id }],
+        });
+      });
+      const recipe = () =>
+        run.recipes.find((recipe) => recipe.id === "reading:directories")!;
+      await expect(recipe().run(run.context)).resolves.toBe(true);
+      expect(f.request).not.toHaveBeenCalled();
+
+      // The skip must commit its scan position so reopening reaches later books.
+      run = await f.start();
+      for (let index = 0; index < 3; index++)
+        await expect(recipe().run(run.context)).resolves.toBe(index < 2);
+      expect(
+        f.request.mock.calls.map(([path]) =>
+          new URL(path, "https://reading-preparation.test").searchParams.get(
+            "item_id",
+          ),
+        ),
+      ).toEqual(["novel", "converted", "notes"]);
+      const units = await run.context.query({
+        collection: "library-units",
+        limit: 10,
+      });
+      expect(
+        units.records
+          .map((row) => (row.value as { source_id: string }).source_id)
+          .sort(),
+      ).toEqual(["epub:converted:0", "epub:novel:0", "plain_text:notes:0"]);
+    });
+
     it("prepares active and recent books, directoryless entries and exact sparse neighbors beyond the first directory page", async () => {
       const f = await fixture(),
         run = await f.start();
