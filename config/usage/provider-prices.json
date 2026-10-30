@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "version": "reference-2026-10-30",
+  "profiles": [
+    {
+      "id": "deepseek_flash_usd_peak",
+      "revision": "reference-2026-10-30",
+      "feature": "text_ai",
+      "status": "reference",
+      "binding": {
+        "account_ref": "unbound",
+        "provider": "deepseek",
+        "endpoint": "https://api.deepseek.com/v1",
+        "protocol": "chat_completions",
+        "region": "unverified",
+        "requested_model": "deepseek-v4-flash",
+        "returned_models": ["DeepSeek-V4.1-Flash-1017"],
+        "plan": "unverified"
+      },
+      "native_currency": "USD",
+      "reviewed_on": "2026-10-30",
+      "sources": ["https://api-docs.deepseek.com/quick_start/pricing/"],
+      "billing_entity": "request",
+      "usage_contract": "deepseek_chat_v1",
+      "meters": [
+        {
+          "name": "uncached_input_tokens",
+          "unit": "tokens",
+          "rate": "0.30",
+          "per_units": 1000000
+        },
+        {
+          "name": "cached_input_tokens",
+          "unit": "tokens",
+          "rate": "0.006",
+          "per_units": 1000000
+        },
+        {
+          "name": "output_tokens",
+          "unit": "tokens",
+          "rate": "1.20",
+          "per_units": 1000000
+        }
+      ]
+    },
+    {
+      "id": "glm_image_cn_cny",
+      "revision": "reference-2026-10-30",
+      "feature": "image_generation",
+      "status": "reference",
+      "binding": {
+        "account_ref": "unbound",
+        "provider": "zhipu",
+        "endpoint": "https://open.bigmodel.cn/api/paas/v4/images/generations",
+        "protocol": "images_generations",
+        "region": "china",
+        "requested_model": "glm-image",
+        "returned_models": ["glm-image"],
+        "plan": "unverified",
+        "allowed_options": { "size": ["1024x1024"] }
+      },
+      "native_currency": "CNY",
+      "reviewed_on": "2026-10-30",
+      "sources": [
+        "https://docs.bigmodel.cn/cn/guide/models/image-generation/glm-image"
+      ],
+      "billing_entity": "request",
+      "usage_contract": "glm_image_request_v1",
+      "meters": [
+        {
+          "name": "generation_requests",
+          "unit": "requests",
+          "rate": "0.10",
+          "per_units": 1
+        }
+      ]
+    },
+    {
+      "id": "gemini_31_live_usd",
+      "revision": "reference-2026-10-30",
+      "feature": "realtime_conversation",
+      "status": "reference",
+      "binding": {
+        "account_ref": "unbound",
+        "provider": "google",
+        "endpoint": "wss://generativelanguage.googleapis.com",
+        "protocol": "gemini_live_v1beta",
+        "region": "unverified",
+        "requested_model": "gemini-3.1-flash-live-preview",
+        "returned_models": ["gemini-3.1-flash-live-preview"],
+        "plan": "unverified"
+      },
+      "native_currency": "USD",
+      "reviewed_on": "2026-10-30",
+      "sources": ["https://ai.google.dev/gemini-api/docs/pricing"],
+      "billing_entity": "response",
+      "usage_contract": "gemini_live_unqualified",
+      "meters": [
+        {
+          "name": "text_input_tokens",
+          "unit": "tokens",
+          "rate": "0.75",
+          "per_units": 1000000
+        },
+        {
+          "name": "audio_input_tokens",
+          "unit": "tokens",
+          "rate": "3",
+          "per_units": 1000000
+        },
+        {
+          "name": "text_output_tokens",
+          "unit": "tokens",
+          "rate": "4.50",
+          "per_units": 1000000
+        },
+        {
+          "name": "audio_output_tokens",
+          "unit": "tokens",
+          "rate": "12",
+          "per_units": 1000000
+        }
+      ]
+    }
+  ]
+}

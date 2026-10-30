@@ -1,0 +1,105 @@
+"""Load one versioned, credential-free configuration bundle from JSON files."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from app.models.usage.pricing import FxConfig, PriceCatalog, PriceProfile, UsagePolicy
+from app.services.usage.pricing import PricingError, budget_micro_usd, content_hash
+
+
+class ConfigurationError(ValueError):
+    pass
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ConfigurationError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
+def read_json(path: Path, model):
+    try:
+        text = path.read_text(encoding="utf-8")
+        # Reject duplicate fields before Pydantic's JSON parser accepts the last.
+        json.loads(text, object_pairs_hook=_unique_object)
+        return model.model_validate_json(text)
+    except (OSError, ValueError) as exc:
+        # Model errors hide inputs, but unexpected file content must never be logged.
+        if hasattr(exc, "errors"):
+            details = "; ".join(
+                f"{'.'.join(map(str, item['loc']))}: {item['type']}"
+                for item in exc.errors(include_input=False, include_context=False)
+            )
+        elif isinstance(exc, ConfigurationError):
+            details = str(exc)
+        else:
+            details = type(exc).__name__
+        raise ConfigurationError(f"{path.name}: {details}") from None
+
+
+@dataclass(frozen=True)
+class UsageConfiguration:
+    catalog: PriceCatalog
+    fx: FxConfig
+    policy: UsagePolicy
+    content_hash: str
+
+    def profile(self, profile_id: str) -> PriceProfile:
+        profile = next((p for p in self.catalog.profiles if p.id == profile_id), None)
+        if profile is None:
+            raise ConfigurationError("unknown profile reference")
+        return profile
+
+
+def load_configuration(directory: Path) -> UsageConfiguration:
+    catalog = read_json(directory / "provider-prices.json", PriceCatalog)
+    fx = read_json(directory / "usage-fx.json", FxConfig)
+    policy = read_json(directory / "usage-free-v1.json", UsagePolicy)
+    profiles = {profile.id: profile for profile in catalog.profiles}
+    for feature, limits in policy.features.items():
+        if len(set(limits.profile_ids)) != len(limits.profile_ids):
+            raise ConfigurationError(f"{feature}: duplicate profile reference")
+        for profile_id in limits.profile_ids:
+            profile = profiles.get(profile_id)
+            if profile is None or profile.feature != feature:
+                raise ConfigurationError(f"{feature}: invalid profile reference")
+            if profile.status not in {"approved", "local_zero"}:
+                raise ConfigurationError(
+                    f"{feature}: reference/unresolved/test profile cannot be offered"
+                )
+        if limits.profile_ids:
+            required = (
+                limits.daily,
+                limits.monthly,
+                limits.starts_per_minute,
+                limits.max_input_units,
+                limits.max_output_units,
+            )
+            if any(value is None or value <= 0 for value in required):
+                raise ConfigurationError(
+                    f"{feature}: offered profile needs explicit positive limits"
+                )
+            if feature in {
+                "realtime_conversation",
+                "realtime_captions",
+                "interactive_speech",
+            }:
+                if not limits.max_duration_seconds:
+                    raise ConfigurationError(f"{feature}: session duration is required")
+    try:
+        for amount in policy.budgets.model_dump().values():
+            budget_micro_usd(amount)
+    except PricingError as exc:
+        raise ConfigurationError(str(exc)) from None
+    payload = {
+        "catalog": catalog.model_dump(mode="json"),
+        "fx": fx.model_dump(mode="json"),
+        "policy": policy.model_dump(mode="json"),
+    }
+    return UsageConfiguration(catalog, fx, policy, content_hash(payload))

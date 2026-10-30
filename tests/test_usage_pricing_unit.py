@@ -1,0 +1,264 @@
+"""Independent arithmetic and file-boundary contracts; no app/settings imports."""
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from app.models.usage.pricing import FxConfig, PriceCatalog, PriceProfile
+from app.services.usage.configuration import (
+    ConfigurationError,
+    load_configuration,
+    read_json,
+)
+from app.services.usage.pricing import (
+    PriceSnapshot,
+    PricingError,
+    budget_micro_usd,
+    calculate_cost,
+    snapshot_price,
+)
+
+NOW = datetime(2026, 10, 30, tzinfo=timezone.utc)
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def profile_data():
+    return {
+        "id": "test_text",
+        "revision": "test-v1",
+        "feature": "text_ai",
+        "status": "approved",
+        "binding": {
+            "account_ref": "test",
+            "provider": "fake",
+            "endpoint": "http://127.0.0.1:9191/v1",
+            "protocol": "chat_completions",
+            "region": "test",
+            "requested_model": "fake-text",
+            "returned_models": ["fake-text"],
+            "plan": "test",
+        },
+        "native_currency": "USD",
+        "effective_from": "2026-01-01T00:00:00Z",
+        "reviewed_on": "2026-10-30",
+        "billing_entity": "request",
+        "usage_contract": "deepseek_chat_v1",
+        "rules_verified": True,
+        "max_work_verified": True,
+        "meters": [
+            {
+                "name": "uncached_input_tokens",
+                "unit": "tokens",
+                "rate": "0.30",
+                "per_units": 1000000,
+                "quantity_increment": "1",
+                "minimum_quantity": "0",
+            },
+            {
+                "name": "cached_input_tokens",
+                "unit": "tokens",
+                "rate": "0.006",
+                "per_units": 1000000,
+                "quantity_increment": "1",
+                "minimum_quantity": "0",
+            },
+            {
+                "name": "output_tokens",
+                "unit": "tokens",
+                "rate": "1.20",
+                "per_units": 1000000,
+                "quantity_increment": "1",
+                "minimum_quantity": "0",
+            },
+        ],
+    }
+
+
+def make_snapshot(data=None, fx=None):
+    profile = PriceProfile.model_validate_json(json.dumps(data or profile_data()))
+    return snapshot_price(
+        profile,
+        fx or FxConfig(version="test-v1"),
+        now=NOW,
+        catalog_version="test-v1",
+        bundle_hash="test-hash",
+    )
+
+
+def test_disjoint_cache_output_and_snapshot_survive_price_edit():
+    data = profile_data()
+    snapshot = make_snapshot(data)
+    data["meters"][2]["rate"] = "999"
+    cost = calculate_cost(
+        PriceSnapshot.from_dict(snapshot.to_dict()),
+        {
+            "uncached_input_tokens": 200,
+            "cached_input_tokens": 800,
+            "output_tokens": 300,
+        },
+    )
+    assert str(cost.native_amount) == "531/1250000"  # USD 0.0004248
+    assert cost.micro_usd == 425
+
+
+def test_round_once_per_entity_including_positive_submicro_charge():
+    snapshot = make_snapshot()
+    assert (
+        calculate_cost(
+            snapshot,
+            {"uncached_input_tokens": 0, "cached_input_tokens": 1, "output_tokens": 0},
+        ).micro_usd
+        == 1
+    )
+    assert (
+        calculate_cost(
+            snapshot,
+            {
+                "uncached_input_tokens": 0,
+                "cached_input_tokens": 1000,
+                "output_tokens": 0,
+            },
+        ).micro_usd
+        == 6
+    )
+
+
+def test_duration_quantity_rounding_minimum_and_exact_fraction():
+    data = profile_data()
+    data["meters"] = [
+        {
+            "name": "audio_seconds",
+            "unit": "seconds",
+            "rate": "0.0077",
+            "per_units": 60,
+            "quantity_kind": "decimal",
+            "quantity_increment": "1",
+            "minimum_quantity": "3",
+        }
+    ]
+    snapshot = make_snapshot(data)
+    assert calculate_cost(snapshot, {"audio_seconds": "14"}).micro_usd == 1797
+    assert calculate_cost(snapshot, {"audio_seconds": "0.1"}).micro_usd == 385
+    assert calculate_cost(snapshot, {"audio_seconds": "0"}).micro_usd == 0
+
+
+def test_fx_is_explicit_and_captured():
+    data = profile_data()
+    data["native_currency"] = "CNY"
+    with pytest.raises(PricingError, match="FX"):
+        make_snapshot(data)
+    fx = FxConfig.model_validate_json(
+        json.dumps(
+            {
+                "version": "synthetic-test-only",
+                "rates": [
+                    {
+                        "currency": "CNY",
+                        "usd_per_unit": "0.14",
+                        "effective_from": "2026-01-01T00:00:00Z",
+                        "effective_until": "2027-01-01T00:00:00Z",
+                        "source": "synthetic test input",
+                    }
+                ],
+            }
+        )
+    )
+    cost = calculate_cost(
+        make_snapshot(data, fx),
+        {
+            "uncached_input_tokens": 200,
+            "cached_input_tokens": 800,
+            "output_tokens": 300,
+        },
+    )
+    assert cost.micro_usd == 60
+    assert str(cost.native_amount) == "531/1250000"
+
+
+@pytest.mark.parametrize("value", [True, 0.3, "-1", "NaN", "Infinity", "1e-100"])
+def test_invalid_usage_never_becomes_free(value):
+    with pytest.raises(PricingError):
+        calculate_cost(
+            make_snapshot(),
+            {
+                "uncached_input_tokens": value,
+                "cached_input_tokens": 0,
+                "output_tokens": 0,
+            },
+        )
+
+
+def test_extra_missing_fractional_meters_and_overflow_reject():
+    snapshot = make_snapshot()
+    for usage in (
+        {},
+        {"extra": 1},
+        {"uncached_input_tokens": "0.5", "cached_input_tokens": 0, "output_tokens": 0},
+        {"uncached_input_tokens": 2**63, "cached_input_tokens": 0, "output_tokens": 0},
+    ):
+        with pytest.raises(PricingError):
+            calculate_cost(snapshot, usage)
+    data = profile_data()
+    data["meters"][0]["rate"] = "1e30"
+    with pytest.raises(PricingError, match="overflow"):
+        calculate_cost(
+            make_snapshot(data),
+            {"uncached_input_tokens": 1, "cached_input_tokens": 0, "output_tokens": 0},
+        )
+
+
+def test_unapproved_expired_and_unknown_rule_cannot_admit():
+    for changes in (
+        {"status": "reference"},
+        {"effective_until": "2026-10-29T00:00:00Z"},
+    ):
+        data = {**profile_data(), **changes}
+        with pytest.raises(PricingError):
+            make_snapshot(data)
+    data = profile_data()
+    data["meters"][0]["quantity_increment"] = None
+    with pytest.raises(ValidationError):
+        make_snapshot(data)
+
+
+def test_unit_mismatch_ambiguous_binding_and_secret_endpoint_reject():
+    data = profile_data()
+    duplicate = {**data, "id": "duplicate"}
+    with pytest.raises(ValidationError, match="ambiguous"):
+        PriceCatalog.model_validate_json(
+            json.dumps({"version": "test", "profiles": [data, duplicate]})
+        )
+    data["binding"]["endpoint"] = "https://name:placeholder@example.invalid"
+    with pytest.raises(ValidationError):
+        make_snapshot(data)
+    data = profile_data()
+    data["meters"][0]["unit"] = "seconds"
+    with pytest.raises(ValidationError):
+        make_snapshot(data)
+
+
+def test_repository_defaults_are_unoffered_and_missing_budgets_are_zero():
+    config = load_configuration(ROOT / "config/usage")
+    assert all(not feature.profile_ids for feature in config.policy.features.values())
+    assert all(
+        budget_micro_usd(value) == 0
+        for value in config.policy.budgets.model_dump().values()
+    )
+    assert budget_micro_usd("0.0000019") == 1
+    assert all(profile.status == "reference" for profile in config.catalog.profiles)
+
+
+def test_duplicate_json_and_error_values_are_not_echoed(tmp_path):
+    path = tmp_path / "test.json"
+    path.write_text('{"version":"one","version":"two","profiles":[]}', encoding="utf-8")
+    with pytest.raises(ConfigurationError, match="duplicate"):
+        read_json(path, PriceCatalog)
+    path.write_text(
+        '{"version":"DO NOT ECHO THIS VALUE","profiles":[]}', encoding="utf-8"
+    )
+    with pytest.raises(ConfigurationError) as result:
+        read_json(path, PriceCatalog)
+    assert "DO NOT ECHO" not in str(result.value)
