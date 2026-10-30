@@ -36,7 +36,7 @@ import { CachedCoverImage } from "./CachedCoverImage";
 import { MiniPlayerEdgeView } from "../../modules/mini-player-edge";
 import type { MiniPlayerEdgeArtwork } from "./ui/miniPlayerEdgeArtwork";
 
-const ANDROID_EDGE_TOUCH_PADDING = 16;
+const ANDROID_EDGE_TOUCH_PADDING = 32;
 
 const AnimatedEdgeExclusion = MiniPlayerEdgeView
   ? Animated.createAnimatedComponent(MiniPlayerEdgeView)

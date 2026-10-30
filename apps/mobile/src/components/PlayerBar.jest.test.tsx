@@ -481,7 +481,7 @@ describe("mini-player edge impact", () => {
 
 describe("folded progress dial", () => {
   it.each([
-    { platform: "android" as const, padding: 16, inset: -17 },
+    { platform: "android" as const, padding: 32, inset: -33 },
     { platform: "ios" as const, padding: 0, inset: -1 },
   ])(
     "keeps the bar in place while sizing the edge touch area on $platform",
