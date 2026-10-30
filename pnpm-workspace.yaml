@@ -40,3 +40,4 @@ patchedDependencies:
   pdfjs-dist@6.2.108: patches/pdfjs-dist@6.2.108.patch
   react-native-audio-api@0.13.3: patches/react-native-audio-api@0.13.3.patch
   react-native-css-interop@0.2.7: patches/react-native-css-interop@0.2.7.patch
+  react-native-reanimated@4.5.1: patches/react-native-reanimated@4.5.1.patch

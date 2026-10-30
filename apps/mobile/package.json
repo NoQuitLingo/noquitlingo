@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "license": "AGPL-3.0-only",
   "main": "index.js",
+  "reanimated": {
+    "staticFeatureFlags": {
+      "ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS": true
+    }
+  },
   "scripts": {
     "dev": "expo start --dev-client --lan",
     "start": "expo start --dev-client --lan",
