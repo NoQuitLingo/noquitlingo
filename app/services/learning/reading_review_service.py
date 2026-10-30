@@ -16,6 +16,7 @@ from app.models.learning.reading_review_schemas import (
     READING_REVIEW_PROGRESS_SOURCE_REQUIRED,
 )
 from app.models.orm import (
+    ContentSource,
     ReadingReviewEvidence,
     ReadingReviewItem,
     ReadingReviewSession,
@@ -32,6 +33,7 @@ from app.services.content.core.cover_resource_service import (
 )
 from app.services.learning.lexical_item import canonicalize_lexical_item
 from app.services.learning.lexical_mastery_service import is_lexical_item_mastered
+from app.services.learning.source_admission import prepared_learning_source_clauses
 from app.services.learning.review_scheduling_service import (
     accept_rating_on_locked_schedule,
     create_schedule,
@@ -927,17 +929,16 @@ async def get_due_reading_queue(
             ),
         )
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(
             ReadingReviewItem.user_id == user_id,
             ReviewSchedule.status == "active",
-            SourceItemUnit.status == "active",
-            SourceItemUnit.progress_unit == "sentence",
+            *prepared_learning_source_clauses(user_id),
             SourceItemUnit.progress_total > 0,
             or_(
                 SourceItemUnit.content_profile.is_(None),
                 SourceItemUnit.content_profile != "image_pages",
             ),
-            SourceItem.status == "active",
         )
     )
     total_count = int(

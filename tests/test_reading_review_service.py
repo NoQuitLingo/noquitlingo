@@ -5,47 +5,15 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import func, select
 
+from tests.review_test_factory import readable_review_source
+
 
 def _now() -> datetime:
     return datetime(2026, 8, 10, 12, 0, tzinfo=UTC)
 
 
 async def _add_reading_unit(db_session, *, source_id: str = "epub:book:0") -> None:
-    from app.models.orm import ContentSource, SourceItem, SourceItemUnit
-
-    source = ContentSource(
-        source_id="builtin:reading:test",
-        source_type="reading",
-        title="Reading",
-        status="active",
-    )
-    db_session.add(source)
-    await db_session.flush()
-    item = SourceItem(
-        source_db_id=source.id,
-        item_id="book",
-        title="Book",
-        item_type="book",
-        status="active",
-        detail_json={},
-    )
-    db_session.add(item)
-    await db_session.flush()
-    db_session.add(
-        SourceItemUnit(
-            source_item_id=item.id,
-            source_id=source_id,
-            source_type="epub",
-            unit_index=0,
-            title="Chapter 1",
-            progress_unit="sentence",
-            progress_total=12,
-            content_profile="prose",
-            status="active",
-            detail_json={},
-        )
-    )
-    await db_session.flush()
+    await readable_review_source(db_session, source_id=source_id, user_id="u1")
 
 
 def test_reading_rating_mapper_uses_persisted_unique_signal_count():

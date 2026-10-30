@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from app.core.datetime_utils import utc_now
 from app.models.orm import ReviewTransition
 from app.services.learning.review_command_service import enroll_sentence_review_item
+from tests.review_test_factory import readable_review_source
 
 
 @pytest.mark.asyncio
@@ -74,10 +75,14 @@ async def test_sentence_queue_reads_due_time_only_from_shared_schedule(
     client: AsyncClient,
     db_session,
 ):
+    for name in ("due", "future"):
+        await readable_review_source(
+            db_session, source_id=f"plain_text:{name}:0", source_type="plain_text"
+        )
     due_item = await enroll_sentence_review_item(
         db=db_session,
         user_id="default_user",
-        source_id="manual:due",
+        source_id="plain_text:due:0",
         sentence_index=0,
         sentence_text="Due sentence.",
         highlighted_items=[],
@@ -88,7 +93,7 @@ async def test_sentence_queue_reads_due_time_only_from_shared_schedule(
     await enroll_sentence_review_item(
         db=db_session,
         user_id="default_user",
-        source_id="manual:future",
+        source_id="plain_text:future:0",
         sentence_index=1,
         sentence_text="Future sentence.",
         highlighted_items=[],
@@ -104,7 +109,7 @@ async def test_sentence_queue_reads_due_time_only_from_shared_schedule(
     body = response.json()
     returned_by_id = {item["id"]: item for item in body["items"]}
     assert due_item.id in returned_by_id
-    assert all(item["source_id"] != "manual:future" for item in body["items"])
+    assert all(item["source_id"] != "plain_text:future:0" for item in body["items"])
     assert returned_by_id[due_item.id]["is_first_review"] is True
     assert returned_by_id[due_item.id]["due_at"]
     assert "interval_days" not in returned_by_id[due_item.id]

@@ -10,6 +10,7 @@ from app.models.orm import (
     ContentNote,
     ContentProgress,
     ContentProgressCursor,
+    LibraryEntry,
     ReadingReviewItem,
     ContentSource,
     DesktopLocalMutation,
@@ -873,8 +874,8 @@ async def test_epub_reindex_keeps_sentence_and_reading_reviews_visible(
     ]
     aliases = build_epub_unit_alias_payload(old, new)
     source = ContentSource(
-        source_id="local-book:test",
-        source_type="epub",
+        source_id="builtin:reading:local",
+        source_type="reading",
         title="Test Book",
         status="active",
     )
@@ -886,10 +887,14 @@ async def test_epub_reindex_keeps_sentence_and_reading_reviews_visible(
         title="Test Book",
         item_type="book",
         status="active",
+        active_epub_artifact_key="a" * 64,
         detail_json={},
     )
     db_session.add(source_item)
     await db_session.flush()
+    db_session.add(
+        LibraryEntry(user_id="u1", source_item_id=source_item.id, status="active")
+    )
     db_session.add_all(
         [
             SourceItemUnit(

@@ -8,51 +8,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, parse_datetime_string, utc_now
 from app.models.orm import (
-    ContentSource,
     ReadingReviewEvidence,
     ReadingReviewItem,
     ReadingReviewSessionSignal,
     ReviewSchedule,
     ReviewTransition,
-    SourceItem,
-    SourceItemUnit,
     VocabLearningLog,
 )
 
 
+from tests.review_test_factory import readable_review_source
+
+
 async def _seed_reading_unit(db_session) -> None:
-    source = ContentSource(
-        source_id="builtin:reading:review-api",
-        source_type="reading",
-        title="Reading",
-        status="active",
+    _source, book, unit = await readable_review_source(
+        db_session, source_id="epub:review-api-book:0"
     )
-    db_session.add(source)
-    await db_session.flush()
-    item = SourceItem(
-        source_db_id=source.id,
-        item_id="review-api-book",
-        title="Review API Book",
-        item_type="book",
-        status="active",
-        detail_json={},
-    )
-    db_session.add(item)
-    await db_session.flush()
-    db_session.add(
-        SourceItemUnit(
-            source_item_id=item.id,
-            source_id="epub:review-api-book:0",
-            source_type="epub",
-            unit_index=0,
-            title="Chapter One",
-            progress_unit="sentence",
-            progress_total=10,
-            content_profile="prose",
-            status="active",
-            detail_json={},
-        )
-    )
+    book.title = "Review API Book"
+    unit.title = "Chapter One"
+    unit.progress_total = 10
     await db_session.commit()
 
 

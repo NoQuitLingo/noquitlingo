@@ -4,19 +4,20 @@ import pytest
 
 from app.api.routers.learning import review as router
 from app.core.datetime_utils import utc_now
-from app.models.orm import (
-    ContentSource,
-    ReviewTransition,
-    SourceItem,
-    SourceItemUnit,
-    UserMasteredLexicalItem,
-)
-from tests.review_test_factory import sentence_review_item
+from app.models.orm import ReviewTransition, UserMasteredLexicalItem
+from tests.review_test_factory import readable_review_source, sentence_review_item
 
 
 @pytest.mark.asyncio
 async def test_queue_random_and_stats_project_mastery_before_limits(db_session):
     now = utc_now()
+    for name in ("hidden", "persistent", "active", "future"):
+        await readable_review_source(
+            db_session,
+            source_id=f"plain_text:{name}:0",
+            source_type="plain_text",
+            user_id="u1",
+        )
     db_session.add(
         UserMasteredLexicalItem(
             user_id="u1",
@@ -26,7 +27,7 @@ async def test_queue_random_and_stats_project_mastery_before_limits(db_session):
     )
     hidden_lookup = sentence_review_item(
         user_id="u1",
-        source_id="manual:hidden",
+        source_id="plain_text:hidden:0",
         sentence_index=0,
         sentence_text="Known.",
         highlighted_items=["known"],
@@ -35,7 +36,7 @@ async def test_queue_random_and_stats_project_mastery_before_limits(db_session):
     )
     persistent_sentence = sentence_review_item(
         user_id="u1",
-        source_id="manual:persistent",
+        source_id="plain_text:persistent:0",
         sentence_index=1,
         sentence_text="Known in a difficult sentence.",
         highlighted_items=["known"],
@@ -44,7 +45,7 @@ async def test_queue_random_and_stats_project_mastery_before_limits(db_session):
     )
     active_lookup = sentence_review_item(
         user_id="u1",
-        source_id="manual:active",
+        source_id="plain_text:active:0",
         sentence_index=2,
         sentence_text="Fresh.",
         highlighted_items=["fresh"],
@@ -53,7 +54,7 @@ async def test_queue_random_and_stats_project_mastery_before_limits(db_session):
     )
     future_sentence = sentence_review_item(
         user_id="u1",
-        source_id="manual:future",
+        source_id="plain_text:future:0",
         sentence_index=3,
         sentence_text="Future.",
         enrollment_reasons=["sentence_unclear"],
@@ -90,43 +91,19 @@ async def test_queue_random_and_stats_project_mastery_before_limits(db_session):
 @pytest.mark.asyncio
 async def test_review_queue_hides_items_without_active_source_unit(db_session):
     now = utc_now()
-    source = ContentSource(
-        source_id="local-book:test",
-        source_type="epub",
-        title="Test Book",
-        status="active",
+    _source, source_item, unit = await readable_review_source(
+        db_session, source_id="epub:book:0", user_id="u1"
     )
-    db_session.add(source)
-    await db_session.flush()
-    source_item = SourceItem(
-        source_db_id=source.id,
-        item_id="book",
-        title="Test Book",
-        cover_url="/api/content/asset?source_id=local-book:book:0&path=cover",
-        item_type="book",
-        detail_json={
-            "local_book_id": "book",
-            "cover": {
-                "thumbnail_asset_key": "local-book/book/v1-thumb.webp",
-                "version": "v1",
-            },
+    source_item.title = "Test Book"
+    source_item.cover_url = "/api/content/asset?source_id=local-book:book:0&path=cover"
+    source_item.detail_json = {
+        "local_book_id": "book",
+        "cover": {
+            "thumbnail_asset_key": "local-book/book/v1-thumb.webp",
+            "version": "v1",
         },
-        status="active",
-    )
-    db_session.add(source_item)
-    await db_session.flush()
-    db_session.add(
-        SourceItemUnit(
-            source_item_id=source_item.id,
-            source_id="epub:book:0",
-            source_type="epub",
-            unit_index=0,
-            title="Chapter 1",
-            progress_unit="sentence",
-            progress_total=3,
-            status="active",
-        )
-    )
+    }
+    unit.title = "Chapter 1"
     db_session.add_all(
         [
             sentence_review_item(

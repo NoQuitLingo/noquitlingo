@@ -7,7 +7,7 @@ Shared Scheduling is the only owner of due time and FSRS state.
 from contextlib import AsyncExitStack
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -25,6 +25,7 @@ from app.models.learning.review_schemas import (
     ReviewQueueResponse,
 )
 from app.models.orm import (
+    ContentSource,
     ReviewSchedule,
     ReviewTransition,
     SentenceReviewItem,
@@ -42,6 +43,7 @@ from app.services.learning import review_command_service, review_context_service
 from app.services.learning.review_projection_service import (
     project_review_items_for_user,
 )
+from app.services.learning.source_admission import prepared_learning_source_clauses
 from app.services.learning.review_scheduling_service import (
     ScheduleInactiveError,
     ScheduleNotDueError,
@@ -53,22 +55,18 @@ from app.services.learning.review_scheduling_service import (
 router = APIRouter(prefix="/api/review", tags=["review"])
 
 
-def _apply_review_queue_availability_filters(statement):
-    readable_epub_unit_exists = exists(
-        select(SourceItemUnit.id).where(
+def _apply_review_queue_availability_filters(statement, user_id: str):
+    readable_unit_exists = exists(
+        select(SourceItemUnit.id)
+        .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(
             SourceItemUnit.source_id == SentenceReviewItem.source_id,
-            SourceItemUnit.source_type == "epub",
-            SourceItemUnit.status == "active",
-            SourceItemUnit.progress_unit == "sentence",
+            *prepared_learning_source_clauses(user_id),
             SourceItemUnit.progress_total > 0,
         )
     )
-    return statement.where(
-        or_(
-            ~SentenceReviewItem.source_id.like("epub:%"),
-            readable_epub_unit_exists,
-        )
-    )
+    return statement.where(readable_unit_exists)
 
 
 async def _review_source_metadata_by_id(
@@ -87,8 +85,11 @@ async def _review_source_metadata_by_id(
             SourceItem,
         )
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
-        .where(SourceItemUnit.source_id.in_(source_ids))
-        .where(SourceItemUnit.status == "active")
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(
+            SourceItemUnit.source_id.in_(source_ids),
+            *prepared_learning_source_clauses(items[0].user_id),
+        )
     )
     metadata_by_source_id = {}
     for row in result.all():
@@ -168,7 +169,7 @@ async def get_review_queue(
     statement = _active_items_statement(user_id).where(
         ReviewSchedule.due_at <= utc_now()
     )
-    statement = _apply_review_queue_availability_filters(statement).order_by(
+    statement = _apply_review_queue_availability_filters(statement, user_id).order_by(
         ReviewSchedule.due_at.asc(),
         SentenceReviewItem.id.asc(),
     )
@@ -200,7 +201,7 @@ async def get_random_review(
     db: AsyncSession = Depends(get_db),
 ):
     statement = _apply_review_queue_availability_filters(
-        _active_items_statement(user_id)
+        _active_items_statement(user_id), user_id
     ).order_by(func.random())
     items = list((await db.scalars(statement)).all())
     projected = await project_review_items_for_user(db, user_id, items)
@@ -321,7 +322,7 @@ async def get_review_stats(
         return cached
 
     statement = _apply_review_queue_availability_filters(
-        _active_items_statement(user_id)
+        _active_items_statement(user_id), user_id
     )
     items = list((await db.scalars(statement)).all())
     projected = await project_review_items_for_user(db, user_id, items)

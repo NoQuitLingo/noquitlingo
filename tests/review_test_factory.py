@@ -1,7 +1,63 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from app.models.orm import ReadingReviewItem, ReviewSchedule, SentenceReviewItem
+from sqlalchemy import select
+
+from app.models.orm import (
+    ContentSource,
+    LibraryEntry,
+    ReadingReviewItem,
+    ReviewSchedule,
+    SentenceReviewItem,
+    SourceItem,
+    SourceItemUnit,
+)
+
+
+async def readable_review_source(
+    db, *, source_id: str, user_id: str = "default_user", source_type: str = "epub"
+):
+    """Seed the same owned, revisioned source that local prepare requires."""
+    source = await db.scalar(
+        select(ContentSource).where(ContentSource.source_id == "builtin:reading:local")
+    )
+    if source is None:
+        source = ContentSource(
+            source_id="builtin:reading:local",
+            source_type="reading",
+            title="Library",
+            status="active",
+        )
+        db.add(source)
+        await db.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id=source_id,
+        title="Book",
+        item_type="book",
+        status="active",
+        active_epub_artifact_key="a" * 64 if source_type == "epub" else None,
+        checksum="revision-1",
+        detail_json={"source_format": source_type, "owner_user_id": user_id},
+    )
+    db.add(item)
+    await db.flush()
+    unit = SourceItemUnit(
+        source_item_id=item.id,
+        source_id=source_id,
+        source_type=source_type,
+        unit_index=0,
+        title="Chapter",
+        progress_unit="sentence",
+        progress_total=12,
+        content_profile="prose",
+        status="active",
+    )
+    db.add_all(
+        [unit, LibraryEntry(user_id=user_id, source_item_id=item.id, status="active")]
+    )
+    await db.flush()
+    return source, item, unit
 
 
 def _aware(value: datetime) -> datetime:

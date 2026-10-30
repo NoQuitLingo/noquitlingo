@@ -43,7 +43,6 @@ from app.models.orm import (
     ContentReviewSession,
     ReviewTransition,
 )
-from app.services.content.core.library_entries import accessible_indexed_item_clause
 from app.services.core.cache_invalidation import invalidate_vocab_review_content
 from app.services.core.local_command_receipts import claim_local_command
 from app.services.desktop_local_mutation_service import (
@@ -63,6 +62,10 @@ from app.services.learning.review_scheduling_service import (
     lock_schedule,
 )
 from app.services.learning import sentence_study_diagnosis
+from app.services.learning.source_admission import (
+    accessible_learning_source_clauses,
+    learning_source_revision,
+)
 from app.services.learning.sentence_study_projection import study_projection
 from app.services.core.source_id import parse_podcast_episode_source_id
 from app.services.learning.vocabulary_lookup_service import record_vocabulary_lookup
@@ -95,15 +98,12 @@ def _conflict():
 
 async def _source(db, user_id, source_id, *, lock=False):
     statement = (
-        select(SourceItemUnit, SourceItem)
+        select(SourceItemUnit, SourceItem, learning_source_revision())
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(
             SourceItemUnit.source_id == source_id,
-            SourceItemUnit.status == "active",
-            SourceItem.status == "active",
-            ContentSource.status == "active",
-            accessible_indexed_item_clause(user_id),
+            *accessible_learning_source_clauses(user_id),
         )
     )
     if lock:
@@ -115,10 +115,7 @@ async def _source(db, user_id, source_id, *, lock=False):
     ).one_or_none()
     if row is None:
         raise HTTPException(status_code=404, detail="learning_source_unavailable")
-    unit, item = row
-    revision = (
-        item.active_epub_artifact_key if unit.source_type == "epub" else item.checksum
-    )
+    unit, _item, revision = row
     if not revision or unit.progress_unit != "sentence":
         raise HTTPException(status_code=409, detail="learning_source_not_prepared")
     return (
