@@ -745,8 +745,24 @@ export function useUnifiedPlayerCore(options: {
   });
   const { retry: retryPodcastStatus } = podcastUpdates.actions;
   const refresh = useCallback(() => {
-    if (cache.getAdmission() !== admission) return;
-    retryActiveAudioPreparation(cache);
+    if (
+      cache.getAdmission() !== admission ||
+      !scope ||
+      !validLink ||
+      !contentId ||
+      !supported
+    )
+      return;
+    const coreRetry = retryActiveAudioPreparation(
+      cache,
+      {
+        sourceType: sourceType === "audiobook" ? "audiobook" : "podcast",
+        contentId,
+        trackIndex: audiobookTrackIndex,
+        locale,
+      },
+      refreshCore,
+    );
     // Retry a failed grant independently of unchanged retained text. Optional
     // transcript/progress refreshes must not replace healthy playback.
     if (currentLiveMedia?.error) {
@@ -755,16 +771,22 @@ export function useUnifiedPlayerCore(options: {
     }
     if (sourceType === "audiobook") void retrySubtitleStatus();
     if (sourceType === "podcast") void retryPodcastStatus();
-    return refreshCore();
+    return coreRetry;
   }, [
     admission,
+    audiobookTrackIndex,
     cache,
+    contentId,
     currentLiveMedia?.error,
     identity,
+    locale,
     refreshCore,
     retrySubtitleStatus,
     retryPodcastStatus,
+    scope,
     sourceType,
+    supported,
+    validLink,
   ]);
   return {
     identity,

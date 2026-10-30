@@ -379,10 +379,22 @@ async function podcastTranscriptMissing(
   return status.data;
 }
 
+function activeAudioTarget(options: PlayerCoreOptions) {
+  return {
+    sourceType: options.sourceType,
+    contentId: options.contentId,
+    trackIndex: options.trackIndex ?? 0,
+  };
+}
+
 type AudioPreparationFence = {
   admission: ReturnType<ClientReadCache["getAdmission"]>;
   denied: boolean;
-  retryMissing?: boolean;
+  foregroundRetry?: {
+    target: ReturnType<typeof activeAudioTarget>;
+    settled: Promise<void>;
+    consumed: boolean;
+  };
   checkPublication?: boolean;
 };
 const audioPreparationFences = new WeakMap<
@@ -399,37 +411,62 @@ function audioPreparationFence(cache: ClientReadCache) {
   return fence;
 }
 
-/** Only an explicit player Retry may reopen preparation after live withdrawal.
- * Rotate the fence so a previously denied/retired attempt cannot publish later. */
-export function retryActiveAudioPreparation(cache: ClientReadCache) {
-  const admission = cache.getAdmission();
-  audioPreparationFences.set(cache, {
-    admission,
+/** The foreground owns this Retry's acquisition. Preparation consumes its saved
+ * result for the exact target, including a failure, instead of acquiring again. */
+export async function retryActiveAudioPreparation<T>(
+  cache: ClientReadCache,
+  options: PlayerCoreOptions,
+  refresh: () => T,
+): Promise<Awaited<T>> {
+  let settle!: () => void;
+  const fence: AudioPreparationFence = {
+    admission: cache.getAdmission(),
     denied: false,
-    retryMissing: true,
-  });
-  getLocalDataRuntime(cache)?.wakeRecipe("audio:active");
+    foregroundRetry: {
+      target: activeAudioTarget(options),
+      settled: new Promise<void>((resolve) => {
+        settle = resolve;
+      }),
+      consumed: false,
+    },
+  };
+  audioPreparationFences.set(cache, fence);
+  try {
+    return await refresh();
+  } finally {
+    settle();
+    if (
+      cache.getAdmission() === fence.admission &&
+      audioPreparationFences.get(cache) === fence &&
+      !fence.denied
+    )
+      getLocalDataRuntime(cache)?.wakeRecipe("audio:active");
+  }
 }
 
 export async function rememberActiveAudio(
   cache: ClientReadCache,
   options: PlayerCoreOptions,
 ) {
-  const runtime = getLocalDataRuntime(cache),
-    fence = audioPreparationFence(cache),
-    admission = fence.admission;
+  const runtime = getLocalDataRuntime(cache);
+  let fence = audioPreparationFence(cache);
+  const admission = fence.admission;
   if (!runtime || !admission.scope || fence.denied) return;
+  const target = activeAudioTarget(options);
+  if (
+    fence.foregroundRetry &&
+    localInputDigest(fence.foregroundRetry.target) !== localInputDigest(target)
+  ) {
+    // Navigation to another admitted player retires an older Retry's handoff.
+    fence = { admission, denied: false };
+    audioPreparationFences.set(cache, fence);
+  }
   const context = await runtime.context();
   const current = () =>
     cache.getAdmission() === admission &&
     audioPreparationFences.get(cache) === fence &&
     !fence.denied;
   if (!current()) return;
-  const target = {
-    sourceType: options.sourceType,
-    contentId: options.contentId,
-    trackIndex: options.trackIndex ?? 0,
-  };
   await context.commit({
     origin: "local",
     upserts: [projectedRecord("open-targets", "audio:active", target)],
@@ -491,12 +528,27 @@ export function registerAudioContent(
           throw new CacheReadError("obsolete", "runtime-fence");
       };
       check();
-      const active = (await readRecord(context, "open-targets", "audio:active"))
-        ?.value as unknown as Omit<PlayerCoreOptions, "locale"> | undefined;
+      const retry = fence.foregroundRetry?.consumed
+        ? undefined
+        : fence.foregroundRetry;
+      if (retry) {
+        await retry.settled;
+        check();
+      }
+      const active =
+        retry?.target ??
+        ((await readRecord(context, "open-targets", "audio:active"))
+          ?.value as unknown as Omit<PlayerCoreOptions, "locale"> | undefined);
       check();
       if (!active) return false;
-      const retryMissing = fence.retryMissing;
-      fence.retryMissing = false;
+      if (retry) {
+        await context.commit({
+          origin: "local",
+          upserts: [projectedRecord("open-targets", "audio:active", active)],
+        });
+        check();
+        retry.consumed = true;
+      }
       let resource: CacheResource<unknown>;
       if (
         active.sourceType === "audiobook" &&
@@ -539,9 +591,9 @@ export function registerAudioContent(
           (previous.cursor as { transcript?: unknown } | null)?.transcript ===
             "missing";
         // A fresh foreground read can resume preparation after publication.
-        // Catalog publication checks metadata first; explicit Retry tries core.
+        // Catalog publication checks metadata first; Retry already tried core.
         if (missing && (!restored || restored.stale)) {
-          if (!retryMissing) {
+          if (!retry) {
             if (!fence.checkPublication) return false;
             fence.checkPublication = false;
             let stillMissing: boolean;
@@ -561,7 +613,10 @@ export function registerAudioContent(
           }
         }
         try {
-          await cache.prefetch(resource, { signal: context.signal });
+          if (!retry)
+            await cache.prefetch(resource, { signal: context.signal });
+          else if (!restored || restored.stale)
+            throw new CacheReadError("unavailable");
         } catch (error) {
           if (
             active.sourceType !== "podcast" ||

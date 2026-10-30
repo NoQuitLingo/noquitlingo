@@ -20,6 +20,7 @@ import {
 
 let business: MobileLocalFixture;
 let storage: ReturnType<typeof createMemoryCacheStorage>;
+let removeAudioPreparation: (() => void) | undefined;
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -177,6 +178,45 @@ async function seed() {
   mocks.cache.setScope(createCacheScope("https://backend-a.test", "account-a"));
   await business.reopen(mocks.cache);
 }
+async function prepareMissingAudio(savedTarget: string | null = "7") {
+  mocks.request.mockImplementation(
+    async () => new Response(null, { status: 400 }),
+  );
+  mocks.statusRequest.mockImplementation(
+    async (_path: string, init: RequestInit) =>
+      Response.json({
+        jobs: {},
+        transcripts: Object.fromEntries(
+          (JSON.parse(String(init.body)).episode_ids as number[]).map((id) => [
+            id,
+            { revision: "missing", available: false },
+          ]),
+        ),
+      }),
+  );
+  removeAudioPreparation = registerAudioContent(
+    business.runtime,
+    mocks.cache,
+    (path, init) =>
+      path === "/api/podcast/transcription-jobs/batch"
+        ? mocks.statusRequest(path, init)
+        : mocks.request(path, init),
+  );
+  if (savedTarget)
+    await rememberActiveAudio(mocks.cache, {
+      sourceType: "podcast",
+      contentId: savedTarget,
+      locale: "en-US",
+    });
+  business.runtime.setAvailable(true);
+  await act(async () => vi.advanceTimersByTimeAsync(300));
+  if (savedTarget)
+    expect(
+      await (await business.runtime.context()).checkpoint("audio:active"),
+    ).toMatchObject({ cursor: { transcript: "missing" }, coverage: "partial" });
+  mocks.request.mockClear();
+}
+
 beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(1_000_000);
@@ -208,11 +248,97 @@ afterEach(async () => {
   await act(async () => renderer?.unmount());
   renderer = undefined;
   client.clear();
+  removeAudioPreparation?.();
+  removeAudioPreparation = undefined;
   business.dispose();
   mocks.cache.dispose();
   vi.useRealTimers();
 });
 describe("mobile player durable content and live playback", () => {
+  it.each([0, 600])(
+    "issues one core request per Retry with active preparation and a %sms missing response",
+    async (responseDelay) => {
+      await prepareMissingAudio();
+      await mount();
+      expect(model.error).toBeTruthy();
+      expect(mocks.request).toHaveBeenCalledTimes(1);
+      mocks.request.mockImplementation(async () => {
+        if (responseDelay)
+          await new Promise((resolve) => setTimeout(resolve, responseDelay));
+        return new Response(null, { status: 400 });
+      });
+      let retry!: Promise<void>;
+      await act(async () => {
+        retry = model.retry();
+      });
+      await act(async () => vi.advanceTimersByTimeAsync(responseDelay + 350));
+      await act(async () => retry);
+      await flush();
+      expect(model.error).toBeTruthy();
+      expect(mocks.request.mock.calls.map(([path]) => path)).toEqual([
+        "/api/content/player/podcast/7?core=true",
+        "/api/content/player/podcast/7?core=true",
+      ]);
+      expect(
+        await (await business.runtime.context()).checkpoint("audio:active"),
+      ).toMatchObject({
+        cursor: { transcript: "missing" },
+        coverage: "partial",
+      });
+      await act(async () => vi.advanceTimersByTimeAsync(75_001));
+      expect(mocks.request).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it.each(["8", null])(
+    "binds Retry to the current episode with saved target %s",
+    async (savedTarget) => {
+      await prepareMissingAudio(savedTarget);
+      await mount();
+      await act(async () => model.retry());
+      await act(async () => vi.advanceTimersByTimeAsync(350));
+      expect(mocks.request.mock.calls.map(([path]) => path)).toEqual([
+        "/api/content/player/podcast/7?core=true",
+        "/api/content/player/podcast/7?core=true",
+      ]);
+      const context = await business.runtime.context();
+      expect(
+        (
+          await context.query({
+            collection: "open-targets",
+            ids: ["audio:active"],
+            limit: 1,
+          })
+        ).records[0]?.value,
+      ).toEqual({ sourceType: "podcast", contentId: "7", trackIndex: 0 });
+      expect(await context.checkpoint("audio:active")).toMatchObject({
+        cursor: { transcript: "missing" },
+        coverage: "partial",
+      });
+    },
+  );
+
+  it("reuses one successful Retry for the player and preparation after subtitle publication", async () => {
+    await prepareMissingAudio();
+    await mount();
+    mocks.request.mockImplementation(async () => retainedCore(bundle));
+    mocks.statusRequest.mockImplementation(async () =>
+      Response.json({
+        jobs: {},
+        transcripts: { 7: { revision: "legacy", available: true } },
+      }),
+    );
+    await act(async () => model.retry());
+    await act(async () => vi.advanceTimersByTimeAsync(350));
+    await flush();
+    expect(model.error).toBeNull();
+    expect(model.segments[0].text).toBe("Listen.");
+    expect(mocks.request).toHaveBeenCalledTimes(2);
+    expect(
+      await (await business.runtime.context()).checkpoint("audio:active"),
+    ).toMatchObject({ cursor: null, coverage: "complete" });
+  });
+
   it("selects subtitles in the actual Intensive owner without refreshing playback or progress, and retains healthy content on failure", async () => {
     setupAudiobook();
     const before = "a".repeat(64),

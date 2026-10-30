@@ -125,7 +125,8 @@ export function useUnifiedPlayerContent({
 }: UseUnifiedPlayerContentOptions) {
   const downloadMap = useDownloadStore((state) => state.downloads);
   const cache = getMobileClientCache();
-  const { scope, epoch } = useCacheAdmission(cache);
+  const admission = useCacheAdmission(cache);
+  const { scope, epoch } = admission;
   const { locale } = useI18n();
   const normalizedSourceType =
     sourceType === "podcast" || sourceType === "audiobook"
@@ -686,10 +687,33 @@ export function useUnifiedPlayerContent({
   ]);
 
   const retry = async () => {
-    retryActiveAudioPreparation(cache);
-    const operations: Promise<unknown>[] = isRssAudiobook
-      ? [rssBookQuery.refetch(), rssTranscriptQuery.refetch()]
-      : [coreQuery.refetch()];
+    if (
+      cache.getAdmission() !== admission ||
+      !scope ||
+      !validId ||
+      !contentId ||
+      !normalizedSourceType ||
+      isPodcastPlayerScopePending(normalizedSourceType, podcastScopeKey)
+    )
+      return;
+    const operations: Promise<unknown>[] = [
+      retryActiveAudioPreparation(
+        cache,
+        {
+          sourceType: normalizedSourceType,
+          contentId,
+          trackIndex: audiobookTrackIndex,
+          locale,
+        },
+        () =>
+          isRssAudiobook
+            ? Promise.all([
+                rssBookQuery.refetch(),
+                rssTranscriptQuery.refetch(),
+              ])
+            : coreQuery.refetch(),
+      ),
+    ];
     if (normalizedSourceType === "audiobook") {
       operations.push(audiobookProgressQuery.refetch());
       if (!isRssAudiobook) operations.push(subtitleUpdates.actions.retry());

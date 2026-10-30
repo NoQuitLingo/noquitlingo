@@ -9,6 +9,7 @@ import { audiobookApi } from "@lumoralingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
   playerCoreResource,
 } from "@lumoralingo/shared/client-cache";
 
@@ -66,6 +67,15 @@ vi.mock("@lumoralingo/api", async (original) => {
   };
 });
 import { useUnifiedPlayerBundle } from "./useUnifiedPlayerBundle";
+import { useUnifiedPlayerCore } from "./useUnifiedPlayerCore";
+import {
+  bindLocalDataRuntime,
+  registerAudioContent,
+  rememberActiveAudio,
+} from "@lumoralingo/shared/local-data";
+import { createLocalSqliteFixture } from "../../../../../packages/shared/src/localData/testing/sqliteFixture";
+
+let disposePreparation: (() => void) | undefined;
 
 const podcast = {
   id: "podcast:7",
@@ -144,11 +154,88 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  disposePreparation?.();
+  disposePreparation = undefined;
   mocks.queries.dispose();
   mocks.cache.dispose();
   vi.restoreAllMocks();
 });
 describe("unified player cached core and live owners", () => {
+  it("retries the current missing podcast once without acquiring the saved older episode", async () => {
+    mocks.cache.setScope(
+      createCacheScope("https://backend-a.test", "account-a"),
+    );
+    const database = await createLocalSqliteFixture();
+    const runtime = bindLocalDataRuntime(
+      mocks.cache,
+      async () => database.storage,
+    );
+    runtime.setAvailable(false);
+    const registration = vi.spyOn(runtime, "registerRecipe");
+    mocks.request.mockImplementation(
+      async () => new Response(null, { status: 400 }),
+    );
+    mocks.statusRequest.mockImplementation(
+      async (_path: string, init: RequestInit) =>
+        Response.json({
+          jobs: {},
+          transcripts: Object.fromEntries(
+            (JSON.parse(String(init.body)).episode_ids as number[]).map(
+              (id) => [id, { revision: "missing", available: false }],
+            ),
+          ),
+        }),
+    );
+    const remove = registerAudioContent(runtime, mocks.cache, (path, init) =>
+      path === "/api/podcast/transcription-jobs/batch"
+        ? mocks.statusRequest(path, init)
+        : mocks.request(path, init),
+    );
+    disposePreparation = () => {
+      remove();
+      runtime.dispose();
+      database.close();
+    };
+    const recipe = registration.mock.calls[0][0];
+    const context = await runtime.context();
+    await rememberActiveAudio(mocks.cache, {
+      sourceType: "podcast",
+      contentId: "8",
+      locale: "en-US",
+    });
+    await recipe.run(context);
+    mocks.request.mockClear();
+    const { result } = renderHook(() =>
+      useUnifiedPlayerCore({
+        ...options,
+        audiobookOrigin: "remote",
+        reloadVersion: 0,
+      }),
+    );
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+    await act(async () => {
+      await result.current.refresh();
+    });
+    await recipe.run(context);
+    expect(mocks.request.mock.calls.map(([path]) => path)).toEqual([
+      "/api/content/player/podcast/7?core=true",
+      "/api/content/player/podcast/7?core=true",
+    ]);
+    expect(await context.checkpoint("audio:active")).toMatchObject({
+      cursor: { transcript: "missing" },
+      coverage: "partial",
+    });
+    expect(
+      (
+        await context.query({
+          collection: "open-targets",
+          ids: ["audio:active"],
+          limit: 1,
+        })
+      ).records[0]?.value,
+    ).toEqual({ sourceType: "podcast", contentId: "7", trackIndex: 0 });
+  });
+
   it("selects managed subtitles in the actual reader owner without renewing or resetting healthy audio", async () => {
     const before = "a".repeat(64),
       after = "b".repeat(64);

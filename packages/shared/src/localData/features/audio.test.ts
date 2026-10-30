@@ -614,7 +614,11 @@ it.each(["denial", "explicit-Retry", "cancellation", "A-B-A"] as const)(
           "forbidden",
         );
       else if (retirement === "explicit-Retry")
-        retryActiveAudioPreparation(owner.cache);
+        await retryActiveAudioPreparation(
+          owner.cache,
+          activeTarget,
+          async () => undefined,
+        );
       else if (retirement === "cancellation") caller.abort();
       else {
         owner.cache.setScope(
@@ -634,7 +638,9 @@ it.each(["denial", "explicit-Retry", "cancellation", "A-B-A"] as const)(
       for (let turn = 0; turn < 3; turn++)
         expect(await owner.recipe.run(current)).toBe(false);
       expect(fixture.request).toHaveBeenCalledTimes(1);
-      retryActiveAudioPreparation(owner.cache);
+      await retryActiveAudioPreparation(owner.cache, activeTarget, () =>
+        owner.cache.read(fixture.resource, { force: true }),
+      );
     }
     await owner.recipe.run(current);
     expect(fixture.request).toHaveBeenCalledTimes(
@@ -676,7 +682,9 @@ it.each([
       ).records[0]?.value,
     ).toMatchObject({ contentId: "7" });
     expect(await cache.usage()).toMatchObject({ entries: 0 });
-    retryActiveAudioPreparation(cache);
+    await retryActiveAudioPreparation(cache, activeTarget, () =>
+      cache.read(playerCoreResource(request, activeTarget), { force: true }),
+    );
     await recipe.run(context);
     expect(request).toHaveBeenCalledTimes(2);
     expect(await context.checkpoint("audio:active")).toMatchObject({
@@ -684,6 +692,46 @@ it.each([
     });
   },
 );
+it.each(["denial", "A-B-A", "navigation"] as const)(
+  "retires an unsettled foreground Retry handoff after %s",
+  async (retirement) => {
+    const { cache, runtime, recipe, request, context } =
+      await audioRecipeFixture();
+    const response = deferred<void>();
+    const retry = retryActiveAudioPreparation(
+      cache,
+      activeTarget,
+      () => response.promise,
+    );
+    const running = recipe.run(context);
+    const rejected = expect(running).rejects.toMatchObject({
+      code: "obsolete",
+    });
+    if (retirement === "denial")
+      await cache.invalidateScope(audioScope, ["player-core"], "forbidden");
+    else if (retirement === "A-B-A") {
+      cache.setScope(createCacheScope("https://audio-preparation.test", "b"));
+      cache.setScope(audioScope);
+    } else
+      await rememberActiveAudio(cache, { ...activeTarget, contentId: "8" });
+    response.resolve();
+    await retry;
+    await rejected;
+    expect(request).not.toHaveBeenCalled();
+    const current = await runtime.context();
+    expect(await current.checkpoint("audio:active")).toBeNull();
+    expect(
+      (
+        await current.query({
+          collection: "open-targets",
+          ids: ["audio:active"],
+          limit: 1,
+        })
+      ).records[0]?.value,
+    ).toMatchObject({ contentId: retirement === "navigation" ? "8" : "7" });
+  },
+);
+
 it("keeps ordinary audio preparation available after unrelated denial and explicit cache clearing", async () => {
   const { cache, recipe, request, context } = await audioRecipeFixture();
   await cache.invalidateScope(audioScope, ["podcast-catalog"], "forbidden");
@@ -727,7 +775,7 @@ it("does not turn a settled prefetch into a readiness receipt after denial or Re
   const running = recipe.run(context);
   await reached.promise;
   await cache.invalidateScope(audioScope, ["player-core"], "forbidden");
-  retryActiveAudioPreparation(cache);
+  await retryActiveAudioPreparation(cache, activeTarget, async () => undefined);
   const rejected = expect(running).rejects.toMatchObject({ code: "obsolete" });
   resume.resolve();
   await rejected;
@@ -784,12 +832,18 @@ it("persists confirmed missing subtitles across restart and allows one explicit 
     (await owner.context.query({ collection: "open-targets", limit: 1 }))
       .records[0]?.value,
   ).toMatchObject({ contentId: "7" });
-  retryActiveAudioPreparation(owner.cache);
+  await expect(
+    retryActiveAudioPreparation(owner.cache, activeTarget, () =>
+      owner.cache.read(fixture.resource, { force: true }),
+    ),
+  ).rejects.toMatchObject({ code: "unavailable" });
   await owner.recipe.run(owner.context);
   await owner.recipe.run(owner.context);
   expect(fixture.request).toHaveBeenCalledTimes(4);
   fixture.request.mockImplementation(async () => retainedPlayer());
-  retryActiveAudioPreparation(owner.cache);
+  await retryActiveAudioPreparation(owner.cache, activeTarget, () =>
+    owner.cache.read(fixture.resource, { force: true }),
+  );
   await owner.recipe.run(owner.context);
   expect(fixture.request).toHaveBeenCalledTimes(5);
   expect(await owner.context.checkpoint("audio:active")).toMatchObject({
@@ -917,7 +971,11 @@ it.each(["denial", "explicit-Retry", "cancellation", "A-B-A"] as const)(
     if (retirement === "denial")
       await cache.invalidateScope(audioScope, ["player-core"], "forbidden");
     else if (retirement === "explicit-Retry")
-      retryActiveAudioPreparation(cache);
+      await retryActiveAudioPreparation(
+        cache,
+        activeTarget,
+        async () => undefined,
+      );
     else if (retirement === "cancellation") caller.abort();
     else {
       cache.setScope(createCacheScope("https://audio-preparation.test", "b"));
