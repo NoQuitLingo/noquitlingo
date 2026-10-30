@@ -405,6 +405,20 @@ class AccountDeletions:
                             else table.c.user_id
                         )
                         await db.execute(sa.delete(table).where(owner == subject))
+                # Retain anonymized spend/uncertain external work, removing only
+                # its account mapping. Settlement does not require this mapping.
+                if await db.run_sync(
+                    lambda session: sa.inspect(session.connection()).has_table(
+                        "usage_accounts"
+                    )
+                ):
+                    from app.models.usage.orm import UsageAccount
+
+                    await db.execute(
+                        sa.delete(UsageAccount).where(
+                            UsageAccount.account_key == subject
+                        )
+                    )
                 # Do not erase a malformed cross-account schedule shared with a
                 # surviving item. Such a schedule is not exclusively this account's.
                 for schedule_id in schedules:
