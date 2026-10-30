@@ -67,6 +67,66 @@ image endpoint/model, with an explicit `size` allowlist. One shared image flight
 has one authenticated funding owner; later authorized cache reads are free of
 new generation allowance. Unknown combinations stay unavailable.
 
+The media inventory is deliberately explicit:
+
+| Path                                                               | Protocol / usage contract                           | Normalized meter                                                     |
+| ------------------------------------------------------------------ | --------------------------------------------------- | -------------------------------------------------------------------- |
+| Deepgram, Edge, approved worker HTTP TTS                           | `speech_synthesis` / `tts_unicode_v1`               | Submitted Unicode characters; presets/default only                   |
+| Qwen realtime TTS, Deepgram Flux                                   | `live_session` / `interactive_unicode_v1`           | Submitted characters; optional connection seconds                    |
+| Voxtral, FunASR, Xfyun captions and alignment                      | `live_session` / `pcm16_duration_v1`                | Accepted 16 kHz mono PCM bytes / 32,000; optional connection seconds |
+| Gemini conversation                                                | `live_session` / `gemini_live_bounded_v1`           | Disjoint text/audio input/output tokens, per response                |
+| Aliyun official, server-configured ASR worker, known local engines | `file_transcription` / `verified_audio_duration_v1` | Full server-decoded audio duration                                   |
+| Paddle official/local OCR                                          | `ocr_page` / `ocr_page_v1`                          | Submitted pages; image pixels bound before admission                 |
+
+These contracts require approved profiles and explicit bounds; the table grants
+no vendor-price approval. HTTP synthesis output limits count bytes. Interactive
+synthesis output limits count PCM bytes; input limits count total session
+characters. Qwen requires utterance billing and each utterance reserves a child
+attempt, preserving vendor rounding. Caption/ASR input limits count milliseconds.
+Conversation uses a full funded session: `max_output_units` is the provider's
+per-response token cap; `max_attempts_per_operation` also caps response turns.
+Its profile must declare one verified `context_window_tokens` allowed option,
+which bounds repeated retained context on every response. The upstream token cap
+and server audio/time/turn bounds all apply. No video or extra paid options are
+accepted. Missing modality usage retains uncertainty. Explicit independently
+approved local speech uses `USAGE_LOCAL_SPEECH_WORKER_ID` to bind an operator-owned
+worker to `local://speech/<id>`; this is a server trust decision, never a client
+option, and remains subject to account and resource limits. The paid-speech
+switch does not disable that zero-cost binding or device/browser pronunciation.
+
+File ASR copies/downloads into an owned bounded snapshot, decodes every audio
+frame before admission, and submits those verified bytes. Official Aliyun uses
+an owned expiring staging URL. RSS duration and ASR segment endpoints are not
+billing evidence. Hosted ASR overrides must match the server worker account and
+endpoint. The worker protocol must support durable jobs; hosted mode does not
+fall back to a second legacy submission. Worker API-key routes remain internal
+and do not make a second public-account admission.
+
+Hosted Voice Lab STT/assessment and legacy Deepgram sockets are closed at the
+server boundary. Qualified production voice modules own live sessions. Discovery
+omits unapproved providers. The Voice Lab text endpoint goes through the shared
+text boundary. Self-hosted behavior is preserved.
+
+Recovery runs with the backend and only polls saved provider task references.
+Completed tasks settle against their original snapshot; confirmed failed tasks
+release execution capacity but retain possible monetary charges. Unknown remote
+execution and lost finite responses retain both liabilities. No automatic paid
+retry occurs. Stale unsubmitted holds are canceled after one day under the same
+atomic state lock, preventing a late caller from submitting afterward.
+
+```bash
+python scripts/reconcile_usage.py
+python scripts/reconcile_usage.py --receipt /private/final-provider-receipt.json
+```
+
+The second command is an operator action with a final receipt containing exactly
+`attempt_id`, `receipt_key`, `terminated: true`, `evidence`, `quantities`, and
+`product_units`. Use a durable vendor/invoice receipt key and independently
+confirmed termination. A connection close is insufficient. The command records
+an immutable correction, uses the original tariff/FX/windows, and is idempotent
+for the same receipt. It never resubmits provider work. Retain expired provider
+credentials outside these files as needed to reconcile older account bindings.
+
 Commit and deploy the selected three files together through the existing backend
 and worker deployment procedure. Git commits alone do not reload running
 services. No additional service, UI or special deployment pipeline is required.

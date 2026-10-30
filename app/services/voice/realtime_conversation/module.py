@@ -273,7 +273,11 @@ class _ConversationClientSession:
         )
         try:
             async with asyncio.timeout(self.limits.provider_open_timeout_seconds):
-                self.provider_session = await adapter.open(
+                from app.services.usage.live import open_metered_session
+
+                self.provider_session = await open_metered_session(
+                    "realtime_conversation",
+                    adapter,
                     self.profile.settings,
                     metadata,
                 )
@@ -489,6 +493,10 @@ class _ConversationClientSession:
             raise _ConversationEnded from exc
 
     async def _handle_provider_event(self, event: ConversationProviderEvent) -> None:
+        from .models import ConversationUsage
+
+        if isinstance(event, ConversationUsage):
+            return  # Consumed by the hosted wrapper; harmless in self-hosted mode.
         if isinstance(event, ConversationResponseTerminal):
             if self.suppress_provider_output:
                 self.suppress_provider_output = False

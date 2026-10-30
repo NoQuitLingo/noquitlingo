@@ -14,6 +14,7 @@ from sqlalchemy import desc, select, update
 from app.config import settings
 from app.core.datetime_utils import utc_now
 from app.core.db import AsyncSessionLocal
+from app.services.core.observability import ApplicationError
 from app.models.content.content_orm import ContentOcrJob
 from app.models.content.content_schemas import (
     ContentOcrJobResponse,
@@ -261,6 +262,7 @@ class ContentOcrJobService:
         reservation: JobReservation | None = None,
     ) -> ContentOcrJobResponse:
         reservation = reservation or self._job_reservations.pop(job_id, None)
+        usage_owner = AsyncExitStack()
         try:
             try:
                 result = await db.execute(
@@ -282,6 +284,11 @@ class ContentOcrJobService:
             job = result.scalar_one_or_none()
             if job is None:
                 raise ContentOcrNotFound("OCR job not found")
+            from app.services.usage.media import media_job_scope
+
+            await usage_owner.enter_async_context(
+                media_job_scope(job.user_id, f"ocr:{job.id}")
+            )
 
             try:
                 await self._close_db_before_work(db)
@@ -335,7 +342,11 @@ class ContentOcrJobService:
                             job.no_text_targets += 1
                         else:
                             job.failed_targets += 1
-                    except (ContentOcrRevisionChanged, ContentOcrNotFound):
+                    except (
+                        ContentOcrRevisionChanged,
+                        ContentOcrNotFound,
+                        ApplicationError,
+                    ):
                         job = await db.merge(job)
                         job.failed_targets += 1
                         raise
@@ -370,14 +381,22 @@ class ContentOcrJobService:
             except Exception as exc:
                 job = await db.merge(job)
                 job.status = "failed"
-                job.last_error = str(exc)
+                job.last_error = (
+                    exc.code
+                    if isinstance(exc, ApplicationError)
+                    and exc.code.startswith("usage.")
+                    else str(exc)
+                )
                 job.completed_at = utc_now()
                 await db.commit()
                 await db.refresh(job)
                 return self._to_response(job)
         finally:
-            if reservation is not None:
-                await reservation.release()
+            try:
+                await usage_owner.aclose()
+            finally:
+                if reservation is not None:
+                    await reservation.release()
 
     async def _mark_job_terminal_with_fresh_session(
         self,

@@ -67,6 +67,10 @@ async def align_transcript(
             429, "Alignment is busy", headers={"Retry-After": "5"}
         ) from exc
     except VoiceError as exc:
+        from app.services.usage.live import UsageVoiceError
+
+        if isinstance(exc, UsageVoiceError):
+            raise exc.error from exc
         raise HTTPException(503, exc.code) from exc
 
 

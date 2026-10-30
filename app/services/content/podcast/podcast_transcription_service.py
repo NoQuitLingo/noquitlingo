@@ -16,6 +16,7 @@ from sqlalchemy import case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.services.core.observability import ApplicationError
 from app.core.db import AsyncSessionLocal
 from app.core.datetime_utils import parse_datetime_string, utc_now
 from app.db.upsert import for_update_kwargs_if_supported
@@ -1017,14 +1018,28 @@ async def run_transcription_job(
                 provider=remote_provider,
                 model=remote_model,
             )
-            return engine.transcribe(audio_input)
+            from app.services.usage.media import metered_transcribe_sync
+
+            return metered_transcribe_sync(engine, audio_input)
 
         logger.info("Episode %s starting ASR inference", episode_id)
-        result = await run_with_heartbeat(
-            run_in_threadpool_fn(do_transcription),
-            label="asr_inference",
-            interval_sec=15.0,
-        )
+        from app.services.usage.media import media_job_scope
+        from app.services.usage.runtime import get_usage_runtime
+
+        owner = None
+        if get_usage_runtime().hosted and job_id:
+            async with session_factory() as db:
+                owner = await db.scalar(
+                    select(PodcastTranscriptionJob.user_id).where(
+                        PodcastTranscriptionJob.id == job_id
+                    )
+                )
+        async with media_job_scope(owner, f"podcast:{job_id}" if job_id else None):
+            result = await run_with_heartbeat(
+                run_in_threadpool_fn(do_transcription),
+                label="asr_inference",
+                interval_sec=15.0,
+            )
         logger.info(
             "Episode %s ASR inference completed with %d segments",
             episode_id,
@@ -1103,8 +1118,13 @@ async def run_transcription_job(
                     db=db,
                     job_id=job_id,
                     status="failed",
-                    error_code="transcription_failed",
-                    error_message=str(exc),
+                    error_code=exc.code
+                    if isinstance(exc, ApplicationError)
+                    and exc.code.startswith("usage.")
+                    else "transcription_failed",
+                    error_message=exc.safe_message
+                    if isinstance(exc, ApplicationError)
+                    else str(exc),
                     completed=True,
                 )
                 await db.execute(

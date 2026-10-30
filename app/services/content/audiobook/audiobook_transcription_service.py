@@ -29,7 +29,7 @@ from app.services.content.audiobook.audiobook_subtitles import (
 )
 from app.services.content.audiobook.audiobook_transcription_policy import LEASE_SECONDS
 from app.services.core.managed_storage import StorageError
-from app.services.core.observability import log_event
+from app.services.core.observability import ApplicationError, log_event
 from app.services.core.storage_work import drain_task
 from app.services.transcription import AudioInput, BaseTranscriptionEngine
 from app.services.transcription.job_limiter import BoundedJobLimiter, JobReservation
@@ -90,7 +90,9 @@ async def transcribe_in_thread(
     """Retain admission and temporary input until an in-flight worker exits."""
 
     def transcribe() -> str:
-        return segments_to_srt(engine.transcribe(audio).segments)
+        from app.services.usage.media import metered_transcribe_sync
+
+        return segments_to_srt(metered_transcribe_sync(engine, audio).segments)
 
     worker = asyncio.create_task(run_in_threadpool(transcribe))
     try:
@@ -406,7 +408,9 @@ class AudiobookTranscriptionService:
             return True
         except BaseException as exc:
             error_code = (
-                "interrupted"
+                exc.code
+                if isinstance(exc, ApplicationError) and exc.code.startswith("usage.")
+                else "interrupted"
                 if isinstance(exc, (asyncio.CancelledError, TranscriptionLeaseLost))
                 else "busy"
                 if isinstance(exc, TimeoutError)
@@ -471,9 +475,12 @@ class AudiobookTranscriptionService:
                         )
                     except FileNotFoundError:
                         raise AudiobookAccessRemoved from None
-                content = await transcribe_in_thread(
-                    engine, AudioInput.from_file(target.audio_path)
-                )
+                from app.services.usage.media import media_job_scope
+
+                async with media_job_scope(user_id, f"audiobook:{accepted.job.id}"):
+                    content = await transcribe_in_thread(
+                        engine, AudioInput.from_file(target.audio_path)
+                    )
                 assert_current()
                 staged = await run_in_threadpool(stage_subtitles, target, content)
                 assert_current()

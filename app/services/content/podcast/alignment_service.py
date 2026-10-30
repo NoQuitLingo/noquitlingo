@@ -158,11 +158,16 @@ class PodcastAlignmentService:
         sender = None
         try:
             async with asyncio.timeout(60):
-                session = await self.adapter.open(
+                from app.services.usage.live import open_metered_session
+
+                session = await open_metered_session(
+                    "audio_transcription",
+                    self.adapter,
                     provider_settings,
                     ProviderSessionMetadata(
                         identity, identity, "", "podcast-alignment", "dashscope-api-key"
                     ),
+                    max_seconds=max(1, int(duration + 0.999)),
                 )
 
                 async def send():

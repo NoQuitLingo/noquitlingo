@@ -106,6 +106,7 @@ class PaddleOcrVlOfficialApiProvider:
         *,
         language_hint: str | None = None,
         mode: str = "ocr",
+        usage_submission=None,
     ):
         _ = (language_hint, mode)
         started_at = time.perf_counter()
@@ -115,6 +116,8 @@ class PaddleOcrVlOfficialApiProvider:
                 job_id = await self._submit_job(
                     client, headers, image_bytes, media_type
                 )
+                if usage_submission is not None:
+                    await usage_submission.provider_reference(job_id)
                 done_payload = await self._poll_job(client, headers, job_id)
                 records = await self._download_jsonl(client, done_payload)
         except ContentOcrUnavailable:

@@ -189,9 +189,14 @@ class _CaptionSession:
             )
             try:
                 async with asyncio.timeout(self.limits.provider_open_timeout_seconds):
-                    self.provider_session = await adapter.open(
+                    from app.services.usage.live import open_metered_session
+
+                    self.provider_session = await open_metered_session(
+                        "realtime_captions",
+                        adapter,
                         self.profile.settings,
                         metadata,
+                        max_seconds=self.max_seconds,
                     )
             except TimeoutError as exc:
                 raise ProviderTimeoutError("Caption provider open timed out") from exc

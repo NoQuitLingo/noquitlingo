@@ -12,6 +12,11 @@ class Submission:
     attempt: object
     settled: bool = False
 
+    async def provider_reference(self, reference):
+        await durable_cleanup(
+            self.runtime.service.record_provider_reference(self.attempt.id, reference)
+        )
+
     async def settle(
         self,
         quantities,
@@ -47,6 +52,7 @@ async def admitted_attempt(
     product_units=0,
     context=None,
     runtime=None,
+    timeout_seconds=None,
 ):
     runtime = runtime or get_usage_runtime()
     if not runtime.hosted:
@@ -60,7 +66,7 @@ async def admitted_attempt(
         context, profile, quantities, product_units=product_units
     )
     try:
-        await runtime.service.start(attempt.id)
+        await runtime.service.start(attempt.id, timeout_seconds=timeout_seconds)
     except BaseException:
         await durable_cleanup(runtime.service.cancel_unsubmitted(attempt.id))
         raise

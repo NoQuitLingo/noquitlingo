@@ -60,7 +60,9 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
     def name(self) -> str:
         return f"remote-http[{self.remote_url}]"
 
-    def transcribe(self, audio: AudioInput) -> TranscriptionResult:
+    def transcribe(
+        self, audio: AudioInput, *, on_submitted=None
+    ) -> TranscriptionResult:
         """
         Transcribe audio by sending to remote server.
 
@@ -97,6 +99,7 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
                         client,
                         headers,
                         payload={"audio_url": source_url},
+                        on_submitted=on_submitted,
                     )
 
                 audio_path = audio.to_local_path()
@@ -106,6 +109,7 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
                         client,
                         headers,
                         files=files,
+                        on_submitted=on_submitted,
                     )
 
         except httpx.RequestError as e:
@@ -127,6 +131,7 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
         headers: dict[str, str],
         files: Optional[dict] = None,
         payload: Optional[dict[str, str]] = None,
+        on_submitted=None,
     ) -> TranscriptionResult:
         """
         Prefer async job endpoints to avoid long-lived HTTP connections.
@@ -142,7 +147,7 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
             submit_response = client.post(submit_url, files=files, headers=headers)
 
         # Backward compatibility: old workers only expose POST /api/transcribe.
-        if submit_response.status_code in (404, 405):
+        if submit_response.status_code in (404, 405) and on_submitted is None:
             if payload:
                 legacy_response = client.post(
                     self.remote_url,
@@ -182,6 +187,8 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
                 engine=self.name,
             )
 
+        if on_submitted is not None:
+            on_submitted(str(job_id))
         deadline = time.monotonic() + self._max_wait_seconds
         status_url = f"{submit_url}/{job_id}"
 

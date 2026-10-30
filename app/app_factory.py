@@ -315,6 +315,13 @@ async def _application_lifespan(app: FastAPI):
         database_ready = await _ensure_startup_local_schema()
     app.state.database_ready = database_ready
 
+    if database_ready and settings.USAGE_ENFORCEMENT == "on":
+        from app.services.usage.recovery import run_recovery
+
+        background_tasks.append(
+            ("hosted_usage_recovery", asyncio.create_task(run_recovery()))
+        )
+
     if database_ready:
         try:
             interrupted_jobs = await _reconcile_stale_podcast_transcription_jobs()

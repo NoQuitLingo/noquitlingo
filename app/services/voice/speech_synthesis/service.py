@@ -40,6 +40,20 @@ class SpeechSynthesisService:
         if self._provider_id == "disabled":
             return ()
         allowed = self._enabled_provider_ids & self._configured_provider_ids
+        from app.services.usage.runtime import get_usage_runtime
+        from app.services.core.observability import ApplicationError
+
+        runtime = get_usage_runtime()
+        if runtime.hosted:
+            try:
+                allowed &= {
+                    p.binding.provider
+                    for p in runtime.service.offered_profiles("paid_speech")
+                    if p.binding.account_ref
+                    == runtime.settings.USAGE_PROVIDER_ACCOUNT_REF
+                }
+            except ApplicationError:
+                return ()
         return tuple(
             provider
             for provider in dict.fromkeys(
@@ -154,7 +168,11 @@ class SpeechSynthesisService:
                 f"Provider {adapter.provider_id!r} does not support "
                 f"output format {request.output_format!r}"
             )
-        return await adapter.synthesize(request, reference_audio=reference_audio)
+        from app.services.usage.speech import synthesize_with_usage
+
+        return await synthesize_with_usage(
+            adapter, request, reference_audio=reference_audio
+        )
 
 
 def _language_is_accepted(requested: str, accepted_languages: frozenset[str]) -> bool:

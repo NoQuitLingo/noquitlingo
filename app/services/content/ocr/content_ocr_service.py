@@ -401,8 +401,10 @@ class ContentOcrService:
         trigger_policy: ContentOcrTriggerPolicy,
     ) -> ContentOcrResponse:
         async with self._scan_image(resolved, user_id=user_id, db=db) as image:
-            provider_result = await self._get_ocr_provider().scan_image(
-                *image, language_hint=None, mode="ocr"
+            from app.services.usage.media import scan_with_usage
+
+            provider_result = await scan_with_usage(
+                self._get_ocr_provider(), *image, language_hint=None, mode="ocr"
             )
         del image
         if (

@@ -68,6 +68,9 @@ class UsageScope:
     preflight: dict[str, list] = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     closed: bool = False
+    loop: asyncio.AbstractEventLoop = field(
+        default_factory=asyncio.get_running_loop, repr=False
+    )
 
 
 current_scope: ContextVar[UsageScope | None] = ContextVar(
@@ -298,6 +301,36 @@ class UsageContextMiddleware:
     async def __call__(self, scope, receive, send):
         if scope["type"] not in {"http", "websocket"}:
             return await self.app(scope, receive, send)
+        runtime = get_usage_runtime()
+        if runtime.hosted and (
+            scope.get("path", "").startswith("/api/voice-lab/deepgram/")
+            or scope.get("path") in {"/api/voice-lab/stt", "/api/voice-lab/assess"}
+        ):
+            # These experimental protocols have no qualified finite billing
+            # contract. Protect the endpoint itself before opening any upstream.
+            if scope["type"] == "websocket":
+                await send(
+                    {
+                        "type": "websocket.close",
+                        "code": 1008,
+                        "reason": "Hosted legacy voice is unavailable",
+                    }
+                )
+            else:
+                from starlette.responses import JSONResponse
+
+                error = usage_error("temporarily_unavailable")
+                response = JSONResponse(
+                    {
+                        "code": error.code,
+                        "message": error.safe_message,
+                        "params": error.safe_params,
+                        "retryable": error.retryable,
+                    },
+                    status_code=503,
+                )
+                await response(scope, receive, send)
+            return
         headers = dict(scope.get("headers", []))
         supplied = headers.get(b"idempotency-key", b"")
         # Invalid keys remain bounded and fail before any hosted provider call.

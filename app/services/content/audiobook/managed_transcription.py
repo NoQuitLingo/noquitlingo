@@ -285,7 +285,13 @@ class ManagedAudiobookTranscription(TranscriptionTasks):
 
         # Cancel the domain operation once, then drain it under repeated caller
         # cancellation. Its heartbeat/failure/queue cleanup must also finish.
-        task = asyncio.create_task(self.jobs.run_operation(accepted, operation))
+        async def funded_operation():
+            from app.services.usage.media import media_job_scope
+
+            async with media_job_scope(user_id, f"audiobook:{accepted.job.id}"):
+                return await self.jobs.run_operation(accepted, operation)
+
+        task = asyncio.create_task(funded_operation())
         try:
             return await asyncio.shield(task)
         except asyncio.CancelledError:

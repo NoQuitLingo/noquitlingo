@@ -147,6 +147,9 @@ async def require_websocket_auth(websocket: WebSocket) -> str | None:
 
             account_write_subject.set(user.id)
             subject = str(user.id)
+            from app.services.usage.runtime import bind_authenticated_account
+
+            bind_authenticated_account(subject)
             _account_sockets.setdefault(subject, weakref.WeakSet()).add(websocket)
             return subject
 

@@ -202,8 +202,16 @@ class UsageService:
 
     def _feature(self, feature):
         limits = self.configuration.policy.features.get(feature)
+        local_speech = (
+            feature == "paid_speech"
+            and limits is not None
+            and any(
+                self.configuration.profile(pid).status == "local_zero"
+                for pid in limits.profile_ids
+            )
+        )
         if (
-            feature not in self.enabled_features
+            (feature not in self.enabled_features and not local_speech)
             or limits is None
             or not limits.profile_ids
         ):
@@ -452,7 +460,9 @@ class UsageService:
             ):
                 raise usage_error("temporarily_unavailable", feature=operation.feature)
             profile = self.configuration.profile(profile_id)
-            if profile.status != "local_zero" and not self.paid_enabled:
+            if profile.status != "local_zero" and (
+                not self.paid_enabled or operation.feature not in self.enabled_features
+            ):
                 raise usage_error("temporarily_unavailable", feature=operation.feature)
             try:
                 snapshot = snapshot_price(
@@ -539,8 +549,54 @@ class UsageService:
                     )
             return Attempt(attempt.id, attempt.state, True, snapshot, amount)
 
-    async def start(self, attempt_id: str):
+    def offered_profiles(self, feature):
+        """Pure configuration eligibility for safe discovery; no provider probe."""
+        from app.services.usage.pricing import snapshot_price, PricingError
+
+        limits = self.configuration.policy.features.get(feature)
+        if limits is None:
+            return ()
+        offered = []
+        for pid in limits.profile_ids:
+            profile = self.configuration.profile(pid)
+            if profile.status != "local_zero" and (
+                feature not in self.enabled_features or not self.paid_enabled
+            ):
+                continue
+            try:
+                snapshot_price(
+                    profile,
+                    self.configuration.fx,
+                    now=self.clock(),
+                    catalog_version=self.configuration.catalog.version,
+                    bundle_hash=self.configuration.content_hash,
+                )
+            except PricingError:
+                continue
+            offered.append(profile)
+        return tuple(offered)
+
+    async def record_provider_reference(self, attempt_id: str, reference: str):
+        if not isinstance(reference, str) or not reference or len(reference) > 255:
+            raise usage_error("operation_conflict")
+        async with self._transaction() as (db, _global_subject):
+            attempt = await db.get(UsageAttempt, attempt_id)
+            if attempt is None or attempt.state not in {
+                "submission_started",
+                "uncertain",
+            }:
+                raise usage_error("operation_conflict")
+            if attempt.provider_request_id not in {None, reference}:
+                raise usage_error("operation_conflict")
+            attempt.provider_request_id = reference
+            attempt.updated_at = self.clock()
+
+    async def start(self, attempt_id: str, *, timeout_seconds=None):
         """Persist possible submission BEFORE I/O. Only one owner may submit."""
+        if timeout_seconds is not None and (
+            type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 86400
+        ):
+            raise usage_error("operation_conflict")
         async with self._transaction() as (db, global_subject):
             attempt = await db.get(UsageAttempt, attempt_id)
             if attempt is None or attempt.state != "reserved":
@@ -555,7 +611,9 @@ class UsageService:
             ):
                 raise usage_error("temporarily_unavailable")
             profile = self.configuration.profile(attempt.profile_id)
-            if profile.status != "local_zero" and not self.paid_enabled:
+            if profile.status != "local_zero" and (
+                not self.paid_enabled or operation.feature not in self.enabled_features
+            ):
                 raise usage_error("temporarily_unavailable")
             # Re-price still-unsubmitted work under current configuration/FX.
             try:
@@ -583,7 +641,7 @@ class UsageService:
             attempt.state = "submission_started"
             attempt.updated_at = self.clock()
             attempt.submission_deadline = self.clock() + timedelta(
-                seconds=self.submission_timeout_seconds
+                seconds=timeout_seconds or self.submission_timeout_seconds
             )
             if not operation.action_consumed:
                 await self._settle_allocations(db, operation.id, None, "action", 1)
@@ -836,7 +894,69 @@ class UsageService:
 
     async def recover(self):
         """Persist crash uncertainty, preserving money and unknown live capacity."""
-        async with self._transaction() as (db, _global_subject):
+        async with self._transaction() as (db, global_subject):
+            cutoff = self.clock() - timedelta(days=1)
+            stale = list(
+                await db.scalars(
+                    sa.select(UsageAttempt).where(
+                        UsageAttempt.state == "reserved",
+                        UsageAttempt.updated_at <= cutoff,
+                    )
+                )
+            )
+            for attempt in stale:
+                operation = await db.get(UsageOperation, attempt.operation_id)
+                for kind in ("money", "product"):
+                    await self._settle_allocations(
+                        db, operation.id, attempt.id, kind, 0
+                    )
+                attempt.state = "cancelled"
+                await self._release_attempt(db, attempt, operation, global_subject)
+            # A stale parent with no submitted work can be retired atomically.
+            # Any old live caller now fails the state check before a provider start.
+            orphaned = list(
+                await db.scalars(
+                    sa.select(UsageOperation).where(
+                        UsageOperation.capacity_state != "released",
+                        UsageOperation.updated_at <= cutoff,
+                    )
+                )
+            )
+            for operation in orphaned:
+                unfinished = await db.scalar(
+                    sa.select(sa.func.count())
+                    .select_from(UsageAttempt)
+                    .where(
+                        UsageAttempt.operation_id == operation.id,
+                        sa.or_(
+                            UsageAttempt.state.in_(["reserved", "submission_started"]),
+                            UsageAttempt.capacity_held.is_(True),
+                        ),
+                    )
+                )
+                if unfinished:
+                    continue
+                subject = await db.get(UsageSubject, operation.subject_id)
+                if operation.capacity_state == "active":
+                    subject.active_operations -= 1
+                    global_subject.active_operations -= 1
+                    if operation.voice:
+                        subject.active_voice -= 1
+                        global_subject.active_voice -= 1
+                else:
+                    subject.queued_jobs -= 1
+                operation.capacity_state = "released"
+                uncertain_count = await db.scalar(
+                    sa.select(sa.func.count())
+                    .select_from(UsageAttempt)
+                    .where(
+                        UsageAttempt.operation_id == operation.id,
+                        UsageAttempt.state == "uncertain",
+                    )
+                )
+                operation.state = "uncertain" if uncertain_count else "complete"
+                if not operation.action_consumed:
+                    await self._settle_allocations(db, operation.id, None, "action", 0)
             attempts = list(
                 await db.scalars(
                     sa.select(UsageAttempt).where(

@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     # Existing personal/self-host and Desktop Local-Only runtimes keep their mode.
     USAGE_ENFORCEMENT: Literal["on", "self_hosted"] = "self_hosted"
     USAGE_POLICY: Literal["free_v1"] = "free_v1"
+    USAGE_MONETIZATION_ENABLED: bool = False
     USAGE_PAID_PROVIDER_CALLS_ENABLED: bool = False
     USAGE_TEXT_AI_ENABLED: bool = False
     USAGE_IMAGE_GENERATION_ENABLED: bool = False
@@ -54,6 +55,9 @@ class Settings(BaseSettings):
     USAGE_FX_CONFIG_PATH: Path = Path("config/usage/usage-fx.json")
     USAGE_LIMITS_CONFIG_PATH: Path = Path("config/usage/usage-free-v1.json")
     USAGE_PROVIDER_ACCOUNT_REF: str = "unbound"
+    USAGE_LOCAL_SPEECH_WORKER_ID: str = Field(
+        default="", pattern=r"^[a-zA-Z0-9_.-]{0,100}$"
+    )
     USAGE_USER_MAX_ACTIVE_OPERATIONS: int = Field(default=2, ge=1, le=100)
     USAGE_GLOBAL_MAX_ACTIVE_OPERATIONS: int = Field(default=8, ge=1, le=1000)
     USAGE_USER_MAX_ACTIVE_ATTEMPTS: int = Field(default=2, ge=1, le=100)

@@ -31,8 +31,10 @@ def _segments(result):
 
 
 def _transcribe(engine, audio, loop, admit):
-    result = engine.transcribe(
-        AudioInput.from_file(audio) if isinstance(audio, Path) else audio
+    from app.services.usage.media import metered_transcribe_sync
+
+    result = metered_transcribe_sync(
+        engine, AudioInput.from_file(audio) if isinstance(audio, Path) else audio
     )
     # Keep exact engine times/text. This is a new generated-publication semantic,
     # not a reinterpretation of any retained imported or historical subtitle.
