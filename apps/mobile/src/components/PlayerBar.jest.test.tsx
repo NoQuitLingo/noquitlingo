@@ -1,6 +1,12 @@
 import React from "react";
-import { ActivityIndicator } from "react-native";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { ActivityIndicator, Platform, StyleSheet } from "react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+} from "@testing-library/react-native";
 import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
 
 const mockRouter = {
@@ -22,8 +28,20 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 24, left: 0 }),
 }));
 
-jest.mock("react-native-reanimated", () => ({
-  ...require("react-native-reanimated/mock"),
+jest.mock("react-native-reanimated", () => {
+  const mock = require("react-native-reanimated/mock");
+  return {
+    ...mock,
+    useReducedMotion: () => false,
+    useAnimatedReaction: jest.fn(),
+    withTiming: jest.fn(mock.withTiming),
+  };
+});
+
+// Native paint is checked on-device; this suite owns playback and hit behavior.
+jest.mock("./ui/MiniPlayerEdgeEffects", () => ({
+  MiniPlayerEdgeConnection: () => null,
+  MiniPlayerEdgeRipple: () => null,
 }));
 
 jest.mock("expo-router", () => ({
@@ -66,6 +84,9 @@ import { colorTokensByTheme, rgbaToken } from "../styles/tokens";
 import PlayerBar from "./PlayerBar";
 import { PlayerBarView } from "./PlayerBarView";
 import { MiniPlayerProgressRing } from "./ui/MiniPlayerProgressRing";
+import { useMiniPlayerMotion } from "./ui/useMiniPlayerMotion";
+import type { MiniPlayerDockPose } from "./ui/miniPlayerDockGeometry";
+import { useAnimatedReaction, withTiming } from "react-native-reanimated";
 import { audiobookPlaybackService } from "../services/AudiobookPlaybackService";
 
 const mockAudioService = jest.mocked(audioService);
@@ -408,7 +429,93 @@ describe("PlayerBar podcast loading state under Jest", () => {
   });
 });
 
+describe("mini-player edge impact", () => {
+  it("starts one ripple at contact even after motion has finished, and rearms only after a real pull", () => {
+    const reactions = jest.mocked(useAnimatedReaction);
+    const timing = jest.mocked(withTiming);
+    reactions.mockClear();
+    timing.mockClear();
+    // The hook is not moving. This models a reaction observing the final
+    // contact pose after the spring's completion callback cleared that flag.
+    renderHook(() => useMiniPlayerMotion({ edgeDocking: true }));
+    const entry = reactions.mock.calls.find(([prepare]) => {
+      const value = prepare();
+      return (
+        value !== null && typeof value === "object" && "atScreenEdge" in value
+      );
+    });
+    if (!entry) throw new Error("Missing edge-contact reaction");
+    const react = entry[1] as (
+      pose: MiniPlayerDockPose,
+      previous: MiniPlayerDockPose | null,
+    ) => void;
+    const beforeContact: MiniPlayerDockPose = {
+      ...(entry[0]() as MiniPlayerDockPose),
+      atScreenEdge: true,
+      width: 360,
+      height: 58,
+      x: 331,
+      size: 56,
+    };
+    // Independent geometry: 332 + half of a 56pt cover touches a 360pt wall.
+    const contact = { ...beforeContact, x: 332 };
+    react(contact, beforeContact);
+    expect(timing).toHaveBeenCalledTimes(1);
+    expect(timing).toHaveBeenLastCalledWith(
+      820,
+      expect.objectContaining({ duration: 820 }),
+    );
+
+    react(contact, beforeContact);
+    const shortTug = { ...contact, x: 329 };
+    react(shortTug, contact);
+    react(contact, shortTug);
+    expect(timing).toHaveBeenCalledTimes(1);
+
+    const pulledAway = { ...contact, x: 290 };
+    react(pulledAway, contact);
+    react(contact, pulledAway);
+    expect(timing).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("folded progress dial", () => {
+  it.each([
+    { platform: "android" as const, padding: 16, inset: -17 },
+    { platform: "ios" as const, padding: 0, inset: -1 },
+  ])(
+    "keeps the bar in place while sizing the edge touch area on $platform",
+    ({ platform, padding, inset }) => {
+      const platformOverride = jest.replaceProperty(Platform, "OS", platform);
+      try {
+        render(
+          <PlayerBarView
+            title="Episode under test"
+            edgeDocking
+            collapsed
+            isPlaying={false}
+            isLoading={false}
+            shouldPauseOnToggle={false}
+            onPress={jest.fn()}
+            onTogglePlay={jest.fn()}
+            onClose={jest.fn()}
+          />,
+        );
+        const bar = StyleSheet.flatten(
+          screen.getByTestId("mini-player").props.style,
+        );
+        const target = StyleSheet.flatten(
+          screen.getByTestId("mini-player-docked-control").props.style,
+        );
+        expect(bar.paddingVertical ?? 0).toBe(padding);
+        expect(bar.marginBottom ?? 0).toBe(padding ? -padding : 0);
+        expect(target).toMatchObject({ top: inset, bottom: inset });
+      } finally {
+        platformOverride.restore();
+      }
+    },
+  );
+
   it("expands on tap without navigating or changing playback", () => {
     const onCollapsedChange = jest.fn();
     const onPress = jest.fn();
@@ -416,6 +523,7 @@ describe("folded progress dial", () => {
     render(
       <PlayerBarView
         title="Episode under test"
+        edgeDocking
         collapsed
         isPlaying={false}
         isLoading={false}

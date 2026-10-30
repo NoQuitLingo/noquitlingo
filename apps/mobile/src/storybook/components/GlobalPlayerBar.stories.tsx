@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 
 import { PlayerBarView } from "../../components/PlayerBarView";
+import { MiniPlayerProgressRing } from "../../components/ui/MiniPlayerProgressRing";
 
 const meta = {
   title: "Components/Mobile/Global Player Bar",
@@ -11,15 +12,58 @@ export default meta;
 
 const localArtwork = require("../../../assets/icon.png") as number;
 
-function PlayerBarStoryFrame({
-  children,
-}: {
-  children: ReactNode;
-}) {
+function PlayerBarStoryFrame({ children }: { children: ReactNode }) {
   return <View className="relative h-28 bg-surface-canvas">{children}</View>;
 }
 
 const noop = () => {};
+
+function ProgressDialStory({
+  durationMillis = 1_000_000,
+  isPlaying = false,
+}: {
+  durationMillis?: number;
+  isPlaying?: boolean;
+}) {
+  const [collapsed, setCollapsed] = useState(true);
+  return (
+    <PlayerBarStoryFrame>
+      <PlayerBarView
+        title="Careful Listening: Stress Patterns"
+        artworkSource={localArtwork}
+        progressRing={
+          <MiniPlayerProgressRing
+            positionMillis={420_000}
+            durationMillis={durationMillis}
+          />
+        }
+        durationSeconds={durationMillis / 1000}
+        collapsed={collapsed}
+        onCollapsedChange={setCollapsed}
+        isPlaying={isPlaying}
+        isLoading={false}
+        shouldPauseOnToggle={isPlaying}
+        bottomClassName="bottom-3"
+        onPress={noop}
+        onTogglePlay={noop}
+        onOpenCurrentList={noop}
+        onClose={noop}
+      />
+    </PlayerBarStoryFrame>
+  );
+}
+
+export const FoldedLiquidCrown = {
+  render: () => <ProgressDialStory />,
+};
+
+export const FoldedLiquidCrownPlaying = {
+  render: () => <ProgressDialStory isPlaying />,
+};
+
+export const FoldedUnknownDuration = {
+  render: () => <ProgressDialStory durationMillis={0} />,
+};
 
 export const Playing = {
   render: () => (

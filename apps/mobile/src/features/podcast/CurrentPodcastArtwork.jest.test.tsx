@@ -1,4 +1,5 @@
 import React from "react";
+import { Text } from "react-native";
 import { act, render, screen } from "@testing-library/react-native";
 import { focusManager } from "@tanstack/react-query";
 import type { PodcastEpisode } from "@lumoralingo/api";
@@ -10,6 +11,7 @@ import {
 import {
   CurrentPodcastArtworkImage,
   CurrentPodcastArtworkProvider,
+  useCurrentPodcastArtworkEdgeSource,
 } from "./CurrentPodcastArtwork";
 
 let mockEpisode: PodcastEpisode | null;
@@ -78,9 +80,17 @@ function file(
     refreshFailed: false,
   };
 }
+function EdgeSourceProbe() {
+  const source = useCurrentPodcastArtworkEdgeSource(mockEpisode?.id);
+  return <Text testID="edge-source">{JSON.stringify(source ?? null)}</Text>;
+}
+const edgeSource = () =>
+  JSON.parse(screen.getByTestId("edge-source").props.children);
+
 function tree(view: "mini" | "full" = "full") {
   return (
     <CurrentPodcastArtworkProvider>
+      <EdgeSourceProbe />
       {mockEpisode ? (
         <CurrentPodcastArtworkImage
           key={view}
@@ -119,6 +129,7 @@ it("reopens with the same decoded artwork after a long background stay and warm-
   await act(async () => {});
   expect(screen.getByTestId("full").props.source).toBe(decodedImage);
   expect(screen.queryByTestId("full-placeholder")).toBeNull();
+  expect(edgeSource().uri).toBe("file:///cache/client-media/episode.image");
   expect(mockRead.mock.calls[0][0].key).toBe(
     "https://backend.test/api/podcast/episode/42/artwork?variant=large",
   );
@@ -168,6 +179,7 @@ it.each(["denial", "account ABA"])(
     });
     expect(screen.getByTestId("full").props.source).not.toBe(decodedImage);
     expect(screen.getByTestId("full-placeholder")).toBeTruthy();
+    expect(edgeSource()).toBeNull();
     expect(mockReleaseImage).toHaveBeenCalledTimes(1);
     if (reason === "denial")
       expect(screen.getByTestId("full").props.source).toBeNull();
@@ -191,7 +203,7 @@ it("releases a late native decode after playback changes instead of showing the 
   expect(mockReleaseImage).toHaveBeenCalledTimes(1);
 });
 
-it("keeps no-store artwork in its display lease, never the native loader/cache", async () => {
+it("shares no-store display bytes with the liquid without native URL loading or retention", async () => {
   mockRead.mockResolvedValue({
     ...file("data:image/webp;base64,AAAA"),
     transient: true,
@@ -199,12 +211,20 @@ it("keeps no-store artwork in its display lease, never the native loader/cache",
   const view = render(tree());
   await act(async () => {});
   expect(screen.getByTestId("full").props.cachePolicy).toBe("none");
+  expect(edgeSource()).toMatchObject({ kind: "display-bytes", base64: "AAAA" });
+  expect(edgeSource().identity).not.toContain("AAAA");
   expect(mockLoad).not.toHaveBeenCalled();
   view.rerender(tree("mini"));
   expect(screen.getByTestId("mini").props.source.uri).toBe(
     "data:image/webp;base64,AAAA",
   );
   expect(mockRead).toHaveBeenCalledTimes(1);
+  await act(async () => emit({ kind: "denied", scope: "account-a" }));
+  expect(edgeSource()).toBeNull();
+  expect(screen.getByTestId("mini").props.source).toBeNull();
+  expect(mockLoad).not.toHaveBeenCalled();
+  view.unmount();
+  expect(mockReleaseFile).toHaveBeenCalled();
 });
 
 it("does not acquire artwork without a current episode", async () => {

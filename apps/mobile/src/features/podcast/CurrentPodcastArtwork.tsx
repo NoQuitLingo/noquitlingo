@@ -18,6 +18,7 @@ import { getMobileMediaCache } from "../../lib/mobileClientCache";
 import { useMobileCachedImage } from "../../hooks/useMobileCachedImage";
 import { resolvePodcastPlayerArtworkUrls } from "./playerDisplayEpisode";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
+import type { MiniPlayerEdgeArtwork } from "../../components/ui/miniPlayerEdgeArtwork";
 
 type ArtworkModel = ReturnType<typeof useMobileCachedImage>;
 type DecodedArtwork = {
@@ -133,6 +134,34 @@ export function CurrentPodcastArtworkProvider({
       {children}
     </ArtworkContext.Provider>
   );
+}
+
+/** Share the current display lease, not a new fetch or longer-lived cache.
+ * Memory-only covers go straight to an in-memory decoder; they never enter a
+ * native URI loader. Withdrawal/episode changes retire both face and liquid. */
+export function useCurrentPodcastArtworkEdgeSource(
+  episodeId: number | undefined,
+): MiniPlayerEdgeArtwork | undefined {
+  const current = useContext(ArtworkContext);
+  if (!current || current.episodeId !== episodeId) return undefined;
+  const uri = current.model.data.uri;
+  if (uri?.startsWith("data:image/")) {
+    const marker = uri.indexOf(";base64,");
+    if (marker !== -1) {
+      return {
+        kind: "display-bytes",
+        identity: current.identity,
+        base64: uri.slice(marker + 8),
+      };
+    }
+  }
+  const decoded = current.decoded;
+  if (!decoded?.isCurrent()) return undefined;
+  return {
+    kind: "retained-file",
+    uri: decoded.uri,
+    identity: JSON.stringify([current.identity, decoded.uri]),
+  };
 }
 
 /** Mini/full player consume the same admitted source and, when available, the

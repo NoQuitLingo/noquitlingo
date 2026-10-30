@@ -28,8 +28,14 @@ import {
 } from "../features/podcast/playerControls";
 import { PlayerBarView } from "./PlayerBarView";
 import { MiniPlayerProgressRing } from "./ui/MiniPlayerProgressRing";
-import { MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO } from "./ui/useMiniPlayerMotion";
-import { CurrentPodcastArtworkImage } from "../features/podcast/CurrentPodcastArtwork";
+import {
+  MINI_PLAYER_DOCKED_ARTWORK_RADIUS_RATIO,
+  MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO,
+} from "./ui/miniPlayerDockGeometry";
+import {
+  CurrentPodcastArtworkImage,
+  useCurrentPodcastArtworkEdgeSource,
+} from "../features/podcast/CurrentPodcastArtwork";
 import { usePodcastCoverReturn } from "../features/podcast/PodcastCoverReturnTransition";
 import {
   PodcastCurrentListModal,
@@ -117,6 +123,7 @@ export default function PlayerBar() {
   const closeRequestRef = useRef(0);
   const isMountedRef = useRef(true);
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
+  const edgeArtwork = useCurrentPodcastArtworkEdgeSource(currentEpisode?.id);
   const isPlaying = usePodcastStore(selectIsPlaying);
   const playbackDuration = usePodcastStore((state) => state.duration);
   const isBuffering = usePodcastStore((state) => state.isBuffering);
@@ -165,9 +172,11 @@ export default function PlayerBar() {
       visible: !isHidden,
       circular: false,
       cornerRadiusRatio: miniPlayerCollapsed
-        ? MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO
+        ? insets.right === 0
+          ? MINI_PLAYER_DOCKED_ARTWORK_RADIUS_RATIO
+          : MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO
         : undefined,
-      layoutKey: `${playerBarPath}:${bottomOffset}:${miniPlayerCollapsed}`,
+      layoutKey: `${playerBarPath}:${bottomOffset}:${miniPlayerCollapsed}:${insets.left}:${insets.right}`,
     });
   }, [
     bottomOffset,
@@ -175,6 +184,8 @@ export default function PlayerBar() {
     hasActiveAudiobook,
     isDismissed,
     isHidden,
+    insets.left,
+    insets.right,
     miniPlayerCollapsed,
     playerBarPath,
     registerCoverTarget,
@@ -357,6 +368,8 @@ export default function PlayerBar() {
             testID="mini-player-artwork"
           />
         }
+        edgeDocking
+        edgeArtwork={edgeArtwork}
         progressRing={<PodcastMiniPlayerProgressRing />}
         durationSeconds={currentEpisode.duration_seconds}
         isPlaying={isPlaying}

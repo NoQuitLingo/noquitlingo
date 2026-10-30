@@ -1,0 +1,217 @@
+import { useState } from "react";
+import { act, renderHook } from "@testing-library/react-native";
+import { withSpring } from "react-native-reanimated";
+import * as Worklets from "react-native-worklets";
+import { useMiniPlayerMotion } from "./useMiniPlayerMotion";
+
+const pendingRN: Array<() => void> = [];
+const mockSprings: Array<(finished: boolean) => void> = [];
+
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 24, left: 0 }),
+}));
+jest.mock("react-native-reanimated", () => {
+  const React = require("react");
+  return {
+    ...require("react-native-reanimated/mock"),
+    useReducedMotion: () => false,
+    useSharedValue: (value: unknown) => React.useRef({ value }).current,
+    useDerivedValue: (compute: () => unknown) => ({
+      get value() {
+        return compute();
+      },
+    }),
+    withSpring: jest.fn(
+      (
+        target: number,
+        _config: unknown,
+        complete: (finished: boolean) => void,
+      ) => {
+        mockSprings.push(complete);
+        return target;
+      },
+    ),
+  };
+});
+
+beforeEach(() => {
+  pendingRN.length = 0;
+  mockSprings.length = 0;
+  jest.clearAllMocks();
+  jest.spyOn(Worklets, "scheduleOnRN").mockImplementation((fn, ...args) => {
+    pendingRN.push(() => fn(...args));
+  });
+});
+afterEach(() => jest.restoreAllMocks());
+
+function flushRN() {
+  // Separate RN deliveries may commit separately while the UI thread keeps
+  // handling input. Do not hide the race by batching every delivery together.
+  while (pendingRN.length) act(() => pendingRN.shift()!());
+}
+function controlledPlayer() {
+  return renderHook(() => {
+    const [collapsed, onCollapsedChange] = useState(false);
+    return useMiniPlayerMotion({
+      edgeDocking: true,
+      collapsed,
+      onCollapsedChange,
+    });
+  });
+}
+function handlers(motion: ReturnType<typeof useMiniPlayerMotion>) {
+  // Only these pan payload fields are consumed by the hook. Keep the actual
+  // Gesture callbacks, rather than simulating the motion with a separate model.
+  return motion.gesture.handlers as unknown as {
+    onStart(event: { translationX: number }): void;
+    onUpdate(event: { translationX: number; velocityX: number }): void;
+    onEnd(
+      event: { translationX: number; velocityX: number },
+      success: boolean,
+    ): void;
+  };
+}
+function fold(motion: ReturnType<typeof useMiniPlayerMotion>) {
+  const pan = handlers(motion);
+  act(() => {
+    pan.onStart({ translationX: 4 });
+    pan.onUpdate({ translationX: 100, velocityX: 800 });
+    pan.onEnd({ translationX: 100, velocityX: 800 }, true);
+  });
+}
+
+it("keeps a reversed drag in place when the previous release reaches React late", () => {
+  const { result } = controlledPlayer();
+  fold(result.current);
+  const pan = handlers(result.current);
+  act(() => {
+    pan.onStart({ translationX: -4 });
+    pan.onUpdate({ translationX: -100, velocityX: -800 });
+    pan.onEnd({ translationX: -100, velocityX: -800 }, true);
+  });
+  expect(withSpring).toHaveBeenCalledTimes(2);
+  flushRN();
+  // A late fold acknowledgement must not add a trip back to the right before
+  // the unfold acknowledgement sends the cover left again.
+  expect(withSpring).toHaveBeenCalledTimes(2);
+  expect(result.current.isMoving).toBe(true);
+
+  act(() => {
+    mockSprings[0](false);
+    mockSprings[1](true);
+  });
+  flushRN();
+  expect(result.current.collapsed).toBe(false);
+  expect(result.current.isMoving).toBe(false);
+  expect(result.current.dockPose.value.progress).toBe(0);
+});
+
+it("ignores a completed spring's queued acknowledgement after a newer drag starts", () => {
+  const { result } = controlledPlayer();
+  fold(result.current);
+  act(() => mockSprings[0](true));
+  const pan = handlers(result.current);
+  act(() => {
+    pan.onStart({ translationX: -4 });
+    pan.onUpdate({ translationX: -34, velocityX: -600 });
+  });
+  const pulledProgress = result.current.dockPose.value.progress;
+  flushRN();
+  expect(result.current.dockPose.value.progress).toBe(pulledProgress);
+  expect(result.current.collapsed).toBe(false);
+  expect(result.current.isMoving).toBe(true);
+  expect(withSpring).toHaveBeenCalledTimes(1);
+});
+
+it("acknowledges only the settled destination without replacing its pan or restarting the spring", () => {
+  const { result } = controlledPlayer();
+  const gesture = result.current.gesture;
+  fold(result.current);
+  flushRN();
+  expect(result.current.collapsed).toBe(false);
+  act(() => mockSprings[0](true));
+  flushRN();
+  expect(result.current.collapsed).toBe(true);
+  expect(result.current.isMoving).toBe(false);
+  expect(result.current.gesture).toBe(gesture);
+  expect(withSpring).toHaveBeenCalledTimes(1);
+  expect(withSpring).toHaveBeenLastCalledWith(
+    1,
+    expect.objectContaining({ overshootClamping: true }),
+    expect.any(Function),
+  );
+
+  act(() => result.current.expand());
+  expect(withSpring).toHaveBeenCalledTimes(2);
+  act(() => mockSprings[1](true));
+  flushRN();
+  expect(result.current.collapsed).toBe(false);
+  expect(result.current.dockPose.value.progress).toBe(0);
+  expect(result.current.gesture).toBe(gesture);
+});
+
+it.each([
+  { velocity: -1200, clamped: false },
+  { velocity: 0, clamped: true },
+])(
+  "uses leftward rebound only for an inward flick ($velocity pt/s)",
+  ({ velocity, clamped }) => {
+    const { result } = renderHook(() =>
+      useMiniPlayerMotion({ collapsed: true, edgeDocking: true }),
+    );
+    const pan = handlers(result.current);
+    act(() => {
+      pan.onStart({ translationX: -4 });
+      pan.onUpdate({ translationX: -100, velocityX: velocity });
+      pan.onEnd({ translationX: -100, velocityX: velocity }, true);
+    });
+    expect(withSpring).toHaveBeenLastCalledWith(
+      0,
+      expect.objectContaining({ overshootClamping: clamped }),
+      expect.any(Function),
+    );
+  },
+);
+
+it("shows the expanded controls on arrival before the rebound finishes", () => {
+  const { result } = renderHook(() => {
+    const [collapsed, onCollapsedChange] = useState(true);
+    return useMiniPlayerMotion({
+      edgeDocking: true,
+      collapsed,
+      onCollapsedChange,
+    });
+  });
+  const pan = handlers(result.current);
+  act(() => {
+    pan.onStart({ translationX: -4 });
+    pan.onUpdate({ translationX: -100, velocityX: -1200 });
+    pan.onEnd({ translationX: -100, velocityX: -1200 }, true);
+  });
+  flushRN();
+  // The mock has reached the destination but deliberately hasn't completed the
+  // spring. Visual arrival must not wait for the reflected collapsed mode.
+  expect(result.current.isMoving).toBe(true);
+  expect(result.current.collapsed).toBe(true);
+  // Reanimated's Jest mock materializes the style instead of a native handle.
+  const backing = result.current.backingStyle as unknown as { opacity: number };
+  const details = result.current.detailsStyle as unknown as { opacity: number };
+  expect(backing.opacity).toBe(1);
+  expect(details.opacity).toBe(1);
+});
+
+it("keeps the cover's elastic position when a new drag picks it up left of rest", () => {
+  const { result } = controlledPlayer();
+  const pan = handlers(result.current);
+  act(() => {
+    pan.onStart({ translationX: 0 });
+    pan.onUpdate({ translationX: -20, velocityX: -500 });
+  });
+  const heldX = result.current.dockPose.value.x;
+  expect(heldX).toBeLessThan(41);
+  act(() => {
+    pan.onStart({ translationX: 0 });
+    pan.onUpdate({ translationX: 0, velocityX: 0 });
+  });
+  expect(result.current.dockPose.value.x).toBe(heldX);
+});

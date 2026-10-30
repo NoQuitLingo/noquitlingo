@@ -1,4 +1,10 @@
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import type { ImageProps } from "expo-image";
 import { useEffect, type ReactNode, type Ref } from "react";
 import { ListMusic, Music, Pause, Play, X } from "lucide-react-native";
@@ -10,6 +16,10 @@ import {
 import Animated from "react-native-reanimated";
 
 import { StateTransition } from "./ui/StateTransition";
+import {
+  MiniPlayerEdgeConnection,
+  MiniPlayerEdgeRipple,
+} from "./ui/MiniPlayerEdgeEffects";
 import {
   MiniPlayerCrownSheen,
   MiniPlayerProgressRing,
@@ -23,12 +33,22 @@ import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
 import { createThemedStyles } from "../theme/mobileTheme";
 import { rgbaToken } from "../styles/tokens";
 import { CachedCoverImage } from "./CachedCoverImage";
+import { MiniPlayerEdgeView } from "../../modules/mini-player-edge";
+import type { MiniPlayerEdgeArtwork } from "./ui/miniPlayerEdgeArtwork";
+
+const ANDROID_EDGE_TOUCH_PADDING = 16;
+
+const AnimatedEdgeExclusion = MiniPlayerEdgeView
+  ? Animated.createAnimatedComponent(MiniPlayerEdgeView)
+  : null;
 
 export type PlayerBarViewProps = {
   title: string;
   artworkSource?: ImageProps["source"];
   artwork?: ReactNode;
   progressRing?: ReactNode;
+  edgeDocking?: boolean;
+  edgeArtwork?: MiniPlayerEdgeArtwork;
   artworkRef?: Ref<View>;
   handoff?: PlayerBarHandoff;
   onArtworkLayout?: () => void;
@@ -58,6 +78,8 @@ export function PlayerBarView({
   artworkSource,
   artwork,
   progressRing,
+  edgeDocking = false,
+  edgeArtwork,
   artworkRef,
   handoff,
   onArtworkLayout,
@@ -94,15 +116,27 @@ export function PlayerBarView({
     onLayout,
     visibilityStyle,
     interactionProps,
+    edgeExclusionProps,
+    backingLayoutStyle,
     backingStyle,
+    surfaceLayoutStyle,
     surfaceStyle,
     clipStyle,
     rowStyle,
     detailsStyle,
+    dockPose,
+    edgeConnection,
+    edgeArtworkReady,
+    edgeCanvasLayoutStyle,
+    edgeCanvasStyle,
+    impactAge,
+    impactStrength,
+    artworkLayoutStyle,
     artworkStyle,
     artworkClipStyle,
     artworkShadowStyle,
     artworkEdgeStyle,
+    progressRingLayoutStyle,
     progressRingStyle,
     crownSheenStyle,
   } = useMiniPlayerMotion({
@@ -110,6 +144,7 @@ export function PlayerBarView({
     onCollapsedChange,
     visible: !hidden,
     playing: isPlaying && !isLoading && !hasPlaybackError,
+    edgeDocking,
     handoff,
   });
   useEffect(() => {
@@ -120,6 +155,12 @@ export function PlayerBarView({
   };
   const interactionBlocked = hidden || isMoving;
   const controlsHidden = interactionBlocked || collapsed;
+  const dockHitTarget = edgeDocking && collapsed;
+  const tallerEdgeTarget = edgeDocking && Platform.OS === "android";
+  const dockHitStyle = [
+    styles.dockHitTarget,
+    tallerEdgeTarget && styles.tallDockHitTarget,
+  ];
   const playbackLabel = hasPlaybackError
     ? canRetryPlaybackError
       ? t("podcast:player.playbackInterruptedTitle")
@@ -137,17 +178,19 @@ export function PlayerBarView({
   return (
     // The floating cover handles either direction. Keep the actual artwork
     // mounted underneath it so finishing a handoff does not reload the image.
-    <Animated.View
-      testID="mini-player"
-      needsOffscreenAlphaCompositing
-      animatedProps={interactionProps}
-      className={`absolute ${bottomOffset === undefined ? bottomClassName : ""} left-0 right-0 px-3 z-50`}
-      style={[
-        bottomOffset === undefined ? undefined : { bottom: bottomOffset },
-        visibilityStyle,
-      ]}
-    >
-      <GestureDetector gesture={gesture}>
+    <GestureDetector gesture={gesture}>
+      <Animated.View
+        testID="mini-player"
+        collapsable={false}
+        needsOffscreenAlphaCompositing
+        animatedProps={interactionProps}
+        className={`absolute ${bottomOffset === undefined ? bottomClassName : ""} left-0 right-0 z-50`}
+        style={[
+          bottomOffset === undefined ? undefined : { bottom: bottomOffset },
+          tallerEdgeTarget && styles.edgeTouchBounds,
+          visibilityStyle,
+        ]}
+      >
         <View
           collapsable={false}
           pointerEvents="box-none"
@@ -164,10 +207,33 @@ export function PlayerBarView({
               StyleSheet.absoluteFill,
               styles.backing,
               floatingGlassSurface,
+              backingLayoutStyle,
               backingStyle,
             ]}
           />
-          <Animated.View style={[styles.surface, surfaceStyle]}>
+          {edgeDocking && edgeArtwork ? (
+            <Animated.View
+              key={edgeArtwork.identity}
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={[
+                styles.edgeEffect,
+                edgeCanvasLayoutStyle,
+                edgeCanvasStyle,
+              ]}
+            >
+              <MiniPlayerEdgeConnection
+                artwork={edgeArtwork}
+                connection={edgeConnection}
+                pose={dockPose}
+                artworkReady={edgeArtworkReady}
+              />
+            </Animated.View>
+          ) : null}
+          <Animated.View
+            style={[styles.surface, surfaceLayoutStyle, surfaceStyle]}
+          >
             {/* Only the cover casts this shadow. Keep its soft edges outside
                 the row clip without exposing the row or enlarging hit bounds. */}
             <Animated.View
@@ -176,17 +242,79 @@ export function PlayerBarView({
               importantForAccessibility="no-hide-descendants"
               style={[
                 styles.artworkShadow,
-                artworkDepth.shadow,
+                isMoving ? artworkDepth.flightShadow : artworkDepth.shadow,
+                artworkLayoutStyle,
                 artworkShadowStyle,
               ]}
             />
+            <Animated.View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={[styles.artworkFrame, artworkLayoutStyle, artworkStyle]}
+            >
+              {/* Measure the image independently of the folding clip. */}
+              <Animated.View
+                ref={artworkRef}
+                onLayout={onArtworkLayout}
+                collapsable={false}
+                style={[styles.artwork, styles.artworkClip, artworkClipStyle]}
+              >
+                {/* Composite the square image and its matte first, then apply
+                    the single rounded clip above. A second rounded dark backing
+                    can show through the image's antialiased edge as a rim. */}
+                <View
+                  renderToHardwareTextureAndroid
+                  style={[
+                    styles.artwork,
+                    { backgroundColor: colors.surface.mediaCanvas },
+                  ]}
+                >
+                  {artwork ??
+                    (artworkSource ? (
+                      <CachedCoverImage
+                        source={artworkSource}
+                        contentFit="cover"
+                        style={styles.artwork}
+                        transition={0}
+                      />
+                    ) : (
+                      <View
+                        style={[
+                          styles.artwork,
+                          styles.artworkFallback,
+                          STYLE_PLAYER_COVER_FALLBACK,
+                        ]}
+                      >
+                        <Music size={16} color={colors.text.muted} />
+                      </View>
+                    ))}
+                </View>
+                <Animated.View
+                  pointerEvents="none"
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  style={[
+                    StyleSheet.absoluteFill,
+                    artworkDepth.edge,
+                    artworkEdgeStyle,
+                  ]}
+                />
+              </Animated.View>
+            </Animated.View>
             <Animated.View style={[styles.clip, clipStyle]}>
               <Animated.View style={[styles.row, rowStyle]}>
                 {/* Gesture Handler cancels a press when the parent pan wins.
-                    The same button and artwork remain mounted in both modes. */}
+                    The artwork remains mounted in both modes; the edge dock
+                    gets its own full-surface hit target below. */}
                 <GesturePressable
                   cancelable
-                  disabled={interactionBlocked}
+                  disabled={interactionBlocked || dockHitTarget}
+                  accessible={!dockHitTarget}
+                  accessibilityElementsHidden={dockHitTarget}
+                  importantForAccessibility={
+                    dockHitTarget ? "no-hide-descendants" : "auto"
+                  }
                   onPress={guardPress(collapsed ? expand : onPress)}
                   style={styles.openPlayer}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 0 }}
@@ -202,49 +330,10 @@ export function PlayerBarView({
                     disabled: interactionBlocked,
                   }}
                 >
-                  <Animated.View style={[styles.artworkFrame, artworkStyle]}>
-                    {/* Measure the image independently of the folding clip. */}
-                    <Animated.View
-                      ref={artworkRef}
-                      onLayout={onArtworkLayout}
-                      collapsable={false}
-                      style={[
-                        styles.artwork,
-                        styles.artworkClip,
-                        artworkClipStyle,
-                      ]}
-                    >
-                      {artwork ??
-                        (artworkSource ? (
-                          <CachedCoverImage
-                            source={artworkSource}
-                            contentFit="cover"
-                            style={styles.artwork}
-                            transition={0}
-                          />
-                        ) : (
-                          <View
-                            style={[
-                              styles.artwork,
-                              styles.artworkFallback,
-                              STYLE_PLAYER_COVER_FALLBACK,
-                            ]}
-                          >
-                            <Music size={16} color={colors.text.muted} />
-                          </View>
-                        ))}
-                      <Animated.View
-                        pointerEvents="none"
-                        accessibilityElementsHidden
-                        importantForAccessibility="no-hide-descendants"
-                        style={[
-                          StyleSheet.absoluteFill,
-                          artworkDepth.edge,
-                          artworkEdgeStyle,
-                        ]}
-                      />
-                    </Animated.View>
-                  </Animated.View>
+                  <View
+                    pointerEvents="none"
+                    style={styles.artworkPlaceholder}
+                  />
                   <Animated.View style={[styles.title, detailsStyle]}>
                     <Text
                       className="text-text-primary text-xs font-bold font-sans"
@@ -370,64 +459,138 @@ export function PlayerBarView({
                   </GesturePressable>
                 </Animated.View>
               </Animated.View>
-              {/* The crown overlaps the cover, but never owns a separate tap. */}
+            </Animated.View>
+            {/* The crown overlaps the cover, but never owns a separate tap. */}
+            <Animated.View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={[
+                styles.progressRing,
+                progressRingLayoutStyle,
+                progressRingStyle,
+              ]}
+            >
+              {progressRing ?? <MiniPlayerProgressRing />}
               <Animated.View
                 pointerEvents="none"
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                style={[styles.progressRing, progressRingStyle]}
+                style={[StyleSheet.absoluteFill, crownSheenStyle]}
               >
-                {progressRing ?? <MiniPlayerProgressRing />}
-                <Animated.View
-                  pointerEvents="none"
-                  style={[StyleSheet.absoluteFill, crownSheenStyle]}
-                >
-                  <MiniPlayerCrownSheen />
-                </Animated.View>
+                <MiniPlayerCrownSheen />
               </Animated.View>
             </Animated.View>
+            {edgeDocking && AnimatedEdgeExclusion ? (
+              <AnimatedEdgeExclusion
+                collapsable={false}
+                pointerEvents="none"
+                accessible={false}
+                importantForAccessibility="no-hide-descendants"
+                animatedProps={edgeExclusionProps}
+                style={dockHitStyle}
+              />
+            ) : null}
+            {edgeDocking ? (
+              <GesturePressable
+                testID="mini-player-docked-control"
+                cancelable
+                disabled={!dockHitTarget || interactionBlocked}
+                pointerEvents={
+                  dockHitTarget && !interactionBlocked ? "auto" : "none"
+                }
+                accessible={dockHitTarget}
+                accessibilityElementsHidden={!dockHitTarget}
+                importantForAccessibility={
+                  dockHitTarget ? "auto" : "no-hide-descendants"
+                }
+                accessibilityRole="button"
+                accessibilityLabel={t("podcast:player.expandMiniPlayer", {
+                  title,
+                })}
+                accessibilityState={{
+                  expanded: false,
+                  disabled: interactionBlocked,
+                }}
+                onPress={guardPress(expand)}
+                style={dockHitStyle}
+              />
+            ) : null}
           </Animated.View>
+          {edgeDocking ? (
+            <Animated.View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={[
+                styles.edgeEffect,
+                styles.edgeRipple,
+                edgeCanvasLayoutStyle,
+                edgeCanvasStyle,
+              ]}
+            >
+              <MiniPlayerEdgeRipple
+                pose={dockPose}
+                age={impactAge}
+                strength={impactStrength}
+              />
+            </Animated.View>
+          ) : null}
         </View>
-      </GestureDetector>
-    </Animated.View>
+      </Animated.View>
+    </GestureDetector>
   );
 }
 
-const artworkDepthStyles = createThemedStyles(({ colors, colorScheme }) => ({
-  shadow: {
-    // Values are for the unscaled 40pt frame; folding scales it to 44pt.
-    // Contact shadow first, then the softer downward lift from prototype G.
-    boxShadow: [
-      {
-        offsetX: 0,
-        offsetY: 0.94,
-        blurRadius: 1.38,
-        color: rgbaToken(
-          colors.overlay.scrimRgb,
-          colorScheme === "dark" ? 0.4 : 0.23,
-        ),
-      },
-      {
-        offsetX: 0,
-        offsetY: 4.38,
-        blurRadius: 7.25,
-        color: rgbaToken(
-          colors.overlay.scrimRgb,
-          colorScheme === "dark" ? 0.52 : 0.25,
-        ),
-      },
-    ],
-  },
-  edge: {
-    borderWidth: 0.5,
-    borderColor: rgbaToken(
-      colors.surface.inverseRgb,
-      colorScheme === "dark" ? 0.21 : 0.27,
+const artworkDepthStyles = createThemedStyles(({ colors, colorScheme }) => {
+  const lift = {
+    offsetX: 0,
+    offsetY: 4.38,
+    blurRadius: 7.25,
+    color: rgbaToken(
+      colors.overlay.scrimRgb,
+      colorScheme === "dark" ? 0.52 : 0.25,
     ),
-  },
-}));
+  };
+  return {
+    // A travelling cover keeps its soft lift, not a tight ink-like contact rim.
+    flightShadow: { boxShadow: [lift] },
+    shadow: {
+      // Values are for the unscaled 40pt frame; folding scales with the artwork.
+      // Contact shadow first, then the softer downward lift from prototype G.
+      boxShadow: [
+        {
+          offsetX: 0,
+          offsetY: 0.94,
+          blurRadius: 1.38,
+          color: rgbaToken(
+            colors.overlay.scrimRgb,
+            colorScheme === "dark" ? 0.4 : 0.23,
+          ),
+        },
+        lift,
+      ],
+    },
+    edge: {
+      borderWidth: 0.5,
+      borderColor: rgbaToken(
+        colors.surface.inverseRgb,
+        colorScheme === "dark" ? 0.21 : 0.27,
+      ),
+    },
+  };
+});
 
 const styles = StyleSheet.create({
+  // The recognizer's native host must include the extra touch area. Keep the
+  // inner bar's measured geometry and screen position unchanged by offsetting
+  // the bottom padding; expanding only a child rect would leave a dead strip.
+  edgeTouchBounds: {
+    paddingVertical: ANDROID_EDGE_TOUCH_PADDING,
+    marginBottom: -ANDROID_EDGE_TOUCH_PADDING,
+  },
+  tallDockHitTarget: {
+    top: -1 - ANDROID_EDGE_TOUCH_PADDING,
+    bottom: -1 - ANDROID_EDGE_TOUCH_PADDING,
+  },
   gestureHost: {
     alignItems: "flex-end",
     direction: "ltr",
@@ -442,10 +605,11 @@ const styles = StyleSheet.create({
   },
   clip: {
     overflow: "hidden",
+    zIndex: 3,
   },
   progressRing: {
     position: "absolute",
-    zIndex: 2,
+    zIndex: 4,
     // Match Android native stacking above the elevated artwork frame.
     elevation: 3,
   },
@@ -466,6 +630,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginRight: 8,
   },
+  // Include the transparent 1pt border so the entire dock is tappable and
+  // accessible, rather than just the title button inside the clipped row.
+  dockHitTarget: {
+    position: "absolute",
+    left: -1,
+    right: -1,
+    top: -1,
+    bottom: -1,
+    zIndex: 5,
+  },
+  edgeEffect: { position: "absolute", zIndex: 1 },
+  edgeRipple: { zIndex: 3, elevation: 3 },
   artworkShadow: {
     position: "absolute",
     // The foreground has a 1pt border; absolute children start inside it.
@@ -474,6 +650,13 @@ const styles = StyleSheet.create({
     height: 40,
   },
   artworkFrame: {
+    position: "absolute",
+    left: 8,
+    width: 40,
+    height: 40,
+    zIndex: 2,
+  },
+  artworkPlaceholder: {
     width: 40,
     height: 40,
     marginRight: 12,

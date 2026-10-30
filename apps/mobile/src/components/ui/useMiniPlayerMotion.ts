@@ -1,13 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   AppState,
   Platform,
+  useWindowDimensions,
   type AppStateStatus,
   type LayoutChangeEvent,
   type ViewProps,
   type ViewStyle,
 } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   cancelAnimation,
   Easing,
@@ -16,8 +25,10 @@ import {
   ReduceMotion,
   runOnUI,
   useAnimatedProps,
+  useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
+  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSpring,
@@ -28,6 +39,24 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { rgbaToken } from "../../styles/tokens";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
+import {
+  clampUnit,
+  getMiniPlayerChromeOpacity,
+  getMiniPlayerDockPose,
+  getMiniPlayerReleaseSpring,
+  getMiniPlayerReleaseTarget,
+  MINI_PLAYER_GUTTER,
+  MINI_PLAYER_HEIGHT,
+  MINI_PLAYER_RIPPLE_DURATION,
+  smoothUnit,
+} from "./miniPlayerDockGeometry";
+
+import {
+  getMiniPlayerLiquidConnection,
+  MINI_PLAYER_EDGE_PADDING,
+} from "./miniPlayerLiquidGeometry";
+
+export { MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO } from "./miniPlayerDockGeometry";
 
 export type PlayerBarHandoff = {
   active: SharedValue<boolean>;
@@ -35,19 +64,11 @@ export type PlayerBarHandoff = {
   progress: SharedValue<number>;
 };
 
-const MIN_HEIGHT = 58;
-const DETAILS_FADE_END = 0.08;
-const BACKING_FADE_END = 0.18;
 // Outset box shadows require Android 9; retain the existing lift below that.
 const USE_LEGACY_ARTWORK_SHADOW =
   Platform.OS === "android" && Number(Platform.Version) < 28;
-// Glass sweep / Liquid crown uses a 12:64 corner-to-cover ratio.
-export const MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO = 12 / 64;
 const SPRING = {
-  damping: 26,
-  stiffness: 260,
-  mass: 0.9,
-  overshootClamping: true,
+  mass: 1,
   reduceMotion: ReduceMotion.System,
 };
 
@@ -56,15 +77,20 @@ export function useMiniPlayerMotion({
   onCollapsedChange,
   visible = true,
   playing = false,
+  edgeDocking = false,
   handoff,
 }: {
   collapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
   visible?: boolean;
   playing?: boolean;
+  edgeDocking?: boolean;
   handoff?: PlayerBarHandoff;
 }) {
   const { colors, floatingGlassSurface } = useMobileTheme();
+  const viewport = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
   const surfaceElevation =
     typeof floatingGlassSurface.elevation === "number"
       ? floatingGlassSurface.elevation
@@ -73,69 +99,298 @@ export function useMiniPlayerMotion({
   const [localCollapsed, setLocalCollapsed] = useState(false);
   const [isMoving, setIsMoving] = useState(false);
   const collapsed = controlledCollapsed ?? localCollapsed;
-  const isControlled = controlledCollapsed !== undefined;
+  const owner = useRef({
+    controlled: controlledCollapsed !== undefined,
+    onCollapsedChange,
+  });
+  const acknowledgedCollapsed = useRef(collapsed);
+  const mounted = useRef(true);
+  useLayoutEffect(() => {
+    owner.current = {
+      controlled: controlledCollapsed !== undefined,
+      onCollapsedChange,
+    };
+  }, [controlledCollapsed, onCollapsedChange]);
+  const generation = useSharedValue(0);
   const progress = useSharedValue(collapsed ? 1 : 0);
   const target = useSharedValue(collapsed ? 1 : 0);
-  const width = useSharedValue(0);
-  const height = useSharedValue(MIN_HEIGHT);
+  const width = useSharedValue(viewport.width);
+  const height = useSharedValue(MINI_PLAYER_HEIGHT);
   const dragOrigin = useSharedValue(0);
+  const dragStartTranslation = useSharedValue(0);
   const dragDistance = useSharedValue(1);
   const dragging = useSharedValue(false);
   const crownPulse = useSharedValue(0);
-  const plateOpacity = useDerivedValue(() =>
-    interpolate(
+  const moving = useSharedValue(false);
+  const edgeArtworkReady = useSharedValue(false);
+  const crownReveal = useSharedValue(collapsed ? 1 : 0);
+  const impactAge = useSharedValue(MINI_PLAYER_RIPPLE_DURATION);
+  const impactStrength = useSharedValue(0);
+  const impactVelocity = useSharedValue(0);
+  const impactArmed = useSharedValue(!collapsed);
+  const basePose = useDerivedValue(() =>
+    getMiniPlayerDockPose(
+      width.value,
+      height.value,
       progress.value,
-      [DETAILS_FADE_END, BACKING_FADE_END],
-      [1, 0],
-      Extrapolation.CLAMP,
+      edgeDocking,
+      insets.left,
+      insets.right,
     ),
   );
-
-  const commitCollapsed = useCallback(
-    (next: boolean) => {
-      if (!isControlled) setLocalCollapsed(next);
-      onCollapsedChange?.(next);
-    },
-    [isControlled, onCollapsedChange],
+  const dockPose = useDerivedValue(() => {
+    const pose = basePose.value;
+    const pressure =
+      impactAge.value < 500
+        ? impactStrength.value * Math.exp(-impactAge.value * 0.011)
+        : 0;
+    const sx = 1 - pressure * 0.035;
+    const sy = 1 + pressure * 0.025;
+    return {
+      ...pose,
+      halfWidth: (pose.size * sx) / 2,
+      halfHeight: (pose.size * sy) / 2,
+      radiusX: pose.radius * sx,
+      radiusY: pose.radius * sy,
+    };
+  });
+  const edgeConnection = useDerivedValue(() =>
+    getMiniPlayerLiquidConnection(dockPose.value),
+  );
+  const chromeOpacity = useDerivedValue(() =>
+    getMiniPlayerChromeOpacity(basePose.value),
   );
 
-  const expand = useCallback(() => {
-    // Block a second tap immediately; the mode effect starts the same spring
-    // used by a swipe, without invoking the owner's navigation callback.
-    setIsMoving(true);
-    commitCollapsed(false);
-  }, [commitCollapsed]);
+  // Contact starts one finite animation, not a permanently ticking frame loop.
+  // Do not gate this on `moving`: the spring may finish on the contact frame
+  // and clear that flag before this reaction runs. Crossing + arming owns the
+  // impact, and a short sticky tug cannot repeatedly retrigger it.
+  useAnimatedReaction(
+    () => basePose.value,
+    (pose, previous) => {
+      if (!pose.atScreenEdge || !visible || handoff?.active.value) return;
+      if (
+        pose.x <
+        getMiniPlayerDockPose(pose.width, pose.height, 1, true).x - 32
+      ) {
+        impactArmed.value = true;
+      }
+      if (
+        !previous ||
+        !impactArmed.value ||
+        reduceMotion ||
+        pose.x + pose.size / 2 < pose.width ||
+        previous.x + previous.size / 2 >= previous.width
+      )
+        return;
+      impactArmed.value = false;
+      impactStrength.value =
+        0.22 + 0.78 * clampUnit(Math.abs(impactVelocity.value) / 1500);
+      cancelAnimation(impactAge);
+      impactAge.value = 0;
+      impactAge.value = withTiming(MINI_PLAYER_RIPPLE_DURATION, {
+        duration: MINI_PLAYER_RIPPLE_DURATION,
+        easing: Easing.linear,
+        reduceMotion: ReduceMotion.System,
+      });
+    },
+  );
+
+  useAnimatedReaction(
+    () =>
+      !visible || handoff?.active.value ? -2 : moving.value ? -1 : target.value,
+    (mode, previous) => {
+      if (mode === previous) return;
+      cancelAnimation(crownReveal);
+      // The dock badge still waits for contact to settle. Expanded controls
+      // instead follow the cover's arrival, not the tail of its rebound.
+      crownReveal.value =
+        mode === 1
+          ? withTiming(1, { duration: 90, reduceMotion: ReduceMotion.System })
+          : 0;
+    },
+  );
+
+  const publishMotionState = useCallback(
+    (version: number, inMotion: boolean, destination: number) => {
+      // UI input can outrun React. A queued completion from the previous swipe
+      // must not enable controls or acknowledge an obsolete destination.
+      if (!mounted.current || version !== generation.value) return;
+      setIsMoving(inMotion);
+      if (inMotion) return;
+      const next = destination === 1;
+      if (acknowledgedCollapsed.current === next) return;
+      acknowledgedCollapsed.current = next;
+      if (!owner.current.controlled) setLocalCollapsed(next);
+      owner.current.onCollapsedChange?.(next);
+    },
+    [generation],
+  );
+
+  useAnimatedReaction(
+    () => progress.value,
+    (value, previous) => {
+      if (
+        previous === null ||
+        previous >= 0 ||
+        value < 0 ||
+        !moving.value ||
+        dragging.value ||
+        target.value !== 0
+      )
+        return;
+      // One leftward excursion, then stop as it returns to rest. Do not let
+      // another spring oscillation pull the expanded bar back toward the dock.
+      cancelAnimation(progress);
+      progress.value = 0;
+      moving.value = false;
+      scheduleOnRN(publishMotionState, generation.value, false, 0);
+    },
+  );
 
   const settle = useCallback(
     (next: number, velocity = 0) => {
       "worklet";
       target.value = next;
-      progress.value = withSpring(next, { ...SPRING, velocity }, (finished) => {
-        // An interrupted spring must not re-enable buttons during the new drag.
-        if (finished) scheduleOnRN(setIsMoving, false);
-      });
+      moving.value = true;
+      const version = generation.value;
+      const expanded = getMiniPlayerDockPose(
+        width.value,
+        height.value,
+        0,
+        edgeDocking,
+        insets.left,
+        insets.right,
+      );
+      const folded = getMiniPlayerDockPose(
+        width.value,
+        height.value,
+        1,
+        edgeDocking,
+        insets.left,
+        insets.right,
+      );
+      const distance = Math.max(1, folded.x - expanded.x);
+      impactVelocity.value = next === 1 ? Math.max(120, Math.abs(velocity)) : 0;
+      progress.value = withSpring(
+        next,
+        {
+          ...SPRING,
+          ...getMiniPlayerReleaseSpring(velocity, distance),
+          // The right wall remains firm. Only an inward flick gets the small
+          // left-end rebound; taps and slow releases retain their gentle snap.
+          overshootClamping: next !== 0 || velocity >= -380,
+        },
+        (finished) => {
+          if (finished && version === generation.value && !dragging.value) {
+            moving.value = false;
+            // Publish only after settling: React/Fabric work at release can
+            // interrupt the flight, and its echoed mode can restart an old spring.
+            scheduleOnRN(publishMotionState, version, false, next);
+          }
+        },
+      );
     },
-    [progress, target],
+    [
+      dragging,
+      edgeDocking,
+      generation,
+      height,
+      impactVelocity,
+      insets.left,
+      insets.right,
+      moving,
+      progress,
+      publishMotionState,
+      target,
+      width,
+    ],
   );
 
-  useEffect(() => {
-    // The owner remembers the mode across route changes. It can also change it
-    // externally; gesture commits already have this target and don't restart.
-    runOnUI((next: number) => {
-      if (target.value === next) return;
+  const expand = useCallback(() => {
+    // Taps, like pans, start on the UI thread; React only records the final mode.
+    runOnUI(() => {
+      if (!visible || handoff?.active.value) return;
+      generation.value += 1;
       cancelAnimation(progress);
       dragging.value = false;
-      scheduleOnRN(setIsMoving, true);
+      scheduleOnRN(publishMotionState, generation.value, true, 0);
+      settle(0);
+    })();
+  }, [
+    dragging,
+    generation,
+    handoff,
+    progress,
+    publishMotionState,
+    settle,
+    visible,
+  ]);
+
+  useLayoutEffect(() => {
+    // An acknowledgement is not a new motion request. Only a genuinely external
+    // mode change may replace the current UI-thread destination.
+    if (acknowledgedCollapsed.current === collapsed) return;
+    acknowledgedCollapsed.current = collapsed;
+    runOnUI((next: number) => {
+      generation.value += 1;
+      cancelAnimation(progress);
+      dragging.value = false;
+      scheduleOnRN(publishMotionState, generation.value, true, next);
       settle(next);
     })(collapsed ? 1 : 0);
-  }, [collapsed, dragging, progress, settle, target]);
+  }, [collapsed, dragging, generation, progress, publishMotionState, settle]);
 
-  useEffect(
-    () => () => {
-      cancelAnimation(progress);
+  const park = useCallback(() => {
+    "worklet";
+    generation.value += 1;
+    cancelAnimation(progress);
+    cancelAnimation(impactAge);
+    cancelAnimation(crownReveal);
+    crownReveal.value = target.value === 1 ? 1 : 0;
+    progress.value = target.value;
+    impactAge.value = MINI_PLAYER_RIPPLE_DURATION;
+    impactArmed.value = target.value === 0;
+    dragging.value = false;
+    moving.value = false;
+    scheduleOnRN(publishMotionState, generation.value, false, target.value);
+  }, [
+    crownReveal,
+    dragging,
+    generation,
+    impactAge,
+    impactArmed,
+    moving,
+    progress,
+    publishMotionState,
+    target,
+  ]);
+
+  useEffect(() => {
+    if (!visible || AppState.currentState !== "active") runOnUI(park)();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") runOnUI(park)();
+    });
+    return () => subscription.remove();
+  }, [park, visible]);
+  useAnimatedReaction(
+    () => handoff?.active.value ?? false,
+    (active) => {
+      if (active) park();
     },
-    [progress],
   );
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      runOnUI(() => {
+        generation.value += 1;
+        cancelAnimation(progress);
+        cancelAnimation(impactAge);
+        cancelAnimation(crownReveal);
+      })();
+    };
+  }, [crownReveal, generation, impactAge, progress]);
 
   useEffect(() => {
     // Animate only the small crown, on the UI thread, while visibly playing.
@@ -170,11 +425,18 @@ export function useMiniPlayerMotion({
 
   const onLayout = useCallback(
     ({ nativeEvent }: LayoutChangeEvent) => {
-      // Measure the stationary host, never the surface whose width is animated.
-      width.value = nativeEvent.layout.width;
-      height.value = Math.max(MIN_HEIGHT, nativeEvent.layout.height);
+      // A resized viewport cancels the gesture in its previous coordinate space.
+      runOnUI((nextWidth: number, nextHeight: number) => {
+        if (width.value === nextWidth && height.value === nextHeight) return;
+        park();
+        width.value = nextWidth;
+        height.value = nextHeight;
+      })(
+        nativeEvent.layout.width,
+        Math.max(MINI_PLAYER_HEIGHT, nativeEvent.layout.height),
+      );
     },
-    [height, width],
+    [height, park, width],
   );
 
   const gesture = useMemo(
@@ -184,26 +446,54 @@ export function useMiniPlayerMotion({
         .onTouchesDown((_event, manager) => {
           if (handoff?.active.value) manager.fail();
         })
-        .activeOffsetX([-10, 10])
+        // Keep one recognizer through fold/unfold acknowledgements, including
+        // when a new pointer arrives before React has received the last mode.
+        .activeOffsetX(edgeDocking ? [-4, 4] : [-10, 10])
         .failOffsetY([-12, 12])
         .maxPointers(1)
         .shouldCancelWhenOutside(false)
-        .onStart(() => {
+        .onStart((event) => {
           if (width.value <= height.value) return;
+          generation.value += 1;
           cancelAnimation(progress);
+          const expanded = getMiniPlayerDockPose(
+            width.value,
+            height.value,
+            0,
+            edgeDocking,
+            insets.left,
+            insets.right,
+          );
+          const folded = getMiniPlayerDockPose(
+            width.value,
+            height.value,
+            1,
+            edgeDocking,
+            insets.left,
+            insets.right,
+          );
           dragOrigin.value = progress.value;
-          dragDistance.value = Math.max(1, width.value - height.value);
+          dragStartTranslation.value = event.translationX;
+          dragDistance.value = Math.max(1, folded.x - expanded.x);
           dragging.value = true;
-          scheduleOnRN(setIsMoving, true);
+          moving.value = true;
+          scheduleOnRN(
+            publishMotionState,
+            generation.value,
+            true,
+            target.value,
+          );
         })
         .onUpdate((event) => {
           if (!dragging.value) return;
-          progress.value = Math.max(
-            0,
-            Math.min(
-              1,
-              dragOrigin.value + event.translationX / dragDistance.value,
-            ),
+          impactVelocity.value = event.velocityX;
+          // Preserve an in-flight left rebound when picked up again. The pose
+          // rubber-bands negative progress; the physical right wall stays firm.
+          progress.value = Math.min(
+            1,
+            dragOrigin.value +
+              (event.translationX - dragStartTranslation.value) /
+                dragDistance.value,
           );
         })
         .onEnd((event, success) => {
@@ -213,19 +503,13 @@ export function useMiniPlayerMotion({
             settle(target.value);
             return;
           }
-          const distance = dragDistance.value;
-          const isFling =
-            Math.abs(event.velocityX) >= 550 &&
-            Math.abs(event.translationX) >= 12;
-          const isSwipe =
-            Math.abs(event.translationX) >= Math.min(48, distance * 0.25);
-          let next = target.value;
-          if (isFling) next = event.velocityX > 0 ? 1 : 0;
-          else if (isSwipe) next = event.translationX > 0 ? 1 : 0;
-
-          const changed = next !== target.value;
-          settle(next, event.velocityX / distance);
-          if (changed) scheduleOnRN(commitCollapsed, next === 1);
+          const next = getMiniPlayerReleaseTarget(
+            target.value,
+            event.translationX,
+            event.velocityX,
+            dragDistance.value,
+          );
+          settle(next, event.velocityX);
         })
         .onFinalize(() => {
           // Recover an active drag if cancellation bypassed onEnd. Ordinary
@@ -235,13 +519,20 @@ export function useMiniPlayerMotion({
           settle(target.value);
         }),
     [
-      commitCollapsed,
       dragDistance,
       dragOrigin,
+      dragStartTranslation,
       dragging,
+      generation,
       handoff,
       height,
+      edgeDocking,
+      impactVelocity,
+      insets.left,
+      insets.right,
+      moving,
       progress,
+      publishMotionState,
       settle,
       target,
       visible,
@@ -275,50 +566,116 @@ export function useMiniPlayerMotion({
     importantForAccessibility:
       !visible || handoff?.active.value ? "no-hide-descendants" : "auto",
   }));
-  const backingStyle = useAnimatedStyle(() => ({
-    // This is the stationary, full-width layer. The details are already gone
-    // before it fades, and return only after it is fully painted again.
-    opacity: plateOpacity.value,
+  const edgeExclusionProps = useAnimatedProps(() => ({
+    // Android decides edge ownership at pointer-down. Release the exclusion
+    // once the cover is pulled inward, hidden, or handed to the full player.
+    active:
+      visible &&
+      basePose.value.atScreenEdge &&
+      progress.value > 0.999 &&
+      !handoff?.active.value,
   }));
-  const surfaceStyle = useAnimatedStyle(() => ({
-    // Animate real bounds, not scaleX: borders, clipping and native hit testing
-    // must describe the same shape. The fixed-width inner row never reflows.
-    width:
-      width.value > 0
-        ? width.value +
-          (Math.min(height.value, width.value) - width.value) * progress.value
-        : collapsed
-          ? height.value
-          : ("100%" as const),
-    borderRadius: 16 - 5 * progress.value,
-    // Only the foreground travels. Its transparent border preserves layout;
-    // it must not paint a shrinking plate or cast a rectangle-shaped shadow.
+  // Reanimated's native fast path admits a whole style update, not selected
+  // fields. Even a constant width/top in a moving style forces a Fabric commit.
+  // Keep layout-only mappers independent of progress and impact entirely.
+  const backingLayoutStyle = {
+    left: MINI_PLAYER_GUTTER + insets.left,
+    right: MINI_PLAYER_GUTTER + insets.right,
+  };
+  const backingStyle = useAnimatedStyle(() => ({
+    opacity: chromeOpacity.value.backing,
+  }));
+  const surfaceLayoutStyle = useAnimatedStyle(() => ({
+    width: getMiniPlayerDockPose(
+      width.value,
+      height.value,
+      0,
+      edgeDocking,
+      insets.left,
+      insets.right,
+    ).expandedWidth,
+    marginRight: MINI_PLAYER_GUTTER + insets.right,
+    borderRadius: 16,
     borderWidth: 1,
     backgroundColor: clearSurface,
     borderColor: clearSurface,
-    // Android sorts native elevation as well as sibling zIndex. Keep this
-    // transparent foreground above the stationary glass without its own shadow.
     elevation: surfaceElevation + 1,
     shadowColor: clearSurface,
     shadowOpacity: 0,
   }));
+  const surfaceStyle = useAnimatedStyle((): ViewStyle => {
+    const pose = basePose.value;
+    if (pose.atScreenEdge) {
+      return {
+        transform: [
+          { translateX: pose.surfaceLeft - MINI_PLAYER_GUTTER - insets.left },
+        ],
+      };
+    }
+    // A cutout/floating tile still needs its bounded surface, not an offscreen
+    // tail. It intentionally retains the ordinary layout animation fallback.
+    return {
+      width: pose.surfaceWidth,
+      marginRight: pose.marginRight,
+      transform: [{ translateX: 0 }],
+    };
+  });
   const clipStyle = useAnimatedStyle(() => ({
     // A circular clip would cut off both the square cover and corner crown.
-    borderRadius: 15 - 5 * progress.value,
+    borderRadius: basePose.value.atScreenEdge
+      ? 15
+      : 15 - 5 * basePose.value.progress,
   }));
   const rowStyle = useAnimatedStyle(() => ({
-    width: width.value > 0 ? Math.max(0, width.value - 2) : ("100%" as const),
+    width: Math.max(0, basePose.value.expandedWidth - 2),
   }));
   const detailsStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(
-      progress.value,
-      [0, DETAILS_FADE_END],
-      [1, 0],
-      Extrapolation.CLAMP,
-    ),
+    opacity:
+      !visible || handoff?.active.value ? 0 : chromeOpacity.value.details,
   }));
-  const progressRingStyle = useAnimatedStyle((): ViewStyle => {
+  const progressRingLayoutStyle = useAnimatedStyle(() => {
+    const pose = getMiniPlayerDockPose(
+      width.value,
+      height.value,
+      0,
+      edgeDocking,
+      insets.left,
+      insets.right,
+    );
     const canvas = height.value - 2;
+    return pose.atScreenEdge
+      ? { left: 0, top: 0, width: 19, height: 19 }
+      : {
+          left: canvas * (36 / 56),
+          top: canvas * (36 / 56),
+          width: canvas * (19 / 56),
+          height: canvas * (19 / 56),
+        };
+  });
+  const progressRingStyle = useAnimatedStyle((): ViewStyle => {
+    const pose = basePose.value;
+    if (pose.atScreenEdge) {
+      const inward = smoothUnit((pose.progress - 0.68) / 0.3);
+      return {
+        transform: [
+          {
+            translateX:
+              pose.x -
+              pose.surfaceLeft -
+              1 +
+              18 -
+              (12 + pose.size / 2) * inward -
+              9.5,
+          },
+          {
+            translateY: pose.y - 1 + 17 + Math.sin(inward * Math.PI) * 3 - 9.5,
+          },
+        ],
+        opacity: handoff?.active.value
+          ? 0
+          : crownReveal.value * smoothUnit((pose.progress - 0.7) / 0.26),
+      };
+    }
     const reveal = interpolate(
       progress.value,
       [0.78, 1],
@@ -326,11 +683,7 @@ export function useMiniPlayerMotion({
       Extrapolation.CLAMP,
     );
     return {
-      left: canvas * (36 / 56),
-      top: canvas * (36 / 56),
-      width: canvas * (19 / 56),
-      height: canvas * (19 / 56),
-      opacity: reveal,
+      opacity: crownReveal.value * reveal,
       transform: [
         { translateX: -3 * (1 - reveal) },
         { translateY: -3 * (1 - reveal) },
@@ -342,17 +695,17 @@ export function useMiniPlayerMotion({
   const crownSheenStyle = useAnimatedStyle(() => ({
     opacity: 0.28 * crownPulse.value,
   }));
+  const artworkLayoutStyle = useAnimatedStyle(() => ({
+    top: (height.value - 2 - 40) / 2,
+  }));
   const artworkPose = useDerivedValue((): ViewStyle => ({
-    borderRadius:
-      6 + (40 * MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO - 6) * progress.value,
-    // Share the exact pose with the decorative shadow outside the row's clip.
-    // The same measured image still owns the full-player handoff.
+    borderRadius: (basePose.value.radius * 40) / basePose.value.size,
+    // The measured image, its shadow, and the passive liquid share one pose.
     transform: [
-      { translateX: ((height.value - 2) * (26 / 56) - 28) * progress.value },
-      { translateY: -(height.value - 2) * (2 / 56) * progress.value },
-      {
-        scale: 1 + (((height.value - 2) * (44 / 56)) / 40 - 1) * progress.value,
-      },
+      { translateX: basePose.value.translateX },
+      { translateY: basePose.value.translateY },
+      { scaleX: dockPose.value.halfWidth / 20 },
+      { scaleY: dockPose.value.halfHeight / 20 },
     ],
   }));
   const artworkClipStyle = useAnimatedStyle(() => ({
@@ -360,21 +713,59 @@ export function useMiniPlayerMotion({
   }));
   const artworkStyle = useAnimatedStyle((): ViewStyle => ({
     ...artworkPose.value,
-    opacity: handoff?.active.value ? 0 : 1,
-    backgroundColor: colors.surface.mediaCanvas,
+    opacity:
+      handoff?.active.value ||
+      (edgeArtworkReady.value && basePose.value.atScreenEdge)
+        ? 0
+        : 1,
+    // The square child composites the matte with the image before clipping.
+    // Do not draw another rounded dark shape behind that antialiased edge.
+    backgroundColor: USE_LEGACY_ARTWORK_SHADOW
+      ? colors.surface.mediaCanvas
+      : clearSurface,
     ...(USE_LEGACY_ARTWORK_SHADOW
-      ? { elevation: 2 * progress.value, shadowColor: colors.overlay.scrim }
+      ? {
+          elevation: 2 * basePose.value.progress,
+          shadowColor: colors.overlay.scrim,
+        }
       : {}),
   }));
   const artworkShadowStyle = useAnimatedStyle((): ViewStyle => ({
     ...artworkPose.value,
-    // Center inside the 1pt border, including when larger text grows the bar.
-    top: (height.value - 2 - 40) / 2,
-    opacity: handoff?.active.value ? 0 : progress.value,
+    // As it wets the wall, the canvas takes over with a single combined
+    // cover+liquid silhouette. Do not cast a separate shadow inside that shape.
+    opacity:
+      handoff?.active.value ||
+      (edgeArtworkReady.value && basePose.value.atScreenEdge)
+        ? 0
+        : basePose.value.progress *
+          (1 - smoothUnit((edgeConnection.value?.merge ?? 0) / 0.22)),
   }));
   const artworkEdgeStyle = useAnimatedStyle(() => ({
     borderRadius: artworkPose.value.borderRadius,
-    opacity: progress.value,
+    // Fade the whole keyline before contact: removing only the straight right
+    // border leaves the upper/lower rounded corners drawn across the liquid.
+    // The combined silhouette shadow preserves depth around the free edge.
+    // The resting tile may use a keyline; in flight it reads as a dark frame.
+    opacity: moving.value
+      ? 0
+      : basePose.value.progress *
+        (1 - smoothUnit((edgeConnection.value?.merge ?? 0) / 0.22)),
+  }));
+  const edgeCanvasLayoutStyle = useAnimatedStyle(() => ({
+    left: 0,
+    top: -MINI_PLAYER_EDGE_PADDING,
+    width: width.value,
+    height: height.value + MINI_PLAYER_EDGE_PADDING * 2,
+    elevation: surfaceElevation + 1,
+    shadowColor: clearSurface,
+    shadowOpacity: 0,
+  }));
+  const edgeCanvasStyle = useAnimatedStyle(() => ({
+    // The canvas is a stationary sibling of the moving hit surface. Do not
+    // cancel a parent's native transform with a separately presented canvas.
+    opacity:
+      !visible || handoff?.active.value || !basePose.value.atScreenEdge ? 0 : 1,
   }));
 
   return {
@@ -385,15 +776,27 @@ export function useMiniPlayerMotion({
     onLayout,
     visibilityStyle,
     interactionProps,
+    edgeExclusionProps,
+    backingLayoutStyle,
     backingStyle,
+    surfaceLayoutStyle,
     surfaceStyle,
     clipStyle,
     rowStyle,
     detailsStyle,
+    dockPose,
+    edgeConnection,
+    edgeArtworkReady,
+    edgeCanvasLayoutStyle,
+    edgeCanvasStyle,
+    impactAge,
+    impactStrength,
+    artworkLayoutStyle,
     artworkStyle,
     artworkClipStyle,
     artworkShadowStyle,
     artworkEdgeStyle,
+    progressRingLayoutStyle,
     progressRingStyle,
     crownSheenStyle,
   };
