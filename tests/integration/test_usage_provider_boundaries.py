@@ -1,0 +1,365 @@
+# ruff: noqa: F811 -- shared parameterized SQL fixture
+"""Hosted adapter contracts against the same real SQLite/PostgreSQL ledger."""
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+import sqlalchemy as sa
+
+from app.models.usage.orm import UsageAttempt, UsageBucket
+from app.services.core.observability import ApplicationError
+from app.services.usage.chat import create_metered_chat, normalize_chat_usage
+from app.services.usage.runtime import UsageRuntime, owned_usage_scope
+from app.services.usage.workflow import funded_workflow
+from tests.integration.test_usage_ledger import ledger  # noqa: F401
+
+pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="session")]
+
+
+def runtime_for(service):
+    runtime = UsageRuntime(
+        SimpleNamespace(USAGE_ENFORCEMENT="on", USAGE_PROVIDER_ACCOUNT_REF="test")
+    )
+    runtime._service = service
+    return runtime
+
+
+def receipt(*, usage=None, choices=None):
+    return SimpleNamespace(
+        id="fake-receipt-1",
+        model="fake-text",
+        usage=usage
+        or {
+            "prompt_tokens": 1000,
+            "prompt_cache_hit_tokens": 800,
+            "prompt_cache_miss_tokens": 200,
+            "completion_tokens": 300,
+            "completion_tokens_details": {"reasoning_tokens": 100},
+        },
+        choices=choices
+        if choices is not None
+        else [SimpleNamespace(message=SimpleNamespace(content="hello"))],
+    )
+
+
+def fake_client(response=None):
+    create = AsyncMock(return_value=response or receipt())
+    client = SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+    )
+
+    def with_options(**kwargs):
+        assert kwargs == {"max_retries": 0}
+        return client
+
+    client.with_options = with_options
+    return client, create
+
+
+async def call(runtime, client, **kwargs):
+    return await create_metered_chat(
+        client,
+        provider="fake",
+        endpoint="http://127.0.0.1:9191/v1",
+        messages=[{"role": "user", "content": "Explain hello"}],
+        model="fake-text",
+        max_tokens=500,
+        runtime=runtime,
+        **kwargs,
+    )
+
+
+async def test_missing_owner_disabled_and_wrong_binding_never_submit(ledger):
+    service, _, _ = ledger
+    runtime = runtime_for(service)
+    client, create = fake_client()
+    with pytest.raises(ApplicationError):
+        await call(runtime, client)
+    async with owned_usage_scope("1", "disabled", "request", runtime=runtime):
+        service.enabled_features = frozenset()
+        with pytest.raises(ApplicationError):
+            await call(runtime, client)
+    service.enabled_features = frozenset(["text_ai"])
+    runtime.settings.USAGE_PROVIDER_ACCOUNT_REF = "other-account"
+    async with owned_usage_scope("1", "wrong-binding", "request", runtime=runtime):
+        with pytest.raises(ApplicationError):
+            await call(runtime, client)
+    assert create.await_count == 0
+
+
+async def test_chat_captures_cache_and_reasoning_before_return_and_replay_never_submits(
+    ledger,
+):
+    service, sessions, _ = ledger
+    runtime = runtime_for(service)
+    client, create = fake_client()
+    async with owned_usage_scope("1", "chat", "request", runtime=runtime):
+        assert (await call(runtime, client)).choices[0].message.content == "hello"
+    async with sessions() as db:
+        attempt = await db.scalar(sa.select(UsageAttempt))
+        assert attempt.settled_micro_usd == 425
+        action = await db.scalar(
+            sa.select(UsageBucket).where(UsageBucket.meter == "text_ai:daily")
+        )
+        assert (action.used, action.reserved) == (1, 0)
+    async with owned_usage_scope("1", "chat", "request", runtime=runtime):
+        with pytest.raises(ApplicationError) as replay:
+            await call(runtime, client)
+        assert replay.value.safe_params["operation_state"] == "complete"
+    assert create.await_count == 1
+
+
+async def test_timeout_keeps_possible_cost_and_capacity_and_blocks_redelivery(ledger):
+    service, sessions, _ = ledger
+    runtime = runtime_for(service)
+    client, create = fake_client()
+    create.side_effect = TimeoutError("fake upstream lost")
+    async with owned_usage_scope("1", "lost", "request", runtime=runtime):
+        with pytest.raises(TimeoutError):
+            await call(runtime, client)
+    async with owned_usage_scope("1", "lost", "request", runtime=runtime):
+        with pytest.raises(ApplicationError):
+            await call(runtime, client)
+    assert create.await_count == 1
+    async with sessions() as db:
+        attempt = await db.scalar(sa.select(UsageAttempt))
+        assert attempt.state == "uncertain" and attempt.capacity_held
+        money = list(
+            await db.scalars(
+                sa.select(UsageBucket).where(UsageBucket.meter.like("money:%"))
+            )
+        )
+        assert all(b.used == 0 and b.reserved > 0 for b in money)
+
+
+async def test_stream_usage_only_events_are_cumulative_and_settle_once(ledger):
+    service, sessions, _ = ledger
+    runtime = runtime_for(service)
+
+    class FakeStream:
+        closed = False
+
+        async def __aiter__(self):
+            yield receipt(
+                usage={"prompt_tokens": 0, "completion_tokens": 0}, choices=["text"]
+            )
+            yield receipt(choices=[])
+            yield receipt(choices=[])
+
+        async def close(self):
+            self.closed = True
+
+    stream = FakeStream()
+    client, create = fake_client(stream)
+    async with owned_usage_scope("1", "stream", "request", runtime=runtime):
+        response = await call(runtime, client, stream=True)
+        assert len([chunk async for chunk in response]) == 3
+    assert create.call_args.kwargs["stream_options"] == {"include_usage": True}
+    assert stream.closed
+    async with sessions() as db:
+        assert (await db.scalar(sa.select(UsageAttempt))).settled_micro_usd == 425
+
+
+async def test_multi_call_preflight_rejects_before_any_submission(ledger, monkeypatch):
+    service, sessions, _ = ledger
+    policy = service.configuration.policy.model_dump()
+    policy["features"]["text_ai"]["workflows"] = {
+        "example": {"max_input_units": 1000, "max_output_units": 500, "max_attempts": 2}
+    }
+    from app.models.usage.pricing import UsagePolicy
+    from dataclasses import replace
+
+    service.configuration = replace(
+        service.configuration, policy=UsagePolicy.model_validate(policy)
+    )
+    runtime = runtime_for(service)
+    monkeypatch.setattr(
+        "app.services.usage.workflow.get_usage_runtime", lambda: runtime
+    )
+    monkeypatch.setattr("app.services.core.llm.llm_service.provider", "fake")
+    monkeypatch.setattr(
+        "app.services.core.llm.llm_service.base_url", "http://127.0.0.1:9191/v1"
+    )
+    monkeypatch.setattr("app.services.core.llm.llm_service.model_name", "fake-text")
+    client, create = fake_client()
+
+    @funded_workflow("example")
+    async def action():
+        await call(runtime, client)
+        await call(runtime, client)
+
+    async with owned_usage_scope("1", "multi", "request", runtime=runtime):
+        with pytest.raises(ApplicationError):
+            await action()
+    assert create.await_count == 0
+    async with sessions() as db:
+        money = list(
+            await db.scalars(
+                sa.select(UsageBucket).where(UsageBucket.meter.like("money:%"))
+            )
+        )
+        assert all(b.used == b.reserved == 0 for b in money)
+
+
+async def test_image_owner_funds_one_shared_flight_and_off_switch_preserves_cache(
+    ledger, tmp_path, monkeypatch
+):
+    import asyncio
+    import json
+    from dataclasses import replace
+    import httpx
+    from app.models.usage.pricing import PriceCatalog, UsagePolicy
+    from app.services.ai_tools import image_generation as images
+    from tests.helpers.generated_images import IMAGE_TABLES, make_owner, raster
+    from tests.helpers.usage import text_profile
+
+    service, sessions, engine = ledger
+    profile = text_profile()
+    profile.update(
+        id="test_image",
+        feature="image_generation",
+        usage_contract="glm_image_request_v1",
+    )
+    profile["binding"].update(
+        provider="zhipu",
+        endpoint="https://open.bigmodel.cn/api/paas/v4/images/generations",
+        protocol="images_generations",
+        requested_model="glm-image",
+        returned_models=["glm-image"],
+        allowed_options={"size": ["1024x1024"]},
+    )
+    profile["meters"] = [
+        {
+            "name": "generation_requests",
+            "unit": "requests",
+            "rate": "0.001",
+            "per_units": 1,
+            "quantity_increment": "1",
+            "minimum_quantity": "0",
+        }
+    ]
+    policy = {
+        "version": "images-test",
+        "budgets": {
+            k: "0.01" for k in service.configuration.policy.budgets.model_dump()
+        },
+        "features": {
+            "image_generation": {
+                "profile_ids": ["test_image"],
+                "unit": "images",
+                "daily": 10,
+                "monthly": 10,
+                "starts_per_minute": 10,
+                "max_input_units": 1000,
+                "max_output_units": 1,
+                "max_attempts_per_operation": 1,
+            }
+        },
+    }
+    service.configuration = replace(
+        service.configuration,
+        catalog=PriceCatalog.model_validate_json(
+            json.dumps({"version": "images-test", "profiles": [profile]})
+        ),
+        policy=UsagePolicy.model_validate_json(json.dumps(policy)),
+    )
+    service.enabled_features = frozenset(["image_generation"])
+    runtime = runtime_for(service)
+    monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
+    monkeypatch.setattr(
+        "app.services.usage.submission.get_usage_runtime", lambda: runtime
+    )
+    async with engine.begin() as conn:
+        for table in IMAGE_TABLES[1:]:
+            await conn.run_sync(table.create)
+    owner, files, _ = make_owner(tmp_path, sessions)
+    posts = []
+    payload = raster()
+
+    class RawBody(httpx.AsyncByteStream):
+        def __init__(self, body):
+            self.body = body
+
+        async def __aiter__(self):
+            yield self.body
+
+    async def upstream(request):
+        assert engine.pool.checkedout() == 0
+        if request.method == "POST":
+            posts.append(request)
+            await asyncio.sleep(0)
+            return httpx.Response(
+                200,
+                stream=RawBody(
+                    json.dumps(
+                        {
+                            "id": "fake-image",
+                            "data": [{"url": "https://images.example.invalid/image"}],
+                        }
+                    ).encode()
+                ),
+            )
+        return httpx.Response(200, stream=RawBody(payload))
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        images.httpx,
+        "AsyncClient",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(upstream), **kwargs),
+    )
+
+    async def native(function, path, **kwargs):
+        return await files.work.run(function, path)
+
+    monkeypatch.setattr(images, "run_in_fresh_process", native)
+
+    async def generate(account, key):
+        async with owned_usage_scope(account, key, "image-request", runtime=runtime):
+            return await owner.get_or_generate_image(
+                "hello", "Say hello", "A person waving", user_id=account
+            )
+
+    try:
+        first, second = await asyncio.gather(
+            generate("1", "first"), generate("2", "second")
+        )
+        assert first == second and len(posts) == 1
+        service.enabled_features = frozenset()
+        assert await generate("2", "cached") == first
+        with pytest.raises(ApplicationError):
+            async with owned_usage_scope(
+                "1", "disabled-image", "new-image", runtime=runtime
+            ):
+                await owner.get_or_generate_image(
+                    "new", "New sentence", "New image", user_id="1"
+                )
+        assert len(posts) == 1
+        async with sessions() as db:
+            attempts = list(await db.scalars(sa.select(UsageAttempt)))
+            assert len(attempts) == 1 and attempts[0].settled_micro_usd == 1000
+            bucket = await db.scalar(
+                sa.select(UsageBucket).where(
+                    UsageBucket.meter == "image_generation:daily"
+                )
+            )
+            assert (bucket.used, bucket.reserved) == (1, 0)
+    finally:
+        await owner.aclose()
+        await files.aclose()
+
+
+def test_invalid_cache_partition_and_unknown_contract_are_rejected():
+    from tests.helpers.usage import usage_config
+
+    profile = usage_config().profile("test_text")
+    with pytest.raises(ValueError):
+        normalize_chat_usage(
+            {
+                "prompt_tokens": 10,
+                "prompt_cache_hit_tokens": 11,
+                "completion_tokens": 5,
+            },
+            profile,
+        )
+    assert normalize_chat_usage(receipt().usage, profile)["output_tokens"] == 300

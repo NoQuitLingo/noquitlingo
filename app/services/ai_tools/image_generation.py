@@ -186,7 +186,7 @@ class ImageGenerationService:
             raise image_error("unavailable", retryable=True) from None
 
     async def get_or_generate_image(
-        self, word: str, sentence: str, image_prompt: str
+        self, word: str, sentence: str, image_prompt: str, *, user_id: str | None = None
     ) -> ManagedByteRead:
         """At most two provider flights and 32 waiters; no pending flight queue."""
         key = word, self.get_context_hash(sentence)
@@ -210,8 +210,27 @@ class ImageGenerationService:
                 if flight is None:
                     if len(self._flights) >= 2:
                         raise image_error("busy", retryable=True)
+                    from app.services.usage.runtime import (
+                        current_scope,
+                        get_usage_runtime,
+                    )
+
+                    runtime = get_usage_runtime()
+                    scope = current_scope.get()
+                    if runtime.hosted and (not scope or scope.account_key != user_id):
+                        from app.services.usage.service import usage_error
+
+                        raise usage_error(
+                            "temporarily_unavailable", feature="image_generation"
+                        )
                     task = asyncio.create_task(
-                        self._generate(key, sentence, image_prompt)
+                        self._generate_owned(
+                            key,
+                            sentence,
+                            image_prompt,
+                            user_id,
+                            scope.idempotency_key if scope else uuid4().hex,
+                        )
                     )
                     task.add_done_callback(self._consume_exception)
                     flight = _ImageFlight(task)
@@ -242,6 +261,20 @@ class ImageGenerationService:
             async with self._lock:
                 if flight.waiters == 0 and self._flights.get(key) is flight:
                     self._flights.pop(key)
+
+    async def _generate_owned(self, key, sentence, prompt, user_id, idempotency_key):
+        from app.services.usage.runtime import get_usage_runtime, owned_usage_scope
+
+        runtime = get_usage_runtime()
+        if not runtime.hosted:
+            return await self._generate(key, sentence, prompt)
+        async with owned_usage_scope(
+            user_id,
+            idempotency_key,
+            {"image": key, "prompt_hash": self._compute_hash(prompt)},
+            runtime=runtime,
+        ):
+            return await self._generate(key, sentence, prompt)
 
     async def _generate(
         self, key: tuple[str, str], sentence: str, prompt: str
@@ -415,7 +448,44 @@ class ImageGenerationService:
         """Bound both metadata and image bodies; never hold the raster in API RAM."""
         if not self.config.ZHIPU_API_KEY:
             raise image_error("unavailable", retryable=True)
-        async with httpx.AsyncClient(timeout=60, follow_redirects=False) as client:
+        from app.services.usage.runtime import get_usage_runtime
+        from app.services.usage.submission import admitted_attempt
+        from app.services.usage.service import usage_error
+
+        runtime = get_usage_runtime()
+        endpoint = "https://open.bigmodel.cn/api/paas/v4/images/generations"
+        if runtime.hosted:
+            profile, limits = runtime.profile(
+                "image_generation",
+                provider="zhipu",
+                endpoint=endpoint,
+                protocol="images_generations",
+                model="glm-image",
+            )
+            if (
+                len(prompt.encode()) > limits.max_input_units
+                or limits.max_output_units < 1
+                or profile.usage_contract != "glm_image_request_v1"
+                or profile.binding.allowed_options.get("size") != ("1024x1024",)
+            ):
+                raise usage_error("temporarily_unavailable", feature="image_generation")
+            quantities = {meter.name: 1 for meter in profile.meters}
+            if set(quantities) - {"generation_requests", "images"}:
+                raise usage_error("temporarily_unavailable", feature="image_generation")
+        else:
+            quantities = {}
+        async with (
+            admitted_attempt(
+                "image_generation",
+                provider="zhipu",
+                endpoint=endpoint,
+                protocol="images_generations",
+                model="glm-image",
+                quantities=quantities,
+                product_units=1,
+            ) as submission,
+            httpx.AsyncClient(timeout=60, follow_redirects=False) as client,
+        ):
             async with client.stream(
                 "POST",
                 "https://open.bigmodel.cn/api/paas/v4/images/generations",
@@ -433,6 +503,13 @@ class ImageGenerationService:
                         raise image_error("unavailable", retryable=True)
                     metadata.extend(chunk)
                 data = json.loads(metadata)
+                if submission:
+                    await submission.settle(
+                        quantities,
+                        product_units=1,
+                        evidence="estimated",
+                        provider_request_id=data.get("id"),
+                    )
                 image_url = data["data"][0]["url"]
                 if not isinstance(image_url, str) or len(image_url) > 4096:
                     raise image_error("unavailable", retryable=True)

@@ -46,11 +46,13 @@ async def generate_image(
     user_id: str = Depends(get_current_user_id),
     images: ImageGenerationService | None = Depends(get_managed_generated_images),
 ):
-    _ = user_id
     if images is None:
         raise image_error("unavailable", retryable=True)
+    from app.services.usage.runtime import get_usage_runtime
+
+    ownership = {"user_id": user_id} if get_usage_runtime().hosted else {}
     await images.get_or_generate_image(
-        request.word, request.sentence, request.image_prompt
+        request.word, request.sentence, request.image_prompt, **ownership
     )
     context_hash = images.get_context_hash(request.sentence)
     return GenerateImageResponse(

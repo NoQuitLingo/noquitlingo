@@ -88,7 +88,10 @@ class LLMService:
         # Async Client
         if self.api_key:
             self.async_client = AsyncOpenAI(
-                api_key=self.api_key, base_url=self.base_url, timeout=60.0
+                api_key=self.api_key,
+                base_url=self.base_url,
+                timeout=60.0,
+                max_retries=0,
             )
         else:
             self.async_client = None
@@ -113,9 +116,23 @@ class LLMService:
                 api_key=self.dashscope_key,
                 base_url=self.dashscope_base,
                 timeout=60.0,  # Thinking models might take longer
+                max_retries=0,
             )
         else:
             self.dashscope_client = None
+
+        from app.services.usage.runtime import get_usage_runtime
+        from app.services.usage.chat import GuardedChatClient
+
+        if get_usage_runtime().hosted:
+            if self.async_client is not None:
+                self.async_client = GuardedChatClient(
+                    self.async_client, self.provider, self.base_url
+                )
+            if self.dashscope_client is not None:
+                self.dashscope_client = GuardedChatClient(
+                    self.dashscope_client, "dashscope", self.dashscope_base
+                )
 
     def _log_request_body(
         self,
@@ -490,6 +507,8 @@ class LLMService:
         is_answering = False
 
         async for chunk in stream:
+            if not chunk.choices:
+                continue
             delta = chunk.choices[0].delta
 
             # Check for Reasoning Content

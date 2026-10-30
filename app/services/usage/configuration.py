@@ -58,9 +58,19 @@ class UsageConfiguration:
 
 
 def load_configuration(directory: Path) -> UsageConfiguration:
-    catalog = read_json(directory / "provider-prices.json", PriceCatalog)
-    fx = read_json(directory / "usage-fx.json", FxConfig)
-    policy = read_json(directory / "usage-free-v1.json", UsagePolicy)
+    return load_configuration_files(
+        directory / "provider-prices.json",
+        directory / "usage-fx.json",
+        directory / "usage-free-v1.json",
+    )
+
+
+def load_configuration_files(
+    catalog_path: Path, fx_path: Path, policy_path: Path
+) -> UsageConfiguration:
+    catalog = read_json(catalog_path, PriceCatalog)
+    fx = read_json(fx_path, FxConfig)
+    policy = read_json(policy_path, UsagePolicy)
     profiles = {profile.id: profile for profile in catalog.profiles}
     for feature, limits in policy.features.items():
         if len(set(limits.profile_ids)) != len(limits.profile_ids):
@@ -80,6 +90,7 @@ def load_configuration(directory: Path) -> UsageConfiguration:
                 limits.starts_per_minute,
                 limits.max_input_units,
                 limits.max_output_units,
+                limits.max_attempts_per_operation,
             )
             if any(value is None or value <= 0 for value in required):
                 raise ConfigurationError(

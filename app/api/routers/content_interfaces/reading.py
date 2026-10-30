@@ -35,6 +35,8 @@ async def api_reading_wordwise(
             retryable=True,
             headers={"Retry-After": "2"},
         ) from exc
+    except ApplicationError:
+        raise
     except Exception as exc:
         report_exception(logger, "reading.wordwise.failed", exc)
         raise ApplicationError(

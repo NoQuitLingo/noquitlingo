@@ -467,6 +467,8 @@ async def explain_word_sync(
             "type": "complete",
             "content": explanation,
         }
+    except ApplicationError:
+        raise
     except Exception as exc:
         logger.error(
             "[explain-word-sync] error_type=%s",

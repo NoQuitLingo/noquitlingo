@@ -89,6 +89,7 @@ def usage_config(*, budget="0.0012", user_budget=None, rate=None, version="test-
                         "starts_per_minute": 10,
                         "max_input_units": 10000,
                         "max_output_units": 2000,
+                        "max_attempts_per_operation": 8,
                     }
                 },
             }

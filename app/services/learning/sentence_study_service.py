@@ -34,7 +34,12 @@ from app.models.orm import (
 )
 
 from app.services.core.llm import llm_service
-from app.services.core.observability import fingerprint_text, get_request_id
+from app.services.core.observability import (
+    ApplicationError,
+    fingerprint_text,
+    get_request_id,
+)
+from app.services.usage.errors import usage_error_event
 from app.services.learning.sentence_study_prompts import (
     SUPPORTED_EXPLAIN_STYLES,
     EXPLAIN_PROMPT_VERSION,
@@ -1470,6 +1475,8 @@ class SentenceStudyService:
                 }
             )
 
+        except ApplicationError as exc:
+            yield json.dumps(usage_error_event(exc))
         except Exception as exc:
             logger.error("Simplify stream error error_type=%s", type(exc).__name__)
             yield json.dumps(
@@ -1520,7 +1527,13 @@ class SentenceStudyService:
         cache_key = identity.cache_key
 
         detect_task: asyncio.Task[dict] | None = None
-        if settings.ENABLE_IMAGE_GENERATION:
+        usage_rejected = False
+        from app.services.usage.runtime import get_usage_runtime
+
+        runtime = get_usage_runtime()
+        if settings.ENABLE_IMAGE_GENERATION and (
+            not runtime.hosted or settings.USAGE_IMAGE_GENERATION_ENABLED
+        ):
             image_context = " ".join(
                 part for part in (prev_sentence, sentence, next_sentence) if part
             )
@@ -1621,6 +1634,10 @@ class SentenceStudyService:
                         break
                     except asyncio.CancelledError:
                         raise
+                    except ApplicationError as exc:
+                        usage_rejected = True
+                        yield json.dumps(usage_error_event(exc))
+                        break
                     except Exception as exc:
                         if attempt < max_attempts and not yielded_content:
                             logger.warning(
@@ -1664,6 +1681,9 @@ class SentenceStudyService:
                         )
                 except asyncio.CancelledError:
                     raise
+                except ApplicationError as exc:
+                    if not usage_rejected:
+                        yield json.dumps(usage_error_event(exc))
                 except Exception as exc:
                     logger.error("Image check task error: %s", exc)
 
@@ -1802,6 +1822,8 @@ class SentenceStudyService:
                 )
                 return {"suitable": False, "image_prompt": None}
 
+        except ApplicationError:
+            raise
         except Exception as e:
             logger.error(f"Image detection error: {e}")
             return {"suitable": False, "image_prompt": None}
@@ -2068,7 +2090,7 @@ class SentenceStudyService:
             return normalized
         except asyncio.CancelledError:
             raise
-        except CollocationGenerationError:
+        except (CollocationGenerationError, ApplicationError):
             raise
         except Exception as exc:
             error_name = type(exc).__name__

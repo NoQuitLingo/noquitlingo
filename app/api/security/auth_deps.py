@@ -113,7 +113,9 @@ async def get_current_user(
     from app.services.core.account_write_guard import account_write_subject
 
     account_write_subject.set(row.id)
+    from app.services.usage.runtime import bind_authenticated_account
 
+    bind_authenticated_account(str(row.id))
     return AuthenticatedPrincipal(
         user_id=row.id,
         token_version=token_data.token_version,
@@ -150,6 +152,9 @@ async def get_current_user_id(
 
     local_user_id = resolve_local_profile_user_id(local_profile_id)
     if local_user_id:
+        from app.services.usage.runtime import bind_authenticated_account
+
+        bind_authenticated_account(local_user_id)
         return local_user_id
 
     raise HTTPException(
@@ -301,7 +306,9 @@ async def get_current_asset_principal(
     from app.services.core.account_write_guard import account_write_subject
 
     account_write_subject.set(row.id)
+    from app.services.usage.runtime import bind_authenticated_account
 
+    bind_authenticated_account(str(row.id))
     return AuthenticatedAssetPrincipal(
         user_id=str(row.id),
         token_version=token_data.token_version,

@@ -7,7 +7,8 @@ from typing import Any, AsyncIterator
 
 from app.models.learning.contextual_lookup_schemas import ContextualLookupTurnRequest
 from app.services.core.llm import llm_service
-from app.services.core.observability import get_request_id
+from app.services.core.observability import ApplicationError, get_request_id
+from app.services.usage.errors import usage_error_event
 from app.services.learning.contextual_lookup_evidence import (
     DictionaryEvidenceProvider,
     contextual_lookup_evidence_provider,
@@ -99,6 +100,9 @@ class ContextualLookupService:
                 message="AI follow-up timed out. Please try again.",
                 retryable=True,
             )
+        except ApplicationError as exc:
+            error_code = exc.code
+            yield usage_error_event(exc)
         except Exception as exc:
             error_code, message, retryable = _map_provider_error(exc)
             yield _error_event(

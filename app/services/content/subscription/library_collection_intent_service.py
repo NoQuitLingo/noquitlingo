@@ -43,6 +43,9 @@ from app.services.content.reading.instance_library_access import (
 )
 from app.services.content.subscription import library_collection_service
 from app.services.core.llm import llm_service
+from app.services.core.observability import ApplicationError
+from app.services.usage.runtime import get_usage_runtime
+from app.services.usage.workflow import funded_workflow
 
 
 logger = logging.getLogger(__name__)
@@ -785,6 +788,8 @@ async def _generate_collection_taxonomy(
             previous_preview=previous_preview,
             repair_reason=reason,
         )
+    except ApplicationError:
+        raise
     except Exception:
         if not groups:
             raise
@@ -855,6 +860,8 @@ async def _generate_pending_taxonomy(
             contexts=contexts,
             repair_reason=reason,
         )
+    except ApplicationError:
+        raise
     except Exception:
         logger.warning(
             "AI new-collection proposal repair unavailable; using validated subset",
@@ -927,7 +934,12 @@ async def _generate_verified_assignments(
     initial_warnings: list[str],
 ) -> tuple[dict[str, set[str]], LibraryCollectionAIPreviewQuality]:
     warnings = list(initial_warnings)
-    request_limiter = asyncio.Semaphore(_ASSIGNMENT_MAX_CONCURRENCY)
+    runtime = get_usage_runtime()
+    request_limiter = asyncio.Semaphore(
+        min(_ASSIGNMENT_MAX_CONCURRENCY, runtime.service.capacity.user_attempts)
+        if runtime.hosted
+        else _ASSIGNMENT_MAX_CONCURRENCY
+    )
     primary_result, review_result = await asyncio.gather(
         _generate_book_assignments(
             instruction=instruction,
@@ -947,7 +959,9 @@ async def _generate_verified_assignments(
     )
 
     for result in (primary_result, review_result):
-        if isinstance(result, LibraryCollectionAIContextTooLargeError):
+        if isinstance(
+            result, (LibraryCollectionAIContextTooLargeError, ApplicationError)
+        ):
             raise result
 
     if isinstance(primary_result, BaseException):
@@ -1081,6 +1095,7 @@ def _preview_response(
     )
 
 
+@funded_workflow("library_collections")
 async def preview_library_collections(
     session_factory: AsyncSessionFactory,
     *,
@@ -1115,7 +1130,7 @@ async def preview_library_collections(
             taxonomy_groups=taxonomy_groups,
             taxonomy_warnings=taxonomy_warnings,
         )
-    except LibraryCollectionIntentError:
+    except (LibraryCollectionIntentError, ApplicationError):
         raise
     except Exception as exc:  # pragma: no cover - provider dependent
         logger.exception("AI library collection preview failed")
@@ -1854,6 +1869,7 @@ def _confirmed_category_payloads(
     ]
 
 
+@funded_workflow("library_collections")
 async def preview_pending_library_collections(
     session_factory: AsyncSessionFactory,
     *,
@@ -1916,7 +1932,7 @@ async def preview_pending_library_collections(
             review_mode="pending_review",
             initial_warnings=proposal_warnings,
         )
-    except LibraryCollectionIntentError:
+    except (LibraryCollectionIntentError, ApplicationError):
         raise
     except Exception as exc:  # pragma: no cover - provider dependent
         logger.exception("Manual AI classification preview for new books failed")

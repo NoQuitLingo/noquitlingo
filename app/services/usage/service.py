@@ -407,6 +407,7 @@ class UsageService:
         profile_id: str,
         quantities: dict,
         product_units: int = 0,
+        defer_capacity: bool = False,
     ) -> Attempt:
         if (
             not attempt_key
@@ -467,7 +468,7 @@ class UsageService:
                     "temporarily_unavailable", feature=operation.feature
                 ) from None
             subject = await db.get(UsageSubject, operation.subject_id)
-            hold_capacity = operation.capacity_state == "active"
+            hold_capacity = operation.capacity_state == "active" and not defer_capacity
             if hold_capacity:
                 if (
                     subject.active_attempts >= self.capacity.user_attempts

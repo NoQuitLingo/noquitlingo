@@ -1310,6 +1310,9 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
     configure_cors(app)
     app.add_middleware(GZipMiddleware, minimum_size=1000)
+    from app.services.usage.runtime import UsageContextMiddleware
+
+    app.add_middleware(UsageContextMiddleware)
     register_request_duration_middleware(app)
     include_routers(app)
     register_remote_log_route(app)

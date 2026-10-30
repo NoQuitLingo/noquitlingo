@@ -40,6 +40,33 @@ receipts. Historical attempts retain serialized tariff/FX/rule snapshots; file
 edits never rewrite their bills. A configuration rollback must still use tariffs
 that are applicable at the vendor.
 
+Hosted operators explicitly select `USAGE_ENFORCEMENT=on`, the three
+`USAGE_*_PATH` settings, `USAGE_PROVIDER_ACCOUNT_REF`, the global paid-provider
+switch and each feature switch. Existing personal/self-host runtimes use
+`self_hosted`; a request header cannot change this mode. Invalid hosted config
+blocks generation while ordinary learning and authorized cache reads continue.
+The account reference is a credential-free identifier for the configured server
+account; its binding must match the actual provider endpoint and model.
+
+Every offered feature also requires `max_attempts_per_operation`. Text input is
+bounded before submission and the configured maximum output is sent to the
+provider. Larger multi-call workflows use named `workflows` bounds. For example,
+`library_collections` needs explicitly selected `max_input_units`,
+`max_output_units`, and `max_attempts` sufficient for taxonomy, both assignment
+passes, repairs and empty-content retries. The workflow reserves this whole
+bounded envelope first and cancels unused child reservations. No sample values
+in documentation grant an allowance. Clients send one `Idempotency-Key` per
+intentional action and retain it across transport retries; replay returns the
+existing operation status without repeating upstream work.
+
+Supported hosted text usage contracts are `deepseek_chat_v1`, `openai_chat_v1`,
+`dashscope_chat_v1`, and `minimax_chat_v1`, with disjoint cached/uncached input and
+completion output (including reasoning). A different usage shape needs adapter
+qualification. The Zhipu image contract is `glm_image_request_v1` on the fixed
+image endpoint/model, with an explicit `size` allowlist. One shared image flight
+has one authenticated funding owner; later authorized cache reads are free of
+new generation allowance. Unknown combinations stay unavailable.
+
 Commit and deploy the selected three files together through the existing backend
 and worker deployment procedure. Git commits alone do not reload running
 services. No additional service, UI or special deployment pipeline is required.

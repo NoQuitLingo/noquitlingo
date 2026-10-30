@@ -284,6 +284,14 @@ class FeatureLimits(FileModel):
     max_input_units: int | None = Field(default=None, ge=0, le=MAX_I64)
     max_output_units: int | None = Field(default=None, ge=0, le=MAX_I64)
     max_duration_seconds: int | None = Field(default=None, ge=0, le=86400)
+    max_attempts_per_operation: int | None = Field(default=None, ge=1, le=100)
+    workflows: dict[Identifier, "WorkLimits"] = {}
+
+
+class WorkLimits(FileModel):
+    max_input_units: int = Field(gt=0, le=MAX_I64)
+    max_output_units: int = Field(gt=0, le=MAX_I64)
+    max_attempts: int = Field(ge=1, le=100)
 
 
 class UsagePolicy(FileModel):

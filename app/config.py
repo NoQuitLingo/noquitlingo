@@ -37,6 +37,30 @@ def _parse_string_list(v):
 
 
 class Settings(BaseSettings):
+    # Hosted allowance enforcement is an operator choice, never a client flag.
+    # Existing personal/self-host and Desktop Local-Only runtimes keep their mode.
+    USAGE_ENFORCEMENT: Literal["on", "self_hosted"] = "self_hosted"
+    USAGE_POLICY: Literal["free_v1"] = "free_v1"
+    USAGE_PAID_PROVIDER_CALLS_ENABLED: bool = False
+    USAGE_TEXT_AI_ENABLED: bool = False
+    USAGE_IMAGE_GENERATION_ENABLED: bool = False
+    USAGE_AUDIO_TRANSCRIPTION_ENABLED: bool = False
+    USAGE_REALTIME_CONVERSATION_ENABLED: bool = False
+    USAGE_OCR_ENABLED: bool = False
+    USAGE_PAID_SPEECH_ENABLED: bool = False
+    USAGE_REALTIME_CAPTIONS_ENABLED: bool = False
+    USAGE_INTERACTIVE_SPEECH_ENABLED: bool = False
+    USAGE_PRICE_CATALOG_PATH: Path = Path("config/usage/provider-prices.json")
+    USAGE_FX_CONFIG_PATH: Path = Path("config/usage/usage-fx.json")
+    USAGE_LIMITS_CONFIG_PATH: Path = Path("config/usage/usage-free-v1.json")
+    USAGE_PROVIDER_ACCOUNT_REF: str = "unbound"
+    USAGE_USER_MAX_ACTIVE_OPERATIONS: int = Field(default=2, ge=1, le=100)
+    USAGE_GLOBAL_MAX_ACTIVE_OPERATIONS: int = Field(default=8, ge=1, le=1000)
+    USAGE_USER_MAX_ACTIVE_ATTEMPTS: int = Field(default=2, ge=1, le=100)
+    USAGE_GLOBAL_MAX_ACTIVE_ATTEMPTS: int = Field(default=8, ge=1, le=1000)
+    USAGE_USER_MAX_ACTIVE_VOICE_SESSIONS: int = Field(default=1, ge=1, le=10)
+    USAGE_USER_MAX_QUEUED_JOBS: int = Field(default=1, ge=1, le=100)
+
     # Observability. Self-host production selects JSON; local development keeps
     # a readable console adapter unless explicitly overridden.
     LOG_FORMAT: str = "console"

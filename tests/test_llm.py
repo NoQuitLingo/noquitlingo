@@ -81,7 +81,10 @@ def test_llm_init_with_minimax_provider():
         assert service.base_url == "https://api.minimax.chat/v1"
         assert service.model_name == "MiniMax-M2.7"
         mock_async_openai.assert_any_call(
-            api_key="mm-test", base_url="https://api.minimax.chat/v1", timeout=60.0
+            api_key="mm-test",
+            base_url="https://api.minimax.chat/v1",
+            timeout=60.0,
+            max_retries=0,
         )
 
 
