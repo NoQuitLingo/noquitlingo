@@ -12,6 +12,7 @@ import {
 } from "react";
 import {
   BackHandler,
+  Platform,
   StyleSheet,
   View,
   useWindowDimensions,
@@ -43,6 +44,7 @@ import type { PlayerBarHandoff } from "../../components/ui/useMiniPlayerMotion";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
 import { CurrentPodcastArtworkImage } from "./CurrentPodcastArtwork";
 import { getPodcastPlayerArtworkSize } from "./playerLayout";
+import { getPodcastPlayerPresentation } from "./podcastPlayerPresentation";
 
 type Bounds = { x: number; y: number; width: number; height: number };
 type Pose = Bounds & { radius: number };
@@ -69,6 +71,7 @@ type Flight = {
   motionDone: boolean;
   navigate(): void;
   isCurrent(): boolean;
+  startReturnMotion?: (pose: Pose) => void;
 };
 type CoverTransitionContext = {
   episodeId: number | undefined;
@@ -229,8 +232,8 @@ export function PodcastCoverReturnProvider({
     (id: number) => {
       if (flight.current?.id !== id) return;
       flight.current.motionDone = true;
-      // Both presentations are already painted. Only commit navigation after
-      // motion, so its React/Fabric work cannot stall UI animation commits.
+      // Commit deferred navigation after motion; an iOS card return has already
+      // navigated to reveal Home, so its navigateOnce callback is now a no-op.
       flight.current.navigate();
       finishIfReady();
     },
@@ -259,6 +262,17 @@ export function PodcastCoverReturnProvider({
           layoutKey: target.layoutKey,
           pose,
         };
+        const pendingReturn = flight.current;
+        if (
+          size === "mini" &&
+          target.visible &&
+          pendingReturn?.episodeId === target.episodeId &&
+          pendingReturn.startReturnMotion
+        ) {
+          const startMotion = pendingReturn.startReturnMotion;
+          pendingReturn.startReturnMotion = undefined;
+          startMotion(pose);
+        }
         finishIfReady();
       });
     },
@@ -338,6 +352,31 @@ export function PodcastCoverReturnProvider({
         finish(id);
         navigateOnce();
       };
+      const navigateOnStart =
+        from === "full" &&
+        getPodcastPlayerPresentation(Platform.OS).navigateOnReturnStart;
+      const startReturnMotion = (end: Pose) => {
+        if (flight.current?.id !== id || !isCurrent()) {
+          finish(id);
+          return;
+        }
+        runOnUI(() => {
+          if (!active.value) return;
+          const host = root() == null ? null : measure(root);
+          if (!host) {
+            scheduleOnRN(fallback);
+            return;
+          }
+          toPose.value = {
+            ...end,
+            x: end.x - host.pageX,
+            y: end.y - host.pageY,
+          };
+          progress.value = withTiming(1, MOTION, (completed) => {
+            if (completed) scheduleOnRN(motionFinished, id);
+          });
+        })();
+      };
       flight.current = {
         id,
         episodeId,
@@ -345,6 +384,7 @@ export function PodcastCoverReturnProvider({
         motionDone: false,
         navigate: navigateOnce,
         isCurrent,
+        startReturnMotion: navigateOnStart ? startReturnMotion : undefined,
       };
       timeout.current = setTimeout(() => {
         if (flight.current?.id !== id) return;
@@ -353,8 +393,8 @@ export function PodcastCoverReturnProvider({
       }, 2500);
       const end = landing.pose;
       const sourceRadius = from === "full" ? 16 : 6;
-      // All geometry, source hiding and movement begin in one UI-thread turn.
-      // Navigation is deferred until the prepared presentations finish moving.
+      // Prepare geometry and hide the original cover in one UI-thread turn.
+      // An iOS return holds this opaque pose while its card is removed.
       runOnUI(() => {
         // Fabric's measure binding throws for a detached null shadow-node ref,
         // rather than returning null. A route can retire before this UI turn.
@@ -379,9 +419,15 @@ export function PodcastCoverReturnProvider({
         destination.value = to;
         progress.value = 0;
         active.value = true;
-        progress.value = withTiming(1, MOTION, (completed) => {
-          if (completed) scheduleOnRN(motionFinished, id);
-        });
+        if (navigateOnStart) {
+          // The measured, newly visible mini target starts motion after the
+          // navigation commit, rather than competing with its native updates.
+          scheduleOnRN(navigateOnce);
+        } else {
+          progress.value = withTiming(1, MOTION, (completed) => {
+            if (completed) scheduleOnRN(motionFinished, id);
+          });
+        }
       })();
     },
     [

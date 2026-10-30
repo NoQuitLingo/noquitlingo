@@ -4,8 +4,9 @@ import {
   useSegments,
   useGlobalSearchParams,
 } from "expo-router";
-import { useAnimatedRef } from "react-native-reanimated";
-import { View } from "react-native";
+import { useAnimatedReaction, useAnimatedRef } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getPlayerBarBottomOffset } from "../navigation/tabBarStyle";
 import {
@@ -45,7 +46,7 @@ import type {
   PodcastCurrentListItem,
   PodcastCurrentListResponse,
 } from "@lumoralingo/api";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { authService } from "@lumoralingo/api";
 import { useAudiobookPlayback } from "../features/audiobook/useAudiobookPlayback";
@@ -115,6 +116,10 @@ export default function PlayerBar() {
   }>();
   const coverReturn = usePodcastCoverReturn();
   const registerCoverTarget = coverReturn?.registerTarget;
+  const prefetchHandoffActive =
+    Platform.OS === "ios" ? coverReturn?.handoff.active : undefined;
+  const prefetchIdle = useRef<number | null>(null);
+  const prefetchPlayerRef = useRef<(() => void) | null>(null);
   const [currentListOpen, setCurrentListOpen] = useState(false);
   const [miniPlayerCollapsed, setMiniPlayerCollapsed] = useState(false);
   const [dismissedEpisodeId, setDismissedEpisodeId] = useState<number | null>(
@@ -191,17 +196,26 @@ export default function PlayerBar() {
     registerCoverTarget,
   ]);
 
-  useEffect(() => {
-    if (isHidden || hasActiveAudiobook || isDismissed || !currentEpisodeId)
+  const prefetchPlayer = useCallback(() => {
+    if (
+      isHidden ||
+      hasActiveAudiobook ||
+      isDismissed ||
+      !currentEpisodeId ||
+      prefetchHandoffActive?.value
+    )
       return;
+    if (prefetchIdle.current !== null) cancelIdleCallback(prefetchIdle.current);
     const isRuntimeCurrent = authService.captureRuntimeGuard();
-    // Prepare this one active player while idle, not after its cover is already
-    // flying. The prefetched screen cannot start/replace playback until focused.
-    const idle = requestIdleCallback(
+    // iOS reveals Home before the cover lands. Its next preloaded route must
+    // not compete with that flight's native commits, even if JS is idle.
+    prefetchIdle.current = requestIdleCallback(
       () => {
+        prefetchIdle.current = null;
         if (
           !isRuntimeCurrent() ||
-          usePodcastStore.getState().currentEpisode?.id !== currentEpisodeId
+          usePodcastStore.getState().currentEpisode?.id !== currentEpisodeId ||
+          prefetchHandoffActive?.value
         )
           return;
         router.prefetch(
@@ -210,15 +224,35 @@ export default function PlayerBar() {
       },
       { timeout: 1000 },
     );
-    return () => cancelIdleCallback(idle);
   }, [
     currentEpisodeId,
     hasActiveAudiobook,
     isDismissed,
     isHidden,
     pathname,
+    prefetchHandoffActive,
     router,
   ]);
+  useEffect(() => {
+    prefetchPlayerRef.current = prefetchPlayer;
+    prefetchPlayer();
+    return () => {
+      prefetchPlayerRef.current = null;
+      if (prefetchIdle.current !== null)
+        cancelIdleCallback(prefetchIdle.current);
+      prefetchIdle.current = null;
+    };
+  }, [prefetchPlayer]);
+  const resumePrefetch = useCallback(() => {
+    prefetchPlayerRef.current?.();
+  }, []);
+  useAnimatedReaction(
+    () => prefetchHandoffActive?.value ?? false,
+    (isActive, wasActive) => {
+      if (wasActive && !isActive) scheduleOnRN(resumePrefetch);
+    },
+    [prefetchHandoffActive, resumePrefetch],
+  );
 
   // Route changes only hide the overlay; keep its image view alive so going
   // back does not reset the already-displayed cover to its placeholder.

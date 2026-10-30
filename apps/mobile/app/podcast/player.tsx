@@ -11,11 +11,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import {
-  useAnimatedRef,
-  useAnimatedStyle,
-  type AnimatedRef,
-} from "react-native-reanimated";
+import { useAnimatedRef, useAnimatedStyle } from "react-native-reanimated";
 import type { PlayerBarHandoff } from "../../src/components/ui/useMiniPlayerMotion";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
@@ -208,14 +204,15 @@ const formatCaptionLookaheadLabel = (
 
 function ArtworkTitleStage({
   episode,
-  artworkRef,
   handoff,
 }: {
   episode: PodcastEpisode;
-  artworkRef: AnimatedRef<View>;
   handoff?: PlayerBarHandoff;
 }) {
   const { t } = useI18n();
+  // This presentation survives route replacement. Its native ref must share
+  // the rendered view's lifetime, not the route that supplied its ReactNode.
+  const artworkRef = useAnimatedRef<View>();
   const registerFullTarget = usePodcastCoverReturn()?.registerFullTarget;
   const isFocused = usePodcastFullPlayerFocus();
   const artworkVisibilityStyle = useAnimatedStyle(() => ({
@@ -343,7 +340,6 @@ function PodcastPlayerScreen() {
       sourceName?: string;
     }>();
   const router = useRouter();
-  const fullArtworkRef = useAnimatedRef<View>();
   const coverReturn = usePodcastCoverReturn();
   const returnToMiniPlayer = coverReturn?.returnToMiniPlayer;
   const parsedEpisodeId = Number.parseInt(
@@ -1592,7 +1588,6 @@ function PodcastPlayerScreen() {
             ) : (
               <ArtworkTitleStage
                 episode={displayEpisode}
-                artworkRef={fullArtworkRef}
                 handoff={
                   coverReturn?.episodeId === id
                     ? coverReturn.handoff

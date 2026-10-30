@@ -27,7 +27,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useLocales } from "expo-localization";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { View, ActivityIndicator, AppState } from "react-native";
+import { View, ActivityIndicator, AppState, Platform } from "react-native";
 import type { I18nRuntime } from "@lumoralingo/i18n";
 import { I18nProvider, useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -44,6 +44,7 @@ import {
 } from "../src/lib/platform-init";
 import PlayerBar from "../src/components/PlayerBar";
 import { CurrentPodcastArtworkProvider } from "../src/features/podcast/CurrentPodcastArtwork";
+import { getPodcastPlayerPresentation } from "../src/features/podcast/podcastPlayerPresentation";
 import {
   PodcastCoverReturnProvider,
   PodcastPlayerSurfaceHost,
@@ -523,7 +524,8 @@ const ReadyAppShell = memo(function ReadyAppShell({
                   // would move the prepared cover destination during the handoff.
                   options={{
                     animation: "none",
-                    presentation: "transparentModal",
+                    presentation: getPodcastPlayerPresentation(Platform.OS)
+                      .presentation,
                     contentStyle: { backgroundColor: "transparent" },
                   }}
                 />

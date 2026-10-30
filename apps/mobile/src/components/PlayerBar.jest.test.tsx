@@ -84,7 +84,11 @@ import { colorTokensByTheme, rgbaToken } from "../styles/tokens";
 import PlayerBar from "./PlayerBar";
 import { PlayerBarView } from "./PlayerBarView";
 import { MiniPlayerProgressRing } from "./ui/MiniPlayerProgressRing";
-import { useMiniPlayerMotion } from "./ui/useMiniPlayerMotion";
+import {
+  useMiniPlayerMotion,
+  type PlayerBarHandoff,
+} from "./ui/useMiniPlayerMotion";
+import * as coverTransition from "../features/podcast/PodcastCoverReturnTransition";
 import type { MiniPlayerDockPose } from "./ui/miniPlayerDockGeometry";
 import { useAnimatedReaction, withTiming } from "react-native-reanimated";
 import { audiobookPlaybackService } from "../services/AudiobookPlaybackService";
@@ -134,6 +138,7 @@ describe("PlayerBar podcast loading state under Jest", () => {
     });
     mockSegments.splice(0, mockSegments.length, "podcast", "1");
     mockRouter.push.mockClear();
+    mockRouter.prefetch.mockClear();
     mockAudioService.pause.mockClear();
     mockAudioService.resume.mockClear();
     mockAudioService.unload.mockClear();
@@ -145,6 +150,64 @@ describe("PlayerBar podcast loading state under Jest", () => {
       flushNextAnimationFrame();
     }
     requestAnimationFrameSpy.mockRestore();
+  });
+
+  it("defers iOS preloading until the cover lands and retires delayed requests on unmount", () => {
+    const platformOverride = jest.replaceProperty(Platform, "OS", "ios");
+    const handoff = {
+      active: { value: true },
+      destination: { value: "mini" },
+      progress: { value: 0 },
+    } as PlayerBarHandoff;
+    const transitionSpy = jest
+      .spyOn(coverTransition, "usePodcastCoverReturn")
+      .mockReturnValue({
+        episodeId: 42,
+        handoff,
+        registerTarget: () => () => {},
+        registerFullTarget: () => () => {},
+        updateSurface: jest.fn(),
+        removeSurface: jest.fn(),
+        refreshMiniTarget: jest.fn(),
+        returnToMiniPlayer: jest.fn(),
+        openFullPlayer: jest.fn(),
+      });
+    let idle: Parameters<typeof requestIdleCallback>[0] | undefined;
+    const idleSpy = jest
+      .spyOn(global, "requestIdleCallback")
+      .mockImplementation((callback) => {
+        idle = callback;
+        return 1;
+      });
+    const reactions = jest.mocked(useAnimatedReaction);
+    reactions.mockClear();
+    try {
+      const view = render(<PlayerBar />);
+      expect(idle).toBeUndefined();
+      const resume = reactions.mock.calls.find(
+        ([prepare]) => prepare() === true,
+      )![1];
+      const land = () => {
+        handoff.active.value = false;
+        act(() => resume(false, true));
+      };
+      land();
+      // A new flight may begin before the queued idle callback actually runs.
+      handoff.active.value = true;
+      act(() => idle!({ didTimeout: false, timeRemaining: () => 50 }));
+      expect(mockRouter.prefetch).not.toHaveBeenCalled();
+      land();
+      act(() => idle!({ didTimeout: false, timeRemaining: () => 50 }));
+      expect(mockRouter.prefetch).toHaveBeenCalledTimes(1);
+      view.unmount();
+      idleSpy.mockClear();
+      act(() => resume(false, true));
+      expect(idleSpy).not.toHaveBeenCalled();
+    } finally {
+      idleSpy.mockRestore();
+      transitionSpy.mockRestore();
+      platformOverride.restore();
+    }
   });
 
   it("shows loading instead of paused while the current episode is buffering", () => {
