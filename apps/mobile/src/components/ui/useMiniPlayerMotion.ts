@@ -582,8 +582,15 @@ export function useMiniPlayerMotion({
     left: MINI_PLAYER_GUTTER + insets.left,
     right: MINI_PLAYER_GUTTER + insets.right,
   };
-  const backingStyle = useAnimatedStyle(() => ({
+  // Android's synchronous opacity path can outrun a pending React mount, then
+  // flash back to that mount's older opacity for one frame. Keep the chrome
+  // fades in Fabric's ordered transactions. This default-valued, non-layout
+  // prop is not admitted by Reanimated 4.5's synchronous path; it must travel
+  // WITH opacity, not in a separate static style. Cover motion stays synchronous.
+  const orderedChromeFade = Platform.OS === "android";
+  const backingStyle = useAnimatedStyle<ViewStyle>(() => ({
     opacity: chromeOpacity.value.backing,
+    ...(orderedChromeFade ? { backfaceVisibility: "visible" } : {}),
   }));
   const surfaceLayoutStyle = useAnimatedStyle(() => ({
     width: getMiniPlayerDockPose(
@@ -629,9 +636,10 @@ export function useMiniPlayerMotion({
   const rowStyle = useAnimatedStyle(() => ({
     width: Math.max(0, basePose.value.expandedWidth - 2),
   }));
-  const detailsStyle = useAnimatedStyle(() => ({
+  const detailsStyle = useAnimatedStyle<ViewStyle>(() => ({
     opacity:
       !visible || handoff?.active.value ? 0 : chromeOpacity.value.details,
+    ...(orderedChromeFade ? { backfaceVisibility: "visible" } : {}),
   }));
   const progressRingLayoutStyle = useAnimatedStyle(() => {
     const pose = getMiniPlayerDockPose(

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { act, renderHook } from "@testing-library/react-native";
+import { Platform } from "react-native";
 import { withSpring } from "react-native-reanimated";
 import * as Worklets from "react-native-worklets";
 import { useMiniPlayerMotion } from "./useMiniPlayerMotion";
@@ -199,6 +200,33 @@ it("shows the expanded controls on arrival before the rebound finishes", () => {
   expect(backing.opacity).toBe(1);
   expect(details.opacity).toBe(1);
 });
+
+it.each(["android", "ios"] as const)(
+  "keeps only Android chrome fades on the ordered Fabric path (%s)",
+  (platform) => {
+    jest.replaceProperty(Platform, "OS", platform);
+    const { result } = renderHook(() =>
+      useMiniPlayerMotion({ edgeDocking: true }),
+    );
+    // The non-fast-path prop must share each opacity update, rather than being
+    // moved to a static layout style. This is a routing contract, not a native
+    // flicker test; the before/after recording verifies actual presentation.
+    for (const style of [
+      result.current.backingStyle,
+      result.current.detailsStyle,
+    ]) {
+      expect(style).toHaveProperty("opacity", 1);
+      if (platform === "android") {
+        expect(style).toHaveProperty("backfaceVisibility", "visible");
+      } else {
+        expect(style).not.toHaveProperty("backfaceVisibility");
+      }
+    }
+    expect(result.current.surfaceStyle).not.toHaveProperty(
+      "backfaceVisibility",
+    );
+  },
+);
 
 it("keeps the cover's elastic position when a new drag picks it up left of rest", () => {
   const { result } = controlledPlayer();
