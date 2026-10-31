@@ -18,15 +18,22 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastEpisodeProgress,
 )
-from app.models.core.local_statistics_schemas import StatisticsSnapshotRequest
-from app.models.learning.learning_orm import ContentActivityDaily
-from app.models.learning.local_activity_orm import ContentActivityReceipt
+from app.models.core.local_statistics_schemas import (
+    StatisticsCandidatePageRequest,
+    StatisticsSnapshotRequest,
+)
+from app.models.learning.learning_orm import ContentActivityDaily, UserActionEvent
+from app.models.learning.local_activity_orm import (
+    ContentActivityReceipt,
+    PerformanceSnapshotEvent,
+)
 from app.services.learning.local_activity_service import (
     claim_activity_receipt,
     has_activity_receipt,
 )
 from app.services.learning.local_statistics_service import (
     create_statistics_snapshot,
+    register_statistics_candidates,
     read_statistics_receipt_page,
 )
 from app.services.content.podcast.podcast_local_activity_service import (
@@ -192,10 +199,40 @@ async def test_snapshot_pages_keep_the_original_inclusion_view(local_activity_st
             )
         )
         await db.commit()
+    candidate_ids = [f"activity:{index:03}" for index in range(250)] + ["activity:late"]
+    registered = await register_statistics_candidates(
+        factory, "a", StatisticsCandidatePageRequest(event_ids=candidate_ids[:100])
+    )
+    page = StatisticsCandidatePageRequest(offset=100, event_ids=candidate_ids[100:])
+    for _ in range(2):  # A lost append response replays the exact page.
+        registered = await register_statistics_candidates(
+            factory, "a", page, registered.candidate_set_id
+        )
+        assert registered.event_count == 251
+    with pytest.raises(HTTPException) as raised:
+        await register_statistics_candidates(
+            factory, "b", page, registered.candidate_set_id
+        )
+    assert raised.value.status_code == 410
     snapshot = await create_statistics_snapshot(
-        factory, "a", StatisticsSnapshotRequest(timezone="UTC")
+        factory,
+        "a",
+        StatisticsSnapshotRequest(
+            timezone="UTC",
+            candidate_set_id=registered.candidate_set_id,
+            candidate_event_count=251,
+        ),
     )
     assert snapshot.receipt_rows == 250
+    assert snapshot.included_event_ids is None
+    with pytest.raises(HTTPException) as raised:
+        await register_statistics_candidates(
+            factory,
+            "a",
+            StatisticsCandidatePageRequest(offset=251, event_ids=["new"]),
+            registered.candidate_set_id,
+        )
+    assert raised.value.status_code == 409
     async with factory() as db:
         first = await read_statistics_receipt_page(
             db, "a", snapshot.snapshot_id, 0, 200
@@ -222,6 +259,128 @@ async def test_snapshot_pages_keep_the_original_inclusion_view(local_activity_st
         with pytest.raises(HTTPException) as raised:
             await read_statistics_receipt_page(db, "b", snapshot.snapshot_id, 0, 200)
         assert raised.value.status_code == 410
+
+
+@pytest.mark.asyncio
+async def test_candidate_reconciliation_uses_owner_view_without_materializing_history(
+    local_activity_store,
+):
+    _, factory = local_activity_store
+    now = utc_now()
+    async with factory() as db:
+        db.add_all(
+            [
+                ContentActivityReceipt(
+                    user_id="a",
+                    event_id=f"activity:{index:03}",
+                    payload_hash="a" * 64,
+                    local_date=now.date(),
+                    created_at=now,
+                )
+                for index in range(250)
+            ]
+        )
+        db.add(
+            ContentActivityReceipt(
+                user_id="b",
+                event_id="activity:foreign",
+                payload_hash="b" * 64,
+                local_date=now.date(),
+                created_at=now,
+            )
+        )
+        db.add(
+            ContentActivityDaily(
+                user_id="a",
+                source_type="youtube",
+                source_id="youtube:abcdefghijk",
+                mode="youtube",
+                local_date=now.date(),
+                active_seconds=250,
+            )
+        )
+        db.add(
+            UserActionEvent(
+                user_id="a",
+                event_name="review_active_delta",
+                event_version=2,
+                module="review",
+                action="active_delta",
+                source="test",
+                dedupe_key="review-active-v2:session:1",
+                occurred_at=now,
+                duration_ms=2500,
+                attributes={"review_kind": "sentence"},
+            )
+        )
+        await db.commit()
+    aggregate = await create_statistics_snapshot(
+        factory, "a", StatisticsSnapshotRequest(candidate_event_ids=[])
+    )
+    snapshot = await create_statistics_snapshot(
+        factory,
+        "a",
+        StatisticsSnapshotRequest(
+            candidate_event_ids=[
+                "activity:000",
+                "activity:late",
+                "activity:foreign",
+                "review-active-v2:session:1",
+            ],
+        ),
+    )
+    assert snapshot.candidate_event_count == 4
+    assert snapshot.included_event_ids == ["activity:000", "review-active-v2:session:1"]
+    assert snapshot.receipt_rows == 0
+    assert sum(day.youtube for day in snapshot.daily) == 250
+    assert sum(day.sentence_review_ms for day in snapshot.daily) == 2500
+    assert [window.totals for window in snapshot.windows] == [
+        window.totals for window in aggregate.windows
+    ]
+    async with factory() as db:
+        assert (
+            await db.scalar(
+                select(func.count())
+                .select_from(PerformanceSnapshotEvent)
+                .where(
+                    PerformanceSnapshotEvent.snapshot_id == snapshot.snapshot_id,
+                )
+            )
+            == 0
+        )
+        db.add(
+            ContentActivityReceipt(
+                user_id="a",
+                event_id="activity:late",
+                payload_hash="c" * 64,
+                local_date=now.date(),
+                created_at=now,
+            )
+        )
+        await db.commit()
+    assert "activity:late" not in snapshot.included_event_ids
+    empty = await create_statistics_snapshot(
+        factory, "a", StatisticsSnapshotRequest(candidate_event_ids=[])
+    )
+    assert empty.included_event_ids == []
+    assert empty.candidate_event_count == empty.receipt_rows == 0
+
+
+def test_candidate_request_is_bounded_and_does_not_truncate():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        StatisticsSnapshotRequest(
+            candidate_event_ids=[f"event:{i}" for i in range(1001)]
+        )
+    with pytest.raises(ValidationError):
+        StatisticsSnapshotRequest(candidate_event_ids=["invalid/id"])
+    with pytest.raises(ValidationError):
+        StatisticsSnapshotRequest()
+    with pytest.raises(ValidationError):
+        StatisticsSnapshotRequest(candidate_event_ids=["same", "same"])
+    with pytest.raises(ValidationError):
+        StatisticsSnapshotRequest(candidate_set_id="a" * 36)
 
 
 @pytest.mark.asyncio

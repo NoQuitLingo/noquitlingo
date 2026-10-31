@@ -6,6 +6,7 @@ import { performanceProfileResource } from "../clientCache/resources/statistics"
 import {
   statisticsLocalResource,
   StatisticsSnapshotExpiredError,
+  STATISTICS_FOCUS_REFRESH_MS,
 } from "../localData/features/statistics";
 import { ApiError } from "@lumoralingo/api";
 import { getLocalDataRuntime } from "../localData/runtime";
@@ -16,10 +17,7 @@ import { LocalDataError, type LocalResource } from "../localData/contracts";
 import { projectedRecord, readRecord } from "../localData/records";
 import type { PerformanceGranularity } from "../utils/performanceGranularity";
 import type { getStatisticsCalendar } from "./useStatisticsCalendar";
-import {
-  useLocalResourceModel,
-  useLocalSnapshotQuery,
-} from "./useLocalSnapshotModel";
+import { useLocalResourceModel } from "./useLocalSnapshotModel";
 export type {
   PerformanceData,
   ProfileData,
@@ -85,7 +83,7 @@ function useStatisticsResource(
           if (
             !(error instanceof StatisticsSnapshotExpiredError) &&
             error instanceof ApiError &&
-            [403, 404, 410].includes(error.status)
+            [403, 404].includes(error.status)
           ) {
             await context.commit({
               origin: "remote",
@@ -124,6 +122,30 @@ function useStatistics(
   );
 }
 
+function statisticsProfileLocalResource(request: NavigationRequest) {
+  const source = snapshotLocalResource(
+    "statistics",
+    performanceProfileResource(request),
+  );
+  return {
+    ...source,
+    refreshMs: 0,
+    async synchronize(context) {
+      const saved = await context.checkpoint(source.id);
+      const age = Date.now() - (saved?.synchronizedAt ?? 0);
+      if (
+        !context.refreshRequested &&
+        saved?.coverage === "complete" &&
+        age >= 0 &&
+        age < STATISTICS_FOCUS_REFRESH_MS &&
+        (await source.read(context)).complete
+      )
+        return;
+      await source.synchronize(context);
+    },
+  } satisfies typeof source;
+}
+
 /** Restore the initial screen's exact Query identities from durable records.
  * This has no transport/preparation side effects and no screen rendering. The
  * observers keep activity, publication and denial changes current while idle. */
@@ -133,11 +155,7 @@ export function usePerformanceStatsWarmup(runtime: PerformanceReadRuntime) {
   const selected = useStatisticsResource(30, "day", runtime);
   const annual = useStatisticsResource(365, "day", runtime);
   const profile = useMemo(
-    () =>
-      snapshotLocalResource(
-        "statistics",
-        performanceProfileResource(runtime.request),
-      ),
+    () => statisticsProfileLocalResource(runtime.request),
     [runtime.request],
   );
   const options = {
@@ -156,17 +174,40 @@ export function usePerformanceStats(
   runtime: PerformanceReadRuntime,
 ) {
   const model = useStatistics(days, granularity, runtime);
-  const profileQuery = useLocalSnapshotQuery({
-    feature: "statistics",
-    ...runtime,
-    resource: performanceProfileResource(runtime.request),
-  });
+  const profileResource = useMemo(
+    () => statisticsProfileLocalResource(runtime.request),
+    [runtime.request],
+  );
+  const profile = useLocalResourceModel(
+    runtime.cache,
+    profileResource,
+    true,
+    runtime.queryClient,
+  );
+  const profileQuery = {
+    data: profile.data.value,
+    error: profile.data.error,
+    isLoading: profile.data.isLoading,
+    isFetching: profile.data.isRefreshing,
+  };
   const refetchStats = model.actions.refresh,
-    refetchProfile = profileQuery.refetch;
-  const refreshOwners = useRef({ refetchStats, refetchProfile });
+    refetchProfile = profile.actions.refresh,
+    revalidateStats = model.actions.revalidate,
+    revalidateProfile = profile.actions.revalidate;
+  const refreshOwners = useRef({
+    refetchStats,
+    refetchProfile,
+    revalidateStats,
+    revalidateProfile,
+  });
   useLayoutEffect(() => {
-    refreshOwners.current = { refetchStats, refetchProfile };
-  }, [refetchStats, refetchProfile]);
+    refreshOwners.current = {
+      refetchStats,
+      refetchProfile,
+      revalidateStats,
+      revalidateProfile,
+    };
+  }, [refetchStats, refetchProfile, revalidateStats, revalidateProfile]);
   // Focus subscriptions remain stable across window changes, while actions
   // call only the latest committed window (never values from a suspended render).
   const refetch = useCallback(
@@ -174,6 +215,14 @@ export function usePerformanceStats(
       Promise.all([
         refreshOwners.current.refetchStats(),
         refreshOwners.current.refetchProfile(),
+      ]),
+    [],
+  );
+  const revalidate = useCallback(
+    () =>
+      Promise.all([
+        refreshOwners.current.revalidateStats(),
+        refreshOwners.current.revalidateProfile(),
       ]),
     [],
   );
@@ -193,6 +242,7 @@ export function usePerformanceStats(
       (profileQuery.data && profileQuery.error),
     ),
     refetch,
+    revalidate,
   };
 }
 export function useStudyTimeDetail(
@@ -202,12 +252,13 @@ export function useStudyTimeDetail(
 ) {
   const model = useStatistics(days, granularity, runtime);
   const refresh = model.actions.refresh;
-  const refreshOwner = useRef(refresh);
+  const revalidate = model.actions.revalidate;
+  const refreshOwner = useRef({ refresh, revalidate });
   useLayoutEffect(() => {
-    refreshOwner.current = refresh;
-  }, [refresh]);
+    refreshOwner.current = { refresh, revalidate };
+  }, [refresh, revalidate]);
   const refetch = useCallback(async (_options?: unknown) => {
-    const result = await refreshOwner.current();
+    const result = await refreshOwner.current.refresh();
     return {
       data: result.data?.data?.detail,
       ...(result.isError ? { isError: true, error: result.error } : {}),
@@ -223,7 +274,10 @@ export function useStudyTimeDetail(
     isFetching: model.data.isRefreshing,
     isPaused: false,
     refetch,
-    revalidate: refetch,
+    revalidate: useCallback(async () => {
+      const result = await refreshOwner.current.revalidate();
+      return { data: result.data?.data?.detail };
+    }, []),
   };
 }
 

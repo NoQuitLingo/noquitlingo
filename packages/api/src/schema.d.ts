@@ -403,6 +403,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/performance/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Local Statistics Candidates */
+        post: operations["create_local_statistics_candidates_api_performance_candidates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/performance/candidates/{candidate_set_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Append Local Statistics Candidates */
+        put: operations["append_local_statistics_candidates_api_performance_candidates__candidate_set_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/performance/snapshots": {
         parameters: {
             query?: never;
@@ -12596,6 +12630,23 @@ export interface components {
              */
             executor: "server" | "desktop_local";
         };
+        /** StatisticsCandidatePageRequest */
+        StatisticsCandidatePageRequest: {
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** Event Ids */
+            event_ids: string[];
+        };
+        /** StatisticsCandidateSetResponse */
+        StatisticsCandidateSetResponse: {
+            /** Candidate Set Id */
+            candidate_set_id: string;
+            /** Event Count */
+            event_count: number;
+        };
         /** StatisticsDailyFeed */
         StatisticsDailyFeed: {
             /**
@@ -12697,6 +12748,12 @@ export interface components {
              * @default UTC
              */
             timezone: string;
+            /** Candidate Event Ids */
+            candidate_event_ids?: string[] | null;
+            /** Candidate Set Id */
+            candidate_set_id?: string | null;
+            /** Candidate Event Count */
+            candidate_event_count?: number | null;
         };
         /** StatisticsSnapshotResponse */
         StatisticsSnapshotResponse: {
@@ -12751,6 +12808,10 @@ export interface components {
             receipt_rows: number;
             /** Feed Rows */
             feed_rows: number;
+            /** Included Event Ids */
+            included_event_ids: string[] | null;
+            /** Candidate Event Count */
+            candidate_event_count: number;
         };
         /** StatisticsWindowContract */
         StatisticsWindowContract: {
@@ -14641,6 +14702,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreviewDiagnosticStored"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_local_statistics_candidates_api_performance_candidates_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatisticsCandidatePageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatisticsCandidateSetResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    append_local_statistics_candidates_api_performance_candidates__candidate_set_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                candidate_set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatisticsCandidatePageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatisticsCandidateSetResponse"];
                 };
             };
             /** @description Validation Error */

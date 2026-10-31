@@ -167,7 +167,11 @@ export const transportOwners = {
   "apps/mobile/src/features/review/screens/PodcastClipReviewScreen.tsx": [
     "authService.getAccessToken",
   ],
-  "packages/shared/src/localData/features/statistics.ts": ["apiGet", "apiPost"],
+  "packages/shared/src/localData/features/statistics.ts": [
+    "apiGet",
+    "apiPost",
+    "apiPut",
+  ],
   "packages/shared/src/localData/features/learning.ts": ["apiGet", "apiPost"],
   "packages/shared/src/localData/features/vocabulary.ts": [
     "apiGet",

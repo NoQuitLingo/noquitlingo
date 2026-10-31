@@ -17,7 +17,7 @@ import {
   localString,
 } from "./validation";
 
-import { localBatchChanges } from "./changes";
+import { localActivityRevision, localBatchChanges } from "./changes";
 
 type Scoped<T> = T & { scope: string };
 type ScopeRow = {
@@ -356,11 +356,11 @@ export async function createIndexedDbLocalDataStorage(
             if (!record || record.revision !== batch.ifRecord.revision)
               throw new LocalDataError("conflict");
           }
-          if (batch.ifCheckpoint) {
+          for (const fence of [batch.ifCheckpoint ?? []].flat()) {
             const checkpoint = (await request(
-              tx.objectStore("checkpoints").get([scope, batch.ifCheckpoint.id]),
+              tx.objectStore("checkpoints").get([scope, fence.id]),
             )) as Scoped<LocalCheckpoint> | undefined;
-            if ((checkpoint?.snapshot ?? null) !== batch.ifCheckpoint.snapshot)
+            if ((checkpoint?.snapshot ?? null) !== fence.snapshot)
               throw new LocalDataError("conflict");
           }
           const records = tx.objectStore("records"),
@@ -459,10 +459,14 @@ export async function createIndexedDbLocalDataStorage(
                 state: "pending",
               }),
             );
-          if (batch.checkpoint)
-            await request(
-              tx.objectStore("checkpoints").put({ ...batch.checkpoint, scope }),
-            );
+          for (const checkpoint of [
+            batch.checkpoint,
+            localActivityRevision(batch, row.sequence),
+          ])
+            if (checkpoint)
+              await request(
+                tx.objectStore("checkpoints").put({ ...checkpoint, scope }),
+              );
           await request(tx.objectStore("scopes").put(row));
           return {
             status: "committed" as const,

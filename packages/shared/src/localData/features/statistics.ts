@@ -1,6 +1,7 @@
 import {
   apiGet,
   apiPost,
+  apiPut,
   ApiError,
   RequestTimeoutError,
   runWithRequestDeadline,
@@ -33,6 +34,8 @@ import type { SavedPodcastEpisode } from "./podcast";
 import type { CachedPodcastFeed } from "../../clientCache/resources/podcastCatalog";
 import { roundHalfEven } from "./podcastActivity";
 import { defineFeatureData } from "../registry";
+import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
+import { ACTIVITY_REVISION_CHECKPOINT } from "../changes";
 
 export const statisticsData = defineFeatureData({
   id: "statistics",
@@ -121,6 +124,16 @@ export interface StatisticsSnapshot {
   windows: WindowContract[];
   receipt_rows: number;
   feed_rows: number;
+  included_event_ids?: string[];
+  candidate_event_count: number;
+}
+interface AcquisitionSnapshot extends StatisticsSnapshot {
+  reconciliation: {
+    active: string | null;
+    activity: string | null;
+    refresh: string | null;
+    carry: boolean;
+  };
 }
 const object = (input: unknown): Record<string, unknown> => {
   if (!input || typeof input !== "object" || Array.isArray(input))
@@ -204,6 +217,19 @@ export function projectStatisticsSnapshot(input: unknown): StatisticsSnapshot {
     windows,
     receipt_rows: number(row.receipt_rows),
     feed_rows: number(row.feed_rows),
+    candidate_event_count: number(row.candidate_event_count),
+    ...(row.included_event_ids == null
+      ? {}
+      : {
+          included_event_ids: array(row.included_event_ids, 1000).map(
+            (input) => {
+              const id = string(input);
+              if (!/^[a-zA-Z0-9:_.-]{1,200}$/.test(id))
+                throw new LocalDataError("invalid-data");
+              return id;
+            },
+          ),
+        }),
   };
 }
 function projectFeed(input: unknown): DailyFeed {
@@ -220,7 +246,62 @@ function projectFeed(input: unknown): DailyFeed {
 const activeId = (zone: string) => `statistics:active:${zone}`;
 const pendingId = (zone: string) => `statistics:pending:${zone}`;
 const metaId = (id: string) => `statistics:metadata:${id}`;
-async function localActivities(context: LocalReadContext) {
+const refreshId = "statistics:refresh-request";
+export const STATISTICS_FOCUS_REFRESH_MS = 5 * 60_000;
+const STATISTICS_BACKGROUND_REFRESH_MS = 30 * 60_000;
+
+/** Mutation hints survive restart but never manufacture successful freshness. */
+export async function requestStatisticsRefresh(
+  runtime: LocalDataRuntime,
+  scope: string,
+) {
+  const context = await runtime.context();
+  if (context.scope !== scope) return;
+  await context.commit({
+    origin: "remote",
+    checkpoint: {
+      id: refreshId,
+      recipe: 1,
+      cursor: null,
+      coverage: "complete",
+      snapshot: newReadingProgressWriteId(),
+      synchronizedAt: Date.now(),
+    },
+  });
+  runtime.requestRefresh(["statistics"]);
+}
+
+async function statisticsRefreshDue(
+  context: LocalReadContext,
+  zone: string,
+  background: boolean,
+) {
+  const active = await context.checkpoint(activeId(zone));
+  if (!active?.snapshot) return 0;
+  const snapshot = (
+    await readRecord(context, "resource-snapshots", metaId(active.snapshot))
+  )?.value as unknown as StatisticsSnapshot | undefined;
+  if (
+    !snapshot ||
+    snapshot.coverage_end !== getCalendarDateKey(Date.now(), zone)
+  )
+    return 0;
+  const requested = await context.checkpoint(refreshId);
+  const activity = await context.checkpoint(ACTIVITY_REVISION_CHECKPOINT);
+  const saved = active.cursor as
+    { refresh?: string | null; activity?: string | null } | undefined;
+  const dirty =
+    (requested?.snapshot ?? null) !== (saved?.refresh ?? null) ||
+    (activity?.snapshot ?? null) !== (saved?.activity ?? null);
+  if (active.synchronizedAt > Date.now()) return 0;
+  return (
+    active.synchronizedAt +
+    (background && !dirty
+      ? STATISTICS_BACKGROUND_REFRESH_MS
+      : STATISTICS_FOCUS_REFRESH_MS)
+  );
+}
+export async function localActivities(context: LocalReadContext) {
   const records: Array<SavedActivity | SavedReviewActivity> = [];
   let after: LocalCursor | undefined;
   do {
@@ -238,6 +319,119 @@ async function localActivities(context: LocalReadContext) {
   } while (after);
   return records;
 }
+async function acquireStatisticsSnapshot(
+  context: LocalReadContext,
+  zone: string,
+  remoteDeadline: () => number,
+): Promise<AcquisitionSnapshot> {
+  const active = await context.checkpoint(activeId(zone));
+  const activity = await context.checkpoint(ACTIVITY_REVISION_CHECKPOINT);
+  const refresh = await context.checkpoint(refreshId);
+  const events = await localActivities(context);
+  const ids = events.map((event) =>
+    "kind" in event ? event.event.dedupe_key : event.request.event_id,
+  );
+  const confirmed = new Set(
+    active?.snapshot
+      ? (
+          await readRecords(
+            context,
+            "statistics-inclusions",
+            ids.map((id) => `${active.snapshot}:${id}`),
+          )
+        ).map((row) => (row.value as { eventId: string }).eventId)
+      : [],
+  );
+  const candidates = ids.filter((id) => !confirmed.has(id));
+  let source:
+    | { candidate_event_ids: string[] }
+    | {
+        candidate_set_id: string;
+        candidate_event_count: number;
+      };
+  if (candidates.length <= 1000) {
+    source = { candidate_event_ids: candidates };
+  } else {
+    let candidateSetId: string | undefined;
+    for (let offset = 0; offset < candidates.length; offset += 1000) {
+      const body = {
+        offset,
+        event_ids: candidates.slice(offset, offset + 1000),
+      };
+      const response = object(
+        await runWithRequestDeadline(
+          (signal) =>
+            candidateSetId
+              ? apiPut(`/api/performance/candidates/${candidateSetId}`, body, {
+                  signal,
+                })
+              : apiPost("/api/performance/candidates", body, { signal }),
+          remoteDeadline(),
+          context.signal,
+        ),
+      );
+      const id = string(response.candidate_set_id);
+      if (
+        !/^[a-f0-9-]{36}$/.test(id) ||
+        (candidateSetId !== undefined && candidateSetId !== id) ||
+        response.event_count !== Math.min(offset + 1000, candidates.length)
+      )
+        throw new LocalDataError("invalid-data");
+      candidateSetId = id;
+    }
+    source = {
+      candidate_set_id: candidateSetId!,
+      candidate_event_count: candidates.length,
+    };
+  }
+  const snapshot = projectStatisticsSnapshot(
+    await runWithRequestDeadline(
+      (signal) =>
+        apiPost(
+          "/api/performance/snapshots",
+          { timezone: zone, ...source },
+          { signal },
+        ),
+      remoteDeadline(),
+      context.signal,
+    ),
+  );
+  if (
+    snapshot.timezone !== zone ||
+    snapshot.candidate_event_count !== candidates.length ||
+    snapshot.receipt_rows > candidates.length ||
+    (candidates.length <= 1000
+      ? snapshot.included_event_ids === undefined || snapshot.receipt_rows !== 0
+      : snapshot.included_event_ids !== undefined)
+  )
+    throw new LocalDataError("invalid-data");
+  if (snapshot.included_event_ids) {
+    const allowed = new Set(candidates);
+    if (
+      snapshot.included_event_ids.some((id) => !allowed.has(id)) ||
+      new Set(snapshot.included_event_ids).size !==
+        snapshot.included_event_ids.length
+    )
+      throw new LocalDataError("invalid-data");
+  }
+  if (active?.snapshot) {
+    const previous = (
+      await readRecord(context, "resource-snapshots", metaId(active.snapshot))
+    )?.value as unknown as StatisticsSnapshot | undefined;
+    if (!previous || Date.parse(snapshot.as_of) < Date.parse(previous.as_of))
+      throw new LocalDataError("conflict");
+  }
+  return {
+    ...snapshot,
+    reconciliation: {
+      active: active?.snapshot ?? null,
+      activity: activity?.snapshot ?? null,
+      refresh: refresh?.snapshot ?? null,
+      carry: confirmed.size > 0,
+    },
+  };
+}
+
 export async function synchronizeStatistics(
   context: LocalReadContext,
   zone: string,
@@ -255,8 +449,13 @@ export async function synchronizeStatistics(
   let id = (pending?.cursor as { id?: string } | undefined)?.id;
   let snapshot = id
     ? ((await readRecord(context, "resource-snapshots", metaId(id)))
-        ?.value as unknown as StatisticsSnapshot | undefined)
+        ?.value as unknown as AcquisitionSnapshot | undefined)
     : undefined;
+  let carriedAfter = (
+    pending?.cursor as { carriedAfter?: LocalCursor } | undefined
+  )?.carriedAfter;
+  let carried =
+    (pending?.cursor as { carried?: boolean } | undefined)?.carried ?? false;
   let dailyOffset = Number(
     (pending?.cursor as { dailyOffset?: number } | undefined)?.dailyOffset ?? 0,
   );
@@ -267,23 +466,25 @@ export async function synchronizeStatistics(
     (pending?.cursor as { receipts?: number } | undefined)?.receipts ?? 0,
   );
   if (!snapshot || pending?.coverage === "complete") {
-    snapshot = projectStatisticsSnapshot(
-      await runWithRequestDeadline(
-        (signal) =>
-          apiPost("/api/performance/snapshots", { timezone: zone }, { signal }),
-        remoteDeadline(),
-        context.signal,
-      ),
-    );
-    if (snapshot.timezone !== zone) throw new LocalDataError("invalid-data");
+    snapshot = await acquireStatisticsSnapshot(context, zone, remoteDeadline);
     id = snapshot.snapshot_id;
     dailyOffset = 0;
     offset = 0;
     receipts = 0;
+    carriedAfter = undefined;
+    carried = !snapshot.reconciliation.carry;
     // Save metadata first so an interrupted acquisition remains discoverable by
     // the cleanup owner. Every subsequent call commits only one bounded page.
     await context.commit({
       origin: "remote",
+      ifCheckpoint: [
+        { id: pendingId(zone), snapshot: pending?.snapshot ?? null },
+        { id: activeId(zone), snapshot: snapshot.reconciliation.active },
+        {
+          id: ACTIVITY_REVISION_CHECKPOINT,
+          snapshot: snapshot.reconciliation.activity,
+        },
+      ],
       upserts: [
         projectedRecord("resource-snapshots", metaId(id), snapshot, {
           parent: "statistics",
@@ -293,7 +494,7 @@ export async function synchronizeStatistics(
       checkpoint: {
         id: pendingId(zone),
         recipe: 1,
-        cursor: { id, dailyOffset, offset, receipts },
+        cursor: { id, dailyOffset, offset, receipts, carried },
         coverage: "partial",
         snapshot: id,
         synchronizedAt: Date.now(),
@@ -301,20 +502,96 @@ export async function synchronizeStatistics(
     });
     return true;
   }
+  const active = await context.checkpoint(activeId(zone));
+  if (active?.snapshot === id) {
+    await context.commit({
+      origin: "remote",
+      ifCheckpoint: { id: pendingId(zone), snapshot: id! },
+      checkpoint: { ...pending!, coverage: "complete" },
+    });
+    return false;
+  }
+  const activity = await context.checkpoint(ACTIVITY_REVISION_CHECKPOINT);
+  if (
+    (active?.snapshot ?? null) !== snapshot.reconciliation.active ||
+    (activity?.snapshot ?? null) !== snapshot.reconciliation.activity
+  ) {
+    await context.commit({
+      origin: "remote",
+      ifCheckpoint: { id: pendingId(zone), snapshot: id! },
+      checkpoint: {
+        ...pending!,
+        cursor: null,
+        snapshot: null,
+        coverage: "complete",
+      },
+    });
+    throw new LocalDataError("conflict");
+  }
+  const fences = [
+    { id: pendingId(zone), snapshot: id! },
+    { id: activeId(zone), snapshot: snapshot.reconciliation.active },
+    {
+      id: ACTIVITY_REVISION_CHECKPOINT,
+      snapshot: snapshot.reconciliation.activity,
+    },
+  ];
   const checkpoint = () => ({
     id: pendingId(zone),
     recipe: 1,
-    cursor: { id: id!, dailyOffset, offset, receipts },
+    cursor: {
+      id: id!,
+      dailyOffset,
+      offset,
+      receipts,
+      carried,
+      ...(carriedAfter ? { carriedAfter: { ...carriedAfter } } : {}),
+    },
     coverage: "partial" as const,
     snapshot: id!,
     synchronizedAt: Date.now(),
   });
   try {
+    if (!carried) {
+      const page = await context.query({
+        collection: "statistics-inclusions",
+        parent: snapshot.reconciliation.active!,
+        limit: 200,
+        after: carriedAfter,
+      });
+      const ids = page.records.map(
+        (row) => (row.value as { eventId: string }).eventId,
+      );
+      const present = new Set(
+        (await readRecords(context, "activity-events", ids)).map(
+          (row) => row.id,
+        ),
+      );
+      carriedAfter = page.next ?? undefined;
+      carried = page.next === null;
+      await context.commit({
+        origin: "remote",
+        ifCheckpoint: fences,
+        upserts: ids
+          .filter((eventId) => present.has(eventId))
+          .map((eventId) =>
+            projectedRecord(
+              "statistics-inclusions",
+              `${id}:${eventId}`,
+              { eventId },
+              { parent: id!, order: "" },
+            ),
+          ),
+        checkpoint: checkpoint(),
+      });
+      return true;
+    }
     if (dailyOffset < snapshot.daily.length) {
       const rows = snapshot.daily.slice(dailyOffset, dailyOffset + 200);
       dailyOffset += rows.length;
       await context.commit({
         origin: "remote",
+        ifCheckpoint: fences,
         upserts: rows.map((row) =>
           projectedRecord("statistics-days", `${id}:${row.date}`, row, {
             parent: id,
@@ -349,6 +626,7 @@ export async function synchronizeStatistics(
       offset = next;
       await context.commit({
         origin: "remote",
+        ifCheckpoint: fences,
         upserts: rows.map((row) =>
           projectedRecord(
             "statistics-feeds",
@@ -361,18 +639,29 @@ export async function synchronizeStatistics(
       });
       return true;
     }
-    if (receipts < snapshot.receipt_rows) {
-      const response = object(
-        await runWithRequestDeadline(
-          (signal) =>
-            apiGet(
-              `/api/performance/snapshots/${id}/receipts?offset=${receipts}&limit=200`,
-              { signal },
+    const receiptTotal =
+      snapshot.included_event_ids?.length ?? snapshot.receipt_rows;
+    if (receipts < receiptTotal) {
+      const response = snapshot.included_event_ids
+        ? {
+            snapshot_id: id,
+            event_ids: snapshot.included_event_ids.slice(
+              receipts,
+              receipts + 200,
             ),
-          remoteDeadline(),
-          context.signal,
-        ),
-      );
+            next_offset: receipts + 200 < receiptTotal ? receipts + 200 : null,
+          }
+        : object(
+            await runWithRequestDeadline(
+              (signal) =>
+                apiGet(
+                  `/api/performance/snapshots/${id}/receipts?offset=${receipts}&limit=200`,
+                  { signal },
+                ),
+              remoteDeadline(),
+              context.signal,
+            ),
+          );
       if (response.snapshot_id !== id) throw new LocalDataError("invalid-data");
       const ids = array(response.event_ids, 200).map((input) => {
         const id = string(input);
@@ -383,13 +672,19 @@ export async function synchronizeStatistics(
       const next = receipts + ids.length;
       if (
         !ids.length ||
-        next > snapshot.receipt_rows ||
-        response.next_offset !== (next < snapshot.receipt_rows ? next : null)
+        next > receiptTotal ||
+        response.next_offset !== (next < receiptTotal ? next : null)
+      )
+        throw new LocalDataError("invalid-data");
+      if (
+        (await readRecords(context, "activity-events", ids)).length !==
+        ids.length
       )
         throw new LocalDataError("invalid-data");
       receipts = next;
       await context.commit({
         origin: "remote",
+        ifCheckpoint: fences,
         upserts: ids.map((eventId) =>
           projectedRecord(
             "statistics-inclusions",
@@ -407,6 +702,7 @@ export async function synchronizeStatistics(
     if (!(error instanceof ApiError) || error.status !== 410) throw error;
     await context.commit({
       origin: "remote",
+      ifCheckpoint: { id: pendingId(zone), snapshot: id! },
       checkpoint: {
         ...checkpoint(),
         cursor: null,
@@ -420,19 +716,31 @@ export async function synchronizeStatistics(
   // both the previous aggregates and their exact inclusion set readable.
   await context.commit({
     origin: "remote",
+    ifCheckpoint: fences,
     checkpoint: {
       id: activeId(zone),
       recipe: 1,
-      cursor: { id: id! },
+      cursor: {
+        id: id!,
+        refresh: snapshot.reconciliation.refresh,
+        activity: snapshot.reconciliation.activity,
+      },
       coverage: "complete",
       snapshot: id!,
       synchronizedAt: Date.now(),
     },
   });
-  await context.commit({
-    origin: "remote",
-    checkpoint: { ...checkpoint(), coverage: "complete" },
-  });
+  try {
+    await context.commit({
+      origin: "remote",
+      ifCheckpoint: { id: pendingId(zone), snapshot: id! },
+      checkpoint: { ...checkpoint(), coverage: "complete" },
+    });
+  } catch (error) {
+    // A peer may already have reserved the next acquisition after publication.
+    if (!(error instanceof LocalDataError) || error.code !== "conflict")
+      throw error;
+  }
   return false;
 }
 
@@ -532,6 +840,7 @@ export function statisticsLocalResource(options: {
   return {
     feature: "statistics",
     id,
+    refreshMs: STATISTICS_FOCUS_REFRESH_MS,
     checkpoints: [id],
     queryKey: JSON.stringify([
       id,
@@ -856,13 +1165,31 @@ export function statisticsLocalResource(options: {
       const active = await context.checkpoint(id);
       // The active pointer is the publication receipt; the trailing preparation
       // checkpoint may still be committing after every required page is durable.
-      return Boolean(
-        active?.snapshot && (!pending || pending.snapshot === active.snapshot),
+      if (
+        !active?.snapshot ||
+        (pending && pending.snapshot !== active.snapshot)
+      )
+        return false;
+      const snapshot = (
+        await readRecord(context, "resource-snapshots", metaId(active.snapshot))
+      )?.value as unknown as StatisticsSnapshot | undefined;
+      return (
+        snapshot?.coverage_end === options.dateKey &&
+        (await statisticsRefreshDue(context, options.timezone, false)) >
+          Date.now()
       );
     },
     synchronize: async (context) => {
       const startedAt = performance.now();
       const initial = await context.checkpoint(pendingId(options.timezone));
+      if (
+        !context.refreshRequested &&
+        initial?.coverage !== "partial" &&
+        (await statisticsRefreshDue(context, options.timezone, false)) >
+          Date.now()
+      )
+        return;
+      let conflicts = 0;
       let restartedExpired =
         initial?.coverage === "complete" && initial.snapshot === null;
       for (;;) {
@@ -870,11 +1197,22 @@ export function statisticsLocalResource(options: {
         // native commits. Partial pages retain their original resumable cursor.
         const remaining = 30_000 - (performance.now() - startedAt);
         if (!(remaining > 0)) throw new RequestTimeoutError();
-        const more = await synchronizeStatistics(
-          context,
-          options.timezone,
-          remaining,
-        );
+        let more: boolean;
+        try {
+          more = await synchronizeStatistics(
+            context,
+            options.timezone,
+            remaining,
+          );
+        } catch (error) {
+          if (
+            error instanceof LocalDataError &&
+            error.code === "conflict" &&
+            conflicts++ < 2
+          )
+            continue;
+          throw error;
+        }
         if (!more) return;
         const pending = await context.checkpoint(pendingId(options.timezone));
         // One explicit gesture may replace an expired resumable acquisition.
@@ -985,7 +1323,7 @@ export function registerStatisticsPreparation(runtime: LocalDataRuntime) {
     id: "statistics:history",
     feature: "statistics",
     kind: "metadata",
-    refreshMs: 30 * 60_000,
+    refreshMs: STATISTICS_BACKGROUND_REFRESH_MS,
     run: async (context) => {
       const zone = resolveTimeZone();
       const resource = statisticsLocalResource({
@@ -994,6 +1332,10 @@ export function registerStatisticsPreparation(runtime: LocalDataRuntime) {
         granularity: "month",
         dateKey: getCalendarDateKey(Date.now(), zone),
       });
+      const pending = await context.checkpoint(pendingId(zone));
+      const due = await statisticsRefreshDue(context, zone, true);
+      if (pending?.coverage !== "partial" && due > Date.now())
+        return { nextRunAt: due };
       let more = false;
       await runtime.synchronize(
         {
@@ -1003,9 +1345,11 @@ export function registerStatisticsPreparation(runtime: LocalDataRuntime) {
             more = await synchronizeStatistics(ctx, zone);
           },
         },
-        (await context.checkpoint(pendingId(zone)))?.coverage === "partial",
+        true,
       );
-      return more;
+      return more
+        ? true
+        : { nextRunAt: await statisticsRefreshDue(context, zone, true) };
     },
   });
   const removePublicationObserver = runtime.subscribe((change) => {

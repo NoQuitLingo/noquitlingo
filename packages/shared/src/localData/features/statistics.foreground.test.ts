@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   apiGet,
   apiPost,
+  apiPut,
   ApiError,
   RequestTimeoutError,
 } from "@lumoralingo/api";
@@ -27,6 +28,7 @@ import { createSqliteLocalDataStorage } from "../sqliteStorage";
 import { activityRecord } from "./activity";
 import {
   projectDailyActivity,
+  requestStatisticsRefresh,
   registerStatisticsPreparation,
   statisticsLocalResource,
   synchronizeStatistics,
@@ -36,6 +38,7 @@ vi.mock("@lumoralingo/api", async (original) => ({
   ...(await original<typeof import("@lumoralingo/api")>()),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
+  apiPut: vi.fn(),
 }));
 vi.mock("@lumoralingo/i18n", async (original) => ({
   ...(await original<typeof import("@lumoralingo/i18n")>()),
@@ -50,6 +53,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.mocked(apiGet).mockReset();
   vi.mocked(apiPost).mockReset();
+  vi.mocked(apiPut).mockReset();
 });
 const origin = "https://statistics-foreground.test";
 const scopeA = createCacheScope(origin, "account-a");
@@ -98,7 +102,9 @@ function snapshot(id = ids[0], timezone = zone, paged = false) {
     coverage_end: end,
     daily,
     feed_rows: paged ? 205 : 0,
-    receipt_rows: paged ? 251 : 0,
+    receipt_rows: 0,
+    included_event_ids: [] as string[],
+    candidate_event_count: 0,
     windows: [30, 84, 365].map((days) => {
       const start = new Date(Date.parse(asOf) - days * 86400000)
         .toISOString()
@@ -177,7 +183,17 @@ const event = (id: string, seconds = 1, delivered = false) =>
     },
   });
 function serve(next = snapshot(ids[1], zone, true)) {
-  vi.mocked(apiPost).mockResolvedValue(next);
+  vi.mocked(apiPost).mockImplementation(async (_path, body) => {
+    const candidates = (body as { candidate_event_ids: string[] })
+      .candidate_event_ids;
+    return {
+      ...next,
+      candidate_event_count: candidates.length,
+      included_event_ids: candidates.filter(
+        (id) => id !== "event:zero-unincluded",
+      ),
+    } as never;
+  });
   vi.mocked(apiGet).mockImplementation(async (path, init) => {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
     return page(String(path), next.snapshot_id) as never;
@@ -187,6 +203,7 @@ function serve(next = snapshot(ids[1], zone, true)) {
 // Actual file-backed SQLite and the product IndexedDB adapter. All database
 // scheduling uses real clocks. Each restart closes the actual connection.
 async function fixture(adapter: "sqlite" | "indexeddb") {
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse(asOf));
   vi.stubGlobal("BroadcastChannel", undefined);
   vi.stubGlobal("IDBKeyRange", IDBKeyRange);
   const directory =
@@ -315,7 +332,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       });
       serve();
       const commits = vi.spyOn(context, "commit");
-      await resource().synchronize(context);
+      await resource().synchronize({ ...context, refreshRequested: true });
       expect(await context.checkpoint(activeId)).toMatchObject({
         snapshot: ids[1],
         coverage: "complete",
@@ -334,12 +351,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         vi
           .mocked(apiGet)
           .mock.calls.map(([path]) => String(path).split(ids[1])[1]),
-      ).toEqual([
-        "/feeds?offset=0&limit=200",
-        "/feeds?offset=200&limit=200",
-        "/receipts?offset=0&limit=200",
-        "/receipts?offset=200&limit=200",
-      ]);
+      ).toEqual(["/feeds?offset=0&limit=200", "/feeds?offset=200&limit=200"]);
       const read = await resource().read(context);
       expect(read).toMatchObject({
         complete: true,
@@ -392,7 +404,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
           )
         ).records,
       ).toHaveLength(205);
-      expect(vi.mocked(apiGet)).toHaveBeenCalledTimes(4);
+      expect(vi.mocked(apiGet)).toHaveBeenCalledTimes(2);
       expect(vi.mocked(apiPost)).toHaveBeenCalledTimes(2);
     });
 
@@ -403,7 +415,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       await finish(context);
       serve();
       vi.mocked(apiGet).mockImplementation(async (path) => {
-        if (String(path).endsWith("/receipts?offset=200&limit=200"))
+        if (String(path).endsWith("/feeds?offset=200&limit=200"))
           throw new ApiError(503, "unavailable");
         return page(String(path)) as never;
       });
@@ -415,7 +427,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(pending).toMatchObject({
         coverage: "partial",
         snapshot: ids[1],
-        cursor: { id: ids[1], dailyOffset: 368, offset: 205, receipts: 200 },
+        cursor: { id: ids[1], dailyOffset: 368, offset: 200, receipts: 0 },
       });
       expect(
         (await resource().read(context)).data?.totals.study_time.total_seconds,
@@ -430,7 +442,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       await f.runtime.synchronize(resource(), true);
       expect(vi.mocked(apiPost)).not.toHaveBeenCalled();
       expect(vi.mocked(apiGet).mock.calls.map(([path]) => path)).toEqual([
-        `/api/performance/snapshots/${ids[1]}/receipts?offset=200&limit=200`,
+        `/api/performance/snapshots/${ids[1]}/feeds?offset=200&limit=200`,
       ]);
       expect(
         (await resource().read(context)).data?.totals.study_time.total_seconds,
@@ -451,7 +463,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         return body.promise as never;
       });
       const attempt = resource()
-        .synchronize(await f.runtime.context())
+        .synchronize({ ...(await f.runtime.context()), refreshRequested: true })
         .then(
           () => "complete",
           (error: unknown) => error,
@@ -547,7 +559,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       });
     }, 25_000);
 
-    it.each(["feeds", "receipts"])(
+    it.each(["feeds"])(
       "invalid %s page cannot publish a completed snapshot",
       async (phase) => {
         const f = await fixture(adapter);
@@ -562,7 +574,9 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
             ...(String(path).includes(`/${phase}?`) ? { next_offset: 1 } : {}),
           } as never;
         });
-        await expect(resource().synchronize(context)).rejects.toMatchObject({
+        await expect(
+          resource().synchronize({ ...context, refreshRequested: true }),
+        ).rejects.toMatchObject({
           code: "invalid-data",
         });
         expect(await context.checkpoint(activeId)).toMatchObject({
@@ -643,7 +657,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       const context = await f.runtime.context();
       serve();
       const recipe = recipes.get("statistics:history")!;
-      for (let i = 0; i < 7; i++) expect(await recipe.run(context)).toBe(true);
+      for (let i = 0; i < 5; i++) expect(await recipe.run(context)).toBe(true);
       const entered = deferred();
       const release = deferred();
       const apply = f.storage.apply.bind(f.storage);
@@ -921,11 +935,13 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
           feed_rows: 1,
         });
         vi.mocked(apiGet).mockRejectedValue(new ApiError(410, "expired"));
-        await expect(resource().synchronize(context)).rejects.toMatchObject({
+        await expect(
+          resource().synchronize({ ...context, refreshRequested: true }),
+        ).rejects.toMatchObject({
           status: 410,
         });
-        expect(vi.mocked(apiPost)).toHaveBeenCalledTimes(attempt);
-        expect(vi.mocked(apiGet)).toHaveBeenCalledTimes(attempt);
+        expect(vi.mocked(apiPost)).toHaveBeenCalledTimes(attempt + 1);
+        expect(vi.mocked(apiGet)).toHaveBeenCalledTimes(attempt + 1);
         expect(await context.checkpoint(pendingId)).toMatchObject({
           coverage: "complete",
           snapshot: null,
@@ -941,7 +957,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       }
       vi.mocked(apiPost).mockResolvedValue(snapshot(ids[1]));
       await resource().synchronize({ ...context, refreshRequested: true });
-      expect(vi.mocked(apiPost)).toHaveBeenCalledTimes(3);
+      expect(vi.mocked(apiPost)).toHaveBeenCalledTimes(4);
       expect(await context.checkpoint(activeId)).toMatchObject({
         snapshot: ids[1],
       });
@@ -962,7 +978,7 @@ it("an already-started SQL transaction stays owned and serial across retirement,
   });
   let settled = false;
   const attempt = resource()
-    .synchronize(context)
+    .synchronize({ ...context, refreshRequested: true })
     .then(
       () => {
         settled = true;
@@ -1014,6 +1030,241 @@ it("an already-started SQL transaction stays owned and serial across retirement,
 
 // Pure deadline/elapsed tests only: no native or IndexedDB scheduler is driven
 // by a fake clock. The actual public Promise.race deadline is NOT mocked.
+function candidateSnapshot(
+  id: string,
+  reading: number,
+  included: string[],
+  count: number,
+) {
+  const result = snapshot(id);
+  result.daily[0].reading = reading;
+  for (const window of result.windows) {
+    window.totals.study_time.total_seconds = reading;
+    window.totals.study_time.breakdown.reading = reading;
+  }
+  return {
+    ...result,
+    included_event_ids: included,
+    candidate_event_count: count,
+  };
+}
+
+for (const adapter of ["sqlite", "indexeddb"] as const)
+  describe(`candidate statistics on ${adapter}`, () => {
+    it("rejects an older publisher after a peer publishes a newer complete report", async () => {
+      const f = await fixture(adapter);
+      const context = await f.runtime.context();
+      vi.mocked(apiPost).mockResolvedValueOnce(
+        candidateSnapshot(ids[0], 7, [], 0),
+      );
+      await finish(context);
+      vi.mocked(apiPost).mockResolvedValueOnce(
+        candidateSnapshot(ids[1], 8, [], 0),
+      );
+      await synchronizeStatistics(context, zone); // reserve
+      await synchronizeStatistics(context, zone); // daily
+      const entered = deferred();
+      const release = deferred();
+      const apply = f.storage.apply.bind(f.storage);
+      let held = false;
+      vi.spyOn(f.storage, "apply").mockImplementation(async (...args) => {
+        if (!held && args[2].checkpoint?.id === activeId) {
+          held = true;
+          entered.resolve();
+          await release.promise;
+        }
+        return apply(...args);
+      });
+      const older = synchronizeStatistics(context, zone).catch(
+        (error: unknown) => error,
+      );
+      await entered.promise;
+      await finish(context); // peer completes the shared acquisition
+      vi.mocked(apiPost).mockResolvedValueOnce(
+        candidateSnapshot(ids[2], 9, [], 0),
+      );
+      await finish(context); // then publishes a newer acquisition
+      const published = await context.checkpoint(activeId);
+      release.resolve();
+      expect(await older).toMatchObject({ code: "conflict" });
+      expect(await context.checkpoint(activeId)).toEqual(published);
+      expect(
+        (await resource().read(context)).data?.totals.study_time.total_seconds,
+      ).toBe(9);
+    });
+
+    it("retries a shared-storage activity race without stopping uploads and carries confirmations after reopen", async () => {
+      const f = await fixture(adapter);
+      const context = await f.runtime.context();
+      await context.commit({
+        origin: "local",
+        upserts: [event("event:known", 7, true)],
+      });
+      const sends = vi.fn(async () => ({ status: "acknowledged" as const }));
+      f.runtime.registerCommand({ id: "activity.record", execute: sends });
+      const entered = deferred();
+      const release = deferred();
+      vi.mocked(apiPost)
+        .mockImplementationOnce(async (_path, body) => {
+          expect(body).toEqual({
+            timezone: zone,
+            candidate_event_ids: ["event:known"],
+          });
+          entered.resolve();
+          await release.promise;
+          return candidateSnapshot(ids[0], 7, ["event:known"], 1) as never;
+        })
+        .mockImplementationOnce(async (_path, body) => {
+          expect(
+            new Set(
+              (body as { candidate_event_ids: string[] }).candidate_event_ids,
+            ),
+          ).toEqual(new Set(["event:known", "event:during"]));
+          return candidateSnapshot(
+            ids[1],
+            10,
+            ["event:known", "event:during"],
+            2,
+          ) as never;
+        });
+      const acquisition = f.runtime.synchronize(resource(), true);
+      await entered.promise;
+      // Write through storage, as another tab/process does, bypassing this runtime.
+      await f.storage.apply(scopeA, await f.storage.generation(scopeA), {
+        origin: "local",
+        upserts: [event("event:during", 3)],
+        operation: {
+          id: "send:during",
+          command: "activity.record",
+          collection: "activity-events",
+          entityId: "event:during",
+          payload: {},
+          basis: null,
+        },
+      });
+      await f.runtime.flush();
+      expect(sends).toHaveBeenCalledTimes(1);
+      release.resolve();
+      await acquisition;
+      expect(
+        (await resource().read(context)).data?.totals.study_time.total_seconds,
+      ).toBe(10);
+      await f.reopen();
+      vi.mocked(apiPost).mockImplementationOnce(async (_path, body) => {
+        expect(body).toEqual({ timezone: zone, candidate_event_ids: [] });
+        return candidateSnapshot(ids[2], 10, [], 0) as never;
+      });
+      await f.runtime.synchronize(resource(), true);
+      expect(
+        (await resource().read(await f.runtime.context())).data?.totals
+          .study_time.total_seconds,
+      ).toBe(10);
+      expect(apiGet).not.toHaveBeenCalled();
+    });
+
+    it("registers every offline candidate in bounded pages and freezes only its positive matches", async () => {
+      const f = await fixture(adapter);
+      const context = await f.runtime.context();
+      for (let offset = 0; offset < 1001; offset += 200)
+        await context.commit({
+          origin: "local",
+          upserts: Array.from(
+            { length: Math.min(200, 1001 - offset) },
+            (_, index) => event(`event:backlog:${offset + index}`, 1),
+          ),
+        });
+      vi.mocked(apiPost).mockImplementation(async (path, body) => {
+        if (path === "/api/performance/candidates") {
+          expect((body as { event_ids: string[] }).event_ids).toHaveLength(
+            1000,
+          );
+          return { candidate_set_id: ids[0], event_count: 1000 } as never;
+        }
+        expect(body).toEqual({
+          timezone: zone,
+          candidate_set_id: ids[0],
+          candidate_event_count: 1001,
+        });
+        return {
+          ...candidateSnapshot(ids[1], 7, [], 1001),
+          included_event_ids: null,
+          receipt_rows: 1,
+        } as never;
+      });
+      vi.mocked(apiPut).mockImplementation(async (path, body) => {
+        expect(path).toBe(`/api/performance/candidates/${ids[0]}`);
+        expect(body).toMatchObject({ offset: 1000 });
+        expect((body as { event_ids: string[] }).event_ids).toHaveLength(1);
+        return { candidate_set_id: ids[0], event_count: 1001 } as never;
+      });
+      vi.mocked(apiGet).mockResolvedValue({
+        snapshot_id: ids[1],
+        event_ids: ["event:backlog:0"],
+        next_offset: null,
+      });
+      await f.runtime.synchronize(resource(), true);
+      expect(
+        (await resource().read(context)).data?.totals.study_time.total_seconds,
+      ).toBe(1007);
+      expect(apiPut).toHaveBeenCalledTimes(1);
+      expect(apiGet).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the complete report and successful freshness on a failed refresh while writes continue", async () => {
+      const f = await fixture(adapter);
+      const context = await f.runtime.context();
+      await context.commit({
+        origin: "local",
+        upserts: [event("event:known", 7, true)],
+      });
+      vi.mocked(apiPost).mockResolvedValueOnce(
+        candidateSnapshot(ids[0], 7, ["event:known"], 1),
+      );
+      await f.runtime.synchronize(resource(), true);
+      const published = await context.checkpoint(activeId);
+      vi.mocked(apiPost).mockRejectedValueOnce(new Error("lost response"));
+      await expect(f.runtime.synchronize(resource(), true)).rejects.toThrow(
+        "lost response",
+      );
+      expect(await context.checkpoint(activeId)).toEqual(published);
+      await context.commit({
+        origin: "local",
+        upserts: [event("event:late", 3)],
+      });
+      expect(
+        (await resource().read(context)).data?.totals.study_time.total_seconds,
+      ).toBe(10);
+      vi.mocked(apiPost).mockResolvedValueOnce(
+        candidateSnapshot(ids[1], 10, ["event:late"], 1),
+      );
+      await f.runtime.synchronize(resource(), true);
+      expect(
+        (await resource().read(context)).data?.totals.study_time.total_seconds,
+      ).toBe(10);
+    });
+
+    it("uses durable successful freshness across focus checks, mutation hints and restart", async () => {
+      const f = await fixture(adapter);
+      vi.mocked(apiPost).mockResolvedValue(candidateSnapshot(ids[0], 7, [], 0));
+      await f.runtime.synchronize(resource());
+      const time = Date.parse(asOf);
+      for (const elapsed of [60_000, 120_000, 299_999]) {
+        vi.mocked(Date.now).mockReturnValue(time + elapsed);
+        await requestStatisticsRefresh(f.runtime, scopeA);
+        await f.runtime.synchronize(resource());
+      }
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      await f.reopen();
+      await f.runtime.synchronize(resource());
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      vi.mocked(Date.now).mockReturnValue(time + 300_001);
+      vi.mocked(apiPost).mockResolvedValue(candidateSnapshot(ids[1], 8, [], 0));
+      await f.runtime.synchronize(resource());
+      expect(apiPost).toHaveBeenCalledTimes(2);
+      await f.runtime.synchronize(resource(), true);
+      expect(apiPost).toHaveBeenCalledTimes(3);
+    });
+  });
 function pureContext() {
   const checkpoints = new Map<string, LocalCheckpoint>();
   const records = new Map<string, LocalRecord>();
@@ -1050,7 +1301,7 @@ function pureContext() {
 }
 
 describe("pure statistics request deadlines and elapsed acquisition budget", () => {
-  it.each(["metadata", "feeds", "receipts"])(
+  it.each(["metadata", "feeds"])(
     "bounds the whole %s body at 15s, preserving checkpoints and rejecting ignored-abort late publication",
     async (phase) => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -1063,10 +1314,6 @@ describe("pure statistics request deadlines and elapsed acquisition budget", () 
         await synchronizeStatistics(context, zone); // metadata
         await synchronizeStatistics(context, zone); // daily 200
         await synchronizeStatistics(context, zone); // daily 168
-        if (phase === "receipts") {
-          await synchronizeStatistics(context, zone); // feeds 200
-          await synchronizeStatistics(context, zone); // feeds 5
-        }
       }
       const original = structuredClone(await context.checkpoint(pendingId));
       const originalCommits = commits.length;
@@ -1087,7 +1334,7 @@ describe("pure statistics request deadlines and elapsed acquisition budget", () 
         });
       let settled = false;
       const attempt = resource()
-        .synchronize(context)
+        .synchronize({ ...context, refreshRequested: true })
         .then(
           () => {
             settled = true;

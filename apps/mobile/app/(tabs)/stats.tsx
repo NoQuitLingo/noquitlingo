@@ -312,12 +312,14 @@ export default function StatsScreen() {
       error: yearResult.error,
       isLoading: yearResult.isLoading,
       refetch: yearResult.refetch,
+      revalidate: yearResult.revalidate,
     }),
     [
       yearResult.data,
       yearResult.error,
       yearResult.isLoading,
       yearResult.refetch,
+      yearResult.revalidate,
     ],
   );
   const [trendContentHeight, handleTrendContentLayout] =
@@ -435,7 +437,7 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
   runtime: Parameters<typeof usePerformanceStats>[2];
   yearQuery: Pick<
     ReturnType<typeof useStudyTimeDetail>,
-    "data" | "error" | "isLoading" | "refetch"
+    "data" | "error" | "isLoading" | "refetch" | "revalidate"
   >;
   chartRefs: StatsChartRefs;
   scrollContinuity: StatsScrollContinuity;
@@ -460,6 +462,7 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
     error: statsError,
     profileError,
     refetch,
+    revalidate,
   } = usePerformanceStats(days, granularity, runtime);
   const [exportingTrends, setExportingTrends] = useState(false);
   const detailQuery = useStudyTimeDetail(days, granularity, runtime);
@@ -493,6 +496,12 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
     () => Promise.all([refetch(), fetchStudyDetails()]),
     [refetch, fetchStudyDetails],
   );
+  const revalidateDetail = detailQuery.revalidate;
+  const revalidateYear = yearQuery.revalidate;
+  const revalidateSources = useCallback(
+    () => Promise.all([revalidate(), revalidateDetail(), revalidateYear()]),
+    [revalidate, revalidateDetail, revalidateYear],
+  );
   const reportRefreshFailure = useCallback(
     () => showRefreshNotice(message("common:refreshFailures.statistics")),
     [],
@@ -519,9 +528,9 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
 
   useLayoutEffect(() => {
     if (active) {
-      registerRefresh(refreshSources);
+      registerRefresh(revalidateSources);
     }
-  }, [active, refreshSources, registerRefresh]);
+  }, [active, revalidateSources, registerRefresh]);
 
   // Pending reads keep the real widget shells mounted, including after an
   // account switch. Missing values stay unknown; never borrow another scope.

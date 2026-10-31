@@ -31,6 +31,8 @@ from app.models.learning.local_activity_orm import (
 from app.models.learning.learning_orm import ContentActivityDaily, UserActionEvent
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.core.local_statistics_schemas import (
+    StatisticsCandidatePageRequest,
+    StatisticsCandidateSetResponse,
     StatisticsSnapshotRequest,
     StatisticsSnapshotResponse,
     StatisticsDailyRecord,
@@ -51,6 +53,101 @@ def daily_record(row):
     )
 
 
+async def register_statistics_candidates(
+    factory: AsyncSessionFactory,
+    user_id: str,
+    request: StatisticsCandidatePageRequest,
+    candidate_set_id: str | None = None,
+):
+    """Register bounded pages before acquiring one consistent aggregate view."""
+    now = utc_now()
+    async with factory() as db:
+        if candidate_set_id is None:
+            if request.offset != 0:
+                raise HTTPException(
+                    status_code=409, detail="statistics_candidate_offset"
+                )
+            candidate = PerformanceSnapshot(
+                id=str(uuid4()),
+                user_id=user_id,
+                created_at=now,
+                expires_at=now + timedelta(minutes=15),
+                payload={"kind": "statistics-candidates", "count": 0},
+            )
+            db.add(candidate)
+            await db.flush()
+        else:
+            candidate = await db.scalar(
+                select(PerformanceSnapshot)
+                .where(
+                    PerformanceSnapshot.id == candidate_set_id,
+                    PerformanceSnapshot.user_id == user_id,
+                    PerformanceSnapshot.expires_at >= now,
+                )
+                .with_for_update()
+            )
+            if (
+                candidate is None
+                or candidate.payload.get("kind") != "statistics-candidates"
+            ):
+                raise HTTPException(
+                    status_code=410, detail="statistics_candidates_expired"
+                )
+        count = candidate.payload["count"]
+        if request.offset < count:
+            saved = list(
+                (
+                    await db.scalars(
+                        select(PerformanceSnapshotEvent.event_id)
+                        .where(
+                            PerformanceSnapshotEvent.snapshot_id == candidate.id,
+                            PerformanceSnapshotEvent.position >= request.offset,
+                            PerformanceSnapshotEvent.position
+                            < request.offset + len(request.event_ids),
+                        )
+                        .order_by(PerformanceSnapshotEvent.position)
+                    )
+                ).all()
+            )
+            if saved != request.event_ids:
+                raise HTTPException(
+                    status_code=409, detail="statistics_candidate_offset"
+                )
+        else:
+            if request.offset != count or candidate.payload.get("sealed"):
+                raise HTTPException(
+                    status_code=409, detail="statistics_candidate_offset"
+                )
+            duplicate = await db.scalar(
+                select(PerformanceSnapshotEvent.position)
+                .where(
+                    PerformanceSnapshotEvent.snapshot_id == candidate.id,
+                    PerformanceSnapshotEvent.event_id.in_(request.event_ids),
+                )
+                .limit(1)
+            )
+            if duplicate is not None:
+                raise HTTPException(
+                    status_code=409, detail="duplicate_statistics_candidates"
+                )
+            db.add_all(
+                [
+                    PerformanceSnapshotEvent(
+                        snapshot_id=candidate.id,
+                        position=count + offset,
+                        event_id=event_id,
+                    )
+                    for offset, event_id in enumerate(request.event_ids)
+                ]
+            )
+            count += len(request.event_ids)
+            candidate.payload = {**candidate.payload, "count": count}
+        await db.commit()
+        return StatisticsCandidateSetResponse(
+            candidate_set_id=candidate.id, event_count=count
+        )
+
+
 async def create_statistics_snapshot(
     factory: AsyncSessionFactory, user_id: str, request: StatisticsSnapshotRequest
 ):
@@ -67,6 +164,29 @@ async def create_statistics_snapshot(
             )
         else:
             await db.begin()
+        candidates = None
+        if request.candidate_set_id is not None:
+            candidates = await db.scalar(
+                select(PerformanceSnapshot)
+                .where(
+                    PerformanceSnapshot.id == request.candidate_set_id,
+                    PerformanceSnapshot.user_id == user_id,
+                    PerformanceSnapshot.expires_at >= as_of,
+                )
+                .with_for_update()
+            )
+            if (
+                candidates is None
+                or candidates.payload.get("kind") != "statistics-candidates"
+            ):
+                raise HTTPException(
+                    status_code=410, detail="statistics_candidates_expired"
+                )
+            if candidates.payload["count"] != request.candidate_event_count:
+                raise HTTPException(
+                    status_code=409, detail="statistics_candidate_count"
+                )
+            candidates.payload = {**candidates.payload, "sealed": True}
         daily = []
         windows = []
         for days in (365, 84, 30):
@@ -104,31 +224,33 @@ async def create_statistics_snapshot(
                     ),
                 )
             )
-        # Identities only, never raw historical activity payloads. Taking every
-        # receipt in coverage avoids double-counting when a device has >200
-        # pending contributions or loses a successful delivery response.
-        included = (
-            select(ContentActivityReceipt.event_id.label("event_id"))
-            .where(
-                ContentActivityReceipt.user_id == user_id,
-                ContentActivityReceipt.local_date
-                >= (as_of - timedelta(days=366)).date(),
+        # Filter both identity sources before UNION. Large backlogs use a
+        # registered set, never an account-wide yearly receipt materialization.
+        candidate_ids = (
+            request.candidate_event_ids
+            if candidates is None
+            else select(PerformanceSnapshotEvent.event_id).where(
+                PerformanceSnapshotEvent.snapshot_id == candidates.id
             )
-            .union(
-                select(UserActionEvent.dedupe_key.label("event_id")).where(
-                    UserActionEvent.user_id == user_id,
-                    UserActionEvent.event_name == "review_active_delta",
-                    UserActionEvent.event_version == 2,
-                    UserActionEvent.module == "review",
-                    UserActionEvent.action == "active_delta",
-                    UserActionEvent.occurred_at >= as_of - timedelta(days=365),
-                    UserActionEvent.dedupe_key.is_not(None),
-                )
-            )
-            .subquery()
         )
-        # Materialize identities in SQL, with bounded client pages. Python never
-        # holds the account's complete receipt history in memory.
+        content_ids = select(ContentActivityReceipt.event_id.label("event_id")).where(
+            ContentActivityReceipt.user_id == user_id,
+            ContentActivityReceipt.local_date >= (as_of - timedelta(days=366)).date(),
+        )
+        review_ids = select(UserActionEvent.dedupe_key.label("event_id")).where(
+            UserActionEvent.user_id == user_id,
+            UserActionEvent.event_name == "review_active_delta",
+            UserActionEvent.event_version == 2,
+            UserActionEvent.module == "review",
+            UserActionEvent.action == "active_delta",
+            UserActionEvent.occurred_at >= as_of - timedelta(days=365),
+            UserActionEvent.dedupe_key.is_not(None),
+        )
+        content_ids = content_ids.where(
+            ContentActivityReceipt.event_id.in_(candidate_ids)
+        )
+        review_ids = review_ids.where(UserActionEvent.dedupe_key.in_(candidate_ids))
+        included = content_ids.union(review_ids).subquery()
         await db.execute(
             delete(PerformanceSnapshot).where(PerformanceSnapshot.expires_at < as_of)
         )
@@ -141,21 +263,32 @@ async def create_statistics_snapshot(
         )
         db.add(snapshot)
         await db.flush()
-        await db.execute(
-            insert(PerformanceSnapshotEvent).from_select(
-                ["snapshot_id", "position", "event_id"],
-                select(
-                    literal(snapshot_id),
-                    func.row_number().over(order_by=included.c.event_id) - 1,
-                    included.c.event_id,
-                ),
+        included_event_ids = None
+        receipt_rows = 0
+        if candidates is None:
+            included_event_ids = list(
+                (
+                    await db.scalars(
+                        select(included.c.event_id).order_by(included.c.event_id)
+                    )
+                ).all()
             )
-        )
-        receipt_rows = await db.scalar(
-            select(func.count())
-            .select_from(PerformanceSnapshotEvent)
-            .where(PerformanceSnapshotEvent.snapshot_id == snapshot_id)
-        )
+        else:
+            await db.execute(
+                insert(PerformanceSnapshotEvent).from_select(
+                    ["snapshot_id", "position", "event_id"],
+                    select(
+                        literal(snapshot_id),
+                        func.row_number().over(order_by=included.c.event_id) - 1,
+                        included.c.event_id,
+                    ),
+                )
+            )
+            receipt_rows = await db.scalar(
+                select(func.count())
+                .select_from(PerformanceSnapshotEvent)
+                .where(PerformanceSnapshotEvent.snapshot_id == snapshot_id)
+            )
         # These are grouped daily records, never a download of raw listening events.
         statement = (
             select(
@@ -249,6 +382,12 @@ async def create_statistics_snapshot(
             windows=windows,
             receipt_rows=receipt_rows,
             feed_rows=feed_rows,
+            included_event_ids=included_event_ids,
+            candidate_event_count=(
+                len(request.candidate_event_ids)
+                if candidates is None
+                else request.candidate_event_count
+            ),
         )
         snapshot.payload = result.model_dump(mode="json")
         await db.commit()

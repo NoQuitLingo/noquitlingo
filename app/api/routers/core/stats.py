@@ -22,6 +22,8 @@ from app.core.db import (
     get_async_session_factory,
 )
 from app.models.core.local_statistics_schemas import (
+    StatisticsCandidatePageRequest,
+    StatisticsCandidateSetResponse,
     StatisticsSnapshotRequest,
     StatisticsSnapshotResponse,
     StatisticsFeedPage,
@@ -29,6 +31,7 @@ from app.models.core.local_statistics_schemas import (
 )
 from app.services.learning.local_statistics_service import (
     create_statistics_snapshot,
+    register_statistics_candidates,
     read_statistics_feed_page,
     read_statistics_receipt_page,
 )
@@ -38,6 +41,32 @@ from app.models.core.performance_schemas import (
 )
 
 router = APIRouter()
+
+
+@router.post(
+    "/api/performance/candidates", response_model=StatisticsCandidateSetResponse
+)
+async def create_local_statistics_candidates(
+    request: StatisticsCandidatePageRequest,
+    user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+):
+    return await register_statistics_candidates(session_factory, user_id, request)
+
+
+@router.put(
+    "/api/performance/candidates/{candidate_set_id}",
+    response_model=StatisticsCandidateSetResponse,
+)
+async def append_local_statistics_candidates(
+    candidate_set_id: str,
+    request: StatisticsCandidatePageRequest,
+    user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+):
+    return await register_statistics_candidates(
+        session_factory, user_id, request, candidate_set_id
+    )
 
 
 @router.post("/api/performance/snapshots", response_model=StatisticsSnapshotResponse)

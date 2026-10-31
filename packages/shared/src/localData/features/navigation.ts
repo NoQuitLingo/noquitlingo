@@ -18,6 +18,7 @@ import { snapshotLocalResource } from "../snapshot";
 import { localFeaturesForMutation } from "../mutationEffects";
 import type { LocalDataRuntime } from "../runtime";
 import { defineFeatureData } from "../registry";
+import { requestStatisticsRefresh } from "./statistics";
 
 export const navigationData = defineFeatureData({
   id: "navigation",
@@ -162,7 +163,14 @@ export function registerNavigationPreparation(
   // marks declared features due without clearing their local records first.
   const mutations = subscribeApiMutations((event) => {
     if (event.scope !== runtime.getAdmission()?.scope) return;
-    runtime.requestRefresh(localFeaturesForMutation(event));
+    const features = localFeaturesForMutation(event);
+    runtime.requestRefresh(
+      features.filter((feature) => feature !== "statistics"),
+    );
+    if (features.includes("statistics"))
+      void requestStatisticsRefresh(runtime, event.scope).catch(
+        () => undefined,
+      );
   });
   return () => {
     removers.forEach((remove) => remove());

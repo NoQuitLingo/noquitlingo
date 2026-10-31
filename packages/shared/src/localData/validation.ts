@@ -176,11 +176,17 @@ export function localBatch(value: unknown): LocalBatch {
     };
   }
   if (input.ifCheckpoint !== undefined) {
-    const row = object(input.ifCheckpoint);
-    result.ifCheckpoint = {
-      id: localString(row.id),
-      snapshot: row.snapshot === null ? null : localString(row.snapshot),
-    };
+    const fences = Array.isArray(input.ifCheckpoint)
+      ? input.ifCheckpoint
+      : [input.ifCheckpoint];
+    if (!fences.length || fences.length > 8) invalid();
+    result.ifCheckpoint = fences.map((value) => {
+      const row = object(value);
+      return {
+        id: localString(row.id),
+        snapshot: row.snapshot === null ? null : localString(row.snapshot),
+      };
+    });
   }
   if (input.ifRecord !== undefined) {
     const row = object(input.ifRecord);

@@ -172,9 +172,11 @@ remote synchronization has its own lifecycle and failure state.
 
 Preparation recipes may declare a completed-sweep `refreshMs`; the default is
 five minutes. A continuation still yields for one second, and accepted feature
-mutations can wake the affected recipe immediately. Background Statistics history
-uses a thirty-minute completed-sweep interval; foreground report acquisition keeps
-its existing refresh and complete-publication gates.
+mutations can wake the affected recipe immediately. Recipes with durable success
+state may return an absolute `nextRunAt`; repeated hints must not move that deadline.
+Statistics uses its published checkpoint for five-minute return-focus freshness and
+thirty-minute clean background freshness. Activity writes and accepted mutations
+coalesce at the five-minute deadline; manual refresh forces acquisition.
 
 Thumbnail and Reading-directory scans commit their scheduling cursor before the
 request. Resource acquisition has a separate revision-bound, durable retry
@@ -303,10 +305,27 @@ native shell is required to qualify the new timing owner. Review-active v2 event
 use the activity journal, not both this journal and the general analytics queue.
 
 Statistics snapshots use one database view for canonical daily data, daily feed
-records, window boundaries and the complete set of inclusion identities. Server
-snapshot artifacts expire after 15 minutes; client contributions have no TTL.
-Acquisition commits bounded pages, then publishes one active checkpoint after every
-page is stored. Foreground synchronization drains validated pages to publication
+records, window boundaries and positive matches for the client's unresolved event
+IDs. The request requires either at most 1,000 inline candidate IDs (including an
+empty list), or a candidate set registered through bounded 1,000-ID pages. Registered
+sets are account scoped, append in exact order and seal at the declared count before
+snapshot calculation. PostgreSQL uses REPEATABLE READ for both aggregate and
+membership queries. Candidate predicates apply inside both activity/review receipt
+branches; yearly account receipt sets are never downloaded or materialized for
+reconciliation. Inline matches return with metadata; registered positive matches
+use frozen receipt pages. Server artifacts expire after 15 minutes; client
+contributions have no TTL.
+
+SQLite and IndexedDB atomically advance `activity:revision` with local activity
+writes; upload acknowledgments do not advance it. Acquisition captures that revision,
+the active report and pending publication identity. Every staging/publication commit
+compares all three fences. A peer write or publisher causes a bounded retry rather
+than publishing a stale report. Uploads continue throughout acquisition. Positive
+matches still present locally carry forward from the previous complete publication;
+transport acknowledgment alone cannot establish membership. Acquisition commits
+bounded pages, then publishes one active checkpoint after every page is stored.
+Only that publication advances durable successful freshness; failures and restarts
+do not reset it. Foreground synchronization drains validated pages to publication
 within a 30-second elapsed acquisition budget, checked between completed pages;
 each remote metadata/feed/inclusion phase has a parent-signal request deadline of
 at most 15 seconds and no more than the remaining budget. Already-started local

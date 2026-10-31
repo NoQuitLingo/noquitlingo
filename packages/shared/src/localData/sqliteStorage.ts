@@ -20,7 +20,7 @@ import {
   localString,
 } from "./validation";
 
-import { localBatchChanges } from "./changes";
+import { localActivityRevision, localBatchChanges } from "./changes";
 
 const APPLICATION_ID = 0x4c4c4441; // LLDA: never shares the disposable LLCH schema.
 const VERSION = 3;
@@ -259,14 +259,13 @@ export async function createSqliteLocalDataStorage(
           if (!record || record.revision !== batch.ifRecord.revision)
             throw new LocalDataError("conflict");
         }
-        if (batch.ifCheckpoint) {
+        for (const fence of [batch.ifCheckpoint ?? []].flat()) {
           const [row] = await tx.all<{ payload: string }>(
             "SELECT payload FROM local_checkpoints WHERE scope = ? AND id = ?",
-            [scope, batch.ifCheckpoint.id],
+            [scope, fence.id],
           );
           if (
-            (row ? JSON.parse(row.payload).snapshot : null) !==
-            batch.ifCheckpoint.snapshot
+            (row ? JSON.parse(row.payload).snapshot : null) !== fence.snapshot
           )
             throw new LocalDataError("conflict");
         }
@@ -379,11 +378,15 @@ export async function createSqliteLocalDataStorage(
             ],
           );
         }
-        if (batch.checkpoint)
-          await tx.run(
-            "INSERT INTO local_checkpoints(scope, id, payload) VALUES (?, ?, ?) ON CONFLICT(scope, id) DO UPDATE SET payload = excluded.payload",
-            [scope, batch.checkpoint.id, JSON.stringify(batch.checkpoint)],
-          );
+        for (const checkpoint of [
+          batch.checkpoint,
+          localActivityRevision(batch, sequence),
+        ])
+          if (checkpoint)
+            await tx.run(
+              "INSERT INTO local_checkpoints(scope, id, payload) VALUES (?, ?, ?) ON CONFLICT(scope, id) DO UPDATE SET payload = excluded.payload",
+              [scope, checkpoint.id, JSON.stringify(checkpoint)],
+            );
         await tx.run("UPDATE local_scopes SET sequence = ? WHERE scope = ?", [
           sequence,
           scope,

@@ -43,7 +43,6 @@ import {
   statisticsDate,
   statisticsZone,
   statisticsReceiptPage,
-  statisticsReceipts,
 } from "../../test/statisticsFixture";
 import { createLocaleFormatter } from "@lumoralingo/i18n";
 import * as PerformanceWidgets from "./components/PerformanceWidgets";
@@ -197,7 +196,7 @@ jest.mock("@lumoralingo/shared", () => ({
   ...jest.requireActual("@lumoralingo/shared"),
   usePerformanceStats: (...args: unknown[]) => {
     require("react").useContext(mockSummaryUpdates);
-    return mockUsePerformanceStats(...args);
+    return { revalidate: mockRefetch, ...mockUsePerformanceStats(...args) };
   },
 }));
 jest.mock("../../utils/analyticsTracker", () => ({
@@ -395,7 +394,7 @@ describe("StatsScreen", () => {
         return { date: date.toISOString().slice(0, 10), reading: 60 };
       }),
       feed_rows: 474,
-      receipt_rows: 2454,
+      receipt_rows: 0,
     };
     let releasePost!: () => void,
       releaseLastPage!: () => void,
@@ -420,6 +419,10 @@ describe("StatsScreen", () => {
       const snapshotId = url.pathname.split("/")[4];
       expect(url.searchParams.get("limit")).toBe("200");
       if (url.pathname.endsWith("/feeds")) {
+        if (offset === 400) {
+          lastRequested();
+          await lastPage;
+        }
         const count = Math.min(200, snapshot.feed_rows - offset);
         return {
           snapshot_id: snapshotId,
@@ -474,7 +477,7 @@ describe("StatsScreen", () => {
         releasePost();
         await requested;
       });
-      expect(activeReads()).toBe(initialReads);
+      expect(activeReads()).toBeGreaterThanOrEqual(initialReads);
       expect(screen.getByTestId("stats-kpi-strip")).toBeVisible();
       expect(screen.queryByText(/loading/i)).toBeNull();
       expect(screen.queryByText("Not available right now.")).toBeNull();
@@ -495,7 +498,7 @@ describe("StatsScreen", () => {
           .mocked(apiGet)
           .mock.calls.filter(([path]) => String(path).includes("/snapshots/"))
           .length,
-      ).toBe(16);
+      ).toBe(3);
       await act(async () => {
         await fixture.runtime.synchronize(resource());
       });
@@ -505,7 +508,7 @@ describe("StatsScreen", () => {
       releaseLastPage();
     }
   });
-  it("acquires once on a real return focus, not on the report's publication renders", async () => {
+  it("reuses a fresh report on return focus and acquires once after five minutes", async () => {
     realSummary();
     await seed();
     fixture.runtime.setAvailable(true);
@@ -532,6 +535,15 @@ describe("StatsScreen", () => {
     view.rerender(<StatsScreen />);
     mockFocusActive = true;
     view.rerender(<StatsScreen />);
+    await act(async () => {
+      await fixture.runtime.synchronize(resource());
+    });
+    expect(apiPost).not.toHaveBeenCalled();
+    clock.mockReturnValue(Date.UTC(2026, 9, 5, 12, 5, 1));
+    mockFocusActive = false;
+    view.rerender(<StatsScreen />);
+    mockFocusActive = true;
+    view.rerender(<StatsScreen />);
     await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1));
     await act(async () => {
       await fixture.runtime.synchronize(resource());
@@ -542,7 +554,7 @@ describe("StatsScreen", () => {
       ).toBe("idle"),
     );
     await waitFor(() => expect(clients[0].isFetching()).toBe(0));
-    expect(mockFocusActivations).toHaveBeenCalledTimes(2);
+    expect(mockFocusActivations).toHaveBeenCalledTimes(3);
     expect(apiPost).toHaveBeenCalledTimes(1);
     expect(screen.getByText("1h 30m")).toBeTruthy();
     expect(screen.queryByTestId("stats-kpi-loading")).toBeNull();
@@ -570,6 +582,7 @@ describe("StatsScreen", () => {
     mockStatsCache = new ClientReadCache(createMemoryCacheStorage());
     mockStatsCache.setScope(createCacheScope("https://api.test", "account-a"));
     await fixture.reopen(mockStatsCache);
+    clock.mockReturnValue(Date.UTC(2026, 9, 5, 12, 5, 1));
     let finishSnapshot!: (value: unknown) => void;
     let finishProfile!: (value: unknown) => void;
     jest
@@ -628,7 +641,7 @@ describe("StatsScreen", () => {
     });
     expect(
       included.records.map((row) => (row.value as { eventId: string }).eventId),
-    ).toEqual(statisticsReceipts);
+    ).toEqual([]);
     await screen.findByText("2h");
     expect(screen.getByText("80%")).toBeTruthy();
     jest
@@ -638,6 +651,7 @@ describe("StatsScreen", () => {
       .mocked(apiGet)
       .mockRejectedValue(new Error("private backend diagnostic"));
     const snapshotRequests = jest.mocked(apiPost).mock.calls.length;
+    clock.mockReturnValue(Date.UTC(2026, 9, 5, 12, 10, 2));
     await returnToStats();
     await waitFor(() =>
       expect(apiPost).toHaveBeenCalledTimes(snapshotRequests + 1),
@@ -647,7 +661,7 @@ describe("StatsScreen", () => {
     expect(screen.getByText(currentLabel())).toBeTruthy();
     expect(screen.queryByText("private backend diagnostic")).toBeNull();
   });
-  it("replaces an expired pending snapshot on return focus while keeping the published report visible", async () => {
+  it("keeps the published report on focus expiry and replaces the pending snapshot on explicit retry", async () => {
     realSummary();
     await seed();
     fixture.runtime.setAvailable(true);
@@ -693,6 +707,13 @@ describe("StatsScreen", () => {
     });
     fixture.runtime.setAvailable(true);
     await returnToStats();
+    await waitFor(async () => {
+      expect(
+        await context.checkpoint(`statistics:pending:${statisticsZone()}`),
+      ).toMatchObject({ snapshot: null });
+    });
+    expect(apiPost).not.toHaveBeenCalled();
+    const retry = fixture.runtime.synchronize(resource(), true);
     try {
       await act(async () => {
         await entered;
@@ -700,7 +721,10 @@ describe("StatsScreen", () => {
       expect(screen.getByText("1h 30m")).toBeTruthy();
       expect(screen.queryByTestId("stats-kpi-loading")).toBeNull();
       expect(mockShowRefreshNotice).not.toHaveBeenCalled();
-      await act(async () => release());
+      await act(async () => {
+        release();
+        await retry;
+      });
       await screen.findByText("2h");
       await waitFor(() =>
         expect(
@@ -733,6 +757,7 @@ describe("StatsScreen", () => {
     expect(screen.getByLabelText("Export Learning Trends")).toBeDisabled();
     expect(mockShowRefreshNotice).not.toHaveBeenCalled();
     const snapshotRequests = jest.mocked(apiPost).mock.calls.length;
+    clock.mockReturnValue(Date.UTC(2026, 9, 5, 12, 0, 10));
     await returnToStats();
     await waitFor(() =>
       expect(apiPost).toHaveBeenCalledTimes(snapshotRequests + 1),
@@ -1480,6 +1505,7 @@ describe("StatsScreen", () => {
       .mockImplementation(() => new Promise(() => undefined));
     const effect = mockFocusEffects.at(-1)!;
     effect();
+    clock.mockReturnValue(Date.UTC(2026, 9, 5, 12, 5, 1));
     await act(async () => {
       effect();
       effect();
@@ -1523,7 +1549,7 @@ describe("StatsScreen", () => {
     expect(screen.queryByTestId("stats-kpi-loading")).toBeNull();
     expect(mockShowRefreshNotice).not.toHaveBeenCalled();
   });
-  it("refreshes stats and the single shared snapshot when returning to the Stats tab", async () => {
+  it("refreshes stats and the single shared snapshot on return after five minutes", async () => {
     await seed();
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     fixture.runtime.setAvailable(true);
@@ -1532,7 +1558,11 @@ describe("StatsScreen", () => {
     const effect = mockFocusEffects.at(-1)!;
     effect();
     expect(mockRefetch).not.toHaveBeenCalled();
-    jest.mocked(apiPost).mockClear();
+    jest
+      .mocked(apiPost)
+      .mockClear()
+      .mockImplementation(async () => statisticsSnapshot() as never);
+    clock.mockReturnValue(Date.UTC(2026, 9, 5, 12, 5, 1));
     await act(async () => {
       effect();
     });

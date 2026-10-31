@@ -81,7 +81,12 @@ function snapshot(
     event_date_semantics: "requested-timezone",
     coverage_start: "2025-10-04",
     coverage_end: "2026-10-04",
-    receipt_rows: receiptRows,
+    receipt_rows: 0,
+    included_event_ids:
+      receiptRows === 1
+        ? ["event:one"]
+        : Array.from({ length: receiptRows }, (_, i) => `event:${i}`),
+    candidate_event_count: receiptRows,
     feed_rows: 0,
     daily: [
       projectDailyActivity({
@@ -280,6 +285,7 @@ describe("statistics snapshot publication", () => {
     const ctx = await context();
     const first = "00000000-0000-4000-8000-000000000001";
     const second = "00000000-0000-4000-8000-000000000002";
+    await ctx.commit({ origin: "local", upserts: [event("event:one", true)] });
     vi.mocked(apiPost).mockResolvedValue(snapshot(first, 10, 1));
     vi.mocked(apiGet).mockResolvedValue({
       snapshot_id: first,
@@ -287,13 +293,12 @@ describe("statistics snapshot publication", () => {
       next_offset: null,
     });
     await finish(ctx);
-    await ctx.commit({ origin: "local", upserts: [event("event:one", true)] });
     const query = ctx.query;
     let replaced = false;
     ctx.query = async (input) => {
       if (input.collection === "statistics-inclusions" && !replaced) {
         replaced = true;
-        vi.mocked(apiPost).mockResolvedValue(snapshot(second, 20, 1));
+        vi.mocked(apiPost).mockResolvedValue(snapshot(second, 20));
         vi.mocked(apiGet).mockResolvedValue({
           snapshot_id: second,
           event_ids: ["event:one"],
@@ -341,18 +346,24 @@ describe("statistics snapshot publication", () => {
         next_offset: offset === 0 ? 200 : null,
       } as never;
     });
-    await synchronizeStatistics(ctx, "UTC"); // metadata
-    await synchronizeStatistics(ctx, "UTC"); // daily
-    await synchronizeStatistics(ctx, "UTC"); // first receipts
+    do {
+      await synchronizeStatistics(ctx, "UTC");
+    } while (
+      (
+        (await ctx.checkpoint("statistics:pending:UTC"))?.cursor as {
+          receipts?: number;
+        }
+      )?.receipts !== 200
+    );
     expect(
       (await resource().read(ctx)).data?.totals.study_time.total_seconds,
     ).toBe(250);
-    await ctx.commit({ origin: "local", upserts: [event("event:new")] });
     await finish(ctx);
+    await ctx.commit({ origin: "local", upserts: [event("event:new")] });
     expect(
       (await resource().read(ctx)).data?.totals.study_time.total_seconds,
     ).toBe(251);
-    expect(vi.mocked(apiGet).mock.calls).toHaveLength(2);
+    expect(vi.mocked(apiGet).mock.calls).toHaveLength(0);
     // Delivery status was never changed: exact inclusion, not transport ack,
     // suppresses all 250 already included contributions.
   });
@@ -407,10 +418,13 @@ describe("statistics snapshot publication", () => {
     const first = snapshot();
     vi.mocked(apiPost).mockResolvedValue(first);
     await finish(ctx);
-    const next = snapshot("00000000-0000-4000-8000-000000000002", 10, 1);
+    const next = {
+      ...snapshot("00000000-0000-4000-8000-000000000002", 10),
+      feed_rows: 1,
+    };
     vi.mocked(apiPost).mockResolvedValue(next);
-    await synchronizeStatistics(ctx, "UTC");
-    await synchronizeStatistics(ctx, "UTC");
+    await synchronizeStatistics(ctx, "UTC"); // metadata
+    await synchronizeStatistics(ctx, "UTC"); // daily
     vi.mocked(apiGet).mockRejectedValue(new ApiError(410, "expired"));
     await synchronizeStatistics(ctx, "UTC");
     expect((await ctx.checkpoint("statistics:active:UTC"))?.snapshot).toBe(

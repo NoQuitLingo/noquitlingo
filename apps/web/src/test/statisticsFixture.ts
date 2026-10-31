@@ -20,6 +20,7 @@ export function statisticsSnapshot(
   input: {
     minutes?: number;
     daily?: Array<Partial<DailyActivity> & { date: string }>;
+    candidates?: string[];
   } = {},
 ) {
   const end = statisticsDate();
@@ -45,7 +46,11 @@ export function statisticsSnapshot(
     coverage_end: end,
     daily,
     feed_rows: 0,
-    receipt_rows: statisticsReceipts.length,
+    receipt_rows: 0,
+    included_event_ids: (input.candidates ?? []).filter((id) =>
+      statisticsReceipts.includes(id),
+    ),
+    candidate_event_count: input.candidates?.length ?? 0,
     windows: [30, 84, 365].map((days) => ({
       days,
       start_inclusive: "2025-10-01",

@@ -547,7 +547,9 @@ export class LocalDataRuntime {
               recipe.id,
               revision !== this.refreshRevisionFor(recipe.feature)
                 ? 0
-                : this.now() +
+                : typeof more === "object"
+                  ? more.nextRunAt
+                  : this.now() +
                     (more
                       ? 1000
                       : (recipe.refreshMs ??

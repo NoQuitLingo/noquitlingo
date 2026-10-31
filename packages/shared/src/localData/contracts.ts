@@ -89,7 +89,9 @@ export interface LocalBatch {
   checkpoint?: LocalCheckpoint;
   /** Atomic acquisition fence. Reject a stale snapshot if a local edit changed
    * this checkpoint while the remote read was in flight. */
-  ifCheckpoint?: { id: string; snapshot: string | null };
+  ifCheckpoint?:
+    | { id: string; snapshot: string | null }
+    | { id: string; snapshot: string | null }[];
   /** Compare a saved projection atomically with its edit; absent rows conflict. */
   ifRecord?: {
     collection: LocalCollection;
@@ -186,8 +188,9 @@ export interface PreparationRecipe {
   localOnly?: true;
   /** Cooldown after a completed sweep; continuations and mutation wakeups remain prompt. */
   refreshMs?: number;
-  /** One bounded batch; return true only when this recipe has more immediate work. */
-  run(context: LocalReadContext): Promise<boolean>;
+  /** One bounded batch; true continues promptly. A durable owner may instead
+   * give its next due time so an idle hint cannot postpone the refresh deadline. */
+  run(context: LocalReadContext): Promise<boolean | { nextRunAt: number }>;
 }
 export interface LocalCommand {
   id: string;

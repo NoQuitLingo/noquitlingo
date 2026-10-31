@@ -57,7 +57,7 @@ let stats: ReturnType<typeof usePerformanceStats>;
 let detail: ReturnType<typeof useStudyTimeDetail>;
 let annual: ReturnType<typeof useStudyTimeDetail>;
 
-function snapshot(zone: string, count = value) {
+function snapshot(zone: string, count = value, candidates: string[] = []) {
   const snapshotId =
     "00000000-0000-4000-8000-" + String(count).padStart(12, "0");
   return {
@@ -70,7 +70,9 @@ function snapshot(zone: string, count = value) {
     event_date_semantics: "requested-timezone",
     coverage_start: "2025-09-08",
     coverage_end: "2026-09-08",
-    receipt_rows: included.length,
+    receipt_rows: 0,
+    included_event_ids: candidates.filter((id) => included.includes(id)),
+    candidate_event_count: candidates.length,
     feed_rows: 0,
     daily: [projectDailyActivity({ date: "2026-09-08", reading: count * 60 })],
     windows: [30, 84, 365].map((days) => {
@@ -199,7 +201,8 @@ beforeEach(async () => {
   vi.mocked(apiPost).mockImplementation(async (path, input) => {
     if (path !== "/api/performance/snapshots")
       throw new Error("Unexpected statistics command");
-    return snapshot((input as { timezone: string }).timezone) as never;
+    const body = input as { timezone: string; candidate_event_ids: string[] };
+    return snapshot(body.timezone, value, body.candidate_event_ids) as never;
   });
   vi.mocked(apiGet).mockImplementation(async (path) => {
     const id = String(path).split("/")[4];
@@ -548,6 +551,13 @@ describe("committed statistics lifecycle", () => {
     expect(values()).toEqual([10, 10, 10, 10]);
     value = 20;
     included = ["event:included"];
+    vi.mocked(apiPost).mockImplementation(
+      async (_path, input) =>
+        ({
+          ...snapshot((input as { timezone: string }).timezone),
+          feed_rows: 1,
+        }) as never,
+    );
     vi.mocked(apiGet).mockRejectedValue(new ApiError(410, "snapshot_expired"));
     await act(async () => {
       await Promise.all([stats.refetch(), detail.refetch(), annual.refetch()]);
@@ -575,19 +585,57 @@ describe("committed statistics lifecycle", () => {
     await flush();
     expect(apiPost).toHaveBeenCalledTimes(3);
     expect(values()).toEqual([10, 20, 10, 10]);
-    vi.mocked(apiGet).mockImplementation(
-      async (path) =>
-        ({
-          snapshot_id: String(path).split("/")[4],
-          event_ids: included,
-          next_offset: null,
-        }) as never,
+    vi.mocked(apiPost).mockImplementation(
+      async (_path, input) =>
+        snapshot((input as { timezone: string }).timezone) as never,
     );
     await act(async () => {
       await Promise.all([stats.refetch(), detail.refetch(), annual.refetch()]);
     });
     await flush();
     expect(apiPost).toHaveBeenCalledTimes(4);
+    expect(values()).toEqual([20, 20, 20, 20]);
+  });
+
+  it("preserves report admission when candidate registration expires before metadata acquisition", async () => {
+    await prepare();
+    await prepareProfile();
+    await mount();
+    const context = await local.runtime.context();
+    const active = await context.checkpoint(
+      `statistics:active:${runtime.calendar.timezone}`,
+    );
+    vi.mocked(apiPost).mockRejectedValue(
+      new ApiError(410, "statistics_candidates_expired"),
+    );
+    await act(async () => {
+      await Promise.all([stats.refetch(), detail.refetch(), annual.refetch()]);
+    });
+    await flush();
+    expect(values()).toEqual([10, 10, 10, 10]);
+    expect(
+      await context.checkpoint(
+        `statistics:active:${runtime.calendar.timezone}`,
+      ),
+    ).toEqual(active);
+    expect(
+      (
+        await context.query({
+          collection: "resource-snapshots",
+          ids: [`statistics:admission:${runtime.calendar.timezone}`],
+          limit: 1,
+        })
+      ).records,
+    ).toEqual([]);
+    value = 20;
+    vi.mocked(apiPost).mockImplementation(
+      async (_path, input) =>
+        snapshot((input as { timezone: string }).timezone) as never,
+    );
+    await act(async () => {
+      await Promise.all([stats.refetch(), detail.refetch(), annual.refetch()]);
+    });
+    await flush();
     expect(values()).toEqual([20, 20, 20, 20]);
   });
 

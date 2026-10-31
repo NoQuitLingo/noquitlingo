@@ -1,4 +1,32 @@
-import type { LocalBatch, LocalChange, LocalResource } from "./contracts";
+import type {
+  LocalBatch,
+  LocalChange,
+  LocalCheckpoint,
+  LocalResource,
+} from "./contracts";
+
+export const ACTIVITY_REVISION_CHECKPOINT = "activity:revision";
+
+/** Both storage adapters advance this in the event's own transaction. Upload
+ * acknowledgments do not change the immutable set of local timing facts. */
+export function localActivityRevision(
+  batch: LocalBatch,
+  sequence: number,
+): LocalCheckpoint | undefined {
+  if (
+    batch.origin !== "local" ||
+    !batch.upserts?.some((row) => row.collection === "activity-events")
+  )
+    return undefined;
+  return {
+    id: ACTIVITY_REVISION_CHECKPOINT,
+    recipe: 1,
+    cursor: null,
+    coverage: "complete",
+    snapshot: String(sequence),
+    synchronizedAt: Date.now(),
+  };
+}
 
 /** Bounded identities, never record payloads. Journal changes can affect pending
  * state outside the supplied upserts, so leave their record identities unknown. */
@@ -13,7 +41,14 @@ export function localBatchChanges(
           ),
         }
       : {}),
-    ...(batch.checkpoint ? { checkpoints: [batch.checkpoint.id] } : {}),
+    ...((batch.checkpoint || localActivityRevision(batch, 0)) && {
+      checkpoints: [
+        ...(batch.checkpoint ? [batch.checkpoint.id] : []),
+        ...(localActivityRevision(batch, 0)
+          ? [ACTIVITY_REVISION_CHECKPOINT]
+          : []),
+      ],
+    }),
   };
 }
 
