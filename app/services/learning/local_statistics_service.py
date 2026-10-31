@@ -224,8 +224,8 @@ async def create_statistics_snapshot(
                     ),
                 )
             )
-        # Candidate clients filter both identity sources before UNION. Older
-        # deployed clients omit candidates and still require frozen paged receipts.
+        # Filter both identity sources before UNION. Large backlogs use a
+        # registered set, never an account-wide yearly receipt materialization.
         candidate_ids = (
             request.candidate_event_ids
             if candidates is None
@@ -246,11 +246,10 @@ async def create_statistics_snapshot(
             UserActionEvent.occurred_at >= as_of - timedelta(days=365),
             UserActionEvent.dedupe_key.is_not(None),
         )
-        if candidate_ids is not None:
-            content_ids = content_ids.where(
-                ContentActivityReceipt.event_id.in_(candidate_ids)
-            )
-            review_ids = review_ids.where(UserActionEvent.dedupe_key.in_(candidate_ids))
+        content_ids = content_ids.where(
+            ContentActivityReceipt.event_id.in_(candidate_ids)
+        )
+        review_ids = review_ids.where(UserActionEvent.dedupe_key.in_(candidate_ids))
         included = content_ids.union(review_ids).subquery()
         await db.execute(
             delete(PerformanceSnapshot).where(PerformanceSnapshot.expires_at < as_of)
@@ -266,7 +265,7 @@ async def create_statistics_snapshot(
         await db.flush()
         included_event_ids = None
         receipt_rows = 0
-        if request.candidate_event_ids is not None:
+        if candidates is None:
             included_event_ids = list(
                 (
                     await db.scalars(
@@ -385,7 +384,7 @@ async def create_statistics_snapshot(
             feed_rows=feed_rows,
             included_event_ids=included_event_ids,
             candidate_event_count=(
-                len(request.candidate_event_ids or [])
+                len(request.candidate_event_ids)
                 if candidates is None
                 else request.candidate_event_count
             ),
