@@ -41,6 +41,7 @@ import { rgbaToken } from "../../styles/tokens";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import {
   clampUnit,
+  getMiniPlayerChromeMotion,
   getMiniPlayerChromeOpacity,
   getMiniPlayerDockPose,
   getMiniPlayerReleaseSpring,
@@ -160,6 +161,9 @@ export function useMiniPlayerMotion({
   );
   const chromeOpacity = useDerivedValue(() =>
     getMiniPlayerChromeOpacity(basePose.value),
+  );
+  const chromeMotion = useDerivedValue(() =>
+    getMiniPlayerChromeMotion(basePose.value),
   );
 
   // Contact starts one finite animation, not a permanently ticking frame loop.
@@ -598,14 +602,31 @@ export function useMiniPlayerMotion({
   // WITH opacity, not in a separate static style. Cover motion stays synchronous.
   const orderedChromeFade = Platform.OS === "android";
   const backingStyle = useAnimatedStyle<ViewStyle>(() => ({
-    opacity: chromeOpacity.value.backing,
+    // An admitted canvas paints the glass with its cover so their leading edges
+    // cannot present on different frames. Retain native glass for decode fallback
+    // and the full-player handoff, which temporarily hides the whole canvas.
+    opacity:
+      edgeArtworkReady.value &&
+      basePose.value.atScreenEdge &&
+      !handoff?.active.value
+        ? 0
+        : chromeOpacity.value.backing,
     ...(orderedChromeFade ? { backfaceVisibility: "visible" } : {}),
   }));
-  const backingMotionStyle = useAnimatedStyle(() => ({
-    // Match the cover and hit surface without routing motion through the
-    // Android chrome opacity commit path.
-    transform: [{ translateX: basePose.value.surfaceOffsetX }],
-  }));
+  const backingMotionStyle = useAnimatedStyle(() => {
+    const pose = basePose.value;
+    return {
+      // Slide the unscaled glass through its viewport. Moving its rounded left
+      // end shortens the visible bar without squeezing the buttons or corners.
+      transform: [
+        {
+          translateX: pose.atScreenEdge
+            ? chromeMotion.value.contentOffsetX
+            : pose.surfaceOffsetX,
+        },
+      ],
+    };
+  });
   const surfaceLayoutStyle = useAnimatedStyle(() => ({
     width: getMiniPlayerDockPose(
       width.value,
@@ -641,14 +662,53 @@ export function useMiniPlayerMotion({
       transform: [{ translateX: pose.surfaceOffsetX }],
     };
   });
+  const backingViewportStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateX: basePose.value.atScreenEdge
+          ? basePose.value.surfaceOffsetX
+          : 0,
+      },
+    ],
+  }));
+  const clipLayoutStyle = useAnimatedStyle(() => {
+    const expanded = getMiniPlayerDockPose(
+      width.value,
+      height.value,
+      0,
+      edgeDocking,
+      insets.left,
+      insets.right,
+    );
+    return {
+      width: expanded.atScreenEdge
+        ? Math.max(0, expanded.expandedWidth - 2)
+        : undefined,
+    };
+  });
   const clipStyle = useAnimatedStyle(() => ({
-    // A circular clip would cut off both the square cover and corner crown.
+    // Keep the right edge fixed; the full-sized row slides behind it. The
+    // moving cover and its badge are siblings, outside this chrome-only clip.
     borderRadius: basePose.value.atScreenEdge
       ? 15
       : 15 - 5 * basePose.value.progress,
+    transform: [{ translateX: chromeMotion.value.viewportOffsetX }],
   }));
   const rowStyle = useAnimatedStyle(() => ({
-    width: Math.max(0, basePose.value.expandedWidth - 2),
+    width: Math.max(
+      0,
+      getMiniPlayerDockPose(
+        width.value,
+        height.value,
+        0,
+        edgeDocking,
+        insets.left,
+        insets.right,
+      ).expandedWidth - 2,
+    ),
+  }));
+  const rowMotionStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: chromeMotion.value.contentOffsetX }],
   }));
   const detailsStyle = useAnimatedStyle<ViewStyle>(() => ({
     opacity:
@@ -802,10 +862,13 @@ export function useMiniPlayerMotion({
     backingLayoutStyle,
     backingStyle,
     backingMotionStyle,
+    backingViewportStyle,
     surfaceLayoutStyle,
     surfaceStyle,
+    clipLayoutStyle,
     clipStyle,
     rowStyle,
+    rowMotionStyle,
     detailsStyle,
     dockPose,
     edgeConnection,

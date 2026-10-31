@@ -5,6 +5,7 @@ import {
   Group as CanvasGroup,
   ImageShader,
   Path as CanvasPath,
+  RoundedRect,
   Shadow,
   Skia,
   useImage,
@@ -39,7 +40,7 @@ export function MiniPlayerEdgeConnection({
   pose: DerivedValue<MiniPlayerLiquidPose>;
   artworkReady: SharedValue<boolean>;
 }) {
-  const { colors, colorScheme } = useMobileTheme();
+  const { colors, colorScheme, floatingGlassSurface } = useMobileTheme();
   const fileImage = useImage(
     artwork.kind === "retained-file" && artwork.uri.startsWith("file://")
       ? artwork.uri
@@ -57,8 +58,8 @@ export function MiniPlayerEdgeConnection({
   const image = memoryImage ?? fileImage;
   useEffect(() => {
     // Native artwork stays mounted for measurement and is the decode fallback.
-    // Once ready, this canvas owns the entire visible cover, not a second copy
-    // that may present one frame behind the native transform during a reversal.
+    // Once ready, this canvas owns both the visible cover and its glass. Native
+    // transforms can present on a different frame from Skia during a reversal.
     artworkReady.value = Boolean(image);
     return () => {
       artworkReady.value = false;
@@ -77,6 +78,37 @@ export function MiniPlayerEdgeConnection({
       height: value.halfHeight * 2,
     };
   });
+  const glassClip = useDerivedValue(() => {
+    const value = pose.value;
+    return {
+      rect: {
+        x: value.expandedLeft + 1 + value.surfaceOffsetX,
+        y: value.y - value.size / 2,
+        width: Math.max(0, value.expandedWidth - 2),
+        height: value.size,
+      },
+      rx: 15,
+      ry: 15,
+    };
+  });
+  const glassRect = useDerivedValue(() => ({
+    rect: { ...imageRect.value, width: glassClip.value.rect.width },
+    rx: 15,
+    ry: 15,
+  }));
+  const glassBorderRect = useDerivedValue(() => {
+    const rect = glassRect.value.rect;
+    return {
+      rect: {
+        x: rect.x + 0.5,
+        y: rect.y + 0.5,
+        width: Math.max(0, rect.width - 1),
+        height: Math.max(0, rect.height - 1),
+      },
+      rx: 14.5,
+      ry: 14.5,
+    };
+  });
   if (!image) return null;
   return (
     <Canvas
@@ -85,6 +117,31 @@ export function MiniPlayerEdgeConnection({
       accessible={false}
     >
       <CanvasGroup transform={[{ translateY: MINI_PLAYER_EDGE_PADDING }]}>
+        {/* The same image rect anchors both left edges in a single draw. Only
+            the right viewport stays fixed while the glass slides behind it. */}
+        <CanvasGroup clip={glassClip}>
+          <RoundedRect
+            rect={glassRect}
+            color={
+              typeof floatingGlassSurface.backgroundColor === "string"
+                ? floatingGlassSurface.backgroundColor
+                : rgbaToken(colors.surface.cardRgb, 0.94)
+            }
+          >
+            <Shadow
+              dx={0}
+              dy={10}
+              blur={18}
+              color={rgbaToken(colors.text.primaryRgb, 0.14)}
+            />
+          </RoundedRect>
+          <RoundedRect
+            rect={glassBorderRect}
+            style="stroke"
+            strokeWidth={1}
+            color={colors.border.default}
+          />
+        </CanvasGroup>
         {/* One filled silhouette casts the attachment's shadow. Separate cover
             shadows leave a rounded seam through the middle of the liquid. */}
         <CanvasGroup opacity={lift}>

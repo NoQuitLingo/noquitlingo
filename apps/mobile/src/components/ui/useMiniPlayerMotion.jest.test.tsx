@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { act, renderHook } from "@testing-library/react-native";
 import { Platform } from "react-native";
-import { withSpring } from "react-native-reanimated";
+import { useSharedValue, withSpring } from "react-native-reanimated";
 import * as Worklets from "react-native-worklets";
 import { useMiniPlayerMotion } from "./useMiniPlayerMotion";
 
@@ -199,6 +199,35 @@ it("shows the expanded controls on arrival before the rebound finishes", () => {
   const details = result.current.detailsStyle as unknown as { opacity: number };
   expect(backing.opacity).toBe(1);
   expect(details.opacity).toBe(1);
+});
+
+it("gives admitted artwork sole ownership of the glass while retaining native fallback and handoff", () => {
+  const { result, rerender } = renderHook(() => {
+    const handoff = {
+      active: useSharedValue(false),
+      destination: useSharedValue<"mini" | "full">("full"),
+      progress: useSharedValue(0),
+    };
+    const motion = useMiniPlayerMotion({ edgeDocking: true, handoff });
+    return { handoff, motion };
+  });
+  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 1);
+  act(() => {
+    result.current.motion.edgeArtworkReady.value = true;
+  });
+  rerender({});
+  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 0);
+  act(() => {
+    result.current.handoff.active.value = true;
+  });
+  rerender({});
+  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 1);
+  act(() => {
+    result.current.handoff.active.value = false;
+    result.current.motion.edgeArtworkReady.value = false;
+  });
+  rerender({});
+  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 1);
 });
 
 it.each(["android", "ios"] as const)(

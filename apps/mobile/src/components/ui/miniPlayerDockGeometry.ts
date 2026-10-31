@@ -80,6 +80,7 @@ export function getMiniPlayerDockPose(
     progress: p,
     atScreenEdge,
     expandedX: leftGutter + 29,
+    expandedLeft: leftGutter,
     expandedWidth,
     surfaceWidth,
     surfaceLeft,
@@ -98,17 +99,24 @@ export function getMiniPlayerDockPose(
 
 export type MiniPlayerDockPose = ReturnType<typeof getMiniPlayerDockPose>;
 
-/** Reveal the bar from position, not spring completion. The backing is fully
- * present before any labels appear, including while the cover rebounds. */
+/** Keep the native row's right edge fixed while its full-size contents and
+ * glass follow the cover. Their spatial order supplies the reveal sequence. */
+export function getMiniPlayerChromeMotion(pose: MiniPlayerDockPose) {
+  "worklet";
+  if (!pose.atScreenEdge) {
+    return { viewportOffsetX: 0, contentOffsetX: 0 };
+  }
+  return {
+    viewportOffsetX: pose.expandedLeft + pose.surfaceOffsetX - pose.surfaceLeft,
+    contentOffsetX: Math.max(0, pose.x - pose.expandedX - pose.surfaceOffsetX),
+  };
+}
+
+/** Edge controls slide through a rounded viewport at full opacity. Fading an
+ * elevated Android button exposes its shadow outline before it disappears. */
 export function getMiniPlayerChromeOpacity(pose: MiniPlayerDockPose) {
   "worklet";
-  if (pose.atScreenEdge) {
-    const travel = Math.max(0, pose.x - pose.expandedX);
-    return {
-      backing: 1 - smoothUnit((travel - 12) / 40),
-      details: 1 - smoothUnit(travel / 12),
-    };
-  }
+  if (pose.atScreenEdge) return { backing: 1, details: 1 };
   return {
     backing: clampUnit((0.18 - pose.progress) / 0.1),
     details: clampUnit(1 - pose.progress / 0.08),

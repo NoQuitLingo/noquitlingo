@@ -121,10 +121,13 @@ export function PlayerBarView({
     backingLayoutStyle,
     backingStyle,
     backingMotionStyle,
+    backingViewportStyle,
     surfaceLayoutStyle,
     surfaceStyle,
+    clipLayoutStyle,
     clipStyle,
     rowStyle,
+    rowMotionStyle,
     detailsStyle,
     dockPose,
     edgeConnection,
@@ -199,21 +202,30 @@ export function PlayerBarView({
           onLayout={onLayout}
           style={styles.gestureHost}
         >
-          {/* Retire the glass in place, never underneath a shrinking cover.
-              This decorative layer cannot intercept the foreground gestures. */}
+          {/* Its left edge follows the cover; the fixed right edge clips the
+              unscaled glass as the bar shortens. This layer never owns input. */}
           <Animated.View
             pointerEvents="none"
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
             style={[
               StyleSheet.absoluteFill,
-              styles.backing,
-              floatingGlassSurface,
+              edgeDocking && styles.backingViewport,
               backingLayoutStyle,
-              backingStyle,
-              backingMotionStyle,
+              backingViewportStyle,
             ]}
-          />
+          >
+            <Animated.View
+              style={[
+                StyleSheet.absoluteFill,
+                styles.backing,
+                edgeDocking && styles.edgeBacking,
+                floatingGlassSurface,
+                backingStyle,
+                backingMotionStyle,
+              ]}
+            />
+          </Animated.View>
           {edgeDocking && edgeArtwork ? (
             <Animated.View
               key={edgeArtwork.identity}
@@ -305,9 +317,14 @@ export function PlayerBarView({
                 />
               </Animated.View>
             </Animated.View>
-            <Animated.View style={[styles.clip, clipStyle]}>
+            <Animated.View style={[styles.clip, clipLayoutStyle, clipStyle]}>
               <Animated.View
-                style={[styles.row, edgeDocking && styles.edgeRow, rowStyle]}
+                style={[
+                  styles.row,
+                  edgeDocking && styles.edgeRow,
+                  rowStyle,
+                  rowMotionStyle,
+                ]}
               >
                 {/* Gesture Handler cancels a press when the parent pan wins.
                     The artwork remains mounted in both modes; the edge dock
@@ -610,10 +627,15 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     direction: "ltr",
   },
+  backingViewport: {
+    borderRadius: 16,
+    overflow: "hidden",
+  },
   backing: {
     borderWidth: 1,
     borderRadius: 16,
   },
+  edgeBacking: { borderRadius: 15 },
   surface: {
     borderWidth: 1,
     zIndex: 1,

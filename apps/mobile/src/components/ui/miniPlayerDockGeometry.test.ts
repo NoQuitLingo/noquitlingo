@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  getMiniPlayerChromeMotion,
   getMiniPlayerChromeOpacity,
   getMiniPlayerDockPose,
   getMiniPlayerReleaseSpring,
@@ -43,21 +44,45 @@ describe("mini-player edge docking", () => {
     expect(getMiniPlayerDockPose(390, 58, 1.2, true).x).toBe(370.4);
   });
 
-  it.each([
-    { progress: 1, backing: 0, details: 0 },
-    { progress: 6 / 329.4, backing: 1, details: 0.5 },
-    { progress: 0, backing: 1, details: 1 },
-    { progress: -0.04, backing: 1, details: 1 },
-  ])(
-    "reveals backed controls by position at progress $progress",
-    ({ progress, backing, details }) => {
-      const opacity = getMiniPlayerChromeOpacity(
-        getMiniPlayerDockPose(390, 58, progress, true),
-      );
-      expect(opacity.backing).toBeCloseTo(backing);
-      expect(opacity.details).toBeCloseTo(details);
+  it.each([0, 0.04, 0.5, 1, -0.04])(
+    "keeps edge chrome opaque for spatial clipping at progress %s",
+    (progress) => {
+      expect(
+        getMiniPlayerChromeOpacity(
+          getMiniPlayerDockPose(390, 58, progress, true),
+        ),
+      ).toEqual({ backing: 1, details: 1 });
     },
   );
+
+  it.each([0, 0.25, 0.5, 1, -0.04])(
+    "keeps the reveal's right boundary fixed and its content aligned to the cover at %s",
+    (progress) => {
+      const pose = getMiniPlayerDockPose(390, 58, progress, true);
+      const chrome = getMiniPlayerChromeMotion(pose);
+      const viewportLeft = pose.surfaceLeft + 1 + chrome.viewportOffsetX;
+      expect(viewportLeft).toBeCloseTo(13 + pose.surfaceOffsetX);
+      expect(viewportLeft + 364).toBeCloseTo(377 + pose.surfaceOffsetX);
+      expect(viewportLeft + chrome.contentOffsetX).toBeCloseTo(
+        pose.x - pose.size / 2,
+      );
+    },
+  );
+
+  it("reveals the title before play, list and close as their full-size row is pulled out", () => {
+    // Leading edges in a 390pt bar, in the expanded row's local coordinates.
+    const elements = [68, 252, 292, 332];
+    const visibleAt = (progress: number) => {
+      const pose = getMiniPlayerDockPose(390, 58, progress, true);
+      const { contentOffsetX } = getMiniPlayerChromeMotion(pose);
+      return elements.map((left) => left + contentOffsetX < 364);
+    };
+    expect(visibleAt(1)).toEqual([false, false, false, false]);
+    expect(visibleAt(0.5)).toEqual([true, false, false, false]);
+    expect(visibleAt(0.3)).toEqual([true, true, false, false]);
+    expect(visibleAt(0.15)).toEqual([true, true, true, false]);
+    expect(visibleAt(0)).toEqual([true, true, true, true]);
+  });
 
   it("retains the position-driven reveal beside a landscape cutout", () => {
     expect(
