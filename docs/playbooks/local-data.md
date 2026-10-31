@@ -187,6 +187,21 @@ A changed resource identity/version or explicit foreground acquisition can recov
 sooner. Do not permanently block all directory 404 responses: some represent an
 index publication that is not ready yet.
 
+Successful background Learning target/Study preparations, Podcast subscriptions,
+Recently Played/feed heads, and complete Reading unit directories retain a
+thirty-minute freshness window across runtime restarts. Learning queue metadata
+still refreshes every five minutes. Learning preparation inputs include the queue
+item or Study source/document revision and the local evidence edit fence; content
+revision alone cannot represent due/session/progress state. Relevant accepted
+learning, library, subscription and Reading-progress changes persist preparation
+hints before waking these owners. General timing uploads retain their display and
+Statistics refresh effects without invalidating content preparation. Foreground
+resource acquisition and explicit retry keep their existing authority.
+Partial directories continue their saved offset; a changed document starts at zero.
+Complete directories revisit dynamic status when due or hinted, rather than using
+document revision as permanent freshness. A successful head preparation covers only
+the bounded Podcast head and does not claim older episode pages were acquired.
+
 Recipes marked `localOnly`, including `statistics:cleanup`, remain eligible in the
 foreground while offline; they must not make remote requests or enable replay.
 Normal recipes and command replay still require foreground online/loopback

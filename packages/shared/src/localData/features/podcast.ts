@@ -35,6 +35,11 @@ import { defineFeatureData } from "../registry";
 import type { LocalDataRuntime } from "../runtime";
 import { snapshotLocalResource } from "../snapshot";
 import { podcastRecentResource } from "../../clientCache/resources/podcastRecent";
+import {
+  BACKGROUND_PREPARATION_REFRESH_MS,
+  preparationRevision,
+  prepareResource,
+} from "../preparation";
 
 export const podcastData = defineFeatureData({
   id: "podcast",
@@ -474,12 +479,27 @@ export function registerPodcastPreparation(
     "podcast",
     podcastRecentResource(request, "en-US"),
   );
+  async function prepareMetadata<T>(
+    context: LocalReadContext,
+    resource: LocalResource<T>,
+  ) {
+    await prepareResource(
+      context,
+      `podcast:prepare:${resource.id}`,
+      await preparationRevision(context, "podcast", resource.id),
+      async () => {
+        await runtime.synchronize(resource, true);
+        return (await resource.read(context)).complete;
+      },
+      BACKGROUND_PREPARATION_REFRESH_MS,
+    );
+  }
   const removeRecent = runtime.registerRecipe({
     id: recent.id,
     feature: "podcast",
     kind: "metadata",
-    run: async () => {
-      await runtime.synchronize(recent);
+    run: async (context) => {
+      await prepareMetadata(context, recent);
       return false;
     },
   });
@@ -516,8 +536,11 @@ export function registerPodcastPreparation(
     id: "podcast:subscriptions",
     feature: "podcast",
     kind: "metadata",
-    run: async () => {
-      await runtime.synchronize(podcastSubscriptionsLocalResource(request));
+    run: async (context) => {
+      await prepareMetadata(
+        context,
+        podcastSubscriptionsLocalResource(request),
+      );
       return false;
     },
   });
@@ -541,7 +564,7 @@ export function registerPodcastPreparation(
         filter: "all",
         limit: PAGE,
       });
-      await runtime.synchronize(resource);
+      // Scan ownership survives failures independently from one feed's freshness.
       await context.commit({
         origin: "remote",
         checkpoint: {
@@ -553,6 +576,17 @@ export function registerPodcastPreparation(
           synchronizedAt: Date.now(),
         },
       });
+      await prepareResource(
+        context,
+        `podcast:prepare-head:${feedId}`,
+        await preparationRevision(context, "podcast", String(feedId)),
+        async () => {
+          await runtime.synchronize(resource, true);
+          // Only the bounded head is prepared here; older pages keep their own cursor.
+          return Boolean(await context.checkpoint(feedCheckpoint(feedId)));
+        },
+        BACKGROUND_PREPARATION_REFRESH_MS,
+      );
       return index + 1 < ids.length;
     },
   });

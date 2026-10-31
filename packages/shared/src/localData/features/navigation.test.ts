@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { publishApiMutation } from "@lumoralingo/api";
 import { ClientReadCache } from "../../clientCache/clientReadCache";
 import { createCacheScope } from "../../clientCache/identity";
 import { createMemoryCacheStorage } from "../../clientCache/memoryStorage";
@@ -136,6 +137,35 @@ afterEach(() => {
 });
 
 describe("Continue local Reading projection", () => {
+  it("persists preparation hints for relevant accepted changes without invalidating preparation on timing uploads", async () => {
+    const context = await runtime.context();
+    publishApiMutation(scope, "POST", "/api/content/activity");
+    await vi.waitFor(async () => {
+      expect(
+        await context.checkpoint("statistics:refresh-request"),
+      ).not.toBeNull();
+    });
+    for (const feature of ["reading", "learning", "podcast"])
+      expect(
+        await context.checkpoint(`preparation:refresh:${feature}`),
+      ).toBeNull();
+    publishApiMutation(scope, "PUT", "/api/content/progress");
+    await vi.waitFor(async () => {
+      expect(
+        await context.checkpoint("preparation:refresh:learning"),
+      ).not.toBeNull();
+      expect(
+        await context.checkpoint("preparation:refresh:reading"),
+      ).not.toBeNull();
+    });
+    publishApiMutation(scope, "POST", "/api/podcast/subscribe");
+    await vi.waitFor(async () => {
+      expect(
+        await context.checkpoint("preparation:refresh:podcast"),
+      ).not.toBeNull();
+    });
+  });
+
   it("keeps the book card and its recent position after Reading, refresh and restart", async () => {
     await synchronize();
     expect(await readItems()).toEqual(remote.items);

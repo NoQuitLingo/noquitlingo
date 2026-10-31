@@ -22,7 +22,11 @@ import {
   requestLocalJson,
 } from "../records";
 import { localInputDigest } from "../identity";
-import { prepareResource } from "../preparation";
+import {
+  BACKGROUND_PREPARATION_REFRESH_MS,
+  preparationRevision,
+  prepareResource,
+} from "../preparation";
 import { defineFeatureData } from "../registry";
 import { getLocalDataRuntime, type LocalDataRuntime } from "../runtime";
 import type { LocalImageOwner } from "./images";
@@ -472,17 +476,23 @@ export function registerReadingPreparation(
         await prepareResource(
           context,
           `reading:directory:${localInputDigest(book)}`,
-          localInputDigest(
-            JSON.stringify([
-              book,
-              item.open_targets?.reading?.document_revision,
-              item.source_format,
-            ]),
+          await preparationRevision(
+            context,
+            "reading",
+            localInputDigest(
+              JSON.stringify([
+                book,
+                item.open_targets?.reading?.document_revision,
+                item.source_format,
+              ]),
+            ),
           ),
           async () => {
             const previous = await context.checkpoint(`reading:units:${book}`);
+            const revision = item.open_targets?.reading?.document_revision;
             const offset =
-              previous?.coverage === "partial"
+              previous?.coverage === "partial" &&
+              (!revision || previous.snapshot === revision)
                 ? Number((previous.cursor as { offset: number }).offset)
                 : 0;
             const { json } = await requestLocalJson(
@@ -495,6 +505,7 @@ export function registerReadingPreparation(
             more = saved?.coverage === "partial";
             return saved?.coverage === "complete";
           },
+          BACKGROUND_PREPARATION_REFRESH_MS,
         );
       }
       return more || !!page.next;

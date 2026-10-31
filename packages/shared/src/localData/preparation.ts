@@ -1,5 +1,47 @@
 import { CacheReadError } from "../clientCache/errors";
 import { LocalDataError, type LocalReadContext } from "./contracts";
+import { localInputDigest, newLocalEvidenceId } from "./identity";
+import type { LocalDataRuntime } from "./runtime";
+
+export const BACKGROUND_PREPARATION_REFRESH_MS = 30 * 60_000;
+const refreshId = (feature: string) => `preparation:refresh:${feature}`;
+
+export async function preparationRevision(
+  context: LocalReadContext,
+  feature: string,
+  input: string,
+): Promise<string> {
+  return localInputDigest(
+    JSON.stringify([
+      input,
+      (await context.checkpoint(refreshId(feature)))?.snapshot ?? null,
+    ]),
+  );
+}
+
+/** Persist relevant accepted changes before waking the background owners. Broad
+ * display invalidations such as timing uploads do not invalidate content preparation. */
+export async function requestPreparationRefresh(
+  runtime: LocalDataRuntime,
+  scope: string,
+  features: readonly string[],
+) {
+  const context = await runtime.context();
+  if (context.scope !== scope) return;
+  for (const feature of new Set(features))
+    await context.commit({
+      origin: "remote",
+      checkpoint: {
+        id: refreshId(feature),
+        recipe: 1,
+        cursor: null,
+        snapshot: newLocalEvidenceId(),
+        coverage: "complete",
+        synchronizedAt: Date.now(),
+      },
+    });
+  runtime.requestRefresh(features);
+}
 
 /** A scan cursor owns fairness; this checkpoint owns one resource's retry state.
  * Keep failures across restarts without treating a failed acquisition as ready.
@@ -10,14 +52,24 @@ export async function prepareResource(
   id: string,
   revision: string,
   acquire: () => Promise<boolean>,
+  freshForMs = 0,
 ): Promise<{ attempted: boolean; complete: boolean }> {
   const checkpoint = await context.checkpoint(id);
   const previous =
     checkpoint?.snapshot === revision
       ? (checkpoint.cursor as { failures: number; retryAt: number } | null)
       : null;
-  if (!context.refreshRequested && (previous?.retryAt ?? 0) > Date.now())
-    return { attempted: false, complete: checkpoint?.coverage === "complete" };
+  if (!context.refreshRequested && previous) {
+    const age = Date.now() - (checkpoint?.synchronizedAt ?? 0);
+    if (
+      previous.retryAt > Date.now() ||
+      (checkpoint?.coverage === "complete" && age >= 0 && age < freshForMs)
+    )
+      return {
+        attempted: false,
+        complete: checkpoint?.coverage === "complete",
+      };
+  }
 
   let failures = 0;
   let complete = false;

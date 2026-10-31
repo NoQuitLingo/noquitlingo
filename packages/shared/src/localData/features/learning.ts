@@ -37,6 +37,11 @@ import {
   type LocalDataRuntime,
 } from "../runtime";
 import { defineFeatureData } from "../registry";
+import {
+  BACKGROUND_PREPARATION_REFRESH_MS,
+  preparationRevision,
+  prepareResource,
+} from "../preparation";
 
 export const learningData = defineFeatureData({
   id: "learning",
@@ -484,10 +489,14 @@ export function registerLearning(
     id: string,
     action: () => Promise<void>,
     retry = false,
+    input?: string,
   ) {
     const checkpoint = await context.checkpoint(id);
-    const previous = checkpoint?.cursor as
-      { retryAt?: number; failures?: number } | undefined;
+    const previous =
+      checkpoint?.snapshot === (input ?? null)
+        ? (checkpoint.cursor as
+            { retryAt?: number; failures?: number } | undefined)
+        : undefined;
     if (!retry && (previous?.retryAt ?? 0) > Date.now()) return false;
     let failures = 0;
     try {
@@ -507,13 +516,17 @@ export function registerLearning(
       checkpoint: {
         id,
         recipe: 1,
-        snapshot: null,
+        snapshot: input ?? null,
         coverage: failures ? "partial" : "complete",
         cursor: {
           failures,
           retryAt:
             Date.now() +
-            (failures ? Math.min(300_000, 2000 * 2 ** failures) : 300_000),
+            (failures
+              ? Math.min(300_000, 2000 * 2 ** failures)
+              : input
+                ? BACKGROUND_PREPARATION_REFRESH_MS
+                : 300_000),
         },
         synchronizedAt: Date.now(),
       },
@@ -537,9 +550,7 @@ export function registerLearning(
         attempted?.has(target) ||
         saved?.head ||
         saved?.failure ||
-        (!retry &&
-          saved &&
-          (missingOnly || Date.now() - saved.preparedAt < 300_000))
+        (!retry && saved && missingOnly)
       )
         continue;
       if (
@@ -555,6 +566,18 @@ export function registerLearning(
               throw new LocalDataError("missing");
           },
           retry,
+          await preparationRevision(
+            context,
+            "learning",
+            localInputDigest(
+              JSON.stringify([
+                domain,
+                item,
+                (await context.checkpoint(fenceId(subjectId(domain, target))))
+                  ?.snapshot ?? null,
+              ]),
+            ),
+          ),
         )
       ) {
         attempted?.add(target);
@@ -1167,8 +1190,19 @@ export function registerLearning(
           id: resource.id,
           feature: "learning",
           kind: "metadata",
-          async run() {
-            await runtime.synchronize(resource);
+          async run(context) {
+            await prepareResource(
+              context,
+              `learning:refresh:${resource.id}`,
+              await preparationRevision(context, "learning", resource.id),
+              async () => {
+                await runtime.synchronize(resource, true);
+                return Boolean(
+                  await readRecord(context, "resource-snapshots", resource.id),
+                );
+              },
+              300_000,
+            );
             return false;
           },
         }),
@@ -1312,14 +1346,7 @@ export function registerLearning(
           const { sourceId, revision } =
             candidates[(start + offset) % candidates.length];
           const saved = await subject(context, "study", sourceId);
-          if (
-            saved?.head ||
-            saved?.failure ||
-            (saved &&
-              saved.snapshot.content_revision === revision &&
-              Date.now() - saved.preparedAt < 300_000)
-          )
-            continue;
+          if (saved?.head || saved?.failure) continue;
           if (
             await attemptPreparation(
               context,
@@ -1358,6 +1385,22 @@ export function registerLearning(
                 if (!(await subject(context, "study", sourceId)))
                   throw new LocalDataError("missing");
               },
+              false,
+              await preparationRevision(
+                context,
+                "learning",
+                localInputDigest(
+                  JSON.stringify([
+                    sourceId,
+                    revision,
+                    (
+                      await context.checkpoint(
+                        fenceId(subjectId("study", sourceId)),
+                      )
+                    )?.snapshot ?? null,
+                  ]),
+                ),
+              ),
             )
           ) {
             await context.commit({

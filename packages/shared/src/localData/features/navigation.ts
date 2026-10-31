@@ -16,6 +16,8 @@ import { subscribeContentProgressChanged } from "../../utils/contentProgressEven
 import type { LocalResource } from "../contracts";
 import { snapshotLocalResource } from "../snapshot";
 import { localFeaturesForMutation } from "../mutationEffects";
+import { cacheDomainsForMutation } from "../../clientCache/mutationInvalidation";
+import { requestPreparationRefresh } from "../preparation";
 import type { LocalDataRuntime } from "../runtime";
 import { defineFeatureData } from "../registry";
 import { requestStatisticsRefresh } from "./statistics";
@@ -169,6 +171,22 @@ export function registerNavigationPreparation(
     );
     if (features.includes("statistics"))
       void requestStatisticsRefresh(runtime, event.scope).catch(
+        () => undefined,
+      );
+    const domains = cacheDomainsForMutation(event);
+    const progress =
+      /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/(?:replay|sync))$/.test(
+        `${event.method} ${event.path}`,
+      );
+    const preparation = [
+      ...(domains.includes("reading-core") || progress
+        ? ["reading", "learning"]
+        : []),
+      ...(domains.includes("review-preview") ? ["learning"] : []),
+      ...(domains.includes("podcast-catalog") ? ["podcast"] : []),
+    ];
+    if (preparation.length)
+      void requestPreparationRefresh(runtime, event.scope, preparation).catch(
         () => undefined,
       );
   });
