@@ -3,6 +3,44 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
 
+describe("mobile explanation prefetch", () => {
+  it.each(["http", "sse"] as const)(
+    "propagates a typed %s usage denial to the prefetch owner",
+    async (transport) => {
+      useWordExplainer();
+      const prefetch = vi.mocked(useSharedWordExplainer).mock.calls[0][0]!
+        .prefetchExplanation!;
+      const failure = {
+        code: "usage.quota_exhausted",
+        params: { feature: "text_ai", available_actions: ["purchase"] },
+      };
+      vi.mocked(authFetch).mockResolvedValue(
+        transport === "http"
+          ? Response.json(
+              { error: failure.code, params: failure.params },
+              { status: 429 },
+            )
+          : new Response(
+              `data: ${JSON.stringify({ type: "error", ...failure })}\n\n`,
+            ),
+      );
+      await expect(
+        prefetch({
+          text: "opaque",
+          sentence: "It was opaque.",
+          style: "default",
+          learning_language: "en",
+          explanation_locale: "zh-CN",
+        }),
+      ).rejects.toMatchObject({
+        code: "usage.quota_exhausted",
+        retryable: false,
+        params: { feature: "text_ai" },
+      });
+    },
+  );
+});
+
 const haptics = vi.hoisted(() => ({ play: vi.fn() }));
 vi.mock("../lib/mobileHaptics", () => ({ playMobileHaptic: haptics.play }));
 
@@ -14,7 +52,8 @@ vi.mock("../lib/mobileClientCache", () => ({
   getMobileClientCache: () => ({}),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   authFetch: vi.fn(),
   authService: { captureRuntimeGuard: () => () => true },
   lexicalMasteryApi: { set: vi.fn() },
@@ -113,7 +152,7 @@ import {
   createStoreBackedExplanationStreamer,
   useWordExplainer,
 } from "./useWordExplainer";
-import { lexicalMasteryApi } from "@lumoralingo/api";
+import { authFetch, lexicalMasteryApi } from "@lumoralingo/api";
 import { useWordExplainer as useSharedWordExplainer } from "@lumoralingo/shared";
 import {
   buildAuthenticatedSseOptions,

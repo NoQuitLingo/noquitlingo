@@ -21,7 +21,6 @@ import {
   useComicLibraryReadModel,
   useLibraryCollectionsReadModel,
   useLibraryEntryRemoval,
-  useUsageCapabilities,
 } from "@lumoralingo/shared";
 import { Images, RefreshCw } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
@@ -84,9 +83,7 @@ export default function ComicLibraryScreen({
   embeddedInLibraryPager?: boolean;
 } = {}) {
   const { formatter, locale, t } = useI18n();
-  const usage = useUsageCapabilities();
-  const usageRef = useRef(usage);
-  usageRef.current = usage;
+
   const { chooseFiles } = useMobileContentUploadActions();
   const { surfaces, colors } = useMobileTheme();
   const styles = useThemedStyles(comicLibraryStyles);
@@ -283,9 +280,9 @@ export default function ComicLibraryScreen({
     async (item: ComicCatalogItemWithProgress) => {
       const itemId = getComicItemId(item);
       const sourceId = getComicItemSourceId(item);
-      if (!itemId || !sourceId || !usageRef.current.canGenerate("ocr")) return;
+      if (!itemId || !sourceId) return;
       const current = authService.captureRuntimeGuard();
-      const owner = usageRef.current;
+
       try {
         const job = await startJob(sourceId, item.title);
         if (!current()) return;
@@ -304,7 +301,7 @@ export default function ComicLibraryScreen({
         }
       } catch (error) {
         if (!current()) return;
-        owner.reportFailure("ocr", error);
+
         reportMobileActionFailure(error, { operation: "comic.ocr.start" });
         const feedback = getMobileActionFailureFeedback(error, {});
         showNativeNotice({
@@ -439,7 +436,7 @@ export default function ComicLibraryScreen({
                 sourceId ? Boolean(startingOcrSourceIds[sourceId]) : false
               }
               onOpen={openComic}
-              onStartOcrJob={usage.canGenerate("ocr") ? startOcrJob : undefined}
+              onStartOcrJob={startOcrJob}
               onRemove={requestRemoval}
             />
           );

@@ -1,9 +1,12 @@
 # Hosted usage limits
 
-Hosted admission, accounting and client feedback are implemented by
-`app/services/usage/`, the authenticated `/api/usage` routes, and the shared
-`UsageCapabilitiesProvider`. The approved scope and release conditions are in
-[the implementation plan](../plans/2026-10-30-hosted-usage-limits.md).
+Hosted admission and accounting are implemented by `app/services/usage/`.
+Clients use the existing business routes and present structured usage failures.
+The current scope is backend metering, limits and settlement with minimal client
+feedback; it does not include an allowance panel or a usage snapshot endpoint.
+[The implementation plan](../plans/2026-10-30-hosted-usage-limits.md) records the
+original broader scope; the client presentation contract below supersedes its
+allowance-panel and capability-polling requirements.
 
 ## Operator configuration
 
@@ -26,8 +29,8 @@ verified tariff and FX, enforceable quantity bounds, product allowances, rate
 and capacity limits, and all four USD budgets. The checked-in reference prices
 and unset budgets do not authorize production traffic. Non-text paid features
 start disabled. A config-only activation requires the normal backend restart or
-recreate procedure; clients consume the effective server configuration without
-new build-time feature flags.
+recreate procedure; business requests enforce the effective server configuration
+without new build-time feature flags or a client-side usage preflight.
 
 New company-funded work also requires an active account with a verified email.
 The eligibility check is implemented independently of email delivery. Resend
@@ -63,18 +66,26 @@ while a possible charge remains reserved. Follow the receipt procedure in the
 configuration guide for independently verified corrections; connection closure
 alone is insufficient evidence.
 
-`GET /api/usage` returns authenticated `private, no-store` metadata, feature
-allowances, active work and a safe limiting reason. It does not expose provider
-credentials, account bindings, tariffs or global balances. Structured HTTP, SSE
-and WebSocket errors carry stable `usage.*` codes. A reset time is shown only
-when it can resolve the relevant limit; shared/global exhaustion and uncertain
-remote liabilities must not promise recovery at the user's next daily reset.
+The authenticated operation inspection/cancellation routes retain account
+ownership checks and `private, no-store` responses. There is no `GET /api/usage`:
+policy/configuration versions, eligibility, counters, internal budgets and
+server time stay on the backend. Structured HTTP, SSE and WebSocket errors carry
+stable `usage.*` codes and only the parameters needed for that request.
 
-Web, Mobile and the Desktop shared renderer display the free-plan panel in
-account settings. Automatic work pauses after a usage denial until an explicit
-refresh or account change. Metadata refresh never retries paid work. The
-current recovery action is waiting; monetization is disabled and no purchasing
-flow is offered.
+A user-initiated failure receives one non-blocking notice or existing inline
+feedback. Long-running tasks and interrupted live features retain their existing
+status surface. Optional background work stays silent after a usage denial and
+pauses further automatic requests within its existing source/session owner.
+Cached content remains readable; a new explicit action can reach the backend
+again. Do not add capability polling, quota panels, purchasing actions or
+client-side admission state.
+
+Use a generic insufficient-allowance message unless the rejection explicitly
+identifies a daily/monthly personal limit. A supplied `reset_at` is the end of
+the latest relevant blocked window, using UTC calendar days/months. Present it
+in the user's timezone as a quota reset, not guaranteed service recovery.
+Shared/global exhaustion and submitted or uncertain remote work omit this time.
+Do not direct users to an allowance page.
 
 ## Isolated process acceptance
 
@@ -109,7 +120,7 @@ schema in `finally`. A forcibly killed runner can require cleanup of its recorde
 schema; do not drop unrelated databases or schemas. Remove the dedicated
 container after the acceptance session only if the session created it.
 
-The test covers verified-account eligibility; private capability metadata;
+The test covers verified-account eligibility; absence of the snapshot endpoint;
 text HTTP/SSE and cache replay; image generation and retrieval; HTTP speech and
 idempotency; OCR and cache reuse; transcription from actual decoded WAV frames;
 Fun-ASR alignment; caption, conversation and interactive-speech sockets;
@@ -141,9 +152,10 @@ updates, tray and protocol registration are disabled for the fixture. External
 browser requests are blocked. Each enabled, disabled and self-hosted phase records
 `ui-evidence.json`, page errors, and account/voice screenshots for both clients.
 
-Assertions cover authenticated usage metadata, explicit account refresh,
-wait-only actions, the enabled speech request with an idempotency header,
-disabled generation controls, and preserved self-hosted service choices.
+Assertions cover account settings without an allowance panel or snapshot
+requests, the enabled speech request with an idempotency header, disabled
+requests receiving business-error feedback, and preserved self-hosted service
+choices.
 Synthetic speech bytes test response handling and Replay availability; they do
 not establish audible playback quality. The driver does not exercise Android.
 

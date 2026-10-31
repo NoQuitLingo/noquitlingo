@@ -31,11 +31,7 @@ import {
   type MessageKey,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import {
-  createBackendResolver,
-  useUsageCapabilities,
-  useCacheAdmission,
-} from "@lumoralingo/shared";
+import { createBackendResolver, useCacheAdmission } from "@lumoralingo/shared";
 import {
   Beaker,
   Mic,
@@ -147,11 +143,9 @@ function getProviderAccent(provider: Provider, colors: ColorTokens): string {
 
 export default function VoiceLabScreen() {
   const { formatMessage, formatter, t } = useI18n();
-  const usage = useUsageCapabilities();
+
   const admission = useCacheAdmission(getMobileClientCache());
-  const hosted =
-    usage.status !== "unmanaged" &&
-    usage.snapshot?.enforcement !== "self_hosted";
+
   const { colors, surfaces, nativeWindFallbacks } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
@@ -308,7 +302,6 @@ export default function VoiceLabScreen() {
   }, [cleanupPlayback, cleanupRecording, disconnectLiveProbe]);
 
   const handleTtsTest = async () => {
-    if (!usage.canGenerate("paid_speech")) return;
     if (!ttsText.trim()) {
       setTtsValidationMessage(describeMessage("voice:lab.tts.validation"));
       return;
@@ -340,7 +333,7 @@ export default function VoiceLabScreen() {
       playbackSoundRef.current = sound;
     } catch (error) {
       if (controller.signal.aborted) return;
-      usage.reportFailure("paid_speech", error);
+
       const feedback = getMobileActionFailureFeedback(
         error,
         {
@@ -353,10 +346,7 @@ export default function VoiceLabScreen() {
         },
         { operation: "voice_lab.speech.generate" },
       );
-      void showNativeAlert({
-        title: feedback.titleDescriptor,
-        message: feedback.messageDescriptor,
-      });
+      setTtsValidationMessage(feedback.messageDescriptor);
     } finally {
       if (ttsRequestRef.current === controller) ttsRequestRef.current = null;
       if (ttsGenerationRef.current === generation) setLoadingTts(false);
@@ -802,8 +792,7 @@ export default function VoiceLabScreen() {
   );
 
   const renderRequestTtsCheck = () => {
-    const disabled =
-      loadingTts || diagnosticsBusy || !usage.canGenerate("paid_speech");
+    const disabled = loadingTts || diagnosticsBusy;
     return (
       <View style={themedStyles.labCard} testID="voice-lab-request-tts">
         <View style={themedStyles.cardHeadingRow}>
@@ -1286,76 +1275,52 @@ export default function VoiceLabScreen() {
           </View>
         ) : null}
 
-        {!hosted && (
-          <View style={themedStyles.tabRailShell}>
-            <ScrollView
-              accessibilityRole="tablist"
-              contentContainerStyle={themedStyles.tabRail}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-            >
-              <VoiceLabTabButton
-                activeTab={activeTab}
-                disabled={activeRealtimePanel != null}
-                id="loop"
-                label={t("voice:lab.tabs.conversationFlow")}
-                onSelect={selectLabTab}
-              />
-              <VoiceLabTabButton
-                activeTab={activeTab}
-                disabled={activeRealtimePanel != null}
-                id="google"
-                label={t("voice:lab.tabs.google")}
-                onSelect={selectLabTab}
-              />
-              <VoiceLabTabButton
-                activeTab={activeTab}
-                disabled={activeRealtimePanel != null}
-                id="deepgram"
-                label={t("voice:lab.tabs.deepgram")}
-                onSelect={selectLabTab}
-              />
-              <VoiceLabTabButton
-                activeTab={activeTab}
-                disabled={activeRealtimePanel != null}
-                id="elevenlabs"
-                label={t("voice:lab.tabs.elevenlabs")}
-                onSelect={selectLabTab}
-              />
-              <VoiceLabTabButton
-                activeTab={activeTab}
-                disabled={activeRealtimePanel != null}
-                id="dashscope"
-                label={t("voice:lab.tabs.dashscope")}
-                onSelect={selectLabTab}
-              />
-            </ScrollView>
-          </View>
-        )}
+        <View style={themedStyles.tabRailShell}>
+          <ScrollView
+            accessibilityRole="tablist"
+            contentContainerStyle={themedStyles.tabRail}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+          >
+            <VoiceLabTabButton
+              activeTab={activeTab}
+              disabled={activeRealtimePanel != null}
+              id="loop"
+              label={t("voice:lab.tabs.conversationFlow")}
+              onSelect={selectLabTab}
+            />
+            <VoiceLabTabButton
+              activeTab={activeTab}
+              disabled={activeRealtimePanel != null}
+              id="google"
+              label={t("voice:lab.tabs.google")}
+              onSelect={selectLabTab}
+            />
+            <VoiceLabTabButton
+              activeTab={activeTab}
+              disabled={activeRealtimePanel != null}
+              id="deepgram"
+              label={t("voice:lab.tabs.deepgram")}
+              onSelect={selectLabTab}
+            />
+            <VoiceLabTabButton
+              activeTab={activeTab}
+              disabled={activeRealtimePanel != null}
+              id="elevenlabs"
+              label={t("voice:lab.tabs.elevenlabs")}
+              onSelect={selectLabTab}
+            />
+            <VoiceLabTabButton
+              activeTab={activeTab}
+              disabled={activeRealtimePanel != null}
+              id="dashscope"
+              label={t("voice:lab.tabs.dashscope")}
+              onSelect={selectLabTab}
+            />
+          </ScrollView>
+        </View>
         <View style={themedStyles.contentSurface}>
-          {hosted && (
-            <>
-              {usage.isEnabled("paid_speech") && renderRequestTtsCheck()}
-              {usage.isEnabled("interactive_speech") && (
-                <MobileInteractiveTTSPanel
-                  disabled={activeRealtimePanel === "conversation"}
-                  onConnectionStateChange={handleInteractiveStateChange}
-                />
-              )}
-              {usage.isEnabled("realtime_conversation") && (
-                <MobileRealtimeConversationPanel
-                  disabled={activeRealtimePanel === "interactive"}
-                  onConnectionStateChange={handleConversationStateChange}
-                />
-              )}
-              {!usage.isEnabled("paid_speech") &&
-                !usage.isEnabled("interactive_speech") &&
-                !usage.isEnabled("realtime_conversation") && (
-                  <Text>{t("settings:usage.notOffered")}</Text>
-                )}
-            </>
-          )}
-          {!hosted && activeTab === "loop" ? (
+          {activeTab === "loop" ? (
             <>
               <LabSectionHeader
                 icon="loop"
@@ -1380,7 +1345,7 @@ export default function VoiceLabScreen() {
             </>
           ) : null}
 
-          {!hosted && activeTab === "google" ? (
+          {activeTab === "google" ? (
             <>
               <LabSectionHeader
                 icon="stt"
@@ -1402,7 +1367,7 @@ export default function VoiceLabScreen() {
             </>
           ) : null}
 
-          {!hosted && activeTab === "deepgram" ? (
+          {activeTab === "deepgram" ? (
             <>
               <View style={themedStyles.subTabRail}>
                 {(
@@ -1492,7 +1457,7 @@ export default function VoiceLabScreen() {
             </>
           ) : null}
 
-          {!hosted && activeTab === "elevenlabs" ? (
+          {activeTab === "elevenlabs" ? (
             <>
               {renderProviderOverview()}
               <LabSectionHeader
@@ -1515,7 +1480,7 @@ export default function VoiceLabScreen() {
             </>
           ) : null}
 
-          {!hosted && activeTab === "dashscope" ? (
+          {activeTab === "dashscope" ? (
             <>
               {renderProviderOverview()}
               <LabSectionHeader

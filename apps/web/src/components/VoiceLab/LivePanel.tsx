@@ -4,7 +4,7 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useUsageCapabilities } from "@lumoralingo/shared";
+
 import { Card, Button, Tag } from "../ui";
 import { Radio, Activity, XCircle, Terminal } from "lucide-react";
 import { resolveWsUrl } from "../../utils/backendEndpoint";
@@ -46,7 +46,7 @@ interface LivePanelProps {
 
 const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
   const { formatMessage, formatter, t } = useI18n();
-  const usage = useUsageCapabilities();
+
   const [provider, setProvider] = useState(fixedProvider || "deepgram");
   const [isConnected, setIsConnected] = useState(false);
   const [logs, setLogs] = useState<LiveLog[]>([]);
@@ -87,7 +87,6 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
       setStatus(null);
       appendLog(describeMessage("voice:lab.events.disconnected"));
     } else {
-      if (!usage.canGenerate("realtime_conversation")) return;
       // Connect
       setIsConnected(true);
       setStatus(describeMessage("voice:lab.states.connecting"));
@@ -128,7 +127,6 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
           };
 
           client.onError = (errorMessage) => {
-            usage.reportFailure("realtime_conversation", errorMessage);
             appendLog(
               getVoiceLabFailureDescriptor(
                 errorMessage,
@@ -267,9 +265,6 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
             <Button
               fullWidth
               variant={isConnected ? "danger" : "primary"}
-              disabled={
-                !isConnected && !usage.canGenerate("realtime_conversation")
-              }
               onClick={toggleConnection}
             >
               {isConnected ? (

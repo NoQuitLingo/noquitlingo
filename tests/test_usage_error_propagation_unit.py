@@ -34,7 +34,7 @@ async def test_word_explanation_preserves_quota_event_without_retry(monkeypatch)
     assert (error["code"], error["retryable"], error["params"]) == (
         "usage.quota_exhausted",
         False,
-        {"available_actions": ["wait"], "feature": "text_ai"},
+        {"feature": "text_ai"},
     )
     assert service.llm.create_primary_chat_completion.await_count == 1
     assert sum(item["type"] == "done" for item in events) == 1

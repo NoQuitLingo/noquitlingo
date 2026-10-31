@@ -71,7 +71,6 @@ describe("webContextualLookupStreamClient", () => {
         retryable: false,
         params: {
           reset_at: "2026-11-01T00:00:00Z",
-          available_actions: ["wait"],
         },
       }),
     );

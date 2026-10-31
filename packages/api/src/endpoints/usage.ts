@@ -1,16 +1,11 @@
 import { apiGet, apiPost } from "../auth";
 import type { components } from "../schema";
 
-export type UsageSnapshot = components["schemas"]["UsageSnapshotSchema"];
 export type UsageOperation = components["schemas"]["UsageOperationSchema"];
 export type UsageOperationCancel =
   components["schemas"]["UsageOperationCancelSchema"];
 
 export const usageApi = {
-  getSnapshot(options?: RequestInit): Promise<UsageSnapshot> {
-    return apiGet<UsageSnapshot>("/api/usage", options);
-  },
-
   getOperation(
     operationId: string,
     options?: RequestInit,

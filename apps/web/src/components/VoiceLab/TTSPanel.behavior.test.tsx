@@ -143,6 +143,35 @@ describe("TTSPanel behavior", () => {
     );
   });
 
+  it("preserves existing audio after a denied replacement request", async () => {
+    requestAudioMock
+      .mockResolvedValueOnce(new Blob(["audio"], { type: "audio/wav" }))
+      .mockRejectedValueOnce(
+        Object.assign(new Error("AI unavailable"), {
+          code: "usage.quota_exhausted",
+          status: 429,
+        }),
+      );
+    const { getByRole } = render(<TTSPanel />);
+    fireEvent.click(getByRole("button", { name: "Generate speech" }));
+    await waitFor(() =>
+      expect(getByRole("link", { name: /download/i })).toHaveAttribute(
+        "href",
+        "blob:first",
+      ),
+    );
+    fireEvent.click(getByRole("button", { name: "Generate speech" }));
+    await waitFor(() => expect(addToastMock).toHaveBeenCalledTimes(1));
+    expect(getByRole("link", { name: /download/i })).toHaveAttribute(
+      "href",
+      "blob:first",
+    );
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:first");
+    fireEvent.click(getByRole("button", { name: "Replay" }));
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    expect(requestAudioMock).toHaveBeenCalledTimes(2);
+  });
+
   it("aborts an in-flight request when unmounted", async () => {
     const pending = deferred<Blob>();
     requestAudioMock.mockReturnValue(pending.promise);

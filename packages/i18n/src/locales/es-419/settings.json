@@ -519,34 +519,5 @@
       "viVN": "Tiếng Việt",
       "thTH": "ไทย"
     }
-  },
-  "usage": {
-    "title": "Plan gratuito",
-    "daily": "Disponible hoy: {{remaining}} / {{limit}} {{unit}}",
-    "monthly": "Disponible este mes: {{remaining}} / {{limit}} {{unit}}",
-    "consumption": "Usado: {{used}} · Reservado: {{reserved}}",
-    "reset": "Se restablece: {{time}}",
-    "active": "Operaciones de IA activas: {{active}} / {{limit}}",
-    "pending": "El trabajo enviado sigue en revisión. Su cuota permanece reservada.",
-    "loading": "Cargando cuotas de IA…",
-    "unavailable": "No se pudieron cargar las cuotas de IA. Actualiza para reintentar.",
-    "notOffered": "No se ofrece en este servidor",
-    "features": {
-      "text_ai": "IA de texto",
-      "image_generation": "Generación de imágenes",
-      "paid_speech": "Voz del servidor",
-      "audio_transcription": "Transcripción de audio",
-      "realtime_conversation": "Conversación en vivo",
-      "ocr": "OCR de páginas",
-      "realtime_captions": "Subtítulos en vivo",
-      "interactive_speech": "Voz interactiva"
-    },
-    "units": {
-      "actions": "acciones",
-      "characters": "caracteres",
-      "milliseconds": "segundos",
-      "images": "imágenes",
-      "pages": "páginas"
-    }
   }
 }

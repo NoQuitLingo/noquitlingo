@@ -10,7 +10,6 @@ import {
   podcastApi,
   runWithRequestDeadline,
 } from "@lumoralingo/api";
-import { useUsageCapabilities } from "./useUsageCapabilities";
 import type { PodcastAlignmentWindow } from "../utils/podcastTranscriptAlignment";
 
 export type PodcastAlignmentFeedback =
@@ -27,9 +26,6 @@ type Options = {
 
 /** Explicit user action only. No automatic uploads, retries or offset persistence. */
 export function usePodcastTranscriptAlignment(options: Options) {
-  const usage = useUsageCapabilities();
-  const usageRef = useRef(usage);
-  usageRef.current = usage;
   const latest = useRef(options);
   useLayoutEffect(() => {
     latest.current = options;
@@ -71,7 +67,6 @@ export function usePodcastTranscriptAlignment(options: Options) {
       const captured = latest.current;
       if (
         !available ||
-        !usageRef.current.canGenerate("audio_transcription") ||
         !captured.episodeId ||
         !captured.identity ||
         !captured.transcriptRevision ||
@@ -143,9 +138,7 @@ export function usePodcastTranscriptAlignment(options: Options) {
             break;
         }
         return "noMatch";
-      } catch (error) {
-        if (current())
-          usageRef.current.reportFailure("audio_transcription", error);
+      } catch {
         return current() ? "unavailable" : null;
       } finally {
         if (active.current === controller) {
@@ -159,7 +152,7 @@ export function usePodcastTranscriptAlignment(options: Options) {
     align,
     cancel,
     busy,
-    available: available && usage.canGenerate("audio_transcription"),
+    available,
   };
 }
 

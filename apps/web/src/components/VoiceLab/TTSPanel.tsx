@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useUsageCapabilities } from "@lumoralingo/shared";
+
 import { isUsageErrorCode } from "@lumoralingo/api";
 
 import { requestAuthenticatedTtsAudio } from "../../utils/ttsAudio";
@@ -10,11 +10,6 @@ import { TTSPanelSurface, type TTSPanelSurfaceState } from "./TTSPanelSurface";
 import { getVoiceLabFailureDescriptor } from "./voiceLabFailure";
 
 const TTSPanel = () => {
-  const usage = useUsageCapabilities();
-  const usageRef = useRef(usage);
-  useEffect(() => {
-    usageRef.current = usage;
-  }, [usage]);
   const [text, setText] = useState(
     "Hello, this is a test of the neural voice synthesis system.",
   );
@@ -55,13 +50,12 @@ const TTSPanel = () => {
   }, [releaseAudio]);
 
   const handleGenerate = useCallback(async () => {
-    if (!text.trim() || !usageRef.current.canGenerate("paid_speech")) return;
+    if (!text.trim()) return;
 
     const generation = generationRef.current + 1;
     generationRef.current = generation;
     requestRef.current?.abort();
-    releaseAudio();
-    setAudioUrl(null);
+    audioRef.current?.pause();
     const controller = new AbortController();
     requestRef.current = controller;
     setLoading(true);
@@ -76,6 +70,7 @@ const TTSPanel = () => {
         return;
       }
       const url = URL.createObjectURL(blob);
+      releaseAudio();
       audioUrlRef.current = url;
       setAudioUrl(url);
       setDownloadName(`speech-${Date.now()}`);
@@ -99,7 +94,7 @@ const TTSPanel = () => {
       }, 100);
     } catch (error) {
       if (controller.signal.aborted) return;
-      usageRef.current.reportFailure("paid_speech", error);
+
       const message = getVoiceLabFailureDescriptor(
         error,
         "voice_lab.tts.generate",
@@ -148,7 +143,6 @@ const TTSPanel = () => {
           });
         },
       }}
-      generationDisabled={!usage.canGenerate("paid_speech")}
       audioRef={audioRef}
       downloadName={downloadName}
       state={surfaceState}

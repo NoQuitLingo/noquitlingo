@@ -504,34 +504,5 @@
       "viVN": "Tiếng Việt",
       "thTH": "ไทย"
     }
-  },
-  "usage": {
-    "title": "無料プラン",
-    "daily": "1日の残り：{{remaining}} / {{limit}} {{unit}}",
-    "monthly": "1か月の残り：{{remaining}} / {{limit}} {{unit}}",
-    "consumption": "使用済み {{used}} · 予約済み {{reserved}}",
-    "reset": "リセット：{{time}}",
-    "active": "実行中の AI 操作：{{active}} / {{limit}}",
-    "pending": "送信済みの処理を確認中です。利用枠は引き続き確保されます。",
-    "loading": "AI 利用枠を読み込み中…",
-    "unavailable": "AI 利用枠を読み込めませんでした。更新して再試行してください。",
-    "notOffered": "このサーバーでは提供されていません",
-    "features": {
-      "text_ai": "テキスト AI",
-      "image_generation": "画像生成",
-      "paid_speech": "サーバー読み上げ",
-      "audio_transcription": "音声文字起こし",
-      "realtime_conversation": "リアルタイム会話",
-      "ocr": "ページ OCR",
-      "realtime_captions": "リアルタイム字幕",
-      "interactive_speech": "対話型読み上げ"
-    },
-    "units": {
-      "actions": "回",
-      "characters": "文字",
-      "milliseconds": "秒",
-      "images": "画像",
-      "pages": "ページ"
-    }
   }
 }

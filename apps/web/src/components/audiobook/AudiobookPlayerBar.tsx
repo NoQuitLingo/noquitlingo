@@ -18,10 +18,7 @@ import {
 } from "lucide-react";
 import { audiobookApi, authService } from "@lumoralingo/api";
 import type { AudiobookChapter } from "@lumoralingo/api";
-import {
-  useUsageCapabilities,
-  getActionFailureFeedback,
-} from "@lumoralingo/shared";
+import { getActionFailureFeedback } from "@lumoralingo/shared";
 import type {
   AudioDownloadRecord,
   AudioDownloadTaskState,
@@ -78,7 +75,7 @@ export default function AudiobookPlayerBar() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { formatMessage, formatter, t } = useI18n();
-  const usage = useUsageCapabilities();
+
   const { addToast } = useToast();
   const [chaptersOpen, setChaptersOpen] = useState(false);
   const [removeDownloadsTarget, setRemoveDownloadsTarget] = useState<{
@@ -243,7 +240,7 @@ export default function AudiobookPlayerBar() {
         );
         return;
       }
-      if (!usage.canGenerate("audio_transcription")) return;
+
       const runtimeIsCurrent = authService.captureRuntimeGuard();
       try {
         const taskOwnerScope = authService.getSessionScope();
@@ -271,7 +268,7 @@ export default function AudiobookPlayerBar() {
         addToast(t("content:audiobook.transcriptionBackground"), "success");
       } catch (error) {
         if (!runtimeIsCurrent()) return;
-        usage.reportFailure("audio_transcription", error);
+
         reportWebActionFailure(error, {
           operation: "audiobook.player.transcription",
         });
@@ -287,17 +284,7 @@ export default function AudiobookPlayerBar() {
         );
       }
     },
-    [
-      addToast,
-      book,
-      formatMessage,
-      isRss,
-      navigate,
-      pathname,
-      playback,
-      t,
-      usage,
-    ],
+    [addToast, book, formatMessage, isRss, navigate, pathname, playback, t],
   );
 
   const playerBarVisible =
@@ -558,38 +545,31 @@ export default function AudiobookPlayerBar() {
                             </button>
                           )
                         ) : null}
-                        {item.transcript_status === "ready" ||
-                        usage.isEnabled("audio_transcription") ? (
-                          <button
-                            type="button"
-                            disabled={
-                              transcriptPending ||
-                              (item.transcript_status !== "ready" &&
-                                !usage.canGenerate("audio_transcription"))
-                            }
-                            onClick={() => void openTranscript(item)}
-                            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border-default px-3 text-sm font-semibold disabled:opacity-50"
-                          >
-                            {item.transcript_status === "ready" ? (
-                              <Headphones className="h-4 w-4" />
-                            ) : transcriptPending ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : item.transcript_status === "failed" ? (
-                              <RefreshCw className="h-4 w-4" />
-                            ) : (
-                              <FileText className="h-4 w-4" />
-                            )}
-                            <span className="hidden sm:inline">
-                              {item.transcript_status === "ready"
-                                ? t("content:audiobook.intensiveListening")
-                                : transcriptPending
-                                  ? t("content:audiobook.transcribing")
-                                  : item.transcript_status === "failed"
-                                    ? t("content:audiobook.retryTranscript")
-                                    : t("content:audiobook.generateTranscript")}
-                            </span>
-                          </button>
-                        ) : null}
+                        <button
+                          type="button"
+                          disabled={transcriptPending}
+                          onClick={() => void openTranscript(item)}
+                          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border-default px-3 text-sm font-semibold disabled:opacity-50"
+                        >
+                          {item.transcript_status === "ready" ? (
+                            <Headphones className="h-4 w-4" />
+                          ) : transcriptPending ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : item.transcript_status === "failed" ? (
+                            <RefreshCw className="h-4 w-4" />
+                          ) : (
+                            <FileText className="h-4 w-4" />
+                          )}
+                          <span className="hidden sm:inline">
+                            {item.transcript_status === "ready"
+                              ? t("content:audiobook.intensiveListening")
+                              : transcriptPending
+                                ? t("content:audiobook.transcribing")
+                                : item.transcript_status === "failed"
+                                  ? t("content:audiobook.retryTranscript")
+                                  : t("content:audiobook.generateTranscript")}
+                          </span>
+                        </button>
                       </div>
                     </div>
                   );

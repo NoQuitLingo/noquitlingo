@@ -495,34 +495,5 @@
       "viVN": "Tiếng Việt",
       "thTH": "ไทย"
     }
-  },
-  "usage": {
-    "title": "무료 요금제",
-    "daily": "일일 잔여: {{remaining}} / {{limit}} {{unit}}",
-    "monthly": "월간 잔여: {{remaining}} / {{limit}} {{unit}}",
-    "consumption": "사용 {{used}} · 예약 {{reserved}}",
-    "reset": "초기화: {{time}}",
-    "active": "진행 중인 AI 작업: {{active}} / {{limit}}",
-    "pending": "제출된 작업을 확인하고 있습니다. 해당 한도는 계속 예약됩니다.",
-    "loading": "AI 사용 한도 불러오는 중…",
-    "unavailable": "AI 사용 한도를 불러오지 못했습니다. 새로고침해 주세요.",
-    "notOffered": "이 서버에서 제공하지 않음",
-    "features": {
-      "text_ai": "텍스트 AI",
-      "image_generation": "이미지 생성",
-      "paid_speech": "서버 음성 읽기",
-      "audio_transcription": "오디오 전사",
-      "realtime_conversation": "실시간 대화",
-      "ocr": "페이지 OCR",
-      "realtime_captions": "실시간 자막",
-      "interactive_speech": "대화형 음성 읽기"
-    },
-    "units": {
-      "actions": "회",
-      "characters": "문자",
-      "milliseconds": "초",
-      "images": "이미지",
-      "pages": "페이지"
-    }
   }
 }

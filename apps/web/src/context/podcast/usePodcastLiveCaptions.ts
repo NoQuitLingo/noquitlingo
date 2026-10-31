@@ -20,7 +20,6 @@ import {
 } from "../../lib/webClientCache";
 import {
   usePodcastSubtitleUpdates,
-  useUsageCapabilities,
   getActionFailureFeedback,
 } from "@lumoralingo/shared";
 import {
@@ -66,11 +65,7 @@ export function usePodcastLiveCaptions({
   addToast,
 }: UsePodcastLiveCaptionsOptions) {
   const { formatMessage, t, locale } = useI18n();
-  const usage = useUsageCapabilities();
-  const usageRef = useRef(usage);
-  useEffect(() => {
-    usageRef.current = usage;
-  }, [usage]);
+
   const cache = getWebClientCache();
   const [liveCaptions, setLiveCaptions] = useState(
     createInitialLiveCaptionState,
@@ -481,15 +476,7 @@ export function usePodcastLiveCaptions({
       }
 
       if (!isCurrentRequest()) return;
-      if (!usageRef.current.canGenerate("realtime_captions")) {
-        setLiveCaptions((state) =>
-          reduceLiveCaptionState(state, {
-            type: "error",
-            message: t("errors:usage.temporarilyUnavailable"),
-          }),
-        );
-        return;
-      }
+
       setLiveCaptions((state) =>
         reduceLiveCaptionState(state, {
           type: "source",
@@ -520,7 +507,7 @@ export function usePodcastLiveCaptions({
         },
         onError: (_message, failure) => {
           if (realtimeCaptionControllerRef.current !== controller) return;
-          usageRef.current.reportFailure("realtime_captions", failure);
+
           setLiveCaptions((state) =>
             reduceLiveCaptionState(state, {
               type: "error",
@@ -543,7 +530,7 @@ export function usePodcastLiveCaptions({
         await controller.start();
       } catch (error) {
         if (!isCurrentRequest()) return;
-        usageRef.current.reportFailure("realtime_captions", error);
+
         realtimeCaptionControllerRef.current = null;
         const feedback = resolveWebActionFailure(
           error,

@@ -19,7 +19,6 @@ export type TTSPanelSurfaceProps = {
   actions: TTSPanelSurfaceActions;
   audioRef: RefObject<HTMLAudioElement | null>;
   downloadName: string;
-  generationDisabled?: boolean;
   state: TTSPanelSurfaceState;
   text: string;
   textId: string;
@@ -29,7 +28,6 @@ export function TTSPanelSurface({
   actions,
   audioRef,
   downloadName,
-  generationDisabled = false,
   state,
   text,
   textId,
@@ -66,7 +64,7 @@ export function TTSPanelSurface({
             variant="primary"
             onClick={actions.generate}
             isLoading={isGenerating}
-            disabled={isGenerating || generationDisabled}
+            disabled={isGenerating}
           >
             {t(
               isGenerating

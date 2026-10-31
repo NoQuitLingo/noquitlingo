@@ -4,10 +4,7 @@ import { usageFailureFromPayload } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
 import { openSavedTextResult } from "@lumoralingo/shared/local-data";
 import { message as describeMessage } from "@lumoralingo/i18n";
-import {
-  useUsageCapabilities,
-  getActionFailureFeedback,
-} from "@lumoralingo/shared";
+import { getActionFailureFeedback } from "@lumoralingo/shared";
 import { getApiBaseUrl } from "../../lib/platform-init";
 import { buildAuthenticatedSseOptions } from "../../lib/authenticatedSse";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
@@ -18,9 +15,6 @@ import { showNativeNotice } from "../../components/ui/nativeNotice";
 export function useSentenceStudySimplify(
   captureSessionGuard: () => () => boolean,
 ) {
-  const usage = useUsageCapabilities();
-  const usageRef = useRef(usage);
-  usageRef.current = usage;
   const learningLanguage = useSettingsStore((state) => state.learningLanguage);
   const explanationLocale = useSettingsStore(
     (state) => state.explanationLocale,
@@ -80,10 +74,7 @@ export function useSentenceStudySimplify(
         onUpdate(restored, params.stage, true);
         return;
       }
-      if (!usageRef.current.canGenerate("text_ai")) {
-        setIsSimplifying(false);
-        return;
-      }
+
       let failed = false;
       let es: EventSource;
       try {
@@ -134,7 +125,6 @@ export function useSentenceStudySimplify(
             setSimplifiedText(newText);
             onUpdate(newText, params.stage, false);
           } else if (parsed.type === "error") {
-            usageRef.current.reportFailure("text_ai", parsed);
             failed = true;
             setIsSimplifying(false);
             showNativeNotice({
@@ -183,7 +173,7 @@ export function useSentenceStudySimplify(
         } catch {
           /* Native transports can omit the response body. */
         }
-        usageRef.current.reportFailure("text_ai", failure);
+
         reportMobileActionFailure(failure, {
           operation: "sentence_study.simplification.stream",
         });

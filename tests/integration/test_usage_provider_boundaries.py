@@ -1,13 +1,14 @@
 # ruff: noqa: F811 -- shared parameterized SQL fixture
 """Hosted adapter contracts against the same real SQLite/PostgreSQL ledger."""
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 import sqlalchemy as sa
 
-from app.models.usage.orm import UsageAttempt, UsageBucket
+from app.models.usage.orm import UsageAccount, UsageAttempt, UsageBucket, UsageOperation
 from app.services.core.observability import ApplicationError
 from app.services.usage.chat import create_metered_chat, normalize_chat_usage
 from app.services.usage.runtime import UsageRuntime, owned_usage_scope
@@ -108,6 +109,187 @@ async def test_chat_captures_cache_and_reasoning_before_return_and_replay_never_
             await call(runtime, client)
         assert replay.value.safe_params["operation_state"] == "complete"
     assert create.await_count == 1
+
+
+async def test_prefetch_owns_and_releases_usage_after_http_response(
+    ledger, monkeypatch
+):
+    import httpx
+    from fastapi import FastAPI
+
+    from app.api.routers.learning import sentence_study as routes
+    from app.core.db import get_async_session_factory
+    from app.services.core.auth import create_access_token
+    from app.services.usage.runtime import UsageContextMiddleware, current_scope
+    from tests.helpers.usage import usage_config
+
+    service, sessions, _ = ledger
+    service.configuration = usage_config(budget="0.01")
+    runtime = runtime_for(service)
+    monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
+    monkeypatch.setattr(routes, "_collocation_prefetch_running", [])
+    client, create = fake_client()
+    release = asyncio.Event()
+    request_scopes = []
+
+    async def prefetch(_sentence, _sessions):
+        # Admission starts only after the HTTP scope has been closed.
+        await release.wait()
+        await call(runtime, client)
+        return []
+
+    monkeypatch.setattr(routes.collocation_detection_coordinator, "prefetch", prefetch)
+    app = FastAPI()
+    app.add_middleware(UsageContextMiddleware)
+    app.include_router(routes.router)
+
+    async def session_factory():
+        request_scopes.append(current_scope.get())
+        return sessions
+
+    app.dependency_overrides[get_async_session_factory] = session_factory
+    headers = {
+        "Authorization": "Bearer "
+        + create_access_token({"sub": "1", "token_version": 0})[0],
+        "Idempotency-Key": "background-prefetch",
+    }
+    tasks = []
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as http:
+            response = await http.post(
+                "/api/sentence-study/prefetch-collocations",
+                json={"sentences": ["first sentence", "second sentence"]},
+                headers=headers,
+            )
+        tasks = list(routes._collocation_prefetch_running)
+        assert response.status_code == 200
+        assert response.json() == {"status": "prefetching", "count": 2, "dropped": 0}
+        assert request_scopes[0].closed
+        with pytest.raises(ApplicationError):
+            await runtime.context("text_ai", scope=request_scopes[0])
+        release.set()
+        await asyncio.wait_for(asyncio.gather(*tasks), timeout=5)
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    assert create.await_count == 2
+    async with sessions() as db:
+        operation = (await db.scalars(sa.select(UsageOperation))).one()
+        assert operation.subject_id == (await db.get(UsageAccount, "1")).subject_id
+        assert operation.state == "complete"
+        assert operation.capacity_state == "released"
+        attempts = list(await db.scalars(sa.select(UsageAttempt)))
+        assert len(attempts) == 2
+        assert all(a.state == "settled" and not a.capacity_held for a in attempts)
+        assert all(b.reserved == 0 for b in await db.scalars(sa.select(UsageBucket)))
+
+
+async def test_failed_batch_releases_usage_when_surviving_shared_flight_settles(
+    ledger, monkeypatch
+):
+    import httpx
+    from fastapi import FastAPI
+
+    from app.api.routers.learning import sentence_study as routes
+    from app.app_factory import register_exception_handlers
+    from app.core.db import get_async_session_factory
+    from app.services.core.auth import create_access_token
+    from app.services.learning.collocation_detection_service import (
+        CollocationAdmission,
+        CollocationDetectionCoordinator,
+    )
+    from app.services.usage.runtime import UsageContextMiddleware
+    from app.services.usage.service import usage_error
+
+    service, sessions, _ = ledger
+    runtime = runtime_for(service)
+    monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
+    client, create = fake_client()
+    submitted = asyncio.Event()
+    release = asyncio.Event()
+
+    async def complete(**_kwargs):
+        submitted.set()
+        await release.wait()
+        return receipt()
+
+    create.side_effect = complete
+
+    async def generate(sentence):
+        if sentence == "held sentence":
+            await call(runtime, client)
+            return []
+        await submitted.wait()
+        raise usage_error("quota_exhausted", feature="text_ai")
+
+    cache = SimpleNamespace(
+        get_collocation_cache_key=lambda sentence: sentence,
+        get_collocations_from_memory=lambda _sentence: None,
+        load_collocations_from_db=AsyncMock(return_value=None),
+        generate_collocations=generate,
+        persist_collocations=AsyncMock(return_value=[]),
+    )
+    coordinator = CollocationDetectionCoordinator(
+        cache,
+        CollocationAdmission(
+            max_concurrent=2,
+            max_queued=0,
+            queue_wait_timeout_seconds=1,
+            retry_after_seconds=1,
+        ),
+    )
+    monkeypatch.setattr(routes, "collocation_detection_coordinator", coordinator)
+    app = FastAPI()
+    register_exception_handlers(app)
+    app.add_middleware(UsageContextMiddleware)
+    app.include_router(routes.router)
+    app.dependency_overrides[get_async_session_factory] = lambda: sessions
+    headers = {
+        "Authorization": "Bearer "
+        + create_access_token({"sub": "1", "token_version": 0})[0]
+    }
+    survivor = None
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as http:
+            response = await asyncio.wait_for(
+                http.post(
+                    "/api/sentence-study/detect-collocations-batch",
+                    json={"sentences": ["held sentence", "denied sentence"]},
+                    headers=headers,
+                ),
+                timeout=5,
+            )
+        survivor = coordinator._flights["held sentence"].task
+        assert response.status_code == 429
+        assert response.json()["error"] == "usage.quota_exhausted"
+        async with sessions() as db:
+            operation = (await db.scalars(sa.select(UsageOperation))).one()
+            assert operation.capacity_state != "released"
+            attempt = (await db.scalars(sa.select(UsageAttempt))).one()
+            assert attempt.capacity_held
+        release.set()
+        await asyncio.wait_for(asyncio.shield(survivor), timeout=5)
+        async with sessions() as db:
+            assert (
+                await db.get(UsageOperation, operation.id)
+            ).capacity_state == "released"
+            attempt = (await db.scalars(sa.select(UsageAttempt))).one()
+            assert attempt.state == "settled" and not attempt.capacity_held
+            assert all(
+                b.reserved == 0 for b in await db.scalars(sa.select(UsageBucket))
+            )
+    finally:
+        if survivor is not None and not survivor.done():
+            survivor.cancel()
+            await asyncio.gather(survivor, return_exceptions=True)
+        coordinator.reset_for_tests()
 
 
 async def test_timeout_keeps_possible_cost_and_capacity_and_blocks_redelivery(ledger):

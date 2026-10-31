@@ -1,4 +1,8 @@
-import type { WordWiseClient, WordWiseTarget } from "@lumoralingo/api";
+import {
+  isUsageErrorCode,
+  type WordWiseClient,
+  type WordWiseTarget,
+} from "@lumoralingo/api";
 import {
   isReadingLookupEligible,
   normalizeReadingLookupText,
@@ -70,6 +74,7 @@ export function createReadingWordWise(client: WordWiseClient) {
   let includeUnhighlightedCollocations = false;
   let active = false;
   let paused = false;
+  let usageDenied = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let flight: AbortController | null = null;
   let demand: PreparedTarget[] = [];
@@ -87,7 +92,14 @@ export function createReadingWordWise(client: WordWiseClient) {
   }
 
   function schedule() {
-    if (!active || paused || flight || timer !== undefined || !demand.length)
+    if (
+      !active ||
+      paused ||
+      usageDenied ||
+      flight ||
+      timer !== undefined ||
+      !demand.length
+    )
       return;
     timer = setTimeout(() => {
       timer = undefined;
@@ -165,7 +177,7 @@ export function createReadingWordWise(client: WordWiseClient) {
   }
 
   async function pump() {
-    if (!active || paused || flight) return;
+    if (!active || paused || usageDenied || flight) return;
     const batch = demand.slice(0, BATCH_SIZE);
     if (!batch.length) return;
     const controller = new AbortController();
@@ -220,8 +232,10 @@ export function createReadingWordWise(client: WordWiseClient) {
           ...(ready ? { gloss } : {}),
         });
       });
-    } catch {
+    } catch (error) {
       if (flight !== controller || !active) return;
+      if (isUsageErrorCode((error as { code?: unknown } | null)?.code))
+        usageDenied = true;
       batch.forEach((target) =>
         outcomes.set(target.key, {
           key: target.key,
@@ -306,6 +320,7 @@ export function createReadingWordWise(client: WordWiseClient) {
     reveal(term: string, sentence: string) {
       const target = buildWordWiseTarget(term, sentence);
       if (!target) return;
+      usageDenied = false;
       const selected =
         manual.get(sentence) || new Map<string, PreparedTarget>();
       selected.set(target.term, target);
@@ -333,6 +348,7 @@ export function createReadingWordWise(client: WordWiseClient) {
     retry(key: string) {
       if (outcomes.get(key)?.status !== "error") return;
       outcomes.delete(key);
+      usageDenied = false;
       refresh();
     },
     subscribe(sentence: string, listener: () => void) {

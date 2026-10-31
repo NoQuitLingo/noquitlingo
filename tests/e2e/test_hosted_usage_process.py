@@ -107,7 +107,7 @@ class ProcessAcceptance:
                 url = (
                     self.vendor + "/__test/state"
                     if mode == "upstream"
-                    else self.base + "/api/usage"
+                    else self.base + "/api/auth/me"
                 )
                 # Cold Windows imports initialize several vendor SSL contexts and
                 # ORM mappers. Reuse one client rather than reloading certificates
@@ -173,12 +173,6 @@ class ProcessAcceptance:
             },
             **kwargs,
         )
-
-    def snapshot(self, user="1"):
-        response = self.request("GET", "/api/usage", user=user)
-        assert response.status_code == 200, response.text
-        assert response.headers["cache-control"] == "private, no-store"
-        return response.json()
 
     def wait_job(self, job_id):
         for _ in range(100):
@@ -268,30 +262,30 @@ class ProcessAcceptance:
                     pytest.fail(f"{kind} did not acknowledge session.close")
             await asyncio.wait_for(ws.wait_closed(), 8)
 
-    def wait_idle(self, kind, *, user="1"):
-        deadline = time.monotonic() + 5
+    def wait_idle(self, kind):
+        deadline = time.monotonic() + 30
         while True:
-            snapshot = self.snapshot(user)
-            concurrency = snapshot["concurrency"]
+            audit = self.command("audit")
             if all(
-                concurrency[key] == 0
+                row[key] == 0
+                for row in audit["capacity"]
                 for key in (
                     "active_operations",
                     "active_attempts",
-                    "active_voice_sessions",
+                    "active_voice",
                     "queued_jobs",
                 )
             ):
-                assert snapshot["shared_budget"]["pending_remote_work"] is False, (
-                    snapshot
-                )
+                assert not any(
+                    a["state"] in {"submission_started", "uncertain"}
+                    for a in audit["attempts"]
+                ), audit
                 return
             if time.monotonic() >= deadline:
                 pytest.fail(
                     f"{kind} retained capacity after its protocol terminal: "
-                    + json.dumps({"snapshot": snapshot, "audit": self.command("audit")})
+                    + json.dumps(audit)
                 )
-            time.sleep(0.05)
 
     def record(self, text):
         self.checks.append(text)
@@ -317,18 +311,11 @@ def test_hosted_usage_process_acceptance(tmp_path):
                 "trigger": "manual_current_target",
             }
             with case.process("backend"):
-                snapshot = case.snapshot()
-                assert snapshot["monetization_enabled"] is False
-                assert snapshot["available_actions"] == ["wait"]
-                assert all(f["enabled"] for f in snapshot["features"]), snapshot
-                assert (
-                    case.request("GET", "/api/usage", user="3").json()["email_verified"]
-                    is False
-                )
+                assert case.request("GET", "/api/usage").status_code == 404
                 assert case.explain("unverified", user="3").status_code == 403
                 assert case.calls().get("text_ai", 0) == 0
                 case.record(
-                    "Authenticated account snapshot, private/no-store, verified-only admission, wait-only actions"
+                    "No usage snapshot endpoint; business requests enforce verified-account admission"
                 )
 
                 response = case.explain("replay", key="explain-replay")
@@ -518,8 +505,11 @@ def test_hosted_usage_process_acceptance(tmp_path):
                 )
                 assert lost.status_code == 200, lost.text
                 assert case.wait_job(lost.json()["job_id"])["status"] == "failed"
-                pending = case.snapshot()
-                assert pending["shared_budget"]["pending_remote_work"] is True, pending
+                pending = case.command("audit")
+                assert any(
+                    a["state"] in {"submission_started", "uncertain"}
+                    for a in pending["attempts"]
+                ), pending
                 before_recovery = case.calls()["audio_transcription"]
                 case.record(
                     "Lost task polling response retains monetary reservation and capacity"
@@ -534,9 +524,7 @@ def test_hosted_usage_process_acceptance(tmp_path):
             )
 
             with case.process("backend", "disabled"):
-                snapshot = case.snapshot()
-                assert all(not feature["enabled"] for feature in snapshot["features"])
-                assert snapshot["shared_budget"]["pending_remote_work"] is False
+                case.wait_idle("recovered remote work")
                 counts = case.calls()
                 assert case.explain("replay").status_code == 200
                 assert case.explain("disabled-new").status_code == 503
@@ -630,13 +618,12 @@ def test_hosted_usage_process_acceptance(tmp_path):
                 # Receiving an HTTP body precedes ASGI scope cleanup. Do not
                 # terminate the fixture process in the middle of its final
                 # database commit before auditing graceful capacity release.
-                case.wait_idle("budget competition", user="2")
+                case.wait_idle("budget competition")
                 case.record(
                     "Two real requests compete for the final USD reservation; global block promises no reset time"
                 )
 
             with case.process("backend", "self_hosted"):
-                assert case.snapshot()["enforcement"] == "self_hosted"
                 calls_before = case.calls()["text_ai"]
                 response = case.explain("self-hosted")
                 assert response.status_code == 200, response.text

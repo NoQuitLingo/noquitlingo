@@ -306,6 +306,43 @@ describe("Reading WordWise owner", () => {
     );
   });
 
+  it("pauses later automatic batches after a usage denial and keeps cached hints available for explicit retry", async () => {
+    const client = vi
+      .fn<WordWiseClient>()
+      .mockImplementationOnce(async (items) => responseFor(items))
+      .mockRejectedValueOnce({ code: "usage.quota_exhausted" })
+      .mockImplementation(async (items) => responseFor(items));
+    const owner = createReadingWordWise(client);
+    owner.register(Symbol(), {
+      sentence: "A cached box",
+      terms: ["cached"],
+      visible: true,
+    });
+    owner.configure({ autoEnabled: true, active: true });
+    await vi.advanceTimersByTimeAsync(180);
+    for (let i = 0; i < 10; i++)
+      owner.register(Symbol(), {
+        sentence: `A fragile box ${i}`,
+        terms: ["fragile"],
+        visible: true,
+      });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(client).toHaveBeenCalledTimes(2);
+    expect(owner.getSnapshot("A cached box")[0].status).toBe("ready");
+    owner.configure({ autoEnabled: true, active: true, paused: false });
+    owner.register(Symbol(), {
+      sentence: "Another fragile box",
+      terms: ["fragile"],
+      visible: true,
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(client).toHaveBeenCalledTimes(2);
+    owner.retry(owner.getSnapshot("A fragile box 0")[0].key);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(client.mock.calls.length).toBeGreaterThan(2);
+    expect(owner.getSnapshot("A fragile box 0")[0].status).toBe("ready");
+  });
+
   it("has explicit retry without automatic request storms or raw error text", async () => {
     const client = vi
       .fn<WordWiseClient>()

@@ -85,6 +85,60 @@ afterEach(async () => {
 });
 
 describe("useWordExplainer lookup logging", () => {
+  it("silently pauses denied prefetch, ignores retired failures and permits another explicit lookup", async () => {
+    let rejectRetired!: (error: unknown) => void;
+    const prefetch = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Promise<void>((_resolve, reject) => {
+          rejectRetired = reject;
+        }),
+      )
+      .mockRejectedValueOnce({ code: "usage.quota_exhausted" })
+      .mockResolvedValue(undefined);
+    const stream = vi.fn();
+    let hook!: ReturnType<typeof useWordExplainer>;
+    function Harness() {
+      hook = useWordExplainer({
+        prefetchExplanation: prefetch,
+        streamExplanation: stream,
+        logLookups: false,
+      });
+      return null;
+    }
+    await act(async () => {
+      create(<Harness />);
+    });
+    await act(async () => {
+      hook.prefetchContextExplanation("first", "The first context.");
+    });
+    await act(async () => {
+      hook.openLookup({ text: "second", sentence: "A new context." });
+    });
+    await act(async () => {
+      rejectRetired({ code: "usage.quota_exhausted" });
+    });
+    await act(async () => {
+      hook.prefetchContextExplanation("second", "The second context.");
+    });
+    expect(prefetch).toHaveBeenCalledTimes(2);
+    const explanation = hook.contextExplanation;
+    await act(async () => {
+      hook.prefetchContextExplanation("third", "The third context.");
+    });
+    expect(prefetch).toHaveBeenCalledTimes(2);
+    expect(hook.contextExplanation).toBe(explanation);
+    await act(async () => {
+      hook.openLookup({ text: "third", sentence: "An explicit lookup." });
+      await flushPromises();
+    });
+    await act(async () => {
+      hook.prefetchContextExplanation("fourth", "The fourth context.");
+    });
+    expect(prefetch).toHaveBeenCalledTimes(3);
+    expect(stream).toHaveBeenCalled();
+  });
+
   it("retires a deferred lookup before any reads or logs when the account changes, including ABA", async () => {
     vi.useFakeTimers();
     const cache = new ClientReadCache(createMemoryCacheStorage());

@@ -199,11 +199,14 @@ describe("usePodcastIntensiveListeningAction", () => {
 
     await openEpisode(hook);
 
-    expect(mocks.showNativeAlert).toHaveBeenCalledWith({
+    expect(mocks.showNativeNotice).toHaveBeenCalledTimes(1);
+    expect(mocks.showNativeNotice).toHaveBeenCalledWith({
       title: { id: "errors:transcription.unavailableTitle" },
       message: { id: "errors:transcription.unavailableMessage" },
+      tone: "warning",
       dedupeKey: "podcast-transcription-failed:42:start",
     });
+    expect(mocks.showNativeAlert).not.toHaveBeenCalled();
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
   });

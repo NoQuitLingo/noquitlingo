@@ -10,7 +10,7 @@ import {
   StyleSheet,
   InteractionManager,
 } from "react-native";
-import { UsageAllowancesPanel } from "./UsageAllowancesPanel";
+
 import { MobileTabScreen } from "../../navigation/MobileTabScreen";
 import { FocusedScreenContent } from "../../navigation/FocusedScreenContent";
 import * as DocumentPicker from "expo-document-picker";
@@ -1611,7 +1611,7 @@ function SettingsScreen({
       {renderHeader(t("settings:account.title"))}
       {renderAccountProfileHeader()}
       {renderSavedAccountsList()}
-      <UsageAllowancesPanel />
+
       <Section title={t("settings:account.actionsTitle")}>
         {user?.email &&
         accounts.some((account) => account.id === activeAccountId) ? (

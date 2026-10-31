@@ -504,34 +504,5 @@
       "viVN": "Tiếng Việt",
       "thTH": "ไทย"
     }
-  },
-  "usage": {
-    "title": "Kostenloser Tarif",
-    "daily": "Heute übrig: {{remaining}} / {{limit}} {{unit}}",
-    "monthly": "Diesen Monat übrig: {{remaining}} / {{limit}} {{unit}}",
-    "consumption": "Verbraucht: {{used}} · Reserviert: {{reserved}}",
-    "reset": "Zurücksetzung: {{time}}",
-    "active": "Aktive KI-Vorgänge: {{active}} / {{limit}}",
-    "pending": "Gesendete Arbeit wird noch geprüft. Das Kontingent bleibt reserviert.",
-    "loading": "KI-Kontingente werden geladen…",
-    "unavailable": "KI-Kontingente konnten nicht geladen werden. Bitte aktualisieren.",
-    "notOffered": "Auf diesem Server nicht angeboten",
-    "features": {
-      "text_ai": "Text-KI",
-      "image_generation": "Bilderzeugung",
-      "paid_speech": "Server-Sprachausgabe",
-      "audio_transcription": "Audiotranskription",
-      "realtime_conversation": "Live-Gespräch",
-      "ocr": "Seiten-OCR",
-      "realtime_captions": "Live-Untertitel",
-      "interactive_speech": "Interaktive Sprachausgabe"
-    },
-    "units": {
-      "actions": "Aktionen",
-      "characters": "Zeichen",
-      "milliseconds": "Sekunden",
-      "images": "Bilder",
-      "pages": "Seiten"
-    }
   }
 }

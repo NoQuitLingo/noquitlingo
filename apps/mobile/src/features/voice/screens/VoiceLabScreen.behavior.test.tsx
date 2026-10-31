@@ -7,6 +7,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import { createMobileAudioRecorder } from "../../../utils/mobileAudio";
 import { playAuthenticatedTts } from "../../../utils/ttsAudio";
+import { showNativeAlert } from "../../../components/ui/nativeDialog";
 import VoiceLabScreen from "./VoiceLabScreen";
 
 const harness = vi.hoisted(() => ({
@@ -96,15 +97,9 @@ vi.mock("../../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => ({}),
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@lumoralingo/shared", async () => ({
+  ...(await import("@lumoralingo/shared/feedback")),
   useCacheAdmission: () => ({ scope: "voice-lab-test", epoch: 1 }),
-  useUsageCapabilities: () => ({
-    status: "unmanaged",
-    snapshot: null,
-    isEnabled: () => true,
-    canGenerate: () => true,
-    reportFailure: vi.fn(),
-  }),
   createBackendResolver: vi.fn(() => ({
     resolveWsUrl: (path: string) => `ws://localhost:8000${path}`,
   })),
@@ -233,6 +228,28 @@ describe("VoiceLabScreen Web-aligned hierarchy", () => {
     await waitFor(() =>
       expect(screen.getByText(/uses the Qwen3 voice models/)).toBeTruthy(),
     );
+  });
+
+  it("shows a speech quota denial inline and permits another intentional request", async () => {
+    vi.mocked(playAuthenticatedTts).mockRejectedValueOnce(
+      Object.assign(new Error("AI unavailable"), {
+        code: "usage.quota_exhausted",
+        status: 429,
+      }),
+    );
+    renderVoiceLab();
+    fireEvent.press(screen.getByText("Generate and play audio"));
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          "There isn\u0027t enough allowance to complete this action.",
+        ),
+      ).toBeTruthy(),
+    );
+    expect(showNativeAlert).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText("Generate and play audio"));
+    await waitFor(() => expect(playAuthenticatedTts).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId("voice-lab-tts-validation")).toBeNull();
   });
 
   it("runs captured speech through the complete conversation flow", async () => {

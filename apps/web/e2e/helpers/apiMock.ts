@@ -268,7 +268,6 @@ export async function installStrictApiMock(
     }
 
     const readPaths = new Set([
-      "/api/usage",
       "/api/content/local-manifest",
       "/api/content/bundle",
       "/api/content/reading/core",
@@ -349,49 +348,10 @@ export async function installStrictApiMock(
   });
 }
 
-export async function fulfillUsageRoute(route: Route, url: URL) {
-  if (
-    url.pathname === "/api/usage" &&
-    route.request().method() === "GET" &&
-    !url.search
-  ) {
-    await route.fulfill({
-      headers: { "cache-control": "private, no-store" },
-      json: {
-        enforcement: "self_hosted",
-        policy_id: "e2e-self-hosted",
-        policy_version: "v1",
-        configuration_version: "e2e",
-        server_time: "2026-10-30T12:00:00Z",
-        email_verified: true,
-        company_funded_ai_available: false,
-        monetization_enabled: false,
-        available_actions: ["wait"],
-        shared_budget: { state: "not_applicable", pending_remote_work: false },
-        concurrency: {
-          active_operations: 0,
-          max_active_operations: 0,
-          active_attempts: 0,
-          max_active_attempts: 0,
-          active_voice_sessions: 0,
-          max_active_voice_sessions: 0,
-          queued_jobs: 0,
-          max_queued_jobs: 0,
-        },
-        features: [],
-        limiting_reason: null,
-      },
-    });
-    return true;
-  }
-  return false;
-}
-
 /** Only declared passive acquisition defaults, after the scenario's complete
  * handler has had first refusal. Never consume an unmocked shelf page or mutation. */
 async function fulfillPassivePreparationRoute(route: Route, url: URL) {
   const method = route.request().method();
-  if (await fulfillUsageRoute(route, url)) return true;
   if (
     url.pathname === "/api/content/local-source-library" &&
     method === "GET" &&

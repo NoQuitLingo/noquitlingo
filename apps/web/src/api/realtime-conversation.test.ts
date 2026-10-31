@@ -227,7 +227,7 @@ describe("RealtimeConversationClient", () => {
     const rejected = expect(connecting).rejects.toMatchObject({
       code: "usage.quota_exhausted",
       retryable: false,
-      params: { reset_at: "2026-11-01T00:00:00Z", available_actions: ["wait"] },
+      params: { reset_at: "2026-11-01T00:00:00Z" },
     });
     await vi.waitFor(() => expect(FakeWebSocket.latest).not.toBeNull());
     const socket = FakeWebSocket.latest!;

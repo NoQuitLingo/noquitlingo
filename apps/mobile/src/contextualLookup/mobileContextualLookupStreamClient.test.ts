@@ -81,7 +81,7 @@ describe("mobileContextualLookupStreamClient", () => {
     expect(handlers.onTransportError).toHaveBeenCalledWith({
       code: "usage.quota_exhausted",
       retryable: false,
-      params: { reset_at: "2026-11-01T00:00:00Z", available_actions: ["wait"] },
+      params: { reset_at: "2026-11-01T00:00:00Z" },
     });
     expect(sources[0].close).toHaveBeenCalledTimes(1);
     expect(sources).toHaveLength(1);

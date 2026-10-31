@@ -246,7 +246,7 @@ const WordInspector = ({
   contextualLookupSessionKey = null,
   conversation,
 }: WordInspectorProps) => {
-  const { t, formatter } = useI18n();
+  const { t, formatter, formatMessage } = useI18n();
   const globalSettings = useOptionalGlobalState()?.state.settings;
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
   const localOnly = typedInspectorData?.lookupPolicy === "local-only";
@@ -691,7 +691,9 @@ const WordInspector = ({
 
         {pronunciation.failed && (
           <p role="alert" className="px-5 py-2 text-sm text-status-error-fg">
-            {t("reading:feedback.audioUnavailableMessage")}
+            {pronunciation.failureDescriptor
+              ? formatMessage(pronunciation.failureDescriptor)
+              : t("reading:feedback.audioUnavailableMessage")}
           </p>
         )}
 

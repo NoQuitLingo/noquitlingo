@@ -76,7 +76,6 @@ describe("hosted usage client protocol", () => {
       feature: "ocr",
       reset_at: params.reset_at,
       limit_type: "monthly",
-      available_actions: ["wait"],
     };
     expect(safeUsageParams(params)).toEqual(expected);
     expect(
@@ -110,6 +109,6 @@ describe("hosted usage client protocol", () => {
         retry_after_seconds: Infinity,
         feature: "private",
       }),
-    ).toEqual({ available_actions: ["wait"] });
+    ).toEqual({});
   });
 });

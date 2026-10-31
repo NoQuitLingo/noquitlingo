@@ -8,9 +8,8 @@ from app.core.db import get_db
 from app.models.usage.schemas import (
     UsageOperationCancelSchema,
     UsageOperationSchema,
-    UsageSnapshotSchema,
 )
-from app.services.usage.capabilities import build_usage_snapshot, operation_for_account
+from app.services.usage.operations import operation_for_account
 from app.services.usage.runtime import get_usage_runtime
 from app.services.usage.service import usage_error
 
@@ -19,14 +18,6 @@ router = APIRouter(prefix="/api/usage", tags=["usage"])
 
 def _private(response: Response) -> None:
     response.headers["Cache-Control"] = "private, no-store"
-
-
-@router.get("", response_model=UsageSnapshotSchema, dependencies=[Depends(_private)])
-async def get_usage_snapshot(
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-) -> UsageSnapshotSchema:
-    return await build_usage_snapshot(db, user_id)
 
 
 @router.get(

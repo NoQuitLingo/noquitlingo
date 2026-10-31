@@ -1216,7 +1216,7 @@ function DictionaryModalContent({
 }: DictionaryModalProps & {
   sheetMotion: ReturnType<typeof useModalSheetMotion>;
 }) {
-  const { t, formatter, locale } = useI18n();
+  const { t, formatter, locale, formatMessage } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const localOnly = inspectorData?.lookupPolicy === "local-only";
@@ -1731,7 +1731,9 @@ function DictionaryModalContent({
                 accessibilityLiveRegion="polite"
                 className="px-4 py-2 text-sm text-status-error-fg"
               >
-                {t("reading:feedback.audioUnavailableMessage")}
+                {pronunciation.failureDescriptor
+                  ? formatMessage(pronunciation.failureDescriptor)
+                  : t("reading:feedback.audioUnavailableMessage")}
               </Text>
             )}
           </View>

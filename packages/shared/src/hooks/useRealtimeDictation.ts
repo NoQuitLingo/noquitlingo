@@ -13,7 +13,7 @@ import {
   reportSharedActionFailure,
   getActionFailureFeedback,
 } from "../utils/actionFailureFeedback";
-import { useUsageCapabilities } from "./useUsageCapabilities";
+
 import { isUsageErrorCode } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -76,9 +76,6 @@ export function useRealtimeDictationViewModel({
   sessionKey,
   value,
 }: UseRealtimeDictationOptions): RealtimeDictationViewModel {
-  const usage = useUsageCapabilities();
-  const usageRef = useRef(usage);
-  usageRef.current = usage;
   const { formatMessage } = useI18n();
   const [available, setAvailable] = useState(false);
   const [phase, setPhase] = useState<RealtimeDictationPhase>("idle");
@@ -179,7 +176,6 @@ export function useRealtimeDictationViewModel({
     if (
       disabled ||
       !available ||
-      !usageRef.current.canGenerate("realtime_captions") ||
       (phaseRef.current !== "idle" && phaseRef.current !== "error")
     ) {
       return;
@@ -212,7 +208,7 @@ export function useRealtimeDictationViewModel({
         },
         onError: (event) => {
           if (generationRef.current !== generation) return;
-          usageRef.current.reportFailure("realtime_captions", event);
+
           reportSharedActionFailure(event, {
             operation: "voice.dictation.stream",
           });
@@ -273,8 +269,6 @@ export function useRealtimeDictationViewModel({
       }
       updatePhase("listening");
     } catch (cause) {
-      if (mountedRef.current && generationRef.current === generation)
-        usageRef.current.reportFailure("realtime_captions", cause);
       reportSharedActionFailure(cause, {
         operation: "voice.dictation.start",
       });
@@ -330,12 +324,9 @@ export function useRealtimeDictationViewModel({
   const cancel = useCallback(() => resetSession(true), [resetSession]);
   return {
     data: {
-      available: available && usage.isEnabled("realtime_captions"),
+      available,
       canStart:
-        available &&
-        usage.canGenerate("realtime_captions") &&
-        !disabled &&
-        (phase === "idle" || phase === "error"),
+        available && !disabled && (phase === "idle" || phase === "error"),
       error,
       isActive,
       phase,

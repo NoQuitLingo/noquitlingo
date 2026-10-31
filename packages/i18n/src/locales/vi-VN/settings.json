@@ -489,34 +489,5 @@
       "viVN": "Tiếng Việt",
       "thTH": "ไทย"
     }
-  },
-  "usage": {
-    "title": "Gói miễn phí",
-    "daily": "Còn lại hôm nay: {{remaining}} / {{limit}} {{unit}}",
-    "monthly": "Còn lại tháng này: {{remaining}} / {{limit}} {{unit}}",
-    "consumption": "Đã dùng {{used}} · Đã giữ {{reserved}}",
-    "reset": "Đặt lại: {{time}}",
-    "active": "Tác vụ AI đang chạy: {{active}} / {{limit}}",
-    "pending": "Tác vụ đã gửi vẫn đang được kiểm tra. Hạn mức tiếp tục được giữ.",
-    "loading": "Đang tải hạn mức AI…",
-    "unavailable": "Không thể tải hạn mức AI. Làm mới để thử lại.",
-    "notOffered": "Máy chủ này không cung cấp",
-    "features": {
-      "text_ai": "AI văn bản",
-      "image_generation": "Tạo hình ảnh",
-      "paid_speech": "Giọng đọc máy chủ",
-      "audio_transcription": "Chuyển âm thanh thành văn bản",
-      "realtime_conversation": "Hội thoại trực tiếp",
-      "ocr": "OCR trang",
-      "realtime_captions": "Phụ đề trực tiếp",
-      "interactive_speech": "Giọng đọc tương tác"
-    },
-    "units": {
-      "actions": "lượt",
-      "characters": "ký tự",
-      "milliseconds": "giây",
-      "images": "hình ảnh",
-      "pages": "trang"
-    }
   }
 }

@@ -57,6 +57,14 @@ describe("getActionFailureFeedback", () => {
     expect(presented).toContain("2026");
     expect(presented).not.toContain("{{");
     expect(presented).not.toContain("Invalid");
+    expect(presented).toContain("重置");
+    expect(presented).not.toContain("账户页");
+    const generic = runtime.formatMessage(
+      getActionFailureFeedback({ code: "usage.quota_exhausted" })
+        .messageDescriptor,
+    );
+    expect(generic).toContain("额度不足");
+    expect(generic).not.toMatch(/今日|本月|账户页/);
     expect(
       getActionFailureFeedback(
         { code: "usage.quota_exhausted", params: { reset_at: "private" } },

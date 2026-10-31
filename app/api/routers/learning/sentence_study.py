@@ -11,6 +11,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import StreamingResponse
 from typing import Any, Dict, Optional, List
+from uuid import uuid4
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, case
 from app.config import settings
@@ -56,6 +57,7 @@ from app.services.learning.collocation_detection_service import (
     collocation_detection_coordinator,
 )
 from app.services.learning.sentence_study_service import CollocationGenerationError
+from app.services.usage.runtime import current_scope, owned_usage_scope
 
 router = APIRouter(prefix="/api/sentence-study", tags=["sentence-study"])
 logger = logging.getLogger(__name__)
@@ -101,32 +103,51 @@ async def _get_or_detect_collocations_bounded(
 async def _prefetch_collocation_batch(
     sentences: List[str],
     session_factory: AsyncSessionFactory,
+    *,
+    account_key: str,
+    usage_key: str,
 ) -> None:
-    for sentence in sentences:
-        try:
-            await collocation_detection_coordinator.prefetch(
-                sentence,
-                session_factory,
-            )
-        except Exception as exc:
-            report_exception(
-                logger,
-                "collocation.prefetch.failed",
-                exc,
-                level=logging.WARNING,
-                fields={"sentence_hash": fingerprint_text(sentence)},
-            )
+    # The response may finish before the first cache miss. The batch owns its
+    # admission and cleanup independently of the completed HTTP scope.
+    async with owned_usage_scope(account_key, usage_key, sentences):
+        for sentence in sentences:
+            try:
+                await collocation_detection_coordinator.prefetch(
+                    sentence,
+                    session_factory,
+                )
+            except Exception as exc:
+                report_exception(
+                    logger,
+                    "collocation.prefetch.failed",
+                    exc,
+                    level=logging.WARNING,
+                    fields={"sentence_hash": fingerprint_text(sentence)},
+                )
+                if isinstance(exc, ApplicationError) and exc.code.startswith("usage."):
+                    return
 
 
 def _start_prefetch_batch(
     sentences: List[str],
     session_factory: AsyncSessionFactory,
+    *,
+    account_key: str,
 ) -> bool:
     max_prefetch = max(0, settings.COLLOCATION_PREFETCH_MAX_CONCURRENT)
     if max_prefetch <= 0 or len(_collocation_prefetch_running) >= max_prefetch:
         return False
 
-    task = asyncio.create_task(_prefetch_collocation_batch(sentences, session_factory))
+    request_scope = current_scope.get()
+    usage_key = request_scope.idempotency_key if request_scope else uuid4().hex
+    task = asyncio.create_task(
+        _prefetch_collocation_batch(
+            sentences,
+            session_factory,
+            account_key=account_key,
+            usage_key=usage_key,
+        )
+    )
     _collocation_prefetch_running.append(task)
 
     def _finish(done_task: asyncio.Task[Any]) -> None:
@@ -515,7 +536,6 @@ async def prefetch_collocations(
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     """Background prefetch collocations for upcoming sentences (lookahead)."""
-    _ = user_id
     capped_sentences = req.sentences[:5]
     dropped = max(0, len(req.sentences) - len(capped_sentences))
     seen_keys = set()
@@ -542,6 +562,7 @@ async def prefetch_collocations(
         started = _start_prefetch_batch(
             sentences_to_prefetch,
             _resolve_session_factory(session_factory),
+            account_key=user_id,
         )
         if not started:
             dropped += len(sentences_to_prefetch)

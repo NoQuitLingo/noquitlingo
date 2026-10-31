@@ -129,61 +129,19 @@ async function prepare(page, client) {
 
 async function inspect(page, client) {
   await prepare(page, client);
-  const usageResponses = [];
-  page.on("response", (response) => {
-    if (new URL(response.url()).pathname === "/api/usage")
-      usageResponses.push(response);
+  const usageRequests = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/usage")
+      usageRequests.push(request.url());
   });
-  const [initialUsage] = await Promise.all([
-    page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === "/api/usage" &&
-        response.status() === 200,
-      { timeout: 60_000 },
-    ),
-    page.goto(base + "/settings", { waitUntil: "domcontentloaded" }),
-  ]);
-  const initialSnapshot = await initialUsage.json();
-  assert.equal(
-    initialSnapshot.enforcement,
-    input.phase === "self_hosted" ? "self_hosted" : "hosted",
-  );
-  const plan = page.getByRole("region", { name: "Free plan", exact: true });
-  if (input.phase === "self_hosted") {
-    await expect(
-      page.getByRole("heading", { name: "Account Settings", exact: true }),
-    ).toBeVisible({ timeout: 60_000 });
-    await expect(plan).toHaveCount(0);
-    evidence.checks.push(`${client}.self-hosted-panel-hidden`);
-  } else {
-    await expect(
-      plan.getByText("Active AI operations: 0 / 2", { exact: true }),
-    ).toBeVisible({ timeout: 60_000 });
-    await expect(plan.getByText("Text AI", { exact: true })).toBeVisible();
-    await expect(
-      plan.getByText("Server speech", { exact: true }),
-    ).toBeVisible();
-    if (input.phase === "disabled")
-      await expect(
-        plan.getByText("Not offered on this server", { exact: true }),
-      ).toHaveCount(8);
-    const responseWait = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === "/api/usage" &&
-        response.status() === 200,
-    );
-    await plan.getByRole("button", { name: "Refresh", exact: true }).click();
-    const response = await responseWait;
-    assert.equal(response.headers()["cache-control"], "private, no-store");
-    const snapshot = await response.json();
-    assert.equal(snapshot.monetization_enabled, false);
-    assert.deepEqual(snapshot.available_actions, ["wait"]);
-    await expect(
-      plan.getByText("Active AI operations: 0 / 2", { exact: true }),
-    ).toBeVisible();
-    await plan.scrollIntoViewIfNeeded();
-    evidence.checks.push(`${client}.real-account-settings-and-refresh`);
-  }
+  await page.goto(base + "/settings", { waitUntil: "domcontentloaded" });
+  await expect(
+    page.getByRole("heading", { name: "Account Settings", exact: true }),
+  ).toBeVisible({ timeout: 60_000 });
+  await expect(
+    page.getByRole("region", { name: "Free plan", exact: true }),
+  ).toHaveCount(0);
+  evidence.checks.push(`${client}.settings-without-usage-panel-or-snapshot`);
   await page
     .getByRole("heading", { name: "Account Settings", exact: true })
     .scrollIntoViewIfNeeded();
@@ -194,21 +152,30 @@ async function inspect(page, client) {
   await expect(
     page.getByRole("heading", { name: "Voice Service Lab", exact: true }),
   ).toBeVisible({ timeout: 60_000 });
-  if (input.phase === "self_hosted") {
-    await expect(page.getByRole("tablist")).toBeVisible();
-    evidence.checks.push(`${client}.self-hosted-services-preserved`);
-  } else {
-    await expect(page.getByRole("tablist")).toHaveCount(0);
+  await expect(page.getByRole("tablist")).toBeVisible();
+  {
     const generate = page.getByRole("button", {
       name: "Generate speech",
       exact: true,
     });
     if (input.phase === "disabled") {
-      await expect(generate).toHaveCount(0);
+      await expect(generate).toBeEnabled();
+      await page.getByLabel("Text to speak", { exact: true }).fill("Hello.");
+      const rejected = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/speech-synthesis",
+      );
+      await generate.click();
+      assert.equal((await rejected).status(), 503);
       await expect(
-        page.getByText("Not offered on this server", { exact: true }),
+        page.getByText(
+          "AI is temporarily unavailable. Reading and existing content remain available.",
+          { exact: true },
+        ),
       ).toBeVisible();
-      evidence.checks.push(`${client}.disabled-voice-generation-hidden`);
+      evidence.checks.push(
+        `${client}.disabled-generation-rejected-with-feedback`,
+      );
     } else {
       await expect(generate).toBeEnabled({ timeout: 30_000 });
       await page.getByLabel("Text to speak", { exact: true }).fill("Hello.");
@@ -234,7 +201,7 @@ async function inspect(page, client) {
   const voiceFile = join(output, `${client}-${input.phase}-voice.png`);
   await page.screenshot({ path: voiceFile, fullPage: true });
   evidence.screenshots.push(voiceFile);
-  assert.ok(usageResponses.some((response) => response.status() === 200));
+  assert.deepEqual(usageRequests, []);
 }
 
 let base;

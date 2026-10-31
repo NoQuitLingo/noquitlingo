@@ -7,7 +7,7 @@ import {
   type MessageKey,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useCacheAdmission, useUsageCapabilities } from "@lumoralingo/shared";
+import { useCacheAdmission } from "@lumoralingo/shared";
 import { authService } from "@lumoralingo/api";
 import { getWebClientCache } from "../lib/webClientCache";
 
@@ -115,11 +115,9 @@ const SectionHeader = ({ title, icon: Icon }: SectionHeaderProps) => (
 const VoiceLab = () => {
   const { formatMessage, t } = useI18n();
   const navigate = useNavigate();
-  const usage = useUsageCapabilities();
+
   const admission = useCacheAdmission(getWebClientCache());
-  const hosted =
-    usage.status !== "unmanaged" &&
-    usage.snapshot?.enforcement !== "self_hosted";
+
   const [activeTab, setActiveTab] = useState<VoiceLabTab>("loop");
   const [deepgramSubTab, setDeepgramSubTab] = useState<DeepgramSubTab>("live");
   const [configResult, setConfig] = useState<{
@@ -230,49 +228,47 @@ const VoiceLab = () => {
         </div>
 
         {/* Tabs */}
-        {!hosted && (
-          <div
-            role="tablist"
-            aria-label={t("voice:lab.servicesA11y")}
-            className="flex border-b border-border mb-6 overflow-x-auto no-scrollbar gap-1"
-          >
-            <TabButton
-              id="loop"
-              icon={RefreshCw}
-              label={t("voice:lab.tabs.conversationFlow")}
-              activeTab={activeTab}
-              setActiveTab={setActiveTab}
-            />
-            <TabButton
-              id="google"
-              icon={Globe}
-              label={t("voice:lab.tabs.google")}
-              activeTab={activeTab}
-              setActiveTab={setActiveTab}
-            />
-            <TabButton
-              id="deepgram"
-              icon={Zap}
-              label={t("voice:lab.tabs.deepgram")}
-              activeTab={activeTab}
-              setActiveTab={setActiveTab}
-            />
-            <TabButton
-              id="elevenlabs"
-              icon={Volume2}
-              label={t("voice:lab.tabs.elevenlabs")}
-              activeTab={activeTab}
-              setActiveTab={setActiveTab}
-            />
-            <TabButton
-              id="dashscope"
-              icon={Cloud}
-              label={t("voice:lab.tabs.dashscope")}
-              activeTab={activeTab}
-              setActiveTab={setActiveTab}
-            />
-          </div>
-        )}
+        <div
+          role="tablist"
+          aria-label={t("voice:lab.servicesA11y")}
+          className="flex border-b border-border mb-6 overflow-x-auto no-scrollbar gap-1"
+        >
+          <TabButton
+            id="loop"
+            icon={RefreshCw}
+            label={t("voice:lab.tabs.conversationFlow")}
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+          />
+          <TabButton
+            id="google"
+            icon={Globe}
+            label={t("voice:lab.tabs.google")}
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+          />
+          <TabButton
+            id="deepgram"
+            icon={Zap}
+            label={t("voice:lab.tabs.deepgram")}
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+          />
+          <TabButton
+            id="elevenlabs"
+            icon={Volume2}
+            label={t("voice:lab.tabs.elevenlabs")}
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+          />
+          <TabButton
+            id="dashscope"
+            icon={Cloud}
+            label={t("voice:lab.tabs.dashscope")}
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+          />
+        </div>
         {/* Content Area */}
         <div className="min-h-[400px] bg-surface-card/90 backdrop-blur-xl border border-border rounded-2xl p-6 shadow-2xl">
           {loading ? (
@@ -282,27 +278,6 @@ const VoiceLab = () => {
               className="text-center py-20 text-text-muted font-mono animate-pulse"
             >
               {t("voice:lab.loadingServices")}
-            </div>
-          ) : hosted ? (
-            <div className="space-y-12">
-              <p className="text-text-secondary">{t("settings:usage.title")}</p>
-              {usage.isEnabled("paid_speech") && <TTSToolPanel />}
-              {usage.isEnabled("interactive_speech") && <InteractiveTTSPanel />}
-              {usage.isEnabled("realtime_conversation") && (
-                <LiveToolPanel config={config} fixedProvider="google" />
-              )}
-              {![
-                "paid_speech",
-                "interactive_speech",
-                "realtime_conversation",
-              ].some((feature) =>
-                usage.isEnabled(
-                  feature as
-                    | "paid_speech"
-                    | "interactive_speech"
-                    | "realtime_conversation",
-                ),
-              ) && <p>{t("settings:usage.notOffered")}</p>}
             </div>
           ) : (
             <div className="space-y-12">

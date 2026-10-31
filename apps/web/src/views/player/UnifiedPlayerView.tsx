@@ -34,7 +34,6 @@ import {
   buildAudiobookStudySourceId,
   getPodcastClipPlanScopeKey,
   useAudioPlayer,
-  useUsageCapabilities,
   getActionFailureFeedback,
   useCollocationLoader,
   usePodcastClipPlan,
@@ -326,7 +325,7 @@ export function resolveSentenceNavigationAnchorIndex(
 
 export default function UnifiedPlayerView() {
   const { formatMessage, t } = useI18n();
-  const usage = useUsageCapabilities();
+
   const { sourceType, contentId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -610,7 +609,6 @@ export default function UnifiedPlayerView() {
   );
 
   const handleAudiobookTranscribe = useCallback(async () => {
-    if (!usage.canGenerate("audio_transcription")) return;
     const current = authService.captureRuntimeGuard();
     try {
       await transcribeAudiobook();
@@ -618,7 +616,7 @@ export default function UnifiedPlayerView() {
       addToast(t("content:audiobook.transcriptionBackground"), "success");
     } catch (transcriptionError) {
       if (!current()) return;
-      usage.reportFailure("audio_transcription", transcriptionError);
+
       reportWebActionFailure(transcriptionError, {
         operation: "unified_player.audiobook_transcription.start",
       });
@@ -633,7 +631,7 @@ export default function UnifiedPlayerView() {
         "error",
       );
     }
-  }, [addToast, formatMessage, t, transcribeAudiobook, usage]);
+  }, [addToast, formatMessage, t, transcribeAudiobook]);
 
   const sortedUnclearMarks = useMemo(
     () => sortUnclearMarks(unclearMarks),
@@ -3285,8 +3283,7 @@ export default function UnifiedPlayerView() {
               getCollocations={getFilteredCollocations}
               onWordClick={handleWordClick}
               onTranscribe={
-                sourceType === "audiobook" &&
-                usage.canGenerate("audio_transcription")
+                sourceType === "audiobook"
                   ? handleAudiobookTranscribe
                   : undefined
               }

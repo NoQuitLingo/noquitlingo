@@ -6,7 +6,7 @@ import {
   ApiError,
   isUsageErrorCode,
 } from "@lumoralingo/api";
-import { useUsageCapabilities } from "./useUsageCapabilities";
+
 import { openSavedTextResult } from "../localData/features/savedResults";
 import { message, type MessageDescriptor } from "@lumoralingo/i18n";
 import {
@@ -43,9 +43,6 @@ export function useSentenceExplainer(
     explanationLocale: requestedExplanationLocale = DEFAULT_EXPLANATION_LOCALE,
   }: SentenceExplainerOptions = {},
 ) {
-  const usage = useUsageCapabilities();
-  const usageRef = useRef(usage);
-  usageRef.current = usage;
   const learningLanguage = normalizeLearningLanguage(requestedLearningLanguage);
   const explanationLocale = normalizeExplanationLocale(
     requestedExplanationLocale,
@@ -95,7 +92,7 @@ export function useSentenceExplainer(
           setExplanations((prev) => ({ ...prev, [stage]: restored }));
           return;
         }
-        if (!usageRef.current.canGenerate("text_ai")) return;
+
         const response = await authFetch("/api/sentence-study/simplify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -173,7 +170,6 @@ export function useSentenceExplainer(
           !(errorValue instanceof Error) ||
           errorValue.name !== "AbortError"
         ) {
-          usageRef.current.reportFailure("text_ai", errorValue);
           reportSharedActionFailure(errorValue, {
             operation: "sentence.explanation.generate",
           });

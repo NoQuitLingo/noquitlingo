@@ -51,14 +51,14 @@ def usage_error(
         "quota_exhausted": 429,
     }.get(code, 503)
     messages = {
-        "email_verification_required": "Verify your email to use company-funded AI.",
+        "email_verification_required": "Verify your email to use this feature.",
         "operation_conflict": "This operation already exists or its input changed.",
         "rate_limited": "Too many AI operations. Try again shortly.",
         "concurrency_limited": "Finish an active AI operation before starting another.",
-        "quota_exhausted": "Your AI allowance is exhausted.",
+        "quota_exhausted": "There is not enough allowance for this action.",
         "temporarily_unavailable": "This AI capability is temporarily unavailable.",
     }
-    params = {"available_actions": ["wait"]}
+    params = {}
     if feature:
         params["feature"] = feature
     if reset_at is not None:

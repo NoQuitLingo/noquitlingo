@@ -8,7 +8,6 @@ import {
 } from "@lumoralingo/api";
 import {
   MAX_AI_PREVIEW_BOOKS,
-  useUsageCapabilities,
   getActionFailureFeedback,
   libraryCollectionOrganizerTitle,
   libraryCollectionPreviewContext,
@@ -134,9 +133,8 @@ function SourceCollectionOrganizer({
   source,
 }: LibraryCollectionOrganizerProps) {
   const { formatMessage, formatter, t } = useI18n();
-  const usage = useUsageCapabilities();
+
   const fail = (error: unknown) => {
-    usage.reportFailure("text_ai", error);
     return organizerError(error, t, formatMessage);
   };
   const navigate = useNavigate();
@@ -215,12 +213,7 @@ function SourceCollectionOrganizer({
   };
 
   const runInitialPreview = async () => {
-    if (
-      !normalizedInstruction ||
-      initialPreviewTooLarge ||
-      !usage.canGenerate("text_ai")
-    )
-      return;
+    if (!normalizedInstruction || initialPreviewTooLarge) return;
     const controller = beginRequest();
     setError(null);
     setInitialPreview(null);
@@ -256,7 +249,6 @@ function SourceCollectionOrganizer({
   };
 
   const runPendingPreview = async () => {
-    if (!usage.canGenerate("text_ai")) return;
     const controller = beginRequest();
     setError(null);
     setPendingPreview(null);
@@ -406,10 +398,7 @@ function SourceCollectionOrganizer({
     title: dialogTitle,
     instruction,
     error,
-    previewDisabled:
-      !normalizedInstruction ||
-      initialPreviewTooLarge ||
-      !usage.canGenerate("text_ai"),
+    previewDisabled: !normalizedInstruction || initialPreviewTooLarge,
   };
 
   const surfaceState = ((): LibraryCollectionOrganizerSurfaceState => {
@@ -446,9 +435,7 @@ function SourceCollectionOrganizer({
 
   const trigger: LibraryCollectionOrganizerTrigger = {
     label: triggerLabel,
-    disabled:
-      !usage.canGenerate("text_ai") ||
-      (!pendingModeAvailable && initialPreviewTooLarge),
+    disabled: !pendingModeAvailable && initialPreviewTooLarge,
     ...(!pendingModeAvailable && initialPreviewTooLarge
       ? {
           disabledHint: t("sources:organizer.trigger.limit", {

@@ -930,14 +930,24 @@ describe("useCollocationLoader", () => {
     [429, "usage.quota_exhausted"],
     [503, "usage.temporarily_unavailable"],
   ])(
-    "keeps usage rejection %s terminal without legacy retries",
+    "keeps usage rejection %s terminal across later viewport and prefetch demand until the source changes",
     async (status, code) => {
+      vi.useFakeTimers();
       let loader!: UseCollocationLoaderReturn;
       apiMocks.detectCollocationsBatch.mockRejectedValue(
         Object.assign(new Error("AI unavailable"), { status, code }),
       );
+      let renderer!: ReturnType<typeof create>;
       act(() => {
-        create(<HookHarness onValue={(value) => (loader = value)} />);
+        renderer = create(
+          <HookHarness
+            cacheScopeKey="source-A"
+            onValue={(value) => (loader = value)}
+          />,
+        );
+      });
+      act(() => {
+        loader.prefetchCollocations(["Queued prefetch."]);
       });
       await act(async () => {
         await loader.loadCollocations([
@@ -947,6 +957,25 @@ describe("useCollocationLoader", () => {
       });
       expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(1);
       expect(loader.isLoaded("A quota-rejected sentence.")).toBe(false);
+      await act(async () => {
+        await loader.loadCollocations(["New viewport."]);
+        loader.prefetchCollocations(["New prefetch."]);
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(1);
+      expect(apiMocks.prefetchCollocations).not.toHaveBeenCalled();
+      await act(async () => {
+        renderer.update(
+          <HookHarness
+            cacheScopeKey="source-B"
+            onValue={(value) => (loader = value)}
+          />,
+        );
+      });
+      await act(async () => {
+        await loader.loadCollocations(["A new source."]);
+      });
+      expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(2);
     },
   );
 

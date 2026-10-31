@@ -8,7 +8,6 @@ import {
 } from "react-native";
 import { BookOpen } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useUsageCapabilities } from "@lumoralingo/shared";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import type { PodcastTranscriptAction } from "./transcriptionAction";
@@ -35,12 +34,8 @@ export function PodcastTranscriptActionButton({
   const { formatMessage, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const isBusy = isStarting || action.kind === "wait";
-  const usage = useUsageCapabilities();
-  const isDisabled =
-    isStarting ||
-    action.disabled ||
-    ((action.kind === "start" || action.kind === "retry") &&
-      !usage.canGenerate("audio_transcription"));
+
+  const isDisabled = isStarting || action.disabled;
   const stateLabel =
     action.kind === "open"
       ? t("podcast:transcription.action.ready")
@@ -58,11 +53,6 @@ export function PodcastTranscriptActionButton({
         ? STYLE_TINT_DANGER
         : STYLE_PLAYER_SPEED_OPTION;
 
-  if (
-    (action.kind === "start" || action.kind === "retry") &&
-    !usage.isEnabled("audio_transcription")
-  )
-    return null;
   return (
     <TouchableOpacity
       testID="podcast-transcript-action"

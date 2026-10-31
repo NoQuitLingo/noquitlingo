@@ -305,6 +305,26 @@ async def test_prefetch_collocations_logs_background_failures(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_prefetch_stops_remaining_sentences_after_usage_denial(monkeypatch):
+    from app.services.usage.service import usage_error
+
+    attempted = []
+
+    async def prefetch(sentence, _session_factory):
+        attempted.append(sentence)
+        raise usage_error("quota_exhausted", feature="text_ai")
+
+    monkeypatch.setattr(router.collocation_detection_coordinator, "prefetch", prefetch)
+    await router._prefetch_collocation_batch(
+        ["first sentence", "second sentence"],
+        lambda: None,
+        account_key="1",
+        usage_key="denied-prefetch",
+    )
+    assert attempted == ["first sentence"]
+
+
+@pytest.mark.asyncio
 async def test_user_profile_recommendation_and_insights():
     stats = SimpleNamespace(
         total=6, clear=2, vocab=1, grammar=1, meaning=1, collocation=3

@@ -10,7 +10,6 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 
-import { useUsageCapabilities } from "@lumoralingo/shared";
 import type { ContentOcrResult, ContentOcrResponse } from "../../api/comic";
 import { scanPdfOcrPage } from "../../api/pdf";
 import { waitForPdfOcrTerminal } from "./pdfOcrPolling";
@@ -65,11 +64,6 @@ export function usePdfPageOcr({
   capability,
   reportError,
 }: UsePdfPageOcrOptions) {
-  const usage = useUsageCapabilities();
-  const usageRef = useRef(usage);
-  useEffect(() => {
-    usageRef.current = usage;
-  }, [usage]);
   const requestGenerationRef = useRef(0);
   const manualAbortControllerRef = useRef<AbortController | null>(null);
   const manualRequestTargetKeyRef = useRef<string | null>(null);
@@ -206,7 +200,6 @@ export function usePdfPageOcr({
       !documentRevision ||
       !requestTargetKey ||
       !available ||
-      !usageRef.current.canGenerate("ocr") ||
       status === "scanning"
     ) {
       return;
@@ -282,7 +275,7 @@ export function usePdfPageOcr({
         targetKeyRef.current !== requestTargetKey
       )
         return;
-      usageRef.current.reportFailure("ocr", scanError);
+
       const details = reportError(scanError, {
         operation: "ocr_scan",
         fallbackMessageDescriptor: describeMessage("content:pdf.ocrPageFailed"),
@@ -315,7 +308,7 @@ export function usePdfPageOcr({
 
   return {
     data: {
-      available: available && usage.canGenerate("ocr"),
+      available,
       result,
       status,
       statusLabel,

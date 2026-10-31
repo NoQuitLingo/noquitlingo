@@ -22,8 +22,6 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import { isAddAccountLoginMode } from "./views/auth/loginRouteMode";
 import DesktopFirstRun from "./components/desktop/DesktopFirstRun";
 import { AuthenticatedWebContentUploadProvider } from "./features/content-upload/ContentUploadExperience";
-import { UsageCapabilitiesProvider } from "@lumoralingo/shared";
-import { getWebClientCache } from "./lib/webClientCache";
 
 // Auth Pages
 const LoginPage = lazy(() =>
@@ -669,15 +667,13 @@ function App() {
   return (
     <DesktopRuntimeProvider>
       <AuthProvider>
-        <UsageCapabilitiesProvider cache={getWebClientCache()}>
-          <BrowserRouter>
-            <DesktopRuntimeGate>
-              <BookFinaleProvider>
-                <RuntimeScopedApp />
-              </BookFinaleProvider>
-            </DesktopRuntimeGate>
-          </BrowserRouter>
-        </UsageCapabilitiesProvider>
+        <BrowserRouter>
+          <DesktopRuntimeGate>
+            <BookFinaleProvider>
+              <RuntimeScopedApp />
+            </BookFinaleProvider>
+          </DesktopRuntimeGate>
+        </BrowserRouter>
       </AuthProvider>
     </DesktopRuntimeProvider>
   );

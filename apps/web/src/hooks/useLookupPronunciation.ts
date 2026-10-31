@@ -5,7 +5,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { useUsageCapabilities } from "@lumoralingo/shared";
+
+import { isUsageErrorCode } from "@lumoralingo/api";
+import type { MessageDescriptor } from "@lumoralingo/i18n";
+import { getActionFailureFeedback } from "@lumoralingo/shared";
 import type {
   LookupPronunciationSource,
   LookupPronunciationServerProvider,
@@ -37,14 +40,11 @@ export function useLookupPronunciation({
   serverProvider = "default",
   onStarted,
 }: LookupPronunciationOptions) {
-  const usage = useUsageCapabilities();
-  const usageRef = useRef(usage);
-  useEffect(() => {
-    usageRef.current = usage;
-  }, [usage]);
   const activeServerProvider = source === "server" ? serverProvider : "default";
   const [isPlaying, setIsPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [failureDescriptor, setFailureDescriptor] =
+    useState<MessageDescriptor | null>(null);
   const generation = useRef(0);
   const stopOwned = useRef<() => void>(() => undefined);
   const onStartedRef = useRef(onStarted);
@@ -56,11 +56,11 @@ export function useLookupPronunciation({
     (trigger: PronunciationTrigger = "explicit") => {
       const term = text?.trim();
       if (!enabled || !term || document.hidden) return;
-      if (source === "server" && !usageRef.current.canGenerate("paid_speech"))
-        return;
+
       stopOwned.current();
       stopActivePronunciation?.();
       setFailed(false);
+      setFailureDescriptor(null);
       const epoch = ++generation.current;
       const synthesis = window.speechSynthesis;
       const serverSession =
@@ -85,9 +85,14 @@ export function useLookupPronunciation({
         if (generation.current !== epoch) return;
         stop();
         if (error) {
-          if (source === "server")
-            usageRef.current.reportFailure("paid_speech", error);
           setFailed(trigger === "explicit");
+          if (
+            trigger === "explicit" &&
+            isUsageErrorCode((error as { code?: unknown })?.code)
+          )
+            setFailureDescriptor(
+              getActionFailureFeedback(error).messageDescriptor,
+            );
           reportWebActionFailure(error, {
             operation: "lookup.pronunciation.play",
             severity: trigger === "auto" ? "warning" : "error",
@@ -178,6 +183,7 @@ export function useLookupPronunciation({
 
   useEffect(() => {
     setFailed(false);
+    setFailureDescriptor(null);
     // Prime lazy browser voice discovery without delaying an explicit click.
     if (enabled && source === "client") window.speechSynthesis?.getVoices();
     if (autoPronounce) play("auto");
@@ -197,5 +203,5 @@ export function useLookupPronunciation({
     };
   }, []);
 
-  return { play, isPlaying, failed };
+  return { play, isPlaying, failed, failureDescriptor };
 }

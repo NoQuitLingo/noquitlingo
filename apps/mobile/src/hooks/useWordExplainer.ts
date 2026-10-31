@@ -1,5 +1,6 @@
 import {
   authFetch,
+  apiErrorFromResponse,
   authService,
   lexicalMasteryApi,
   ApiError,
@@ -267,7 +268,19 @@ const prefetchMobileExplanation: WordExplanationPrefetcher = async (
     body: JSON.stringify(payload),
   });
 
-  if (response.ok) await response.text();
+  if (!response.ok)
+    throw await apiErrorFromResponse(response, "Explanation unavailable");
+  for (const line of (await response.text()).split("\n")) {
+    if (!line.startsWith("data:")) continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(line.slice(5));
+    } catch {
+      continue;
+    }
+    const failure = usageFailureFromPayload(value);
+    if (failure) throw new ApiError(429, "AI unavailable", undefined, failure);
+  }
 };
 
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {

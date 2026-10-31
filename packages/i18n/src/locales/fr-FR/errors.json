@@ -57,13 +57,13 @@
     "recordingNotStartedMessage": "Nous n’avons pas pu transcrire cet enregistrement. Réessayez."
   },
   "usage": {
-    "title": "Quota IA",
+    "title": "IA indisponible",
     "rateLimited": "Trop de demandes IA. Patientez un instant avant de réessayer.",
     "concurrencyLimited": "Terminez une opération IA active avant d’en démarrer une autre.",
-    "quotaExhausted": "Votre quota IA gratuit est épuisé. Consultez l’heure de réinitialisation dans Compte.",
-    "quotaResets": "Votre quota IA gratuit est épuisé. Réessayez après {{resetAt, datetime(dateStyle: medium; timeStyle: short)}}.",
+    "quotaExhausted": "Le quota disponible ne suffit pas pour effectuer cette action.",
+    "quotaResets": "Le quota disponible est insuffisant. Il sera réinitialisé le {{resetAt, datetime(dateStyle: medium; timeStyle: short)}}.",
     "temporarilyUnavailable": "L’IA est temporairement indisponible. La lecture et les contenus existants restent accessibles.",
     "operationConflict": "Cette action existe déjà. Consultez son état avant d’en démarrer une nouvelle.",
-    "emailVerificationRequired": "Vérifiez l’adresse e-mail de votre compte pour utiliser l’IA financée par la plateforme."
+    "emailVerificationRequired": "Vérifiez l’adresse e-mail de votre compte avant d’utiliser cette fonctionnalité."
   }
 }

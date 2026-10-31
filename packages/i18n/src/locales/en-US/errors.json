@@ -57,13 +57,13 @@
     "recordingNotStartedMessage": "We couldn't transcribe this recording. Try again."
   },
   "usage": {
-    "title": "AI allowance",
+    "title": "AI unavailable",
     "rateLimited": "Too many AI requests. Wait a moment before trying again.",
     "concurrencyLimited": "Finish an active AI operation before starting another.",
-    "quotaExhausted": "Your free AI allowance is exhausted. Check the reset times in Account.",
-    "quotaResets": "Your free AI allowance is exhausted. Try after {{resetAt, datetime(dateStyle: medium; timeStyle: short)}}.",
+    "quotaExhausted": "There isn't enough allowance to complete this action.",
+    "quotaResets": "There isn't enough allowance for this action. Allowance resets at {{resetAt, datetime(dateStyle: medium; timeStyle: short)}}.",
     "temporarilyUnavailable": "AI is temporarily unavailable. Reading and existing content remain available.",
     "operationConflict": "This action already exists. Check its status before starting a new action.",
-    "emailVerificationRequired": "Verify your account email before using company-funded AI."
+    "emailVerificationRequired": "Verify your account email before using this feature."
   }
 }

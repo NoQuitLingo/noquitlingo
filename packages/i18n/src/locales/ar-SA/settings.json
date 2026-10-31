@@ -564,34 +564,5 @@
       "viVN": "Tiếng Việt",
       "thTH": "ไทย"
     }
-  },
-  "usage": {
-    "title": "الخطة المجانية",
-    "daily": "المتبقي اليوم: {{remaining}} / {{limit}} {{unit}}",
-    "monthly": "المتبقي هذا الشهر: {{remaining}} / {{limit}} {{unit}}",
-    "consumption": "المستخدم {{used}} · المحجوز {{reserved}}",
-    "reset": "إعادة التعيين: {{time}}",
-    "active": "عمليات الذكاء الاصطناعي النشطة: {{active}} / {{limit}}",
-    "pending": "ما زال العمل المُرسَل قيد التحقق. تبقى حصته محجوزة.",
-    "loading": "جارٍ تحميل حصص الذكاء الاصطناعي…",
-    "unavailable": "تعذر تحميل حصص الذكاء الاصطناعي. حدّث للمحاولة مجددًا.",
-    "notOffered": "غير متاح على هذا الخادم",
-    "features": {
-      "text_ai": "ذكاء اصطناعي نصي",
-      "image_generation": "إنشاء الصور",
-      "paid_speech": "النطق عبر الخادم",
-      "audio_transcription": "تفريغ الصوت",
-      "realtime_conversation": "محادثة مباشرة",
-      "ocr": "التعرف على نصوص الصفحات",
-      "realtime_captions": "ترجمة نصية مباشرة",
-      "interactive_speech": "نطق تفاعلي"
-    },
-    "units": {
-      "actions": "عمليات",
-      "characters": "أحرف",
-      "milliseconds": "ثوانٍ",
-      "images": "صور",
-      "pages": "صفحات"
-    }
   }
 }

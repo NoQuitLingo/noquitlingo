@@ -6,7 +6,6 @@ import {
   type CollocationBatchResponse,
 } from "@lumoralingo/api";
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
-import { useUsageCapabilities } from "./useUsageCapabilities";
 
 const PREFETCH_DEBOUNCE_MS = 250;
 const PREFETCH_BATCH_LIMIT = 5;
@@ -60,6 +59,7 @@ export interface CollocationLoaderDiagnostics {
 
 interface CollocationScopeState {
   key: string;
+  usageDenied: boolean;
   cache: Map<string, Collocation[]>;
   retryAt: Map<string, number>;
   pending: Set<string>;
@@ -168,6 +168,7 @@ function createCollocationScopeState(
   const cache = buildInitialCache(entries);
   return {
     key,
+    usageDenied: false,
     cache,
     retryAt: new Map(),
     pending: new Set(),
@@ -304,10 +305,6 @@ export function useCollocationLoader(
     cacheScopeKey = "",
     publishDiagnostics = false,
   } = options;
-
-  const usage = useUsageCapabilities();
-  const usageRef = useRef(usage);
-  usageRef.current = usage;
 
   // Loading state is reset synchronously with an owner-scope replacement.
   const [isLoading, setIsLoading] = useState(false);
@@ -459,11 +456,7 @@ export function useCollocationLoader(
    */
   const loadCollocations = useCallback(
     async (sentences: string[]): Promise<void> => {
-      if (
-        !enabled ||
-        !usageRef.current.canGenerate("text_ai") ||
-        !sentences?.length
-      ) {
+      if (!enabled || scope.usageDenied || !sentences?.length) {
         return;
       }
 
@@ -652,7 +645,8 @@ export function useCollocationLoader(
             ensureActive();
             if (isAbortError(error)) throw createAbortError();
             if (isUsageErrorCode((error as { code?: unknown })?.code)) {
-              usageRef.current.reportFailure("text_ai", error);
+              scope.usageDenied = true;
+              latestPrefetchSentencesRef.current = [];
               throw error;
             }
             if (getErrorStatus(error) !== 503) throw error;
@@ -692,7 +686,11 @@ export function useCollocationLoader(
             }
           }
         } catch (error) {
-          if (!isAbortError(error) && !controller.signal.aborted) {
+          if (
+            !isAbortError(error) &&
+            !controller.signal.aborted &&
+            !scope.usageDenied
+          ) {
             reportSharedActionFailure(error, {
               operation: "sentence_study.collocations.load",
               severity: "warning",
@@ -753,7 +751,7 @@ export function useCollocationLoader(
     (sentences: string[]): void => {
       if (
         !enabled ||
-        !usageRef.current.canGenerate("text_ai") ||
+        scope.usageDenied ||
         !mountedRef.current ||
         currentScopeRef.current !== scope ||
         !sentences?.length
@@ -768,6 +766,7 @@ export function useCollocationLoader(
 
       prefetchTimerRef.current = setTimeout(() => {
         prefetchTimerRef.current = null;
+        if (scope.usageDenied) return;
         const sentences = latestPrefetchSentencesRef.current;
         const foreground = foregroundRequestRef.current;
         if (foreground) {
@@ -851,11 +850,20 @@ export function useCollocationLoader(
                 catch?: (onRejected: (error: unknown) => void) => unknown;
               };
           const onRejected = (error: unknown) => {
-            if (!controller.signal.aborted)
-              usageRef.current.reportFailure("text_ai", error);
+            if (
+              !controller.signal.aborted &&
+              isUsageErrorCode((error as { code?: unknown })?.code)
+            ) {
+              scope.usageDenied = true;
+              latestPrefetchSentencesRef.current = [];
+            }
             releasePrefetched();
             clearActivePrefetch();
-            if (!controller.signal.aborted && !isAbortError(error)) {
+            if (
+              !controller.signal.aborted &&
+              !isAbortError(error) &&
+              !scope.usageDenied
+            ) {
               reportSharedActionFailure(error, {
                 operation: "sentence_study.collocations.prefetch",
                 severity: "warning",
@@ -879,9 +887,20 @@ export function useCollocationLoader(
             void request.catch(onRejected);
           }
         } catch (error) {
+          if (
+            !controller.signal.aborted &&
+            isUsageErrorCode((error as { code?: unknown })?.code)
+          ) {
+            scope.usageDenied = true;
+            latestPrefetchSentencesRef.current = [];
+          }
           releasePrefetched();
           clearActivePrefetch();
-          if (!controller.signal.aborted && !isAbortError(error)) {
+          if (
+            !controller.signal.aborted &&
+            !isAbortError(error) &&
+            !scope.usageDenied
+          ) {
             reportSharedActionFailure(error, {
               operation: "sentence_study.collocations.prefetch",
               severity: "warning",
@@ -914,6 +933,7 @@ export function useCollocationLoader(
 
   useEffect(() => {
     if (enabled) return;
+    scope.usageDenied = false;
     latestPrefetchSentencesRef.current = [];
     foregroundGenerationRef.current += 1;
     const foreground = foregroundRequestRef.current;

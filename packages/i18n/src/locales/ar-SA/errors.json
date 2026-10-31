@@ -57,13 +57,13 @@
     "recordingNotStartedMessage": "تعذّر نسخ هذا التسجيل. حاول مرة أخرى."
   },
   "usage": {
-    "title": "حصة الذكاء الاصطناعي",
+    "title": "الذكاء الاصطناعي غير متاح",
     "rateLimited": "طلبات الذكاء الاصطناعي كثيرة جدًا. انتظر قليلًا قبل المحاولة مجددًا.",
     "concurrencyLimited": "أكمل عملية ذكاء اصطناعي نشطة قبل بدء عملية أخرى.",
-    "quotaExhausted": "نفدت حصتك المجانية للذكاء الاصطناعي. راجع أوقات إعادة التعيين في الحساب.",
-    "quotaResets": "نفدت حصتك المجانية للذكاء الاصطناعي. حاول بعد {{resetAt, datetime(dateStyle: medium; timeStyle: short)}}.",
+    "quotaExhausted": "الحصة المتاحة لا تكفي لإكمال هذا الإجراء.",
+    "quotaResets": "الحصة المتاحة غير كافية. تتجدد الحصة في {{resetAt, datetime(dateStyle: medium; timeStyle: short)}}.",
     "temporarilyUnavailable": "الذكاء الاصطناعي غير متاح مؤقتًا. تظل القراءة والمحتويات الحالية متاحة.",
     "operationConflict": "هذا الإجراء موجود بالفعل. تحقّق من حالته قبل بدء إجراء جديد.",
-    "emailVerificationRequired": "تحقّق من بريد حسابك لاستخدام الذكاء الاصطناعي المموّل من المنصة."
+    "emailVerificationRequired": "تحقق من بريد حسابك الإلكتروني قبل استخدام هذه الميزة."
   }
 }

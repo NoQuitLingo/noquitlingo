@@ -523,23 +523,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/usage": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Usage Snapshot */
-        get: operations["get_usage_snapshot_api_usage_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/usage/operations/{operation_id}": {
         parameters: {
             query?: never;
@@ -13318,50 +13301,6 @@ export interface components {
             /** Audio Play Count */
             audio_play_count?: number | null;
         };
-        /** UsageAllowanceSchema */
-        UsageAllowanceSchema: {
-            /**
-             * Unit
-             * @enum {string}
-             */
-            unit: "actions" | "characters" | "milliseconds" | "images" | "pages";
-            daily: components["schemas"]["UsageWindowSchema"];
-            monthly: components["schemas"]["UsageWindowSchema"];
-        };
-        /** UsageConcurrencySchema */
-        UsageConcurrencySchema: {
-            /** Active Operations */
-            active_operations: number;
-            /** Max Active Operations */
-            max_active_operations: number;
-            /** Active Attempts */
-            active_attempts: number;
-            /** Max Active Attempts */
-            max_active_attempts: number;
-            /** Active Voice Sessions */
-            active_voice_sessions: number;
-            /** Max Active Voice Sessions */
-            max_active_voice_sessions: number;
-            /** Queued Jobs */
-            queued_jobs: number;
-            /** Max Queued Jobs */
-            max_queued_jobs: number;
-        };
-        /** UsageFeatureSchema */
-        UsageFeatureSchema: {
-            /**
-             * Id
-             * @enum {string}
-             */
-            id: "text_ai" | "image_generation" | "paid_speech" | "audio_transcription" | "realtime_conversation" | "ocr" | "realtime_captions" | "interactive_speech";
-            /** Enabled */
-            enabled: boolean;
-            /** Available */
-            available: boolean;
-            /** Reason */
-            reason?: ("self_hosted" | "disabled_by_server" | "configuration_unavailable" | "email_verification_required" | "budget_unavailable" | "quota_exhausted" | "concurrency_limited" | "temporarily_unavailable") | null;
-            allowance?: components["schemas"]["UsageAllowanceSchema"] | null;
-        };
         /** UsageOperationAttemptSchema */
         UsageOperationAttemptSchema: {
             /** Id */
@@ -13408,70 +13347,6 @@ export interface components {
             cancelable: boolean;
             /** Attempts */
             attempts: components["schemas"]["UsageOperationAttemptSchema"][];
-        };
-        /** UsageSharedBudgetSchema */
-        UsageSharedBudgetSchema: {
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "available" | "exhausted" | "unavailable" | "not_applicable";
-            /** Next Reset At */
-            next_reset_at?: string | null;
-            /**
-             * Pending Remote Work
-             * @default false
-             */
-            pending_remote_work: boolean;
-        };
-        /** UsageSnapshotSchema */
-        UsageSnapshotSchema: {
-            /**
-             * Enforcement
-             * @enum {string}
-             */
-            enforcement: "hosted" | "self_hosted";
-            /** Policy Id */
-            policy_id: string;
-            /** Policy Version */
-            policy_version: string;
-            /** Configuration Version */
-            configuration_version: string;
-            /**
-             * Server Time
-             * Format: date-time
-             */
-            server_time: string;
-            /** Email Verified */
-            email_verified: boolean;
-            /** Company Funded Ai Available */
-            company_funded_ai_available: boolean;
-            /** Monetization Enabled */
-            monetization_enabled: boolean;
-            /** Available Actions */
-            available_actions: "wait"[];
-            shared_budget: components["schemas"]["UsageSharedBudgetSchema"];
-            concurrency: components["schemas"]["UsageConcurrencySchema"];
-            /** Features */
-            features: components["schemas"]["UsageFeatureSchema"][];
-            /** Limiting Reason */
-            limiting_reason?: ("self_hosted" | "disabled_by_server" | "configuration_unavailable" | "email_verification_required" | "budget_unavailable" | "quota_exhausted" | "concurrency_limited" | "temporarily_unavailable") | null;
-        };
-        /** UsageWindowSchema */
-        UsageWindowSchema: {
-            /** Limit */
-            limit: number;
-            /** Used */
-            used: number;
-            /** Reserved */
-            reserved: number;
-            /** Remaining */
-            remaining: number;
-            /**
-             * Reset At
-             * Format: date-time
-             */
-            reset_at: string;
         };
         /** UserActivityBasicStats */
         UserActivityBasicStats: {
@@ -14972,37 +14847,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthCheckResponse"];
-                };
-            };
-        };
-    };
-    get_usage_snapshot_api_usage_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UsageSnapshotSchema"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

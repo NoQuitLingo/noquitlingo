@@ -118,6 +118,28 @@ describe("native lookup pronunciation", () => {
     expect(Speech.speak).not.toHaveBeenCalled();
   });
 
+  it("keeps automatic quota denial quiet, explains explicit denial and allows a new attempt", async () => {
+    const denied = Object.assign(new Error("AI unavailable"), {
+      code: "usage.quota_exhausted",
+      status: 429,
+    });
+    mockServer.play.mockRejectedValueOnce(denied).mockRejectedValueOnce(denied);
+    const { result } = renderHook(() =>
+      useLookupPronunciation({ ...options, source: "server" }),
+    );
+    await act(async () => result.current.play("auto"));
+    expect(result.current.failed).toBe(false);
+    expect(result.current.failureDescriptor).toBeNull();
+    await act(async () => result.current.play());
+    expect(result.current.failed).toBe(true);
+    expect(result.current.failureDescriptor).toEqual({
+      id: "errors:usage.quotaExhausted",
+    });
+    await act(async () => result.current.play());
+    expect(result.current.isPlaying).toBe(true);
+    expect(result.current.failureDescriptor).toBeNull();
+  });
+
   it("speaks the complete selection and observes native start and completion", async () => {
     const onStarted = jest.fn();
     const { result } = renderHook(() =>

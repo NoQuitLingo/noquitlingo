@@ -43,7 +43,7 @@ import {
   reportSharedActionFailure,
   getActionFailureFeedback,
 } from "../utils/actionFailureFeedback";
-import { useUsageCapabilities } from "./useUsageCapabilities";
+
 import {
   DEFAULT_EXPLANATION_LOCALE,
   normalizeExplanationLocale,
@@ -100,9 +100,7 @@ export function useSentenceStudy(
 ) {
   // The cache boundary keys this owner by scope, canonical ID and revision.
   // Revalidation is not a new initial cursor/counter seed for a running session.
-  const usage = useUsageCapabilities();
-  const usageRef = useRef(usage);
-  usageRef.current = usage;
+
   const seed = useRef(content).current;
   const sourceId = seed.core.id;
   const sourceType = seed.core.source_type;
@@ -795,7 +793,7 @@ export function useSentenceStudy(
           setSimplifiedText(restored);
           return;
         }
-        if (!usageRef.current.canGenerate("text_ai")) return;
+
         const res = await sentenceStudyApi.simplify(input);
         let text = "",
           completed = false,
@@ -825,7 +823,7 @@ export function useSentenceStudy(
           await saved?.save(text).catch(() => undefined);
       } catch (error) {
         if (!current()) return;
-        usageRef.current.reportFailure("text_ai", error);
+
         reportSharedActionFailure(error, {
           operation: "sentence_study.explanation.load",
         });

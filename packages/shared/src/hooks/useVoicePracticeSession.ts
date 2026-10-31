@@ -5,7 +5,7 @@ import {
   getActionFailureFeedback,
   reportSharedActionFailure,
 } from "../utils/actionFailureFeedback";
-import { useUsageCapabilities } from "./useUsageCapabilities";
+
 import {
   DEFAULT_EXPLANATION_LOCALE,
   normalizeExplanationLocale,
@@ -57,9 +57,6 @@ export function useVoicePracticeSession(
     explanationLocale: requestedExplanationLocale = DEFAULT_EXPLANATION_LOCALE,
   }: VoicePracticeLanguageOptions = {},
 ) {
-  const usage = useUsageCapabilities();
-  const usageRef = useRef(usage);
-  usageRef.current = usage;
   const learningLanguage = normalizeLearningLanguage(requestedLearningLanguage);
   const explanationLocale = normalizeExplanationLocale(
     requestedExplanationLocale,
@@ -131,9 +128,8 @@ export function useVoicePracticeSession(
   );
 
   const fetchContext = async (word: string, def: string, sentence: string) => {
-    if (!usageRef.current.canGenerate("text_ai")) return;
     const current = authService.captureRuntimeGuard();
-    const owner = usageRef.current;
+
     try {
       const data = await apiPost("/api/voice-practice/context", {
         word,
@@ -144,7 +140,7 @@ export function useVoicePracticeSession(
         setState((prev) => ({ ...prev, contextScenario: data.scenario }));
     } catch (error) {
       if (!current()) return;
-      owner.reportFailure("text_ai", error);
+
       reportSharedActionFailure(error, {
         operation: "voice_practice.context.load",
         severity: "warning",
@@ -153,9 +149,8 @@ export function useVoicePracticeSession(
   };
 
   const interact = async (intention: "huh" | "got_it" | "continue") => {
-    if (!usageRef.current.canGenerate("text_ai")) return;
     const current = authService.captureRuntimeGuard();
-    const owner = usageRef.current;
+
     setState((prev) => ({ ...prev, isLoading: true, errorDescriptor: null }));
     try {
       const body: any = {
@@ -215,7 +210,7 @@ export function useVoicePracticeSession(
       }
     } catch (error) {
       if (!current()) return;
-      owner.reportFailure("text_ai", error);
+
       reportSharedActionFailure(error, {
         operation: "voice_practice.interaction.run",
       });
@@ -248,7 +243,6 @@ export function useVoicePracticeSession(
 
   return {
     state,
-    canGenerateText: usage.canGenerate("text_ai"),
     actions: {
       start,
       interact,

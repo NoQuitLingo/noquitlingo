@@ -142,5 +142,19 @@ export const prefetchWebExplanation: WordExplanationPrefetcher = async (
   });
   if (!response.ok)
     throw await apiErrorFromResponse(response, "AI explanation unavailable");
-  await response.text();
+  await readJsonSseResponse(response, {
+    signal: new AbortController().signal,
+    onRecord(value) {
+      if (
+        isRecord(value) &&
+        value.type === "error" &&
+        isUsageErrorCode(value.code)
+      )
+        throw new ApiError(429, "AI unavailable", undefined, {
+          code: value.code,
+          params: safeUsageParams(value.params),
+          retryable: false,
+        });
+    },
+  });
 };

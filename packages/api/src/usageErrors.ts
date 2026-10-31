@@ -11,7 +11,7 @@ export const USAGE_ERROR_MESSAGES = {
   "usage.rate_limited": "Too many AI operations. Try again shortly.",
   "usage.concurrency_limited":
     "Finish an active AI operation before starting another.",
-  "usage.quota_exhausted": "Your free AI allowance is exhausted.",
+  "usage.quota_exhausted": "There is not enough allowance for this action.",
   "usage.temporarily_unavailable": "AI is temporarily unavailable.",
   "usage.operation_conflict": "This action already exists. Check its status.",
   "usage.email_verification_required": "Verify your account email to use AI.",
@@ -86,6 +86,5 @@ export function safeUsageParams(value: unknown): Record<string, unknown> {
     source.retry_after_seconds <= 86400
   )
     result.retry_after_seconds = source.retry_after_seconds;
-  result.available_actions = ["wait"];
   return result;
 }

@@ -3,7 +3,6 @@ import {
   fulfillDictionaryRoute,
   fulfillReadingResponse,
   fulfillReadingBookRoute,
-  fulfillUsageRoute,
 } from "./helpers/apiMock";
 import {
   fulfillIdleInteractionRoute,
@@ -78,7 +77,6 @@ const audiobookSegments = [
 const currentActivityApiMethods = {
   GET: [
     ...interactionIdleGetPaths,
-    "/api/usage",
     "/api/auth/me",
     "/api/settings/preferences",
     "/api/settings/wordbooks",
@@ -334,7 +332,6 @@ async function fulfillNavBootstrapRoute(route: Route, url: URL) {
 
 async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
   assertInteractionRequestMethod(route, currentActivityApiMethods);
-  if (await fulfillUsageRoute(route, url)) return true;
   if (await fulfillReadingBookRoute(route, url, "context-demo", "Context Demo"))
     return true;
   if (

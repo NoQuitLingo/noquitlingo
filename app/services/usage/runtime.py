@@ -182,9 +182,11 @@ class UsageRuntime:
         self, feature: str, *, scope: UsageScope | None = None, voice=False
     ):
         scope = scope or current_scope.get()
-        if scope is None or scope.closed or scope.account_key is None:
+        if scope is None:
             raise usage_error("temporarily_unavailable", feature=feature)
         async with scope.lock:
+            if scope.closed or scope.account_key is None:
+                raise usage_error("temporarily_unavailable", feature=feature)
             if feature in scope.contexts:
                 return scope.contexts[feature]
             operation = await self.service.begin(
@@ -213,13 +215,11 @@ class UsageRuntime:
         self, context: UsageContext, profile, quantities, *, product_units=0
     ):
         scope = current_scope.get()
-        if (
-            scope is None
-            or scope.closed
-            or scope.contexts.get(context.feature) != context
-        ):
+        if scope is None:
             raise usage_error("operation_conflict")
         async with scope.lock:
+            if scope.closed or scope.contexts.get(context.feature) != context:
+                raise usage_error("operation_conflict")
             if context.feature in scope.preflight:
                 pool = scope.preflight[context.feature]
                 if not pool:
@@ -253,10 +253,12 @@ class UsageRuntime:
             return attempt
 
     async def close_scope(self, scope: UsageScope):
-        scope.closed = True
         from app.services.core.observability import ApplicationError
 
-        for context in scope.contexts.values():
+        async with scope.lock:
+            scope.closed = True
+            contexts = tuple(scope.contexts.values())
+        for context in contexts:
             try:
                 await durable_cleanup(self.service.finish(context.operation_id))
             except ApplicationError as exc:
@@ -363,7 +365,7 @@ class UsageContextMiddleware:
         finally:
             try:
                 runtime = get_usage_runtime()
-                if runtime.hosted and usage_scope.contexts:
+                if runtime.hosted:
                     await runtime.close_scope(usage_scope)
             finally:
                 current_scope.reset(token)

@@ -489,34 +489,5 @@
       "viVN": "Tiếng Việt",
       "thTH": "ไทย"
     }
-  },
-  "usage": {
-    "title": "แผนฟรี",
-    "daily": "คงเหลือวันนี้: {{remaining}} / {{limit}} {{unit}}",
-    "monthly": "คงเหลือเดือนนี้: {{remaining}} / {{limit}} {{unit}}",
-    "consumption": "ใช้แล้ว {{used}} · สำรองไว้ {{reserved}}",
-    "reset": "รีเซ็ต: {{time}}",
-    "active": "งาน AI ที่กำลังทำ: {{active}} / {{limit}}",
-    "pending": "กำลังตรวจสอบงานที่ส่งแล้ว โควตาของงานยังคงถูกสำรองไว้",
-    "loading": "กำลังโหลดโควตา AI…",
-    "unavailable": "โหลดโควตา AI ไม่สำเร็จ รีเฟรชเพื่อลองอีกครั้ง",
-    "notOffered": "เซิร์ฟเวอร์นี้ไม่มีบริการนี้",
-    "features": {
-      "text_ai": "AI ข้อความ",
-      "image_generation": "สร้างรูปภาพ",
-      "paid_speech": "เสียงอ่านจากเซิร์ฟเวอร์",
-      "audio_transcription": "ถอดเสียง",
-      "realtime_conversation": "สนทนาสด",
-      "ocr": "OCR หน้าเอกสาร",
-      "realtime_captions": "คำบรรยายสด",
-      "interactive_speech": "เสียงอ่านแบบโต้ตอบ"
-    },
-    "units": {
-      "actions": "ครั้ง",
-      "characters": "อักขระ",
-      "milliseconds": "วินาที",
-      "images": "รูปภาพ",
-      "pages": "หน้า"
-    }
   }
 }
