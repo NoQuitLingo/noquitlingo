@@ -170,6 +170,7 @@
     "examplesHint_other": "{{formattedCount}} مثال"
   },
   "media": {
+    "imageFailed": "تعذّر إنشاء هذه الصورة. لا يزال الشرح متاحًا.",
     "illustrationAlt": "رسم توضيحي من القاموس",
     "visualizationTitle": "تمثيل مرئي بالذكاء الاصطناعي",
     "visualizationAlt": "تمثيل مرئي بالذكاء الاصطناعي لـ {{term}}"

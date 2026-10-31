@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   authService,
+  apiErrorFromResponse,
   reviewApi,
   type CompleteReviewResponse,
   type LocalLearningSaved,
@@ -111,6 +112,7 @@ export interface ReviewQueueOptions {
   explanationLocale?: ExplanationLocale;
   randomMode?: boolean;
   streamExplanation?: ReviewExplanationStreamer;
+  onHelpFailure?: (error: unknown) => void;
   onAnswerAccepted?: (event: ReviewAnswerAcceptedEvent) => void;
   onObservation?: (event: ReviewQueueObservation) => void;
   createSessionId?: () => string;
@@ -219,6 +221,11 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   const [helpContent, setHelpContent] = useState("");
   const [isLoadingHelp, setIsLoadingHelp] = useState(false);
   const helpRequestIdRef = useRef(0);
+  const completedHelpStage = useRef(0);
+  const onHelpFailure = useRef(options.onHelpFailure);
+  useEffect(() => {
+    onHelpFailure.current = options.onHelpFailure;
+  }, [options.onHelpFailure]);
   const helpCleanupRef = useRef<ReviewExplanationCleanup | null>(null);
 
   const reviewSessionIdRef = useRef<string | null>(null);
@@ -265,6 +272,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     setLoadingContext(false);
     setShowHelpPanel(false);
     setHelpStage(1);
+    completedHelpStage.current = 0;
     setHelpContent("");
     setIsLoadingHelp(false);
     startTimeRef.current = Date.now();
@@ -715,7 +723,6 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
 
       const currentRequestId = ++helpRequestIdRef.current;
       setIsLoadingHelp(true);
-      setHelpContent("");
       setHelpStage(stage);
       const request = buildExplanationRequest(
         currentItem,
@@ -725,25 +732,33 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       );
       let isCustomStreamer = false;
       let hasReportedStreamFailure = false;
+      let receivedText = "";
 
       try {
         const isCurrent = () =>
           helpRequestIdRef.current === currentRequestId &&
           activeReviewItemIdRef.current === currentItem.id;
         const onChunk = (content: string) => {
-          if (isCurrent()) setHelpContent((current) => current + content);
+          if (isCurrent()) {
+            receivedText += content;
+            setHelpContent(receivedText);
+          }
         };
         const onDone = () => {
-          if (isCurrent()) setIsLoadingHelp(false);
+          if (isCurrent() && !hasReportedStreamFailure) {
+            completedHelpStage.current = stage;
+            setIsLoadingHelp(false);
+          }
         };
         const onError = (error: unknown) => {
+          if (hasReportedStreamFailure || !isCurrent()) return;
           hasReportedStreamFailure = true;
           reportSharedActionFailure(error, {
             operation: "sentence_review.help.stream",
             severity: "warning",
           });
           if (isCurrent()) {
-            setHelpContent("We couldn't load this help. Try again.");
+            onHelpFailure.current?.(error);
             setIsLoadingHelp(false);
           }
         };
@@ -770,8 +785,19 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
           body: JSON.stringify(request.payload),
         });
         if (helpRequestIdRef.current !== currentRequestId) return;
-        if (!response.ok) throw new Error("Failed to fetch explanation");
-        await parseJSONSSEStream(response, { onChunk, onError });
+        if (!response.ok)
+          throw await apiErrorFromResponse(response, "Explanation unavailable");
+        let completed = false;
+        await parseJSONSSEStream(response, {
+          onChunk,
+          onError,
+          onDone: () => {
+            completed = true;
+            onDone();
+          },
+        });
+        if (!completed && !hasReportedStreamFailure)
+          onError(new Error("Incomplete explanation"));
       } catch (error) {
         if (!hasReportedStreamFailure) {
           reportSharedActionFailure(error, {
@@ -779,8 +805,13 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
             severity: "warning",
           });
         }
-        if (helpRequestIdRef.current === currentRequestId) {
-          setHelpContent("We couldn't load this help. Try again.");
+        if (
+          !hasReportedStreamFailure &&
+          helpRequestIdRef.current === currentRequestId &&
+          activeReviewItemIdRef.current === currentItem.id
+        ) {
+          onHelpFailure.current?.(error);
+          setIsLoadingHelp(false);
         }
       } finally {
         if (
@@ -838,7 +869,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   const handleHelpResponse = useCallback(
     async (understood: boolean) => {
       if (!currentItem) return;
-      const advances = understood || helpStage >= 4;
+      const advances = understood || completedHelpStage.current >= 4;
       notifyObservation({
         type: "help_responded",
         reviewSessionId: reviewSessionIdRef.current!,
@@ -854,7 +885,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
         await handleNext(understood ? "help_got_it" : "help_max_stage");
         return;
       }
-      await streamExplanation(helpStage + 1);
+      await streamExplanation(completedHelpStage.current + 1);
     },
     [
       currentItem,
@@ -961,6 +992,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     showHelpPanel,
     helpContent,
     helpStage,
+    completedHelpStage: completedHelpStage.current,
     isLoadingHelp,
     handleForgot,
     handleHelpResponse,

@@ -10,6 +10,10 @@ import { AlertCircle, BookOpenText, Loader2, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { getGapTypeInfo } from "../sentence-study/constants";
 import { authFetch } from "../../api/auth";
+import {
+  apiErrorFromResponse,
+  usageFailureFromPayload,
+} from "@lumoralingo/api";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { useGlobalState } from "../../context/GlobalContext";
@@ -184,7 +188,8 @@ const SentenceInspector = ({
           signal: controller.signal,
         });
 
-        if (!response.ok) throw new Error("Failed to fetch explanation");
+        if (!response.ok)
+          throw await apiErrorFromResponse(response, "Explanation unavailable");
         if (!response.body) throw new Error("Streaming body not available");
 
         const reader = response.body.getReader();
@@ -220,8 +225,9 @@ const SentenceInspector = ({
                 } else if (data.type === "done") {
                   completed = true;
                 } else if (data.type === "error") {
-                  throw new Error(
-                    data.message || "Failed to generate explanation",
+                  throw (
+                    usageFailureFromPayload(data) ??
+                    new Error("Explanation unavailable")
                   );
                 }
               } catch (streamError) {
@@ -427,7 +433,8 @@ const SentenceInspector = ({
                   {t("learning:study.retry")}
                 </button>
               </div>
-            ) : explanations[currentStage] ? (
+            ) : null}
+            {explanations[currentStage] ? (
               <ReactMarkdown components={markdownComponents}>
                 {explanations[currentStage]}
               </ReactMarkdown>
@@ -445,7 +452,7 @@ const SentenceInspector = ({
                   {t("learning:sentenceAssistance.generating")}
                 </span>
               </div>
-            ) : (
+            ) : error ? null : (
               <div className="text-text-muted text-center py-4">
                 {t("learning:sentenceAssistance.inspector.empty")}
               </div>

@@ -104,6 +104,7 @@ const STAGE_CONFIG: any = {
 const MobileExplanationCard = ({
   simplifiedText,
   simplifyStage,
+  completedStage = simplifyStage,
   isSimplifying,
   onSimplifiedResponse,
 }: any) => {
@@ -194,12 +195,12 @@ const MobileExplanationCard = ({
         >
           <TouchableOpacity
             onPress={() => onSimplifiedResponse(false)}
-            disabled={simplifyStage >= 4}
+            disabled={completedStage >= 4}
             className={`flex-1 py-3 px-4 rounded-lg border flex-row justify-center items-center ${
-              simplifyStage < 4 ? "" : "bg-transparent opacity-50"
+              completedStage < 4 ? "" : "bg-transparent opacity-50"
             }`}
             style={
-              simplifyStage < 4
+              completedStage < 4
                 ? [
                     nativeWindFallbacks.whiteBorder10,
                     nativeWindFallbacks.bgBase20,
@@ -210,7 +211,7 @@ const MobileExplanationCard = ({
             <HelpCircle
               size={16}
               color={
-                simplifyStage < 4
+                completedStage < 4
                   ? colors.action.secondaryBg
                   : colors.text.secondary
               }
@@ -218,11 +219,11 @@ const MobileExplanationCard = ({
             />
             <Text
               className={`font-bold uppercase text-xs ${
-                simplifyStage < 4 ? "text-text-secondary" : "text-text-muted"
+                completedStage < 4 ? "text-text-secondary" : "text-text-muted"
               }`}
             >
               {t(
-                simplifyStage < 4
+                completedStage < 4
                   ? "learning:study.stillUnclear"
                   : "learning:study.maxLevel",
               )}
@@ -299,6 +300,7 @@ const StudyingView = ({
   isSimplifying,
   simplifiedText,
   simplifyStage,
+  completedStage,
   onUnclearResponse,
   collocations, // Add prop
   wordbookWordSet,
@@ -373,6 +375,7 @@ const StudyingView = ({
           <MobileExplanationCard
             simplifiedText={simplifiedText}
             simplifyStage={simplifyStage}
+            completedStage={completedStage}
             isSimplifying={isSimplifying}
             onSimplifiedResponse={onUnclearResponse}
           />
@@ -610,9 +613,11 @@ function ReadyStudyScreen({
     simplifyStage,
     isSimplifying,
     simplify: streamSimplify,
+    displayStage,
     reset: resetSimplify,
   } = useSentenceStudySimplify(captureSessionGuard);
   const studySessionIdRef = useRef(createSentenceStudySessionId());
+  const unclearEvidence = useRef<string | null>(null);
   const studyObservationSequenceRef = useRef(0);
   const startedStudySessionRef = useRef(false);
   const completedStudySessionRef = useRef(false);
@@ -925,7 +930,12 @@ function ReadyStudyScreen({
     if (!currentSentence || !current()) return;
 
     const isInitialRequest = simplifyStage === 0;
-    if (isInitialRequest) {
+    const evidenceKey = JSON.stringify([
+      sourceId,
+      contentRevision,
+      currentIndex,
+    ]);
+    if (isInitialRequest && unclearEvidence.current !== evidenceKey) {
       try {
         await sentenceStudyApi.recordReviewEvidence({
           source_id: sourceId,
@@ -936,6 +946,7 @@ function ReadyStudyScreen({
           highlighted_items: [],
           difficulty_type: "meaning",
         });
+        if (current()) unclearEvidence.current = evidenceKey;
       } catch (error) {
         if (!current()) return;
         await showSentenceStudyFailure(
@@ -1054,9 +1065,13 @@ function ReadyStudyScreen({
       const current = captureSessionGuard();
       if (!current()) return;
       const fromSentenceIndex = currentIndex;
+      if (!gotIt && displayStage > simplifyStage) {
+        await handleUnclear();
+        return;
+      }
       try {
         const result = await recordAssistedResponse(gotIt, {
-          stage: simplifyStage,
+          stage: Math.max(1, simplifyStage),
           simplifyType: "meaning",
           continueAssistance: false,
         });
@@ -1111,6 +1126,7 @@ function ReadyStudyScreen({
       resetSimplify,
       showSentenceStudyFailure,
       simplifyStage,
+      displayStage,
       totalSentences,
       captureSessionGuard,
     ],
@@ -1196,7 +1212,8 @@ function ReadyStudyScreen({
             onUnclear={handleUnclear}
             isSimplifying={isSimplifying}
             simplifiedText={simplifiedText}
-            simplifyStage={simplifyStage}
+            simplifyStage={displayStage}
+            completedStage={simplifyStage}
             onUnclearResponse={handleUnclearResponse}
             collocations={filteredCollocations}
             wordbookWordSet={highlightState.wordbookWordSet}

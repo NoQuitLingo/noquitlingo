@@ -140,6 +140,7 @@
     "examplesHint_other": "{{formattedCount}} 件の例"
   },
   "media": {
+    "imageFailed": "画像を生成できませんでした。解説は引き続き表示できます。",
     "illustrationAlt": "辞書のイラスト",
     "visualizationTitle": "AI 視覚イメージ",
     "visualizationAlt": "{{term}} の AI 視覚イメージ"

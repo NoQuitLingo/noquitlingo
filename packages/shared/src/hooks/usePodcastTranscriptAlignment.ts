@@ -9,11 +9,18 @@ import {
   authService,
   podcastApi,
   runWithRequestDeadline,
+  usageFailureFromPayload,
 } from "@lumoralingo/api";
+import type { MessageDescriptor } from "@lumoralingo/i18n";
+import { getActionFailureFeedback } from "../utils/actionFailureFeedback";
 import type { PodcastAlignmentWindow } from "../utils/podcastTranscriptAlignment";
 
 export type PodcastAlignmentFeedback =
-  "aligned" | "notReady" | "noMatch" | "unavailable";
+  | "aligned"
+  | "notReady"
+  | "noMatch"
+  | "unavailable"
+  | { message: MessageDescriptor };
 
 type Options = {
   episodeId: number | null;
@@ -138,8 +145,11 @@ export function usePodcastTranscriptAlignment(options: Options) {
             break;
         }
         return "noMatch";
-      } catch {
-        return current() ? "unavailable" : null;
+      } catch (error) {
+        if (!current()) return null;
+        return usageFailureFromPayload(error)
+          ? { message: getActionFailureFeedback(error).messageDescriptor }
+          : "unavailable";
       } finally {
         if (active.current === controller) {
           active.current = null;

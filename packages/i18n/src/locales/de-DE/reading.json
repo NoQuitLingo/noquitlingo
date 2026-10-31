@@ -22,7 +22,8 @@
     "description": "Zeigt beim Lesen kurze englische Bedeutungen für markierte Wörter und Wendungen an.",
     "shortcut": "Drücke zweimal Strg/⌘, um WordWise umzuschalten. Mit Strg/⌘+Klick markierst du Text und zeigst einen Hinweis an.",
     "unavailable": "Keine kurze Bedeutung für diesen Kontext",
-    "failed": "Hinweis nicht verfügbar. Deine Markierungen bleiben unverändert."
+    "failed": "Hinweis nicht verfügbar. Deine Markierungen bleiben unverändert.",
+    "automaticPaused": "{{reason}} Automatische Erklärungen sind pausiert. Du kannst weiterlesen."
   },
   "title": "Lesen",
   "modeTitle": "Lesemodus",

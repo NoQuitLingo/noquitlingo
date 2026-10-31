@@ -74,6 +74,23 @@ describe("podcast transcript alignment action", () => {
     expect(result.current.busy).toBe(false);
   });
 
+  it("returns the quota reason without changing the offset or trying a longer window", async () => {
+    const input = options();
+    const post = vi
+      .spyOn(podcastApi, "alignTranscript")
+      .mockRejectedValue({ code: "usage.quota_exhausted" });
+    const { result } = renderHook(() => usePodcastTranscriptAlignment(input));
+    await waitFor(() => expect(result.current.available).toBe(true));
+    await act(async () => {
+      expect(await result.current.align()).toEqual({
+        message: { id: "errors:usage.quotaExhausted" },
+      });
+    });
+    expect(input.onAligned).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(result.current.busy).toBe(false);
+  });
+
   it("uses a longer frozen window only after an eligible refusal", async () => {
     const input = options();
     const post = vi

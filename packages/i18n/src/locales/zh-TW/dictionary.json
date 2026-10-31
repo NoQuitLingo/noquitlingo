@@ -140,6 +140,7 @@
     "examplesHint_other": "{{formattedCount}} 個例句"
   },
   "media": {
+    "imageFailed": "未能產生圖片，已有解釋仍可查看。",
     "illustrationAlt": "字典插圖",
     "visualizationTitle": "AI 視覺輔助",
     "visualizationAlt": "“{{term}}”的 AI 視覺輔助圖"

@@ -3,6 +3,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { View, Text, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSettingsStore } from "@lumoralingo/store";
+import { isUsageErrorCode } from "@lumoralingo/api";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useRef, useEffect, useCallback, useMemo, useState } from "react";
 import { TtsPlaybackSession } from "../../../utils/ttsAudio";
@@ -11,6 +12,7 @@ import { DictionaryModal } from "../../../components/DictionaryModal";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import {
   filterCollocationsByLevel,
+  getActionFailureFeedback,
   useCollocationLoader,
   type LookupOrigin,
 } from "@lumoralingo/shared";
@@ -62,6 +64,7 @@ export default function ReviewScreen() {
     showHelpPanel,
     helpContent,
     helpStage,
+    completedHelpStage,
     isLoadingHelp,
     handleForgot,
     handleHelpResponse,
@@ -202,27 +205,35 @@ export default function ReviewScreen() {
     ttsSessionRef.current = new TtsPlaybackSession();
   }
 
+  const automaticAudio = useMemo(() => ({ denied: false }), [reviewSessionId]);
   const playAudio = useCallback(
     async (
       text: string,
       target: "sentence" | "lookup_term" = "sentence",
       trigger: "explicit" | "auto" = "explicit",
     ) => {
+      if (trigger === "auto" && automaticAudio.denied) return;
       try {
         await ttsSessionRef.current!.play(text);
         recordAudioPlayed(target, trigger);
       } catch (e) {
         if (e instanceof Error && e.name === "AbortError") return;
+        if (isUsageErrorCode((e as { code?: unknown })?.code))
+          automaticAudio.denied = true;
         if (trigger === "explicit") {
           showNativeNotice({
-            message: describeMessage("learning:sentenceReview.errors.audio"),
+            message: getActionFailureFeedback(e, {
+              messageDescriptor: describeMessage(
+                "learning:sentenceReview.errors.audio",
+              ),
+            }).messageDescriptor,
             tone: "warning",
             dedupeKey: "sentence-review-audio-failed",
           });
         }
       }
     },
-    [recordAudioPlayed],
+    [recordAudioPlayed, automaticAudio],
   );
 
   const openReviewLookup = useCallback(
@@ -354,7 +365,7 @@ export default function ReviewScreen() {
 
       <SentenceReviewActions
         showHelpPanel={showHelpPanel}
-        helpStage={helpStage}
+        helpStage={completedHelpStage}
         selectedAction={selectedAction}
         advanceError={advanceError}
         isSubmitting={isSubmitting}

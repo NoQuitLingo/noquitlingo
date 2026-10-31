@@ -59,6 +59,7 @@ export interface ReviewQueueSurfaceProps {
   loadingContext?: boolean;
   showHelpPanel?: boolean;
   helpStage?: number;
+  completedHelpStage?: number;
   helpContent?: string;
   explanationDirection?: "ltr" | "rtl";
   isLoadingHelp?: boolean;
@@ -116,6 +117,7 @@ export function ReviewQueueSurface({
   loadingContext = false,
   showHelpPanel = false,
   helpStage = 1,
+  completedHelpStage = helpStage,
   helpContent = "",
   explanationDirection = "ltr",
   isLoadingHelp = false,
@@ -423,7 +425,7 @@ export function ReviewQueueSurface({
             </div>
             {showHelpPanel ? (
               <SentenceReviewHelpActions
-                helpStage={helpStage}
+                helpStage={completedHelpStage}
                 isSubmitting={isSubmitting}
                 onHelpResponse={onHelpResponse}
                 onSkipHelp={onSkipHelp}

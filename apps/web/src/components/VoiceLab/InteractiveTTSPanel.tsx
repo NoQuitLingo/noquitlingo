@@ -187,7 +187,9 @@ export default function InteractiveTTSPanel({
             describeMessage("voice:lab.failure.interactiveInterrupted"),
           );
           setError(message);
-          setStatusMessage(message);
+          setStatusMessage(
+            describeMessage("voice:lab.events.connectionInterrupted"),
+          );
         },
         onUtteranceStarted: () => {
           if (mountedRef.current) {

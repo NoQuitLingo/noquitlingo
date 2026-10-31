@@ -146,7 +146,8 @@ describe("mobile Sentence Study stream ownership", () => {
       await first;
     });
     expect(fixture.streams).toHaveLength(1);
-    expect(result.current.simplifyStage).toBe(2);
+    expect(result.current.simplifyStage).toBe(0);
+    expect(result.current.displayStage).toBe(2);
   });
   it("ignores already-queued old callbacks after reset or unmount", async () => {
     const view = await renderHook(() => useSentenceStudySimplify(capture));
@@ -200,6 +201,35 @@ describe("mobile Sentence Study stream ownership", () => {
     expect(JSON.stringify(fixture.report.mock.calls)).not.toContain(
       "private provider data",
     );
+  });
+  it("preserves partial output without completing a denied stage", async () => {
+    const { result } = await renderHook(() =>
+      useSentenceStudySimplify(capture),
+    );
+    await act(async () => {
+      await result.current.simplify(params, vi.fn());
+    });
+    const stream = fixture.streams[0];
+    await act(async () => {
+      stream.listeners.get("message")!({
+        data: JSON.stringify({ type: "chunk", content: "Useful partial." }),
+      });
+      stream.listeners.get("message")!({
+        data: JSON.stringify({ type: "error", code: "usage.quota_exhausted" }),
+      });
+    });
+    expect(result.current.simplifiedText).toBe("Useful partial.");
+    expect(result.current.simplifyStage).toBe(0);
+    expect(fixture.notice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: { id: "errors:usage.quotaExhausted" },
+      }),
+    );
+    await act(async () => {
+      await result.current.simplify(params, vi.fn());
+    });
+    expect(result.current.simplifiedText).toBe("Useful partial.");
+    expect(result.current.simplifyStage).toBe(0);
   });
   it("settles an opening failure with safe retry feedback", async () => {
     fixture.options.mockRejectedValueOnce(

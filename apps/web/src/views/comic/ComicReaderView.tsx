@@ -12,7 +12,11 @@ import {
   type SyntheticEvent,
 } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { contentProgressApi, runWithRequestDeadline } from "@lumoralingo/api";
+import {
+  contentProgressApi,
+  runWithRequestDeadline,
+  usageFailureFromPayload,
+} from "@lumoralingo/api";
 import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import {
   message as describeMessage,
@@ -727,7 +731,8 @@ function ComicReaderContent({
     documentActions.current = model.actions;
   }, [model.actions]);
   const handleDocumentFailure = useCallback(async (failure: unknown) => {
-    if (!(failure instanceof ApiError)) return;
+    if (!(failure instanceof ApiError) || usageFailureFromPayload(failure))
+      return;
     if ([401, 403, 404, 410].includes(failure.status)) {
       await documentActions.current.denyAccess(
         failure.status === 401
@@ -902,7 +907,8 @@ function ComicReaderContent({
         return;
       }
 
-      setCurrentOcrResult(null);
+      if (source === "status" || response.status === "no_text")
+        setCurrentOcrResult(null);
       if (response.status === "no_text") {
         setOcrStatus(source === "scan" ? "no_text" : "idle");
         setOcrStatusMessage(
@@ -993,7 +999,6 @@ function ComicReaderContent({
         });
         await handleDocumentFailure(error);
         if (ocrRequestSeqRef.current !== requestSeq) return;
-        setCurrentOcrResult(null);
         // An optional background check is not a failed user scan. Document
         // permission/revision failures above still retain their own recovery.
         setOcrStatus("idle");
@@ -1650,7 +1655,6 @@ function ComicReaderContent({
     const pageIndex = currentPageRef.current;
     const requestSeq = ocrRequestSeqRef.current + 1;
     ocrRequestSeqRef.current = requestSeq;
-    setCurrentOcrResult(null);
     setOcrStatus("scanning");
     setOcrStatusMessage(describeMessage("content:comic.ocrScanningCurrent"));
 
@@ -1667,15 +1671,24 @@ function ComicReaderContent({
       if (ocrRequestSeqRef.current !== requestSeq) return;
 
       await handleDocumentFailure(error);
-      setCurrentOcrResult(null);
       setOcrStatus(
-        error instanceof ApiError && error.status === 503
-          ? "unavailable"
-          : "failed",
+        usageFailureFromPayload(error)
+          ? currentOcrResult
+            ? "ready"
+            : "idle"
+          : error instanceof ApiError && error.status === 503
+            ? "unavailable"
+            : "failed",
       );
       setOcrStatusMessage(getOcrRequestErrorMessage(error));
     }
-  }, [applyOcrResponse, documentRevision, handleDocumentFailure, sourceId]);
+  }, [
+    applyOcrResponse,
+    documentRevision,
+    handleDocumentFailure,
+    sourceId,
+    currentOcrResult,
+  ]);
 
   const handleMarkOcrWordKnown = useCallback(
     async (word: string) => {
@@ -1736,7 +1749,7 @@ function ComicReaderContent({
         imageRetryKey={imageRetryKey}
         scrollLoadedPageIndexes={scrollLoadedPageIndexes}
         ocrResult={currentOcrResult}
-        ocrOverlayDefaultVisible={ocrStatus === "ready"}
+        ocrOverlayDefaultVisible={Boolean(currentOcrResult)}
         ocrStatus={ocrStatus}
         ocrStatusMessage={ocrStatusMessage}
         studyWordSet={studyWordSet}

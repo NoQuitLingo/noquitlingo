@@ -1,8 +1,12 @@
 import { useCallback, useMemo } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { useOptionalToast } from "../components/ui/Toast";
 import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
 import {
   buildLookupObservationAnalyticsEvent,
   createCachedDictionaryReader,
+  getActionFailureFeedback,
   useWordExplainer as useSharedWordExplainer,
   type ContextualLookupTelemetryEvent,
   type LookupObservation,
@@ -38,6 +42,23 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     state: { settings },
   } = useGlobalState();
   const desktopRuntime = useOptionalDesktopRuntime();
+  const toast = useOptionalToast();
+  const { formatMessage } = useI18n();
+  const onActionFailure = useCallback(
+    (error: unknown, operation: "explanation" | "image") => {
+      if (options.onActionFailure)
+        return options.onActionFailure(error, operation);
+      const feedback = getActionFailureFeedback(error, {
+        messageDescriptor: describeMessage(
+          operation === "image"
+            ? "dictionary:media.imageFailed"
+            : "learning:sentenceStudy.errors.explanationUnavailableMessage",
+        ),
+      });
+      toast?.addToast(formatMessage(feedback.messageDescriptor), "warning");
+    },
+    [options.onActionFailure, toast, formatMessage],
+  );
 
   const devicePort =
     typeof window !== "undefined" &&
@@ -79,6 +100,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const explainer = useSharedWordExplainer({
     ...options,
+    onActionFailure,
     learningLanguage: options.learningLanguage ?? settings.learningLanguage,
     explanationLocale: options.explanationLocale ?? settings.explanationLocale,
     onLookupLogged: callerLookupObserver,

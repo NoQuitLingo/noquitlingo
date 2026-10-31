@@ -19,7 +19,7 @@ import {
   type ExplanationLocale,
 } from "@lumoralingo/shared";
 import { openVoiceHistory } from "@lumoralingo/shared/local-data";
-import { authService } from "@lumoralingo/api";
+import { authService, isUsageErrorCode } from "@lumoralingo/api";
 import { voicePracticeActivity } from "@lumoralingo/shared/current-activity";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
@@ -166,6 +166,7 @@ const VoicePracticeInterface = () => {
   const [translation, setTranslation] = useState("");
   const [contextScenario, setContextScenario] = useState("");
   const [isContextLoading, setIsContextLoading] = useState(false);
+  const automaticContextDenied = useRef(false);
 
   // Scaffold visibility
   const [showDefinition, setShowDefinition] = useState(false);
@@ -362,7 +363,7 @@ const VoicePracticeInterface = () => {
 
       // Just speak the content - don't call /interact yet
       // The first /interact call will happen when user clicks HUH? or CONTINUE
-      speak(content.text);
+      speak(content.text, "en", "auto");
       setStep("original");
       setNeedsContext(true); // First interaction needs to pass context
 
@@ -383,7 +384,7 @@ const VoicePracticeInterface = () => {
         describeMessage("voice:legacyPractice.feedback.startFailed"),
       );
       // Keep the starter example available instead of clearing the session.
-      speak(currentText);
+      speak(currentText, "en", "auto");
     }
     setIsLoading(false);
   };
@@ -519,7 +520,7 @@ const VoicePracticeInterface = () => {
     setCurrentText(data.audio_text);
     setStep(data.next_step);
 
-    speak(data.audio_text);
+    speak(data.audio_text, "en", "auto");
 
     if (data.next_step === "original") {
       setIsTextVisible(false);
@@ -692,7 +693,7 @@ const VoicePracticeInterface = () => {
       }
 
       // Speak the new content
-      speak(data.text);
+      speak(data.text, "en", "auto");
 
       // Trigger context generation
       setContextScenario(""); // Clear previous
@@ -715,7 +716,7 @@ const VoicePracticeInterface = () => {
     def: string,
     sentence: string,
   ) => {
-    if (!word || !def || !sentence) return;
+    if (!word || !def || !sentence || automaticContextDenied.current) return;
     const current = authService.captureRuntimeGuard();
 
     setIsContextLoading(true);
@@ -731,6 +732,8 @@ const VoicePracticeInterface = () => {
     } catch (error) {
       if (!current()) return;
 
+      if (isUsageErrorCode((error as { code?: unknown })?.code))
+        automaticContextDenied.current = true;
       reportWebActionFailure(error, {
         operation: "voice.practice.context_load",
         severity: "warning",

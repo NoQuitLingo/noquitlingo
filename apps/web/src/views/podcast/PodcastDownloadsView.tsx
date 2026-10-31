@@ -806,17 +806,16 @@ export default function PodcastDownloadsView() {
         } else {
           clearRetranscribingEpisode(episode.id);
         }
-        setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "pending" }));
-        void cacheDesktopLocalPodcastEpisode(
-          { ...episode, transcript_status: "pending" },
-          feed,
-        );
-
         const transcriptionJob = await podcastApi.startPodcastTranscriptionJob(
           episode.id,
           { force: forceRestart, executor: "desktop_local" },
         );
         transcriptionJobId = transcriptionJob.job_id;
+        setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "pending" }));
+        void cacheDesktopLocalPodcastEpisode(
+          { ...episode, transcript_status: "pending" },
+          feed,
+        );
         rememberDesktopLocalTranscriptionJob(transcriptionJobId, {
           episodeId: episode.id,
         });
@@ -906,11 +905,13 @@ export default function PodcastDownloadsView() {
       } catch (e: unknown) {
         forgetDesktopLocalTranscriptionJob(transcriptionJobId);
         clearRetranscribingEpisode(episode.id);
-        setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
-        void cacheDesktopLocalPodcastEpisode(
-          { ...episode, transcript_status: "failed" },
-          feed,
-        );
+        if (transcriptionJobId) {
+          setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
+          void cacheDesktopLocalPodcastEpisode(
+            { ...episode, transcript_status: "failed" },
+            feed,
+          );
+        }
         addToast(
           getErrorMessage(
             e,

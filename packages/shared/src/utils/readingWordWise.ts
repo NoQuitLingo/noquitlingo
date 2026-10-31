@@ -11,7 +11,7 @@ import {
 export interface ReadingWordWiseHint {
   key: string;
   term: string;
-  status: "pending" | "loading" | "ready" | "unavailable" | "error";
+  status: "pending" | "loading" | "ready" | "unavailable" | "error" | "denied";
   gloss?: string;
 }
 
@@ -62,11 +62,15 @@ type PreparedRegistration = Registration & {
 };
 
 /** One owner per Reading source/account. No UI, persistence or learning writes. */
-export function createReadingWordWise(client: WordWiseClient) {
+export function createReadingWordWise(
+  client: WordWiseClient,
+  onUsageDenied?: (error: unknown, automatic: boolean) => void,
+) {
   const registrations = new Map<symbol, PreparedRegistration>();
   const manual = new Map<string, Map<string, PreparedTarget>>();
   const outcomes = new Map<string, ReadingWordWiseHint>();
   const presented = new Set<string>();
+  const explicit = new Set<string>();
   const snapshots = new Map<string, readonly ReadingWordWiseHint[]>();
   const listeners = new Map<string, Set<() => void>>();
   let visibleRange: { start: number; end: number } | null = null;
@@ -75,6 +79,7 @@ export function createReadingWordWise(client: WordWiseClient) {
   let active = false;
   let paused = false;
   let usageDenied = false;
+  let automaticDenialReported = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let flight: AbortController | null = null;
   let demand: PreparedTarget[] = [];
@@ -92,14 +97,7 @@ export function createReadingWordWise(client: WordWiseClient) {
   }
 
   function schedule() {
-    if (
-      !active ||
-      paused ||
-      usageDenied ||
-      flight ||
-      timer !== undefined ||
-      !demand.length
-    )
+    if (!active || paused || flight || timer !== undefined || !demand.length)
       return;
     timer = setTimeout(() => {
       timer = undefined;
@@ -116,7 +114,7 @@ export function createReadingWordWise(client: WordWiseClient) {
       const automaticTargets = includeUnhighlightedCollocations
         ? [...row.targets, ...row.collocationTargets]
         : row.targets;
-      if (autoEnabled && active && !paused && isVisible(row)) {
+      if (autoEnabled && active && !paused && !usageDenied && isVisible(row)) {
         for (const target of automaticTargets) presented.add(target.key);
       }
       // Do not mount off-screen placeholders on enable. Once presented, retain
@@ -134,6 +132,11 @@ export function createReadingWordWise(client: WordWiseClient) {
       rows.set(row.sentence, hints);
       for (const target of targets.values()) {
         let hint = outcomes.get(target.key);
+        if (
+          hint?.status === "denied" ||
+          (usageDenied && hint?.status !== "ready" && !explicit.has(target.key))
+        )
+          continue;
         if (!hint) {
           hint = { key: target.key, term: target.term, status: "pending" };
           outcomes.set(target.key, hint);
@@ -170,6 +173,7 @@ export function createReadingWordWise(client: WordWiseClient) {
       if (!retained.has(key)) {
         outcomes.delete(key);
         presented.delete(key);
+        explicit.delete(key);
       }
     }
     if (!demand.length) clearTimer();
@@ -177,9 +181,10 @@ export function createReadingWordWise(client: WordWiseClient) {
   }
 
   async function pump() {
-    if (!active || paused || usageDenied || flight) return;
+    if (!active || paused || flight) return;
     const batch = demand.slice(0, BATCH_SIZE);
     if (!batch.length) return;
+    const automatic = !batch.some((target) => explicit.has(target.key));
     const controller = new AbortController();
     flight = controller;
     for (const target of batch) {
@@ -234,16 +239,23 @@ export function createReadingWordWise(client: WordWiseClient) {
       });
     } catch (error) {
       if (flight !== controller || !active) return;
-      if (isUsageErrorCode((error as { code?: unknown } | null)?.code))
-        usageDenied = true;
+      const denied = isUsageErrorCode(
+        (error as { code?: unknown } | null)?.code,
+      );
+      if (denied) usageDenied = true;
       batch.forEach((target) =>
         outcomes.set(target.key, {
           key: target.key,
           term: target.term,
-          status: "error",
+          status: denied ? "denied" : "error",
         }),
       );
+      if (denied && (!automatic || !automaticDenialReported)) {
+        if (automatic) automaticDenialReported = true;
+        onUsageDenied?.(error, automatic);
+      }
     } finally {
+      for (const target of batch) explicit.delete(target.key);
       if (timeout !== undefined) clearTimeout(timeout);
       if (onAbort) controller.signal.removeEventListener("abort", onAbort);
       if (flight === controller) {
@@ -320,7 +332,8 @@ export function createReadingWordWise(client: WordWiseClient) {
     reveal(term: string, sentence: string) {
       const target = buildWordWiseTarget(term, sentence);
       if (!target) return;
-      usageDenied = false;
+      if (outcomes.get(target.key)?.status !== "ready")
+        explicit.add(target.key);
       const selected =
         manual.get(sentence) || new Map<string, PreparedTarget>();
       selected.set(target.term, target);
@@ -330,7 +343,11 @@ export function createReadingWordWise(client: WordWiseClient) {
       while (manual.size > MAX_CACHE_ENTRIES)
         manual.delete(manual.keys().next().value!);
       const previous = outcomes.get(target.key);
-      if (previous?.status === "error" || previous?.status === "unavailable")
+      if (
+        previous?.status === "error" ||
+        previous?.status === "unavailable" ||
+        previous?.status === "denied"
+      )
         outcomes.delete(target.key);
       refresh();
     },
@@ -348,7 +365,7 @@ export function createReadingWordWise(client: WordWiseClient) {
     retry(key: string) {
       if (outcomes.get(key)?.status !== "error") return;
       outcomes.delete(key);
-      usageDenied = false;
+      explicit.add(key);
       refresh();
     },
     subscribe(sentence: string, listener: () => void) {

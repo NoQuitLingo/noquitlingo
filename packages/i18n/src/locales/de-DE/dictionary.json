@@ -146,6 +146,7 @@
     "examplesHint_other": "{{formattedCount}} Beispiele"
   },
   "media": {
+    "imageFailed": "Dieses Bild konnte nicht erstellt werden. Deine Erklärung ist weiterhin verfügbar.",
     "illustrationAlt": "Wörterbuchillustration",
     "visualizationTitle": "KI-Visualisierung",
     "visualizationAlt": "KI-Visualisierung für {{term}}"

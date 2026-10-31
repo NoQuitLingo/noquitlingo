@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useSyncExternalStore,
@@ -26,6 +27,7 @@ export function useReadingWordWise({
   active,
   paused = false,
   client = requestReadingWordWise,
+  onUsageDenied,
 }: {
   scopeKey: string;
   autoEnabled: boolean;
@@ -33,9 +35,17 @@ export function useReadingWordWise({
   active: boolean;
   paused?: boolean;
   client?: WordWiseClient;
+  onUsageDenied?: (error: unknown, automatic: boolean) => void;
 }) {
+  const onDenied = useRef(onUsageDenied);
+  useLayoutEffect(() => {
+    onDenied.current = onUsageDenied;
+  }, [onUsageDenied]);
   const controller = useMemo(
-    () => createReadingWordWise(client),
+    () =>
+      createReadingWordWise(client, (error, automatic) =>
+        onDenied.current?.(error, automatic),
+      ),
     [client, scopeKey],
   );
   useEffect(() => {

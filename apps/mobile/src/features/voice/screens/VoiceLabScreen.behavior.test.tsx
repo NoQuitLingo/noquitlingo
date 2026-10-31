@@ -8,6 +8,7 @@ import { renderWithProviders } from "../../../test/renderWithProviders";
 import { createMobileAudioRecorder } from "../../../utils/mobileAudio";
 import { playAuthenticatedTts } from "../../../utils/ttsAudio";
 import { showNativeAlert } from "../../../components/ui/nativeDialog";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import VoiceLabScreen from "./VoiceLabScreen";
 
 const harness = vi.hoisted(() => ({
@@ -117,6 +118,10 @@ vi.mock("../../../utils/mobileAudio", () => ({
 vi.mock("../../../utils/ttsAudio", () => ({
   playAuthenticatedTts: vi.fn(async () => ({ id: "player" })),
   stopTtsPlayback: vi.fn(async () => undefined),
+}));
+
+vi.mock("../../../components/ui/nativeNotice", () => ({
+  showNativeNotice: vi.fn(),
 }));
 
 vi.mock("../../../components/ui/nativeDialog", () => ({
@@ -250,6 +255,35 @@ describe("VoiceLabScreen Web-aligned hierarchy", () => {
     fireEvent.press(screen.getByText("Generate and play audio"));
     await waitFor(() => expect(playAuthenticatedTts).toHaveBeenCalledTimes(2));
     expect(screen.queryByTestId("voice-lab-tts-validation")).toBeNull();
+  });
+
+  it("reports a recorded transcription denial with one notice and keeps the recording", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "usage.quota_exhausted" }), {
+        status: 429,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    renderVoiceLab();
+    fireEvent.press(screen.getByTestId("voice-lab-tab-google"));
+    fireEvent.press(screen.getByText("Start microphone"));
+    await waitFor(() =>
+      expect(createMobileAudioRecorder).toHaveBeenCalledTimes(1),
+    );
+    fireEvent.press(screen.getByText("Stop recording"));
+    await waitFor(() => expect(screen.getByText("Record again")).toBeTruthy());
+    fireEvent.press(screen.getByText("Transcribe"));
+    await waitFor(() =>
+      expect(showNativeNotice).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: { id: "errors:usage.quotaExhausted" },
+          tone: "warning",
+        }),
+      ),
+    );
+    expect(showNativeAlert).not.toHaveBeenCalled();
+    expect(screen.getByText("Record again")).toBeTruthy();
+    expect(screen.getByText("Transcribe")).toBeTruthy();
   });
 
   it("runs captured speech through the complete conversation flow", async () => {

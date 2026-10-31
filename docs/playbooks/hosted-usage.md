@@ -74,8 +74,23 @@ stable `usage.*` codes and only the parameters needed for that request.
 
 A user-initiated failure receives one non-blocking notice or existing inline
 feedback. Long-running tasks and interrupted live features retain their existing
-status surface. Optional background work stays silent after a usage denial and
-pauses further automatic requests within its existing source/session owner.
+status surface. Optional background work pauses further automatic requests
+within its existing source/session owner after a usage denial. Hidden prefetch
+stays silent. Reading WordWise reports the first denial once in a brief,
+non-blocking top notice, retains successful meanings, and removes denied or
+unstarted annotations without retry labels or permanent loading placeholders.
+An explicit reveal can request that target again without resuming automatic work.
+Automatic pronunciation and review read-aloud also pause within their mounted
+owner; manual playback remains available.
+
+Failures belong to feedback state, never explanation Markdown. Keep completed
+and partial results visible, identify interrupted streams, and advance learning
+stages only on successful completion. Starting a generation or regeneration that
+is denied must not replace an existing usable transcript or OCR result with a
+failed task. Preserve real accepted-task status and ordinary status reads. Check
+structured usage codes before treating an OCR HTTP status as document access or
+revision failure. Ordinary failures use no blocking acknowledgement dialogs.
+
 Cached content remains readable; a new explicit action can reach the backend
 again. Do not add capability polling, quota panels, purchasing actions or
 client-side admission state.

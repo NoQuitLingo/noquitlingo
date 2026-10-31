@@ -117,6 +117,7 @@ import {
   subscribeContentProgressChanged,
   useCollocationLoader,
   useReadingWordWise,
+  getActionFailureFeedback,
   ReadingWordWiseContext,
   loadReadingContent,
   readReadingState,
@@ -527,6 +528,7 @@ const ScopedReadingMode = () => {
     actions: { updateSetting },
   } = useGlobalState();
   const activeAccount = getActiveAccountProfile();
+  const { addToast } = useToast();
   const [wordWiseForeground, setWordWiseForeground] = useState(
     () => !document.hidden,
   );
@@ -548,6 +550,18 @@ const ScopedReadingMode = () => {
       settings.readingWordWiseIncludeUnhighlightedCollocations === true,
     active: wordWiseForeground && !isContentReviewMode && !!selectedArticle,
     client: requestWebWordWise,
+    onUsageDenied: (error, automatic) => {
+      const reason = formatMessage(
+        getActionFailureFeedback(error).messageDescriptor,
+      );
+      addToast(
+        automatic ? t("reading:wordWise.automaticPaused", { reason }) : reason,
+        "warning",
+        4500,
+        undefined,
+        "top",
+      );
+    },
   });
   const highlightState = useHighlightState();
   // The reader and inspector must agree after retained mastery is reloaded.
@@ -1021,7 +1035,6 @@ const ScopedReadingMode = () => {
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
     null,
   );
-  const { addToast } = useToast();
 
   const getFilteredCollocations = useCallback(
     (sentence: string) => {

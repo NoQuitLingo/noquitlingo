@@ -146,6 +146,7 @@
     "examplesHint_other": "{{formattedCount}} उदाहरण"
   },
   "media": {
+    "imageFailed": "यह चित्र नहीं बन सका। आपकी व्याख्या अब भी उपलब्ध है।",
     "illustrationAlt": "शब्दकोश का चित्र",
     "visualizationTitle": "AI दृश्य चित्र",
     "visualizationAlt": "{{term}} के लिए AI दृश्य चित्र"

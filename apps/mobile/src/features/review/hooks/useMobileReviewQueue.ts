@@ -1,7 +1,11 @@
 import { useCallback, useMemo } from "react";
+import { usageFailureFromPayload } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import {
   buildReviewObservationAnalyticsEvent,
+  getActionFailureFeedback,
   resolveReviewSourceType,
   useReviewQueue,
   type ReviewAnswerAcceptedEvent,
@@ -62,7 +66,9 @@ const streamMobileReviewExplanation: ReviewExplanationStreamer = async (
         handlers.onDone(parsed);
         cleanup();
       } else if (parsed.type === "error") {
-        handlers.onError(new Error(parsed.message || "Stream error"));
+        handlers.onError(
+          usageFailureFromPayload(parsed) ?? new Error("Stream error"),
+        );
         cleanup();
       }
     } catch (error) {
@@ -73,7 +79,14 @@ const streamMobileReviewExplanation: ReviewExplanationStreamer = async (
 
   es.addEventListener("error", (event: any) => {
     if (handlers.isCurrent()) {
-      handlers.onError(event);
+      let failure: unknown = event;
+      try {
+        failure =
+          usageFailureFromPayload(JSON.parse(event?.message ?? "")) ?? event;
+      } catch {
+        /* No structured body. */
+      }
+      handlers.onError(failure);
     }
     cleanup();
   });
@@ -82,7 +95,7 @@ const streamMobileReviewExplanation: ReviewExplanationStreamer = async (
     if (closed) return;
     closed = true;
     if (handlers.isCurrent()) {
-      handlers.onDone();
+      handlers.onError(new Error("Incomplete explanation"));
     }
   });
 
@@ -133,6 +146,18 @@ export function useMobileReviewQueue(options: MobileReviewQueueOptions = {}) {
   );
   const reviewQueue = useReviewQueue({
     ...options,
+    onHelpFailure: (error) => {
+      if (options.onHelpFailure) return options.onHelpFailure(error);
+      showNativeNotice({
+        message: getActionFailureFeedback(error, {
+          messageDescriptor: describeMessage(
+            "learning:sentenceStudy.errors.explanationUnavailableMessage",
+          ),
+        }).messageDescriptor,
+        tone: "warning",
+        dedupeKey: "sentence-review-help-failed",
+      });
+    },
     learningLanguage: options.learningLanguage ?? learningLanguage,
     explanationLocale:
       options.explanationLocale ?? explanationLocale ?? "en-US",

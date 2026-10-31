@@ -22,7 +22,8 @@
     "description": "Tampilkan arti singkat dalam bahasa Inggris untuk kata dan frasa yang disorot saat membaca.",
     "shortcut": "Tekan Ctrl/⌘ dua kali untuk mengaktifkan atau menonaktifkan WordWise. Gunakan Ctrl/⌘+klik untuk menyorot dan menampilkan petunjuk.",
     "unavailable": "Tidak ada arti singkat untuk konteks ini",
-    "failed": "Petunjuk tidak tersedia. Sorotan Anda tidak berubah."
+    "failed": "Petunjuk tidak tersedia. Sorotan Anda tidak berubah.",
+    "automaticPaused": "{{reason}} Penjelasan otomatis dijeda. Anda dapat melanjutkan membaca."
   },
   "title": "Membaca",
   "modeTitle": "Mode Membaca",

@@ -3,7 +3,7 @@ import { StyleSheet } from "react-native";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { authService, contentProgressApi } from "@lumoralingo/api";
+import { ApiError, authService, contentProgressApi } from "@lumoralingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -108,6 +108,7 @@ const comicReaderMocks = vi.hoisted(() => ({
   getComicProgress: vi.fn(),
   getComicOcrStatus: vi.fn(),
   scanComicOcrPage: vi.fn(),
+  showNativeNotice: vi.fn(),
   getPdfBundle: vi.fn(),
   getPdfProgress: vi.fn(),
   getPdfOcrStatus: vi.fn(),
@@ -123,6 +124,10 @@ const comicReaderMocks = vi.hoisted(() => ({
   DictionaryModal: vi.fn((_props: any) => null),
   trackEvent: vi.fn(),
   trackScreenView: vi.fn(),
+}));
+
+vi.mock("../../components/ui/nativeNotice", () => ({
+  showNativeNotice: comicReaderMocks.showNativeNotice,
 }));
 
 vi.mock("expo-router", () => ({
@@ -1541,6 +1546,50 @@ describe("ComicReaderScreen OCR", () => {
         expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy(),
       );
       expect(comicReaderMocks.scanComicOcrPage).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    [
+      403,
+      "usage.email_verification_required",
+      "errors:usage.emailVerificationRequired",
+    ],
+    [409, "usage.operation_conflict", "errors:usage.operationConflict"],
+  ])(
+    "keeps the document readable after OCR admission rejects HTTP %s",
+    async (status, code, messageId) => {
+      const { default: Reader } = await import("./ComicReaderScreen");
+      comicReaderMocks.getComicOcrStatus.mockResolvedValue({
+        status: "missing",
+        source_id: "comic:book-one:0",
+        result: null,
+      });
+      comicReaderMocks.scanComicOcrPage.mockRejectedValueOnce(
+        new ApiError(status as number, "private service detail", undefined, {
+          code: code as string,
+          params: {},
+          retryable: false,
+        }),
+      );
+      await renderReaderAndFlushEffects(<Reader itemId="book-one" />);
+      fireEvent.press(screen.getByLabelText("Show comic controls"));
+      fireEvent.press(
+        screen.getByLabelText("Scan current comic page with OCR"),
+      );
+      await waitFor(() =>
+        expect(comicReaderMocks.showNativeNotice).toHaveBeenCalledWith(
+          expect.objectContaining({
+            messageDescriptor: { id: messageId },
+            tone: "warning",
+          }),
+        ),
+      );
+      expect(
+        screen.getByLabelText("Scan current comic page with OCR"),
+      ).toBeTruthy();
+      expect(comicReaderMocks.replace).not.toHaveBeenCalled();
+      expect(screen.queryByText("private service detail")).toBeNull();
     },
   );
 

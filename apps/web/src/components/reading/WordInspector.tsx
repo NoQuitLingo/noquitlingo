@@ -348,7 +348,12 @@ const WordInspector = ({
   const showUsagesTab = !localOnly && usages.length > 0;
   const [now] = useState(() => Date.now());
   const lookupSourceKey = `${lookupSourceMeta?.sourceType || ""}::${lookupSourceMeta?.sourceId || ""}`;
+  const pronunciationOwner = useMemo(
+    () => ({ denied: false }),
+    [lookupSourceKey],
+  );
   const pronunciation = useLookupPronunciation({
+    automaticOwner: pronunciationOwner,
     text: selectedWord,
     enabled: Boolean(selectedWord) && !localOnly,
     scopeKey: JSON.stringify([

@@ -306,13 +306,14 @@ describe("Reading WordWise owner", () => {
     );
   });
 
-  it("pauses later automatic batches after a usage denial and keeps cached hints available for explicit retry", async () => {
+  it("hides denied and queued hints, reports once, and keeps automatic work paused after an explicit reveal", async () => {
     const client = vi
       .fn<WordWiseClient>()
       .mockImplementationOnce(async (items) => responseFor(items))
       .mockRejectedValueOnce({ code: "usage.quota_exhausted" })
       .mockImplementation(async (items) => responseFor(items));
-    const owner = createReadingWordWise(client);
+    const onDenied = vi.fn();
+    const owner = createReadingWordWise(client, onDenied);
     owner.register(Symbol(), {
       sentence: "A cached box",
       terms: ["cached"],
@@ -329,6 +330,12 @@ describe("Reading WordWise owner", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(client).toHaveBeenCalledTimes(2);
     expect(owner.getSnapshot("A cached box")[0].status).toBe("ready");
+    for (let i = 0; i < 10; i++)
+      expect(owner.getSnapshot(`A fragile box ${i}`)).toEqual([]);
+    expect(onDenied).toHaveBeenCalledExactlyOnceWith(
+      { code: "usage.quota_exhausted" },
+      true,
+    );
     owner.configure({ autoEnabled: true, active: true, paused: false });
     owner.register(Symbol(), {
       sentence: "Another fragile box",
@@ -337,10 +344,14 @@ describe("Reading WordWise owner", () => {
     });
     await vi.advanceTimersByTimeAsync(5000);
     expect(client).toHaveBeenCalledTimes(2);
-    owner.retry(owner.getSnapshot("A fragile box 0")[0].key);
+    expect(owner.getSnapshot("Another fragile box")).toEqual([]);
+    owner.reveal("fragile", "A fragile box 0");
     await vi.advanceTimersByTimeAsync(1000);
-    expect(client.mock.calls.length).toBeGreaterThan(2);
+    expect(client).toHaveBeenCalledTimes(3);
+    expect(client.mock.calls[2][0]).toHaveLength(1);
     expect(owner.getSnapshot("A fragile box 0")[0].status).toBe("ready");
+    expect(owner.getSnapshot("A fragile box 9")).toEqual([]);
+    expect(onDenied).toHaveBeenCalledTimes(1);
   });
 
   it("has explicit retry without automatic request storms or raw error text", async () => {

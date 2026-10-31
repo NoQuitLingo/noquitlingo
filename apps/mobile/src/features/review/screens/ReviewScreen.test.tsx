@@ -28,7 +28,12 @@ const reviewScreenMocks = vi.hoisted(() => ({
   handleForgot: vi.fn(),
   handleHelpResponse: vi.fn(),
   handleSkipHelp: vi.fn(),
-  helpState: { showHelpPanel: false, helpContent: "", helpStage: 1 },
+  helpState: {
+    showHelpPanel: false,
+    helpContent: "",
+    helpStage: 1,
+    completedHelpStage: 0,
+  },
   recordReviewInteraction: vi.fn(),
   recordAudioPlayed: vi.fn(),
   recordSessionExit: vi.fn(),
@@ -193,6 +198,7 @@ describe("ReviewScreen highlight lookup", () => {
       showHelpPanel: false,
       helpContent: "",
       helpStage: 1,
+      completedHelpStage: 0,
     };
     reviewScreenMocks.reviewItem.current = {
       id: 42,
@@ -283,9 +289,14 @@ describe("ReviewScreen highlight lookup", () => {
       showHelpPanel: true,
       helpContent: "A useful explanation.",
       helpStage: 4,
+      completedHelpStage: 3,
     };
-    renderWithProviders(<ReviewScreen />);
+    const view = renderWithProviders(<ReviewScreen />);
     expect(screen.getByText("Stage 4/4")).toBeTruthy();
+    expect(screen.getByText("Next Stage")).toBeTruthy();
+    expect(screen.queryByText("Next")).toBeNull();
+    reviewScreenMocks.helpState.completedHelpStage = 4;
+    view.rerender(<ReviewScreen />);
     expect(screen.getByText("Next")).toBeTruthy();
     expect(screen.queryByText("Next Stage")).toBeNull();
     fireEvent.press(screen.getByLabelText("Still Unclear"));

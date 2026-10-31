@@ -476,7 +476,7 @@ export const DictionaryConversationComposer = memo(
                   : dictation.phase === "finalizing"
                     ? t("dictionary:conversation.finishingTranscription")
                     : dictation.error
-                      ? t("dictionary:conversation.voiceError")
+                      ? dictation.error
                       : conversation.data.status === "streaming"
                         ? t("dictionary:conversation.answering")
                         : null}

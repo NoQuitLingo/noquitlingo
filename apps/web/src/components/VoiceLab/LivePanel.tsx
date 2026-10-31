@@ -94,6 +94,7 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
 
       if (provider === "google") {
         // Use Real Gemini Live Client
+        let failureReported = false;
         try {
           const module = await import("../../api/realtime-conversation");
           const client =
@@ -127,6 +128,7 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
           };
 
           client.onError = (errorMessage) => {
+            failureReported = true;
             appendLog(
               getVoiceLabFailureDescriptor(
                 errorMessage,
@@ -151,13 +153,14 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
             describeMessage("voice:lab.events.liveConversationConnected"),
           );
         } catch (error) {
-          appendLog(
-            getVoiceLabFailureDescriptor(
-              error,
-              "voice_lab.live_conversation.connect",
-              describeMessage("voice:lab.failure.liveConversationConnect"),
-            ),
-          );
+          if (!failureReported)
+            appendLog(
+              getVoiceLabFailureDescriptor(
+                error,
+                "voice_lab.live_conversation.connect",
+                describeMessage("voice:lab.failure.liveConversationConnect"),
+              ),
+            );
           setIsConnected(false);
           setStatus(describeMessage("voice:lab.states.unavailable"));
         }

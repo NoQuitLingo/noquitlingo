@@ -140,6 +140,7 @@
     "examplesHint_other": "{{formattedCount}} ตัวอย่าง"
   },
   "media": {
+    "imageFailed": "ไม่สามารถสร้างภาพนี้ได้ คำอธิบายของคุณยังคงอยู่",
     "illustrationAlt": "ภาพประกอบพจนานุกรม",
     "visualizationTitle": "ภาพประกอบจาก AI",
     "visualizationAlt": "ภาพประกอบจาก AI สำหรับ {{term}}"

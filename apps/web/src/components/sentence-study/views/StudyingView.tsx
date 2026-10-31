@@ -42,6 +42,7 @@ interface StudyingViewProps {
   onWordClick: (word: string, sentence: string, keyWord?: string) => void;
   onClear: () => void;
   onUnclear: () => void;
+  onRetryExplanation?: () => void;
   onSimplifiedResponse: (isUnderstood: boolean) => void;
   onUndo: () => void;
   contextVisible?: boolean;
@@ -74,6 +75,7 @@ const StudyingView = ({
   onWordClick,
   onClear,
   onUnclear,
+  onRetryExplanation,
   onSimplifiedResponse,
   onUndo,
   contextVisible = false,
@@ -292,7 +294,7 @@ const StudyingView = ({
               isSimplifying={isSimplifying}
               errorMessage={simplificationError}
               onSimplifiedResponse={onSimplifiedResponse}
-              onRetry={onUnclear}
+              onRetry={onRetryExplanation ?? onUnclear}
             />
           </div>
         </div>

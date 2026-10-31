@@ -235,8 +235,12 @@ acquires a DB session during provider work or writes learning state.
 Bound target/context length and center context on the target. Cache by user,
 provider/model, context, and prompt version. Validate response IDs and short
 English glosses. Cache explicit `unavailable`, not malformed or missing error
-results. Show safe busy/provider codes with explicit inline retry; never expose
-raw errors or retry indefinitely.
+results. Ordinary transient failures may offer safe inline retry. A structured
+usage denial instead pauses automatic demand for this reader owner, removes
+failed/unstarted annotations and their empty lanes, and retains ready meanings.
+Report it once in a non-blocking top notice. Explicit reveals may request their
+own target again without restarting automatic demand. Never expose raw errors
+or retry indefinitely.
 
 ### Verification
 

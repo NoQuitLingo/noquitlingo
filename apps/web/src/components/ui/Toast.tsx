@@ -23,6 +23,7 @@ interface ToastData {
   type: ToastType;
   duration: number;
   action?: ToastAction;
+  placement: "top" | "bottom";
 }
 
 interface ToastContextValue {
@@ -31,6 +32,7 @@ interface ToastContextValue {
     type?: ToastType,
     duration?: number,
     action?: ToastAction,
+    placement?: "top" | "bottom",
   ) => void;
 }
 
@@ -62,6 +64,7 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
       type: ToastType = "info",
       duration = DEFAULT_DURATION[type],
       action?: ToastAction,
+      placement: "top" | "bottom" = "bottom",
     ) => {
       const id = nextToastId++;
       setToasts((previous) =>
@@ -70,7 +73,7 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
           (toast) => toast.type === type && toast.message === message,
         )
           ? previous
-          : [...previous, { id, message, type, duration, action }],
+          : [...previous, { id, message, type, duration, action, placement }],
       );
     },
     [],
@@ -85,13 +88,19 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
   return (
     <ToastContext.Provider value={contextValue}>
       {children}
-      <div
-        role="region"
-        aria-label={t("common:a11y.notifications")}
-        className="pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px)+var(--app-mobile-bottom-nav-height,0px)+var(--app-player-notice-clearance,0px))] end-4 start-4 z-50 flex flex-col items-end gap-2 sm:start-auto lg:bottom-[calc(1rem+var(--app-player-notice-clearance,0px))]"
-      >
-        {toasts.map((toast) => (
-          <ToastItem key={toast.id} {...toast} onDismiss={removeToast} />
+      <div role="region" aria-label={t("common:a11y.notifications")}>
+        {(["top", "bottom"] as const).map((placement) => (
+          <div
+            key={placement}
+            data-toast-placement={placement}
+            className={`pointer-events-none fixed end-4 start-4 z-50 flex flex-col items-end gap-2 sm:start-auto ${placement === "top" ? "top-[calc(1rem+env(safe-area-inset-top,0px)+var(--lumoralingo-titlebar-height,0px))]" : "bottom-[calc(1rem+env(safe-area-inset-bottom,0px)+var(--app-mobile-bottom-nav-height,0px)+var(--app-player-notice-clearance,0px))] lg:bottom-[calc(1rem+var(--app-player-notice-clearance,0px))]"}`}
+          >
+            {toasts
+              .filter((toast) => toast.placement === placement)
+              .map((toast) => (
+                <ToastItem key={toast.id} {...toast} onDismiss={removeToast} />
+              ))}
+          </div>
         ))}
       </div>
     </ToastContext.Provider>

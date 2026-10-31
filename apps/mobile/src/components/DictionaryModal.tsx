@@ -1156,6 +1156,15 @@ export function DictionaryModal(props: DictionaryModalProps) {
     useCallback(() => cache.getAdmission(), [cache]),
   );
   const { locale } = useI18n();
+  const pronunciationOwner = useMemo(
+    () => ({ denied: false }),
+    [
+      admission.scope,
+      admission.epoch,
+      props.lookupSourceMeta?.sourceType,
+      props.lookupSourceMeta?.sourceId,
+    ],
+  );
   const lookupKey = JSON.stringify([
     admission.scope,
     admission.epoch,
@@ -1176,6 +1185,7 @@ export function DictionaryModal(props: DictionaryModalProps) {
         <DictionaryModalContent
           key={lookupKey}
           {...props}
+          pronunciationOwner={pronunciationOwner}
           sheetMotion={sheetMotion}
           onClose={sheetMotion.close}
         />
@@ -1213,7 +1223,9 @@ function DictionaryModalContent({
   contextualLookupSessionKey = null,
   conversation,
   sheetMotion,
+  pronunciationOwner,
 }: DictionaryModalProps & {
+  pronunciationOwner: { denied: boolean };
   sheetMotion: ReturnType<typeof useModalSheetMotion>;
 }) {
   const { t, formatter, locale, formatMessage } = useI18n();
@@ -1449,6 +1461,7 @@ function DictionaryModalContent({
     return `${baseToken}::${lookupSourceKey}`;
   }, [visible, selectedWord, currentSentenceContext, lookupSourceKey]);
   const pronunciation = useLookupPronunciation({
+    automaticOwner: pronunciationOwner,
     text: selectedWord,
     enabled: visible && !localOnly,
     scopeKey: `${resetToken}::${contextualLookupSessionKey}`,

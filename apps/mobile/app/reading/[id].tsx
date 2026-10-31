@@ -22,6 +22,7 @@ import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   useReadingWordWise,
+  getActionFailureFeedback,
   useReadingBookItem,
   isFinalBookChapter,
   ReadingWordWiseContext,
@@ -675,6 +676,19 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     active: isReaderFocused && wordWiseForeground && !isContentReviewMode,
     paused:
       isReaderScrolling || shouldSuppressAnchorReportForRestore(restorePhase),
+    onUsageDenied: (error, automatic) => {
+      const reason = formatMessage(
+        getActionFailureFeedback(error).messageDescriptor,
+      );
+      showNativeNotice({
+        message: automatic
+          ? t("reading:wordWise.automaticPaused", { reason })
+          : reason,
+        tone: "warning",
+        placement: "top",
+        dedupeKey: "reading-wordwise-denied",
+      });
+    },
   });
 
   const handleBookComplete = useCallback(() => {

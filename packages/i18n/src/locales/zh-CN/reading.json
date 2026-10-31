@@ -22,7 +22,8 @@
     "description": "阅读时，为高亮单词和短语显示简短的英文释义。",
     "shortcut": "连按两次 Ctrl/⌘ 切换 WordWise。按住 Ctrl/⌘ 点击可高亮并显示提示。",
     "unavailable": "此语境暂无简短释义",
-    "failed": "提示暂不可用。你的高亮未受影响。"
+    "failed": "提示暂不可用。你的高亮未受影响。",
+    "automaticPaused": "{{reason}}已暂停自动解释，你可以继续阅读。"
   },
   "title": "阅读",
   "modeTitle": "阅读模式",

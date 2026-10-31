@@ -895,8 +895,16 @@ export default function UnifiedPlayerRoute() {
     const feedback = await transcriptAlignment.align();
     if (feedback)
       showNativeNotice({
-        message: describeMessage(`player:alignment.${feedback}`),
-        tone: feedback === "aligned" ? "success" : "info",
+        message:
+          typeof feedback === "string"
+            ? describeMessage(`player:alignment.${feedback}`)
+            : feedback.message,
+        tone:
+          feedback === "aligned"
+            ? "success"
+            : typeof feedback === "string"
+              ? "info"
+              : "warning",
         dedupeKey: "podcast-alignment",
       });
   }, [transcriptAlignment.align]);

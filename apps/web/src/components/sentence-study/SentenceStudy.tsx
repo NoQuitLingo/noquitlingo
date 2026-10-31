@@ -21,6 +21,7 @@ import React, {
 } from "react";
 import {
   authService,
+  apiErrorFromResponse,
   runWithRequestDeadline,
   subscribeApiMutations,
 } from "@lumoralingo/api";
@@ -1793,7 +1794,6 @@ const ScopedSentenceStudy = () => {
       const type = choice || "meaning";
       setSimplifyingType(type);
       setSimplifyStage(stage);
-      setSimplifiedText("");
       setSimplificationError(null);
 
       const currentSentence = flatSentences[currentIndex]?.text || "";
@@ -1842,11 +1842,16 @@ const ScopedSentenceStudy = () => {
           return;
         }
 
-        if (!res.ok) throw new Error("Simplify request failed");
+        if (!res.ok)
+          throw await apiErrorFromResponse(res, "Explanation unavailable");
 
         let streamedText = "";
         let completed = false;
+        let streamFailure: Error | null = null;
         await parseJSONSSEStream(res, {
+          onError: (error) => {
+            streamFailure = error;
+          },
           onChunk: (content) => {
             if (
               isUnmountedRef.current ||
@@ -1864,10 +1869,13 @@ const ScopedSentenceStudy = () => {
             ) {
               return;
             }
-            setSimplifyStage(data.stage);
+            setSimplifyStage(data.stage || stage);
             completed = true;
           },
         });
+        if (streamFailure) throw streamFailure;
+        if (!completed && !controller.signal.aborted)
+          throw new Error("Incomplete explanation");
         if (
           completed &&
           !controller.signal.aborted &&
@@ -2515,6 +2523,12 @@ const ScopedSentenceStudy = () => {
             onWordClick={handleWordClick}
             onClear={handleClear}
             onUnclear={handleUnclear}
+            onRetryExplanation={() =>
+              void handleDifficultyChoice(
+                simplifyingType || "meaning",
+                simplifyStage,
+              )
+            }
             onSimplifiedResponse={handleSimplifiedResponse}
             onUndo={handleUndo}
             contextVisible={isStudyContextVisible}

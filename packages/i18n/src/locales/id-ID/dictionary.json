@@ -140,6 +140,7 @@
     "examplesHint_other": "{{formattedCount}} contoh"
   },
   "media": {
+    "imageFailed": "Gambar ini tidak dapat dibuat. Penjelasan Anda tetap tersedia.",
     "illustrationAlt": "Ilustrasi kamus",
     "visualizationTitle": "Visualisasi AI",
     "visualizationAlt": "Visualisasi AI untuk {{term}}"

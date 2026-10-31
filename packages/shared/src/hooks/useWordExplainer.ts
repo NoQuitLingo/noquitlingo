@@ -15,11 +15,7 @@ import {
   runWithRequestDeadline,
   isUsageErrorCode,
 } from "@lumoralingo/api";
-import {
-  reportSharedActionFailure,
-  getActionFailureFeedback,
-} from "../utils/actionFailureFeedback";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 import { openSavedTextResult } from "../localData/features/savedResults";
 import {
   normalizeSourceIds,
@@ -186,6 +182,10 @@ export interface UseWordExplainerOptions {
   explanationLocale?: ExplanationLocale;
   onLookupLogged?: (payload: LookupLoggedPayload) => void;
   onLookupObservation?: (observation: LookupObservation) => void;
+  onActionFailure?: (
+    error: unknown,
+    operation: "explanation" | "image",
+  ) => void;
   createLookupSessionId?: () => string;
   streamExplanation?: WordExplanationStreamer;
   prefetchExplanation?: WordExplanationPrefetcher;
@@ -330,7 +330,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     contextualLookupMaxTurns,
     onContextualLookupTelemetry,
   } = options;
-  const { formatMessage } = useI18n();
+  const onActionFailure = useRef(options.onActionFailure);
+  useEffect(() => {
+    onActionFailure.current = options.onActionFailure;
+  }, [options.onActionFailure]);
   const automaticNetworkAllowed = lookupPolicy !== "local-only";
   const learningLanguage = normalizeLearningLanguage(requestedLearningLanguage);
   const explanationLocale = normalizeExplanationLocale(
@@ -741,8 +744,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
       activeExplanationKeyRef.current = requestKey;
       setIsExplaining(true);
-      setContextExplanation("");
-      setImagePrompt(null);
 
       const cleanup = () => {
         cancelled = true;
@@ -762,15 +763,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       };
 
       let hasReportedStreamFailure = false;
+      let failureShown = false;
       const showExplanationFailure = (error?: unknown) => {
         if (isCurrent()) {
-          setContextExplanation(
-            (current) =>
-              current ||
-              formatMessage(
-                getActionFailureFeedback(error, {}).messageDescriptor,
-              ),
-          );
+          if (!failureShown) onActionFailure.current?.(error, "explanation");
+          failureShown = true;
           setIsExplaining(false);
         }
         clearCurrentCleanup();
@@ -796,7 +793,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             onChunk: (text) => {
               if (isCurrent()) {
                 completedText += text;
-                setContextExplanation((prev) => prev + text);
+                setContextExplanation(completedText);
               }
             },
             onImagePrompt: (prompt) => {
@@ -850,7 +847,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
       return cleanup;
     },
-    [cancelActiveExplanation, streamExplanation, formatMessage],
+    [cancelActiveExplanation, streamExplanation],
   );
 
   useEffect(() => {
@@ -1204,6 +1201,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       reportSharedActionFailure(error, {
         operation: "dictionary.visualization.generate",
       });
+      onActionFailure.current?.(error, "image");
     } finally {
       if (isCurrent()) setIsGeneratingImage(false);
       if (imageAttemptRef.current === attempt) imageAttemptRef.current = null;

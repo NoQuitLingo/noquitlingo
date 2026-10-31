@@ -254,30 +254,30 @@ function LiveCaptionPanel({
         </button>
       </div>
       {error ? (
-        <p className="text-sm text-status-error-fg">
-          {t("podcast:player.liveCaptions.stoppedMessage")}
+        <p role="alert" className="text-sm text-status-error-fg">
+          {error}
         </p>
-      ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain pe-1">
-          <div className="flex min-h-full flex-col justify-end gap-1">
-            {recentSegments.map((segment, index) => (
-              <p
-                key={`${segment}-${index}`}
-                className={`whitespace-pre-wrap text-xs leading-5 ${
-                  index === recentSegments.length - 1
-                    ? "text-text-muted"
-                    : "text-text-muted/70"
-                }`}
-              >
-                {segment}
-              </p>
-            ))}
-            <p className="min-h-6 whitespace-pre-wrap text-base font-medium leading-7 text-text-primary">
-              {partialText || t("podcast:player.liveCaptions.listening")}
+      ) : null}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain pe-1">
+        <div className="flex min-h-full flex-col justify-end gap-1">
+          {recentSegments.map((segment, index) => (
+            <p
+              key={`${segment}-${index}`}
+              className={`whitespace-pre-wrap text-xs leading-5 ${
+                index === recentSegments.length - 1
+                  ? "text-text-muted"
+                  : "text-text-muted/70"
+              }`}
+            >
+              {segment}
             </p>
-          </div>
+          ))}
+          <p className="min-h-6 whitespace-pre-wrap text-base font-medium leading-7 text-text-primary">
+            {partialText ||
+              (!error ? t("podcast:player.liveCaptions.listening") : "")}
+          </p>
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -1404,23 +1404,27 @@ export function PlayerBarSurface({
                         </span>
                       </div>
                       {liveCaptions.error ? (
-                        <p className="text-xs text-status-error-fg">
-                          {t("podcast:player.liveCaptions.stoppedMessage")}
+                        <p
+                          role="alert"
+                          className="text-xs text-status-error-fg"
+                        >
+                          {liveCaptions.error}
                         </p>
-                      ) : (
-                        <div className="space-y-0.5">
-                          {latestMobileCaption && liveCaptions.partialText ? (
-                            <p className="line-clamp-1 whitespace-pre-wrap text-[11px] leading-4 text-text-muted">
-                              {latestMobileCaption}
-                            </p>
-                          ) : null}
-                          <p className="line-clamp-2 whitespace-pre-wrap text-xs leading-5 text-text-primary">
-                            {liveCaptions.partialText ||
-                              latestMobileCaption ||
-                              t("podcast:player.liveCaptions.listening")}
+                      ) : null}
+                      <div className="space-y-0.5">
+                        {latestMobileCaption && liveCaptions.partialText ? (
+                          <p className="line-clamp-1 whitespace-pre-wrap text-[11px] leading-4 text-text-muted">
+                            {latestMobileCaption}
                           </p>
-                        </div>
-                      )}
+                        ) : null}
+                        <p className="line-clamp-2 whitespace-pre-wrap text-xs leading-5 text-text-primary">
+                          {liveCaptions.partialText ||
+                            latestMobileCaption ||
+                            (!liveCaptions.error
+                              ? t("podcast:player.liveCaptions.listening")
+                              : "")}
+                        </p>
+                      </div>
                     </div>
                   ) : null}
                 </div>

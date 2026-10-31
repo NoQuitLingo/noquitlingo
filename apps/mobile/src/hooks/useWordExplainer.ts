@@ -15,9 +15,12 @@ import {
   isLocalDictionaryAvailable,
 } from "../../modules/local-dictionaries";
 import { useCallback, useMemo, useRef } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { showNativeNotice } from "../components/ui/nativeNotice";
 import {
   buildLookupObservationAnalyticsEvent,
   createCachedDictionaryReader,
+  getActionFailureFeedback,
   useWordExplainer as useSharedWordExplainer,
   type ContextualLookupTelemetryEvent,
   type ExplainWordPayload,
@@ -284,6 +287,24 @@ const prefetchMobileExplanation: WordExplanationPrefetcher = async (
 };
 
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
+  const onActionFailure = useCallback(
+    (error: unknown, operation: "explanation" | "image") => {
+      if (options.onActionFailure)
+        return options.onActionFailure(error, operation);
+      showNativeNotice({
+        message: getActionFailureFeedback(error, {
+          messageDescriptor: describeMessage(
+            operation === "image"
+              ? "dictionary:media.imageFailed"
+              : "learning:sentenceStudy.errors.explanationUnavailableMessage",
+          ),
+        }).messageDescriptor,
+        tone: "warning",
+        dedupeKey: `dictionary-${operation}-failed`,
+      });
+    },
+    [options.onActionFailure],
+  );
   const devicePort = isLocalDictionaryAvailable()
     ? localDictionaryPort
     : undefined;
@@ -344,6 +365,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const explainer = useSharedWordExplainer({
     ...options,
+    onActionFailure,
     dictionaryReader:
       options.dictionaryReader ??
       (options.dictionaryLookupClient ? undefined : dictionaryReader),

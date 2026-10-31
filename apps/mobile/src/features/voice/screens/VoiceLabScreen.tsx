@@ -23,6 +23,7 @@ import {
   authService,
   apiGet,
   apiErrorFromResponse,
+  usageFailureFromPayload,
 } from "@lumoralingo/api";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import {
@@ -51,7 +52,7 @@ import {
   MOBILE_VOICE_RECORDING_OPTIONS,
 } from "../../../utils/mobileAudio";
 import { rgbaToken, type ColorTokens } from "../../../styles/tokens";
-import { showNativeAlert } from "../../../components/ui/nativeDialog";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { getTranscriptionFailureFeedback } from "../../transcription/transcriptionFailureFeedback";
 import {
   getMobileActionFailureFeedback,
@@ -391,9 +392,11 @@ export default function VoiceLabScreen() {
         },
         { operation: "voice_lab.recording.start" },
       );
-      void showNativeAlert({
+      showNativeNotice({
         title: feedback.titleDescriptor,
         message: feedback.messageDescriptor,
+        tone: "warning",
+        dedupeKey: "voice-lab-recording-start",
       });
       return false;
     }
@@ -433,9 +436,11 @@ export default function VoiceLabScreen() {
         },
         { operation: "voice_lab.recording.stop" },
       );
-      void showNativeAlert({
+      showNativeNotice({
         title: feedback.titleDescriptor,
         message: feedback.messageDescriptor,
+        tone: "warning",
+        dedupeKey: "voice-lab-recording-stop",
       });
       return false;
     }
@@ -483,7 +488,11 @@ export default function VoiceLabScreen() {
         reportMobileActionFailure(error, {
           operation: "voice_lab.transcription.run",
         });
-        void showNativeAlert(getTranscriptionFailureFeedback(error, "voice"));
+        showNativeNotice({
+          ...getTranscriptionFailureFeedback(error, "voice"),
+          tone: "warning",
+          dedupeKey: "voice-lab-stt-failed",
+        });
       }
     } finally {
       if (sttRequestRef.current === controller) {
@@ -660,8 +669,19 @@ export default function VoiceLabScreen() {
         socket.send(`mobile-lab-ping:${provider}`);
       };
 
-      socket.onmessage = () => {
-        appendLiveLog(describeMessage("voice:lab.liveLogs.response"));
+      socket.onmessage = (event) => {
+        let failure = null;
+        try {
+          failure = usageFailureFromPayload(JSON.parse(event.data));
+        } catch {
+          /* Non-JSON probe responses are still valid. */
+        }
+        if (failure) {
+          setLiveStatus("error");
+          appendLiveLog(
+            getMobileActionFailureFeedback(failure, {}).messageDescriptor,
+          );
+        } else appendLiveLog(describeMessage("voice:lab.liveLogs.response"));
       };
 
       socket.onerror = () => {

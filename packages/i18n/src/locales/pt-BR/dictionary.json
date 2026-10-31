@@ -152,6 +152,7 @@
     "examplesHint_other": "{{formattedCount}} exemplos"
   },
   "media": {
+    "imageFailed": "Não foi possível gerar esta imagem. Sua explicação continua disponível.",
     "illustrationAlt": "Ilustração do dicionário",
     "visualizationTitle": "Visualização por IA",
     "visualizationAlt": "Visualização por IA de {{term}}"

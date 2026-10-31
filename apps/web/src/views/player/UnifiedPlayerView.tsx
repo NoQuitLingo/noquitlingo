@@ -991,10 +991,16 @@ export default function UnifiedPlayerView() {
     const feedback = await runTranscriptAlignment();
     if (feedback)
       addToast(
-        t(`player:alignment.${feedback}`),
-        feedback === "aligned" ? "success" : "info",
+        typeof feedback === "string"
+          ? t(`player:alignment.${feedback}`)
+          : formatMessage(feedback.message),
+        feedback === "aligned"
+          ? "success"
+          : typeof feedback === "string"
+            ? "info"
+            : "warning",
       );
-  }, [runTranscriptAlignment, addToast, t]);
+  }, [runTranscriptAlignment, addToast, t, formatMessage]);
 
   const { markPodcastInteraction, podcastSessionId } =
     usePodcastSessionLifecycle({

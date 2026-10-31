@@ -130,6 +130,8 @@ describe("native lookup pronunciation", () => {
     await act(async () => result.current.play("auto"));
     expect(result.current.failed).toBe(false);
     expect(result.current.failureDescriptor).toBeNull();
+    await act(async () => result.current.play("auto"));
+    expect(mockServer.play).toHaveBeenCalledTimes(1);
     await act(async () => result.current.play());
     expect(result.current.failed).toBe(true);
     expect(result.current.failureDescriptor).toEqual({

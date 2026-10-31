@@ -84,7 +84,7 @@ function makeCurrentList(): PodcastCurrentListResponse {
 function renderSurface(
   loadCurrentList: () => Promise<PodcastCurrentListResponse>,
   playEpisode = vi.fn(),
-  liveCaptions = {
+  liveCaptions: PlayerBarSurfaceProps["liveCaptions"] = {
     status: "idle",
     partialText: "",
     recentSegments: [] as string[],
@@ -343,6 +343,33 @@ describe("PlayerBar behavior", () => {
     );
     expect(screen.getAllByText("current words").length).toBeGreaterThan(0);
     expect(screen.getAllByText("previous words").length).toBeGreaterThan(0);
+  });
+
+  it("keeps recognized captions visible with the specific stopped reason", () => {
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      undefined,
+      {
+        status: "error",
+        partialText: "",
+        recentSegments: ["Recognized before interruption."],
+        error: "There is not enough allowance for this action.",
+        isAvailable: true,
+      },
+    );
+    expect(
+      screen.getAllByText("Recognized before interruption.").length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen
+        .getAllByRole("alert")
+        .every(
+          (node) =>
+            node.textContent ===
+            "There is not enough allowance for this action.",
+        ),
+    ).toBe(true);
+    expect(screen.queryByText("Listening…")).toBeNull();
   });
 
   it("stops active Live CC with C", () => {

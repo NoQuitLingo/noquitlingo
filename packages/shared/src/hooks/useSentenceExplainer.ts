@@ -3,8 +3,7 @@ import {
   authFetch,
   authService,
   apiErrorFromResponse,
-  ApiError,
-  isUsageErrorCode,
+  usageFailureFromPayload,
 } from "@lumoralingo/api";
 
 import { openSavedTextResult } from "../localData/features/savedResults";
@@ -54,11 +53,12 @@ export function useSentenceExplainer(
   const [errorDescriptor, setErrorDescriptor] =
     useState<MessageDescriptor | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const completedStages = useRef(new Set<number>());
 
   const fetchExplanation = useCallback(
     async (stage: number) => {
       if (!sentence) return;
-      if (explanations[stage]) return; // Already cached
+      if (completedStages.current.has(stage)) return;
 
       setIsLoading(true);
       setError(null);
@@ -89,6 +89,7 @@ export function useSentenceExplainer(
         const restored = await saved?.read().catch(() => null);
         if (!current()) return;
         if (restored) {
+          completedStages.current.add(stage);
           setExplanations((prev) => ({ ...prev, [stage]: restored }));
           return;
         }
@@ -146,12 +147,7 @@ export function useSentenceExplainer(
               else if (data.type === "done") completed = true;
               else if (data.type === "error") {
                 failed = true;
-                if (isUsageErrorCode(data.code))
-                  usageError = new ApiError(429, "AI unavailable", undefined, {
-                    code: data.code,
-                    params: data.params ?? {},
-                    retryable: false,
-                  });
+                usageError = usageFailureFromPayload(data);
               }
             } catch (e) {
               // ignore
@@ -160,8 +156,11 @@ export function useSentenceExplainer(
         }
 
         if (!current()) return;
+        if (accumulated)
+          setExplanations((prev) => ({ ...prev, [stage]: accumulated }));
         if (usageError) throw usageError;
         if (!completed || failed) throw new Error("incomplete_explanation");
+        completedStages.current.add(stage);
         setExplanations((prev) => ({ ...prev, [stage]: accumulated }));
         await saved?.save(accumulated).catch(() => undefined);
       } catch (errorValue: unknown) {
@@ -188,18 +187,12 @@ export function useSentenceExplainer(
         if (current()) setIsLoading(false);
       }
     },
-    [
-      sentence,
-      type,
-      workflow,
-      learningLanguage,
-      explanationLocale,
-      explanations,
-    ],
+    [sentence, type, workflow, learningLanguage, explanationLocale],
   );
 
   // Reset when sentence changes
   useEffect(() => {
+    completedStages.current.clear();
     setExplanations({});
     setCurrentStage(1);
     setError(null);

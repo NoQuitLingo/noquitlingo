@@ -146,6 +146,7 @@
     "examplesHint_other": "예문 {{formattedCount}}개"
   },
   "media": {
+    "imageFailed": "이미지를 생성하지 못했습니다. 기존 설명은 계속 볼 수 있습니다.",
     "illustrationAlt": "사전 삽화",
     "visualizationTitle": "AI 시각 자료",
     "visualizationAlt": "{{term}}의 AI 시각 자료"

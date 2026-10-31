@@ -756,6 +756,46 @@ describe("useReviewQueue assistance streaming", () => {
     ]);
   });
 
+  it("retains interrupted help and retries the uncompleted stage", async () => {
+    const failure = { code: "usage.quota_exhausted" };
+    const onHelpFailure = vi.fn();
+    const streamExplanation = vi.fn((_request, handlers) => {
+      handlers.onChunk("Stage one");
+      handlers.onDone();
+    });
+    let review!: ReturnType<typeof useReviewQueue>;
+    function Harness() {
+      review = useReviewQueue({ streamExplanation, onHelpFailure });
+      return null;
+    }
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    await act(async () => {
+      await review.handleForgot();
+    });
+    streamExplanation.mockImplementationOnce((_request, handlers) => {
+      handlers.onChunk("Useful partial");
+      handlers.onError(failure);
+      handlers.onDone();
+    });
+    await act(async () => {
+      await review.handleHelpResponse(false);
+    });
+    expect(review.helpContent).toBe("Useful partial");
+    expect(review.isLoadingHelp).toBe(false);
+    expect(onHelpFailure).toHaveBeenCalledTimes(1);
+    expect(onHelpFailure).toHaveBeenCalledWith(failure);
+    await act(async () => {
+      await review.handleHelpResponse(false);
+    });
+    expect(
+      streamExplanation.mock.calls.map(([request]) => request.stage),
+    ).toEqual([1, 2, 2]);
+    expect(review.currentItem?.id).toBe(101);
+  });
+
   it("reports context visibility only after the state changes", async () => {
     apiGet.mockImplementation(async (url: string) => {
       if (url.startsWith("/api/review/queue")) {

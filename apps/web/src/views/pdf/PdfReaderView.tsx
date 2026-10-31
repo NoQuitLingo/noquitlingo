@@ -474,7 +474,6 @@ export default function PdfReaderView() {
             ocrRequestGenerationRef.current === requestGeneration &&
             ocrTargetKeyRef.current === requestKey
           ) {
-            setOcrResult(null);
             setOcrStatus("scanning");
           }
         },
@@ -512,8 +511,9 @@ export default function PdfReaderView() {
           ocrRequestGenerationRef.current === requestGeneration &&
           ocrTargetKeyRef.current === requestKey
         ) {
-          setOcrResult(null);
-          setOcrStatus("unavailable");
+          setOcrStatus((status) =>
+            status === "ready" || status === "no_text" ? status : "unavailable",
+          );
         }
       });
     return () => abortController.abort();
@@ -797,7 +797,6 @@ export default function PdfReaderView() {
     manualOcrAbortControllerRef.current?.abort();
     manualOcrAbortControllerRef.current = abortController;
     setOcrStatus("scanning");
-    setOcrResult(null);
     try {
       let response = await scanPdfOcrPage(
         sourceId,
@@ -833,21 +832,38 @@ export default function PdfReaderView() {
             ? "unavailable"
             : "failed",
       );
-      setOcrResult(response.result ?? null);
-    } catch {
+      if (response.status === "ready" || response.status === "no_text")
+        setOcrResult(response.result ?? null);
+      else setReaderNotice(t("content:pdf.ocrFailed"));
+    } catch (error) {
       if (
         !abortController.signal.aborted &&
         ocrRequestGenerationRef.current === requestGeneration &&
         ocrTargetKeyRef.current === requestKey
       ) {
-        setOcrStatus("failed");
+        setOcrStatus(ocrResult ? "ready" : "missing");
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            messageDescriptor: describeMessage("content:pdf.ocrFailed"),
+          },
+          { operation: "pdf.ocr.scan" },
+        );
+        setReaderNotice(feedback.message);
       }
     } finally {
       if (manualOcrAbortControllerRef.current === abortController) {
         manualOcrAbortControllerRef.current = null;
       }
     }
-  }, [activeDocumentRevision, currentPageIndex, ocrTargetKey, sourceId]);
+  }, [
+    activeDocumentRevision,
+    currentPageIndex,
+    ocrTargetKey,
+    sourceId,
+    ocrResult,
+    t,
+  ]);
 
   return (
     <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary">

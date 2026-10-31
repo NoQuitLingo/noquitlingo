@@ -25,6 +25,7 @@ interface LookupPronunciationOptions {
   source?: LookupPronunciationSource;
   serverProvider?: LookupPronunciationServerProvider;
   onStarted?: (text: string, trigger: PronunciationTrigger) => void;
+  automaticOwner?: { denied: boolean };
 }
 
 // Browser speech has one global queue. An obsolete inspector must never cancel
@@ -39,6 +40,7 @@ export function useLookupPronunciation({
   source = "client",
   serverProvider = "default",
   onStarted,
+  automaticOwner,
 }: LookupPronunciationOptions) {
   const activeServerProvider = source === "server" ? serverProvider : "default";
   const [isPlaying, setIsPlaying] = useState(false);
@@ -46,6 +48,8 @@ export function useLookupPronunciation({
   const [failureDescriptor, setFailureDescriptor] =
     useState<MessageDescriptor | null>(null);
   const generation = useRef(0);
+  const localAutomaticOwner = useRef({ denied: false });
+  const automatic = automaticOwner ?? localAutomaticOwner.current;
   const stopOwned = useRef<() => void>(() => undefined);
   const onStartedRef = useRef(onStarted);
   useLayoutEffect(() => {
@@ -54,6 +58,7 @@ export function useLookupPronunciation({
 
   const play = useCallback(
     (trigger: PronunciationTrigger = "explicit") => {
+      if (trigger === "auto" && source === "server" && automatic.denied) return;
       const term = text?.trim();
       if (!enabled || !term || document.hidden) return;
 
@@ -85,6 +90,8 @@ export function useLookupPronunciation({
         if (generation.current !== epoch) return;
         stop();
         if (error) {
+          if (isUsageErrorCode((error as { code?: unknown })?.code))
+            automatic.denied = true;
           setFailed(trigger === "explicit");
           if (
             trigger === "explicit" &&
@@ -178,7 +185,7 @@ export function useLookupPronunciation({
         finish(error);
       }
     },
-    [enabled, text, source, activeServerProvider],
+    [enabled, text, source, activeServerProvider, automatic],
   );
 
   useEffect(() => {

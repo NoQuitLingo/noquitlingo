@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { isUsageErrorCode } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -91,6 +92,7 @@ const ReviewQueue = () => {
     showHelpPanel,
     helpContent,
     helpStage,
+    completedHelpStage,
     isLoadingHelp,
     handleForgot,
     handleHelpResponse,
@@ -102,6 +104,18 @@ const ReviewQueue = () => {
     onObservation: onReviewObservation,
     learningLanguage: settings.learningLanguage,
     explanationLocale: settings.explanationLocale,
+    onHelpFailure: (error) => {
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          messageDescriptor: describeMessage(
+            "learning:sentenceStudy.errors.explanationUnavailableMessage",
+          ),
+        },
+        { operation: "sentence_review.help.generate" },
+      );
+      addToast(formatMessage(feedback.messageDescriptor), "warning");
+    },
   });
   const reviewActivityItem = useMemo(
     () =>
@@ -189,18 +203,21 @@ const ReviewQueue = () => {
     navigateBackOr(navigate);
   }, [navigate, recordSessionExit]);
 
+  const automaticAudio = useMemo(() => ({ denied: false }), [reviewSessionId]);
   const playAudio = useCallback(
     (
       text: string,
       target: "sentence" | "lookup_term" = "sentence",
       trigger: "explicit" | "auto" = "explicit",
     ) => {
-      if (!text) return;
+      if (!text || (trigger === "auto" && automaticAudio.denied)) return;
       void ttsSessionRef
         .current!.play(text)
         .then(() => recordAudioPlayed(target, trigger))
         .catch((error) => {
           if (error instanceof Error && error.name === "AbortError") return;
+          if (isUsageErrorCode((error as { code?: unknown })?.code))
+            automaticAudio.denied = true;
           if (error instanceof Error && error.name === "NotAllowedError") {
             if (trigger === "explicit") {
               addToast(
@@ -232,7 +249,7 @@ const ReviewQueue = () => {
           addToast(formatMessage(feedback.messageDescriptor), "error");
         });
     },
-    [addToast, formatMessage, recordAudioPlayed, t],
+    [addToast, formatMessage, recordAudioPlayed, t, automaticAudio],
   );
 
   // Only a review session, sentence, or preference change should start playback;
@@ -412,6 +429,7 @@ const ReviewQueue = () => {
         loadingContext={loadingContext}
         showHelpPanel={showHelpPanel}
         helpStage={helpStage}
+        completedHelpStage={completedHelpStage}
         helpContent={helpContent}
         explanationDirection={
           settings.explanationLocale === "ar-SA" ? "rtl" : "ltr"

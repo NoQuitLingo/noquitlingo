@@ -50,6 +50,7 @@ import {
   contentProgressApi,
   lexicalMasteryApi,
   runWithRequestDeadline,
+  usageFailureFromPayload,
 } from "@lumoralingo/api";
 import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -1130,8 +1131,8 @@ function VisualPageReaderScreen({
   }, [fitMode, readerMode, resetZoom, sourceId]);
 
   const handleDocumentStatus = useCallback(
-    async (status: number) => {
-      if (!isLiveReader()) return false;
+    async (status: number, failure?: unknown) => {
+      if (!isLiveReader() || usageFailureFromPayload(failure)) return false;
       if ([401, 403, 404, 410].includes(status)) {
         await documentActions.current.denyAccess(
           status === 401
@@ -1341,23 +1342,27 @@ function VisualPageReaderScreen({
         if (!isCurrentRequest()) return;
         if (
           error instanceof ApiError &&
-          (await handleDocumentStatus(error.status))
+          (await handleDocumentStatus(error.status, error))
         )
           return;
-        setOcrResponses((previous) => ({
-          ...previous,
-          [pageIndex]: {
-            status: "unavailable",
-            source_id: sourceId,
-            target: {
-              kind: "page",
-              id: String(pageProtocolIndex),
-              index: pageProtocolIndex,
-            },
-            result: null,
-            retry_eligible: true,
-          },
-        }));
+        setOcrResponses((previous) =>
+          previous[pageIndex]?.result
+            ? previous
+            : {
+                ...previous,
+                [pageIndex]: {
+                  status: "unavailable",
+                  source_id: sourceId,
+                  target: {
+                    kind: "page",
+                    id: String(pageProtocolIndex),
+                    index: pageProtocolIndex,
+                  },
+                  result: null,
+                  retry_eligible: true,
+                },
+              },
+        );
       } finally {
         if (isCurrentRequest()) {
           setOcrPageLoading(pageIndex, false);
@@ -1449,24 +1454,37 @@ function VisualPageReaderScreen({
 
       if (
         error instanceof ApiError &&
-        (await handleDocumentStatus(error.status))
+        (await handleDocumentStatus(error.status, error))
       )
         return;
-      setOcrResponses((previous) => ({
-        ...previous,
-        [pageIndex]: {
-          status: "failed",
-          source_id: sourceId,
-          target: {
-            kind: "page",
-            id: String(pageProtocolIndex),
-            index: pageProtocolIndex,
-          },
-          result: null,
-          error_code: "scan_failed",
-          retry_eligible: true,
-        },
-      }));
+      showNativeNotice({
+        ...getMobileActionFailureFeedback(error, {
+          messageDescriptor: describeMessage(
+            "content:comic.ocrNotAvailablePage",
+          ),
+        }),
+        tone: "warning",
+        dedupeKey: "comic-ocr-scan-failed",
+      });
+      setOcrResponses((previous) =>
+        previous[pageIndex]?.result
+          ? previous
+          : {
+              ...previous,
+              [pageIndex]: {
+                status: usageFailureFromPayload(error) ? "missing" : "failed",
+                source_id: sourceId,
+                target: {
+                  kind: "page",
+                  id: String(pageProtocolIndex),
+                  index: pageProtocolIndex,
+                },
+                result: null,
+                error_code: "scan_failed",
+                retry_eligible: true,
+              },
+            },
+      );
     } finally {
       if (ocrControllersRef.current.get(controllerKey) === controller)
         ocrControllersRef.current.delete(controllerKey);

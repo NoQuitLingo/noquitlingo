@@ -140,6 +140,7 @@
     "examplesHint_other": "{{formattedCount}} ví dụ"
   },
   "media": {
+    "imageFailed": "Không thể tạo hình ảnh này. Bạn vẫn có thể xem phần giải thích.",
     "illustrationAlt": "Hình minh họa từ điển",
     "visualizationTitle": "Hình minh họa AI",
     "visualizationAlt": "Hình minh họa AI cho {{term}}"

@@ -181,7 +181,10 @@ const ExplanationCard = ({
           className={`font-serif text-base md:text-lg leading-relaxed ${config.color} selection:bg-surface-raised/20 selection:text-text-primary min-h-[60px] md:min-h-[100px]`}
         >
           {hasLoadError ? (
-            <div className="flex flex-col items-center justify-center py-6 gap-4 text-center">
+            <div
+              role="alert"
+              className="flex flex-col items-center justify-center py-6 gap-4 text-center"
+            >
               <p className="text-sm text-status-error-fg">{errorMessage}</p>
               <button
                 type="button"
@@ -192,7 +195,8 @@ const ExplanationCard = ({
                 <span>{t("learning:study.retry")}</span>
               </button>
             </div>
-          ) : simplifiedText ? (
+          ) : null}
+          {simplifiedText ? (
             <div className="animate-in fade-in duration-300">
               <ReactMarkdown components={markdownComponents}>
                 {simplifiedText}

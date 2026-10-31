@@ -158,6 +158,7 @@
     "examplesHint_other": "{{formattedCount}} примера"
   },
   "media": {
+    "imageFailed": "Не удалось создать изображение. Объяснение по-прежнему доступно.",
     "illustrationAlt": "Иллюстрация словаря",
     "visualizationTitle": "Визуализация ИИ",
     "visualizationAlt": "Визуализация ИИ для {{term}}"

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getActionFailureFeedback } from "@lumoralingo/shared";
+import { isUsageErrorCode } from "@lumoralingo/api";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -25,6 +26,7 @@ export function useVoiceTtsPlayback({
   const audioCacheRef = useRef<Record<string, string>>({});
   const requestRef = useRef<AbortController | null>(null);
   const generationRef = useRef(0);
+  const automaticDenied = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -42,8 +44,18 @@ export function useVoiceTtsPlayback({
     };
   }, []);
 
-  const speak = async (text: string, _langHint = "en") => {
-    if (!text) return;
+  const speak = async (
+    text: string,
+    _langHint = "en",
+    trigger: "auto" | "explicit" = "explicit",
+  ) => {
+    if (
+      !text ||
+      (trigger === "auto" &&
+        automaticDenied.current &&
+        !audioCacheRef.current[hashText(text)])
+    )
+      return;
 
     const generation = generationRef.current + 1;
     generationRef.current = generation;
@@ -101,20 +113,24 @@ export function useVoiceTtsPlayback({
       await audio.play();
       if (generationRef.current === generation) onAudioPlay?.();
     } catch (error) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || generationRef.current !== generation)
+        return;
+      if (isUsageErrorCode((error as { code?: unknown })?.code))
+        automaticDenied.current = true;
 
       reportWebActionFailure(error, {
         operation: "voice.tts.request",
       });
       if (generationRef.current === generation) {
         setIsSpeaking(false);
-        setPlaybackError(
-          getActionFailureFeedback(error, {
-            messageDescriptor: describeMessage(
-              "voice:legacyPractice.playback.unavailable",
-            ),
-          }).messageDescriptor,
-        );
+        if (trigger === "explicit")
+          setPlaybackError(
+            getActionFailureFeedback(error, {
+              messageDescriptor: describeMessage(
+                "voice:legacyPractice.playback.unavailable",
+              ),
+            }).messageDescriptor,
+          );
       }
     } finally {
       if (requestRef.current === controller) requestRef.current = null;

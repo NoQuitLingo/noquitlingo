@@ -581,5 +581,16 @@ describe("PdfReaderView learning highlights and OCR", () => {
     );
     expect(screen.getByRole("button", { name: "Scanned text" })).toBeVisible();
     expect(screen.getByText("OCR ready")).toBeVisible();
+
+    pdfApiMocks.scanPdfOcrPage.mockRejectedValueOnce({
+      code: "usage.quota_exhausted",
+      status: 429,
+    });
+    await user.click(screen.getByRole("button", { name: "Scan page text" }));
+    expect(
+      await screen.findByText(/enough allowance to complete this action/i),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Scanned text" })).toBeVisible();
+    expect(screen.queryByText("OCR failed")).toBeNull();
   });
 });

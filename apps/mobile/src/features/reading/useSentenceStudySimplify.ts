@@ -20,7 +20,8 @@ export function useSentenceStudySimplify(
     (state) => state.explanationLocale,
   );
   const [simplifiedText, setSimplifiedText] = useState("");
-  const [simplifyStage, setSimplifyStage] = useState(0); // 0 = no simplification yet
+  const [simplifyStage, setSimplifyStage] = useState(0); // Last completed stage.
+  const [displayStage, setDisplayStage] = useState(1);
   const [isSimplifying, setIsSimplifying] = useState(false);
   const eventSourceRef = useRef<EventSource | null>(null);
   const simplifiedTextRef = useRef("");
@@ -52,9 +53,8 @@ export function useSentenceStudySimplify(
       const active = () => current() && requestEpoch.current === epoch;
 
       setIsSimplifying(true);
-      simplifiedTextRef.current = "";
-      setSimplifiedText("");
-      setSimplifyStage(params.stage);
+      setDisplayStage(params.stage);
+      let streamedText = "";
 
       const url = `${getApiBaseUrl()}/api/sentence-study/simplify`;
 
@@ -70,6 +70,7 @@ export function useSentenceStudySimplify(
       if (restored) {
         simplifiedTextRef.current = restored;
         setSimplifiedText(restored);
+        setSimplifyStage(params.stage);
         setIsSimplifying(false);
         onUpdate(restored, params.stage, true);
         return;
@@ -120,7 +121,8 @@ export function useSentenceStudySimplify(
         try {
           const parsed = JSON.parse(data);
           if (parsed.type === "chunk") {
-            const newText = (simplifiedTextRef.current || "") + parsed.content;
+            streamedText += parsed.content;
+            const newText = streamedText;
             simplifiedTextRef.current = newText;
             setSimplifiedText(newText);
             onUpdate(newText, params.stage, false);
@@ -137,11 +139,9 @@ export function useSentenceStudySimplify(
             const finalStage = parsed.stage || params.stage;
             setSimplifyStage(finalStage);
             setIsSimplifying(false);
-            onUpdate(simplifiedTextRef.current || "", finalStage, true);
-            if (!failed && simplifiedTextRef.current)
-              void saved
-                ?.save(simplifiedTextRef.current)
-                .catch(() => undefined);
+            onUpdate(streamedText, finalStage, true);
+            if (!failed && streamedText)
+              void saved?.save(streamedText).catch(() => undefined);
             close();
           }
         } catch (error) {
@@ -191,7 +191,17 @@ export function useSentenceStudySimplify(
       });
 
       es.addEventListener("close" as any, () => {
-        if (active() && eventSourceRef.current === es) setIsSimplifying(false);
+        if (active() && eventSourceRef.current === es) {
+          setIsSimplifying(false);
+          showNativeNotice({
+            message: describeMessage(
+              "learning:sentenceStudy.errors.helpUnavailable",
+            ),
+            tone: "warning",
+            dedupeKey: "sentence-study-simplify-failed",
+          });
+          close();
+        }
       });
     },
     [captureSessionGuard, close, explanationLocale, learningLanguage],
@@ -201,13 +211,15 @@ export function useSentenceStudySimplify(
     close();
     simplifiedTextRef.current = "";
     setSimplifiedText("");
-    setSimplifyStage(0); // Reset to 0 = no simplification
+    setSimplifyStage(0);
+    setDisplayStage(1);
     setIsSimplifying(false);
   }, [close]);
 
   return {
     simplifiedText,
     simplifyStage,
+    displayStage,
     isSimplifying,
     simplify,
     reset,

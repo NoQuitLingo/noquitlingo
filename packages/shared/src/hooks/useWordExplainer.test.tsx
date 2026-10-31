@@ -1336,6 +1336,7 @@ describe("useWordExplainer lookup logging", () => {
   it.each(["partial", "error"])(
     "does not persist a %s explanation, even if an error is followed by done",
     async (kind) => {
+      const onActionFailure = vi.fn();
       const streamExplanation = vi.fn((_payload, handlers) => {
         handlers.onChunk("Partial explanation");
         if (kind === "error") {
@@ -1345,7 +1346,11 @@ describe("useWordExplainer lookup logging", () => {
       });
       let hook!: ReturnType<typeof useWordExplainer>;
       function Harness() {
-        hook = useWordExplainer({ streamExplanation, logLookups: false });
+        hook = useWordExplainer({
+          streamExplanation,
+          logLookups: false,
+          onActionFailure,
+        });
         return null;
       }
       await act(async () => {
@@ -1355,6 +1360,12 @@ describe("useWordExplainer lookup logging", () => {
         hook.handleWordClick("Remember", "Remember this sentence.");
         await flushPromises();
       });
+      expect(hook.contextExplanation).toBe("Partial explanation");
+      if (kind === "error")
+        expect(onActionFailure).toHaveBeenCalledWith(
+          expect.any(Error),
+          "explanation",
+        );
       expect(
         (
           await (
