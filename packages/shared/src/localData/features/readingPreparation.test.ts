@@ -350,6 +350,81 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       ).toEqual(["epub:converted:0", "epub:novel:0", "plain_text:notes:0"]);
     });
 
+    it("keeps unavailable directories partial, advances across restart and resumes their original offset after cooldown", async () => {
+      const f = await fixture();
+      let run = await f.start();
+      await f.seed(
+        run.context,
+        ["bad", "good"].map((id) =>
+          projectedRecord("library-items", id, {
+            source_format: "epub",
+            open_targets: { reading: { query: { book_id: id } } },
+          }),
+        ),
+      );
+      await run.context.commit({
+        origin: "remote",
+        checkpoint: {
+          id: "reading:units:bad",
+          recipe: 1,
+          snapshot: revision,
+          cursor: { offset: 50, total: 100 },
+          coverage: "partial",
+          synchronizedAt: Date.now(),
+        },
+      });
+      let recovered = false;
+      f.request.mockImplementation(async (path) => {
+        const query = new URL(path, "https://reading-preparation.test")
+          .searchParams;
+        const book = query.get("item_id");
+        if (book === "bad" && !recovered)
+          return new Response(null, { status: 404 });
+        return Response.json({
+          item_id: book,
+          document_revision: revision,
+          total_units: book === "bad" ? 100 : 1,
+          offset: Number(query.get("offset")),
+          has_more: false,
+          units: [{ source_id: `epub:${book}:0`, title: "Chapter" }],
+        });
+      });
+      const recipe = () =>
+        run.recipes.find((row) => row.id === "reading:directories")!;
+      await expect(recipe().run(run.context)).resolves.toBe(true);
+      run = await f.start();
+      await recipe().run(run.context);
+      await recipe().run(run.context);
+      expect(
+        f.request.mock.calls.map(([path]) =>
+          new URL(path, "https://reading-preparation.test").searchParams.get(
+            "item_id",
+          ),
+        ),
+      ).toEqual(["bad", "good"]);
+      expect(await run.context.checkpoint("reading:units:bad")).toMatchObject({
+        coverage: "partial",
+        cursor: { offset: 50 },
+      });
+      expect(await run.context.checkpoint("reading:units:good")).toMatchObject({
+        coverage: "complete",
+      });
+
+      recovered = true;
+      vi.mocked(Date.now).mockReturnValue(1_800_000_000_000 + 30 * 60_000 + 1);
+      await recipe().run(run.context);
+      await recipe().run(run.context);
+      const last = f.request.mock.calls.at(-1)![0];
+      expect(
+        new URL(last, "https://reading-preparation.test").searchParams.get(
+          "offset",
+        ),
+      ).toBe("50");
+      expect(await run.context.checkpoint("reading:units:bad")).toMatchObject({
+        coverage: "complete",
+      });
+    });
+
     it("prepares active and recent books, directoryless entries and exact sparse neighbors beyond the first directory page", async () => {
       const f = await fixture(),
         run = await f.start();

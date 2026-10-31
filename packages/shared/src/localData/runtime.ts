@@ -548,7 +548,10 @@ export class LocalDataRuntime {
               revision !== this.refreshRevisionFor(recipe.feature)
                 ? 0
                 : this.now() +
-                    (more ? 1000 : LOCAL_DATA_LIMITS.metadataRefreshMs),
+                    (more
+                      ? 1000
+                      : (recipe.refreshMs ??
+                        LOCAL_DATA_LIMITS.metadataRefreshMs)),
             );
         } catch {
           if (epoch === this.epoch)

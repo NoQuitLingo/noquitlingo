@@ -184,6 +184,8 @@ export interface PreparationRecipe {
   kind: "metadata" | "asset";
   /** Local maintenance may run foreground-offline; it must not make requests. */
   localOnly?: true;
+  /** Cooldown after a completed sweep; continuations and mutation wakeups remain prompt. */
+  refreshMs?: number;
   /** One bounded batch; return true only when this recipe has more immediate work. */
   run(context: LocalReadContext): Promise<boolean>;
 }

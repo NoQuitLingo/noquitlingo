@@ -170,6 +170,21 @@ batch and yield; checkpoints survive restart. Foreground reads query local stora
 without a connectivity probe. Query observes local data with `networkMode: always`;
 remote synchronization has its own lifecycle and failure state.
 
+Preparation recipes may declare a completed-sweep `refreshMs`; the default is
+five minutes. A continuation still yields for one second, and accepted feature
+mutations can wake the affected recipe immediately. Background Statistics history
+uses a thirty-minute completed-sweep interval; foreground report acquisition keeps
+its existing refresh and complete-publication gates.
+
+Thumbnail and Reading-directory scans commit their scheduling cursor before the
+request. Resource acquisition has a separate revision-bound, durable retry
+checkpoint, so a missing first resource cannot starve later entries or become a
+successful preparation receipt. Confirmed denials use a thirty-minute retry
+cooldown; transient failures use exponential backoff up to five minutes.
+A changed resource identity/version or explicit foreground acquisition can recover
+sooner. Do not permanently block all directory 404 responses: some represent an
+index publication that is not ready yet.
+
 Recipes marked `localOnly`, including `statistics:cleanup`, remain eligible in the
 foreground while offline; they must not make remote requests or enable replay.
 Normal recipes and command replay still require foreground online/loopback

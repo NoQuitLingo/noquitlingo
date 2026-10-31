@@ -22,6 +22,7 @@ import {
   requestLocalJson,
 } from "../records";
 import { localInputDigest } from "../identity";
+import { prepareResource } from "../preparation";
 import { defineFeatureData } from "../registry";
 import { getLocalDataRuntime, type LocalDataRuntime } from "../runtime";
 import type { LocalImageOwner } from "./images";
@@ -439,28 +440,17 @@ export function registerReadingPreparation(
       const item = page.records[0]?.value as unknown as
         | {
             source_format?: string;
-            open_targets?: { reading?: { query?: { book_id?: string } } };
+            open_targets?: {
+              reading?: {
+                query?: { book_id?: string };
+                document_revision?: string;
+              };
+            };
           }
         | undefined;
       const book = item?.open_targets?.reading?.query?.book_id;
-      let more = false;
-      // PDF items also publish a Reading target, but use their manifest owner.
-      if (book && item?.source_format?.trim().toLowerCase() !== "pdf") {
-        const previous = await context.checkpoint(`reading:units:${book}`);
-        const offset =
-          previous?.coverage === "partial"
-            ? Number((previous.cursor as { offset: number }).offset)
-            : 0;
-        const { json } = await requestLocalJson(
-          context,
-          request,
-          `/api/content/units/epub?${new URLSearchParams({ item_id: book, limit: "50", offset: String(offset), include_status: "true", mode: "reading" })}`,
-        );
-        await ingestUnits(context, book, json);
-        more =
-          (await context.checkpoint(`reading:units:${book}`))?.coverage ===
-          "partial";
-      }
+      // Advance scan ownership before transport. A failed book still owns its
+      // partial directory checkpoint, while later books keep making progress.
       await context.commit({
         origin: "remote",
         checkpoint: {
@@ -476,6 +466,37 @@ export function registerReadingPreparation(
           synchronizedAt: Date.now(),
         },
       });
+      let more = false;
+      // PDF items also publish a Reading target, but use their manifest owner.
+      if (book && item?.source_format?.trim().toLowerCase() !== "pdf") {
+        await prepareResource(
+          context,
+          `reading:directory:${localInputDigest(book)}`,
+          localInputDigest(
+            JSON.stringify([
+              book,
+              item.open_targets?.reading?.document_revision,
+              item.source_format,
+            ]),
+          ),
+          async () => {
+            const previous = await context.checkpoint(`reading:units:${book}`);
+            const offset =
+              previous?.coverage === "partial"
+                ? Number((previous.cursor as { offset: number }).offset)
+                : 0;
+            const { json } = await requestLocalJson(
+              context,
+              request,
+              `/api/content/units/epub?${new URLSearchParams({ item_id: book, limit: "50", offset: String(offset), include_status: "true", mode: "reading" })}`,
+            );
+            await ingestUnits(context, book, json);
+            const saved = await context.checkpoint(`reading:units:${book}`);
+            more = saved?.coverage === "partial";
+            return saved?.coverage === "complete";
+          },
+        );
+      }
       return more || !!page.next;
     },
   });

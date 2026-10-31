@@ -3,6 +3,9 @@ import type {
   MediaResource,
 } from "../../clientCache/media/mediaReadCache";
 import type { LocalCursor, LocalCollection } from "../contracts";
+import { CacheReadError } from "../../clientCache/errors";
+import { localInputDigest } from "../identity";
+import { prepareResource } from "../preparation";
 import type { LocalDataRuntime } from "../runtime";
 
 export interface LocalImageOwner {
@@ -75,8 +78,8 @@ export function registerThumbnailPreparation(
         | undefined;
       const artwork = row?.artwork ?? row?.cover;
       const uri = artwork?.thumbnail_url ?? row?.cover_url ?? row?.image_url;
-      if (uri)
-        await images.prepare(uri, "covers", context.signal, artwork?.version);
+      // Scheduling progress is independent of acquisition success: a missing
+      // cover must not monopolize the scan, including after owner restart.
       await context.commit({
         origin: "remote",
         checkpoint: {
@@ -93,6 +96,23 @@ export function registerThumbnailPreparation(
           synchronizedAt: Date.now(),
         },
       });
+      if (uri) {
+        await prepareResource(
+          context,
+          `library:thumbnail:${localInputDigest(uri)}`,
+          artwork?.version ?? "unversioned",
+          async () => {
+            const ready = await images.prepare(
+              uri,
+              "covers",
+              context.signal,
+              artwork?.version,
+            );
+            if (!ready) throw new CacheReadError("unavailable");
+            return true;
+          },
+        );
+      }
       return !!page.next || family + 1 < families.length;
     },
   });

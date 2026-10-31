@@ -320,6 +320,35 @@ describe.each(["sqlite", "indexeddb"] as const)(
       expect(runtime.canSynchronize()).toBe(true);
     });
 
+    it("honors a recipe cooldown while continuing pages promptly and waking for accepted mutations", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      const { runtime, wake } = await fixture(adapter);
+      wake.mockRestore();
+      const pageFinished = [barrier(), barrier(), barrier()];
+      let calls = 0;
+      runtime.registerRecipe({
+        id: "statistics:history",
+        feature: "statistics",
+        kind: "metadata",
+        refreshMs: 30 * 60_000,
+        async run() {
+          pageFinished[calls].release();
+          return ++calls === 1;
+        },
+      });
+      await vi.advanceTimersByTimeAsync(250);
+      await pageFinished[0].promise;
+      await vi.advanceTimersByTimeAsync(1500);
+      await pageFinished[1].promise;
+      expect(calls).toBe(2);
+      await vi.advanceTimersByTimeAsync(6 * 60_000);
+      expect(calls).toBe(2);
+      runtime.requestRefresh(["statistics"]);
+      await vi.advanceTimersByTimeAsync(250);
+      await pageFinished[2].promise;
+      expect(calls).toBe(3);
+    });
+
     it("services every due peer promptly instead of leaving the next resource behind an idle timer", async () => {
       const { runtime, wake, context } = await fixture(adapter);
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

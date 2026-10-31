@@ -985,6 +985,7 @@ export function registerStatisticsPreparation(runtime: LocalDataRuntime) {
     id: "statistics:history",
     feature: "statistics",
     kind: "metadata",
+    refreshMs: 30 * 60_000,
     run: async (context) => {
       const zone = resolveTimeZone();
       const resource = statisticsLocalResource({

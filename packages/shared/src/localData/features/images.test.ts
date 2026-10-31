@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
+import { CacheReadError } from "../../clientCache/errors";
 import { createCacheScope } from "../../clientCache/identity";
 import type { PreparationRecipe } from "../contracts";
 import { createIndexedDbLocalDataStorage } from "../indexedDbStorage";
@@ -20,7 +21,7 @@ afterEach(() => {
 
 for (const adapter of ["sqlite", "indexeddb"] as const) {
   describe(`Thumbnail preparation on ${adapter}`, () => {
-    it("continues across persisted terminal cursors and cycles families after restart", async () => {
+    async function fixture() {
       vi.stubGlobal("BroadcastChannel", undefined);
       vi.stubGlobal("IDBKeyRange", IDBKeyRange);
       const sql =
@@ -45,6 +46,11 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
         registerThumbnailPreparation(runtime, { prepare });
         return { runtime, context, recipe, prepare };
       }
+      return { start };
+    }
+
+    it("continues across persisted terminal cursors and cycles families after restart", async () => {
+      const { start } = await fixture();
       const first = await start();
       await first.context.commit({
         origin: "remote",
@@ -74,5 +80,44 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
         (await resumed.context.checkpoint("library:thumbnails"))?.cursor,
       ).toEqual({ family: 1, after: null });
     });
+
+    it.each(["not-found", "unavailable"] as const)(
+      "persists %s cooldown without starving later covers, and retries a new version",
+      async (failure) => {
+        vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+        const { start } = await fixture();
+        const first = await start();
+        await first.context.commit({
+          origin: "remote",
+          upserts: [
+            projectedRecord("podcast-feeds", "a", { image_url: "bad.webp" }),
+            projectedRecord("podcast-feeds", "b", { image_url: "good.webp" }),
+          ],
+        });
+        first.prepare.mockRejectedValueOnce(new CacheReadError(failure));
+        await expect(first.recipe.run(first.context)).resolves.toBe(true);
+        first.runtime.dispose();
+
+        const resumed = await start();
+        for (let turn = 0; turn < 5; turn++)
+          await resumed.recipe.run(resumed.context);
+        expect(new Set(resumed.prepare.mock.calls.map(([uri]) => uri))).toEqual(
+          new Set(["good.webp"]),
+        );
+        await resumed.context.commit({
+          origin: "remote",
+          upserts: [
+            projectedRecord("podcast-feeds", "a", {
+              artwork: { thumbnail_url: "bad.webp", version: "new" },
+            }),
+          ],
+        });
+        for (let turn = 0; turn < 4; turn++)
+          await resumed.recipe.run(resumed.context);
+        expect(resumed.prepare.mock.calls.map(([uri]) => uri)).toContain(
+          "bad.webp",
+        );
+      },
+    );
   });
 }
