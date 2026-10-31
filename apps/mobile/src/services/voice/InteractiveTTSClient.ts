@@ -1,4 +1,9 @@
-import { apiGet, type components } from "@lumoralingo/api";
+import {
+  apiGet,
+  type components,
+  isUsageErrorCode,
+  safeUsageParams,
+} from "@lumoralingo/api";
 import {
   getSafeVoiceErrorCode,
   getSafeVoiceProtocolId,
@@ -26,6 +31,7 @@ export interface InteractiveTTSErrorEvent {
   scope: "session" | "utterance";
   utterance_id?: string;
   retryable: boolean;
+  params?: Record<string, unknown>;
 }
 
 export interface InteractiveTTSSessionReadyEvent {
@@ -86,6 +92,8 @@ export class InteractiveTTSClientError extends Error {
   constructor(
     message: string,
     public readonly code: string,
+    public readonly params: Record<string, unknown> = {},
+    public readonly retryable: boolean = false,
   ) {
     super(message);
     this.name = "InteractiveTTSClientError";
@@ -421,13 +429,21 @@ export class InteractiveTTSClient {
         code,
         message: "voice_synthesis_error",
         scope: message.scope === "utterance" ? "utterance" : "session",
-        retryable: message.retryable === true,
+        retryable: !isUsageErrorCode(code) && message.retryable === true,
+        ...(isUsageErrorCode(code)
+          ? { params: safeUsageParams(message.params) }
+          : {}),
         ...(utteranceId ? { utterance_id: utteranceId } : {}),
       };
       this.callbacks.onError?.(safeError);
       if (this.state === "connecting") {
         this.failConnection(
-          new InteractiveTTSClientError(safeError.message, code),
+          new InteractiveTTSClientError(
+            safeError.message,
+            code,
+            safeError.params,
+            safeError.retryable,
+          ),
         );
       }
       return;

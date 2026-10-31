@@ -9,6 +9,7 @@ import {
   e2eAccessToken,
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
+  fulfillReadingBookRoute,
   installAuthenticatedSession,
   installStrictApiMock,
   readJsonBody,
@@ -91,6 +92,15 @@ test("Reading restores IndexedDB text before live progress, restores without a z
   const reads: Array<{ phase: string; lane: string }> = [];
   const progressWrites: Array<{ phase: string; index: unknown }> = [];
   await installStrictApiMock(page, "Reading cache", async (route, url) => {
+    if (
+      await fulfillReadingBookRoute(
+        route,
+        url,
+        "cached-reader",
+        "Cached reader",
+      )
+    )
+      return true;
     if (url.pathname === "/api/content/asset") {
       expect(url.searchParams.get("document_revision")).toBe(revision);
       await route.fulfill({
@@ -450,6 +460,15 @@ test("continuous image reading restores adjacent IndexedDB chapters while their 
     page,
     "continuous Reading cache",
     async (route, url) => {
+      if (
+        await fulfillReadingBookRoute(
+          route,
+          url,
+          "cached-pages",
+          "Cached pages",
+        )
+      )
+        return true;
       if (url.pathname === "/api/auth/refresh") {
         await route.fulfill({
           json: {

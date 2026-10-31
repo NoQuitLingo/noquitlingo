@@ -15,6 +15,8 @@ import { SourceSelectorPanel } from "./SourceSelectorPanel";
 import { useVoiceTtsPlayback } from "./useVoiceTtsPlayback";
 import {
   useSavedVoiceHistory,
+  useUsageCapabilities,
+  getActionFailureFeedback,
   type ExplanationLocale,
 } from "@lumoralingo/shared";
 import { openVoiceHistory } from "@lumoralingo/shared/local-data";
@@ -141,6 +143,7 @@ function getStepMessageId(step: StepType): MessageKey {
  */
 const VoicePracticeInterface = () => {
   const { formatMessage, formatter, t } = useI18n();
+  const usage = useUsageCapabilities();
   const {
     state: { settings },
   } = useGlobalState();
@@ -387,6 +390,7 @@ const VoicePracticeInterface = () => {
   };
 
   const handleInteraction = async (intention: string) => {
+    if (!usage.canGenerate("text_ai")) return;
     const current = authService.captureRuntimeGuard();
     const saved = await openVoiceHistory("practice").catch(() => null);
     if (!current()) return;
@@ -466,11 +470,17 @@ const VoicePracticeInterface = () => {
       });
       handleResponse(data);
     } catch (error) {
+      if (!current()) return;
+      usage.reportFailure("text_ai", error);
       reportWebActionFailure(error, {
         operation: "voice.practice.interaction",
       });
       setActionFeedback(
-        describeMessage("voice:legacyPractice.feedback.responseNotUpdated"),
+        getActionFailureFeedback(error, {
+          messageDescriptor: describeMessage(
+            "voice:legacyPractice.feedback.responseNotUpdated",
+          ),
+        }).messageDescriptor,
       );
     }
     setIsLoading(false);
@@ -707,7 +717,8 @@ const VoicePracticeInterface = () => {
     def: string,
     sentence: string,
   ) => {
-    if (!word || !def || !sentence) return;
+    if (!word || !def || !sentence || !usage.canGenerate("text_ai")) return;
+    const current = authService.captureRuntimeGuard();
 
     setIsContextLoading(true);
     try {
@@ -717,8 +728,11 @@ const VoicePracticeInterface = () => {
         target_sentence: sentence,
         learning_language: settings.learningLanguage,
       });
+      if (!current()) return;
       setContextScenario(data.scenario);
     } catch (error) {
+      if (!current()) return;
+      usage.reportFailure("text_ai", error);
       reportWebActionFailure(error, {
         operation: "voice.practice.context_load",
         severity: "warning",
@@ -1417,7 +1431,7 @@ const VoicePracticeInterface = () => {
         <div className="grid grid-cols-3 gap-3 md:gap-4">
           <button
             onClick={() => handleInteraction("huh")}
-            disabled={isLoading}
+            disabled={isLoading || !usage.canGenerate("text_ai")}
             className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-border-default bg-surface-card/50 p-4 transition-all hover:border-status-error-fg/50 hover:bg-status-error-fg/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <div className="p-2 rounded-full bg-status-error-fg/10 text-status-error-fg group-hover:scale-110 transition-transform">
@@ -1458,7 +1472,7 @@ const VoicePracticeInterface = () => {
 
           <button
             onClick={() => handleInteraction("continue")}
-            disabled={isLoading}
+            disabled={isLoading || !usage.canGenerate("text_ai")}
             className="group flex flex-col items-center justify-center gap-2 p-4 rounded-2xl bg-action-primary-bg/10 border border-action-primary-bg/30 hover:bg-action-primary-bg/20 hover:border-action-primary-bg/60 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-action-primary-bg/5 hover:shadow-action-primary-bg/20"
           >
             <div className="p-2 rounded-full bg-action-primary-bg/20 text-action-primary-bg group-hover:scale-110 transition-transform">

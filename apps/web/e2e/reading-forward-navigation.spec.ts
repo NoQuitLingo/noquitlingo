@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
+  fulfillReadingBookRoute,
   installAuthenticatedSession,
   installStrictApiMock,
   readJsonBody,
@@ -63,6 +64,15 @@ test("Reading only hints actual forward demands and bounds retained preparation"
     page,
     "Reading forward navigation",
     async (route, url) => {
+      if (
+        await fulfillReadingBookRoute(
+          route,
+          url,
+          "forward-reader",
+          "Forward reader",
+        )
+      )
+        return true;
       if (await learning.handler(route, url)) return true;
       const method = route.request().method();
       const sourceId = url.searchParams.get("source_id") ?? sources[0];

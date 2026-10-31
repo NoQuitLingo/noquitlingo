@@ -55,5 +55,15 @@
     "episodeNotStartedMessage": "Không thể bắt đầu chép lời tập này. Hãy thử lại.",
     "audiobookNotStartedMessage": "Không thể bắt đầu chép lời sách nói này. Hãy thử lại.",
     "recordingNotStartedMessage": "Không thể chép lời bản ghi này. Hãy thử lại."
+  },
+  "usage": {
+    "title": "Hạn mức AI",
+    "rateLimited": "Có quá nhiều yêu cầu AI. Hãy đợi một chút rồi thử lại.",
+    "concurrencyLimited": "Hoàn tất một tác vụ AI đang chạy trước khi bắt đầu tác vụ khác.",
+    "quotaExhausted": "Bạn đã dùng hết hạn mức AI miễn phí. Xem giờ đặt lại trong Tài khoản.",
+    "quotaResets": "Bạn đã dùng hết hạn mức AI miễn phí. Thử lại sau {{resetAt, datetime(dateStyle: medium; timeStyle: short)}}.",
+    "temporarilyUnavailable": "AI tạm thời không khả dụng. Bạn vẫn có thể đọc và dùng nội dung hiện có.",
+    "operationConflict": "Tác vụ này đã tồn tại. Kiểm tra trạng thái trước khi bắt đầu tác vụ mới.",
+    "emailVerificationRequired": "Xác minh email tài khoản để dùng AI do nền tảng tài trợ."
   }
 }

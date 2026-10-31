@@ -299,6 +299,7 @@ test("registration creates an account and enters the authenticated nav shell", a
       email: "new-reader@example.com",
       password: "Secure123!",
       username: "new-reader",
+      turnstile_token: null,
     },
   ]);
   expect(loginRequests).toEqual([

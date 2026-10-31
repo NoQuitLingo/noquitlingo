@@ -15,7 +15,8 @@ const apiMocks = vi.hoisted(() => ({
   prefetchCollocations: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   sentenceStudyApi: {
     detectCollocationsBatch: apiMocks.detectCollocationsBatch,
     prefetchCollocations: apiMocks.prefetchCollocations,
@@ -924,6 +925,30 @@ describe("useCollocationLoader", () => {
     expect(loader.isLoaded(sentence)).toBe(true);
     randomSpy.mockRestore();
   });
+
+  it.each([
+    [429, "usage.quota_exhausted"],
+    [503, "usage.temporarily_unavailable"],
+  ])(
+    "keeps usage rejection %s terminal without legacy retries",
+    async (status, code) => {
+      let loader!: UseCollocationLoaderReturn;
+      apiMocks.detectCollocationsBatch.mockRejectedValue(
+        Object.assign(new Error("AI unavailable"), { status, code }),
+      );
+      act(() => {
+        create(<HookHarness onValue={(value) => (loader = value)} />);
+      });
+      await act(async () => {
+        await loader.loadCollocations([
+          "A quota-rejected sentence.",
+          "A later sentence.",
+        ]);
+      });
+      expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(1);
+      expect(loader.isLoaded("A quota-rejected sentence.")).toBe(false);
+    },
+  );
 
   it("aborts foreground transport when the hook unmounts", () => {
     let loader!: UseCollocationLoaderReturn;

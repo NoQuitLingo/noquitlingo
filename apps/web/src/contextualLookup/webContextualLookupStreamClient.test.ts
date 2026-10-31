@@ -49,6 +49,34 @@ function handlers() {
 }
 
 describe("webContextualLookupStreamClient", () => {
+  it("preserves a safe quota rejection before a stream opens without retrying", async () => {
+    const requestStream = vi.fn(async () =>
+      Response.json(
+        {
+          error: "usage.quota_exhausted",
+          params: { reset_at: "2026-11-01T00:00:00Z", provider: "private" },
+          retryable: true,
+        },
+        { status: 429 },
+      ),
+    );
+    const streamHandlers = handlers();
+    createWebContextualLookupStreamClient(requestStream).streamTurn(
+      request,
+      streamHandlers,
+    );
+    await vi.waitFor(() =>
+      expect(streamHandlers.onTransportError).toHaveBeenCalledWith({
+        code: "usage.quota_exhausted",
+        retryable: false,
+        params: {
+          reset_at: "2026-11-01T00:00:00Z",
+          available_actions: ["wait"],
+        },
+      }),
+    );
+    expect(requestStream).toHaveBeenCalledTimes(1);
+  });
   it("parses events split across arbitrary chunks and completes once", async () => {
     const requestStream = vi.fn(async () =>
       responseFromChunks([

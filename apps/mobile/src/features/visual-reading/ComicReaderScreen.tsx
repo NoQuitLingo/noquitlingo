@@ -53,6 +53,7 @@ import {
 } from "@lumoralingo/api";
 import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useUsageCapabilities } from "@lumoralingo/shared";
 import { useReaderChrome } from "@lumoralingo/shared/reader-chrome";
 import {
   ContentActivityBuffer,
@@ -731,6 +732,9 @@ function VisualPageReaderScreen({
   model: MobileVisualReadModel;
 }) {
   const { formatMessage, formatter, locale, t } = useI18n();
+  const usage = useUsageCapabilities();
+  const usageRef = useRef(usage);
+  usageRef.current = usage;
   const { nativeWindFallbacks, colors, surfaces } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
@@ -1378,7 +1382,7 @@ function VisualPageReaderScreen({
   );
 
   const scanCurrentComicOcrPage = useCallback(async () => {
-    if (!isLiveReader()) return;
+    if (!isLiveReader() || !usageRef.current.canGenerate("ocr")) return;
     const pageIndex = currentPageRef.current;
     const pageProtocolIndex = getPageProtocolIndex(pages[pageIndex], pageIndex);
     const requestResourceKey = ocrResourceKey;
@@ -1444,6 +1448,7 @@ function VisualPageReaderScreen({
       });
     } catch (error) {
       if (!isCurrentRequest()) return;
+      usageRef.current.reportFailure("ocr", error);
       if (
         error instanceof ApiError &&
         (await handleDocumentStatus(error.status))
@@ -2671,7 +2676,11 @@ function VisualPageReaderScreen({
                           ? themedStyles.readerBadgeDisabled
                           : null,
                       ]}
-                      disabled={isCurrentOcrLoading || isCurrentOcrScanning}
+                      disabled={
+                        isCurrentOcrLoading ||
+                        isCurrentOcrScanning ||
+                        (!currentOcrOverlay && !usage.canGenerate("ocr"))
+                      }
                       onPress={handleComicOcrControlPress}
                     >
                       {isCurrentOcrLoading || isCurrentOcrScanning ? (

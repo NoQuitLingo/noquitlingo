@@ -37,7 +37,7 @@ const summary = {
 async function ageImages(page: Page) {
   await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("lumoralingo-client-media-index", 1);
+      const request = indexedDB.open("lumoralingo-client-media-index");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });

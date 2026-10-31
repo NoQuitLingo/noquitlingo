@@ -109,6 +109,11 @@ function clipResponse(
 
 async function handlePlayerSupportRoute(route: Route, url: URL) {
   switch (url.pathname) {
+    case "/api/podcast/alignment/capability":
+      expect(route.request().method()).toBe("GET");
+      expect(url.search).toBe("");
+      await fulfillJson(route, { available: true });
+      return true;
     case `/api/podcast/episode/${episodeId}/position`:
       await fulfillJson(route, {
         position_seconds: resumePositionSeconds,

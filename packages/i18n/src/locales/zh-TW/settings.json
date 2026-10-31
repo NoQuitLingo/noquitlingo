@@ -489,5 +489,34 @@
       "viVN": "Tiếng Việt",
       "thTH": "ไทย"
     }
+  },
+  "usage": {
+    "title": "免費方案",
+    "daily": "每日剩餘：{{remaining}} / {{limit}} {{unit}}",
+    "monthly": "每月剩餘：{{remaining}} / {{limit}} {{unit}}",
+    "consumption": "已用 {{used}} · 預留 {{reserved}}",
+    "reset": "重設時間：{{time}}",
+    "active": "進行中的 AI 操作：{{active}} / {{limit}}",
+    "pending": "已提交的工作仍在核實，相關額度繼續預留。",
+    "loading": "正在載入 AI 額度…",
+    "unavailable": "無法載入 AI 額度，請重新整理後再試。",
+    "notOffered": "此伺服器未提供",
+    "features": {
+      "text_ai": "文字 AI",
+      "image_generation": "圖片生成",
+      "paid_speech": "伺服器朗讀",
+      "audio_transcription": "音訊轉錄",
+      "realtime_conversation": "即時對話",
+      "ocr": "頁面 OCR",
+      "realtime_captions": "即時字幕",
+      "interactive_speech": "互動式朗讀"
+    },
+    "units": {
+      "actions": "次",
+      "characters": "字元",
+      "milliseconds": "秒",
+      "images": "張圖片",
+      "pages": "頁"
+    }
   }
 }

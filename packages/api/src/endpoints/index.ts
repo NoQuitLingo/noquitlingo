@@ -27,3 +27,4 @@ export * from "./contextualLookup";
 export * from "./speechSynthesis";
 export * from "./preview-diagnostics";
 export * from "./generatedImages";
+export * from "./usage";

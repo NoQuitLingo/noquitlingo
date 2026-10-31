@@ -46,7 +46,8 @@ vi.mock("expo-file-system", () => ({
   },
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   podcastApi: {
     getCurrentTranscriptionJob: mocks.getCurrentTranscriptionJob,
     getTranscriptionJob: mocks.getTranscriptionJob,

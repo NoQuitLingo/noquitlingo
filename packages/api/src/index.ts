@@ -1,5 +1,6 @@
 export * from "./auth";
 export * from "./registrationChallenge";
+export * from "./usageErrors";
 export * from "./requestDeadline";
 export * from "./apiMutations";
 export * from "./storage";

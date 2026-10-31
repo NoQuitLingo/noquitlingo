@@ -100,7 +100,10 @@ test("podcast intensive interactions emit normalized analytics events", async ({
         await fulfillJson(route, {
           schema_version: 1,
           revision: 1,
-          preferences: { autoPronounce: true },
+          preferences: {
+            autoPronounce: true,
+            lookupPronunciationSource: "server",
+          },
           field_updated_at: {},
           updated_at: null,
         });

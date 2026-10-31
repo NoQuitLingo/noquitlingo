@@ -504,5 +504,34 @@
       "viVN": "Tiếng Việt",
       "thTH": "ไทย"
     }
+  },
+  "usage": {
+    "title": "मुफ़्त प्लान",
+    "daily": "आज शेष: {{remaining}} / {{limit}} {{unit}}",
+    "monthly": "इस महीने शेष: {{remaining}} / {{limit}} {{unit}}",
+    "consumption": "इस्तेमाल {{used}} · आरक्षित {{reserved}}",
+    "reset": "रीसेट: {{time}}",
+    "active": "सक्रिय AI कार्य: {{active}} / {{limit}}",
+    "pending": "भेजे गए कार्य की जाँच जारी है। उसका कोटा आरक्षित रहेगा।",
+    "loading": "AI कोटा लोड हो रहा है…",
+    "unavailable": "AI कोटा लोड नहीं हुआ। फिर कोशिश करने के लिए रीफ़्रेश करें।",
+    "notOffered": "इस सर्वर पर उपलब्ध नहीं",
+    "features": {
+      "text_ai": "टेक्स्ट AI",
+      "image_generation": "इमेज बनाना",
+      "paid_speech": "सर्वर से वाचन",
+      "audio_transcription": "ऑडियो ट्रांसक्रिप्शन",
+      "realtime_conversation": "लाइव बातचीत",
+      "ocr": "पृष्ठ OCR",
+      "realtime_captions": "लाइव कैप्शन",
+      "interactive_speech": "इंटरैक्टिव वाचन"
+    },
+    "units": {
+      "actions": "कार्य",
+      "characters": "अक्षर",
+      "milliseconds": "सेकंड",
+      "images": "इमेज",
+      "pages": "पृष्ठ"
+    }
   }
 }

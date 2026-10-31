@@ -46,6 +46,7 @@ import {
   getPodcastClipPlanScopeKey,
   mergeLookupItemsIntoStudyHighlights,
   useCollocationLoader,
+  useUsageCapabilities,
   usePodcastClipPlan,
   usePodcastAlignmentOffset,
   usePodcastTranscriptAlignment,
@@ -369,6 +370,7 @@ function InteractiveSegmentText({
 
 export default function UnifiedPlayerRoute() {
   const { formatMessage, formatter, t } = useI18n();
+  const usage = useUsageCapabilities();
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const themedPlayerRouteStyles = useThemedStyles(playerRouteStyles);
   const router = useRouter();
@@ -620,29 +622,36 @@ export default function UnifiedPlayerRoute() {
   }, [error, normalizedSourceType]);
 
   const handleAudiobookTranscribe = useCallback(async () => {
+    if (!usage.canGenerate("audio_transcription")) return;
+    const current = authService.captureRuntimeGuard();
     setIsAudiobookTranscribing(true);
     try {
       await transcribeCurrentAudiobook();
+      if (!current()) return;
       showNativeNotice({
         title: describeMessage("content:audiobook.transcriptionStarted"),
         message: describeMessage("content:audiobook.transcriptionBackground"),
         tone: "info",
       });
     } catch (transcriptionError) {
+      if (!current()) return;
+      usage.reportFailure("audio_transcription", transcriptionError);
       reportMobileActionFailure(transcriptionError, {
         operation: "audiobook.intensive.transcription.start",
       });
       showNativeNotice({
         title: describeMessage("content:audiobook.transcriptionFailed"),
-        message: describeMessage(
-          "content:audiobook.transcriptionFailedMessage",
-        ),
+        message: getMobileActionFailureFeedback(transcriptionError, {
+          messageDescriptor: describeMessage(
+            "content:audiobook.transcriptionFailedMessage",
+          ),
+        }).messageDescriptor,
         tone: "warning",
       });
     } finally {
       setIsAudiobookTranscribing(false);
     }
-  }, [transcribeCurrentAudiobook]);
+  }, [transcribeCurrentAudiobook, usage]);
 
   const transcriptDurationSeconds = useMemo(
     () =>
@@ -3290,7 +3299,8 @@ export default function UnifiedPlayerRoute() {
             <Text className="text-text-muted text-sm text-center mt-2">
               {t("player:status.audioStillAvailable")}
             </Text>
-            {normalizedSourceType === "audiobook" ? (
+            {normalizedSourceType === "audiobook" &&
+            usage.isEnabled("audio_transcription") ? (
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel={
@@ -3300,6 +3310,7 @@ export default function UnifiedPlayerRoute() {
                 }
                 className="mt-4 min-h-11 flex-row items-center justify-center gap-2 rounded-xl bg-action-primary-bg px-4"
                 disabled={
+                  !usage.canGenerate("audio_transcription") ||
                   isAudiobookTranscribing ||
                   ["queued", "running", "generating"].includes(
                     transcriptionStatus ?? "",

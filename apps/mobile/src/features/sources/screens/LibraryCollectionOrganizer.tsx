@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import {
   ApiError,
+  isUsageErrorCode,
   type LibraryCollectionAIApplyResponse,
   type LibraryCollectionAIPendingPreviewResponse,
   type LibraryCollectionAIPreviewResponse,
@@ -17,6 +18,8 @@ import {
 } from "@lumoralingo/api";
 import {
   MAX_AI_PREVIEW_BOOKS,
+  useUsageCapabilities,
+  getActionFailureFeedback,
   libraryCollectionOrganizerTitle,
   libraryCollectionPreviewContext,
   hasConfirmedIntentScheme,
@@ -75,6 +78,12 @@ const organizerError = (
     severity: status === 409 ? "warning" : "error",
   });
 
+  if (error instanceof ApiError && isUsageErrorCode(error.code)) {
+    return {
+      message: formatMessage(getActionFailureFeedback(error).messageDescriptor),
+      openSettings: false,
+    };
+  }
   if (status === 409) {
     return {
       message: t("sources:organizer.errors.mobileConflict"),
@@ -156,6 +165,7 @@ function SourceCollectionOrganizer({
 }: LibraryCollectionOrganizerProps) {
   const { formatMessage, formatter, t } = useI18n();
   const router = useRouter();
+  const usage = useUsageCapabilities();
   const requestControllerRef = useRef<AbortController | null>(null);
   const previousPreviewRef = useRef<LibraryCollectionAIPreviewResponse | null>(
     null,
@@ -231,7 +241,12 @@ function SourceCollectionOrganizer({
   };
 
   const runInitialPreview = async () => {
-    if (!normalizedInstruction || initialPreviewTooLarge) return;
+    if (
+      !normalizedInstruction ||
+      initialPreviewTooLarge ||
+      !usage.canGenerate("text_ai")
+    )
+      return;
     const controller = beginRequest();
     setError(null);
     setInitialPreview(null);
@@ -257,6 +272,7 @@ function SourceCollectionOrganizer({
       setStep("initial-preview");
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
+      usage.reportFailure("text_ai", requestError);
       setError(
         organizerError(
           requestError,
@@ -274,6 +290,7 @@ function SourceCollectionOrganizer({
   };
 
   const runPendingPreview = async () => {
+    if (!usage.canGenerate("text_ai")) return;
     const controller = beginRequest();
     setError(null);
     setPendingPreview(null);
@@ -288,6 +305,7 @@ function SourceCollectionOrganizer({
       setStep("pending-preview");
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
+      usage.reportFailure("text_ai", requestError);
       setError(
         organizerError(
           requestError,
@@ -352,6 +370,7 @@ function SourceCollectionOrganizer({
       );
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
+      usage.reportFailure("text_ai", requestError);
       setError(
         organizerError(
           requestError,
@@ -411,6 +430,7 @@ function SourceCollectionOrganizer({
       );
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
+      usage.reportFailure("text_ai", requestError);
       setError(
         organizerError(
           requestError,
@@ -444,7 +464,10 @@ function SourceCollectionOrganizer({
     title: dialogTitle,
     instruction,
     error,
-    previewDisabled: !normalizedInstruction || initialPreviewTooLarge,
+    previewDisabled:
+      !normalizedInstruction ||
+      initialPreviewTooLarge ||
+      !usage.canGenerate("text_ai"),
   };
 
   const surfaceState = ((): LibraryCollectionOrganizerSurfaceState => {
@@ -481,7 +504,9 @@ function SourceCollectionOrganizer({
 
   const trigger: LibraryCollectionOrganizerTrigger = {
     label: triggerLabel,
-    disabled: !pendingModeAvailable && initialPreviewTooLarge,
+    disabled:
+      !usage.canGenerate("text_ai") ||
+      (!pendingModeAvailable && initialPreviewTooLarge),
     ...(!pendingModeAvailable && initialPreviewTooLarge
       ? {
           disabledHint: t("sources:organizer.trigger.limit", {

@@ -39,6 +39,7 @@ jest.mock("../../components/ui/NativeBottomSheet", () => {
 });
 
 jest.mock("@lumoralingo/api", () => ({
+  ...jest.requireActual("@lumoralingo/api"),
   podcastApi: {
     session: {
       getCurrentList: jest.fn(),

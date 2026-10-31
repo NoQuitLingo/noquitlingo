@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   sentenceStudyApi,
+  isUsageErrorCode,
   type CollocationBatchFailure,
   type CollocationBatchResponse,
 } from "@lumoralingo/api";
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
+import { useUsageCapabilities } from "./useUsageCapabilities";
 
 const PREFETCH_DEBOUNCE_MS = 250;
 const PREFETCH_BATCH_LIMIT = 5;
@@ -303,6 +305,10 @@ export function useCollocationLoader(
     publishDiagnostics = false,
   } = options;
 
+  const usage = useUsageCapabilities();
+  const usageRef = useRef(usage);
+  usageRef.current = usage;
+
   // Loading state is reset synchronously with an owner-scope replacement.
   const [isLoading, setIsLoading] = useState(false);
   const [committedScope, setCommittedScope] = useState(() =>
@@ -453,7 +459,11 @@ export function useCollocationLoader(
    */
   const loadCollocations = useCallback(
     async (sentences: string[]): Promise<void> => {
-      if (!enabled || !sentences?.length) {
+      if (
+        !enabled ||
+        !usageRef.current.canGenerate("text_ai") ||
+        !sentences?.length
+      ) {
         return;
       }
 
@@ -545,6 +555,7 @@ export function useCollocationLoader(
               ensureActive();
               if (isAbortError(error)) throw createAbortError();
               if (
+                isUsageErrorCode((error as { code?: unknown })?.code) ||
                 getErrorStatus(error) !== 429 ||
                 attempt >= MAX_OVERLOAD_RETRIES
               ) {
@@ -640,6 +651,10 @@ export function useCollocationLoader(
           } catch (error) {
             ensureActive();
             if (isAbortError(error)) throw createAbortError();
+            if (isUsageErrorCode((error as { code?: unknown })?.code)) {
+              usageRef.current.reportFailure("text_ai", error);
+              throw error;
+            }
             if (getErrorStatus(error) !== 503) throw error;
 
             if (chunk.length > 1 && legacySplitState.remaining >= 2) {
@@ -738,6 +753,7 @@ export function useCollocationLoader(
     (sentences: string[]): void => {
       if (
         !enabled ||
+        !usageRef.current.canGenerate("text_ai") ||
         !mountedRef.current ||
         currentScopeRef.current !== scope ||
         !sentences?.length
@@ -835,6 +851,8 @@ export function useCollocationLoader(
                 catch?: (onRejected: (error: unknown) => void) => unknown;
               };
           const onRejected = (error: unknown) => {
+            if (!controller.signal.aborted)
+              usageRef.current.reportFailure("text_ai", error);
             releasePrefetched();
             clearActivePrefetch();
             if (!controller.signal.aborted && !isAbortError(error)) {

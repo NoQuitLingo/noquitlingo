@@ -1,7 +1,11 @@
 import { useState, useRef, useCallback } from "react";
-import { apiGet, apiPost } from "@lumoralingo/api";
+import { apiGet, apiPost, authService } from "@lumoralingo/api";
 import { message, type MessageDescriptor } from "@lumoralingo/i18n";
-import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
+import {
+  getActionFailureFeedback,
+  reportSharedActionFailure,
+} from "../utils/actionFailureFeedback";
+import { useUsageCapabilities } from "./useUsageCapabilities";
 import {
   DEFAULT_EXPLANATION_LOCALE,
   normalizeExplanationLocale,
@@ -53,6 +57,9 @@ export function useVoicePracticeSession(
     explanationLocale: requestedExplanationLocale = DEFAULT_EXPLANATION_LOCALE,
   }: VoicePracticeLanguageOptions = {},
 ) {
+  const usage = useUsageCapabilities();
+  const usageRef = useRef(usage);
+  usageRef.current = usage;
   const learningLanguage = normalizeLearningLanguage(requestedLearningLanguage);
   const explanationLocale = normalizeExplanationLocale(
     requestedExplanationLocale,
@@ -80,12 +87,14 @@ export function useVoicePracticeSession(
   // Fetch content
   const fetchNextContent = useCallback(
     async (excludeWord?: string) => {
+      const current = authService.captureRuntimeGuard();
       try {
         const url = excludeWord
           ? `/api/voice-practice/next-content?exclude=${encodeURIComponent(excludeWord)}`
           : "/api/voice-practice/next-content";
 
         const data = await apiGet(url);
+        if (!current()) return;
         setState((prev) => ({
           ...prev,
           currentText: data.text,
@@ -104,10 +113,11 @@ export function useVoicePracticeSession(
         await playAudio(data.text);
 
         // Fetch Context
-        if (data.source_word && data.definition) {
+        if (current() && data.source_word && data.definition) {
           fetchContext(data.source_word, data.definition, data.text);
         }
       } catch (error) {
+        if (!current()) return;
         reportSharedActionFailure(error, {
           operation: "voice_practice.content.load",
         });
@@ -121,14 +131,20 @@ export function useVoicePracticeSession(
   );
 
   const fetchContext = async (word: string, def: string, sentence: string) => {
+    if (!usageRef.current.canGenerate("text_ai")) return;
+    const current = authService.captureRuntimeGuard();
+    const owner = usageRef.current;
     try {
       const data = await apiPost("/api/voice-practice/context", {
         word,
         definition: def,
         target_sentence: sentence,
       });
-      setState((prev) => ({ ...prev, contextScenario: data.scenario }));
+      if (current())
+        setState((prev) => ({ ...prev, contextScenario: data.scenario }));
     } catch (error) {
+      if (!current()) return;
+      owner.reportFailure("text_ai", error);
       reportSharedActionFailure(error, {
         operation: "voice_practice.context.load",
         severity: "warning",
@@ -137,6 +153,9 @@ export function useVoicePracticeSession(
   };
 
   const interact = async (intention: "huh" | "got_it" | "continue") => {
+    if (!usageRef.current.canGenerate("text_ai")) return;
+    const current = authService.captureRuntimeGuard();
+    const owner = usageRef.current;
     setState((prev) => ({ ...prev, isLoading: true, errorDescriptor: null }));
     try {
       const body: any = {
@@ -157,6 +176,7 @@ export function useVoicePracticeSession(
       }
 
       const data = await apiPost("/api/voice-practice/interact", body);
+      if (!current()) return;
 
       // Update History
       const currentSnap = { ...state };
@@ -181,7 +201,7 @@ export function useVoicePracticeSession(
           : learningLanguage;
       await playAudio(data.audio_text, languageHint);
 
-      if (data.next_step === "original") {
+      if (current() && data.next_step === "original") {
         // Reset for new round
         setState((prev) => ({
           ...prev,
@@ -194,13 +214,17 @@ export function useVoicePracticeSession(
         fetchNextContent();
       }
     } catch (error) {
+      if (!current()) return;
+      owner.reportFailure("text_ai", error);
       reportSharedActionFailure(error, {
         operation: "voice_practice.interaction.run",
       });
       setState((prev) => ({
         ...prev,
         isLoading: false,
-        errorDescriptor: message("voice:practice.continueError"),
+        errorDescriptor: getActionFailureFeedback(error, {
+          messageDescriptor: message("voice:practice.continueError"),
+        }).messageDescriptor,
       }));
     }
   };
@@ -224,6 +248,7 @@ export function useVoicePracticeSession(
 
   return {
     state,
+    canGenerateText: usage.canGenerate("text_ai"),
     actions: {
       start,
       interact,

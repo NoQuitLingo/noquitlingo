@@ -14,7 +14,12 @@ import {
   canonicalGeneratedImagePath,
   runWithRequestDeadline,
 } from "@lumoralingo/api";
-import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
+import {
+  reportSharedActionFailure,
+  getActionFailureFeedback,
+} from "../utils/actionFailureFeedback";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { useUsageCapabilities } from "./useUsageCapabilities";
 import { openSavedTextResult } from "../localData/features/savedResults";
 import {
   normalizeSourceIds,
@@ -325,6 +330,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     contextualLookupMaxTurns,
     onContextualLookupTelemetry,
   } = options;
+  const usage = useUsageCapabilities();
+  const usageRef = useRef(usage);
+  usageRef.current = usage;
+  const { formatMessage } = useI18n();
   const automaticNetworkAllowed = lookupPolicy !== "local-only";
   const learningLanguage = normalizeLearningLanguage(requestedLearningLanguage);
   const explanationLocale = normalizeExplanationLocale(
@@ -755,11 +764,14 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       };
 
       let hasReportedStreamFailure = false;
-      const showExplanationFailure = () => {
+      const showExplanationFailure = (error?: unknown) => {
         if (isCurrent()) {
           setContextExplanation(
             (current) =>
-              current || "We couldn't load this explanation. Try again.",
+              current ||
+              formatMessage(
+                getActionFailureFeedback(error, {}).messageDescriptor,
+              ),
           );
           setIsExplaining(false);
         }
@@ -776,6 +788,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           if (!isCurrent()) return;
           if (restored) {
             setContextExplanation(restored);
+            setIsExplaining(false);
+            clearCurrentCleanup();
+            return;
+          }
+          if (!usageRef.current.canGenerate("text_ai")) {
             setIsExplaining(false);
             clearCurrentCleanup();
             return;
@@ -805,7 +822,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
               reportSharedActionFailure(error, {
                 operation: "dictionary.explanation.stream",
               });
-              showExplanationFailure();
+              if (isCurrent()) usageRef.current.reportFailure("text_ai", error);
+              showExplanationFailure(error);
             },
           });
 
@@ -822,7 +840,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
               operation: "dictionary.explanation.stream",
             });
           }
-          showExplanationFailure();
+          if (isCurrent()) usageRef.current.reportFailure("text_ai", error);
+          showExplanationFailure(error);
         }
       };
 
@@ -830,7 +849,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
       return cleanup;
     },
-    [cancelActiveExplanation, streamExplanation],
+    [cancelActiveExplanation, streamExplanation, formatMessage],
   );
 
   useEffect(() => {
@@ -1127,6 +1146,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   );
 
   const generateImage = useCallback(async () => {
+    if (!usageRef.current.canGenerate("image_generation")) return;
     const inspector = imageInspectorRef.current;
     const observationContext = lookupObservationContext;
     if (
@@ -1175,6 +1195,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       });
     } catch (error) {
       if (!isCurrent()) return;
+      usageRef.current.reportFailure("image_generation", error);
       emitLookupObservationForContext(observationContext, {
         type: "visualization_failed",
         errorCode: "request_failed",
@@ -1215,7 +1236,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const prefetchContextExplanation = useCallback(
     (word: string, sentence: string, style = "default") => {
-      if (!automaticNetworkAllowed) return;
+      if (!automaticNetworkAllowed || !usageRef.current.canGenerate("text_ai"))
+        return;
       const cleanWord = (word || "").toLowerCase().trim();
       const cleanSentence = (sentence || "").trim();
       const requestedStyle = (style || "default").trim() || "default";
@@ -1244,6 +1266,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             explanation_locale: explanationLocale,
           });
         } catch (error) {
+          usageRef.current.reportFailure("text_ai", error);
           reportSharedActionFailure(error, {
             operation: "dictionary.explanation.prefetch",
             severity: "warning",
@@ -1280,7 +1303,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     isGeneratingImage: Boolean(
       isGeneratingImage && imageInspectorRef.current?.isCurrent(),
     ),
-    imagePrompt,
+    imagePrompt: usage.isEnabled("image_generation") ? imagePrompt : null,
+    canGenerateImage: usage.canGenerate("image_generation"),
+    canGenerateText: usage.canGenerate("text_ai"),
     contextualLookupSession,
     conversation,
     lookupObservationContext,

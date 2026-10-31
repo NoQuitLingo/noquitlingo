@@ -1,5 +1,12 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { authFetch, authService } from "@lumoralingo/api";
+import {
+  authFetch,
+  authService,
+  apiErrorFromResponse,
+  ApiError,
+  isUsageErrorCode,
+} from "@lumoralingo/api";
+import { useUsageCapabilities } from "./useUsageCapabilities";
 import { openSavedTextResult } from "../localData/features/savedResults";
 import { message, type MessageDescriptor } from "@lumoralingo/i18n";
 import {
@@ -36,6 +43,9 @@ export function useSentenceExplainer(
     explanationLocale: requestedExplanationLocale = DEFAULT_EXPLANATION_LOCALE,
   }: SentenceExplainerOptions = {},
 ) {
+  const usage = useUsageCapabilities();
+  const usageRef = useRef(usage);
+  usageRef.current = usage;
   const learningLanguage = normalizeLearningLanguage(requestedLearningLanguage);
   const explanationLocale = normalizeExplanationLocale(
     requestedExplanationLocale,
@@ -85,6 +95,7 @@ export function useSentenceExplainer(
           setExplanations((prev) => ({ ...prev, [stage]: restored }));
           return;
         }
+        if (!usageRef.current.canGenerate("text_ai")) return;
         const response = await authFetch("/api/sentence-study/simplify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -99,7 +110,8 @@ export function useSentenceExplainer(
           signal: controller.signal,
         });
 
-        if (!response.ok) throw new Error("Failed to fetch explanation");
+        if (!response.ok)
+          throw await apiErrorFromResponse(response, "Explanation unavailable");
         if (!response.body) throw new Error("No response body");
 
         // Handle Streaming
@@ -127,6 +139,7 @@ export function useSentenceExplainer(
         let accumulated = "",
           completed = false,
           failed = false;
+        let usageError: unknown = null;
         const lines = text.split("\n");
         for (const line of lines) {
           if (line.startsWith("data: ")) {
@@ -134,7 +147,15 @@ export function useSentenceExplainer(
               const data = JSON.parse(line.slice(6));
               if (data.type === "chunk") accumulated += data.content;
               else if (data.type === "done") completed = true;
-              else if (data.type === "error") failed = true;
+              else if (data.type === "error") {
+                failed = true;
+                if (isUsageErrorCode(data.code))
+                  usageError = new ApiError(429, "AI unavailable", undefined, {
+                    code: data.code,
+                    params: data.params ?? {},
+                    retryable: false,
+                  });
+              }
             } catch (e) {
               // ignore
             }
@@ -142,6 +163,7 @@ export function useSentenceExplainer(
         }
 
         if (!current()) return;
+        if (usageError) throw usageError;
         if (!completed || failed) throw new Error("incomplete_explanation");
         setExplanations((prev) => ({ ...prev, [stage]: accumulated }));
         await saved?.save(accumulated).catch(() => undefined);
@@ -151,6 +173,7 @@ export function useSentenceExplainer(
           !(errorValue instanceof Error) ||
           errorValue.name !== "AbortError"
         ) {
+          usageRef.current.reportFailure("text_ai", errorValue);
           reportSharedActionFailure(errorValue, {
             operation: "sentence.explanation.generate",
           });

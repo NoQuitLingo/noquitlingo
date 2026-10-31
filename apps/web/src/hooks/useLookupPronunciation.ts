@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useUsageCapabilities } from "@lumoralingo/shared";
 import type {
   LookupPronunciationSource,
   LookupPronunciationServerProvider,
@@ -36,6 +37,11 @@ export function useLookupPronunciation({
   serverProvider = "default",
   onStarted,
 }: LookupPronunciationOptions) {
+  const usage = useUsageCapabilities();
+  const usageRef = useRef(usage);
+  useEffect(() => {
+    usageRef.current = usage;
+  }, [usage]);
   const activeServerProvider = source === "server" ? serverProvider : "default";
   const [isPlaying, setIsPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -50,6 +56,8 @@ export function useLookupPronunciation({
     (trigger: PronunciationTrigger = "explicit") => {
       const term = text?.trim();
       if (!enabled || !term || document.hidden) return;
+      if (source === "server" && !usageRef.current.canGenerate("paid_speech"))
+        return;
       stopOwned.current();
       stopActivePronunciation?.();
       setFailed(false);
@@ -77,6 +85,8 @@ export function useLookupPronunciation({
         if (generation.current !== epoch) return;
         stop();
         if (error) {
+          if (source === "server")
+            usageRef.current.reportFailure("paid_speech", error);
           setFailed(trigger === "explicit");
           reportWebActionFailure(error, {
             operation: "lookup.pronunciation.play",

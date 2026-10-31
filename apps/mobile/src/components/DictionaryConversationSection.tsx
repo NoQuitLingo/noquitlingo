@@ -13,7 +13,11 @@ import {
 import { Mic, RefreshCw, Send, Square } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
+import {
+  getActionFailureFeedback,
+  type ContextualLookupConversationViewModel,
+} from "@lumoralingo/shared";
+import { isUsageErrorCode } from "@lumoralingo/api";
 
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
@@ -168,7 +172,7 @@ export const DictionaryConversationSection = memo(
     conversation,
     onLatestUserLayout,
   }: ConversationSectionProps) {
-    const { t } = useI18n();
+    const { t, formatMessage } = useI18n();
     const { colors } = useMobileTheme();
     const themedStyles = useThemedStyles(styles);
     const previousStatusRef = useRef(conversation.data.status);
@@ -296,7 +300,12 @@ export const DictionaryConversationSection = memo(
                 {message.role === "assistant" && message.status === "error" ? (
                   <View accessibilityRole="alert" style={themedStyles.error}>
                     <Text style={themedStyles.errorText}>
-                      {t("dictionary:conversation.answerFailed")}
+                      {isUsageErrorCode(message.error?.code)
+                        ? formatMessage(
+                            getActionFailureFeedback(message.error)
+                              .messageDescriptor,
+                          )
+                        : t("dictionary:conversation.answerFailed")}
                     </Text>
                     {message.error?.retryable ? (
                       <Pressable
@@ -321,7 +330,9 @@ export const DictionaryConversationSection = memo(
         })}
         {error && messages.length === 0 ? (
           <Text accessibilityRole="alert" style={themedStyles.errorText}>
-            {t("dictionary:conversation.answerFailed")}
+            {isUsageErrorCode(error.code)
+              ? formatMessage(getActionFailureFeedback(error).messageDescriptor)
+              : t("dictionary:conversation.answerFailed")}
           </Text>
         ) : null}
       </View>

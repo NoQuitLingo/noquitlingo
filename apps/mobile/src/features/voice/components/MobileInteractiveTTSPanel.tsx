@@ -14,6 +14,7 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useUsageCapabilities } from "@lumoralingo/shared";
 
 import {
   fetchInteractiveTTSProfiles,
@@ -51,6 +52,7 @@ export default function MobileInteractiveTTSPanel({
   onConnectionStateChange,
 }: MobileInteractiveTTSPanelProps = {}) {
   const { formatMessage, t } = useI18n();
+  const usage = useUsageCapabilities();
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const [profiles, setProfiles] = useState<InteractiveTTSProfile[]>([]);
@@ -149,6 +151,7 @@ export default function MobileInteractiveTTSPanel({
   const connect = async () => {
     if (
       disabled ||
+      !usage.canGenerate("interactive_speech") ||
       connectionState !== "disconnected" ||
       connectInFlightRef.current ||
       !selectedProfileId
@@ -195,9 +198,10 @@ export default function MobileInteractiveTTSPanel({
       },
       onError: (event) => {
         if (!mountedRef.current) return;
+        usage.reportFailure("interactive_speech", event);
         setError(
           getMobileActionFailureFeedback(
-            { code: event.code },
+            event,
             {
               titleDescriptor: describeMessage(
                 "voice:interactive.errors.connectionStoppedTitle",
@@ -294,6 +298,7 @@ export default function MobileInteractiveTTSPanel({
         mountedRef.current &&
         connectionGenerationRef.current === generation
       ) {
+        usage.reportFailure("interactive_speech", cause);
         setConnectionState("disconnected");
         setError(
           getMobileActionFailureFeedback(
@@ -316,7 +321,14 @@ export default function MobileInteractiveTTSPanel({
 
   const streamText = async () => {
     const client = clientRef.current;
-    if (!client || !connected || utteranceActive || !text.trim()) return;
+    if (
+      !usage.canGenerate("interactive_speech") ||
+      !client ||
+      !connected ||
+      utteranceActive ||
+      !text.trim()
+    )
+      return;
     const generation = streamGenerationRef.current + 1;
     streamGenerationRef.current = generation;
     setError(null);
@@ -525,6 +537,7 @@ export default function MobileInteractiveTTSPanel({
             disabled={
               disabled ||
               connectionState !== "disconnected" ||
+              !usage.canGenerate("interactive_speech") ||
               !selectedProfileId
             }
             icon={
@@ -547,7 +560,13 @@ export default function MobileInteractiveTTSPanel({
           />
         )}
         <ActionButton
-          disabled={disabled || !connected || utteranceActive || !text.trim()}
+          disabled={
+            disabled ||
+            !usage.canGenerate("interactive_speech") ||
+            !connected ||
+            utteranceActive ||
+            !text.trim()
+          }
           icon={<Play size={16} color={colors.text.inverse} />}
           label={t("voice:interactive.speakText")}
           onPress={() => void streamText()}

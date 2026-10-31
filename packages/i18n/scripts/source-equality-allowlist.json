@@ -385,6 +385,9 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "fr-FR": {
+    "settings:usage.units.actions": "actions",
+    "settings:usage.units.images": "images",
+    "settings:usage.units.pages": "pages",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",

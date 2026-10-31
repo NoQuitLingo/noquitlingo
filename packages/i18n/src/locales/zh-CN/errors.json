@@ -55,5 +55,15 @@
     "episodeNotStartedMessage": "无法开始转录这一集，请重试。",
     "audiobookNotStartedMessage": "无法开始转录这个有声书，请重试。",
     "recordingNotStartedMessage": "无法转录这段录音，请重试。"
+  },
+  "usage": {
+    "title": "AI 额度",
+    "rateLimited": "AI 请求过于频繁，请稍后再试。",
+    "concurrencyLimited": "请先完成一个进行中的 AI 操作，再开始新操作。",
+    "quotaExhausted": "免费 AI 额度已用完，请在账户页查看重置时间。",
+    "quotaResets": "免费 AI 额度已用完，请在 {{resetAt, datetime(dateStyle: medium; timeStyle: short)}} 后再试。",
+    "temporarilyUnavailable": "AI 暂时不可用，阅读和已有内容仍可使用。",
+    "operationConflict": "此操作已存在，请先查看其状态，再开始新操作。",
+    "emailVerificationRequired": "使用平台提供的 AI 前，请先验证账户邮箱。"
   }
 }

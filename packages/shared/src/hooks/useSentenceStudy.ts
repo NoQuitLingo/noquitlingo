@@ -39,7 +39,11 @@ import {
 import { useWordExplainer } from "./useWordExplainer";
 import { useSentenceStudyCompletion } from "./useSentenceStudyCompletion";
 import { getPlatformAdapter } from "../platform/adapter";
-import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
+import {
+  reportSharedActionFailure,
+  getActionFailureFeedback,
+} from "../utils/actionFailureFeedback";
+import { useUsageCapabilities } from "./useUsageCapabilities";
 import {
   DEFAULT_EXPLANATION_LOCALE,
   normalizeExplanationLocale,
@@ -96,6 +100,9 @@ export function useSentenceStudy(
 ) {
   // The cache boundary keys this owner by scope, canonical ID and revision.
   // Revalidation is not a new initial cursor/counter seed for a running session.
+  const usage = useUsageCapabilities();
+  const usageRef = useRef(usage);
+  usageRef.current = usage;
   const seed = useRef(content).current;
   const sourceId = seed.core.id;
   const sourceType = seed.core.source_type;
@@ -788,10 +795,12 @@ export function useSentenceStudy(
           setSimplifiedText(restored);
           return;
         }
+        if (!usageRef.current.canGenerate("text_ai")) return;
         const res = await sentenceStudyApi.simplify(input);
         let text = "",
           completed = false,
           failed = false;
+        let streamError: Error | null = null;
         await parseJSONSSEStream(res, {
           onChunk: (c) => {
             if (current()) {
@@ -805,23 +814,28 @@ export function useSentenceStudy(
               completed = true;
             }
           },
-          onError: () => {
+          onError: (error) => {
             failed = true;
+            streamError = error;
           },
         });
-        if (failed) throw new Error("Simplification stream failed");
+        if (failed)
+          throw streamError ?? new Error("Simplification stream failed");
         if (current() && completed)
           await saved?.save(text).catch(() => undefined);
       } catch (error) {
         if (!current()) return;
+        usageRef.current.reportFailure("text_ai", error);
         reportSharedActionFailure(error, {
           operation: "sentence_study.explanation.load",
         });
         setSimplifiedText(null);
         setSimplificationErrorDescriptor(
-          describeMessage(
-            "learning:sentenceStudy.errors.explanationUnavailableMessage",
-          ),
+          getActionFailureFeedback(error, {
+            messageDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.explanationUnavailableMessage",
+            ),
+          }).messageDescriptor,
         );
       } finally {
         if (current()) setIsSimplifying(false);

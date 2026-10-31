@@ -55,5 +55,15 @@
     "episodeNotStartedMessage": "ไม่สามารถเริ่มถอดเสียงตอนนี้ได้ โปรดลองอีกครั้ง",
     "audiobookNotStartedMessage": "ไม่สามารถเริ่มถอดเสียงหนังสือเสียงนี้ได้ โปรดลองอีกครั้ง",
     "recordingNotStartedMessage": "ไม่สามารถถอดเสียงไฟล์บันทึกนี้ได้ โปรดลองอีกครั้ง"
+  },
+  "usage": {
+    "title": "โควตา AI",
+    "rateLimited": "มีคำขอ AI มากเกินไป โปรดรอสักครู่ก่อนลองอีกครั้ง",
+    "concurrencyLimited": "ทำงาน AI ที่กำลังทำอยู่ให้เสร็จก่อนเริ่มงานใหม่",
+    "quotaExhausted": "คุณใช้โควตา AI ฟรีหมดแล้ว ดูเวลารีเซ็ตได้ในบัญชี",
+    "quotaResets": "คุณใช้โควตา AI ฟรีหมดแล้ว ลองอีกครั้งหลัง {{resetAt, datetime(dateStyle: medium; timeStyle: short)}}",
+    "temporarilyUnavailable": "AI ไม่พร้อมใช้งานชั่วคราว คุณยังอ่านและใช้เนื้อหาที่มีอยู่ได้",
+    "operationConflict": "มีงานนี้อยู่แล้ว ตรวจสอบสถานะก่อนเริ่มงานใหม่",
+    "emailVerificationRequired": "ยืนยันอีเมลบัญชีเพื่อใช้ AI ที่แพลตฟอร์มสนับสนุนค่าใช้จ่าย"
   }
 }

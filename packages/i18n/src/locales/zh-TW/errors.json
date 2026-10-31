@@ -55,5 +55,15 @@
     "episodeNotStartedMessage": "無法開始轉錄這一集，請重試。",
     "audiobookNotStartedMessage": "無法開始轉錄這個有聲書，請重試。",
     "recordingNotStartedMessage": "無法轉錄這段錄音，請重試。"
+  },
+  "usage": {
+    "title": "AI 額度",
+    "rateLimited": "AI 請求過於頻繁，請稍後再試。",
+    "concurrencyLimited": "請先完成一個進行中的 AI 操作，再開始新操作。",
+    "quotaExhausted": "免費 AI 額度已用完，請在帳戶頁查看重設時間。",
+    "quotaResets": "免費 AI 額度已用完，請在 {{resetAt, datetime(dateStyle: medium; timeStyle: short)}} 後再試。",
+    "temporarilyUnavailable": "AI 暫時無法使用，閱讀和既有內容仍可使用。",
+    "operationConflict": "此操作已存在，請先查看其狀態，再開始新操作。",
+    "emailVerificationRequired": "使用平台提供的 AI 前，請先驗證帳戶電子郵件。"
   }
 }

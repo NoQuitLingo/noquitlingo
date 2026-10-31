@@ -1,3 +1,5 @@
+import { ApiError, isUsageErrorCode, safeUsageParams } from "@lumoralingo/api";
+
 export interface SSEHandlers {
   onChunk?: (content: string) => void;
   onDone?: (data: any) => void;
@@ -102,7 +104,15 @@ export async function parseJSONSSEStream(
           hasProcessedDone = true;
           onDone?.(data);
         } else if (data.type === "error") {
-          onError?.(new Error(data.message || "Stream error"));
+          onError?.(
+            isUsageErrorCode(data.code)
+              ? new ApiError(429, "AI unavailable", undefined, {
+                  code: data.code,
+                  params: safeUsageParams(data.params),
+                  retryable: false,
+                })
+              : new Error("Stream error"),
+          );
         } else {
           onEvent?.(data.type, data);
         }

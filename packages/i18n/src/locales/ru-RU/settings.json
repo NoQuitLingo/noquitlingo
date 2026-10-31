@@ -534,5 +534,34 @@
       "viVN": "Tiếng Việt",
       "thTH": "ไทย"
     }
+  },
+  "usage": {
+    "title": "Бесплатный план",
+    "daily": "На сегодня осталось: {{remaining}} / {{limit}} {{unit}}",
+    "monthly": "На месяц осталось: {{remaining}} / {{limit}} {{unit}}",
+    "consumption": "Использовано: {{used}} · Зарезервировано: {{reserved}}",
+    "reset": "Сброс: {{time}}",
+    "active": "Активные операции ИИ: {{active}} / {{limit}}",
+    "pending": "Отправленная задача ещё проверяется. Её лимит остаётся зарезервированным.",
+    "loading": "Загрузка лимитов ИИ…",
+    "unavailable": "Не удалось загрузить лимиты ИИ. Обновите, чтобы повторить.",
+    "notOffered": "Не предоставляется этим сервером",
+    "features": {
+      "text_ai": "Текстовый ИИ",
+      "image_generation": "Генерация изображений",
+      "paid_speech": "Речь на сервере",
+      "audio_transcription": "Расшифровка аудио",
+      "realtime_conversation": "Разговор в реальном времени",
+      "ocr": "OCR страниц",
+      "realtime_captions": "Субтитры в реальном времени",
+      "interactive_speech": "Интерактивная речь"
+    },
+    "units": {
+      "actions": "действий",
+      "characters": "символов",
+      "milliseconds": "секунд",
+      "images": "изображений",
+      "pages": "страниц"
+    }
   }
 }

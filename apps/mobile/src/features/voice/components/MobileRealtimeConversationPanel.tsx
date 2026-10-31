@@ -24,6 +24,7 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useUsageCapabilities } from "@lumoralingo/shared";
 import { useSavedVoiceHistory, useCacheAdmission } from "@lumoralingo/shared";
 import { authService } from "@lumoralingo/api";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
@@ -98,6 +99,7 @@ export default function MobileRealtimeConversationPanel({
   title,
 }: MobileRealtimeConversationPanelProps = {}) {
   const { formatMessage, formatter, t } = useI18n();
+  const usage = useUsageCapabilities();
   const { colors } = useMobileTheme();
   const resolvedCaption = caption ?? t("voice:conversation.defaultCaption");
   const resolvedStartLabel = startLabel ?? t("voice:conversation.startSession");
@@ -259,6 +261,7 @@ export default function MobileRealtimeConversationPanel({
   const startSession = async () => {
     if (
       disabled ||
+      !usage.canGenerate("realtime_conversation") ||
       connectionState !== "disconnected" ||
       startInFlightRef.current
     ) {
@@ -368,9 +371,10 @@ export default function MobileRealtimeConversationPanel({
       },
       onError: (event) => {
         if (!mountedRef.current) return;
+        usage.reportFailure("realtime_conversation", event);
         setError(
           getMobileActionFailureFeedback(
-            { code: event.code },
+            event,
             {
               titleDescriptor: describeMessage(
                 "voice:conversation.errors.conversationStoppedTitle",
@@ -540,6 +544,7 @@ export default function MobileRealtimeConversationPanel({
       if (playerRef.current === player) playerRef.current = null;
       startInFlightRef.current = false;
       if (mountedRef.current && sessionGenerationRef.current === generation) {
+        usage.reportFailure("realtime_conversation", cause);
         setConnectionState("disconnected");
         setPhase("error");
         setError(
@@ -734,20 +739,30 @@ export default function MobileRealtimeConversationPanel({
 
       <View style={themedStyles.buttonRow}>
         {!connected ? (
-          <ActionButton
-            disabled={disabled || connectionState !== "disconnected"}
-            icon={
-              connectionState === "connecting" ? (
-                <ActivityIndicator size="small" color={colors.text.inverse} />
-              ) : (
-                <Mic size={16} color={colors.text.inverse} />
-              )
-            }
-            label={resolvedStartLabel}
-            onPress={() => void startSession()}
-            primary
-            testID="conversation-start"
-          />
+          usage.isEnabled("realtime_conversation") ? (
+            <ActionButton
+              disabled={
+                disabled ||
+                !usage.canGenerate("realtime_conversation") ||
+                connectionState !== "disconnected"
+              }
+              icon={
+                connectionState === "connecting" ? (
+                  <ActivityIndicator size="small" color={colors.text.inverse} />
+                ) : (
+                  <Mic size={16} color={colors.text.inverse} />
+                )
+              }
+              label={resolvedStartLabel}
+              onPress={() => void startSession()}
+              primary
+              testID="conversation-start"
+            />
+          ) : (
+            <Text style={themedStyles.status}>
+              {t("settings:usage.notOffered")}
+            </Text>
+          )
         ) : (
           <ActionButton
             icon={<MicOff size={16} color={colors.text.primary} />}

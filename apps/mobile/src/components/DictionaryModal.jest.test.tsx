@@ -98,6 +98,7 @@ jest.mock("expo-speech", () => ({
 }));
 
 jest.mock("@lumoralingo/api", () => ({
+  ...jest.requireActual("@lumoralingo/api"),
   speechSynthesisApi: { synthesize: jest.fn() },
   vocabularyApi: {
     getContexts: jest.fn(),

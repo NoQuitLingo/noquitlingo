@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { File } from "expo-file-system";
 import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
+import { useUsageCapabilities } from "@lumoralingo/shared";
 import {
   podcastTaskActivity,
   type ActivityResourceRef,
@@ -49,6 +50,9 @@ export function usePodcastIntensiveListeningAction({
   onTranscriptStatusPolled,
 }: UsePodcastIntensiveListeningActionOptions) {
   const router = useRouter();
+  const usage = useUsageCapabilities();
+  const usageRef = useRef(usage);
+  usageRef.current = usage;
   const downloadMap = useDownloadStore((state) => state.downloads);
   const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
   const transcriptPollTimersRef = useRef<
@@ -251,6 +255,7 @@ export function usePodcastIntensiveListeningAction({
         return;
       }
 
+      if (!usageRef.current.canGenerate("audio_transcription")) return;
       if (!podcastScopeKey) {
         showNativeNotice({
           title: describeMessage("podcast:transcription.preparingAccountTitle"),
@@ -405,6 +410,7 @@ export function usePodcastIntensiveListeningAction({
         if (!isStillActive(actionEpisodeId)) {
           return;
         }
+        usageRef.current.reportFailure("audio_transcription", error);
         reportMobileActionFailure(error, {
           operation: "podcast.transcription.start",
         });

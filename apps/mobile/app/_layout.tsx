@@ -71,7 +71,10 @@ import {
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { startMobileQueryLifecycle } from "../src/lib/queryLifecycle";
 import { getMobileClientCache } from "../src/lib/mobileClientCache";
-import { bindClientReadQueryCache } from "@lumoralingo/shared";
+import {
+  bindClientReadQueryCache,
+  UsageCapabilitiesProvider,
+} from "@lumoralingo/shared";
 import { bindMobileClientReadDiagnostics } from "../src/features/diagnostics/clientReadDiagnostics";
 import { bindMobileLibraryReadDiagnostics } from "../src/features/diagnostics/libraryReadDiagnostics";
 import { bindMobileClientReadStorageProbe } from "../src/features/diagnostics/clientReadStorageProbe";
@@ -663,18 +666,20 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <I18nProvider runtime={i18nRuntime}>
         <QueryClientProvider client={queryClient}>
-          <SafeAreaProvider>
-            {directionRestartFailed ? (
-              <MobileAppThemeScope
-                preference={useSettingsStore.getState().theme}
-                style={{ flex: 1 }}
-              >
-                <MobileLayoutDirectionRecovery onLayout={onRecoveryLayout} />
-              </MobileAppThemeScope>
-            ) : (
-              <LocaleSynchronizedApp />
-            )}
-          </SafeAreaProvider>
+          <UsageCapabilitiesProvider cache={getMobileClientCache()}>
+            <SafeAreaProvider>
+              {directionRestartFailed ? (
+                <MobileAppThemeScope
+                  preference={useSettingsStore.getState().theme}
+                  style={{ flex: 1 }}
+                >
+                  <MobileLayoutDirectionRecovery onLayout={onRecoveryLayout} />
+                </MobileAppThemeScope>
+              ) : (
+                <LocaleSynchronizedApp />
+              )}
+            </SafeAreaProvider>
+          </UsageCapabilitiesProvider>
         </QueryClientProvider>
       </I18nProvider>
     </GestureHandlerRootView>

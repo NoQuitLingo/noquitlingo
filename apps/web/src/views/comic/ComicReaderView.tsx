@@ -20,6 +20,7 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useUsageCapabilities } from "@lumoralingo/shared";
 import {
   ContentActivityBuffer,
   getVisualReaderNotice,
@@ -668,6 +669,11 @@ function ComicReaderContent({
 }: {
   model: ReturnType<typeof useWebComicReadModel>;
 }) {
+  const usage = useUsageCapabilities();
+  const usageRef = useRef(usage);
+  useEffect(() => {
+    usageRef.current = usage;
+  }, [usage]);
   const { t } = useI18n();
   const navigate = useNavigate();
   const { itemId = "" } = useParams();
@@ -1645,7 +1651,12 @@ function ComicReaderContent({
   );
 
   const handleRequestOcrScan = useCallback(async () => {
-    if (!readerActiveRef.current || pageCountRef.current <= 0) return;
+    if (
+      !readerActiveRef.current ||
+      pageCountRef.current <= 0 ||
+      !usageRef.current.canGenerate("ocr")
+    )
+      return;
     const pageIndex = currentPageRef.current;
     const requestSeq = ocrRequestSeqRef.current + 1;
     ocrRequestSeqRef.current = requestSeq;
@@ -1664,6 +1675,7 @@ function ComicReaderContent({
       applyOcrResponse(response, "scan");
     } catch (error) {
       if (ocrRequestSeqRef.current !== requestSeq) return;
+      usageRef.current.reportFailure("ocr", error);
       await handleDocumentFailure(error);
       setCurrentOcrResult(null);
       setOcrStatus(
@@ -1738,7 +1750,9 @@ function ComicReaderContent({
         ocrStatus={ocrStatus}
         ocrStatusMessage={ocrStatusMessage}
         studyWordSet={studyWordSet}
-        onRequestOcrScan={handleRequestOcrScan}
+        onRequestOcrScan={
+          usage.canGenerate("ocr") ? handleRequestOcrScan : undefined
+        }
         onOcrTokenLookup={handleOcrTokenLookup}
         onBack={() => navigateBackOr(navigate, "/comic")}
         onBackToLibrary={() => navigate("/comic")}

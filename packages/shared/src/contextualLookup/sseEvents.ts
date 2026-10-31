@@ -1,3 +1,4 @@
+import { isUsageErrorCode, safeUsageParams } from "@lumoralingo/api";
 import type {
   ContextualLookupErrorCode,
   ContextualLookupSseEvent,
@@ -42,7 +43,8 @@ export function parseContextualLookupSseEvent(
   if (value.type === "error") {
     if (
       typeof value.code !== "string" ||
-      !KNOWN_ERROR_CODES.has(value.code as ContextualLookupErrorCode) ||
+      (!KNOWN_ERROR_CODES.has(value.code as ContextualLookupErrorCode) &&
+        !isUsageErrorCode(value.code)) ||
       typeof value.message !== "string" ||
       !value.message ||
       typeof value.retryable !== "boolean"
@@ -53,7 +55,10 @@ export function parseContextualLookupSseEvent(
       type: "error",
       code: value.code as ContextualLookupErrorCode,
       message: value.message,
-      retryable: value.retryable,
+      retryable: isUsageErrorCode(value.code) ? false : value.retryable,
+      ...(isUsageErrorCode(value.code)
+        ? { params: safeUsageParams(value.params) }
+        : {}),
     };
   }
   throw new ContextualLookupSseProtocolError("Unknown SSE event type.");

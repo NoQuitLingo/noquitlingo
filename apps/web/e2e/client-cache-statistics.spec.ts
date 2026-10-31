@@ -297,22 +297,31 @@ test("statistics survives restart, renders all four saved representations before
       }),
     ).toHaveCount(0);
     await expect(page.getByRole("alert")).toHaveCount(0);
-    await page
-      .getByRole("button", { name: "Refresh learning insights", exact: true })
-      .click();
-    const refreshNotice = page
-      .getByRole("status")
-      .filter({ hasText: "Couldn't update your stats." });
-    await expect(refreshNotice).toHaveText("Couldn't update your stats.");
-    await page.clock.fastForward(5_000);
-    await expect(refreshNotice).toHaveCount(0);
+    await expect(
+      page.getByRole("button", {
+        name: "Refresh learning insights",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await expect(page.getByText("Couldn't update your stats.")).toHaveCount(0);
     await expect(page.getByText("2h", { exact: true })).toBeVisible();
+    await expect(page.getByText("90%", { exact: true })).toBeVisible();
     await expect(page.getByText("private backend diagnostic")).toHaveCount(0);
+    await expectPersistedStats(page, "00000000-0000-4000-8000-000000000002", 9);
     phase = "recovered";
-    await page
-      .getByRole("button", { name: "Refresh learning insights", exact: true })
-      .click();
+    await page.reload();
+    await expect
+      .poll(() =>
+        requests
+          .filter(
+            (item) => item.phase === "recovered" && item.lane !== "receipts",
+          )
+          .map((item) => item.lane)
+          .sort(),
+      )
+      .toEqual(["profile", "snapshot"]);
     await expect(page.getByText("3h", { exact: true })).toBeVisible();
+    await expectPersistedStats(page, "00000000-0000-4000-8000-000000000003", 9);
     await expect(page.getByRole("alert")).toHaveCount(0);
   } finally {
     releaseTotals();

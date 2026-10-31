@@ -18,14 +18,24 @@ import {
   type AudioPlayer,
   type AudioRecorder,
 } from "expo-audio";
-import { authFetch, authService, apiGet } from "@lumoralingo/api";
+import {
+  authFetch,
+  authService,
+  apiGet,
+  apiErrorFromResponse,
+} from "@lumoralingo/api";
+import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import {
   message as describeMessage,
   type MessageDescriptor,
   type MessageKey,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { createBackendResolver } from "@lumoralingo/shared";
+import {
+  createBackendResolver,
+  useUsageCapabilities,
+  useCacheAdmission,
+} from "@lumoralingo/shared";
 import {
   Beaker,
   Mic,
@@ -74,41 +84,7 @@ type VoiceLabConfig = Partial<Record<Provider, VoiceLabProviderConfig>>;
 type VoiceLabTab = "loop" | Provider;
 type DeepgramSubTab = "live" | "agent" | "tools";
 
-type VoiceLabHttpFailure = Error & {
-  status: number;
-  details?: unknown;
-};
-
-const createVoiceLabHttpFailure = async (
-  response: Response,
-  fallbackMessage: string,
-): Promise<VoiceLabHttpFailure> => {
-  let details: unknown;
-  let message = fallbackMessage;
-  try {
-    const payload = (await response.json()) as {
-      detail?: string | { message?: string; code?: string };
-    };
-    details = payload.detail;
-    if (typeof payload.detail === "string" && payload.detail.trim()) {
-      message = payload.detail.trim();
-    } else if (
-      payload.detail &&
-      typeof payload.detail === "object" &&
-      typeof payload.detail.message === "string" &&
-      payload.detail.message.trim()
-    ) {
-      message = payload.detail.message.trim();
-    }
-  } catch {
-    // Keep the stable fallback message.
-  }
-
-  const failure = new Error(message) as VoiceLabHttpFailure;
-  failure.status = response.status;
-  failure.details = details;
-  return failure;
-};
+const createVoiceLabHttpFailure = apiErrorFromResponse;
 type ConversationLoopStatus =
   | "idle"
   | "recording"
@@ -171,6 +147,11 @@ function getProviderAccent(provider: Provider, colors: ColorTokens): string {
 
 export default function VoiceLabScreen() {
   const { formatMessage, formatter, t } = useI18n();
+  const usage = useUsageCapabilities();
+  const admission = useCacheAdmission(getMobileClientCache());
+  const hosted =
+    usage.status !== "unmanaged" &&
+    usage.snapshot?.enforcement !== "self_hosted";
   const { colors, surfaces, nativeWindFallbacks } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
@@ -216,8 +197,10 @@ export default function VoiceLabScreen() {
     refetch,
     isFetching,
   } = useQuery({
-    queryKey: ["voice-lab", "config"],
-    queryFn: () => apiGet("/api/voice-lab/config") as Promise<VoiceLabConfig>,
+    queryKey: ["voice-lab", "config", admission.scope, admission.epoch],
+    queryFn: ({ signal }) =>
+      apiGet("/api/voice-lab/config", { signal }) as Promise<VoiceLabConfig>,
+    enabled: Boolean(admission.scope),
   });
 
   useEffect(() => {
@@ -325,6 +308,7 @@ export default function VoiceLabScreen() {
   }, [cleanupPlayback, cleanupRecording, disconnectLiveProbe]);
 
   const handleTtsTest = async () => {
+    if (!usage.canGenerate("paid_speech")) return;
     if (!ttsText.trim()) {
       setTtsValidationMessage(describeMessage("voice:lab.tts.validation"));
       return;
@@ -356,6 +340,7 @@ export default function VoiceLabScreen() {
       playbackSoundRef.current = sound;
     } catch (error) {
       if (controller.signal.aborted) return;
+      usage.reportFailure("paid_speech", error);
       const feedback = getMobileActionFailureFeedback(
         error,
         {
@@ -817,7 +802,8 @@ export default function VoiceLabScreen() {
   );
 
   const renderRequestTtsCheck = () => {
-    const disabled = loadingTts || diagnosticsBusy;
+    const disabled =
+      loadingTts || diagnosticsBusy || !usage.canGenerate("paid_speech");
     return (
       <View style={themedStyles.labCard} testID="voice-lab-request-tts">
         <View style={themedStyles.cardHeadingRow}>
@@ -1300,53 +1286,76 @@ export default function VoiceLabScreen() {
           </View>
         ) : null}
 
-        <View style={themedStyles.tabRailShell}>
-          <ScrollView
-            accessibilityRole="tablist"
-            contentContainerStyle={themedStyles.tabRail}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-          >
-            <VoiceLabTabButton
-              activeTab={activeTab}
-              disabled={activeRealtimePanel != null}
-              id="loop"
-              label={t("voice:lab.tabs.conversationFlow")}
-              onSelect={selectLabTab}
-            />
-            <VoiceLabTabButton
-              activeTab={activeTab}
-              disabled={activeRealtimePanel != null}
-              id="google"
-              label={t("voice:lab.tabs.google")}
-              onSelect={selectLabTab}
-            />
-            <VoiceLabTabButton
-              activeTab={activeTab}
-              disabled={activeRealtimePanel != null}
-              id="deepgram"
-              label={t("voice:lab.tabs.deepgram")}
-              onSelect={selectLabTab}
-            />
-            <VoiceLabTabButton
-              activeTab={activeTab}
-              disabled={activeRealtimePanel != null}
-              id="elevenlabs"
-              label={t("voice:lab.tabs.elevenlabs")}
-              onSelect={selectLabTab}
-            />
-            <VoiceLabTabButton
-              activeTab={activeTab}
-              disabled={activeRealtimePanel != null}
-              id="dashscope"
-              label={t("voice:lab.tabs.dashscope")}
-              onSelect={selectLabTab}
-            />
-          </ScrollView>
-        </View>
-
+        {!hosted && (
+          <View style={themedStyles.tabRailShell}>
+            <ScrollView
+              accessibilityRole="tablist"
+              contentContainerStyle={themedStyles.tabRail}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+            >
+              <VoiceLabTabButton
+                activeTab={activeTab}
+                disabled={activeRealtimePanel != null}
+                id="loop"
+                label={t("voice:lab.tabs.conversationFlow")}
+                onSelect={selectLabTab}
+              />
+              <VoiceLabTabButton
+                activeTab={activeTab}
+                disabled={activeRealtimePanel != null}
+                id="google"
+                label={t("voice:lab.tabs.google")}
+                onSelect={selectLabTab}
+              />
+              <VoiceLabTabButton
+                activeTab={activeTab}
+                disabled={activeRealtimePanel != null}
+                id="deepgram"
+                label={t("voice:lab.tabs.deepgram")}
+                onSelect={selectLabTab}
+              />
+              <VoiceLabTabButton
+                activeTab={activeTab}
+                disabled={activeRealtimePanel != null}
+                id="elevenlabs"
+                label={t("voice:lab.tabs.elevenlabs")}
+                onSelect={selectLabTab}
+              />
+              <VoiceLabTabButton
+                activeTab={activeTab}
+                disabled={activeRealtimePanel != null}
+                id="dashscope"
+                label={t("voice:lab.tabs.dashscope")}
+                onSelect={selectLabTab}
+              />
+            </ScrollView>
+          </View>
+        )}
         <View style={themedStyles.contentSurface}>
-          {activeTab === "loop" ? (
+          {hosted && (
+            <>
+              {usage.isEnabled("paid_speech") && renderRequestTtsCheck()}
+              {usage.isEnabled("interactive_speech") && (
+                <MobileInteractiveTTSPanel
+                  disabled={activeRealtimePanel === "conversation"}
+                  onConnectionStateChange={handleInteractiveStateChange}
+                />
+              )}
+              {usage.isEnabled("realtime_conversation") && (
+                <MobileRealtimeConversationPanel
+                  disabled={activeRealtimePanel === "interactive"}
+                  onConnectionStateChange={handleConversationStateChange}
+                />
+              )}
+              {!usage.isEnabled("paid_speech") &&
+                !usage.isEnabled("interactive_speech") &&
+                !usage.isEnabled("realtime_conversation") && (
+                  <Text>{t("settings:usage.notOffered")}</Text>
+                )}
+            </>
+          )}
+          {!hosted && activeTab === "loop" ? (
             <>
               <LabSectionHeader
                 icon="loop"
@@ -1371,7 +1380,7 @@ export default function VoiceLabScreen() {
             </>
           ) : null}
 
-          {activeTab === "google" ? (
+          {!hosted && activeTab === "google" ? (
             <>
               <LabSectionHeader
                 icon="stt"
@@ -1393,7 +1402,7 @@ export default function VoiceLabScreen() {
             </>
           ) : null}
 
-          {activeTab === "deepgram" ? (
+          {!hosted && activeTab === "deepgram" ? (
             <>
               <View style={themedStyles.subTabRail}>
                 {(
@@ -1483,7 +1492,7 @@ export default function VoiceLabScreen() {
             </>
           ) : null}
 
-          {activeTab === "elevenlabs" ? (
+          {!hosted && activeTab === "elevenlabs" ? (
             <>
               {renderProviderOverview()}
               <LabSectionHeader
@@ -1506,7 +1515,7 @@ export default function VoiceLabScreen() {
             </>
           ) : null}
 
-          {activeTab === "dashscope" ? (
+          {!hosted && activeTab === "dashscope" ? (
             <>
               {renderProviderOverview()}
               <LabSectionHeader

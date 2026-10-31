@@ -68,7 +68,8 @@ vi.mock("expo-audio", () => ({
   setAudioModeAsync: vi.fn(async () => undefined),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   apiGet: vi.fn(async () => ({
     google: {
       voices: [{ id: "google-voice", name: "Google voice" }],
@@ -91,7 +92,19 @@ vi.mock("@lumoralingo/api", () => ({
   authService: { getAccessToken: vi.fn(async () => "token") },
 }));
 
+vi.mock("../../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => ({}),
+}));
+
 vi.mock("@lumoralingo/shared", () => ({
+  useCacheAdmission: () => ({ scope: "voice-lab-test", epoch: 1 }),
+  useUsageCapabilities: () => ({
+    status: "unmanaged",
+    snapshot: null,
+    isEnabled: () => true,
+    canGenerate: () => true,
+    reportFailure: vi.fn(),
+  }),
   createBackendResolver: vi.fn(() => ({
     resolveWsUrl: (path: string) => `ws://localhost:8000${path}`,
   })),

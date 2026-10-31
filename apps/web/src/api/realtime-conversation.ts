@@ -1,3 +1,4 @@
+import { isUsageErrorCode, safeUsageParams } from "@lumoralingo/api";
 import {
   getSafeVoiceErrorCode,
   getSafeVoiceProtocolId,
@@ -155,6 +156,7 @@ export class RealtimeConversationClient {
       };
       socket.onmessage = (event) => {
         void this.handleMessage(event.data).then((message) => {
+          if (message?.type === "error") window.clearTimeout(timeout);
           if (message?.type !== "session.ready") return;
           const output = message.output_audio;
           if (
@@ -322,9 +324,23 @@ export class RealtimeConversationClient {
     }
     if (message.type === "error") {
       const code = getSafeVoiceErrorCode(message.code);
-      this.onError(
-        Object.assign(new Error("realtime_conversation_error"), { code }),
-      );
+      const error = Object.assign(new Error("realtime_conversation_error"), {
+        code,
+        retryable: false,
+        ...(isUsageErrorCode(code)
+          ? { params: safeUsageParams(message.params) }
+          : {}),
+      });
+      if (this.connectReject) {
+        const reject = this.connectReject;
+        this.connectReject = null;
+        reject(error);
+        this.finishDisconnect({ sendSessionClose: false });
+      } else {
+        this.onError(error);
+        if (isUsageErrorCode(code))
+          this.finishDisconnect({ sendSessionClose: false });
+      }
       return { type: "error" };
     }
     if (message.type === "session.closed") {

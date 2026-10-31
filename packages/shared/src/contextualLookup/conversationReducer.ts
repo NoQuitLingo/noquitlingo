@@ -1,3 +1,4 @@
+import { isUsageErrorCode } from "@lumoralingo/api";
 import type {
   ContextualLookupErrorCode,
   ContextualLookupTransportError,
@@ -16,10 +17,7 @@ export interface ContextualLookupConversationMessage {
 }
 
 export type ContextualLookupConversationStatus =
-  | "idle"
-  | "streaming"
-  | "error"
-  | "limit_reached";
+  "idle" | "streaming" | "error" | "limit_reached";
 
 export interface ContextualLookupConversationState {
   messages: ContextualLookupConversationMessage[];
@@ -109,7 +107,9 @@ export function contextualLookupConversationReducer(
         ),
         status: "error",
         error: action.error,
-        disabled: state.disabled || !action.error.retryable,
+        disabled:
+          state.disabled ||
+          (!action.error.retryable && !isUsageErrorCode(action.error.code)),
       };
     case "done": {
       const messages = state.messages.map((message) =>

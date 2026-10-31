@@ -55,5 +55,15 @@
     "episodeNotStartedMessage": "このエピソードの文字起こしを開始できませんでした。もう一度お試しください。",
     "audiobookNotStartedMessage": "このオーディオブックの文字起こしを開始できませんでした。もう一度お試しください。",
     "recordingNotStartedMessage": "この録音を文字起こしできませんでした。もう一度お試しください。"
+  },
+  "usage": {
+    "title": "AI 利用枠",
+    "rateLimited": "AI リクエストが多すぎます。少し待ってから再試行してください。",
+    "concurrencyLimited": "実行中の AI 操作を完了してから、新しい操作を開始してください。",
+    "quotaExhausted": "無料 AI 利用枠を使い切りました。アカウントでリセット時刻を確認してください。",
+    "quotaResets": "無料 AI 利用枠を使い切りました。{{resetAt, datetime(dateStyle: medium; timeStyle: short)}} 以降に再試行してください。",
+    "temporarilyUnavailable": "AI は一時的に利用できません。読書と既存のコンテンツは利用できます。",
+    "operationConflict": "この操作はすでに存在します。状態を確認してから新しい操作を開始してください。",
+    "emailVerificationRequired": "運営が提供する AI を利用するには、アカウントのメールアドレスを確認してください。"
   }
 }

@@ -21,6 +21,7 @@ import {
   useComicLibraryReadModel,
   useLibraryCollectionsReadModel,
   useLibraryEntryRemoval,
+  useUsageCapabilities,
 } from "@lumoralingo/shared";
 import { Images, RefreshCw } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
@@ -83,6 +84,9 @@ export default function ComicLibraryScreen({
   embeddedInLibraryPager?: boolean;
 } = {}) {
   const { formatter, locale, t } = useI18n();
+  const usage = useUsageCapabilities();
+  const usageRef = useRef(usage);
+  usageRef.current = usage;
   const { chooseFiles } = useMobileContentUploadActions();
   const { surfaces, colors } = useMobileTheme();
   const styles = useThemedStyles(comicLibraryStyles);
@@ -279,16 +283,34 @@ export default function ComicLibraryScreen({
     async (item: ComicCatalogItemWithProgress) => {
       const itemId = getComicItemId(item);
       const sourceId = getComicItemSourceId(item);
-      if (!itemId || !sourceId) return;
-      const job = await startJob(sourceId, item.title);
-      if (job) {
-        trackEvent({
-          event_name: "visual_reading_start_comic_ocr_job",
-          module: "visual_reading",
-          action: "start_comic_ocr_job",
-          source_type: "comic",
-          content_id: itemId,
-          attributes: { status: job.status, total_targets: job.total_targets },
+      if (!itemId || !sourceId || !usageRef.current.canGenerate("ocr")) return;
+      const current = authService.captureRuntimeGuard();
+      const owner = usageRef.current;
+      try {
+        const job = await startJob(sourceId, item.title);
+        if (!current()) return;
+        if (job) {
+          trackEvent({
+            event_name: "visual_reading_start_comic_ocr_job",
+            module: "visual_reading",
+            action: "start_comic_ocr_job",
+            source_type: "comic",
+            content_id: itemId,
+            attributes: {
+              status: job.status,
+              total_targets: job.total_targets,
+            },
+          });
+        }
+      } catch (error) {
+        if (!current()) return;
+        owner.reportFailure("ocr", error);
+        reportMobileActionFailure(error, { operation: "comic.ocr.start" });
+        const feedback = getMobileActionFailureFeedback(error, {});
+        showNativeNotice({
+          message: feedback.messageDescriptor,
+          tone: "warning",
+          dedupeKey: "comic-ocr-start",
         });
       }
     },
@@ -417,7 +439,7 @@ export default function ComicLibraryScreen({
                 sourceId ? Boolean(startingOcrSourceIds[sourceId]) : false
               }
               onOpen={openComic}
-              onStartOcrJob={startOcrJob}
+              onStartOcrJob={usage.canGenerate("ocr") ? startOcrJob : undefined}
               onRemove={requestRemoval}
             />
           );

@@ -1,4 +1,4 @@
-import type { Page, Route } from "@playwright/test";
+import { expect, type Page, type Route } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { getCalendarDateKey } from "@lumoralingo/i18n";
 import { retainedReadingHeaders } from "./retainedContent";
@@ -105,6 +105,55 @@ export async function fulfillReadingResponse(
       },
     },
   });
+}
+
+/** The reader's bounded terminal-chapter lookup needs the fixture's book identity. */
+export async function fulfillReadingBookRoute(
+  route: Route,
+  url: URL,
+  itemId: string,
+  title: string,
+) {
+  if (
+    url.pathname !== "/api/content/local-source-library" ||
+    !url.searchParams.has("item_id")
+  )
+    return false;
+  expect(route.request().method()).toBe("GET");
+  expect([...url.searchParams.keys()]).toHaveLength(5);
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    source_id: "builtin:reading:local",
+    items_limit: "1",
+    items_offset: "0",
+    include_collections: "false",
+    item_id: itemId,
+  });
+  await fulfillJson(route, {
+    schema_version: "1.0",
+    sources: [
+      {
+        source_db_id: 1,
+        source_id: "builtin:reading:local",
+        source_type: "reading",
+        title: "Reading Fixture",
+        item_count: 1,
+        items_limit: 1,
+        items_offset: 0,
+        has_more_items: false,
+        items: [
+          {
+            item_db_id: 1,
+            item_id: itemId,
+            title,
+            item_type: "epub",
+            index_status: "indexed",
+            mode_capabilities: { reading: "native" },
+          },
+        ],
+      },
+    ],
+  });
+  return true;
 }
 
 export async function fulfillSse(route: Route, text = "Short explanation.") {
@@ -219,6 +268,7 @@ export async function installStrictApiMock(
     }
 
     const readPaths = new Set([
+      "/api/usage",
       "/api/content/local-manifest",
       "/api/content/bundle",
       "/api/content/reading/core",
@@ -299,10 +349,49 @@ export async function installStrictApiMock(
   });
 }
 
+export async function fulfillUsageRoute(route: Route, url: URL) {
+  if (
+    url.pathname === "/api/usage" &&
+    route.request().method() === "GET" &&
+    !url.search
+  ) {
+    await route.fulfill({
+      headers: { "cache-control": "private, no-store" },
+      json: {
+        enforcement: "self_hosted",
+        policy_id: "e2e-self-hosted",
+        policy_version: "v1",
+        configuration_version: "e2e",
+        server_time: "2026-10-30T12:00:00Z",
+        email_verified: true,
+        company_funded_ai_available: false,
+        monetization_enabled: false,
+        available_actions: ["wait"],
+        shared_budget: { state: "not_applicable", pending_remote_work: false },
+        concurrency: {
+          active_operations: 0,
+          max_active_operations: 0,
+          active_attempts: 0,
+          max_active_attempts: 0,
+          active_voice_sessions: 0,
+          max_active_voice_sessions: 0,
+          queued_jobs: 0,
+          max_queued_jobs: 0,
+        },
+        features: [],
+        limiting_reason: null,
+      },
+    });
+    return true;
+  }
+  return false;
+}
+
 /** Only declared passive acquisition defaults, after the scenario's complete
  * handler has had first refusal. Never consume an unmocked shelf page or mutation. */
 async function fulfillPassivePreparationRoute(route: Route, url: URL) {
   const method = route.request().method();
+  if (await fulfillUsageRoute(route, url)) return true;
   if (
     url.pathname === "/api/content/local-source-library" &&
     method === "GET" &&
@@ -391,6 +480,7 @@ export async function fulfillCommonAuthenticatedRoute(
     "/api/learning/highlight-state": ["GET"],
     "/api/vocabulary/unfamiliar-items": ["GET"],
     "/api/vocabulary/contexts": ["GET"],
+    "/api/vocabulary/usages": ["GET"],
     "/api/analytics/events/batch": ["POST"],
   };
   if (
@@ -523,8 +613,11 @@ export async function fulfillCommonAuthenticatedRoute(
     return true;
   }
 
-  if (url.pathname === "/api/vocabulary/contexts") {
-    await fulfillJson(route, { contexts: [] });
+  if (
+    url.pathname === "/api/vocabulary/contexts" ||
+    url.pathname === "/api/vocabulary/usages"
+  ) {
+    await fulfillJson(route, []);
     return true;
   }
 

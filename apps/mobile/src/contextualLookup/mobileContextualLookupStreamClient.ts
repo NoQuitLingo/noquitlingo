@@ -5,6 +5,7 @@ import {
   type ContextualLookupTransportError,
   type ContextualLookupTurnRequest,
 } from "@lumoralingo/shared";
+import { usageFailureFromPayload } from "@lumoralingo/api";
 import EventSource, {
   type ErrorEvent as NativeSseErrorEvent,
   type EventSourceOptions,
@@ -182,7 +183,13 @@ export function createMobileContextualLookupStreamClient({
           if (closed || finishing) return;
           const status =
             typeof event?.xhrStatus === "number" ? event.xhrStatus : 0;
-          failTransport(statusError(status));
+          let failure: ReturnType<typeof usageFailureFromPayload> = null;
+          try {
+            failure = usageFailureFromPayload(JSON.parse(event?.message ?? ""));
+          } catch {
+            /* Native transport may omit the response body. */
+          }
+          failTransport(failure ?? statusError(status));
         });
 
         source.addEventListener("close", () => {

@@ -6,6 +6,7 @@ import {
   type MessageKey,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useUsageCapabilities } from "@lumoralingo/shared";
 
 import {
   fetchInteractiveTTSProfiles,
@@ -82,6 +83,7 @@ export default function InteractiveTTSPanel({
   chunkDelayMs = 140,
 }: InteractiveTTSPanelProps) {
   const { formatMessage, formatter, t } = useI18n();
+  const usage = useUsageCapabilities();
   const [catalog, setCatalog] = useState<InteractiveTTSProfileCatalog | null>(
     null,
   );
@@ -160,7 +162,12 @@ export default function InteractiveTTSPanel({
   };
 
   const connect = async () => {
-    if (!profileId || clientRef.current) return;
+    if (
+      !usage.canGenerate("interactive_speech") ||
+      !profileId ||
+      clientRef.current
+    )
+      return;
     setError(null);
     setPhase("connecting");
     setStatusMessage(
@@ -179,6 +186,7 @@ export default function InteractiveTTSPanel({
         onPlaybackReset: () => player.stop(),
         onError: (event) => {
           if (!mountedRef.current) return;
+          usage.reportFailure("interactive_speech", event);
           const message = getVoiceLabFailureDescriptor(
             event,
             "voice_lab.interactive_tts.stream",
@@ -220,6 +228,7 @@ export default function InteractiveTTSPanel({
         describeMessage("voice:lab.interactiveWeb.status.connected"),
       );
     } catch (cause) {
+      usage.reportFailure("interactive_speech", cause);
       clientRef.current?.disconnect();
       clientRef.current = null;
       if (!mountedRef.current) return;
@@ -261,7 +270,13 @@ export default function InteractiveTTSPanel({
   const streamText = async () => {
     const client = clientRef.current;
     const speakableText = text.trim();
-    if (!client || phase !== "ready" || !speakableText) return;
+    if (
+      !usage.canGenerate("interactive_speech") ||
+      !client ||
+      phase !== "ready" ||
+      !speakableText
+    )
+      return;
 
     const generation = streamGenerationRef.current + 1;
     streamGenerationRef.current = generation;
@@ -346,7 +361,11 @@ export default function InteractiveTTSPanel({
             aria-label={t("voice:lab.common.voiceProfile")}
             value={profileId}
             onChange={(event) => setProfileId(event.target.value)}
-            disabled={phase !== "disconnected" || !catalog?.profiles.length}
+            disabled={
+              !usage.canGenerate("interactive_speech") ||
+              phase !== "disconnected" ||
+              !catalog?.profiles.length
+            }
             options={(catalog?.profiles ?? []).map((profile) => ({
               value: profile.id,
               label: t("voice:interactive.profileA11y", {
@@ -433,7 +452,7 @@ export default function InteractiveTTSPanel({
               className="flex-1"
               variant="primary"
               onClick={() => void streamText()}
-              disabled={!canStream}
+              disabled={!canStream || !usage.canGenerate("interactive_speech")}
             >
               <Volume2 size={16} className="me-2" />
               {t("voice:lab.interactiveWeb.streamAndSpeak")}

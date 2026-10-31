@@ -68,6 +68,24 @@ function setup(
 afterEach(() => vi.useRealTimers());
 
 describe("mobileContextualLookupStreamClient", () => {
+  it("retains a native HTTP usage envelope and closes instead of reconnecting", () => {
+    const { sources, handlers } = setup();
+    sources[0].emit("error", {
+      xhrStatus: 429,
+      message: JSON.stringify({
+        error: "usage.quota_exhausted",
+        params: { reset_at: "2026-11-01T00:00:00Z", credential: "private" },
+        retryable: true,
+      }),
+    });
+    expect(handlers.onTransportError).toHaveBeenCalledWith({
+      code: "usage.quota_exhausted",
+      retryable: false,
+      params: { reset_at: "2026-11-01T00:00:00Z", available_actions: ["wait"] },
+    });
+    expect(sources[0].close).toHaveBeenCalledTimes(1);
+    expect(sources).toHaveLength(1);
+  });
   it("drains buffered chunks before emitting the unique done", () => {
     vi.useFakeTimers();
     const { sources, handlers } = setup();

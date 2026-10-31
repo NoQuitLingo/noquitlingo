@@ -55,5 +55,15 @@
     "episodeNotStartedMessage": "Transkripsi episode ini tidak dapat dimulai. Coba lagi.",
     "audiobookNotStartedMessage": "Transkripsi buku audio ini tidak dapat dimulai. Coba lagi.",
     "recordingNotStartedMessage": "Rekaman ini tidak dapat ditranskripsikan. Coba lagi."
+  },
+  "usage": {
+    "title": "Kuota AI",
+    "rateLimited": "Terlalu banyak permintaan AI. Tunggu sebentar sebelum mencoba lagi.",
+    "concurrencyLimited": "Selesaikan operasi AI yang aktif sebelum memulai yang lain.",
+    "quotaExhausted": "Kuota AI gratis Anda habis. Periksa waktu pengaturan ulang di Akun.",
+    "quotaResets": "Kuota AI gratis Anda habis. Coba setelah {{resetAt, datetime(dateStyle: medium; timeStyle: short)}}.",
+    "temporarilyUnavailable": "AI untuk sementara tidak tersedia. Membaca dan konten yang sudah ada tetap tersedia.",
+    "operationConflict": "Tindakan ini sudah ada. Periksa statusnya sebelum memulai tindakan baru.",
+    "emailVerificationRequired": "Verifikasi email akun Anda untuk menggunakan AI yang didanai platform."
   }
 }

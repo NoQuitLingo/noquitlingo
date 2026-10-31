@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { requestReadingWordWise, type WordWiseClient } from "@lumoralingo/api";
+import { useUsageCapabilities } from "./useUsageCapabilities";
 import {
   createReadingWordWise,
   type ReadingWordWiseController,
@@ -34,8 +35,20 @@ export function useReadingWordWise({
   paused?: boolean;
   client?: WordWiseClient;
 }) {
+  const usage = useUsageCapabilities();
+  const generationAllowed = usage.canGenerate("text_ai");
+  const usageRef = useRef(usage);
+  usageRef.current = usage;
   const controller = useMemo(
-    () => createReadingWordWise(client),
+    () =>
+      createReadingWordWise(async (items, signal) => {
+        try {
+          return await client(items, signal);
+        } catch (error) {
+          if (!signal.aborted) usageRef.current.reportFailure("text_ai", error);
+          throw error;
+        }
+      }),
     [client, scopeKey],
   );
   useEffect(() => {
@@ -43,11 +56,12 @@ export function useReadingWordWise({
       autoEnabled,
       includeUnhighlightedCollocations,
       active,
-      paused,
+      paused: paused || !generationAllowed,
     });
   }, [
     controller,
     autoEnabled,
+    generationAllowed,
     includeUnhighlightedCollocations,
     active,
     paused,

@@ -407,11 +407,13 @@ test("performance dashboard renders KPI data and refreshes when granularity chan
 
   // Retired /performance and /study-time reads are replaced by one committed
   // immutable snapshot. Changing the window reprojects it, never mixes pages.
-  await expect(page.getByRole("button", { name: "Week" })).toHaveClass(
-    /bg-action-primary-bg/,
+  await expect(page.getByRole("button", { name: "Week" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
   );
-  await expect(page.getByRole("button", { name: "Day" })).not.toHaveClass(
-    /bg-action-primary-bg/,
+  await expect(page.getByRole("button", { name: "Day" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
   );
   await expect(page.getByText("2h 5m")).toBeVisible();
   await expect(page.getByText("Performance Feed")).toBeVisible();

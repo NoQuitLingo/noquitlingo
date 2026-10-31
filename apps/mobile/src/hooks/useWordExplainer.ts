@@ -1,4 +1,12 @@
-import { authFetch, authService, lexicalMasteryApi } from "@lumoralingo/api";
+import {
+  authFetch,
+  authService,
+  lexicalMasteryApi,
+  ApiError,
+  isUsageErrorCode,
+  safeUsageParams,
+  usageFailureFromPayload,
+} from "@lumoralingo/api";
 import { playMobileHaptic } from "../lib/mobileHaptics";
 import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
 import {
@@ -107,12 +115,13 @@ const streamMobileExplanation: WordExplanationStreamer = (
     closeTransport();
   };
 
-  const fail = (message: string) => {
+  const fail = (message: string | Error) => {
     if (closed || finishing) return;
     chunkDispatcher.flushNow();
     closed = true;
     closeTransport();
-    if (handlers.isCurrent()) handlers.onError(new Error(message));
+    if (handlers.isCurrent())
+      handlers.onError(message instanceof Error ? message : new Error(message));
   };
 
   const finish = () => {
@@ -152,9 +161,15 @@ const streamMobileExplanation: WordExplanationStreamer = (
           }
         } else if (parsed.type === "error") {
           fail(
-            typeof parsed.message === "string"
-              ? parsed.message
-              : "Initial AI explanation failed.",
+            isUsageErrorCode(parsed.code)
+              ? new ApiError(429, "AI unavailable", undefined, {
+                  code: parsed.code,
+                  params: safeUsageParams(parsed.params),
+                  retryable: false,
+                })
+              : typeof parsed.message === "string"
+                ? parsed.message
+                : "Initial AI explanation failed.",
           );
         } else if (parsed.type === "done") {
           finish();
@@ -166,8 +181,20 @@ const streamMobileExplanation: WordExplanationStreamer = (
       }
     });
 
-    source.addEventListener("error", () => {
-      fail("Unable to reach the initial AI explanation service.");
+    source.addEventListener("error", (event) => {
+      let failure: ReturnType<typeof usageFailureFromPayload> = null;
+      try {
+        failure = usageFailureFromPayload(
+          JSON.parse("message" in event ? event.message : ""),
+        );
+      } catch {
+        /* No response body. */
+      }
+      fail(
+        failure
+          ? new ApiError(429, "AI unavailable", undefined, failure)
+          : "Unable to reach the initial AI explanation service.",
+      );
     });
     source.addEventListener("close", () => {
       if (!finishing) {

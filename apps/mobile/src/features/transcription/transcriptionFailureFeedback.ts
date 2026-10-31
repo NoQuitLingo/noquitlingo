@@ -1,4 +1,5 @@
 import { getActionFailureFeedback } from "@lumoralingo/shared";
+import { isUsageErrorCode } from "@lumoralingo/api";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -56,6 +57,14 @@ export function getTranscriptionFailureFeedback(
   const status = getFailureStatus(failure);
   const code = getFailureCode(failure);
   const message = getFailureMessage(failure);
+
+  if (isUsageErrorCode(code)) {
+    const feedback = getActionFailureFeedback({ ...asRecord(failure), code });
+    return {
+      title: feedback.titleDescriptor,
+      message: feedback.messageDescriptor,
+    };
+  }
 
   if (
     source === "podcast" &&

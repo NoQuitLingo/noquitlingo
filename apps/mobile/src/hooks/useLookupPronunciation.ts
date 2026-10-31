@@ -7,6 +7,7 @@ import {
 } from "react";
 import { AppState } from "react-native";
 import * as Speech from "expo-speech";
+import { useUsageCapabilities } from "@lumoralingo/shared";
 import type {
   LookupPronunciationSource,
   LookupPronunciationServerProvider,
@@ -44,6 +45,9 @@ export function useLookupPronunciation({
   serverProvider = "default",
   onStarted,
 }: LookupPronunciationOptions) {
+  const usage = useUsageCapabilities();
+  const usageRef = useRef(usage);
+  usageRef.current = usage;
   const activeServerProvider = source === "server" ? serverProvider : "default";
   const [isPlaying, setIsPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -58,6 +62,8 @@ export function useLookupPronunciation({
     (trigger: PronunciationTrigger = "explicit") => {
       const term = text?.trim();
       if (!enabled || !term || AppState.currentState !== "active") return;
+      if (source === "server" && !usageRef.current.canGenerate("paid_speech"))
+        return;
       stopOwned.current();
       stopActivePronunciation?.();
       setFailed(false);
@@ -87,6 +93,8 @@ export function useLookupPronunciation({
         if (stopActivePronunciation === stop) stopActivePronunciation = null;
         setIsPlaying(false);
         if (error) {
+          if (source === "server")
+            usageRef.current.reportFailure("paid_speech", error);
           setFailed(trigger === "explicit");
           reportMobileActionFailure(error, {
             operation: "lookup.pronunciation.play",

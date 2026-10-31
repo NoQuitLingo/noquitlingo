@@ -1,4 +1,5 @@
 import { TokenStorage, localStorageAdapter } from "./storage";
+import { createUsageIdempotencyKey } from "./usageErrors";
 import type { components } from "./schema";
 export type RegistrationStatus =
   components["schemas"]["RegistrationStatusResponse"];
@@ -1337,6 +1338,12 @@ export class AuthService {
       headers.set("Authorization", `Bearer ${token}`);
     }
 
+    // Reuse the same action key if authentication renews and retries this request.
+    if (
+      /^POST$/i.test(requestOptions.method ?? "GET") &&
+      !headers.has("Idempotency-Key")
+    )
+      headers.set("Idempotency-Key", createUsageIdempotencyKey());
     const fullUrl = this.getFullUrl(url);
     const response = await this.observedFetch(
       fetchImplementation,

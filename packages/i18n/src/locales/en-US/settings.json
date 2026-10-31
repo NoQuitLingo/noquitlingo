@@ -504,5 +504,34 @@
       "viVN": "Tiếng Việt",
       "thTH": "ไทย"
     }
+  },
+  "usage": {
+    "title": "Free plan",
+    "daily": "Daily: {{remaining}} / {{limit}} {{unit}} remaining",
+    "monthly": "Monthly: {{remaining}} / {{limit}} {{unit}} remaining",
+    "consumption": "Used {{used}} · Reserved {{reserved}}",
+    "reset": "Resets {{time}}",
+    "active": "Active AI operations: {{active}} / {{limit}}",
+    "pending": "Submitted work is still being checked. Its allowance stays reserved.",
+    "loading": "Loading AI allowances…",
+    "unavailable": "AI allowances could not be loaded. Refresh to try again.",
+    "notOffered": "Not offered on this server",
+    "features": {
+      "text_ai": "Text AI",
+      "image_generation": "Image generation",
+      "paid_speech": "Server speech",
+      "audio_transcription": "Audio transcription",
+      "realtime_conversation": "Live conversation",
+      "ocr": "Page OCR",
+      "realtime_captions": "Live captions",
+      "interactive_speech": "Interactive speech"
+    },
+    "units": {
+      "actions": "actions",
+      "characters": "characters",
+      "milliseconds": "seconds",
+      "images": "images",
+      "pages": "pages"
+    }
   }
 }

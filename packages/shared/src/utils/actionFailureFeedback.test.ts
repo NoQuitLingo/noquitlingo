@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createI18nRuntime } from "@lumoralingo/i18n";
 
 import {
   getActionFailureDiagnostics,
@@ -12,6 +13,57 @@ const fallback = {
 };
 
 describe("getActionFailureFeedback", () => {
+  it.each([
+    ["usage.rate_limited", "errors:usage.rateLimited"],
+    ["usage.concurrency_limited", "errors:usage.concurrencyLimited"],
+    ["usage.quota_exhausted", "errors:usage.quotaExhausted"],
+    ["usage.temporarily_unavailable", "errors:usage.temporarilyUnavailable"],
+    ["usage.operation_conflict", "errors:usage.operationConflict"],
+    [
+      "usage.email_verification_required",
+      "errors:usage.emailVerificationRequired",
+    ],
+  ])(
+    "presents %s consistently for HTTP, SSE and voice failures",
+    (code, id) => {
+      for (const status of [undefined, 403, 429, 503]) {
+        const feedback = getActionFailureFeedback(
+          {
+            code,
+            status,
+            message: "private upstream credential",
+            params: { endpoint: "https://private.test" },
+          },
+          fallback,
+        );
+        expect(feedback.messageDescriptor).toEqual({ id });
+        expect(JSON.stringify(feedback)).not.toContain("private");
+      }
+    },
+  );
+
+  it("formats a known quota reset in the current locale and discards invalid reset values", async () => {
+    const reset = "2026-11-01T00:00:00Z";
+    const feedback = getActionFailureFeedback(
+      { code: "usage.quota_exhausted", params: { reset_at: reset } },
+      fallback,
+    );
+    expect(feedback.messageDescriptor).toEqual({
+      id: "errors:usage.quotaResets",
+      values: { resetAt: new Date(reset) },
+    });
+    const runtime = await createI18nRuntime({ locale: "zh-CN" });
+    const presented = runtime.formatMessage(feedback.messageDescriptor);
+    expect(presented).toContain("2026");
+    expect(presented).not.toContain("{{");
+    expect(presented).not.toContain("Invalid");
+    expect(
+      getActionFailureFeedback(
+        { code: "usage.quota_exhausted", params: { reset_at: "private" } },
+        fallback,
+      ).messageDescriptor.id,
+    ).toBe("errors:usage.quotaExhausted");
+  });
   it.each([
     {
       failure: { status: 401 },

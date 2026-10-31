@@ -25,6 +25,8 @@ import {
   type ContextualLookupConversationStatus,
 } from "./conversationReducer";
 
+import { useUsageCapabilities } from "../hooks/useUsageCapabilities";
+
 const MAX_QUESTION_CHARS = 1000;
 const MAX_ASSISTANT_CHARS = 12000;
 
@@ -152,6 +154,9 @@ export function useContextualLookupConversation({
   explanationLocale,
   onTelemetry,
 }: UseContextualLookupConversationOptions): ContextualLookupConversationViewModel {
+  const usage = useUsageCapabilities();
+  const usageRef = useRef(usage);
+  usageRef.current = usage;
   const maxTurns = normalizeContextualLookupMaxTurns(requestedMaxTurns);
   const [state, setState] = useState<ContextualLookupConversationState>(
     INITIAL_CONTEXTUAL_LOOKUP_CONVERSATION_STATE,
@@ -314,12 +319,14 @@ export function useContextualLookupConversation({
       ) => {
         if (!isActive(active) || active.failed) return;
         active.failed = true;
+        usageRef.current.reportFailure("text_ai", error);
         apply({
           type: "fail",
           assistantMessageId,
           error: {
             code: error.code,
             retryable: error.retryable,
+            ...(error.params ? { params: error.params } : {}),
           },
         });
         finishTelemetry(active, {
@@ -359,6 +366,7 @@ export function useContextualLookupConversation({
             {
               code: event.code,
               retryable: event.retryable,
+              ...(event.params ? { params: event.params } : {}),
             },
             false,
           );
@@ -407,6 +415,7 @@ export function useContextualLookupConversation({
       const question = normalizeQuestion(rawQuestion);
       const currentState = stateRef.current;
       if (
+        !usageRef.current.canGenerate("text_ai") ||
         !question ||
         question.length > MAX_QUESTION_CHARS ||
         !sessionRef.current ||
@@ -468,6 +477,7 @@ export function useContextualLookupConversation({
       const assistant = currentState.messages[assistantIndex];
       const user = currentState.messages[assistantIndex - 1];
       if (
+        !usageRef.current.canGenerate("text_ai") ||
         !assistant ||
         !user ||
         assistant.status !== "error" ||
@@ -535,6 +545,7 @@ export function useContextualLookupConversation({
       ? "limit_reached"
       : state.status;
   const canSubmit = Boolean(
+    usage.canGenerate("text_ai") &&
     session &&
     streamClient &&
     initialExplanationSettled &&

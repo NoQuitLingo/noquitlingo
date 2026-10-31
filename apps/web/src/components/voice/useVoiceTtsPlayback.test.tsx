@@ -3,12 +3,22 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requestAudioMock } = vi.hoisted(() => ({
+const { requestAudioMock, canGenerateMock, audioPlayMock } = vi.hoisted(() => ({
   requestAudioMock: vi.fn(),
+  canGenerateMock: vi.fn(() => true),
+  audioPlayMock: vi.fn(async () => undefined),
 }));
 
 vi.mock("../../utils/ttsAudio", () => ({
   requestAuthenticatedTtsAudio: requestAudioMock,
+}));
+
+vi.mock("@lumoralingo/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
+  useUsageCapabilities: () => ({
+    canGenerate: canGenerateMock,
+    reportFailure: vi.fn(),
+  }),
 }));
 
 import { useVoiceTtsPlayback } from "./useVoiceTtsPlayback";
@@ -24,6 +34,7 @@ function deferred<T>() {
 describe("useVoiceTtsPlayback", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    canGenerateMock.mockReturnValue(true);
     Object.defineProperty(globalThis.URL, "createObjectURL", {
       configurable: true,
       value: vi.fn((blob: Blob) => `blob:${blob.size}`),
@@ -40,9 +51,22 @@ describe("useVoiceTtsPlayback", () => {
         onended: (() => void) | null = null;
         onerror: ((event: Event) => void) | null = null;
         pause = vi.fn();
-        play = vi.fn(async () => undefined);
+        play = audioPlayMock;
       },
     });
+  });
+
+  it("replays existing audio after funding is disabled while stopping new synthesis", async () => {
+    requestAudioMock.mockResolvedValue(new Blob(["audio"]));
+    const { result, rerender } = renderHook(() => useVoiceTtsPlayback());
+    await act(async () => result.current.speak("already generated"));
+    canGenerateMock.mockReturnValue(false);
+    rerender();
+    await act(async () => result.current.speak("already generated"));
+    await act(async () => result.current.speak("new paid request"));
+    expect(requestAudioMock).toHaveBeenCalledTimes(1);
+    expect(audioPlayMock).toHaveBeenCalledTimes(2);
+    expect(result.current.isSpeaking).toBe(false);
   });
 
   it("aborts and ignores a stale synthesis request", async () => {

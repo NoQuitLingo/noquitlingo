@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  useUsageCapabilities,
+  getActionFailureFeedback,
+} from "@lumoralingo/shared";
+import {
   message as describeMessage,
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
@@ -15,6 +19,7 @@ const hashText = (text: string) => `${text.slice(0, 50)}_${text.length}`;
 export function useVoiceTtsPlayback({
   onAudioPlay,
 }: UseVoiceTtsPlaybackOptions = {}) {
+  const usage = useUsageCapabilities();
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
   const [playbackError, setPlaybackError] = useState<MessageDescriptor | null>(
@@ -64,6 +69,10 @@ export function useVoiceTtsPlayback({
       let audioUrl = audioCacheRef.current[cacheKey];
 
       if (!audioUrl) {
+        if (!usage.canGenerate("paid_speech")) {
+          setIsSpeaking(false);
+          return;
+        }
         const audioBlob = await requestAuthenticatedTtsAudio(
           text,
           {},
@@ -101,13 +110,18 @@ export function useVoiceTtsPlayback({
       if (generationRef.current === generation) onAudioPlay?.();
     } catch (error) {
       if (controller.signal.aborted) return;
+      usage.reportFailure("paid_speech", error);
       reportWebActionFailure(error, {
         operation: "voice.tts.request",
       });
       if (generationRef.current === generation) {
         setIsSpeaking(false);
         setPlaybackError(
-          describeMessage("voice:legacyPractice.playback.unavailable"),
+          getActionFailureFeedback(error, {
+            messageDescriptor: describeMessage(
+              "voice:legacyPractice.playback.unavailable",
+            ),
+          }).messageDescriptor,
         );
       }
     } finally {

@@ -1,4 +1,9 @@
-import { contextualLookupApi } from "@lumoralingo/api";
+import {
+  contextualLookupApi,
+  apiErrorFromResponse,
+  isUsageErrorCode,
+  safeUsageParams,
+} from "@lumoralingo/api";
 import {
   ContextualLookupSseProtocolError,
   parseContextualLookupSseEvent,
@@ -138,7 +143,19 @@ export function createWebContextualLookupStreamClient(
           if (closed) return;
           if (!response.ok) {
             closed = true;
-            handlers.onTransportError(httpError(response.status));
+            const failure = await apiErrorFromResponse(
+              response,
+              "AI explanation unavailable",
+            );
+            handlers.onTransportError(
+              isUsageErrorCode(failure.code)
+                ? {
+                    code: failure.code,
+                    params: safeUsageParams(failure.params),
+                    retryable: false,
+                  }
+                : httpError(response.status),
+            );
             return;
           }
 

@@ -31,7 +31,7 @@ interface PodcastRealtimeCaptionControllerOptions {
   onStatus: (status: LiveCaptionStatus) => void;
   onPartial: (text: string) => void;
   onDone: (text?: string) => void;
-  onError: (message: string) => void;
+  onError: (message: string, failure?: unknown) => void;
 }
 
 interface CaptionClient {
@@ -345,6 +345,7 @@ export class PodcastRealtimeCaptionController {
           event.retryable
             ? "Live captions stopped. Try again."
             : "Live captions aren't available for this audio.",
+          event,
         );
         void this.dispose();
       },

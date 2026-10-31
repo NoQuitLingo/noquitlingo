@@ -174,6 +174,41 @@ describe("InteractiveTTSClient", () => {
     expect(JSON.stringify(onError.mock.calls)).not.toContain("secret");
   });
 
+  it("preserves safe quota metadata as a terminal connecting error", async () => {
+    const onError = vi.fn();
+    const client = new InteractiveTTSClient(
+      { onError },
+      {
+        resolveUrl: async () => "wss://voice.test/interactive",
+        createWebSocket: () => socket as unknown as WebSocket,
+      },
+    );
+    const connecting = client.connect();
+    const rejected = expect(connecting).rejects.toMatchObject({
+      code: "usage.quota_exhausted",
+      retryable: false,
+      params: { reset_at: "2026-11-01T00:00:00Z", available_actions: ["wait"] },
+    });
+    await Promise.resolve();
+    socket.open();
+    socket.message(
+      JSON.stringify({
+        type: "error",
+        code: "usage.quota_exhausted",
+        retryable: true,
+        message: "private",
+        params: { reset_at: "2026-11-01T00:00:00Z", provider_key: "private" },
+      }),
+    );
+    await rejected;
+    expect(onError.mock.calls[0]?.[0]).toMatchObject({
+      code: "usage.quota_exhausted",
+      retryable: false,
+    });
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("private");
+    expect(socket.close).toHaveBeenCalled();
+  });
+
   it("rejects a non-canonical server audio format", async () => {
     const client = new InteractiveTTSClient(
       {},

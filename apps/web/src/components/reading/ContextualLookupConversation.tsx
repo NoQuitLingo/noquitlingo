@@ -9,7 +9,11 @@ import {
 } from "react";
 import { Loader2, Mic, RefreshCw, Send, Square } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
+import {
+  getActionFailureFeedback,
+  type ContextualLookupConversationViewModel,
+} from "@lumoralingo/shared";
+import { isUsageErrorCode } from "@lumoralingo/api";
 
 import { useRealtimeDictation } from "../../contextualLookup/useRealtimeDictation";
 import { useToast } from "../ui/Toast";
@@ -52,7 +56,7 @@ export const ContextualLookupConversation = forwardRef<
   ContextualLookupConversationHandle,
   ConversationProps
 >(function ContextualLookupConversation({ conversation }, ref) {
-  const { t } = useI18n();
+  const { t, formatMessage } = useI18n();
   const { messages, status, error, maxTurns } = conversation.data;
   const { addToast } = useToast();
   const previousStatusRef = useRef(status);
@@ -170,7 +174,14 @@ export const ContextualLookupConversation = forwardRef<
                   role="alert"
                   className="mt-2 border-t border-border-subtle pt-2 text-xs text-status-error-fg"
                 >
-                  <p>{t("dictionary:conversation.answerFailed")}</p>
+                  <p>
+                    {isUsageErrorCode(message.error?.code)
+                      ? formatMessage(
+                          getActionFailureFeedback(message.error)
+                            .messageDescriptor,
+                        )
+                      : t("dictionary:conversation.answerFailed")}
+                  </p>
                   {message.error?.retryable ? (
                     <button
                       type="button"
@@ -190,7 +201,9 @@ export const ContextualLookupConversation = forwardRef<
 
       {error && messages.length === 0 ? (
         <p role="alert" className="text-xs text-status-error-fg">
-          {t("dictionary:conversation.startFailed")}
+          {isUsageErrorCode(error.code)
+            ? formatMessage(getActionFailureFeedback(error).messageDescriptor)
+            : t("dictionary:conversation.startFailed")}
         </p>
       ) : null}
     </section>

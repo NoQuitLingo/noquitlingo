@@ -3,6 +3,8 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 
+import { isUsageErrorCode, safeUsageParams } from "@lumoralingo/api";
+
 export interface ActionFailureFeedback {
   /** @deprecated Resolve titleDescriptor at the presentation boundary. */
   title: string;
@@ -245,10 +247,40 @@ const withSupportCode = (
  */
 export function getActionFailureFeedback(
   failure: unknown,
-  fallback: ActionFailureFallback,
+  fallback: ActionFailureFallback = {},
 ): ActionFailureFeedback {
   const status = getFailureStatus(failure);
   const message = getFailureMessageForClassification(failure);
+  const code = getFailureCode(failure);
+  if (isUsageErrorCode(code)) {
+    const key = {
+      "usage.rate_limited": "errors:usage.rateLimited",
+      "usage.concurrency_limited": "errors:usage.concurrencyLimited",
+      "usage.quota_exhausted": "errors:usage.quotaExhausted",
+      "usage.temporarily_unavailable": "errors:usage.temporarilyUnavailable",
+      "usage.operation_conflict": "errors:usage.operationConflict",
+      "usage.email_verification_required":
+        "errors:usage.emailVerificationRequired",
+    } as const;
+    const params = safeUsageParams(asRecord(failure)?.params);
+    const resetAt =
+      typeof params.reset_at === "string" ? new Date(params.reset_at) : null;
+    return withSupportCode(
+      {
+        titleDescriptor: describeMessage("errors:usage.title"),
+        messageDescriptor:
+          code === "usage.quota_exhausted" && resetAt
+            ? describeMessage("errors:usage.quotaResets", { resetAt })
+            : describeMessage(key[code]),
+      },
+      failure,
+      code === "usage.email_verification_required"
+        ? "authorization"
+        : code === "usage.temporarily_unavailable"
+          ? "service"
+          : "rate_limited",
+    );
+  }
 
   if (status === 401) {
     return withSupportCode({}, failure, "authentication");

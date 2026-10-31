@@ -1,3 +1,4 @@
+import { isUsageErrorCode, safeUsageParams } from "@lumoralingo/api";
 import {
   getSafeVoiceErrorCode,
   getSafeVoiceProtocolId,
@@ -51,6 +52,7 @@ export interface CaptionErrorEvent {
   code: string;
   message: string;
   retryable: boolean;
+  params?: Record<string, unknown>;
 }
 
 export interface RealtimeCaptionClientCallbacks {
@@ -91,6 +93,7 @@ export class RealtimeCaptionClientError extends Error {
   constructor(
     message: string,
     public readonly code: string,
+    public readonly params: Record<string, unknown> = {},
   ) {
     super(message);
     this.name = "RealtimeCaptionClientError";
@@ -354,9 +357,17 @@ export class ProviderNeutralRealtimeCaptionClient {
         type: "error",
         code: getSafeVoiceErrorCode(message.code),
         message: "realtime_caption_error",
-        retryable: message.retryable === true,
+        retryable:
+          !isUsageErrorCode(message.code) && message.retryable === true,
+        ...(isUsageErrorCode(message.code)
+          ? { params: safeUsageParams(message.params) }
+          : {}),
       };
-      const error = new RealtimeCaptionClientError(event.message, event.code);
+      const error = new RealtimeCaptionClientError(
+        event.message,
+        event.code,
+        event.params,
+      );
       // This is already a specific failure. A generic onDisconnect first would
       // retire consumers before they can receive the real error code.
       if (this.state === "connecting") {

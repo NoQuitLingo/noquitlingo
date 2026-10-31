@@ -61,6 +61,7 @@ import {
   useFavoriteEpisodeIds,
   usePodcastMutations,
   usePodcastEpisodeReadModel,
+  useUsageCapabilities,
 } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
 import type { ActivityContributionV1 } from "@lumoralingo/shared/current-activity";
@@ -326,6 +327,9 @@ function LiveCaptionStage({
 }
 
 function PodcastPlayerScreen() {
+  const usage = useUsageCapabilities();
+  const usageRef = useRef(usage);
+  usageRef.current = usage;
   const { STYLE_PLAYER_SPEED_OPTION } = usePodcastStyles();
   const { colors, surfaces } = useMobileTheme();
   const { formatter, locale, t } = useI18n();
@@ -927,6 +931,7 @@ function PodcastPlayerScreen() {
 
   const startMobileLiveCaptions = useCallback(
     async (lookaheadSeconds?: number) => {
+      if (!usageRef.current.canGenerate("realtime_captions")) return;
       const effectiveLookaheadSeconds = normalizeCaptionLookahead(
         lookaheadSeconds ?? captionLookaheadSeconds,
       );
@@ -964,10 +969,14 @@ function PodcastPlayerScreen() {
           if (!isCurrentLiveCaptionController()) return;
           liveCaptionDispatch({ type: "done", text: text || "" });
         },
-        onError: (message) => {
+        onError: (message, failure) => {
           if (!isCurrentLiveCaptionController()) return;
+          usageRef.current.reportFailure(
+            "realtime_captions",
+            failure ?? { code: message },
+          );
           const feedback = getMobileActionFailureFeedback(
-            { code: message },
+            failure ?? { code: message },
             {
               titleDescriptor: describeMessage(
                 "podcast:player.liveCaptions.stoppedTitle",
@@ -1004,6 +1013,7 @@ function PodcastPlayerScreen() {
         await controller.start();
       } catch (error) {
         if (isCurrentLiveCaptionController()) {
+          usageRef.current.reportFailure("realtime_captions", error);
           liveCaptionControllerGenerationRef.current += 1;
           liveCaptionControllerRef.current = null;
           void controller.dispose();

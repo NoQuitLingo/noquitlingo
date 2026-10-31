@@ -1,3 +1,4 @@
+import { isUsageErrorCode, safeUsageParams } from "@lumoralingo/api";
 import {
   getSafeVoiceErrorCode,
   getSafeVoiceProtocolId,
@@ -18,6 +19,7 @@ export interface ConversationErrorEvent {
   code: string;
   message: string;
   retryable: boolean;
+  params?: Record<string, unknown>;
   turn_id?: string;
   response_id?: string;
 }
@@ -90,6 +92,8 @@ export class RealtimeConversationClientError extends Error {
   constructor(
     message: string,
     public readonly code: string,
+    public readonly params: Record<string, unknown> = {},
+    public readonly retryable: boolean = false,
   ) {
     super(message);
     this.name = "RealtimeConversationClientError";
@@ -449,14 +453,22 @@ export class RealtimeConversationClient {
         type: "error",
         code,
         message: "realtime_conversation_error",
-        retryable: message.retryable === true,
+        retryable: !isUsageErrorCode(code) && message.retryable === true,
+        ...(isUsageErrorCode(code)
+          ? { params: safeUsageParams(message.params) }
+          : {}),
         ...(turnId ? { turn_id: turnId } : {}),
         ...(responseId ? { response_id: responseId } : {}),
       };
       this.callbacks.onError?.(safeError);
       if (this.state === "connecting") {
         this.failConnection(
-          new RealtimeConversationClientError(safeError.message, code),
+          new RealtimeConversationClientError(
+            safeError.message,
+            code,
+            safeError.params,
+            safeError.retryable,
+          ),
         );
       }
       return;

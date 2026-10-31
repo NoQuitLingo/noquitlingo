@@ -34,6 +34,8 @@ import {
   buildAudiobookStudySourceId,
   getPodcastClipPlanScopeKey,
   useAudioPlayer,
+  useUsageCapabilities,
+  getActionFailureFeedback,
   useCollocationLoader,
   usePodcastClipPlan,
   usePodcastAlignmentOffset,
@@ -323,7 +325,8 @@ export function resolveSentenceNavigationAnchorIndex(
 }
 
 export default function UnifiedPlayerView() {
-  const { t } = useI18n();
+  const { formatMessage, t } = useI18n();
+  const usage = useUsageCapabilities();
   const { sourceType, contentId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -607,16 +610,30 @@ export default function UnifiedPlayerView() {
   );
 
   const handleAudiobookTranscribe = useCallback(async () => {
+    if (!usage.canGenerate("audio_transcription")) return;
+    const current = authService.captureRuntimeGuard();
     try {
       await transcribeAudiobook();
+      if (!current()) return;
       addToast(t("content:audiobook.transcriptionBackground"), "success");
     } catch (transcriptionError) {
+      if (!current()) return;
+      usage.reportFailure("audio_transcription", transcriptionError);
       reportWebActionFailure(transcriptionError, {
         operation: "unified_player.audiobook_transcription.start",
       });
-      addToast(t("content:audiobook.transcriptionFailedMessage"), "error");
+      addToast(
+        formatMessage(
+          getActionFailureFeedback(transcriptionError, {
+            messageDescriptor: describeMessage(
+              "content:audiobook.transcriptionFailedMessage",
+            ),
+          }).messageDescriptor,
+        ),
+        "error",
+      );
     }
-  }, [addToast, t, transcribeAudiobook]);
+  }, [addToast, formatMessage, t, transcribeAudiobook, usage]);
 
   const sortedUnclearMarks = useMemo(
     () => sortUnclearMarks(unclearMarks),
@@ -3268,7 +3285,8 @@ export default function UnifiedPlayerView() {
               getCollocations={getFilteredCollocations}
               onWordClick={handleWordClick}
               onTranscribe={
-                sourceType === "audiobook"
+                sourceType === "audiobook" &&
+                usage.canGenerate("audio_transcription")
                   ? handleAudiobookTranscribe
                   : undefined
               }

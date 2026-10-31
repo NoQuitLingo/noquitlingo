@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
+  fulfillReadingBookRoute,
   installAuthenticatedSession,
   installStrictApiMock,
   readJsonBody,
@@ -143,6 +144,15 @@ for (const scenario of [
       page,
       "Reading progress decision",
       async (route, url) => {
+        if (
+          await fulfillReadingBookRoute(
+            route,
+            url,
+            "decision-book.epub",
+            "Decision book",
+          )
+        )
+          return true;
         const method = route.request().method();
         if (await learning.handler(route, url)) return true;
         if (url.pathname === "/api/content/reading/core" && method === "GET") {

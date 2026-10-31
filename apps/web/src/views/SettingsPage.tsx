@@ -1,3 +1,4 @@
+import { UsageAllowancesPanel } from "../components/UsageAllowancesPanel";
 import type { ChangeEvent, ComponentType } from "react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -2256,6 +2257,7 @@ const SettingsPage = () => {
                 icon={User}
               >
                 <AccountMenu mode="settings" />
+                <UsageAllowancesPanel />
               </SettingsSection>
             ) : null}
 

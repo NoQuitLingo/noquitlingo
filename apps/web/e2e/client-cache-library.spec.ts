@@ -11,7 +11,12 @@ import {
   reloadWithControlledCacheRestoration,
 } from "./helpers/clientCache";
 
-async function expectPersistedShelf(page: Page, etag: string, tail: boolean) {
+async function expectPersistedShelf(
+  page: Page,
+  etag: string,
+  tail: boolean,
+  headSize: number,
+) {
   const sourceId = "builtin:reading:local";
   const catalogId = JSON.stringify(["library", sourceId, null]);
   const label = etag === '"library-v1"' ? "Cached" : "Updated";
@@ -30,7 +35,9 @@ async function expectPersistedShelf(page: Page, etag: string, tail: boolean) {
         (row) =>
           row.collection === "library-memberships" && row.parent === catalogId,
       );
-      const head = Array.from({ length: 50 }, (_, index) => String(index + 1));
+      const head = Array.from({ length: headSize }, (_, index) =>
+        String(index + 1),
+      );
       const savedHead = head.every(
         (id, index) =>
           items.some(
@@ -50,7 +57,8 @@ async function expectPersistedShelf(page: Page, etag: string, tail: boolean) {
               row.collection === "library-sources" && row.id === sourceId,
           ),
         head: savedHead,
-        catalog: catalog?.cursor.total === total && catalog.cursor.offset >= 50,
+        catalog:
+          catalog?.cursor.total === total && catalog.cursor.offset >= headSize,
         ...(tail
           ? {
               tail:
@@ -175,7 +183,12 @@ test("the actual shelf restores before remote validation, replaces old tails and
   await expect(
     page.getByText("Cached book 0", { exact: true }).first(),
   ).toBeVisible();
-  await expectPersistedShelf(page, '"library-v1"', false);
+  const headCall = calls.find((call) => call.limit > 0 && call.offset === 0);
+  expect(headCall).toBeDefined();
+  const headSize = headCall!.limit;
+  expect(headSize).toBeGreaterThan(36);
+  expect(headSize).toBeLessThan(72);
+  await expectPersistedShelf(page, '"library-v1"', false, headSize);
   await page
     .getByRole("button", { name: "Open Cached book 35 details", exact: true })
     .evaluate((button) => button.scrollIntoView({ block: "center" }));
@@ -184,11 +197,14 @@ test("the actual shelf restores before remote validation, replaces old tails and
     page.getByText("Cached book 36", { exact: true }).first(),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Open Cached book 49 details", exact: true })
+    .getByRole("button", {
+      name: `Open Cached book ${headSize - 1} details`,
+      exact: true,
+    })
     .evaluate((button) => button.scrollIntoView({ block: "center" }));
   await page.clock.runFor(250);
   await expect(
-    page.getByText("Cached book 50", { exact: true }).first(),
+    page.getByText(`Cached book ${headSize}`, { exact: true }).first(),
   ).toBeAttached();
   await expect
     .poll(
@@ -199,7 +215,7 @@ test("the actual shelf restores before remote validation, replaces old tails and
     )
     .toBe(72);
   expect(calls.filter((call) => call.limit === 0)).toHaveLength(2);
-  await expectPersistedShelf(page, '"library-v1"', true);
+  await expectPersistedShelf(page, '"library-v1"', true, headSize);
   await page.clock.fastForward(61_000);
   phase = "validating";
   try {
@@ -249,8 +265,8 @@ test("the actual shelf restores before remote validation, replaces old tails and
             String(row.value.title).startsWith("Updated"),
         ).length,
     )
-    .toBeGreaterThanOrEqual(50);
-  await expectPersistedShelf(page, '"library-v2"', false);
+    .toBeGreaterThanOrEqual(headSize);
+  await expectPersistedShelf(page, '"library-v2"', false, headSize);
   await page
     .getByRole("button", { name: "Open Updated book 35 details", exact: true })
     .evaluate((button) => button.scrollIntoView({ block: "center" }));
@@ -275,9 +291,11 @@ test("the actual shelf restores before remote validation, replaces old tails and
   await expect(page.getByText("Cached book 50", { exact: true })).toHaveCount(
     0,
   );
-  expect(
-    calls.find((call) => call.phase === "updated" && call.offset === 50)?.etag,
-  ).toBeUndefined();
+  const continuation = calls.find(
+    (call) => call.phase === "updated" && call.offset === headSize,
+  );
+  expect(continuation).toBeDefined();
+  expect(continuation!.etag).toBeUndefined();
   await expect
     .poll(
       async () =>
@@ -288,7 +306,7 @@ test("the actual shelf restores before remote validation, replaces old tails and
         ).length,
     )
     .toBe(73);
-  await expectPersistedShelf(page, '"library-v2"', true);
+  await expectPersistedShelf(page, '"library-v2"', true, headSize);
   await page.clock.fastForward(61_000);
   phase = "denied";
   await page.reload({ waitUntil: "domcontentloaded" });

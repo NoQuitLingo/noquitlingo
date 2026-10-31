@@ -55,5 +55,15 @@
     "episodeNotStartedMessage": "이 에피소드의 전사를 시작하지 못했습니다. 다시 시도하세요.",
     "audiobookNotStartedMessage": "이 오디오북의 전사를 시작하지 못했습니다. 다시 시도하세요.",
     "recordingNotStartedMessage": "이 녹음을 전사하지 못했습니다. 다시 시도하세요."
+  },
+  "usage": {
+    "title": "AI 사용 한도",
+    "rateLimited": "AI 요청이 너무 많습니다. 잠시 기다린 후 다시 시도해 주세요.",
+    "concurrencyLimited": "진행 중인 AI 작업을 완료한 후 새 작업을 시작해 주세요.",
+    "quotaExhausted": "무료 AI 한도를 모두 사용했습니다. 계정에서 초기화 시간을 확인해 주세요.",
+    "quotaResets": "무료 AI 한도를 모두 사용했습니다. {{resetAt, datetime(dateStyle: medium; timeStyle: short)}} 이후 다시 시도해 주세요.",
+    "temporarilyUnavailable": "AI를 일시적으로 사용할 수 없습니다. 읽기와 기존 콘텐츠는 계속 이용할 수 있습니다.",
+    "operationConflict": "이미 존재하는 작업입니다. 상태를 확인한 후 새 작업을 시작해 주세요.",
+    "emailVerificationRequired": "플랫폼에서 제공하는 AI를 사용하려면 계정 이메일을 인증해 주세요."
   }
 }

@@ -9,7 +9,13 @@ import type {
   RealtimeCaptionMode,
 } from "../voice/realtimeCaption";
 import { RealtimeCaptionTranscriptAccumulator } from "../voice/realtimeCaptionTranscript";
-import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
+import {
+  reportSharedActionFailure,
+  getActionFailureFeedback,
+} from "../utils/actionFailureFeedback";
+import { useUsageCapabilities } from "./useUsageCapabilities";
+import { isUsageErrorCode } from "@lumoralingo/api";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 export type RealtimeDictationPhase =
   "idle" | "connecting" | "listening" | "finalizing" | "error";
@@ -70,6 +76,10 @@ export function useRealtimeDictationViewModel({
   sessionKey,
   value,
 }: UseRealtimeDictationOptions): RealtimeDictationViewModel {
+  const usage = useUsageCapabilities();
+  const usageRef = useRef(usage);
+  usageRef.current = usage;
+  const { formatMessage } = useI18n();
   const [available, setAvailable] = useState(false);
   const [phase, setPhase] = useState<RealtimeDictationPhase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -169,6 +179,7 @@ export function useRealtimeDictationViewModel({
     if (
       disabled ||
       !available ||
+      !usageRef.current.canGenerate("realtime_captions") ||
       (phaseRef.current !== "idle" && phaseRef.current !== "error")
     ) {
       return;
@@ -201,12 +212,19 @@ export function useRealtimeDictationViewModel({
         },
         onError: (event) => {
           if (generationRef.current !== generation) return;
+          usageRef.current.reportFailure("realtime_captions", event);
           reportSharedActionFailure(event, {
             operation: "voice.dictation.stream",
           });
           void stopCapture(false);
           if (mountedRef.current) {
-            setError(toDictationErrorMessage(event.code));
+            setError(
+              isUsageErrorCode(event.code)
+                ? formatMessage(
+                    getActionFailureFeedback(event).messageDescriptor,
+                  )
+                : toDictationErrorMessage(event.code),
+            );
             updatePhase("error");
           }
           if (clientRef.current === client) clientRef.current = null;
@@ -255,6 +273,8 @@ export function useRealtimeDictationViewModel({
       }
       updatePhase("listening");
     } catch (cause) {
+      if (mountedRef.current && generationRef.current === generation)
+        usageRef.current.reportFailure("realtime_captions", cause);
       reportSharedActionFailure(cause, {
         operation: "voice.dictation.start",
       });
@@ -262,7 +282,11 @@ export function useRealtimeDictationViewModel({
       if (clientRef.current === client) clientRef.current = null;
       client?.disconnect();
       if (mountedRef.current && generationRef.current === generation) {
-        setError(toDictationErrorMessage(readErrorCode(cause)));
+        setError(
+          isUsageErrorCode(readErrorCode(cause))
+            ? formatMessage(getActionFailureFeedback(cause).messageDescriptor)
+            : toDictationErrorMessage(readErrorCode(cause)),
+        );
         updatePhase("error");
       }
     }
@@ -272,6 +296,7 @@ export function useRealtimeDictationViewModel({
     capture,
     createClient,
     disabled,
+    formatMessage,
     stopCapture,
     updatePhase,
     value,
@@ -305,9 +330,12 @@ export function useRealtimeDictationViewModel({
   const cancel = useCallback(() => resetSession(true), [resetSession]);
   return {
     data: {
-      available,
+      available: available && usage.isEnabled("realtime_captions"),
       canStart:
-        available && !disabled && (phase === "idle" || phase === "error"),
+        available &&
+        usage.canGenerate("realtime_captions") &&
+        !disabled &&
+        (phase === "idle" || phase === "error"),
       error,
       isActive,
       phase,

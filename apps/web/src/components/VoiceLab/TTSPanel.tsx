@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useUsageCapabilities } from "@lumoralingo/shared";
+import { isUsageErrorCode } from "@lumoralingo/api";
 
 import { requestAuthenticatedTtsAudio } from "../../utils/ttsAudio";
 import { useToast } from "../ui";
@@ -8,6 +10,11 @@ import { TTSPanelSurface, type TTSPanelSurfaceState } from "./TTSPanelSurface";
 import { getVoiceLabFailureDescriptor } from "./voiceLabFailure";
 
 const TTSPanel = () => {
+  const usage = useUsageCapabilities();
+  const usageRef = useRef(usage);
+  useEffect(() => {
+    usageRef.current = usage;
+  }, [usage]);
   const [text, setText] = useState(
     "Hello, this is a test of the neural voice synthesis system.",
   );
@@ -48,7 +55,7 @@ const TTSPanel = () => {
   }, [releaseAudio]);
 
   const handleGenerate = useCallback(async () => {
-    if (!text.trim()) return;
+    if (!text.trim() || !usageRef.current.canGenerate("paid_speech")) return;
 
     const generation = generationRef.current + 1;
     generationRef.current = generation;
@@ -92,15 +99,23 @@ const TTSPanel = () => {
       }, 100);
     } catch (error) {
       if (controller.signal.aborted) return;
+      usageRef.current.reportFailure("paid_speech", error);
       const message = getVoiceLabFailureDescriptor(
         error,
         "voice_lab.tts.generate",
         describeMessage("voice:lab.failure.audioGenerate"),
       );
-      addToast(formatMessage(message), "error", undefined, {
-        label: t("voice:lab.common.tryAgain"),
-        onClick: () => void handleGenerate(),
-      });
+      addToast(
+        formatMessage(message),
+        "error",
+        undefined,
+        isUsageErrorCode((error as { code?: unknown })?.code)
+          ? undefined
+          : {
+              label: t("voice:lab.common.tryAgain"),
+              onClick: () => void handleGenerate(),
+            },
+      );
     } finally {
       if (requestRef.current === controller) requestRef.current = null;
       if (generationRef.current === generation) setLoading(false);
@@ -133,6 +148,7 @@ const TTSPanel = () => {
           });
         },
       }}
+      generationDisabled={!usage.canGenerate("paid_speech")}
       audioRef={audioRef}
       downloadName={downloadName}
       state={surfaceState}

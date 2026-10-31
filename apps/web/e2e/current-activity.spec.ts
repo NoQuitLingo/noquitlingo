@@ -2,6 +2,8 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import {
   fulfillDictionaryRoute,
   fulfillReadingResponse,
+  fulfillReadingBookRoute,
+  fulfillUsageRoute,
 } from "./helpers/apiMock";
 import {
   fulfillIdleInteractionRoute,
@@ -76,13 +78,16 @@ const audiobookSegments = [
 const currentActivityApiMethods = {
   GET: [
     ...interactionIdleGetPaths,
+    "/api/usage",
     "/api/auth/me",
     "/api/settings/preferences",
+    "/api/settings/wordbooks",
     "/api/settings/wordbooks/active-entries",
     "/api/voice/captions/capability",
     "/api/content/uploads/sessions",
     "/api/content/continue",
     "/api/content/source-summary",
+    "/api/content/local-source-library",
     "/api/content/catalog/epub",
     "/api/content/catalog/comic",
     "/api/content/units/epub",
@@ -97,6 +102,7 @@ const currentActivityApiMethods = {
     "/api/vocabulary/logs",
     "/api/vocabulary/unfamiliar-items",
     "/api/vocabulary/contexts",
+    "/api/vocabulary/usages",
     "/api/dictionary/sources",
     /^\/api\/dictionary\/sources\/lookup\/[^/]+$/,
     /^\/api\/podcast\/episode\/(?:42|99)\/artwork$/,
@@ -328,6 +334,9 @@ async function fulfillNavBootstrapRoute(route: Route, url: URL) {
 
 async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
   assertInteractionRequestMethod(route, currentActivityApiMethods);
+  if (await fulfillUsageRoute(route, url)) return true;
+  if (await fulfillReadingBookRoute(route, url, "context-demo", "Context Demo"))
+    return true;
   if (
     url.pathname === "/api/content/uploads/sessions" &&
     route.request().method() === "GET"
@@ -366,6 +375,12 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
+  if (url.pathname === "/api/settings/wordbooks") {
+    expect(url.search).toBe("");
+    await fulfillJson(route, { items: [] });
+    return true;
+  }
+
   if (url.pathname === "/api/settings/wordbooks/active-entries") {
     await fulfillJson(route, { words: [] });
     return true;
@@ -388,8 +403,12 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
-  if (url.pathname === "/api/vocabulary/contexts") {
-    await fulfillJson(route, { contexts: [] });
+  if (
+    ["/api/vocabulary/contexts", "/api/vocabulary/usages"].includes(
+      url.pathname,
+    )
+  ) {
+    await fulfillJson(route, []);
     return true;
   }
 

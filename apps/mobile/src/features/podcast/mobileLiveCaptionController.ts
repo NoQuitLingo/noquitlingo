@@ -70,7 +70,7 @@ type MobileLiveCaptionControllerOptions = {
   onStatus: (status: MobileLiveCaptionControllerStatus) => void;
   onPartial: (text: string) => void;
   onDone: (text?: string) => void;
-  onError: (message: string) => void;
+  onError: (message: string, failure?: unknown) => void;
   onUnavailable: (message: string) => void;
   onClearPartial: () => void;
 };
@@ -308,7 +308,7 @@ export class MobileLiveCaptionController {
           { code: event.code },
           { operation: "podcast.live_captions.stream" },
         );
-        this.options.onError(event.code || "caption_stream_error");
+        this.options.onError(event.code || "caption_stream_error", event);
         void this.dispose();
       },
       onFinal: (event) => {
@@ -351,7 +351,7 @@ export class MobileLiveCaptionController {
         reportMobileActionFailure(error, {
           operation: "podcast.live_captions.restart",
         });
-        this.options.onError("caption_restart_failed");
+        this.options.onError("caption_restart_failed", error);
         await this.dispose();
       }
     }

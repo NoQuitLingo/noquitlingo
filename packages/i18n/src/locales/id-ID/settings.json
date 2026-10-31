@@ -489,5 +489,34 @@
       "viVN": "Tiếng Việt",
       "thTH": "ไทย"
     }
+  },
+  "usage": {
+    "title": "Paket gratis",
+    "daily": "Sisa hari ini: {{remaining}} / {{limit}} {{unit}}",
+    "monthly": "Sisa bulan ini: {{remaining}} / {{limit}} {{unit}}",
+    "consumption": "Terpakai {{used}} · Dipesan {{reserved}}",
+    "reset": "Diatur ulang: {{time}}",
+    "active": "Operasi AI aktif: {{active}} / {{limit}}",
+    "pending": "Pekerjaan yang dikirim masih diperiksa. Kuotanya tetap dipesan.",
+    "loading": "Memuat kuota AI…",
+    "unavailable": "Kuota AI tidak dapat dimuat. Segarkan untuk mencoba lagi.",
+    "notOffered": "Tidak ditawarkan di server ini",
+    "features": {
+      "text_ai": "AI teks",
+      "image_generation": "Pembuatan gambar",
+      "paid_speech": "Suara server",
+      "audio_transcription": "Transkripsi audio",
+      "realtime_conversation": "Percakapan langsung",
+      "ocr": "OCR halaman",
+      "realtime_captions": "Teks langsung",
+      "interactive_speech": "Suara interaktif"
+    },
+    "units": {
+      "actions": "tindakan",
+      "characters": "karakter",
+      "milliseconds": "detik",
+      "images": "gambar",
+      "pages": "halaman"
+    }
   }
 }
