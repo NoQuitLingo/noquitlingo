@@ -39,6 +39,45 @@ describe("committed mutation notifications", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it("publishes only the progress identity and strips notification metadata from transport", async () => {
+    const { service, listener } = setup();
+    const fetcher = vi.fn<FetchImplementation>(async () =>
+      Response.json({ saved: true }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const identity = {
+      sourceType: "epub",
+      sourceId: "epub:book@u38:2",
+      documentRevision: "publication-1",
+    };
+    await service.post(
+      "/api/content/progress/replay",
+      {
+        source_id: identity.sourceId,
+        anchor: { kind: "sentence", index: 3 },
+        token: "private",
+      },
+      {
+        contentProgressMutation: {
+          ...identity,
+          token: "private",
+        } as typeof identity,
+      },
+    );
+    expect(listener).toHaveBeenCalledExactlyOnceWith({
+      scope: "account-a",
+      method: "POST",
+      path: "/api/content/progress/replay",
+      contentProgress: identity,
+    });
+    expect(Object.isFrozen(listener.mock.calls[0][0].contentProgress)).toBe(
+      true,
+    );
+    expect(fetcher.mock.calls[0]?.[1]).not.toHaveProperty(
+      "contentProgressMutation",
+    );
+  });
+
   it("lets endpoint owners suppress notifications for writes that do not change read models", async () => {
     const { service, listener } = setup();
     const fetcher = vi.fn<FetchImplementation>(async () =>

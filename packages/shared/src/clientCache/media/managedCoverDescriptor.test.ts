@@ -22,6 +22,36 @@ describe("managed cover cache identity", () => {
     );
   });
 
+  it("shares a publication between foreground and preparation while retaining variants", () => {
+    const uri = `${path}?v=recipe1`;
+    const foreground = createMediaDescriptor(uri, "https://backend.test");
+    expect(foreground).not.toBeNull();
+    expect(createMediaDescriptor(uri, "https://backend.test", "recipe1")).toBe(
+      foreground,
+    );
+    expect(
+      createMediaDescriptor(
+        uri.replace("cover-thumb", "cover-large"),
+        "https://backend.test",
+        "recipe1",
+      ),
+    ).not.toBe(foreground);
+    expect(
+      createMediaDescriptor(uri, "https://backend.test", "recipe2"),
+    ).toBeNull();
+    expect(
+      createMediaDescriptor(`${uri}&v=recipe2`, "https://backend.test"),
+    ).toBeNull();
+  });
+
+  it("keeps explicit revisions for URLs without a managed publication", () => {
+    for (const uri of [path, "https://images.test/cover?v=recipe1"]) {
+      expect(
+        createMediaDescriptor(uri, "https://backend.test", "recipe1"),
+      ).not.toBe(createMediaDescriptor(uri, "https://backend.test", "recipe2"));
+    }
+  });
+
   it("does not bless edge capabilities or lookalike external URLs as cache identity", () => {
     for (const uri of [
       "https://edge.test/v1/read?capability=secret&token=secret",

@@ -65,6 +65,15 @@ export function bindContentActivityWriter(
     if (activityWriter === writer) activityWriter = undefined;
   };
 }
+const progressMutationIdentity = (request: {
+  source_type: string;
+  source_id: string;
+  document_revision?: string | null;
+}) => ({
+  sourceType: request.source_type,
+  sourceId: request.source_id,
+  documentRevision: request.document_revision ?? null,
+});
 export const contentProgressApi = {
   syncPageProgress(
     request: PageProgressSyncRequest,
@@ -73,6 +82,7 @@ export const contentProgressApi = {
     return apiPost("/api/content/progress/sync", request, {
       ...options,
       cache: "no-store",
+      contentProgressMutation: progressMutationIdentity(request),
     });
   },
 
@@ -83,6 +93,7 @@ export const contentProgressApi = {
     return apiPost("/api/content/progress/replay", request, {
       ...options,
       cache: "no-store",
+      contentProgressMutation: progressMutationIdentity(request),
     });
   },
 
@@ -119,11 +130,10 @@ export const contentProgressApi = {
     data: ContentProgressRequest,
     options?: RequestInit,
   ): Promise<ContentProgressResponse> {
-    return apiPut(
-      "/api/content/progress",
-      data,
-      ...(options ? [options] : []),
-    ) as Promise<ContentProgressResponse>;
+    return apiPut("/api/content/progress", data, {
+      ...options,
+      contentProgressMutation: progressMutationIdentity(data),
+    }) as Promise<ContentProgressResponse>;
   },
 
   postActivity(

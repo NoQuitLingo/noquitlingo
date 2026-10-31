@@ -85,7 +85,13 @@ describe("contentProgressApi", () => {
 
     await contentProgressApi.putProgress(payload);
 
-    expect(apiPutMock).toHaveBeenCalledWith("/api/content/progress", payload);
+    expect(apiPutMock).toHaveBeenCalledWith("/api/content/progress", payload, {
+      contentProgressMutation: {
+        sourceType: payload.source_type,
+        sourceId: payload.source_id,
+        documentRevision: null,
+      },
+    });
   });
 
   it("replays original coordinates with a frozen basis and propagates conflicts", async () => {
@@ -104,7 +110,15 @@ describe("contentProgressApi", () => {
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/content/progress/replay",
       request,
-      { signal, cache: "no-store" },
+      {
+        signal,
+        cache: "no-store",
+        contentProgressMutation: {
+          sourceType: request.source_type,
+          sourceId: request.source_id,
+          documentRevision: null,
+        },
+      },
     );
     expect(apiGetMock).not.toHaveBeenCalled();
     expect(apiPutMock).not.toHaveBeenCalled();
@@ -158,6 +172,11 @@ describe("contentProgressApi", () => {
     await contentProgressApi.postActivity(activity, { signal });
     expect(apiPutMock).toHaveBeenCalledWith("/api/content/progress", progress, {
       signal,
+      contentProgressMutation: {
+        sourceType: progress.source_type,
+        sourceId: progress.source_id,
+        documentRevision: null,
+      },
     });
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/content/activity",

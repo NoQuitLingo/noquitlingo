@@ -15,6 +15,8 @@ import { saveReadingBookmark } from "../../utils/readingBookmarkStore";
 import { createReadingProgressBinding } from "../../utils/readingProgressBinding";
 import { bindLocalDataRuntime, type LocalDataRuntime } from "../runtime";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
+import { localInputDigest } from "../identity";
+import { projectedRecord } from "../records";
 import {
   navigationContinueLocalResource,
   registerNavigationPreparation,
@@ -149,15 +151,45 @@ describe("Continue local Reading projection", () => {
       expect(
         await context.checkpoint(`preparation:refresh:${feature}`),
       ).toBeNull();
-    publishApiMutation(scope, "PUT", "/api/content/progress");
+    const parent = JSON.stringify(["canonical-book", revision]);
+    await context.commit({
+      origin: "remote",
+      upserts: [
+        projectedRecord(
+          "open-targets",
+          "reading:book:book.epub",
+          { parent },
+          { revision },
+        ),
+        projectedRecord(
+          "library-units",
+          `${parent}:${book.source_id}`,
+          {},
+          { parent, revision },
+        ),
+      ],
+    });
+    publishApiMutation(scope, "PUT", "/api/content/progress", {
+      sourceType: "epub",
+      sourceId: book.source_id!,
+      documentRevision: revision,
+    });
     await vi.waitFor(async () => {
       expect(
-        await context.checkpoint("preparation:refresh:learning"),
+        await context.checkpoint(
+          `preparation:refresh:learning:${localInputDigest(book.source_id!)}`,
+        ),
       ).not.toBeNull();
       expect(
-        await context.checkpoint("preparation:refresh:reading"),
+        await context.checkpoint(
+          `preparation:refresh:reading:${localInputDigest("reading:book:book.epub")}`,
+        ),
       ).not.toBeNull();
     });
+    for (const feature of ["reading", "learning"])
+      expect(
+        await context.checkpoint(`preparation:refresh:${feature}`),
+      ).toBeNull();
     publishApiMutation(scope, "POST", "/api/podcast/subscribe");
     await vi.waitFor(async () => {
       expect(

@@ -3,7 +3,7 @@ import { createUsageIdempotencyKey } from "./usageErrors";
 import type { components } from "./schema";
 export type RegistrationStatus =
   components["schemas"]["RegistrationStatusResponse"];
-import { publishApiMutation } from "./apiMutations";
+import { publishApiMutation, type ApiMutation } from "./apiMutations";
 import { RequestTimeoutError, runWithRequestDeadline } from "./requestDeadline";
 import {
   cachedSessionKey,
@@ -214,6 +214,7 @@ export type FetchImplementation = (
 export interface ApiRequestInit extends RequestInit {
   /** Endpoint-owned read-model notification policy; never forwarded to fetch. */
   mutationNotification?: "auto" | "none";
+  contentProgressMutation?: ApiMutation["contentProgress"];
 }
 
 export interface AccountDeletionResult {
@@ -1291,7 +1292,11 @@ export class AuthService {
     options: ApiRequestInit = {},
     fetchImplementation: FetchImplementation = globalThis.fetch,
   ) {
-    const { mutationNotification = "auto", ...requestOptions } = options;
+    const {
+      mutationNotification = "auto",
+      contentProgressMutation,
+      ...requestOptions
+    } = options;
     const generation = this.runtimeGeneration;
     const hostOwnsToken = this.tokenRefreshOwner === "host";
     const mutationScope = this.sessionScope;
@@ -1303,7 +1308,12 @@ export class AuthService {
         response.ok &&
         !response.headers.get("content-type")?.includes("text/event-stream")
       )
-        publishApiMutation(mutationScope, requestOptions.method ?? "GET", url);
+        publishApiMutation(
+          mutationScope,
+          requestOptions.method ?? "GET",
+          url,
+          contentProgressMutation,
+        );
     };
     let token = await this.getAccessToken();
     this.assertRuntime(generation);
@@ -1509,7 +1519,7 @@ export class AuthService {
   async put<T = any>(
     url: string,
     data?: any,
-    options?: RequestInit,
+    options?: ApiRequestInit,
   ): Promise<T> {
     const headers = toRequestHeaders(options?.headers);
     if (!headers.has("Content-Type")) {

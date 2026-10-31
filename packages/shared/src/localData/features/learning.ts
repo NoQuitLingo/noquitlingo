@@ -546,6 +546,10 @@ export function registerLearning(
       []) {
       const target = String(item.id),
         saved = await subject(context, domain, target);
+      const sourceId =
+        domain === "sentence"
+          ? saved?.data.item?.source_id
+          : saved?.data.item?.unit_source_id;
       if (
         attempted?.has(target) ||
         saved?.head ||
@@ -577,6 +581,7 @@ export function registerLearning(
                   ?.snapshot ?? null,
               ]),
             ),
+            typeof sourceId === "string" ? sourceId : undefined,
           ),
         )
       ) {
@@ -1400,6 +1405,7 @@ export function registerLearning(
                     )?.snapshot ?? null,
                   ]),
                 ),
+                sourceId,
               ),
             )
           ) {

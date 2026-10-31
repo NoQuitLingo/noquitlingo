@@ -4,19 +4,24 @@ import { localInputDigest, newLocalEvidenceId } from "./identity";
 import type { LocalDataRuntime } from "./runtime";
 
 export const BACKGROUND_PREPARATION_REFRESH_MS = 30 * 60_000;
-const refreshId = (feature: string) => `preparation:refresh:${feature}`;
+const refreshId = (feature: string, target?: string) =>
+  `preparation:refresh:${feature}${target ? `:${localInputDigest(target)}` : ""}`;
 
 export async function preparationRevision(
   context: LocalReadContext,
   feature: string,
   input: string,
+  target?: string,
 ): Promise<string> {
-  return localInputDigest(
-    JSON.stringify([
-      input,
-      (await context.checkpoint(refreshId(feature)))?.snapshot ?? null,
-    ]),
-  );
+  const revision = [
+    input,
+    (await context.checkpoint(refreshId(feature)))?.snapshot ?? null,
+  ];
+  const targeted = target
+    ? (await context.checkpoint(refreshId(feature, target)))?.snapshot
+    : null;
+  if (targeted) revision.push(targeted);
+  return localInputDigest(JSON.stringify(revision));
 }
 
 /** Persist relevant accepted changes before waking the background owners. Broad
@@ -25,6 +30,7 @@ export async function requestPreparationRefresh(
   runtime: LocalDataRuntime,
   scope: string,
   features: readonly string[],
+  target?: string,
 ) {
   const context = await runtime.context();
   if (context.scope !== scope) return;
@@ -32,7 +38,7 @@ export async function requestPreparationRefresh(
     await context.commit({
       origin: "remote",
       checkpoint: {
-        id: refreshId(feature),
+        id: refreshId(feature, target),
         recipe: 1,
         cursor: null,
         snapshot: newLocalEvidenceId(),

@@ -21,6 +21,7 @@ import { requestPreparationRefresh } from "../preparation";
 import type { LocalDataRuntime } from "../runtime";
 import { defineFeatureData } from "../registry";
 import { requestStatisticsRefresh } from "./statistics";
+import { requestReadingProgressPreparationRefresh } from "./reading";
 
 export const navigationData = defineFeatureData({
   id: "navigation",
@@ -174,14 +175,14 @@ export function registerNavigationPreparation(
         () => undefined,
       );
     const domains = cacheDomainsForMutation(event);
-    const progress =
-      /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/(?:replay|sync))$/.test(
-        `${event.method} ${event.path}`,
-      );
+    if (event.contentProgress)
+      void requestReadingProgressPreparationRefresh(
+        runtime,
+        event.scope,
+        event.contentProgress,
+      ).catch(() => undefined);
     const preparation = [
-      ...(domains.includes("reading-core") || progress
-        ? ["reading", "learning"]
-        : []),
+      ...(domains.includes("reading-core") ? ["reading", "learning"] : []),
       ...(domains.includes("review-preview") ? ["learning"] : []),
       ...(domains.includes("podcast-catalog") ? ["podcast"] : []),
     ];

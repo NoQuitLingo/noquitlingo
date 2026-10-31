@@ -1,5 +1,6 @@
 import {
   bindReadingUnitsReader,
+  type ApiMutation,
   type ReadingUnitsOptions,
 } from "@lumoralingo/api";
 import type { NavigationRequest } from "../../clientCache/resources/navigation";
@@ -26,6 +27,7 @@ import {
   BACKGROUND_PREPARATION_REFRESH_MS,
   preparationRevision,
   prepareResource,
+  requestPreparationRefresh,
 } from "../preparation";
 import { defineFeatureData } from "../registry";
 import { getLocalDataRuntime, type LocalDataRuntime } from "../runtime";
@@ -243,6 +245,48 @@ async function readUnits(
     total_articles: book.total_units,
   };
 }
+/** Invalidate only directories whose retained units attest this source's book.
+ * Publication aliases and logical-unit versions need no source-ID guessing. */
+export async function requestReadingProgressPreparationRefresh(
+  runtime: LocalDataRuntime,
+  scope: string,
+  target: NonNullable<ApiMutation["contentProgress"]>,
+) {
+  if (!["epub", "plain_text"].includes(target.sourceType)) return;
+  const context = await runtime.context();
+  if (context.scope !== scope) return;
+  await requestPreparationRefresh(
+    runtime,
+    scope,
+    ["learning"],
+    target.sourceId,
+  );
+  let after: LocalCursor | undefined;
+  do {
+    const page = await context.query({
+      collection: "open-targets",
+      after,
+      limit: 200,
+    });
+    for (const row of page.records) {
+      if (
+        !row.id.startsWith("reading:book:") ||
+        (target.documentRevision && row.revision !== target.documentRevision)
+      )
+        continue;
+      const directory = row.value as unknown as BookDirectory;
+      const unit = await readRecord(
+        context,
+        "library-units",
+        `${directory.parent}:${target.sourceId}`,
+      );
+      if (unit?.revision === row.revision)
+        await requestPreparationRefresh(runtime, scope, ["reading"], row.id);
+    }
+    after = page.next ?? undefined;
+  } while (after);
+}
+
 export async function rememberActiveReading(
   core: ReadingCore,
   expectedScope: string,
@@ -473,25 +517,30 @@ export function registerReadingPreparation(
       let more = false;
       // PDF items also publish a Reading target, but use their manifest owner.
       if (book && item?.source_format?.trim().toLowerCase() !== "pdf") {
+        const id = `reading:directory:${localInputDigest(book)}`;
+        const input = await preparationRevision(
+          context,
+          "reading",
+          localInputDigest(
+            JSON.stringify([
+              book,
+              item.open_targets?.reading?.document_revision,
+              item.source_format,
+            ]),
+          ),
+          bookId(book),
+        );
+        const preparation = await context.checkpoint(id);
         await prepareResource(
           context,
-          `reading:directory:${localInputDigest(book)}`,
-          await preparationRevision(
-            context,
-            "reading",
-            localInputDigest(
-              JSON.stringify([
-                book,
-                item.open_targets?.reading?.document_revision,
-                item.source_format,
-              ]),
-            ),
-          ),
+          id,
+          input,
           async () => {
             const previous = await context.checkpoint(`reading:units:${book}`);
             const revision = item.open_targets?.reading?.document_revision;
             const offset =
               previous?.coverage === "partial" &&
+              (!preparation || preparation.snapshot === input) &&
               (!revision || previous.snapshot === revision)
                 ? Number((previous.cursor as { offset: number }).offset)
                 : 0;

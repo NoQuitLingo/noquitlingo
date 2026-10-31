@@ -3,6 +3,12 @@ export interface ApiMutation {
   readonly scope: string;
   readonly method: "POST" | "PUT" | "PATCH" | "DELETE";
   readonly path: string;
+  /** Allowlisted identity supplied by the progress endpoint owner. */
+  readonly contentProgress?: {
+    readonly sourceType: string;
+    readonly sourceId: string;
+    readonly documentRevision?: string | null;
+  };
 }
 
 const listeners = new Set<(event: ApiMutation) => void>();
@@ -18,6 +24,7 @@ export function publishApiMutation(
   scope: string | null,
   method: string,
   url: string,
+  contentProgress?: ApiMutation["contentProgress"],
 ): void {
   if (
     !scope ||
@@ -30,10 +37,22 @@ export function publishApiMutation(
   } catch {
     return;
   }
+  const progress =
+    contentProgress &&
+    /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/(?:replay|sync))$/.test(
+      `${method.toUpperCase()} ${path}`,
+    )
+      ? Object.freeze({
+          sourceType: contentProgress.sourceType,
+          sourceId: contentProgress.sourceId,
+          documentRevision: contentProgress.documentRevision ?? null,
+        })
+      : undefined;
   const event: ApiMutation = Object.freeze({
     scope,
     method: method.toUpperCase() as ApiMutation["method"],
     path,
+    ...(progress ? { contentProgress: progress } : {}),
   });
   for (const listener of listeners) {
     try {

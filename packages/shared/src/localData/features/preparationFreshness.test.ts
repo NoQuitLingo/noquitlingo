@@ -7,12 +7,15 @@ import { createMemoryCacheStorage } from "../../clientCache/memoryStorage";
 import { createIndexedDbLocalDataStorage } from "../indexedDbStorage";
 import { LocalDataRuntime } from "../runtime";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
-import { projectedRecord } from "../records";
+import { projectedRecord, readRecord, recordObject } from "../records";
 import type { PreparationRecipe } from "../contracts";
 import { requestPreparationRefresh } from "../preparation";
 import { registerLearning } from "./learning";
 import { registerPodcastPreparation } from "./podcast";
-import { registerReadingPreparation } from "./reading";
+import {
+  registerReadingPreparation,
+  requestReadingProgressPreparationRefresh,
+} from "./reading";
 
 vi.mock("@lumoralingo/api", async (original) => ({
   ...(await original<typeof import("@lumoralingo/api")>()),
@@ -194,6 +197,120 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(
         request.mock.calls.every(([path]) => String(path).includes("offset=0")),
       ).toBe(true);
+    });
+
+    it("refreshes the accepted source's directory and Study after restart, keeping other books fresh", async () => {
+      const f = await fixture();
+      const books = ["a", "b", "c"];
+      const source = (book: string) => `epub:canonical-${book}@u38:0`;
+      let progressed = false;
+      const request = vi.fn(async (path: string) => {
+        const book = new URL(path, "https://preparation.test").searchParams
+          .get("item_id")!
+          .replace(".epub", "");
+        return Response.json({
+          item_id: `canonical-${book}`,
+          document_revision: `revision-${book}`,
+          total_units: 1,
+          offset: 0,
+          has_more: false,
+          units: [
+            {
+              source_id: source(book),
+              title: "One",
+              reading_progress: {
+                current_index: progressed && book === "a" ? 2 : 1,
+              },
+            },
+          ],
+        });
+      });
+      vi.mocked(apiGet).mockImplementation(async (path) => {
+        const target = decodeURIComponent(String(path).split("/").at(-1)!);
+        return {
+          protocol_version: 1,
+          domain: "study",
+          target,
+          content_revision: `revision-${target.match(/canonical-(.)/)![1]}`,
+          basis: "sha256:" + "a".repeat(64),
+          data: { eligible: true },
+        } satisfies LearningSnapshot as never;
+      });
+      const register = (runtime: LocalDataRuntime) => {
+        const reading = registerReadingPreparation(runtime, request, f.cache);
+        const learning = registerLearning(runtime);
+        return () => {
+          learning();
+          reading();
+        };
+      };
+      let current = await f.start(register);
+      await current.context.commit({
+        origin: "remote",
+        upserts: books.flatMap((book) => [
+          projectedRecord("library-items", book, {
+            source_format: "epub",
+            open_targets: {
+              reading: {
+                query: { book_id: `${book}.epub` },
+                document_revision: `revision-${book}`,
+              },
+            },
+          }),
+          projectedRecord(
+            "open-targets",
+            `reading:prepared:${source(book)}`,
+            { sourceId: source(book) },
+            { parent: "reading:prepared", revision: `revision-${book}` },
+          ),
+        ]),
+      });
+      const scan = async () => {
+        for (const _book of books) await current.run("reading:directories");
+        for (const _book of books) await current.run("learning:study-material");
+      };
+      await scan();
+      expect(request).toHaveBeenCalledTimes(3);
+      expect(apiGet).toHaveBeenCalledTimes(3);
+      f.clock.mockReturnValue(initialTime + 5 * 60_000);
+      current = await f.start(register);
+      await scan();
+      expect(request).toHaveBeenCalledTimes(3);
+      expect(apiGet).toHaveBeenCalledTimes(3);
+      progressed = true;
+      await requestReadingProgressPreparationRefresh(current.runtime, scope, {
+        sourceType: "epub",
+        sourceId: source("a"),
+        documentRevision: "revision-a",
+      });
+      current = await f.start(register);
+      await scan();
+      expect(request).toHaveBeenCalledTimes(4);
+      expect(
+        new URL(
+          request.mock.calls[3][0],
+          "https://preparation.test",
+        ).searchParams.get("item_id"),
+      ).toBe("a.epub");
+      expect(apiGet).toHaveBeenCalledTimes(4);
+      expect(apiGet).toHaveBeenLastCalledWith(
+        `/api/learning/local/prepare/study/${encodeURIComponent(source("a"))}`,
+        expect.any(Object),
+      );
+      const parent = JSON.stringify(["canonical-a", "revision-a"]);
+      expect(
+        recordObject(
+          await readRecord(
+            current.context,
+            "library-units",
+            `${parent}:${source("a")}`,
+          ),
+        )?.reading_progress,
+      ).toEqual({ current_index: 2 });
+      current = await f.start(register);
+      await scan();
+      expect(request).toHaveBeenCalledTimes(4);
+      expect(apiGet).toHaveBeenCalledTimes(4);
     });
 
     it("reuses podcast subscriptions, recent metadata and feed heads across restart, then honors subscription changes", async () => {
