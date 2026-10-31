@@ -172,7 +172,10 @@ async def test_native_interval_retry_counts_once_without_changing_resume(
 
 
 @pytest.mark.asyncio
-async def test_snapshot_pages_keep_the_original_inclusion_view(local_activity_store):
+@pytest.mark.parametrize("candidate_protocol", [True, False])
+async def test_snapshot_pages_keep_the_original_inclusion_view(
+    local_activity_store, candidate_protocol
+):
     _, factory = local_activity_store
     now = utc_now()
     async with factory() as db:
@@ -199,40 +202,44 @@ async def test_snapshot_pages_keep_the_original_inclusion_view(local_activity_st
             )
         )
         await db.commit()
-    candidate_ids = [f"activity:{index:03}" for index in range(250)] + ["activity:late"]
-    registered = await register_statistics_candidates(
-        factory, "a", StatisticsCandidatePageRequest(event_ids=candidate_ids[:100])
-    )
-    page = StatisticsCandidatePageRequest(offset=100, event_ids=candidate_ids[100:])
-    for _ in range(2):  # A lost append response replays the exact page.
+    if candidate_protocol:
+        candidate_ids = [f"activity:{index:03}" for index in range(250)] + [
+            "activity:late"
+        ]
         registered = await register_statistics_candidates(
-            factory, "a", page, registered.candidate_set_id
+            factory, "a", StatisticsCandidatePageRequest(event_ids=candidate_ids[:100])
         )
-        assert registered.event_count == 251
-    with pytest.raises(HTTPException) as raised:
-        await register_statistics_candidates(
-            factory, "b", page, registered.candidate_set_id
-        )
-    assert raised.value.status_code == 410
-    snapshot = await create_statistics_snapshot(
-        factory,
-        "a",
-        StatisticsSnapshotRequest(
+        page = StatisticsCandidatePageRequest(offset=100, event_ids=candidate_ids[100:])
+        for _ in range(2):  # A lost append response replays the exact page.
+            registered = await register_statistics_candidates(
+                factory, "a", page, registered.candidate_set_id
+            )
+            assert registered.event_count == 251
+        with pytest.raises(HTTPException) as raised:
+            await register_statistics_candidates(
+                factory, "b", page, registered.candidate_set_id
+            )
+        assert raised.value.status_code == 410
+        snapshot_request = StatisticsSnapshotRequest(
             timezone="UTC",
             candidate_set_id=registered.candidate_set_id,
             candidate_event_count=251,
-        ),
-    )
+        )
+    else:
+        # An already-open PWA/native client still sends the deployed old shape.
+        snapshot_request = StatisticsSnapshotRequest(timezone="UTC")
+    snapshot = await create_statistics_snapshot(factory, "a", snapshot_request)
     assert snapshot.receipt_rows == 250
     assert snapshot.included_event_ids is None
-    with pytest.raises(HTTPException) as raised:
-        await register_statistics_candidates(
-            factory,
-            "a",
-            StatisticsCandidatePageRequest(offset=251, event_ids=["new"]),
-            registered.candidate_set_id,
-        )
-    assert raised.value.status_code == 409
+    if candidate_protocol:
+        with pytest.raises(HTTPException) as raised:
+            await register_statistics_candidates(
+                factory,
+                "a",
+                StatisticsCandidatePageRequest(offset=251, event_ids=["new"]),
+                registered.candidate_set_id,
+            )
+        assert raised.value.status_code == 409
     async with factory() as db:
         first = await read_statistics_receipt_page(
             db, "a", snapshot.snapshot_id, 0, 200
@@ -376,7 +383,11 @@ def test_candidate_request_is_bounded_and_does_not_truncate():
     with pytest.raises(ValidationError):
         StatisticsSnapshotRequest(candidate_event_ids=["invalid/id"])
     with pytest.raises(ValidationError):
-        StatisticsSnapshotRequest()
+        StatisticsSnapshotRequest(candidate_event_count=1)
+    with pytest.raises(ValidationError):
+        StatisticsSnapshotRequest(
+            candidate_event_ids=[], candidate_set_id="a" * 36, candidate_event_count=1
+        )
     with pytest.raises(ValidationError):
         StatisticsSnapshotRequest(candidate_event_ids=["same", "same"])
     with pytest.raises(ValidationError):

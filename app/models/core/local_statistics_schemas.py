@@ -33,7 +33,14 @@ class StatisticsSnapshotRequest(BaseModel):
 
     @model_validator(mode="after")
     def candidate_source(self):
-        if (self.candidate_event_ids is None) == (self.candidate_set_id is None):
+        if self.candidate_event_ids is None and self.candidate_set_id is None:
+            # Deployed clients predating candidates send only the timezone.
+            if not self.model_fields_set.intersection(
+                {"candidate_event_ids", "candidate_set_id", "candidate_event_count"}
+            ):
+                return self
+            raise ValueError("exactly_one_statistics_candidate_source_required")
+        if self.candidate_event_ids is not None and self.candidate_set_id is not None:
             raise ValueError("exactly_one_statistics_candidate_source_required")
         if self.candidate_event_ids is not None:
             if self.candidate_event_count is not None or len(
