@@ -110,6 +110,49 @@ async def reserve(service, operation, key="1"):
     )
 
 
+async def test_combined_product_windows_report_monthly_reset(ledger):
+    service, _sessions, _engine = ledger
+    policy = service.configuration.policy
+    limits = policy.features["text_ai"].model_copy(update={"daily": 1, "monthly": 1})
+    service.configuration = type(service.configuration)(
+        service.configuration.catalog,
+        service.configuration.fx,
+        policy.model_copy(update={"features": {"text_ai": limits}}),
+        "both-product-windows",
+    )
+    operation = await begin(service)
+    attempt = await reserve(service, operation)
+    await service.start(attempt.id)
+    await service.settle(attempt.id, quantities=ACTUAL)
+    await service.finish(operation.id)
+    with pytest.raises(ApplicationError) as rejected:
+        await begin(service, "next-action")
+    assert rejected.value.code == "usage.quota_exhausted"
+    assert rejected.value.safe_params["reset_at"].startswith("2026-11-01T00:00:00")
+
+
+async def test_money_reset_uses_all_windows_and_omits_unknown_recovery(ledger):
+    service, _sessions, _engine = ledger
+    service.configuration = usage_config(budget="1", user_budget="0.0009")
+    first = await begin(service)
+    attempt = await reserve(service, first)
+    await service.start(attempt.id)
+    second = await begin(service, "second-action")
+    with pytest.raises(ApplicationError) as pending:
+        await reserve(service, second)
+    assert "reset_at" not in pending.value.safe_params
+    await service.settle(attempt.id, quantities=ACTUAL)
+    await service.finish(first.id)
+    with pytest.raises(ApplicationError) as known:
+        await reserve(service, second)
+    assert known.value.safe_params["reset_at"].startswith("2026-11-01T00:00:00")
+    # The same constraint at application scope cannot promise a user reset.
+    service.configuration = usage_config(budget="0.0009", user_budget="1")
+    with pytest.raises(ApplicationError) as global_limit:
+        await reserve(service, second)
+    assert "reset_at" not in global_limit.value.safe_params
+
+
 async def test_concurrent_idempotency_claim_has_one_owner_and_conflicting_input_fails(
     ledger,
 ):

@@ -1,6 +1,7 @@
 """Conservative recovery of durable provider tasks; never resubmit paid work."""
 
 import asyncio
+import json
 import logging
 from urllib.parse import quote
 
@@ -80,11 +81,16 @@ async def reconcile_once(runtime=None, *, client=None):
             if binding["account_ref"] != runtime.settings.USAGE_PROVIDER_ACCOUNT_REF:
                 continue
             try:
-                response = await client.get(url, headers=headers)
-                response.raise_for_status()
-                if len(response.content) > 1024 * 1024:
-                    continue
-                payload = response.json()
+                async with client.stream("GET", url, headers=headers) as response:
+                    response.raise_for_status()
+                    body = bytearray()
+                    async for chunk in response.aiter_bytes(chunk_size=64 * 1024):
+                        if len(body) + len(chunk) > 1024 * 1024:
+                            raise ValueError(
+                                "Usage recovery response exceeds its bound"
+                            )
+                        body.extend(chunk)
+                    payload = json.loads(body)
                 data = payload.get("data") or payload.get("output") or payload
                 state = str(
                     data.get("state")

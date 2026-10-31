@@ -123,6 +123,17 @@ class CapacityLimits:
     user_queued: int = 1
 
 
+@dataclass(frozen=True)
+class _Hold:
+    subject_id: str
+    meter: str
+    unit: str
+    period: str
+    limit: int
+    amount: int
+    kind: str
+
+
 class UsageService:
     def __init__(
         self,
@@ -252,44 +263,82 @@ class UsageService:
             await db.flush()
         return bucket
 
-    async def _hold(
-        self,
-        db,
-        operation,
-        attempt,
-        *,
-        subject_id,
-        meter,
-        unit,
-        period,
-        limit,
-        amount,
-        kind,
-        now,
-    ):
-        bucket = await self._bucket(db, subject_id, meter, unit, period, now)
-        if (
-            limit is None
-            or amount < 0
-            or bucket.used + bucket.reserved + amount > limit
-        ):
-            raise usage_error(
-                "rate_limited" if period == "minute" else "quota_exhausted",
-                feature=operation.feature,
-                reset_at=bucket.period_end,
+    async def _reject_limits(self, db, operation, blocked, now):
+        # Include every already exhausted allowance, even when admission fails in
+        # an earlier phase. A daily reset must never promise to fix a monthly cap.
+        limits = self.configuration.policy.features[operation.feature]
+        known = list(blocked)
+        for bucket in await db.scalars(
+            sa.select(UsageBucket).where(
+                UsageBucket.subject_id.in_(["global", operation.subject_id]),
+                UsageBucket.period_start <= now,
+                UsageBucket.period_end > now,
             )
-        bucket.reserved += amount
-        db.add(
-            UsageReservation(
-                id=uuid4().hex,
-                operation_id=operation.id,
-                attempt_id=attempt.id if attempt else None,
-                bucket_id=bucket.id,
-                kind=kind,
-                reserved=amount,
-                settled=0,
+        ):
+            period = bucket.meter.rsplit(":", 1)[-1]
+            if period not in {"daily", "monthly"}:
+                continue
+            if bucket.meter == f"money:{period}":
+                scope = "global" if bucket.subject_id == "global" else "user"
+                limit = budget_micro_usd(
+                    getattr(self.configuration.policy.budgets, f"{scope}_{period}_usd")
+                )
+            elif (
+                bucket.subject_id == operation.subject_id
+                and bucket.meter == f"{operation.feature}:{period}"
+            ):
+                limit = getattr(limits, period)
+            else:
+                continue
+            if limit is not None and bucket.used + bucket.reserved >= limit:
+                known.append(bucket)
+        pending = await db.scalar(
+            sa.select(
+                sa.exists().where(
+                    UsageAttempt.operation_id == UsageOperation.id,
+                    UsageOperation.subject_id == operation.subject_id,
+                    UsageAttempt.state.in_(["submission_started", "uncertain"]),
+                )
             )
         )
+        reset = None
+        if not pending and all(bucket.subject_id != "global" for bucket in known):
+            reset = max(bucket.period_end for bucket in known)
+        raise usage_error(
+            "rate_limited"
+            if all(bucket.meter.endswith(":starts") for bucket in known)
+            else "quota_exhausted",
+            feature=operation.feature,
+            reset_at=reset,
+        )
+
+    async def _hold_all(self, db, operation, attempt, holds, now):
+        prepared = []
+        blocked = []
+        for hold in holds:
+            if hold.limit is None or hold.amount < 0:
+                raise usage_error("temporarily_unavailable", feature=operation.feature)
+            bucket = await self._bucket(
+                db, hold.subject_id, hold.meter, hold.unit, hold.period, now
+            )
+            prepared.append((hold, bucket))
+            if bucket.used + bucket.reserved + hold.amount > hold.limit:
+                blocked.append(bucket)
+        if blocked:
+            await self._reject_limits(db, operation, blocked, now)
+        for hold, bucket in prepared:
+            bucket.reserved += hold.amount
+            db.add(
+                UsageReservation(
+                    id=uuid4().hex,
+                    operation_id=operation.id,
+                    attempt_id=attempt.id if attempt else None,
+                    bucket_id=bucket.id,
+                    kind=hold.kind,
+                    reserved=hold.amount,
+                    settled=0,
+                )
+            )
 
     async def begin(
         self,
@@ -350,35 +399,32 @@ class UsageService:
             db.add(operation)
             await db.flush()
             # Starting traffic is consumed once even if pre-submission validation later fails.
-            await self._hold(
-                db,
-                operation,
-                None,
-                subject_id=subject.id,
-                meter=f"{feature}:starts",
-                unit="actions",
-                period="minute",
-                limit=limits.starts_per_minute,
-                amount=1,
-                kind="starts",
-                now=now,
-            )
-            await self._settle_allocations(db, operation.id, None, "starts", 1)
+            holds = [
+                _Hold(
+                    subject.id,
+                    f"{feature}:starts",
+                    "actions",
+                    "minute",
+                    limits.starts_per_minute,
+                    1,
+                    "starts",
+                )
+            ]
             if limits.unit == "actions":
-                for period in ("daily", "monthly"):
-                    await self._hold(
-                        db,
-                        operation,
-                        None,
-                        subject_id=subject.id,
-                        meter=f"{feature}:{period}",
-                        unit=limits.unit,
-                        period=period,
-                        limit=getattr(limits, period),
-                        amount=1,
-                        kind="action",
-                        now=now,
+                holds.extend(
+                    _Hold(
+                        subject.id,
+                        f"{feature}:{period}",
+                        limits.unit,
+                        period,
+                        getattr(limits, period),
+                        1,
+                        "action",
                     )
+                    for period in ("daily", "monthly")
+                )
+            await self._hold_all(db, operation, None, holds, now)
+            await self._settle_allocations(db, operation.id, None, "starts", 1)
             return Operation(operation.id, feature, operation.state, True)
 
     def _claim_operation(self, subject, global_subject, voice):
@@ -504,6 +550,7 @@ class UsageService:
             )
             db.add(attempt)
             await db.flush()
+            holds = []
             if profile.status != "local_zero":
                 budgets = self.configuration.policy.budgets
                 for scope, sid in (("global", "global"), ("user", subject.id)):
@@ -515,18 +562,16 @@ class UsageService:
                             raise usage_error(
                                 "temporarily_unavailable", feature=operation.feature
                             )
-                        await self._hold(
-                            db,
-                            operation,
-                            attempt,
-                            subject_id=sid,
-                            meter=f"money:{period}",
-                            unit="micro_usd",
-                            period=period,
-                            limit=ceiling,
-                            amount=amount,
-                            kind="money",
-                            now=now,
+                        holds.append(
+                            _Hold(
+                                sid,
+                                f"money:{period}",
+                                "micro_usd",
+                                period,
+                                ceiling,
+                                amount,
+                                "money",
+                            )
                         )
             if limits.unit != "actions":
                 if product_units <= 0:
@@ -534,19 +579,18 @@ class UsageService:
                         "temporarily_unavailable", feature=operation.feature
                     )
                 for period in ("daily", "monthly"):
-                    await self._hold(
-                        db,
-                        operation,
-                        attempt,
-                        subject_id=subject.id,
-                        meter=f"{operation.feature}:{period}",
-                        unit=limits.unit,
-                        period=period,
-                        limit=getattr(limits, period),
-                        amount=product_units,
-                        kind="product",
-                        now=now,
+                    holds.append(
+                        _Hold(
+                            subject.id,
+                            f"{operation.feature}:{period}",
+                            limits.unit,
+                            period,
+                            getattr(limits, period),
+                            product_units,
+                            "product",
+                        )
                     )
+            await self._hold_all(db, operation, attempt, holds, now)
             return Attempt(attempt.id, attempt.state, True, snapshot, amount)
 
     def offered_profiles(self, feature):
@@ -657,8 +701,10 @@ class UsageService:
                 )
             )
         )
+        prepared, blocked = [], []
         for reservation in reservations:
             bucket = await db.get(UsageBucket, reservation.bucket_id)
+            prepared.append((reservation, bucket))
             scope = "global" if bucket.subject_id == "global" else "user"
             period = bucket.meter.split(":")[1]
             ceiling = budget_micro_usd(
@@ -669,11 +715,10 @@ class UsageService:
                 or bucket.used + bucket.reserved - reservation.reserved + amount
                 > ceiling
             ):
-                raise usage_error(
-                    "quota_exhausted",
-                    feature=operation.feature,
-                    reset_at=bucket.period_end,
-                )
+                blocked.append(bucket)
+        if blocked:
+            await self._reject_limits(db, operation, blocked, self.clock())
+        for reservation, bucket in prepared:
             bucket.reserved += amount - reservation.reserved
             reservation.reserved = amount
         attempt.price_snapshot = snapshot.to_dict()

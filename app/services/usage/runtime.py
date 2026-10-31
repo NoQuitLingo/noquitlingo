@@ -322,7 +322,7 @@ class UsageContextMiddleware:
                 error = usage_error("temporarily_unavailable")
                 response = JSONResponse(
                     {
-                        "code": error.code,
+                        "error": error.code,
                         "message": error.safe_message,
                         "params": error.safe_params,
                         "retryable": error.retryable,

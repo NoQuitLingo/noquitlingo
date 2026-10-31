@@ -1,0 +1,154 @@
+# Hosted usage limits
+
+Hosted admission, accounting and client feedback are implemented by
+`app/services/usage/`, the authenticated `/api/usage` routes, and the shared
+`UsageCapabilitiesProvider`. The approved scope and release conditions are in
+[the implementation plan](../plans/2026-10-30-hosted-usage-limits.md).
+
+## Operator configuration
+
+[Usage configuration](../../config/usage/README.md) defines the tariff files,
+feature inventory, billing units, workflow bounds and recovery commands. Those
+three Git-managed files are the editable source of truth; PostgreSQL keeps the
+immutable snapshots used by submitted attempts. The offline check command makes
+no provider calls:
+
+```powershell
+.venv/Scripts/python.exe scripts/check_usage_config.py
+.venv/Scripts/python.exe scripts/check_usage_config.py --config-dir config/usage --previous C:/path/to/previous/usage
+```
+
+For a hosted runtime, explicitly select `USAGE_ENFORCEMENT=on`, the configuration
+paths, the server-owned provider account reference, the global paid-provider
+switch and the intended feature switches. Existing provider settings remain
+additional requirements. Each offered feature needs an approved exact binding,
+verified tariff and FX, enforceable quantity bounds, product allowances, rate
+and capacity limits, and all four USD budgets. The checked-in reference prices
+and unset budgets do not authorize production traffic. Non-text paid features
+start disabled. A config-only activation requires the normal backend restart or
+recreate procedure; clients consume the effective server configuration without
+new build-time feature flags.
+
+New company-funded work also requires an active account with a verified email.
+The eligibility check is implemented independently of email delivery. Resend
+configuration and delivery acceptance remain a separate deployment concern;
+never mark existing accounts verified as a usage rollout shortcut.
+
+`self_hosted` preserves operator-funded installations. Desktop Local-Only and
+device/browser pronunciation keep their existing runtime boundaries. Authorized
+cached explanations, images, transcripts and OCR results remain readable when
+new generation is unavailable.
+
+## Request and accounting contracts
+
+Clients create an `Idempotency-Key` for each intentional generation action and
+reuse it for transport retries. A replay resolves the saved operation without
+another provider submission. The authenticated operation endpoints enforce
+account ownership; another account cannot inspect or cancel that operation.
+Cancellation releases only work proven not submitted. It does not make unknown
+remote work free or imply that a vendor task stopped.
+
+Admission atomically checks every applicable product, monetary and capacity
+window before applying any hold. A multi-call workflow reserves its full bounded
+envelope before the first call. Renewals and retries require funded bounded
+attempts. Submitted attempts retain their original account, endpoint, model,
+prices, FX and windows. Configuration edits and policy rollbacks do not reset
+usage or rewrite those attempts.
+
+Actual receipts settle known usage. Unknown remote outcomes retain money and
+execution capacity until termination is proven. Recovery polls a durable saved
+vendor job reference without resubmitting work, including after process restart
+or feature disablement. A confirmed failed vendor task can release capacity
+while a possible charge remains reserved. Follow the receipt procedure in the
+configuration guide for independently verified corrections; connection closure
+alone is insufficient evidence.
+
+`GET /api/usage` returns authenticated `private, no-store` metadata, feature
+allowances, active work and a safe limiting reason. It does not expose provider
+credentials, account bindings, tariffs or global balances. Structured HTTP, SSE
+and WebSocket errors carry stable `usage.*` codes. A reset time is shown only
+when it can resolve the relevant limit; shared/global exhaustion and uncertain
+remote liabilities must not promise recovery at the user's next daily reset.
+
+Web, Mobile and the Desktop shared renderer display the free-plan panel in
+account settings. Automatic work pauses after a usage denial until an explicit
+refresh or account change. Metadata refresh never retries paid work. The
+current recovery action is waiting; monetization is disabled and no purchasing
+flow is offered.
+
+## Isolated process acceptance
+
+The acceptance fixture starts real FastAPI/Uvicorn backend and fake-vendor
+processes and exercises product HTTP, SSE and authenticated WebSocket routes.
+PostgreSQL uses a unique `usage_process_<12 hex digits>` schema and a one-slot
+backend connection pool. Vendor transport is rewritten to loopback at the
+network boundary while the admitted logical endpoint remains unchanged; unknown
+external destinations fail closed. Provider SDK parsing, auth, SQL accounting,
+media decoding and durable recovery remain real. OCR source resolution uses a
+bounded synthetic image so the fixture needs no private content library.
+
+The checked launcher replaces the child environment and disables dotenv and
+secret-file settings sources before importing the app. It does not copy operator
+credentials or require an existing application account. Tokens in the artifact
+folder belong only to the synthetic database fixture.
+
+On Windows, provide an isolated PostgreSQL 17 database at
+`127.0.0.1:55439/lumora_usage_test`, user `postgres`. For a dedicated local test
+container, the following command binds only loopback and uses synthetic trust
+authentication:
+
+```powershell
+docker run --name lumora-usage-test-20261030 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=lumora_usage_test -p 127.0.0.1:55439:5432 -d postgres:17-alpine
+.venv/Scripts/python.exe scripts/run_usage_acceptance.py --artifacts F:/Temp/operator/usage-process-acceptance
+```
+
+Use an unused artifact directory for each run. Do not start another container
+with the same name or port when one is already owned by the current acceptance
+session. The runner terminates its children and drops only its exact validated
+schema in `finally`. A forcibly killed runner can require cleanup of its recorded
+schema; do not drop unrelated databases or schemas. Remove the dedicated
+container after the acceptance session only if the session created it.
+
+The test covers verified-account eligibility; private capability metadata;
+text HTTP/SSE and cache replay; image generation and retrieval; HTTP speech and
+idempotency; OCR and cache reuse; transcription from actual decoded WAV frames;
+Fun-ASR alignment; caption, conversation and interactive-speech sockets;
+concurrent operation admission; pending remote liability; recovery in a fresh
+interpreter; feature disablement; account-binding mismatch; a race for the final
+USD allowance; and the self-hosted path. Independent assertions verify receipt
+quantities and exact costs, zero duplicate submissions, settled attempts and
+released capacity. Caption acceptance waits for `session.completed`, since a
+`transcript.final` segment alone does not end the provider session. Conversation
+and interactive speech wait for `session.closed`; each finished session must then
+release all account capacity before the next one starts. A final
+`acceptance-evidence.json` is written only after all assertions pass. Per-phase
+backend and upstream logs remain available on failure.
+
+## Web and Electron acceptance
+
+Run the actual Web application and Electron main/preload/shared renderer against
+the same isolated backend and fake vendor using an explicit installed Node path:
+
+```powershell
+.venv/Scripts/python.exe scripts/run_usage_acceptance.py --clients --node "D:/Program Files/nodejs/node.exe" --artifacts F:/Temp/operator/usage-client-acceptance
+```
+
+The driver uses a fresh Chromium context at 1440 × 1000 with `en-US`, a task-owned
+Vite cache, and a fresh Electron profile. Vite settings files are disabled and its
+working directory matches `apps/web` so PostCSS/Tailwind load the real styles.
+Desktop uses the real preload with backend mode off and cloud settings; automatic
+updates, tray and protocol registration are disabled for the fixture. External
+browser requests are blocked. Each enabled, disabled and self-hosted phase records
+`ui-evidence.json`, page errors, and account/voice screenshots for both clients.
+
+Assertions cover authenticated usage metadata, explicit account refresh,
+wait-only actions, the enabled speech request with an idempotency header,
+disabled generation controls, and preserved self-hosted service choices.
+Synthetic speech bytes test response handling and Replay availability; they do
+not establish audible playback quality. The driver does not exercise Android.
+
+A process acceptance pass proves the server and provider protocol boundaries.
+Actual browser, Electron and native-device UI observations must be recorded
+separately with their runtime, viewport/device, screenshots and limitations,
+following [visual automation verification](visual-automation-verification.md).
+Unit, DOM and Jest tests do not constitute native-device evidence.

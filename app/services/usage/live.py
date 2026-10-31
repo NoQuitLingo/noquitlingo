@@ -292,7 +292,7 @@ class MeteredLiveSession:
                     yield event
                     if self.turns >= self.limits.max_attempts_per_operation:
                         return
-                if self.closed:
+                if self.closed and not self.completed:
                     raise _denial("quota_exhausted", feature=self.feature)
         except GeneratorExit:
             if not self.completed:

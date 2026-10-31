@@ -1,16 +1,16 @@
 # LumoraLingo: Free Launch Usage Limits and API Cost Protection
 
-**Status:** Implementation authorized on October 30, 2026. Deliver in verified commits, then perform local end-to-end acceptance including idempotency and concurrent budget admission. Do not inspect existing environment variables, secrets, or ENV files. Use isolated test settings and fake upstream providers. Some proposed files/settings below are staged deliverables; consult the implementation and commits for current availability.
+**Status:** Implementation authorized on October 30, 2026 and present in the repository. Local PostgreSQL process acceptance passes with fake upstream providers, including idempotency, concurrent budget admission, restart recovery and the final SQL audit. Actual Web and Electron acceptance passes for enabled, disabled and self-hosted configurations. Android native acceptance remains pending while the device is reserved by another session; client unit/Jest evidence does not replace it. Production deployment, real provider traffic and email delivery are outside this acceptance. Do not inspect existing environment variables, secrets, or ENV files; use isolated test settings and fake upstream providers.
 
 **Single source of truth:** Maintain the agreed scope, configuration behavior, and acceptance criteria in this document. Later discussion must update the relevant sections before implementation; do not rely on superseded chat decisions or maintain conflicting plans.
 
 **Prepared:** October 29, 2026, America/Los_Angeles.
 
-**Repository baseline:** [dev, commit 89175e2](https://github.com/lumoralingo/lumoralingo/commit/89175e284da5e818c704e77d3cb7d494f7843478). Recheck dev before implementation and preserve newer changes.
+**Design baseline:** [dev, commit 89175e2](https://github.com/lumoralingo/lumoralingo/commit/89175e284da5e818c704e77d3cb7d494f7843478). Baseline observations and source links describe that snapshot; use the current implementation and [hosted usage playbook](../playbooks/hosted-usage.md) for runtime behavior. Preserve concurrent work.
 
 ## 0. What you need to do before public launch
 
-1. **Implement four operator-configurable USD ceilings:** per user per day, per user per month, whole app per day, and whole app per month. The owner confirmed USD configuration but has not selected amounts. Do not hardcode or treat illustrative amounts as approved. Development can proceed with small synthetic test budgets; actual amounts are required before enabling hosted paid-provider work.
+1. **Configure the four implemented USD ceilings:** per user per day, per user per month, whole app per day, and whole app per month. The owner confirmed USD configuration but has not selected amounts. Do not hardcode or treat illustrative amounts as approved. Development can proceed with small synthetic test budgets; actual amounts are required before enabling hosted paid-provider work.
 2. **Choose the provider/model combinations offered by the free version.** Fill a server-owned price catalog from the current pricing for your actual provider accounts. Include all billable inputs, outputs, rounding, and minimum charges.
 3. **Keep provider keys on the hosted backend.** Use your deployment's existing operator-owned environment file or secret manager. Do not place them in Web, Expo, or Electron bundles, frontend environment variables, or committed configuration. The existing self-host Compose setup already loads backend configuration through an operator-owned env file. [S1](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/deploy/self-host/compose.yml#L32-L71)
 4. **Keep payments disabled for this release.** Every eligible account gets the same free policy. Exhausted users wait for a reset. Enable upgrade and credit purchase actions only after checkout and entitlement fulfillment exist.
@@ -38,7 +38,7 @@ Here, “paid provider” means an upstream API that costs LumoraLingo money; it
 
 ### Implementation scope and first-release configuration
 
-The implementation must cover text AI, image generation, backend speech synthesis, audio transcription, realtime AI conversation, and OCR. All six need authenticated ownership, appropriate product meters, traffic/concurrency limits, bounded cost admission, settlement/recovery, and usable client feedback. This scope is to be implemented only after the owner authorizes development.
+The implementation covers text AI, image generation, backend speech synthesis, audio transcription, realtime AI conversation, and OCR. All six require authenticated ownership, appropriate product meters, traffic/concurrency limits, bounded cost admission, settlement/recovery, and usable client feedback. Development is authorized; production exposure still requires the configuration and verification conditions below.
 
 | Capability                    | Required implementation                                                                               | Initial hosted exposure                                                                                   |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -130,9 +130,9 @@ For v1, use fixed UTC minute windows for short request counters. They can allow 
 - Each intentional new upstream attempt reserves its additional cost and billable input/output units. Parallel child attempts have a separate bounded provider-attempt limit; retries never claim the parent slot again.
 - A provider error or disconnected client does not automatically mean that the upstream operation was free.
 
-### 2.4 Proposed configuration
+### 2.4 Configuration contract
 
-All names below are new settings to implement. JSON files tracked in Git are the editable source of truth for tariffs, FX policy, the four USD budget ceilings, and product allowances. Environment configuration selects their deployed paths and retains credentials, feature switches, and deployment capacity controls; it must not define a second writable copy of file-owned values.
+These settings select the implemented hosted-usage runtime. JSON files tracked in Git are the editable source of truth for tariffs, FX policy, the four USD budget ceilings, and product allowances. Environment configuration selects their deployed paths and retains credentials, feature switches, and deployment capacity controls; it must not define a second writable copy of file-owned values.
 
 ```dotenv
 USAGE_ENFORCEMENT=on
@@ -182,7 +182,7 @@ Feature counters use their own explicit units: characters, milliseconds, images,
 
 ### 2.5 Git-managed pricing and calculation
 
-Start with three small runtime configuration files: `provider-prices.json`, `usage-fx.json`, and `usage-free-v1.json`. Suggested repository location: `config/usage/`; this directory and these files do not exist yet. Split the price catalog by provider only when its size warrants it. Deploy the selected files together as an immutable configuration bundle, validate all references before activation, and use the supported backend/worker reload or recreate procedure. Record a schema version, content hash, and available release/Git identity. Hot reload is not required.
+The three runtime configuration files are `config/usage/provider-prices.json`, `config/usage/usage-fx.json`, and `config/usage/usage-free-v1.json`. Their editable source of truth is Git; see the [configuration guide](../../config/usage/README.md) for the implemented schema and commands. Split the price catalog by provider only when its size warrants it. Deploy the selected files together as an immutable configuration bundle, validate all references before activation, and use the supported backend/worker reload or recreate procedure. Record a schema version, content hash, and available release/Git identity. Hot reload is not required.
 
 A price profile binds a server-owned account reference, provider, endpoint/protocol, region, requested/allowed returned model, native billing currency, plan, and allowed paid options. Each rate has an explicit meter/unit, decimal-string price, and denominator. Keep tariff applicability, evidence/review status, vendor quantity increments/minimums, and billing entity scope explicit. An observed research date is not a tariff effective date. Unknown prices remain unresolved; explicit zero external-API cost requires a verified local deployment binding and still receives resource controls.
 
@@ -194,7 +194,7 @@ Validate candidate configuration and show a cost-change preview before deploymen
 
 The owner approved a lightweight offline check and preview. Keep the implementation to one local command that reuses the runtime configuration loader/validator and the same pricing functions used for reservations and settlement. Report configuration errors with the affected profile/field and print a small, fixed set of synthetic usage examples. When an old configuration is supplied, show its costs beside the candidate configuration's costs. Use plain text output; additional services, UI, simulation infrastructure, or a dedicated CI/deployment workflow are outside this tool's scope.
 
-For example, a hypothetical input rate changing from USD 0.30 to USD 0.40 per million tokens changes the input component for 10,000 tokens from USD 0.003 to USD 0.004. This is a synthetic arithmetic example, not a new vendor price or a full request bill. The command does not submit provider work or verify prices against a live vendor. Continue using ordinary Git review and the existing backend/worker deployment procedure; a commit alone does not change running configuration. The tool is agreed design scope and has not been implemented.
+For example, a hypothetical input rate changing from USD 0.30 to USD 0.40 per million tokens changes the input component for 10,000 tokens from USD 0.003 to USD 0.004. This is a synthetic arithmetic example, not a new vendor price or a full request bill. The command does not submit provider work or verify prices against a live vendor. Continue using ordinary Git review and the existing backend/worker deployment procedure; a commit alone does not change running configuration. The implemented offline command is `python scripts/check_usage_config.py`; use `--previous /path/to/previous/usage` to compare against an earlier configuration bundle.
 
 ## 3. Architecture
 
@@ -238,9 +238,9 @@ This matches the repository's existing database-session invariant. PostgreSQL ro
 
 ## 4. Durable accounting and race handling
 
-### 4.1 Proposed models
+### 4.1 Accounting models
 
-These are suggested implementation names, not an existing billing system.
+These models are implemented in `app/models/usage/orm.py`; the ledger service owns their atomic transitions.
 
 | Model              | Purpose and essential fields                                                                                                                                                            |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -417,23 +417,140 @@ For Desktop Local-Only mode, cloud-funded AI requires a cloud account and the ho
 
 The owner has authorized these implementation stages with a separate verified commit for each completed block. Once authorized, implement in reviewable stages. Intermediate stages may keep incomplete features unavailable, but the agreed implementation is not complete until all scoped features pass their enabled and disabled acceptance criteria.
 
-| Stage                                             | Deliverable                                                                                                                                                                                                                                              | Main locations                                                                                                              |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 0. Close bypasses                                 | Authentication and explicit hosted allowlist; image generation, audio transcription, realtime conversation, OCR, and legacy sockets closed; inventory all paid submissions                                                                               | Hosted feature/policy boundaries, voice router registration, `app/api/security/websocket_auth.py`, direct provider adapters |
-| 1. Policy and durable guard                       | `free_v1`, configurable USD budgets and product limits, verified-email eligibility, required prices, portable ORM, Alembic migration, reserve/settle/recovery, global pause                                                                              | New `app/services/usage/`, `app/models/usage/`, `app/config.py`, `alembic/versions/`                                        |
-| 2. Text AI and images                             | Context propagation, bounded attempts, cache/deduplication ownership, image/product meters, explicit retries, and settlement; image exposure remains off at launch                                                                                       | `app/services/core/llm.py`, AI callers, image service/router                                                                |
-| 3. Speech, realtime voice, transcription, and OCR | Complete provider/utterance/session/job admission, verified input, appropriate meters, bounded cost holds, cancellation/uncertainty recovery, and configuration switches for all supported paths; retain default-off hosted exposure                     | `app/services/voice/`, transcription services/jobs, OCR services/routers, safe provider discovery                           |
-| 4. Client behavior                                | Implement feature flows and server-driven availability for all scoped features, usage snapshot, verification-required feedback, quota/reset UI, localized copy, and HTTP/stream/job errors. Preserve device pronunciation independently of paid switches | Usage router/schemas, `packages/api`, `packages/shared`, Web/Mobile/Desktop presentation, locales                           |
-| 5. Full acceptance, pilot, and launch             | Validate every scoped feature with switches on and off using fakes, PostgreSQL race tests, config-only client activation, tariff reconciliation for selected live providers, and explicit production configuration                                       | Focused tests, `.env.example`, self-host env example, new usage-limits playbook                                             |
+| Stage                                             | Deliverable                                                                                                                                                                                                                                              | Main locations                                                                                                                  |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 0. Close bypasses                                 | Authentication and explicit hosted allowlist; image generation, audio transcription, realtime conversation, OCR, and legacy sockets closed; inventory all paid submissions                                                                               | Hosted feature/policy boundaries, voice router registration, `app/api/security/websocket_auth.py`, direct provider adapters     |
+| 1. Policy and durable guard                       | `free_v1`, configurable USD budgets and product limits, verified-email eligibility, required prices, portable ORM, Alembic migration, reserve/settle/recovery, global pause                                                                              | New `app/services/usage/`, `app/models/usage/`, `app/config.py`, `alembic/versions/`                                            |
+| 2. Text AI and images                             | Context propagation, bounded attempts, cache/deduplication ownership, image/product meters, explicit retries, and settlement; image exposure remains off at launch                                                                                       | `app/services/core/llm.py`, AI callers, image service/router                                                                    |
+| 3. Speech, realtime voice, transcription, and OCR | Complete provider/utterance/session/job admission, verified input, appropriate meters, bounded cost holds, cancellation/uncertainty recovery, and configuration switches for all supported paths; retain default-off hosted exposure                     | `app/services/voice/`, transcription services/jobs, OCR services/routers, safe provider discovery                               |
+| 4. Client behavior                                | Implement feature flows and server-driven availability for all scoped features, usage snapshot, verification-required feedback, quota/reset UI, localized copy, and HTTP/stream/job errors. Preserve device pronunciation independently of paid switches | Usage router/schemas, `packages/api`, `packages/shared`, Web/Mobile/Desktop presentation, locales                               |
+| 5. Full acceptance, pilot, and launch             | Validate every scoped feature with switches on and off using fakes, PostgreSQL race tests, config-only client activation, tariff reconciliation for selected live providers, and explicit production configuration                                       | Isolated process/client acceptance harnesses and `docs/playbooks/hosted-usage.md`; deployment configuration selected separately |
 
-Suggested service files:
+Implemented service boundaries under `app/services/usage/`:
 
-- `policy.py`: resolve `free_v1` and provider/feature entitlements.
-- `pricing.py`: normalize rates and calculate bounded reservations/actual charges.
-- `service.py`: ownership, atomic admission, idempotency, and settlement.
-- `recovery.py`: reconcile unfinished attempts and cancel safe-to-cancel queued work.
-- `models.py`: immutable context/result types, separate from ORM.
+- `configuration.py` and `capabilities.py`: validate the versioned policy and resolve effective feature availability.
+- `pricing.py`: normalize rates and calculate bounded reservations and actual charges.
+- `service.py`: ownership, atomic admission, idempotency, settlement, and safe cancellation.
+- `recovery.py`: reconcile unfinished attempts from durable provider references without resubmission.
+- `runtime.py`: immutable context types and request/job ownership; portable ORM and schemas live under `app/models/usage/`.
+- `chat.py`, `media.py`, `speech.py`, and `live.py`: enforce the relevant provider submission and lifecycle contracts.
 
 Avoid creating an invoicing system, credit wallet, checkout service, new distributed queue, or new admin dashboard in this task. Reuse logging and existing operator mechanisms; add only the small diagnostics needed to inspect usage and pause paid work.
 
-[Showing lines 1-437 of 556 (50.0KB limit). Use offset=438 to continue.]
+Before implementation, inspect current source with a targeted search for provider submissions and bypasses, including `AsyncOpenAI`, `chat.completions.create`, `generate_content`, `live.connect`, `dashscope`, `httpx`, and `websockets.connect`. Include tasks/prefetch that call these indirectly. This plan's map is a starting inventory, not permission to assume it is exhaustive.
+
+## 9. Verification and acceptance criteria
+
+Use mocked/fake providers for automated tests; do not consume production API credits. Run real PostgreSQL integration tests for race behavior rather than relying only on SQLite. All scoped capabilities must pass enabled-path metering, quota, error, cancellation, and recovery coverage under explicit test configuration, including those whose first-release switches are off. Disabled-path denial tests are additional coverage and cannot replace enabled-path acceptance.
+
+| Test                                                       | Required result                                                                                                                                                                                                          |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Hosted request or automatic work for a disabled feature    | No product generation entry point and zero upstream calls, even for a verified user with remaining budget.                                                                                                               |
+| Each scoped feature enabled in test configuration          | Ownership, product and cost limits, idempotent settlement, provider errors, cancellation, and uncertain-outcome recovery work end to end with fakes. Production default-off status is not a reason to skip these checks. |
+| Config-only activation of an already supported feature     | After the supported backend configuration reload, the same client build observes capability metadata and exposes its implemented flow. No code edit, accounting migration, or native/Web rebuild is required.            |
+| Disable a feature with queued/active work                  | New starts/retries/renewals stop; unsubmitted jobs release safe holds; active work stops within its funded bound; existing liabilities still settle/reconcile.                                                           |
+| Paid speech disabled                                       | No paid provider in hosted speech discovery and zero paid TTS submissions, including direct requests and auto-pronunciation. Device pronunciation remains available; no silent provider/source fallback.                 |
+| Paid speech enabled                                        | Verified account, approved provider/model, global paid enablement, valid pricing/budgets/product limits, and character/rate/concurrency admission are all required. Stream cleanup retains already incurred liability.   |
+| Unverified email                                           | No company-funded AI grant/reservation/submission; login, usage eligibility status, and ordinary learning remain available.                                                                                              |
+| Successful durable email verification                      | Only the verified authenticated account becomes eligible; limits still apply and no client-declared verification flag is trusted.                                                                                        |
+| Two simultaneous requests compete for the last allowance   | At most one gets admission; disallowed work makes no upstream call.                                                                                                                                                      |
+| Multiple users compete for the final global allowance      | The global cap is enforced atomically across workers.                                                                                                                                                                    |
+| Same user on Web and Mobile                                | Both consume the same allowance and concurrency slots.                                                                                                                                                                   |
+| Duplicate action, job redelivery, duplicate settlement     | No duplicate provider submission or accounting transition.                                                                                                                                                               |
+| SDK retry, empty-response retry, fallback                  | Each additional attempt reserves cost/units; the action allowance and parent slot are claimed only once.                                                                                                                 |
+| Queued job dispatch or cancellation                        | Exactly one queued-to-active transition; the existing cost hold is reused and checked against the applicable tariff.                                                                                                     |
+| Positive charge below one micro-dollar                     | Upward rounding preserves a nonzero charge without per-token rounding or integer overflow.                                                                                                                               |
+| Lost response after submission / worker termination        | Possible cost remains accounted for; recovery does not blindly resubmit or refund.                                                                                                                                       |
+| Stream exhaustion, disconnect, reconnect                   | Upstream work stops within the reserved bound; reconnect does not reset allowance.                                                                                                                                       |
+| Midnight/month boundary with active work                   | Old reservations remain valid; new work uses new windows; concurrency does not reset.                                                                                                                                    |
+| Unknown price, invalid policy, DB admission outage         | No new paid provider work.                                                                                                                                                                                               |
+| Excessive input, hidden reasoning/output, unapproved model | Rejected or bounded before provider submission.                                                                                                                                                                          |
+| Cached result with exhausted allowance                     | Authorized reuse works without another generation charge.                                                                                                                                                                |
+| Multi-call collection/prefetch workflows                   | Every attempt is owned and metered; partial proposals are not applied on failure.                                                                                                                                        |
+| Legacy unauthenticated socket and worker endpoints         | No company-funded provider connection through an unguarded route.                                                                                                                                                        |
+| Speech/voice-specific error adapters                       | Correct quota/reset message; no generic failure or reconnect/retry loop.                                                                                                                                                 |
+| Account deletion or policy change                          | Global historical spend and unresolved liability remain; no fresh allowance through a version change.                                                                                                                    |
+| Database pool size 1                                       | No connection is held over provider calls, queue waits, or streams.                                                                                                                                                      |
+| Desktop Local-Only startup                                 | New metadata does not break SQLite initialization; no hosted secret exposure.                                                                                                                                            |
+
+Reuse existing route-auth, WebSocket, speech, API-error, and database-session tests, extending them at the smallest useful layer. Add a provider-call inventory/coverage check for registered billable routes and adapters. Run focused backend/client checks first; broaden only for changed shared contracts or required repository gates.
+
+Acceptance is based on observed provider-call counts and durable accounting, not merely a 429 response appearing in the UI.
+
+## 10. Rollout and operations
+
+1. Apply additive migrations and deploy the guard with paid-provider admission disabled until policy/pricing validation succeeds.
+2. Protect or disable legacy bypasses, then verify the complete supported-provider inventory, including successful enabled-path acceptance for every scoped default-off feature.
+3. Configure the four real monetary ceilings, approved models, and explicit product allowances before an invited pilot. Require trustworthy completed email verification before company-funded AI admission. Keep image generation, audio transcription, realtime conversation, and OCR off for the first hosted release; paid speech remains an independent operator choice, initially off.
+4. Measure product allowances and vendor usage together. Review unknown outcomes, underestimates, concurrency waits, rate-limit hits, and interrupted sessions.
+5. Compare estimated/settled usage against provider records; correct price catalog or reservation bounds before expanding access.
+6. Tune allowances without resetting already consumed usage. Record policy versions and effective changes.
+7. Enable public free access only after the acceptance criteria and signup-abuse controls are ready. Later, activate an already implemented feature through its backend switch and valid provider/pricing/allowance configuration, using the existing supported reload/recreate procedure and the same client build. Recheck actual provider tariffs and operational readiness at activation; new unintegrated provider/model combinations are not config-only changes.
+
+Use daily/monthly global cost alerts, for example at 50%, 80%, and 95%, and a hard application admission stop at the configured ceiling. The stop must block new attempts and stream renewals; an emergency stop should also signal active workers/sessions to terminate within their reserved bounds.
+
+If accounting becomes unavailable, new paid work stops. Existing sessions stop before exhausting their already reserved liability. Existing cost reservations are retained for recovery.
+
+**Rollback:** turn off paid-provider admission or affected features, retain the accounting tables, and keep ordinary learning available. Do not roll back to an unguarded version that can spend with the same production keys.
+
+### Account creation and email verification
+
+Per-account limits alone cannot prevent someone from creating many accounts; keep the global budget as the final cost backstop. Current source has Turnstile registration verification integrated, but actual deployment enablement has not been assessed. Email verification/delivery remains separate work; see the current `docs/playbooks/environment-configuration.md` public-signup section.
+
+The owner confirmed that verified email is required before receiving company-funded AI allowance, with Resend integration planned later. The snapshot has an `is_verified` field but no completed verification requirement in the authenticated principal flow. [S16](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/models/auth/user_orm.py#L41-L53)
+
+- Build the backend eligibility boundary alongside usage accounting and expose verification-required status/feedback without blocking ordinary login or learning.
+- Require durable server-validated verification before granting/reserving AI allowance or starting paid work, including dispatch of queued work. A client flag or a successful email send is not proof of verification.
+- Existing unverified accounts must also complete verification; do not bulk-mark them verified or create an unlimited exception. Preserve existing usage across the eligibility transition.
+- Resend sender/domain configuration and backend-only credentials are needed when implementing mail delivery, not for developing the usage ledger with fakes. Until a trustworthy verification flow is available, do not open funded AI admission to unverified accounts.
+
+## 11. Future subscriptions and credits
+
+Keep one seam now:
+
+```python
+resolve_usage_policy(authenticated_user_id) -> UsagePolicy
+# V1: free_v1
+# Later: resolve real subscription entitlements and eligible grants.
+```
+
+Later subscription plans can change allowances and approved features. Purchased credits require their own grant/ledger semantics, expiry rules, and consumption order. **Customer credits and provider micro-dollar accounting are different units.**
+
+Upgrade/credit fulfillment must be idempotent and server-verified. Buying more allowance must not bypass traffic, concurrency, model restrictions, or the application's global safety budget.
+
+The API can expose additional recovery actions only when that future functionality is available. V1 needs neither fake paid plans nor a dormant checkout implementation.
+
+## 12. Scope and practical limits
+
+This design protects company-funded provider calls admitted through LumoraLingo. It does not itself cap hosting, storage, downloads/egress, or use of a leaked key outside the application.
+
+Application dollar accounting depends on correctly bounded work and a maintained tariff catalog. Delayed/uncertain provider billing can differ from estimates. Preserve conservative reservations, reconcile with provider records, and use provider hard caps where supported. Do not promise an exact invoice ceiling from an estimated application ledger alone.
+
+**Completion definition:** every scoped supported hosted capability, including image generation, audio transcription, realtime AI conversation, and OCR launched with switches off, has authenticated ownership, atomic allowance reservation, bounded work, durable settlement/recovery, implemented client flows, and usable limit feedback on Web, Mobile, and Desktop where supported. Both enabled and disabled acceptance paths pass. Already supported features can later be activated through validated backend configuration without adding their missing guard/client implementation. The owner authorized implementation on October 30, 2026; completion requires the acceptance evidence above.
+
+---
+
+## Source references
+
+All repository links below point to the reviewed commit rather than the moving dev branch.
+
+- [S1 — Self-host backend environment and PostgreSQL](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/deploy/self-host/compose.yml#L32-L71).
+- [S2 — Nginx rate definitions](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/deploy/self-host/gateway/nginx.conf#L56-L61) and [route application](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/deploy/self-host/gateway/server-locations.conf#L57-L139).
+- [S3 — Shared LLM clients, retries, completion and streaming methods](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/services/core/llm.py).
+- [S4 — Image generation route](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/api/routers/ai_tools/images.py#L43-L54) and [HTTP synthesis route](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/api/routers/voice_interfaces/speech_synthesis.py#L151-L170).
+- [S5 — Upload/transcription settings](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/config.py), [transcription limiter](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/services/transcription/job_limiter.py), and [collocation admission](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/services/learning/collocation_detection_service.py).
+- [S6 — Cache fallback to memory](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/services/core/cache_service.py#L23-L42).
+- [S7 — Error envelope](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/models/core/schemas.py#L9-L31), [ApplicationError](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/services/core/observability.py#L82-L108), and [exception handlers](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/app_factory.py#L766-L834).
+- [S8 — Legacy voice route registration](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/api/routers/voice_interfaces/deepgram/router.py), [outer registration](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/api/routers/voice_interfaces/__init__.py#L11-L18), [streaming TTS](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/api/routers/voice_interfaces/deepgram/streaming_tts.py#L11-L37), [voice agent](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/api/routers/voice_interfaces/deepgram/voice_agent.py#L13-L45), [unified agent](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/api/routers/voice_interfaces/deepgram/unified_agent.py#L21-L54), and [application setup](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/app_factory.py#L1308-L1317).
+- [S9 — Async database session boundaries](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/docs/playbooks/async-database-session-boundaries.md).
+- [S10 — Library collection AI batches and token limits](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/services/content/subscription/library_collection_intent_service.py).
+- [S11 — Voice integration guide](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/docs/playbooks/voice-integrations.md), [direct Voice Lab providers](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/services/voice/voice_lab.py), [podcast transcription](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/services/content/podcast/podcast_transcription_service.py), [audiobook jobs](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/services/content/audiobook/audiobook_transcription_service.py), and [audiobook request overrides](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/api/routers/content_interfaces/audiobook.py#L156-L159).
+- [S12 — OCR provider selection](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/services/content/ocr/provider_factory.py) and [external OCR provider](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/services/content/ocr/paddle_vl_official_api.py).
+- [S13 — Client-reported voice-session duration](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/api/routers/voice_interfaces/voice_session.py) and [Gemini event normalization](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/services/voice/realtime_conversation/gemini.py#L186-L224).
+- [S14 — Shared error presentation](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/packages/shared/src/utils/actionFailureFeedback.ts#L246-L282), [speech error adapter](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/packages/api/src/endpoints/speechSynthesis.ts#L40-L104), [voice error contract](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/services/voice/shared/errors.py), and [API client playbook](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/docs/playbooks/api-client.md).
+- [S15 — Local-profile authentication boundary](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/api/security/auth_deps.py#L47-L65) and [local schema initialization](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/db/local_schema.py#L828-L830).
+- [S16 — User verification field](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/models/auth/user_orm.py#L41-L53), [authenticated principal checks](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/api/security/auth_deps.py#L94-L120), and [authentication router](https://github.com/lumoralingo/lumoralingo/blob/89175e284da5e818c704e77d3cb7d494f7843478/app/api/routers/core/auth.py).
+- [E1 — OWASP: Unrestricted Resource Consumption](https://api-security.owasp.org/editions/2023/en/0xa4-unrestricted-resource-consumption/).
+- [E2 — PostgreSQL: Explicit Locking](https://www.postgresql.org/docs/current/explicit-locking.html).
+- [E3 — SQLAlchemy: AsyncSession and concurrent tasks](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html#using-asyncsession-with-concurrent-tasks).
+- [E4 — Official OpenAI Python SDK: Retries](https://github.com/openai/openai-python#retries).
