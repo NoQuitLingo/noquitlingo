@@ -7,14 +7,17 @@ import {
 } from "./miniPlayerDockGeometry";
 
 describe("mini-player edge docking", () => {
-  it("keeps the expanded cover in its original inset and the dock hit target onscreen", () => {
+  it("fits the expanded cover to the bar and matches the docked cover size", () => {
     const expanded = getMiniPlayerDockPose(390, 58, 0, true);
-    expect(expanded.x).toBe(41);
+    expect(expanded.size).toBe(56);
+    expect(expanded.radius).toBe(15);
+    expect(expanded.x - expanded.size / 2).toBe(13);
+    expect(expanded.y - expanded.size / 2).toBe(1);
     expect(expanded.surfaceLeft).toBe(12);
     expect(expanded.surfaceWidth).toBe(366);
     const docked = getMiniPlayerDockPose(390, 58, 1, true);
     expect(docked.x).toBeCloseTo(370.4);
-    expect(docked.size).toBe(56);
+    expect(docked.size).toBe(expanded.size);
     expect(docked.radius).toBeCloseTo(14.32);
     expect(docked.surfaceLeft).toBe(322);
     expect(docked.surfaceWidth).toBe(68);
@@ -24,18 +27,18 @@ describe("mini-player edge docking", () => {
     expect(getMiniPlayerDockPose(430, 58, 1, true).x).toBeCloseTo(410.4);
   });
 
-  it("keeps the left rebound inside the overlay without resizing it or crossing the right wall", () => {
+  it("rebounds the joined bar and cover together without resizing or crossing the right wall", () => {
     const expanded = getMiniPlayerDockPose(390, 58, 0, true);
     const rebound = getMiniPlayerDockPose(390, 58, -0.04, true);
     const hardFlick = getMiniPlayerDockPose(390, 58, -1, true);
     expect(rebound.x).toBeLessThan(expanded.x);
     expect(hardFlick.x).toBeLessThan(rebound.x);
     expect(expanded.x - hardFlick.x).toBeLessThan(4);
-    expect(hardFlick.x - hardFlick.size / 2).toBeGreaterThanOrEqual(
-      expanded.surfaceLeft + 2,
-    );
-    expect(rebound.size).toBe(40);
-    expect(rebound.surfaceLeft).toBe(expanded.surfaceLeft);
+    expect(hardFlick.x - hardFlick.size / 2).toBeGreaterThan(8);
+    expect(rebound.size).toBe(56);
+    expect(rebound.surfaceLeft).toBeLessThan(expanded.surfaceLeft);
+    expect(rebound.x - rebound.size / 2 - rebound.surfaceLeft).toBeCloseTo(1);
+    expect(rebound.surfaceOffsetX).toBeCloseTo(rebound.x - expanded.x);
     expect(rebound.surfaceWidth).toBe(expanded.surfaceWidth);
     expect(getMiniPlayerDockPose(390, 58, 1.2, true).x).toBe(370.4);
   });

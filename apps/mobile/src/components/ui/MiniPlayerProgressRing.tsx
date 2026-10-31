@@ -14,10 +14,7 @@ const SIZE = 56;
 const RADIUS = 20;
 const STROKE_WIDTH = 3;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
-const CROWN_OUTLINE =
-  "M 6 2 C 15 2 16 0 28 0 A 28 28 0 1 1 0 28 C 0 16 2 15 2 6 Q 2 2 6 2 Z";
-
-/** Liquid crown face. The enclosing mini-player owns all touch handling. */
+/** Circular progress badge. The enclosing mini-player owns all touch handling. */
 export function MiniPlayerProgressRing({
   positionMillis = 0,
   durationMillis = 0,
@@ -49,8 +46,12 @@ export function MiniPlayerProgressRing({
           <Stop offset="100%" stopColor={colors.action.primaryBgPressed} />
         </LinearGradient>
       </Defs>
-      {/* A soft upper-left neck joins the cover instead of adding a white rim. */}
-      <Path d={CROWN_OUTLINE} fill={`url(#${gradientId})`} />
+      <Circle
+        cx={SIZE / 2}
+        cy={SIZE / 2}
+        r={SIZE / 2}
+        fill={`url(#${gradientId})`}
+      />
       <Circle
         cx={SIZE / 2}
         cy={SIZE / 2}
@@ -117,7 +118,12 @@ export function MiniPlayerCrownSheen() {
           />
         </RadialGradient>
       </Defs>
-      <Path d={CROWN_OUTLINE} fill={`url(#${gradientId})`} />
+      <Circle
+        cx={SIZE / 2}
+        cy={SIZE / 2}
+        r={SIZE / 2}
+        fill={`url(#${gradientId})`}
+      />
     </Svg>
   );
 }

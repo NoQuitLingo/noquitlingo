@@ -35,6 +35,7 @@ import { rgbaToken } from "../styles/tokens";
 import { CachedCoverImage } from "./CachedCoverImage";
 import { MiniPlayerEdgeView } from "../../modules/mini-player-edge";
 import type { MiniPlayerEdgeArtwork } from "./ui/miniPlayerEdgeArtwork";
+import { MINI_PLAYER_EDGE_COVER_SIZE } from "./ui/miniPlayerDockGeometry";
 
 const ANDROID_EDGE_TOUCH_PADDING = 32;
 
@@ -119,6 +120,7 @@ export function PlayerBarView({
     edgeExclusionProps,
     backingLayoutStyle,
     backingStyle,
+    backingMotionStyle,
     surfaceLayoutStyle,
     surfaceStyle,
     clipStyle,
@@ -209,6 +211,7 @@ export function PlayerBarView({
               floatingGlassSurface,
               backingLayoutStyle,
               backingStyle,
+              backingMotionStyle,
             ]}
           />
           {edgeDocking && edgeArtwork ? (
@@ -303,7 +306,9 @@ export function PlayerBarView({
               </Animated.View>
             </Animated.View>
             <Animated.View style={[styles.clip, clipStyle]}>
-              <Animated.View style={[styles.row, rowStyle]}>
+              <Animated.View
+                style={[styles.row, edgeDocking && styles.edgeRow, rowStyle]}
+              >
                 {/* Gesture Handler cancels a press when the parent pan wins.
                     The artwork remains mounted in both modes; the edge dock
                     gets its own full-surface hit target below. */}
@@ -332,7 +337,10 @@ export function PlayerBarView({
                 >
                   <View
                     pointerEvents="none"
-                    style={styles.artworkPlaceholder}
+                    style={[
+                      styles.artworkPlaceholder,
+                      edgeDocking && styles.edgeArtworkPlaceholder,
+                    ]}
                   />
                   <Animated.View style={[styles.title, detailsStyle]}>
                     <Text
@@ -629,6 +637,7 @@ const styles = StyleSheet.create({
     // leading edge of the clipped row so it is always the bubble's contents.
     direction: "ltr",
   },
+  edgeRow: { paddingLeft: 0 },
   openPlayer: {
     flex: 1,
     minWidth: 52,
@@ -668,6 +677,7 @@ const styles = StyleSheet.create({
     height: 40,
     marginRight: 12,
   },
+  edgeArtworkPlaceholder: { width: MINI_PLAYER_EDGE_COVER_SIZE },
   artworkClip: {
     overflow: "hidden",
   },

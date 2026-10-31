@@ -1,9 +1,9 @@
 export const MINI_PLAYER_HEIGHT = 58;
 export const MINI_PLAYER_GUTTER = 12;
 const DOCKED_HIT_WIDTH = 68;
-const DOCKED_COVER_SIZE = 56;
+export const MINI_PLAYER_EDGE_COVER_SIZE = 56;
 const DOCKED_VISIBLE_FRACTION = 0.85;
-// Keep the rebound subtle within the artwork's 9pt inset inside the bar.
+// The joined cover and bar rebound together within the outer screen gutter.
 const EXPANDED_REBOUND_LIMIT = 4;
 export const MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO = 12 / 64;
 export const MINI_PLAYER_DOCKED_ARTWORK_RADIUS_RATIO = 11.25 / 44;
@@ -44,11 +44,11 @@ export function getMiniPlayerDockPose(
   const foldedWidth = atScreenEdge ? DOCKED_HIT_WIDTH : MINI_PLAYER_HEIGHT;
   const surfaceWidth = expandedWidth + (foldedWidth - expandedWidth) * p;
   const marginRight = rightGutter * (atScreenEdge ? 1 - p : 1);
-  const surfaceLeft = width - marginRight - surfaceWidth;
   // Most of the larger cover sits inward of Android's system-Back zone. The
   // physical edge still belongs to the OS; the whole 68pt target stays onscreen.
   const foldedCenter = atScreenEdge
-    ? foldedWidth - DOCKED_COVER_SIZE * (DOCKED_VISIBLE_FRACTION - 0.5)
+    ? foldedWidth -
+      MINI_PLAYER_EDGE_COVER_SIZE * (DOCKED_VISIBLE_FRACTION - 0.5)
     : 27;
   const travel = Math.max(
     0,
@@ -58,18 +58,24 @@ export function getMiniPlayerDockPose(
       foldedCenter -
       29,
   );
-  // Keep the bar and cover size at their expanded geometry while the artwork
-  // briefly crosses the left endpoint. Rubber-band only its position, so even
-  // a hard fling stays inside the overlay rather than crossing its left edge.
+  // Keep size and layout progress clamped while allowing a small leftward
+  // excursion. A flush cover must carry the bar with it so no seam opens.
   const excess = Math.min(0, progress) * travel;
   const rebound = excess / (1 + Math.abs(excess) / EXPANDED_REBOUND_LIMIT);
-  const translateX = (foldedCenter - 29) * p + rebound;
+  const surfaceOffsetX = edgeDocking ? rebound : 0;
+  const surfaceLeft = width - marginRight - surfaceWidth + surfaceOffsetX;
+  const translateX = (foldedCenter - 29) * p + (edgeDocking ? 0 : rebound);
   const translateY = atScreenEdge ? 0 : -2 * p;
-  const size = 40 + ((atScreenEdge ? DOCKED_COVER_SIZE : 44) - 40) * p;
+  const expandedSize = edgeDocking ? MINI_PLAYER_EDGE_COVER_SIZE : 40;
+  const foldedSize = atScreenEdge ? MINI_PLAYER_EDGE_COVER_SIZE : 44;
+  const size = expandedSize + (foldedSize - expandedSize) * p;
+  const expandedRadius = edgeDocking ? 15 : 6;
   const radiusRatio = atScreenEdge
     ? MINI_PLAYER_DOCKED_ARTWORK_RADIUS_RATIO
     : MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO;
-  const radius = (6 + (40 * radiusRatio - 6) * p) * (size / 40);
+  const radius =
+    (expandedRadius + (expandedSize * radiusRatio - expandedRadius) * p) *
+    (size / expandedSize);
   return {
     progress: p,
     atScreenEdge,
@@ -77,6 +83,7 @@ export function getMiniPlayerDockPose(
     expandedWidth,
     surfaceWidth,
     surfaceLeft,
+    surfaceOffsetX,
     marginRight,
     translateX,
     translateY,

@@ -45,6 +45,7 @@ import {
   getMiniPlayerDockPose,
   getMiniPlayerReleaseSpring,
   getMiniPlayerReleaseTarget,
+  MINI_PLAYER_EDGE_COVER_SIZE,
   MINI_PLAYER_GUTTER,
   MINI_PLAYER_HEIGHT,
   MINI_PLAYER_RIPPLE_DURATION,
@@ -578,9 +579,17 @@ export function useMiniPlayerMotion({
   // Reanimated's native fast path admits a whole style update, not selected
   // fields. Even a constant width/top in a moving style forces a Fabric commit.
   // Keep layout-only mappers independent of progress and impact entirely.
+  // The 58pt hit surface includes a transparent border. Fit the visible glass
+  // to the 56pt cover so their left edge and corner arcs share one outline.
+  const backingInset = edgeDocking
+    ? (MINI_PLAYER_HEIGHT - MINI_PLAYER_EDGE_COVER_SIZE) / 2
+    : 0;
   const backingLayoutStyle = {
-    left: MINI_PLAYER_GUTTER + insets.left,
-    right: MINI_PLAYER_GUTTER + insets.right,
+    left: MINI_PLAYER_GUTTER + insets.left + backingInset,
+    right: MINI_PLAYER_GUTTER + insets.right + backingInset,
+    ...(edgeDocking
+      ? { top: backingInset, bottom: backingInset, borderRadius: 15 }
+      : {}),
   };
   // Android's synchronous opacity path can outrun a pending React mount, then
   // flash back to that mount's older opacity for one frame. Keep the chrome
@@ -591,6 +600,11 @@ export function useMiniPlayerMotion({
   const backingStyle = useAnimatedStyle<ViewStyle>(() => ({
     opacity: chromeOpacity.value.backing,
     ...(orderedChromeFade ? { backfaceVisibility: "visible" } : {}),
+  }));
+  const backingMotionStyle = useAnimatedStyle(() => ({
+    // Match the cover and hit surface without routing motion through the
+    // Android chrome opacity commit path.
+    transform: [{ translateX: basePose.value.surfaceOffsetX }],
   }));
   const surfaceLayoutStyle = useAnimatedStyle(() => ({
     width: getMiniPlayerDockPose(
@@ -624,7 +638,7 @@ export function useMiniPlayerMotion({
     return {
       width: pose.surfaceWidth,
       marginRight: pose.marginRight,
-      transform: [{ translateX: 0 }],
+      transform: [{ translateX: pose.surfaceOffsetX }],
     };
   });
   const clipStyle = useAnimatedStyle(() => ({
@@ -787,6 +801,7 @@ export function useMiniPlayerMotion({
     edgeExclusionProps,
     backingLayoutStyle,
     backingStyle,
+    backingMotionStyle,
     surfaceLayoutStyle,
     surfaceStyle,
     clipStyle,
