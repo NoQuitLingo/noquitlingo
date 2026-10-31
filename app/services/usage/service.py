@@ -553,8 +553,9 @@ class UsageService:
         """Pure configuration eligibility for safe discovery; no provider probe."""
         from app.services.usage.pricing import snapshot_price, PricingError
 
-        limits = self.configuration.policy.features.get(feature)
-        if limits is None:
+        try:
+            limits = self._feature(feature)
+        except ApplicationError:
             return ()
         offered = []
         for pid in limits.profile_ids:
@@ -854,6 +855,60 @@ class UsageService:
             subject.active_attempts -= 1
             global_subject.active_attempts -= 1
             attempt.capacity_held = False
+
+    async def cancel_unsubmitted_operation(
+        self, account_key: str, operation_id: str
+    ) -> bool:
+        """Cancel remaining unsubmitted work; never release unknown remote work."""
+        if not str(account_key).isdecimal():
+            raise usage_error("operation_conflict")
+        async with self._transaction() as (db, global_subject):
+            _user, subject = await self._account(db, str(int(account_key)))
+            operation = await db.get(UsageOperation, operation_id)
+            if operation is None or operation.subject_id != subject.id:
+                raise usage_error("operation_conflict")
+            if operation.capacity_state == "released":
+                return operation.state == "cancelled"
+            attempts = list(
+                await db.scalars(
+                    sa.select(UsageAttempt).where(
+                        UsageAttempt.operation_id == operation.id
+                    )
+                )
+            )
+            if any(
+                attempt.state in {"submission_started", "uncertain"}
+                for attempt in attempts
+            ):
+                raise usage_error("operation_conflict", feature=operation.feature)
+            if any(
+                attempt.state not in {"reserved", "cancelled", "settled"}
+                for attempt in attempts
+            ):
+                raise usage_error("operation_conflict", feature=operation.feature)
+            for attempt in attempts:
+                if attempt.state != "reserved":
+                    continue
+                for kind in ("money", "product"):
+                    await self._settle_allocations(
+                        db, operation.id, attempt.id, kind, 0
+                    )
+                attempt.state = "cancelled"
+                await self._release_attempt(db, attempt, operation, global_subject)
+            if operation.capacity_state == "active":
+                subject.active_operations -= 1
+                global_subject.active_operations -= 1
+                if operation.voice:
+                    subject.active_voice -= 1
+                    global_subject.active_voice -= 1
+            else:
+                subject.queued_jobs -= 1
+            operation.capacity_state = "released"
+            operation.state = "cancelled"
+            operation.updated_at = self.clock()
+            if not operation.action_consumed:
+                await self._settle_allocations(db, operation.id, None, "action", 0)
+            return True
 
     async def finish(self, operation_id: str, *, result_ref: str | None = None):
         async with self._transaction() as (db, global_subject):
