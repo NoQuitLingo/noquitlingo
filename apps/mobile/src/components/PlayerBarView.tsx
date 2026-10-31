@@ -480,14 +480,21 @@ export function PlayerBarView({
               </Animated.View>
             </Animated.View>
             {edgeDocking && AnimatedEdgeExclusion ? (
-              <AnimatedEdgeExclusion
+              // ExpoView does not implement RN's pointer-events interface on
+              // Android. Exclude its whole subtree at a retained RN boundary
+              // so this full-width region cannot cover the expanded buttons.
+              <View
                 collapsable={false}
                 pointerEvents="none"
                 accessible={false}
                 importantForAccessibility="no-hide-descendants"
-                animatedProps={edgeExclusionProps}
                 style={dockHitStyle}
-              />
+              >
+                <AnimatedEdgeExclusion
+                  animatedProps={edgeExclusionProps}
+                  style={StyleSheet.absoluteFill}
+                />
+              </View>
             ) : null}
             {edgeDocking ? (
               <GesturePressable
