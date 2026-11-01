@@ -1300,20 +1300,42 @@ export class AuthService {
     const generation = this.runtimeGeneration;
     const hostOwnsToken = this.tokenRefreshOwner === "host";
     const mutationScope = this.sessionScope;
-    const notifyMutation = (response: Response) => {
+    const notifyMutation = async (response: Response) => {
       if (mutationNotification === "none") return;
       if (!/^(POST|PUT|PATCH|DELETE)$/i.test(requestOptions.method ?? "GET"))
         return;
       if (
         response.ok &&
         !response.headers.get("content-type")?.includes("text/event-stream")
-      )
+      ) {
+        // Only the opted-in progress endpoint may project confirmation fields.
+        // Preserve the raw response for its caller and never publish an old
+        // account activation's body after A -> B -> A.
+        let confirmation: unknown;
+        if (
+          contentProgressMutation &&
+          /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/(?:replay|sync))$/.test(
+            `${(requestOptions.method ?? "GET").toUpperCase()} ${getObservedRequestPath(url)}`,
+          ) &&
+          typeof response.clone === "function"
+        ) {
+          try {
+            confirmation = await response.clone().json();
+          } catch {
+            /* An unreadable projection cannot fail a committed write. */
+          }
+        }
         publishApiMutation(
           mutationScope,
           requestOptions.method ?? "GET",
           url,
           contentProgressMutation,
+          generation === this.runtimeGeneration &&
+            !requestOptions.signal?.aborted
+            ? confirmation
+            : undefined,
         );
+      }
     };
     let token = await this.getAccessToken();
     this.assertRuntime(generation);
@@ -1367,7 +1389,7 @@ export class AuthService {
     );
     // The server can commit while this device switches accounts. Clear the
     // captured scope, never the newly active account, even if its UI result is obsolete.
-    notifyMutation(response);
+    await notifyMutation(response);
     this.assertRuntime(generation);
     if (
       response.status === 403 &&
@@ -1410,7 +1432,7 @@ export class AuthService {
         },
         1,
       );
-      notifyMutation(retried);
+      await notifyMutation(retried);
       this.assertRuntime(generation);
       return retried;
     }
@@ -1432,7 +1454,7 @@ export class AuthService {
         { ...requestOptions, headers },
         1,
       );
-      notifyMutation(retried);
+      await notifyMutation(retried);
       this.assertRuntime(generation);
       if (retried.status === 401) {
         await this.clearTokens("expired");

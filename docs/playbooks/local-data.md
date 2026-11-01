@@ -215,9 +215,10 @@ refresh does not hide committed data or prevent local pagination.
 Accepted API mutations map cache domains to affected local feature IDs in
 `mutationEffects.ts`. `requestRefresh(features)` makes only those resources and
 recipes due, including their in-flight continuation revisions; the no-argument
-form remains global. Typed accepted EPUB/plain-text bookmark mutations are delivered by their local
-owners: refresh the exact Continue resource, the source's Study preparation, and
-only directories attested by retained unit membership and document revision.
+form remains global. Typed accepted EPUB/plain-text progress mutations refresh
+the exact Continue resource and the source's Study preparation. A validated server
+confirmation directly updates its retained directory chapter; it does not request
+the directory again or invalidate its preparation freshness.
 They do not wake Library catalogs, vocabulary, Podcast lists, Review queues or
 Statistics. Reading activity uploads retain their existing distinct effects.
 `requestResourceRefresh` and `requestRecipeRefresh` fence in-flight work without
@@ -292,18 +293,28 @@ Home projects Reading Continue from that bookmark store and saved entry metadata
 It does not create another cursor.
 
 Directory ingestion atomically retains each unit's source/document-to-directory
-membership in indexed `open-targets` parents. Accepted Reading progress queries
-only that source's owners, validates the current directory revision, Library target
-and removal marker, and coalesces a durable refresh per book. It never scans all
-open targets from the upload callback. Older directories acquire these mappings
-on their next normal directory acquisition; absent mappings do not trigger a
-full-catalog fallback. The directory recipe alternates one due targeted refresh
-with an ordinary scan turn, preserving the saved catalog position and shared
-metadata slot. Targeted and ambient acquisition share the existing partial-page
-and per-book retry checkpoints. A newer accepted change fences retirement of an
-older queued refresh; account, document and Library-removal guards still apply.
-A successful upload still refreshes the server-owned directory projection rather
-than introducing another local reading-position owner.
+membership in indexed `open-targets` parents. Successful progress responses carry
+only allowlisted confirmation fields through the scoped API notification: matching
+source/document identity, server anchor and timestamp. Reading replay's success
+attests its submitted document/content versions even when its response omits the
+document revision; other endpoints must return the matching revision explicitly.
+The original response stays available to the progress owner; a retired auth activation cannot publish its
+confirmation payload. Accepted Reading progress queries only that source's owners,
+revalidates the current directory revision, Library target and removal marker, and
+updates the retained chapter's progress/status from the confirmed anchor and known
+progress total. Backward moves remain valid; this is a display projection, not a
+second reading-position owner. Missing/malformed confirmations, unknown totals or
+absent memberships do not trigger directory requests or a full-catalog fallback.
+Older directories acquire membership on their next normal acquisition.
+
+Projection notifications serialize within the runtime and retain the captured
+account admission epoch. The chapter update and a per-Library progress fence commit
+atomically under document/removal guards. Foreground and ordinary background
+directory requests capture that fence before transport, including retained filename
+aliases, so an older response cannot replace a newer confirmed chapter projection.
+The ordinary directory scan retains its cursor, freshness, partial-page continuation
+and retry rules. Progress confirmation creates no directory-refresh queue or hint
+and does not wake that recipe; periodic acquisition and explicit refresh still work.
 
 Preparation shares the existing foreground/connectivity lifecycle. One metadata
 and one small-asset slot rotate across feeds, libraries, thumbnails and Reading

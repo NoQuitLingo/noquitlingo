@@ -36,14 +36,9 @@ import { getLocalDataRuntime, type LocalDataRuntime } from "../runtime";
 import type { LocalImageOwner } from "./images";
 import { prepareReadingMaterial } from "./readingMaterial";
 import {
-  currentReadingDirectoryOwner,
-  nextReadingDirectoryRefresh,
-  queueReadingDirectory,
-  readingDirectoriesForProgress,
-  readingDirectoryContinuation,
+  applyReadingDirectoryProgress,
+  readingDirectoryProgressFence,
   readingDirectoryMembership,
-  settleReadingDirectoryRefresh,
-  type ReadingDirectoryOwner,
 } from "./readingDirectoryRefresh";
 
 export const readingData = defineFeatureData({
@@ -298,31 +293,41 @@ async function readUnits(
     total_articles: book.total_units,
   };
 }
-/** Invalidate only directories whose retained units attest this source's book.
- * Publication aliases and logical-unit versions need no source-ID guessing. */
+const progressProjections = new WeakMap<LocalDataRuntime, Promise<void>>();
+/** Project the confirmed chapter position without acquiring its directory.
+ * Serialize notifications so async local reads cannot reverse their order. */
 export async function requestReadingProgressPreparationRefresh(
   runtime: LocalDataRuntime,
   scope: string,
   target: NonNullable<ApiMutation["contentProgress"]>,
 ) {
   if (!["epub", "plain_text"].includes(target.sourceType)) return;
-  const context = await runtime.context();
-  if (context.scope !== scope) return;
-  await requestPreparationRefresh(
-    runtime,
-    scope,
-    ["learning"],
-    target.sourceId,
-    ["learning:study-material"],
-  );
-  // The parent index contains only this source's attested directory owners.
-  // Older retained directories gain mappings on their next normal acquisition;
-  // a missing mapping must never restart a catalog scan from an upload callback.
-  for (const owner of await readingDirectoriesForProgress(context, target)) {
-    for (const id of new Set([owner.directoryId, bookId(owner.book)]))
-      await requestPreparationRefresh(runtime, scope, ["reading"], id, []);
-    await queueReadingDirectory(context, owner);
-    runtime.requestRecipeRefresh("reading:directories");
+  const admission = runtime.getAdmission();
+  if (admission?.scope !== scope) return;
+  const pending = (progressProjections.get(runtime) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(async () => {
+      const context = await runtime.context();
+      if (
+        context.scope !== scope ||
+        runtime.getAdmission()?.epoch !== admission.epoch
+      )
+        return;
+      await applyReadingDirectoryProgress(context, target);
+      await requestPreparationRefresh(
+        runtime,
+        scope,
+        ["learning"],
+        target.sourceId,
+        ["learning:study-material"],
+      );
+    });
+  progressProjections.set(runtime, pending);
+  try {
+    await pending;
+  } finally {
+    if (progressProjections.get(runtime) === pending)
+      progressProjections.delete(runtime);
   }
 }
 
@@ -478,6 +483,16 @@ export function registerReadingPreparation(
 ) {
   const unbind = bindReadingUnitsReader(async (item, options, load) => {
     const context = await runtime.context();
+    const acquire = async (ctx: LocalReadContext) => {
+      const progress = await readingDirectoryProgressFence(ctx, item);
+      const removal =
+        (await ctx.checkpoint("library:removals"))?.snapshot ?? null;
+      const response = await load();
+      await ingestUnits(ctx, item, response, undefined, {
+        ifCheckpoint: [progress, { id: "library:removals", snapshot: removal }],
+      });
+      return response;
+    };
     const id = JSON.stringify([
       "reading:units",
       item,
@@ -494,7 +509,7 @@ export function registerReadingPreparation(
         complete: true,
       }),
       synchronize: async (ctx) => {
-        await ingestUnits(ctx, item, await load());
+        await acquire(ctx);
       },
     };
     const local = await readUnits(context, item, options);
@@ -502,16 +517,13 @@ export function registerReadingPreparation(
       void runtime.synchronize(resource).catch(() => undefined);
       return local;
     }
-    const response = await load();
-    await ingestUnits(context, item, response);
-    return response;
+    return acquire(context);
   });
   const prepareDirectory = async (
     context: LocalReadContext,
     book: string,
     item: ReadingLibraryItem,
     libraryItemId: string,
-    owner?: ReadingDirectoryOwner,
   ) => {
     const id = `reading:directory:${localInputDigest(book)}`;
     const input = await preparationRevision(
@@ -533,6 +545,11 @@ export function registerReadingPreparation(
       id,
       input,
       async () => {
+        const progress = await readingDirectoryProgressFence(
+          context,
+          book,
+          libraryItemId,
+        );
         const removal = (await context.checkpoint("library:removals"))
           ?.snapshot;
         const previous = await context.checkpoint(`reading:units:${book}`);
@@ -548,25 +565,11 @@ export function registerReadingPreparation(
           request,
           `/api/content/units/epub?${new URLSearchParams({ item_id: book, limit: "50", offset: String(offset), include_status: "true", mode: "reading" })}`,
         );
-        if (owner) {
-          const current = await currentReadingDirectoryOwner(context, owner);
-          if (
-            current?.book !== book ||
-            object(json).document_revision !== owner.documentRevision
-          )
-            throw new LocalDataError("retired");
-        }
         await ingestUnits(context, book, json, libraryItemId, {
-          ifCheckpoint: { id: "library:removals", snapshot: removal ?? null },
-          ...(owner
-            ? {
-                ifRecord: {
-                  collection: "open-targets",
-                  id: owner.directoryId,
-                  revision: owner.documentRevision,
-                },
-              }
-            : {}),
+          ifCheckpoint: [
+            progress,
+            { id: "library:removals", snapshot: removal ?? null },
+          ],
         });
         const saved = await context.checkpoint(`reading:units:${book}`);
         more = saved?.coverage === "partial";
@@ -585,54 +588,7 @@ export function registerReadingPreparation(
         "reading:prepare-directories",
       );
       const cursor = checkpoint?.cursor as
-        { after?: LocalCursor | null; targetedLast?: boolean } | undefined;
-      // Alternate targeted work with the normal scan. One accepted source never
-      // waits for the catalog cursor, and repeated edits cannot starve its peers.
-      const pending = !cursor?.targetedLast
-        ? await nextReadingDirectoryRefresh(context)
-        : undefined;
-      if (pending && Number(pending.order) <= Date.now()) {
-        await context.commit({
-          origin: "remote",
-          checkpoint: {
-            id: "reading:prepare-directories",
-            recipe: 1,
-            cursor: {
-              after: cursor?.after ? { ...cursor.after } : null,
-              targetedLast: true,
-            },
-            snapshot: null,
-            coverage: "partial",
-            synchronizedAt: Date.now(),
-          },
-        });
-        const owner = await currentReadingDirectoryOwner(
-          context,
-          pending.value as unknown as ReadingDirectoryOwner,
-        );
-        const item = owner?.libraryItemId
-          ? recordObject(
-              await readRecord(context, "library-items", owner.libraryItemId),
-            )
-          : undefined;
-        if (owner?.libraryItemId && item) {
-          const result = await prepareDirectory(
-            context,
-            owner.book,
-            item as ReadingLibraryItem,
-            owner.libraryItemId,
-            owner,
-          );
-          await settleReadingDirectoryRefresh(
-            context,
-            pending,
-            result.complete,
-          );
-        } else {
-          await settleReadingDirectoryRefresh(context, pending, true);
-        }
-        return readingDirectoryContinuation(context, true);
-      }
+        { after?: LocalCursor | null } | undefined;
       const after = cursor?.after ?? undefined;
       const page = await context.query({
         collection: "library-items",
@@ -673,7 +629,7 @@ export function registerReadingPreparation(
         more = (await prepareDirectory(context, book, item, page.records[0].id))
           .more;
       }
-      return readingDirectoryContinuation(context, more || !!page.next);
+      return more || !!page.next;
     },
   });
   // A preparation sweep is a bounded scheduling window, not read authority.

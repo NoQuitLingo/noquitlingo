@@ -3,14 +3,12 @@ import {
   LOCAL_DATA_LIMITS,
   type LocalCursor,
   type LocalReadContext,
-  type LocalRecord,
 } from "../contracts";
 import { localInputDigest, newLocalEvidenceId } from "../identity";
 import { projectedRecord, readRecord, recordObject } from "../records";
 
 const memberParent = (sourceId: string) =>
   `reading:unit-owners:${localInputDigest(sourceId)}`;
-const pendingParent = "reading:directory-refreshes";
 
 export interface ReadingDirectoryOwner {
   book: string;
@@ -128,87 +126,104 @@ export async function readingDirectoriesForProgress(
   return [...owners.values()];
 }
 
-export async function queueReadingDirectory(
+/** Capture before transport. Retained aliases share their Library identity, so
+ * a response through another filename cannot overwrite a confirmed position. */
+export async function readingDirectoryProgressFence(
   context: LocalReadContext,
-  owner: ReadingDirectoryOwner,
+  book: string,
+  libraryItemId?: string,
 ) {
-  await context.commit({
-    origin: "remote",
-    upserts: [
-      projectedRecord(
-        "open-targets",
-        `reading:directory-refresh:${localInputDigest(owner.book)}`,
-        owner,
+  if (!libraryItemId) {
+    const pointer = recordObject(
+      await readRecord(context, "open-targets", `reading:book-item:${book}`),
+    );
+    const directory = recordObject(
+      await readRecord(context, "open-targets", `reading:book:${book}`),
+    );
+    const itemId = pointer?.itemDbId ?? directory?.libraryItemId;
+    if (typeof itemId === "number" || typeof itemId === "string")
+      libraryItemId = String(itemId);
+  }
+  const id = `reading:directory-progress:${localInputDigest(JSON.stringify(libraryItemId ? ["library", libraryItemId] : ["book", book]))}`;
+  return { id, snapshot: (await context.checkpoint(id))?.snapshot ?? null };
+}
+
+export async function applyReadingDirectoryProgress(
+  context: LocalReadContext,
+  target: NonNullable<ApiMutation["contentProgress"]>,
+) {
+  const accepted = target.accepted;
+  if (!accepted || !target.documentRevision) return;
+  const updated = new Set<string>();
+  for (const owner of await readingDirectoriesForProgress(context, target)) {
+    const unitId = `${owner.parent}:${owner.sourceId}`;
+    if (updated.has(unitId)) continue;
+    const fence = await readingDirectoryProgressFence(
+      context,
+      owner.book,
+      owner.libraryItemId,
+    );
+    const removal =
+      (await context.checkpoint("library:removals"))?.snapshot ?? null;
+    if (!(await currentReadingDirectoryOwner(context, owner))) continue;
+    const unit = await readRecord(context, "library-units", unitId);
+    const value = recordObject(unit);
+    if (!unit || unit.revision !== owner.documentRevision || !value) continue;
+    const previous = value.content_progress as
+      { total?: number; updated_at?: string } | undefined;
+    const total = value.progress_total ?? previous?.total;
+    if (!Number.isSafeInteger(total) || Number(total) < 0) continue;
+    if (
+      previous?.updated_at &&
+      (Date.parse(previous.updated_at) > Date.parse(accepted.updatedAt) ||
+        (Date.parse(previous.updated_at) === Date.parse(accepted.updatedAt) &&
+          (previous.updated_at.match(/\.(\d+)/)?.[1] ?? "").padEnd(9, "0") >
+            (accepted.updatedAt.match(/\.(\d+)/)?.[1] ?? "").padEnd(9, "0")))
+    )
+      continue;
+    const current =
+      Number(total) > 0
+        ? Math.min(accepted.anchor.index + 1, Number(total))
+        : 0;
+    const progress = {
+      anchor: { ...accepted.anchor },
+      current_index: current,
+      total: Number(total),
+      updated_at: accepted.updatedAt,
+    };
+    const saved = await context.commit({
+      origin: "remote",
+      ifRecord: {
+        collection: "open-targets",
+        id: owner.directoryId,
+        revision: owner.documentRevision,
+      },
+      ifCheckpoint: [fence, { id: "library:removals", snapshot: removal }],
+      upserts: [
         {
-          parent: pendingParent,
-          order: String(Date.now()).padStart(16, "0"),
-          revision: newLocalEvidenceId(),
+          ...unit,
+          value: {
+            ...value,
+            content_progress: progress,
+            ...(value.reading_progress ? { reading_progress: progress } : {}),
+            status:
+              Number(total) > 0 && current >= Number(total)
+                ? "completed"
+                : current > 0
+                  ? "in_progress"
+                  : "not_started",
+          },
         },
-      ),
-    ],
-  });
-}
-
-export async function nextReadingDirectoryRefresh(context: LocalReadContext) {
-  return (
-    await context.query({
-      collection: "open-targets",
-      parent: pendingParent,
-      limit: 1,
-    })
-  ).records[0];
-}
-
-export async function settleReadingDirectoryRefresh(
-  context: LocalReadContext,
-  pending: LocalRecord,
-  complete: boolean,
-) {
-  const owner = pending.value as unknown as ReadingDirectoryOwner;
-  const retry = complete
-    ? undefined
-    : await context.checkpoint(
-        `reading:directory:${localInputDigest(owner.book)}`,
-      );
-  const retryAt = Number((retry?.cursor as { retryAt?: number })?.retryAt ?? 0);
-  // A newer accepted position replaces the row's revision. The old attempt may
-  // finish, but cannot remove or postpone that newer request.
-  await context.commit({
-    origin: "remote",
-    ifRecord: {
-      collection: "open-targets",
-      id: pending.id,
-      revision: pending.revision,
-    },
-    ...(complete
-      ? { removals: [{ collection: "open-targets" as const, id: pending.id }] }
-      : {
-          upserts: [
-            {
-              ...pending,
-              order: String(Math.max(Date.now() + 1000, retryAt)).padStart(
-                16,
-                "0",
-              ),
-            },
-          ],
-        }),
-  });
-}
-
-export async function readingDirectoryContinuation(
-  context: LocalReadContext,
-  more: boolean,
-) {
-  const pending = await nextReadingDirectoryRefresh(context);
-  if (!pending) return more;
-  const due = Number(pending.order);
-  return more || due <= Date.now()
-    ? true
-    : {
-        nextRunAt: Math.min(
-          due,
-          Date.now() + LOCAL_DATA_LIMITS.metadataRefreshMs,
-        ),
-      };
+      ],
+      checkpoint: {
+        id: fence.id,
+        recipe: 1,
+        cursor: null,
+        snapshot: newLocalEvidenceId(),
+        coverage: "complete",
+        synchronizedAt: Date.now(),
+      },
+    });
+    if (saved.status === "committed") updated.add(unitId);
+  }
 }

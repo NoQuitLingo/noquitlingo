@@ -16,7 +16,7 @@ import { createReadingProgressBinding } from "../../utils/readingProgressBinding
 import { bindLocalDataRuntime, type LocalDataRuntime } from "../runtime";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
 import { localInputDigest } from "../identity";
-import { projectedRecord } from "../records";
+import { projectedRecord, readRecord, recordObject } from "../records";
 import {
   navigationContinueLocalResource,
   registerNavigationPreparation,
@@ -181,16 +181,28 @@ describe("Continue local Reading projection", () => {
         projectedRecord(
           "library-units",
           `${parent}:${book.source_id}`,
-          {},
+          { progress_total: 100 },
           { parent, revision },
         ),
       ],
     });
-    publishApiMutation(scope, "PUT", "/api/content/progress", {
-      sourceType: "epub",
-      sourceId: book.source_id!,
-      documentRevision: revision,
-    });
+    publishApiMutation(
+      scope,
+      "PUT",
+      "/api/content/progress",
+      {
+        sourceType: "epub",
+        sourceId: book.source_id!,
+        documentRevision: revision,
+      },
+      {
+        source_type: "epub",
+        source_id: book.source_id!,
+        document_revision: revision,
+        anchor: { kind: "sentence", index: 3 },
+        updated_at: "2026-11-01T10:00:00Z",
+      },
+    );
     await vi.waitFor(async () => {
       expect(
         await context.checkpoint(
@@ -201,7 +213,20 @@ describe("Continue local Reading projection", () => {
         await context.checkpoint(
           `preparation:refresh:reading:${localInputDigest("reading:book:book.epub")}`,
         ),
-      ).not.toBeNull();
+      ).toBeNull();
+      expect(
+        recordObject(
+          await readRecord(
+            context,
+            "library-units",
+            `${parent}:${book.source_id}`,
+          ),
+        )?.content_progress,
+      ).toMatchObject({
+        anchor: { kind: "sentence", index: 3 },
+        current_index: 4,
+        total: 100,
+      });
     });
     for (const feature of ["reading", "learning"])
       expect(

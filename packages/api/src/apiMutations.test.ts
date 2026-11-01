@@ -39,18 +39,26 @@ describe("committed mutation notifications", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it("publishes only the progress identity and strips notification metadata from transport", async () => {
+  it("publishes only allowlisted progress confirmation and strips notification metadata from transport", async () => {
     const { service, listener } = setup();
-    const fetcher = vi.fn<FetchImplementation>(async () =>
-      Response.json({ saved: true }),
-    );
-    vi.stubGlobal("fetch", fetcher);
     const identity = {
       sourceType: "epub",
       sourceId: "epub:book@u38:2",
       documentRevision: "publication-1",
     };
-    await service.post(
+    const response = {
+      source_type: identity.sourceType,
+      source_id: identity.sourceId,
+      document_revision: null,
+      anchor: { kind: "sentence", index: 6 },
+      updated_at: "2026-11-01T10:00:00Z",
+      private: "response content",
+    };
+    const fetcher = vi.fn<FetchImplementation>(async () =>
+      Response.json(response),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const result = await service.post(
       "/api/content/progress/replay",
       {
         source_id: identity.sourceId,
@@ -68,8 +76,12 @@ describe("committed mutation notifications", () => {
       scope: "account-a",
       method: "POST",
       path: "/api/content/progress/replay",
-      contentProgress: identity,
+      contentProgress: {
+        ...identity,
+        accepted: { anchor: response.anchor, updatedAt: response.updated_at },
+      },
     });
+    expect(result).toEqual(response);
     expect(Object.isFrozen(listener.mock.calls[0][0].contentProgress)).toBe(
       true,
     );
@@ -130,9 +142,14 @@ describe("committed mutation notifications", () => {
           finish = done;
         }),
     );
+    const identity = {
+      sourceType: "epub",
+      sourceId: "epub:book@u38:2",
+      documentRevision: "publication-1",
+    };
     const pending = service.authFetch(
       "/api/content/progress",
-      { method: "PUT" },
+      { method: "PUT", contentProgressMutation: identity },
       fetcher,
     );
     const rejected = expect(pending).rejects.toMatchObject({
@@ -140,12 +157,22 @@ describe("committed mutation notifications", () => {
     });
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
     service.setSessionScope("account-b");
-    finish(Response.json({ saved: true }));
+    service.setSessionScope("account-a");
+    finish(
+      Response.json({
+        source_type: identity.sourceType,
+        source_id: identity.sourceId,
+        document_revision: identity.documentRevision,
+        anchor: { kind: "sentence", index: 3 },
+        updated_at: "2026-11-01T10:00:00Z",
+      }),
+    );
     await rejected;
     expect(listener).toHaveBeenCalledExactlyOnceWith({
       scope: "account-a",
       method: "PUT",
       path: "/api/content/progress",
+      contentProgress: identity,
     });
   });
 

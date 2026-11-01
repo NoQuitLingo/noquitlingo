@@ -199,11 +199,10 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       ).toBe(true);
     });
 
-    it("refreshes the accepted source's directory and Study after restart, keeping other books fresh", async () => {
+    it("persists confirmed directory progress and refreshes only its Study after restart", async () => {
       const f = await fixture();
       const books = ["a", "b", "c"];
       const source = (book: string) => `epub:canonical-${book}@u38:0`;
-      let progressed = false;
       const request = vi.fn(async (path: string) => {
         const book = new URL(path, "https://preparation.test").searchParams
           .get("item_id")!
@@ -218,9 +217,8 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
             {
               source_id: source(book),
               title: "One",
-              reading_progress: {
-                current_index: progressed && book === "a" ? 2 : 1,
-              },
+              progress_total: 3,
+              reading_progress: { current_index: 1 },
             },
           ],
         });
@@ -277,21 +275,19 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       await scan();
       expect(request).toHaveBeenCalledTimes(3);
       expect(apiGet).toHaveBeenCalledTimes(3);
-      progressed = true;
+      const accepted = {
+        anchor: { kind: "sentence" as const, index: 1 },
+        updatedAt: new Date(initialTime + 5 * 60_000).toISOString(),
+      };
       await requestReadingProgressPreparationRefresh(current.runtime, scope, {
         sourceType: "epub",
         sourceId: source("a"),
         documentRevision: "revision-a",
+        accepted,
       });
       current = await f.start(register);
       await scan();
-      expect(request).toHaveBeenCalledTimes(4);
-      expect(
-        new URL(
-          request.mock.calls[3][0],
-          "https://preparation.test",
-        ).searchParams.get("item_id"),
-      ).toBe("a.epub");
+      expect(request).toHaveBeenCalledTimes(3);
       expect(apiGet).toHaveBeenCalledTimes(4);
       expect(apiGet).toHaveBeenLastCalledWith(
         `/api/learning/local/prepare/study/${encodeURIComponent(source("a"))}`,
@@ -306,10 +302,15 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
             `${parent}:${source("a")}`,
           ),
         )?.reading_progress,
-      ).toEqual({ current_index: 2 });
+      ).toEqual({
+        anchor: accepted.anchor,
+        current_index: 2,
+        total: 3,
+        updated_at: accepted.updatedAt,
+      });
       current = await f.start(register);
       await scan();
-      expect(request).toHaveBeenCalledTimes(4);
+      expect(request).toHaveBeenCalledTimes(3);
       expect(apiGet).toHaveBeenCalledTimes(4);
     });
 
