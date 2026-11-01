@@ -33,9 +33,12 @@ recreate procedure; business requests enforce the effective server configuration
 without new build-time feature flags or a client-side usage preflight.
 
 New company-funded work also requires an active account with a verified email.
-The eligibility check is implemented independently of email delivery. Resend
-configuration and delivery acceptance remain a separate deployment concern;
-never mark existing accounts verified as a usage rollout shortcut.
+The eligibility check is implemented independently of email delivery. Account
+settings can verify the current account with a Resend-delivered code; see
+[account email configuration](environment-configuration.md#account-email-verification-resend).
+Sender configuration and real inbox delivery acceptance remain deployment gates;
+never mark existing accounts verified as a usage rollout shortcut. Confirmation
+changes eligibility only, not usage history, budgets or feature switches.
 
 `self_hosted` preserves operator-funded installations. Desktop Local-Only and
 device/browser pronunciation keep their existing runtime boundaries. Authorized

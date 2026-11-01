@@ -69,10 +69,21 @@ describe("scoped cached session lease", () => {
   it("normalizes the actual backend's integer ID before publishing and restoring a session", async () => {
     const { service, values } = await setup();
     await service.setAccessToken(jwt("42"), 900, "refresh-numeric");
-    const wire: components["schemas"]["UserResponse"] = { ...profile, id: 42 };
+    const wire: components["schemas"]["UserResponse"] = {
+      ...profile,
+      id: 42,
+      is_verified: true,
+    };
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(wire)));
-    expect(await service.getCurrentUser()).toEqual({ ...profile, id: "42" });
-    expect((await service.getCachedCurrentUser())?.user.id).toBe("42");
+    expect(await service.getCurrentUser()).toEqual({
+      ...profile,
+      id: "42",
+      is_verified: true,
+    });
+    expect((await service.getCachedCurrentUser())?.user).toMatchObject({
+      id: "42",
+      is_verified: true,
+    });
     const snapshot = JSON.parse(values.get(cachedSessionKey(scopeA))!);
     // Storage retains one strict representation; accepting the wire shape must
     // not make noncanonical or foreign disk records eligible for display.

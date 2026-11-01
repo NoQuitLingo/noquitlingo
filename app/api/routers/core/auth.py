@@ -29,6 +29,10 @@ from app.core.db import (
 from app.models.auth.auth_schemas import (
     AccountDeletionRequest,
     AccountDeletionResponse,
+    EmailVerificationConfirm,
+    EmailVerificationConfirmed,
+    EmailVerificationSent,
+    EmailVerificationStatus,
     UserRegister,
     RegistrationStatusResponse,
     UserLogin,
@@ -54,6 +58,7 @@ from app.api.deps.content_runtime import get_managed_user_avatars
 from app.services.core.managed_byte_response import managed_object_response
 from app.services.core.managed_user_avatar import ManagedUserAvatars, avatar_error
 from app.config import settings
+from app.services.core.email_verification import EmailVerification
 from app.services.core.registration_challenge import (
     registration_status,
     verify_registration_challenge,
@@ -141,6 +146,48 @@ async def register(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
         )
+
+
+# --- Email verification (never a login or ordinary-learning prerequisite) ---
+
+
+def _email_verification(
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+) -> EmailVerification:
+    return EmailVerification(session_factory)
+
+
+@router.get("/email-verification/status", response_model=EmailVerificationStatus)
+async def email_verification_status(
+    response: Response,
+    principal: AuthenticatedPrincipal = Depends(require_current_user),
+    verification: EmailVerification = Depends(_email_verification),
+) -> EmailVerificationStatus:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await verification.status(principal.user_id, principal.token_version)
+
+
+@router.post("/email-verification/send", response_model=EmailVerificationSent)
+async def send_email_verification(
+    response: Response,
+    principal: AuthenticatedPrincipal = Depends(require_current_user),
+    verification: EmailVerification = Depends(_email_verification),
+) -> EmailVerificationSent:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await verification.send(principal.user_id, principal.token_version)
+
+
+@router.post("/email-verification/confirm", response_model=EmailVerificationConfirmed)
+async def confirm_email_verification(
+    payload: EmailVerificationConfirm,
+    response: Response,
+    principal: AuthenticatedPrincipal = Depends(require_current_user),
+    verification: EmailVerification = Depends(_email_verification),
+) -> EmailVerificationConfirmed:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await verification.confirm(
+        principal.user_id, principal.token_version, payload.code
+    )
 
 
 # --- Login ---

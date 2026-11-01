@@ -55,6 +55,7 @@ interface AuthUser {
   avatar_url?: string | null;
   localProfileId?: string;
   isLocalProfile?: boolean;
+  is_verified?: boolean;
 }
 
 interface AuthContextValue {

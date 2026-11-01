@@ -1,0 +1,174 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, authService } from "@lumoralingo/api";
+import { EmailVerificationCard } from "./EmailVerificationCard";
+
+beforeEach(() => {
+  authService.invalidateRuntime();
+  authService.setSessionScope("account-a");
+  vi.spyOn(authService, "getEmailVerificationStatus").mockResolvedValue({
+    available: true,
+    is_verified: false,
+    retry_after_seconds: 0,
+  });
+  vi.spyOn(authService, "sendEmailVerification").mockResolvedValue({
+    is_verified: false,
+    expires_in: 600,
+    retry_after_seconds: 60,
+  });
+  vi.spyOn(authService, "confirmEmailVerification").mockResolvedValue({
+    is_verified: true,
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+const props = {
+  scope: "account-a",
+  email: "learner@example.com",
+  verified: false,
+  onVerified: vi.fn().mockResolvedValue(undefined),
+};
+
+async function enterCode() {
+  const input = await screen.findByLabelText("Verification code");
+  fireEvent.change(input, { target: { value: "012345" } });
+  return input;
+}
+
+describe("email verification account controls", () => {
+  it("sends a code, confirms it, and refreshes the profile without gating learning", async () => {
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    render(<EmailVerificationCard {...props} onVerified={refresh} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Send code" }));
+    expect(
+      await screen.findByText("Check your email for a six-digit code."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send code" })).toBeDisabled();
+    await enterCode();
+    fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
+    expect(await screen.findByText("Email verified")).toBeInTheDocument();
+    expect(authService.confirmEmailVerification).toHaveBeenCalledWith(
+      "012345",
+      expect.any(AbortSignal),
+    );
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps code input and actionable feedback after an invalid code or delivery failure", async () => {
+    vi.mocked(authService.sendEmailVerification).mockRejectedValue(
+      new ApiError(503, "private provider details", undefined, {
+        code: "auth.email.verification.unavailable",
+        params: {},
+        retryable: true,
+      }),
+    );
+    vi.mocked(authService.confirmEmailVerification).mockRejectedValue(
+      new ApiError(400, "private details", undefined, {
+        code: "auth.email.verification.invalid",
+        params: {},
+        retryable: false,
+      }),
+    );
+    render(<EmailVerificationCard {...props} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Send code" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Email verification is temporarily unavailable.",
+    );
+    await enterCode();
+    fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This code is invalid or expired.",
+    );
+    expect(screen.getByLabelText("Verification code")).toHaveValue("012345");
+    expect(screen.queryByText(/private/)).not.toBeInTheDocument();
+  });
+
+  it("honors the server cooldown and enables an explicit retry when it ends", async () => {
+    vi.mocked(authService.sendEmailVerification).mockRejectedValue(
+      new ApiError(429, "rate limited", undefined, {
+        code: "auth.email.verification.rate.limited",
+        params: { retry_after_seconds: 60 },
+        retryable: false,
+      }),
+    );
+    render(<EmailVerificationCard {...props} />);
+    const send = await screen.findByRole("button", { name: "Send code" });
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.click(send);
+    });
+    expect(send).toBeDisabled();
+    expect(screen.getByText("Try again in 60s.")).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(send).toBeEnabled();
+  });
+
+  it("discards a late confirmation across account A → B → A", async () => {
+    let finish!: (value: { is_verified: boolean }) => void;
+    vi.mocked(authService.confirmEmailVerification).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    const view = render(
+      <EmailVerificationCard {...props} onVerified={refresh} />,
+    );
+    await enterCode();
+    fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
+    await waitFor(() =>
+      expect(authService.confirmEmailVerification).toHaveBeenCalledTimes(1),
+    );
+    act(() => {
+      authService.setSessionScope("account-b");
+      view.rerender(
+        <EmailVerificationCard
+          {...props}
+          scope="account-b"
+          onVerified={refresh}
+        />,
+      );
+    });
+    act(() => {
+      authService.setSessionScope("account-a");
+      view.rerender(<EmailVerificationCard {...props} onVerified={refresh} />);
+    });
+    await act(async () => {
+      finish({ is_verified: true });
+    });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(screen.queryByText("Email verified")).not.toBeInTheDocument();
+  });
+
+  it("hides disabled mail support and does not request mail metadata for verified accounts", async () => {
+    vi.mocked(authService.getEmailVerificationStatus).mockResolvedValue({
+      available: false,
+      is_verified: false,
+      retry_after_seconds: 0,
+    });
+    const view = render(<EmailVerificationCard {...props} />);
+    await waitFor(() =>
+      expect(authService.getEmailVerificationStatus).toHaveBeenCalledTimes(1),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Send code" }),
+    ).not.toBeInTheDocument();
+    view.rerender(<EmailVerificationCard {...props} verified />);
+    expect(screen.getByText("Email verified")).toBeInTheDocument();
+    expect(authService.getEmailVerificationStatus).toHaveBeenCalledTimes(1);
+  });
+});

@@ -150,6 +150,13 @@ def _run_managed_content_browser(tmp_path: Path, spec_name: str):
         # Independent deterministic prose/image fixture and pass-through storage
         # observation only; do not change existing journeys or provider controls.
         env["LUMORALINGO_MANAGED_ORIGINAL_IMAGES"] = "1"
+    if spec_name == "email-verification-live-backend.spec.ts":
+        env.update(
+            AUTH_EMAIL_VERIFICATION_ENABLED="true",
+            RESEND_API_KEY="re_synthetic_browser_fixture",
+            AUTH_EMAIL_FROM="LumoraLingo <no-reply@auth.example.com>",
+            LUMORALINGO_MANAGED_EMAIL_PROVIDER="1",
+        )
     if spec_name == "pdf-delivery-managed-live-backend.spec.ts":
         env["LUMORALINGO_MANAGED_PDF"] = "1"
     with (tmp_path / "backend.log").open("w", encoding="utf-8") as log:
@@ -267,3 +274,7 @@ def test_managed_original_image_reader_private_bytes_and_withdrawal(tmp_path):
 
 def test_account_deletion_preserves_shared_content_and_other_local_accounts(tmp_path):
     _run_managed_content_browser(tmp_path, "account-deletion-live-backend.spec.ts")
+
+
+def test_email_verification_updates_the_authenticated_account(tmp_path):
+    _run_managed_content_browser(tmp_path, "email-verification-live-backend.spec.ts")

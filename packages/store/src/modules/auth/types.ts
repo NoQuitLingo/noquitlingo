@@ -9,6 +9,7 @@ export interface User {
   avatar_url: string | null;
   role: "user" | "admin";
   is_active: boolean;
+  is_verified?: boolean;
   created_at: string;
 }
 

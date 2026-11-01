@@ -90,6 +90,48 @@ pnpm --filter @lumoralingo/web test:ui src/main.bootstrap.behavior.test.tsx src/
 pnpm --filter @lumoralingo/mobile test:jest --runTestsByPath src/components/auth/RegistrationChallenge.jest.test.tsx
 ```
 
+## Account Email Verification (Resend)
+
+Email verification is opt-in and does not block registration, login, or ordinary
+learning. Hosted company-funded AI continues to require the durable
+`users.is_verified` flag; never bulk-verify existing accounts.
+
+```dotenv
+AUTH_EMAIL_VERIFICATION_ENABLED=true
+RESEND_API_KEY='your-domain-restricted-sending-key'
+AUTH_EMAIL_FROM='LumoraLingo <no-reply@auth.lumoralingo.com>'
+```
+
+Keep these settings backend-only. The sender's exact domain must be verified
+in Resend; a CLI login does not configure the App. Use a Sending-access key
+restricted to the auth domain, and disable open/click tracking there. The
+`updates` domain is independent and is not required. Local-Only and self-host
+installations need no mail credentials and leave the feature disabled by default.
+A non-default production `SECRET_KEY` is required for keyed challenge digests.
+
+Authenticated Account settings use `GET /api/auth/email-verification/status`,
+`POST /api/auth/email-verification/send`, and
+`POST /api/auth/email-verification/confirm`. Six-digit codes expire after ten
+minutes, allow five guesses, and are replaced by a new explicit send. Sending
+is limited to once per minute and ten times per hour per account. Limits and
+challenge digests live on the User row, survive restart, and are scrubbed during
+permanent deletion. No plaintext code is stored or logged. Only confirmation
+marks the current account/email verified; delivery events never do so.
+
+A failed or uncertain delivery still consumes the send limit. A code that arrives
+following a timeout may still be confirmed; otherwise request another after the
+cooldown. Authentication-email delivery uses a bounded asynchronous request with
+no database connection held across the provider wait. A successful API send is
+not proof of inbox delivery. Qualify a controlled real inbox and all client UIs
+before production rollout. Apply the additive database migration first; then
+recreate App using the reload command below to load the mail configuration.
+
+Runtime owner: `app/services/core/email_verification.py`; additive Alembic revision
+`c71d5e9fa123` / Desktop SQLite revision 30. Focused coverage lives in
+`tests/test_email_verification.py`, `tests/integration/test_email_verification.py`,
+and the email-verification node of `tests/e2e/test_managed_audiobook_browser.py`.
+The browser fixture controls Resend HTTP only and does not prove real delivery.
+
 ## Content Storage Root
 
 For a backend started directly from the repository, an empty or absent

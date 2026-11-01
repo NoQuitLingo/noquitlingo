@@ -101,6 +101,26 @@ class AccountDeletionResponse(BaseModel):
     status: str = Field(pattern="^(pending|complete)$")
 
 
+class EmailVerificationConfirm(BaseModel):
+    code: str = Field(pattern=r"^[0-9]{6}$", repr=False)
+
+
+class EmailVerificationStatus(BaseModel):
+    is_verified: bool
+    available: bool
+    retry_after_seconds: int = Field(default=0, ge=0)
+
+
+class EmailVerificationSent(BaseModel):
+    is_verified: bool = False
+    expires_in: int = Field(ge=0)
+    retry_after_seconds: int = Field(ge=0)
+
+
+class EmailVerificationConfirmed(BaseModel):
+    is_verified: bool = True
+
+
 # --- Response Schemas ---
 
 
@@ -121,6 +141,7 @@ class UserResponse(BaseModel):
     avatar_url: Optional[str] = None
     role: str = "user"
     is_active: bool = True
+    is_verified: bool = False
     created_at: datetime
 
     model_config = {"from_attributes": True}

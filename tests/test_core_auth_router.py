@@ -262,6 +262,7 @@ async def test_refresh_logout_profile_and_password(monkeypatch):
         username="old",
         role="user",
         is_active=True,
+        is_verified=False,
         created_at=datetime.now(UTC),
     )
     active_db = _FakeDB()

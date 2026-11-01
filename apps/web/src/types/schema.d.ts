@@ -46,6 +46,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/email-verification/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Email Verification Status */
+        get: operations["email_verification_status_api_auth_email_verification_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/email-verification/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Email Verification */
+        post: operations["send_email_verification_api_auth_email_verification_send_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/email-verification/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Email Verification */
+        post: operations["confirm_email_verification_api_auth_email_verification_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -8564,6 +8615,43 @@ export interface components {
             /** Words */
             words: string[];
         };
+        /** EmailVerificationConfirm */
+        EmailVerificationConfirm: {
+            /** Code */
+            code: string;
+        };
+        /** EmailVerificationConfirmed */
+        EmailVerificationConfirmed: {
+            /**
+             * Is Verified
+             * @default true
+             */
+            is_verified: boolean;
+        };
+        /** EmailVerificationSent */
+        EmailVerificationSent: {
+            /**
+             * Is Verified
+             * @default false
+             */
+            is_verified: boolean;
+            /** Expires In */
+            expires_in: number;
+            /** Retry After Seconds */
+            retry_after_seconds: number;
+        };
+        /** EmailVerificationStatus */
+        EmailVerificationStatus: {
+            /** Is Verified */
+            is_verified: boolean;
+            /** Available */
+            available: boolean;
+            /**
+             * Retry After Seconds
+             * @default 0
+             */
+            retry_after_seconds: number;
+        };
         /** EndSessionRequest */
         EndSessionRequest: {
             /** Session Id */
@@ -13528,6 +13616,11 @@ export interface components {
              */
             is_active: boolean;
             /**
+             * Is Verified
+             * @default false
+             */
+            is_verified: boolean;
+            /**
              * Created At
              * Format: date-time
              */
@@ -14010,6 +14103,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    email_verification_status_api_auth_email_verification_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailVerificationStatus"];
+                };
+            };
+        };
+    };
+    send_email_verification_api_auth_email_verification_send_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailVerificationSent"];
+                };
+            };
+        };
+    };
+    confirm_email_verification_api_auth_email_verification_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailVerificationConfirmed"];
                 };
             };
             /** @description Validation Error */

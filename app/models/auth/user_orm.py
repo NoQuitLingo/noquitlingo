@@ -45,6 +45,29 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False)  # Email verified
 
+    # A single bounded email challenge per account; never persist plaintext codes.
+    email_verification_nonce: Mapped[Optional[str]] = mapped_column(
+        String(32), nullable=True
+    )
+    email_verification_digest: Mapped[Optional[str]] = mapped_column(
+        String(64), nullable=True
+    )
+    email_verification_expires_at: Mapped[Optional[datetime]] = mapped_column(
+        AppDateTime, nullable=True
+    )
+    email_verification_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    email_verification_last_sent_at: Mapped[Optional[datetime]] = mapped_column(
+        AppDateTime, nullable=True
+    )
+    email_verification_window_started_at: Mapped[Optional[datetime]] = mapped_column(
+        AppDateTime, nullable=True
+    )
+    email_verification_send_count: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+
     # Security tracking
     token_version: Mapped[int] = mapped_column(
         Integer, default=0, server_default="0", nullable=False

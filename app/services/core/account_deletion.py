@@ -495,6 +495,14 @@ class AccountDeletions:
                 user.role = "user"
                 user.failed_login_attempts = 0
                 user.locked_until = user.last_login_at = None
+                user.is_verified = False
+                user.email_verification_nonce = user.email_verification_digest = None
+                user.email_verification_expires_at = None
+                user.email_verification_last_sent_at = None
+                user.email_verification_window_started_at = None
+                user.email_verification_attempts = (
+                    user.email_verification_send_count
+                ) = 0
                 receipt.private_paths = paths
                 receipt.state = "files"
                 await db.commit()

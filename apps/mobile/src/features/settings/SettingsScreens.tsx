@@ -116,6 +116,7 @@ import { DictionarySourceSettingsSection } from "./DictionarySourceSettingsSecti
 import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
 import { ClientCacheSettingsPanel } from "./ClientCacheSettingsPanel";
 import { DeleteOnlineAccount } from "./DeleteOnlineAccount";
+import { EmailVerificationCard } from "./EmailVerificationCard";
 import {
   ExpoSettingsCheckbox,
   ExpoSettingsPicker,
@@ -626,7 +627,7 @@ function SettingsScreen({
   const { formatMessage, formatter, t } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
-  const { logout, user, changePassword, isLoading, refreshUser } =
+  const { logout, user, sessionScope, changePassword, isLoading, refreshUser } =
     useAuthStore();
   const {
     betaFeaturesEnabled,
@@ -1610,6 +1611,15 @@ function SettingsScreen({
     <>
       {renderHeader(t("settings:account.title"))}
       {renderAccountProfileHeader()}
+      {user?.email && typeof user.is_verified === "boolean" && sessionScope ? (
+        <EmailVerificationCard
+          key={sessionScope}
+          scope={sessionScope}
+          email={user.email}
+          verified={user.is_verified}
+          onVerified={refreshUser}
+        />
+      ) : null}
       {renderSavedAccountsList()}
 
       <Section title={t("settings:account.actionsTitle")}>

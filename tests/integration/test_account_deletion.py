@@ -42,7 +42,11 @@ async def deletion_runtime(library_database, tmp_path, monkeypatch):
         await conn.run_sync(install_account_write_fences)
     async with sessions() as db:
         alice = User(
-            email="erase@example.test", hashed_password=get_password_hash(PASSWORD)
+            email="erase@example.test",
+            hashed_password=get_password_hash(PASSWORD),
+            email_verification_nonce="pending-nonce",
+            email_verification_digest="a" * 64,
+            email_verification_send_count=2,
         )
         bob = User(
             email="keep@example.test", hashed_password=get_password_hash(PASSWORD)
@@ -160,6 +164,9 @@ async def test_erasure_is_password_confirmed_isolated_and_permanent(deletion_run
         user = await db.get(User, alice)
         assert user.deleted_at is not None and not user.is_active
         assert user.email != "erase@example.test" and user.hashed_password == "!deleted"
+        assert user.email_verification_nonce is user.email_verification_digest is None
+        assert user.email_verification_send_count == 0
+        assert user.is_verified is False
         assert await db.get(User, bob) is not None
         assert list(await db.scalars(select(UserPreference.user_id))) == [str(bob)]
         assert await db.get(SourceItem, item_id) is not None

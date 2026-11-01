@@ -43,6 +43,7 @@ import {
 } from "@lumoralingo/shared";
 import { useProtectedAvatarUrl } from "../../hooks/useProtectedAvatarUrl";
 import { DeleteOnlineAccount } from "./DeleteOnlineAccount";
+import { EmailVerificationCard } from "./EmailVerificationCard";
 import { getWebClientCache } from "../../lib/webClientCache";
 import {
   reportWebActionFailure,
@@ -61,16 +62,24 @@ type AvatarSelection = {
 export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   const navigate = useNavigate();
   const { t, formatMessage } = useI18n();
-  const { user, logout, setUser, restoreRetainedLocalAccess } = useAuth() as {
+  const {
+    user,
+    logout,
+    setUser,
+    restoreRetainedLocalAccess,
+    revalidateUserProfile,
+  } = useAuth() as {
     user?: {
       username?: string;
       email?: string;
       avatar_url?: string | null;
       isLocalProfile?: boolean;
+      is_verified?: boolean;
     } | null;
     logout: () => Promise<void>;
     setUser: (nextUser: unknown | null) => void;
     restoreRetainedLocalAccess: () => Promise<boolean>;
+    revalidateUserProfile: () => Promise<void>;
   };
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
@@ -538,6 +547,19 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             ) : null}
           </div>
         </div>
+
+        {canEditAvatar &&
+        user?.email &&
+        typeof user.is_verified === "boolean" &&
+        admission.scope ? (
+          <EmailVerificationCard
+            key={`${admission.scope}:${avatarRuntime.generation}`}
+            scope={admission.scope}
+            email={user.email}
+            verified={user.is_verified}
+            onVerified={revalidateUserProfile}
+          />
+        ) : null}
 
         {accountMessage ? (
           <p

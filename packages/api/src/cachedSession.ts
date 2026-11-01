@@ -58,6 +58,8 @@ export function isCacheableSessionUser(user: unknown): user is UserProfile {
     (value.avatar_url === null || typeof value.avatar_url === "string") &&
     (value.role === "user" || value.role === "admin") &&
     value.is_active === true &&
+    (value.is_verified === undefined ||
+      typeof value.is_verified === "boolean") &&
     typeof value.created_at === "string"
   );
 }

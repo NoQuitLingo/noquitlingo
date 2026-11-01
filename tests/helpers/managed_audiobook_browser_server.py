@@ -1,11 +1,12 @@
 """Owned real-app fixture shared by the managed-content browser journeys.
 
-The external ASR engine is substituted. Only the generated-image journey also
+The external ASR engine is substituted. The generated-image journey also
 controls ImageGenerationService._call_zhipu_api and completion methods on the
 shared llm_service singleton (explanation, suitability and reader collocations).
 SentenceStudyService, SSE/API responses, native validation, managed publication,
 SQL, authentication and byte admission remain production code. Provider controls
 require the runner's explicit flag; existing journeys retain their configuration.
+Email verification separately controls only Resend HTTP; codes/auth/SQL stay real.
 Run through tests/e2e/test_managed_audiobook_browser.py, never against a shared DB.
 """
 
@@ -603,6 +604,29 @@ def _install_pdf_stream_observer(root: Path) -> None:
     ManagedFiles.stream = observed
 
 
+def _install_email_provider_seam(root: Path) -> None:
+    """Control only Resend HTTP, retaining real random codes/auth/SQL/routes."""
+    import httpx
+    from app.services.core import email_verification
+
+    async def handle(request):
+        assert str(request.url) == "https://api.resend.com/emails"
+        assert request.headers["Authorization"] == "Bearer re_synthetic_browser_fixture"
+        message = json.loads(request.content)
+        # Fixture-only synthetic inbox, never production logging/persistence.
+        temporary = root / "email-message.tmp"
+        temporary.write_text(json.dumps(message), encoding="utf-8")
+        temporary.replace(root / "email-message.json")
+        return httpx.Response(200, json={"id": "fixture-delivery"})
+
+    email_verification.httpx = SimpleNamespace(
+        AsyncClient=lambda **kwargs: httpx.AsyncClient(
+            transport=httpx.MockTransport(handle), **kwargs
+        ),
+        HTTPError=httpx.HTTPError,
+    )
+
+
 async def serve(root: Path, port: int) -> None:
     # The parent supplies a credential-free environment and an empty cwd before
     # any application import. No developer .env or shared content directory loads.
@@ -620,6 +644,8 @@ async def serve(root: Path, port: int) -> None:
     )
 
     expected = prepare_fixture(root)
+    if os.environ.get("LUMORALINGO_MANAGED_EMAIL_PROVIDER") == "1":
+        _install_email_provider_seam(root)
     if os.environ.get("LUMORALINGO_MANAGED_PDF") == "1":
         _install_pdf_stream_observer(root)
     if os.environ.get("LUMORALINGO_MANAGED_ORIGINAL_IMAGES") == "1":

@@ -120,6 +120,7 @@ export * from "./hooks/usePodcastTranscriptAlignment";
 export * from "./hooks/useCollocationLoader";
 export * from "./hooks/useSyncedPreferences";
 export * from "./hooks/useSpeechSynthesisProviders";
+export * from "./hooks/useEmailVerification";
 export * from "./hooks/useSourceShelfSearch";
 export * from "./hooks/useClientReadQuery";
 export * from "./hooks/useOcrReadRefresh";

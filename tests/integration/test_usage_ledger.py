@@ -321,7 +321,9 @@ async def test_queued_price_change_adjusts_before_submission_and_old_snapshot_st
     assert await service.settle(attempt.id, quantities=ACTUAL) == 445
 
 
-async def test_cancel_before_submission_unverified_and_disabled_make_no_charge(ledger):
+async def test_cancel_before_submission_unverified_and_disabled_make_no_charge(
+    ledger, monkeypatch
+):
     service, sessions, _ = ledger
     operation = await begin(service)
     attempt = await reserve(service, operation)
@@ -334,6 +336,26 @@ async def test_cancel_before_submission_unverified_and_disabled_make_no_charge(l
     with pytest.raises(ApplicationError) as denied:
         await begin(service, owner="2")
     assert denied.value.status_code == 403
+
+    # Exercise the actual verification seam, not an administrative verified flag.
+    from pydantic import SecretStr
+    from app.config import settings
+    from app.services.core.email_verification import EmailVerification
+
+    monkeypatch.setattr(settings, "AUTH_EMAIL_VERIFICATION_ENABLED", True)
+    monkeypatch.setattr(settings, "AUTH_EMAIL_FROM", "no-reply@example.com")
+    monkeypatch.setattr(settings, "RESEND_API_KEY", SecretStr("re_synthetic"))
+    monkeypatch.setattr(settings, "SECRET_KEY", "synthetic-verification-secret")
+    codes = []
+
+    async def deliver(_email, code, _nonce):
+        codes.append(code)
+
+    verification = EmailVerification(sessions, sender=deliver)
+    await verification.send(2, 0)
+    await verification.confirm(2, 0, codes[0])
+    admitted = await begin(service, owner="2", key="verified")
+    await service.finish(admitted.id)
     service.enabled_features = frozenset()
     with pytest.raises(ApplicationError):
         await begin(service, key="disabled")

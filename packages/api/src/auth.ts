@@ -3,6 +3,12 @@ import { createUsageIdempotencyKey } from "./usageErrors";
 import type { components } from "./schema";
 export type RegistrationStatus =
   components["schemas"]["RegistrationStatusResponse"];
+export type EmailVerificationStatus =
+  components["schemas"]["EmailVerificationStatus"];
+export type EmailVerificationSent =
+  components["schemas"]["EmailVerificationSent"];
+export type EmailVerificationConfirmed =
+  components["schemas"]["EmailVerificationConfirmed"];
 import { publishApiMutation, type ApiMutation } from "./apiMutations";
 import { RequestTimeoutError, runWithRequestDeadline } from "./requestDeadline";
 import {
@@ -48,6 +54,8 @@ export interface UserProfile {
   avatar_url: string | null;
   role: "user" | "admin";
   is_active: boolean;
+  /** Optional for older backends/cached profiles; display only, never AI authority. */
+  is_verified?: boolean;
   created_at: string;
 }
 const ACCESS_TOKEN_KEY = "access_token";
@@ -602,8 +610,16 @@ export class AuthService {
     this.assertRuntime(generation);
     if (tokenSubject(token) !== user.id) return;
     // Project only profile fields, never credentials or arbitrary response extras.
-    const { id, email, username, avatar_url, role, is_active, created_at } =
-      user;
+    const {
+      id,
+      email,
+      username,
+      avatar_url,
+      role,
+      is_active,
+      is_verified,
+      created_at,
+    } = user;
     const snapshot: CachedSessionProfile = {
       schema: 1,
       scope,
@@ -615,6 +631,7 @@ export class AuthService {
         avatar_url: cacheableAvatarUrl(avatar_url),
         role,
         is_active,
+        is_verified,
         created_at,
       },
     };
@@ -936,6 +953,44 @@ export class AuthService {
     this.assertRuntime(generation);
     if (signal.aborted) throw new RequestTimeoutError();
     return data;
+  }
+
+  getEmailVerificationStatus(signal?: AbortSignal) {
+    return runWithRequestDeadline(
+      (ownedSignal) =>
+        this.get<EmailVerificationStatus>(
+          `${API_BASE}/email-verification/status`,
+          { signal: ownedSignal },
+        ),
+      15_000,
+      signal,
+    );
+  }
+
+  sendEmailVerification(signal?: AbortSignal) {
+    return runWithRequestDeadline(
+      (ownedSignal) =>
+        this.post<EmailVerificationSent>(
+          `${API_BASE}/email-verification/send`,
+          {},
+          { signal: ownedSignal },
+        ),
+      15_000,
+      signal,
+    );
+  }
+
+  confirmEmailVerification(code: string, signal?: AbortSignal) {
+    return runWithRequestDeadline(
+      (ownedSignal) =>
+        this.post<EmailVerificationConfirmed>(
+          `${API_BASE}/email-verification/confirm`,
+          { code },
+          { signal: ownedSignal },
+        ),
+      15_000,
+      signal,
+    );
   }
 
   /**

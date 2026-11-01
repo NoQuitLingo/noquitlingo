@@ -479,6 +479,9 @@ class Settings(BaseSettings):
     TURNSTILE_SECRET_KEY: SecretStr = SecretStr("")
     TURNSTILE_ALLOWED_HOSTNAMES: list[str] = Field(default_factory=list)
     AUTH_CHALLENGE_PAGE_URL: str = ""
+    AUTH_EMAIL_VERIFICATION_ENABLED: bool = False
+    RESEND_API_KEY: SecretStr = SecretStr("")
+    AUTH_EMAIL_FROM: str = ""
     USE_HTTPS: bool = False  # Set to True if running over HTTPS
 
     # Network Settings
