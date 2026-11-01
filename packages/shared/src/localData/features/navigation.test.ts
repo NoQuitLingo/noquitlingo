@@ -22,6 +22,7 @@ import {
   registerNavigationPreparation,
 } from "./navigation";
 import { rememberActiveReading } from "./reading";
+import { readingDirectoryMembership } from "./readingDirectoryRefresh";
 
 const scope = createCacheScope("https://navigation.test", "reader");
 const revision = "a".repeat(64);
@@ -155,6 +156,22 @@ describe("Continue local Reading projection", () => {
     await context.commit({
       origin: "remote",
       upserts: [
+        projectedRecord("library-items", "42", {
+          source_format: "epub",
+          open_targets: {
+            reading: {
+              query: { book_id: "book.epub" },
+              document_revision: revision,
+            },
+          },
+        }),
+        readingDirectoryMembership(
+          "book.epub",
+          parent,
+          revision,
+          book.source_id!,
+          "42",
+        ),
         projectedRecord(
           "open-targets",
           "reading:book:book.epub",

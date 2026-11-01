@@ -291,6 +291,20 @@ acknowledgments retain their frozen receipt for replay.
 Home projects Reading Continue from that bookmark store and saved entry metadata.
 It does not create another cursor.
 
+Directory ingestion atomically retains each unit's source/document-to-directory
+membership in indexed `open-targets` parents. Accepted Reading progress queries
+only that source's owners, validates the current directory revision, Library target
+and removal marker, and coalesces a durable refresh per book. It never scans all
+open targets from the upload callback. Older directories acquire these mappings
+on their next normal directory acquisition; absent mappings do not trigger a
+full-catalog fallback. The directory recipe alternates one due targeted refresh
+with an ordinary scan turn, preserving the saved catalog position and shared
+metadata slot. Targeted and ambient acquisition share the existing partial-page
+and per-book retry checkpoints. A newer accepted change fences retirement of an
+older queued refresh; account, document and Library-removal guards still apply.
+A successful upload still refreshes the server-owned directory projection rather
+than introducing another local reading-position owner.
+
 Preparation shares the existing foreground/connectivity lifecycle. One metadata
 and one small-asset slot rotate across feeds, libraries, thumbnails and Reading
 material. Reading uses the active chapter plus at most 20 recent entries as roots,
