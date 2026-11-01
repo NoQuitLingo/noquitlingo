@@ -2149,13 +2149,14 @@ class AudioService {
 
     if (!status.isLoaded) {
       const wasPlaying = store.isPlaying;
-      const hasPlaybackError = Boolean((status as { error?: unknown }).error);
+      const playbackError = (status as { error?: unknown }).error;
+      const hasPlaybackError = Boolean(playbackError);
       if (this.pendingInitialPlayback && !hasPlaybackError && !wasPlaying) {
         store.setIsPlaying(false);
         store.setBuffering(true);
         return;
       }
-      const positionSeconds = getStoredPositionSeconds(store.position);
+      const positionSeconds = getStoredPositionSeconds(store.position) ?? 0;
       this.pendingInitialPlayback = false;
       this.playbackIntent = null;
       this.isLoaded = false;
@@ -2163,6 +2164,21 @@ class AudioService {
       this.clearInitialPlaybackProbe();
       store.setIsPlaying(false);
       store.setBuffering(false);
+      if (hasPlaybackError && !store.playbackError) {
+        const diagnostics = reportMobileActionFailure(playbackError, {
+          operation: "podcast.audio.playback_status",
+        });
+        store.setPlaybackError({
+          category:
+            diagnostics.category === "connection"
+              ? "network_unavailable"
+              : diagnostics.status
+                ? "http_status"
+                : "unknown",
+          recoverable: true,
+          positionMillis: positionSeconds * 1000,
+        });
+      }
       if (wasPlaying) {
         this.saveLocalPodcastPosition(store.currentEpisode, positionSeconds);
         this.scheduleSessionSync(positionSeconds, "pause", false);

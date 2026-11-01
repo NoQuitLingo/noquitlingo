@@ -7,8 +7,40 @@ const require = createRequire(import.meta.url);
 const base = require("../app.json").expo;
 const appConfig = require("../app.config.js");
 const withLinkedDictionaries = require("../plugins/with-linked-dictionaries.js");
+const withExpoAudioPlayback = require("../plugins/with-expo-audio-playback.js");
 
 afterEach(() => vi.unstubAllEnvs());
+
+describe("iOS direct HTTP podcast playback", () => {
+  it("allows arbitrary podcast hosts without granular ATS keys overriding the policy", async () => {
+    const modified = withExpoAudioPlayback(appConfig());
+    const result = await modified.mods.ios.infoPlist({
+      ...modified,
+      modResults: {
+        UIBackgroundModes: ["fetch"],
+        NSAppTransportSecurity: {
+          NSAllowsArbitraryLoads: false,
+          NSAllowsLocalNetworking: true,
+          NSAllowsArbitraryLoadsForMedia: true,
+          NSAllowsArbitraryLoadsInWebContent: false,
+          NSExceptionDomains: { "api.example.com": {} },
+        },
+      },
+      modRequest: {
+        platform: "ios",
+        modName: "infoPlist",
+        introspect: false,
+      },
+    });
+    expect(result.modResults).toEqual({
+      UIBackgroundModes: ["fetch", "audio"],
+      NSAppTransportSecurity: {
+        NSAllowsArbitraryLoads: true,
+        NSExceptionDomains: { "api.example.com": {} },
+      },
+    });
+  });
+});
 
 describe("linked dictionary default capability", () => {
   it("registers the root-level Apple pod with Expo, not only React Native", () => {

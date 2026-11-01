@@ -91,6 +91,57 @@ describe("podcastPlaybackSourceResolver", () => {
     expect(sharedProxyUris.get(2)).toBe("https://proxy.test/2");
   });
 
+  it("uses HTTP enclosures directly when the proxy preference is off", async () => {
+    const current = {
+      ...episode(1),
+      audio_url: "http://cdn.example.com/1.mp3",
+    };
+    const buildProxyUri = vi.fn();
+    const buildProxyUriMap = vi.fn();
+    const resolution = await resolvePodcastPlaybackSource({
+      dependencies: { buildProxyUri, buildProxyUriMap },
+      downloadScopeId: "account-1",
+      downloads: {},
+      episode: current,
+      proxyPlaybackEnabled: false,
+    });
+
+    expect(resolution).toEqual({
+      kind: "direct",
+      localAudioUri: null,
+      uri: current.audio_url,
+    });
+    expect(buildProxyUri).not.toHaveBeenCalled();
+    expect(buildProxyUriMap).not.toHaveBeenCalled();
+  });
+
+  it("keeps downloaded HTTP episodes local and queued HTTP sources direct when proxy is off", async () => {
+    const local = { ...episode(1), audio_url: "http://cdn.example.com/1.mp3" };
+    const remote = { ...episode(2), audio_url: "http://cdn.example.com/2.mp3" };
+    const secure = episode(3);
+    const buildProxyUriMap = vi.fn();
+
+    const uris = await resolvePodcastPlaybackSourceMap({
+      dependencies: {
+        buildProxyUriMap,
+        getFileInfo: vi.fn().mockResolvedValue({ exists: true }),
+      },
+      downloadScopeId: "account-1",
+      downloads: {
+        local: downloadedEpisode(local, "file:///episode-1.mp3"),
+      },
+      episodes: [local, remote, secure],
+      proxyPlaybackEnabled: false,
+    });
+
+    expect(buildProxyUriMap).not.toHaveBeenCalled();
+    expect(Array.from(uris.entries())).toEqual([
+      [1, "file:///episode-1.mp3"],
+      [2, remote.audio_url],
+      [3, secure.audio_url],
+    ]);
+  });
+
   it("batch resolves local, cached proxy, and newly fetched proxy sources", async () => {
     const local = episode(1);
     const cachedProxy = episode(2);

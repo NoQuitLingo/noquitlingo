@@ -19,6 +19,17 @@ function withExpoAudioPlayback(config) {
     if (!pluginConfig.modResults.UIBackgroundModes.includes("audio")) {
       pluginConfig.modResults.UIBackgroundModes.push("audio");
     }
+    // Public podcast feeds can supply HTTP enclosures on arbitrary hosts.
+    // Keep direct playback available without requiring the experimental proxy.
+    const transportSecurity = {
+      ...pluginConfig.modResults.NSAppTransportSecurity,
+      NSAllowsArbitraryLoads: true,
+    };
+    // On iOS 10+, any of these keys makes NSAllowsArbitraryLoads ineffective.
+    delete transportSecurity.NSAllowsArbitraryLoadsForMedia;
+    delete transportSecurity.NSAllowsArbitraryLoadsInWebContent;
+    delete transportSecurity.NSAllowsLocalNetworking;
+    pluginConfig.modResults.NSAppTransportSecurity = transportSecurity;
     return pluginConfig;
   });
 

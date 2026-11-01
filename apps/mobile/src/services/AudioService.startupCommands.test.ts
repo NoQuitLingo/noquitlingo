@@ -1791,38 +1791,57 @@ describe("AudioService startup and commands", () => {
     }
   });
 
-  it("clears initial playback loading when startup native status reports an error", async () => {
-    vi.useFakeTimers();
-    try {
-      (audioService as any).player = null;
-      (audioService as any).isLoaded = false;
+  it.each([0, 12])(
+    "publishes a recoverable native startup error at %s seconds",
+    async (startPosition) => {
+      vi.useFakeTimers();
+      try {
+        (audioService as any).player = null;
+        (audioService as any).isLoaded = false;
 
-      const playPromise = audioService.playEpisode({
-        id: 42,
-        title: "Failed startup episode",
-        audio_url: "https://example.com/startup-fail.mp3",
-        duration_seconds: 60,
-      } as any);
+        const playPromise = audioService.playEpisode(
+          {
+            id: 42,
+            title: "Failed startup episode",
+            audio_url: "https://example.com/startup-fail.mp3",
+            duration_seconds: 60,
+          } as any,
+          startPosition,
+        );
 
-      await vi.runOnlyPendingTimersAsync();
-      await playPromise;
-      vi.mocked((podcastApi.session as any).ingestV2).mockClear();
+        await vi.runOnlyPendingTimersAsync();
+        await playPromise;
+        vi.mocked((podcastApi.session as any).ingestV2).mockClear();
 
-      await (audioService as any).onPlaybackStatusUpdate({
-        isLoaded: false,
-        error: "Could not load stream",
-      });
+        const statusListener = player.addListener.mock.calls.find(
+          ([event]: [string]) => event === "playbackStatusUpdate",
+        )?.[1];
+        expect(statusListener).toBeTypeOf("function");
+        statusListener({
+          isLoaded: false,
+          error: "Could not load stream",
+        });
 
-      expect(usePodcastStore.getState().isBuffering).toBe(false);
-      expect(usePodcastStore.getState().isPlaying).toBe(false);
-      expect((audioService as any).pendingInitialPlayback).toBe(false);
-      expect((audioService as any).isLoaded).toBe(false);
-      await vi.advanceTimersByTimeAsync(1000);
-      expect((podcastApi.session as any).ingestV2).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+        expect(usePodcastStore.getState().isBuffering).toBe(false);
+        expect(usePodcastStore.getState().isPlaying).toBe(false);
+        expect((audioService as any).pendingInitialPlayback).toBe(false);
+        expect((audioService as any).isLoaded).toBe(false);
+        const playbackError = usePodcastStore.getState().playbackError;
+        expect(playbackError).toEqual({
+          category: "unknown",
+          recoverable: true,
+          positionMillis: startPosition * 1000,
+        });
+        statusListener({ isLoaded: false, error: "Could not load stream" });
+        statusListener({ isLoaded: false });
+        await vi.advanceTimersByTimeAsync(16_000);
+        expect(usePodcastStore.getState().playbackError).toBe(playbackError);
+        expect((podcastApi.session as any).ingestV2).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("keeps initial playback loading when native status is still buffering", async () => {
     vi.useFakeTimers();
@@ -1924,6 +1943,43 @@ describe("AudioService startup and commands", () => {
         2,
         { uri: "https://cdn.example.com/proxy-stall.mp3" },
         { updateInterval: 500 },
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("starts an HTTP enclosure directly while the experimental proxy is disabled", async () => {
+    vi.useFakeTimers();
+    try {
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "HTTP enclosure",
+        audio_url: "http://cdn.example.com/episode.mp3",
+        duration_seconds: 60,
+      } as any);
+      player.currentTime = 0;
+      player.currentStatus.currentTime = 0;
+      await vi.advanceTimersByTimeAsync(0);
+      await playPromise;
+
+      expect(createAudioPlayer).toHaveBeenCalledWith(
+        { uri: "http://cdn.example.com/episode.mp3" },
+        { updateInterval: 500 },
+      );
+      await (audioService as any).onPlaybackStatusUpdate({
+        currentTime: 4,
+        duration: 60,
+        isBuffering: false,
+        isLoaded: true,
+        playing: true,
+      });
+      expect(usePodcastStore.getState().isPlaying).toBe(true);
+      expect(usePodcastStore.getState().playbackError).toBeNull();
+      expect(useSettingsStore.getState().podcastProxyPlaybackEnabled).toBe(
+        false,
       );
     } finally {
       vi.useRealTimers();
@@ -2053,6 +2109,7 @@ describe("AudioService startup and commands", () => {
 
     expect(usePodcastStore.getState().isPlaying).toBe(true);
     expect(usePodcastStore.getState().isBuffering).toBe(false);
+    expect(usePodcastStore.getState().playbackError).toBeNull();
     expect((audioService as any).pendingInitialPlayback).toBe(false);
     expect((podcastApi.session as any).ingestV2).not.toHaveBeenCalled();
   });

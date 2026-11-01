@@ -771,6 +771,23 @@ index f938eff05ed5f2f21692fc686e36877b120281fa..29c17f5232f3d81d4b50f3463c9c889a
  
      let targetSampleRate = requestedSampleRate
      let targetChannels = AVAudioChannelCount(requestedChannels)
+diff --git a/ios/MediaController.swift b/ios/MediaController.swift
+index e977f577cd2e16b194b56537ad76b423f40d2496..ef53480dba6c4be61ba5b603ea4f0789072cd2c5 100644
+--- a/ios/MediaController.swift
++++ b/ios/MediaController.swift
+@@ -74,2 +74,6 @@ class MediaController {
+     nowPlayingInfoCenter.nowPlayingInfo = nowPlayingInfo
++#if targetEnvironment(simulator)
++    // Some iOS simulators do not infer playback state from the active audio session.
++    nowPlayingInfoCenter.playbackState = player.isPlaying ? .playing : .paused
++#endif
+   }
+@@ -189,2 +193,5 @@ class MediaController {
+     nowPlayingInfoCenter.nowPlayingInfo = nil
++#if targetEnvironment(simulator)
++    nowPlayingInfoCenter.playbackState = .stopped
++#endif
+     activePlayer = nil
 diff --git a/ios/RecentAudioTap.h b/ios/RecentAudioTap.h
 new file mode 100644
 index 0000000000000000000000000000000000000000..2812d0513d9a9d7d2337856f1f58404be4e76c31
