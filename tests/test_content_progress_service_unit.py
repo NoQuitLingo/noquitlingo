@@ -29,6 +29,7 @@ from app.services.content.core.content_progress_service import validate_anchor_f
 from app.services.content.reading.epub_unit_migration import (
     build_epub_unit_alias_payload,
 )
+from app.services.core.source_id import build_epub_source_id
 
 
 class _EmptyExecuteResult:
@@ -698,21 +699,22 @@ async def test_resolve_epub_unit_metadata_uses_provider_for_too_large_local_read
     async def metadata_session():
         yield db_session
 
+    source_id = build_epub_source_id("huge-book", 0)
     prepared_epub = await service.prepare_epub_progress_metadata(
         metadata_session,
         user_id="u_huge",
         source_type="epub",
-        source_id="epub:huge-book@u8:0",
+        source_id=source_id,
     )
     metadata = await service.resolve_content_unit_progress_metadata(
         db_session,
         user_id="u_huge",
         source_type="epub",
-        source_id="epub:huge-book@u8:0",
+        source_id=source_id,
         prepared_epub=prepared_epub,
     )
 
-    assert metadata.canonical_source_id == "epub:huge-book@u8:0"
+    assert metadata.canonical_source_id == source_id
     assert metadata.progress_unit == "sentence"
     assert metadata.total == 3
     assert metadata.title == "Huge Chapter"

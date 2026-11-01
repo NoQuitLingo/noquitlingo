@@ -257,7 +257,7 @@ describe("Reading bookmark view lifecycle", () => {
       });
     const controller = f.controller();
     const opening = controller.open();
-    await vi.advanceTimersByTimeAsync(1_001);
+    await vi.advanceTimersByTimeAsync(2_001);
     await opening;
     expect(controller.getSnapshot().initialAnchor?.index).toBe(10);
     f.transport.resolve = async (request) => f.resolution(request.anchor.index);
@@ -282,7 +282,7 @@ describe("Reading bookmark view lifecycle", () => {
       });
     const controller = f.controller();
     const opening = controller.open();
-    await vi.advanceTimersByTimeAsync(1_001);
+    await vi.advanceTimersByTimeAsync(2_001);
     await opening;
     expect(controller.getSnapshot().initialAnchor).toBeNull();
     f.transport.resolve = async (request) => f.resolution(request.anchor.index);
@@ -340,7 +340,7 @@ describe("Reading bookmark view lifecycle", () => {
     f.transport.resolve = () => new Promise(() => {});
     const controller = f.controller();
     const opening = controller.open();
-    await vi.advanceTimersByTimeAsync(1_001);
+    await vi.advanceTimersByTimeAsync(2_001);
     await opening;
     expect(controller.getSnapshot()).toMatchObject({
       ready: true,

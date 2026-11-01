@@ -325,6 +325,29 @@ async def _resolve_indexed_epub_unit(
     requested_unit_model_version: int,
     anchor_index: int | None,
 ) -> tuple[IndexedUnitStatus, SourceItemUnit | None, int | None]:
+    # Canonical chapters already carry their book relationship. Only old or
+    # ambiguous identities need the broader persisted-book-identity resolver.
+    exact_rows = (
+        await db.execute(
+            select(SourceItemUnit, SourceItem, ContentSource)
+            .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+            .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+            .where(SourceItemUnit.source_id == requested_source_id)
+            .where(SourceItemUnit.source_type == SourceType.EPUB.value)
+            .where(SourceItemUnit.status == "active")
+            .where(accessible_indexed_item_clause(user_id))
+            .where(ContentSource.source_type == "reading")
+            .where(ContentSource.status == "active")
+            .where(SourceItem.item_type == "book")
+            .where(SourceItem.status == "active")
+            .limit(2)
+        )
+    ).all()
+    if len(exact_rows) == 1:
+        unit, item, source = exact_rows[0]
+        if indexed_epub_item_ready(item, source):
+            return "found", unit, anchor_index
+
     item_rows = await _find_indexed_epub_item_rows(
         db,
         user_id=user_id,

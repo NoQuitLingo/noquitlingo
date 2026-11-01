@@ -246,7 +246,7 @@ export function createReadingBookmarkController(
               await Promise.race([
                 sync(),
                 new Promise<void>((resolve) => {
-                  deadline = setTimeout(resolve, 1_000);
+                  deadline = setTimeout(resolve, 2_000);
                 }),
               ]);
             } finally {
