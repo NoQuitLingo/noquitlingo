@@ -285,6 +285,12 @@ def _record_older_schema(database, revision):
         if revision < 7:
             db.execute("DROP TABLE content_upload_claims")
             db.execute("DROP TABLE content_upload_assets")
+        if revision < 31:
+            from app.db.signup_verification_v2 import SIGNUP_VERIFICATION_COLUMNS
+
+            db.execute("DROP TABLE auth_retry_limits")
+            for column in SIGNUP_VERIFICATION_COLUMNS:
+                db.execute(f"ALTER TABLE users DROP COLUMN {column}")
         if revision < 30:
             from app.db.email_verification_v1 import EMAIL_VERIFICATION_COLUMNS
 
@@ -332,7 +338,9 @@ def _record_older_schema(database, revision):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("revision", [3, 4, 5, 28, 29, LOCAL_SCHEMA_REVISIONS[-1][0]])
+@pytest.mark.parametrize(
+    "revision", [3, 4, 5, 28, 29, 30, LOCAL_SCHEMA_REVISIONS[-1][0]]
+)
 async def test_coordinator_installs_identity_notes_outbox_and_owned_content(
     recovery_source,
     revision,

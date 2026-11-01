@@ -9,6 +9,7 @@ from app.models.auth.auth_schemas import TokenData
 from app.models.orm import User
 from app.services.core.auth import (
     authenticate_user,
+    authenticate_token,
     create_token_pair,
     create_user,
     get_active_user_for_token,
@@ -51,6 +52,27 @@ async def test_create_user_and_duplicate_email(db_session):
 
     with pytest.raises(ValueError, match="Email already registered"):
         await create_user(db_session, email="user@example.com", password="another")
+
+
+@pytest.mark.asyncio
+async def test_stream_auth_requires_email_verification_when_enabled(
+    db_session, monkeypatch
+):
+    user = await create_user(
+        db_session, email="stream@example.com", password="Password123"
+    )
+    token = create_token_pair(user)["access_token"]
+    monkeypatch.setattr(settings, "AUTH_EMAIL_VERIFICATION_ENABLED", True)
+    assert (
+        await authenticate_token(token, session_factory=_session_factory(db_session))
+        is None
+    )
+    user.is_verified = True
+    await db_session.commit()
+    admitted = await authenticate_token(
+        token, session_factory=_session_factory(db_session)
+    )
+    assert admitted is not None and admitted.is_verified
 
 
 @pytest.mark.asyncio

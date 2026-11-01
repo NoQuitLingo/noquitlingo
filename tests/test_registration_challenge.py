@@ -77,6 +77,11 @@ async def test_register_requires_proof_and_rejects_replay_before_account_creatio
     monkeypatch.setattr(auth, "create_user", create)
     app = FastAPI()
     app.include_router(auth.router)
+    app.dependency_overrides[auth._auth_retry] = lambda: SimpleNamespace(
+        check=AsyncMock(),
+        wait=AsyncMock(return_value=0),
+        fail=AsyncMock(return_value=60),
+    )
 
     async def no_database():
         yield object()
@@ -87,7 +92,7 @@ async def test_register_requires_proof_and_rejects_replay_before_account_creatio
     ) as client:
         body = {"email": "signup@example.com", "password": "password123"}
         missing = await client.post("/api/auth/register", json=body)
-        assert missing.status_code == 403
+        assert missing.status_code == 429
         assert not seen
         create.assert_not_awaited()
         body["turnstile_token"] = "one-time-proof"
@@ -95,7 +100,7 @@ async def test_register_requires_proof_and_rejects_replay_before_account_creatio
         assert accepted.status_code == 201
         assert accepted.json()["email"] == "signup@example.com"
         replay = await client.post("/api/auth/register", json=body)
-        assert replay.status_code == 403
+        assert replay.status_code == 429
         create.assert_awaited_once()
 
 

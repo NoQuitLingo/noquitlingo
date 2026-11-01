@@ -29,6 +29,9 @@ from app.core.db import (
 from app.models.auth.auth_schemas import (
     AccountDeletionRequest,
     AccountDeletionResponse,
+    AuthRetryStatus,
+    SecurityRetryReport,
+    EmailVerificationSend,
     EmailVerificationConfirm,
     EmailVerificationConfirmed,
     EmailVerificationSent,
@@ -59,14 +62,17 @@ from app.services.core.managed_byte_response import managed_object_response
 from app.services.core.managed_user_avatar import ManagedUserAvatars, avatar_error
 from app.config import settings
 from app.services.core.email_verification import EmailVerification
+from app.services.core.auth_retry import AuthRetry, retry_error
+from app.services.core.observability import ApplicationError
 from app.services.core.registration_challenge import (
     registration_status,
-    verify_registration_challenge,
+    verify_protected_challenge,
 )
 from app.api.security.auth_deps import (
     AuthenticatedPrincipal,
     get_current_user,
     require_current_user,
+    require_account,
     get_current_user_id,
     oauth2_scheme,
 )
@@ -105,50 +111,10 @@ def _verify_and_hash_password(
 # --- Registration ---
 
 
-@router.get("/registration-status", response_model=RegistrationStatusResponse)
-async def get_registration_status() -> RegistrationStatusResponse:
-    """Public, deployment-specific signup requirements; never expose secrets."""
-    return registration_status()
-
-
-@router.post(
-    "/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED
-)
-async def register(
-    user_data: UserRegister, request: Request, db: AsyncSession = Depends(get_db)
-) -> User:
-    """
-    Register a new user account.
-    Registration can be disabled via ALLOW_REGISTRATION setting.
-    Data migration is handled separately via admin CLI.
-    """
-    # Check if registration is allowed
-    if not settings.ALLOW_REGISTRATION:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Registration is currently closed. Please contact the administrator.",
-        )
-
-    await verify_registration_challenge(
-        user_data.turnstile_token, request.client.host if request.client else None
-    )
-
-    try:
-        user = await create_user(
-            db=db,
-            email=user_data.email,
-            password=user_data.password,
-            username=user_data.username,
-        )
-        return user
-    except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e),
-        )
-
-
-# --- Email verification (never a login or ordinary-learning prerequisite) ---
+def _auth_retry(
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+) -> AuthRetry:
+    return AuthRetry(session_factory)
 
 
 def _email_verification(
@@ -157,31 +123,147 @@ def _email_verification(
     return EmailVerification(session_factory)
 
 
+def _peer(request: Request) -> str | None:
+    return request.client.host if request.client else None
+
+
+@router.get("/registration-status", response_model=RegistrationStatusResponse)
+async def get_registration_status(
+    request: Request,
+    response: Response,
+    retries: AuthRetry = Depends(_auth_retry),
+) -> RegistrationStatusResponse:
+    """Public requirements and authoritative waits, never secrets or identity."""
+    response.headers["Cache-Control"] = "private, no-store"
+    result = registration_status()
+    result.retry_after_seconds = max(
+        await retries.wait("signup", _peer(request)),
+        await retries.wait("security", _peer(request))
+        if settings.AUTH_TURNSTILE_REQUIRED
+        else 0,
+    )
+    return result
+
+
+@router.get("/security-retry", response_model=AuthRetryStatus)
+async def security_retry_status(
+    request: Request, response: Response, retries: AuthRetry = Depends(_auth_retry)
+) -> AuthRetryStatus:
+    response.headers["Cache-Control"] = "private, no-store"
+    return AuthRetryStatus(
+        retry_after_seconds=await retries.wait("security", _peer(request))
+        if settings.AUTH_TURNSTILE_REQUIRED
+        else 0
+    )
+
+
+@router.post("/security-retry", response_model=AuthRetryStatus)
+async def security_retry_failure(
+    payload: SecurityRetryReport,
+    request: Request,
+    response: Response,
+    retries: AuthRetry = Depends(_auth_retry),
+) -> AuthRetryStatus:
+    # Reporting a widget error can only add a wait, never grant proof or access.
+    response.headers["Cache-Control"] = "private, no-store"
+    seconds = (
+        await retries.fail("security", _peer(request))
+        if settings.AUTH_TURNSTILE_REQUIRED
+        else 0
+    )
+    return AuthRetryStatus(retry_after_seconds=seconds)
+
+
+@router.post(
+    "/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED
+)
+async def register(
+    user_data: UserRegister,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    retries: AuthRetry = Depends(_auth_retry),
+    verification: EmailVerification = Depends(_email_verification),
+) -> User | UserResponse:
+    """
+    Register a new user account.
+    Registration can be disabled via ALLOW_REGISTRATION setting.
+    Data migration is handled separately via admin CLI.
+    """
+    # Check if registration is allowed
+    if not registration_status().registration_allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Registration is currently closed. Please contact the administrator.",
+        )
+
+    await retries.check("signup", _peer(request))
+    await verify_protected_challenge(user_data.turnstile_token, _peer(request), retries)
+
+    try:
+        user = await create_user(
+            db=db,
+            email=user_data.email,
+            password=user_data.password,
+            username=user_data.username,
+        )
+    except ValueError:
+        await db.rollback()
+        seconds = await retries.fail("signup", _peer(request))
+        # Do not reveal whether an email already belongs to an account.
+        raise retry_error("signup", seconds) from None
+    if not settings.AUTH_EMAIL_VERIFICATION_ENABLED:
+        return user
+    result = UserResponse.model_validate(user)
+    user_id, version = user.id, user.token_version
+    # Finish create_user's refreshed read before independent SQL/mail phases.
+    await db.commit()
+    try:
+        await verification.send_initial(user_id, version, client_ip=_peer(request))
+    except ApplicationError:
+        # Creation committed: do not report failure or automatically replay it.
+        # The verification screen reads retained challenge/deadline state.
+        pass
+    return result
+
+
+# --- Email verification: verification-only sessions remain usable here ---
+
+
 @router.get("/email-verification/status", response_model=EmailVerificationStatus)
 async def email_verification_status(
+    request: Request,
     response: Response,
-    principal: AuthenticatedPrincipal = Depends(require_current_user),
+    principal: AuthenticatedPrincipal = Depends(require_account),
     verification: EmailVerification = Depends(_email_verification),
 ) -> EmailVerificationStatus:
     response.headers["Cache-Control"] = "private, no-store"
-    return await verification.status(principal.user_id, principal.token_version)
+    return await verification.status(
+        principal.user_id, principal.token_version, client_ip=_peer(request)
+    )
 
 
 @router.post("/email-verification/send", response_model=EmailVerificationSent)
 async def send_email_verification(
+    request: Request,
     response: Response,
-    principal: AuthenticatedPrincipal = Depends(require_current_user),
+    payload: EmailVerificationSend = EmailVerificationSend(),
+    principal: AuthenticatedPrincipal = Depends(require_account),
     verification: EmailVerification = Depends(_email_verification),
 ) -> EmailVerificationSent:
     response.headers["Cache-Control"] = "private, no-store"
-    return await verification.send(principal.user_id, principal.token_version)
+    return await verification.send(
+        principal.user_id,
+        principal.token_version,
+        turnstile_token=payload.turnstile_token,
+        client_ip=_peer(request),
+    )
 
 
 @router.post("/email-verification/confirm", response_model=EmailVerificationConfirmed)
 async def confirm_email_verification(
     payload: EmailVerificationConfirm,
     response: Response,
-    principal: AuthenticatedPrincipal = Depends(require_current_user),
+    principal: AuthenticatedPrincipal = Depends(require_account),
     verification: EmailVerification = Depends(_email_verification),
 ) -> EmailVerificationConfirmed:
     response.headers["Cache-Control"] = "private, no-store"
@@ -282,6 +364,10 @@ async def login_for_access_token(
         max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
     )
 
+    if user.locked_until and user.locked_until > __import__("datetime").datetime.now(
+        __import__("datetime").timezone.utc
+    ):
+        raise HTTPException(status_code=403, detail="Account is temporarily locked")
     return tokens
 
 
@@ -438,7 +524,7 @@ async def logout(response: Response) -> dict:
 
 @router.get("/me", response_model=UserResponse)
 async def get_current_user_profile(
-    principal: AuthenticatedPrincipal = Depends(require_current_user),
+    principal: AuthenticatedPrincipal = Depends(require_account),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> UserResponse:
     """Get the current user's profile."""
@@ -502,7 +588,7 @@ async def get_avatar(
 async def change_password(
     password_data: PasswordChange,
     response: Response,
-    principal: AuthenticatedPrincipal = Depends(require_current_user),
+    principal: AuthenticatedPrincipal = Depends(require_account),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> dict:
     """Change the current user's password."""

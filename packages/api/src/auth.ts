@@ -56,6 +56,7 @@ export interface UserProfile {
   is_active: boolean;
   /** Optional for older backends/cached profiles; display only, never AI authority. */
   is_verified?: boolean;
+  email_verification_required?: boolean;
   created_at: string;
 }
 const ACCESS_TOKEN_KEY = "access_token";
@@ -477,6 +478,8 @@ export class AuthService {
         !current() ||
         !binding ||
         binding.scope !== scope ||
+        (binding.user.email_verification_required &&
+          binding.user.is_verified !== true) ||
         expired ||
         this.tokenClearReason === "revoked" ||
         this.tokenClearReason === "logout"
@@ -618,8 +621,13 @@ export class AuthService {
       role,
       is_active,
       is_verified,
+      email_verification_required,
       created_at,
     } = user;
+    if (email_verification_required && is_verified !== true) {
+      this.localAdmissionGeneration++;
+      this.revokedLocalScopes.add(scope);
+    }
     const snapshot: CachedSessionProfile = {
       schema: 1,
       scope,
@@ -632,6 +640,7 @@ export class AuthService {
         role,
         is_active,
         is_verified,
+        email_verification_required,
         created_at,
       },
     };
@@ -646,6 +655,24 @@ export class AuthService {
     this.assertRuntime(generation);
     if (this.retainedLocalAccessEnabled) {
       const storage = this.storage;
+      if (email_verification_required && is_verified !== true) {
+        // A verification-only session is not authority for retained learning.
+        const removal = this.retainedWrites
+          .catch(() => undefined)
+          .then(async () => {
+            this.assertRuntime(generation);
+            try {
+              await storage.removeItem(retainedLocalAccessKey(scope));
+            } catch {
+              /* The in-memory fence still denies local admission. */
+            }
+            this.assertRuntime(generation);
+            this.revokedLocalScopes.add(scope);
+          });
+        this.retainedWrites = removal.catch(() => undefined);
+        await removal;
+        return;
+      }
       const write = this.retainedWrites
         .catch(() => undefined)
         .then(async () => {
@@ -806,6 +833,12 @@ export class AuthService {
         registration_allowed: data.registration_allowed,
         message: typeof data.message === "string" ? data.message : "",
         turnstile_required: data.turnstile_required === true,
+        email_verification_required: data.email_verification_required === true,
+        retry_after_seconds:
+          typeof data.retry_after_seconds === "number" &&
+          Number.isFinite(data.retry_after_seconds)
+            ? Math.max(0, data.retry_after_seconds)
+            : 0,
         turnstile_site_key:
           typeof data.turnstile_site_key === "string"
             ? data.turnstile_site_key
@@ -918,7 +951,7 @@ export class AuthService {
           turnstileToken,
           signal,
         ),
-      15_000,
+      30_000,
     );
   }
 
@@ -967,14 +1000,68 @@ export class AuthService {
     );
   }
 
-  sendEmailVerification(signal?: AbortSignal) {
+  sendEmailVerification(
+    signal?: AbortSignal,
+    turnstileToken: string | null = null,
+  ) {
     return runWithRequestDeadline(
       (ownedSignal) =>
         this.post<EmailVerificationSent>(
           `${API_BASE}/email-verification/send`,
-          {},
+          { turnstile_token: turnstileToken },
           { signal: ownedSignal },
         ),
+      30_000,
+      signal,
+    );
+  }
+
+  getSecurityRetry(signal?: AbortSignal) {
+    return this.securityRetry(false, signal);
+  }
+
+  reportSecurityFailure(signal?: AbortSignal) {
+    return this.securityRetry(true, signal);
+  }
+
+  private securityRetry(failed: boolean, signal?: AbortSignal) {
+    const generation = this.runtimeGeneration;
+    // This is public bootstrap, not an authenticated learning request. In
+    // particular, native signup must work before a bearer exists.
+    return runWithRequestDeadline(
+      async (ownedSignal) => {
+        const response = await this.requestFetch(
+          this.getFullUrl(`${API_BASE}/security-retry`),
+          {
+            method: failed ? "POST" : "GET",
+            credentials: "omit",
+            signal: ownedSignal,
+            ...(failed
+              ? {
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ reason: "widget_failure" }),
+                }
+              : {}),
+          },
+        );
+        if (!response.ok)
+          throw await apiErrorFromResponse(
+            response,
+            "Security check unavailable.",
+          );
+        const result: unknown = await response.json();
+        this.assertRuntime(generation);
+        throwIfRequestAborted(ownedSignal);
+        if (
+          !isRecord(result) ||
+          typeof result.retry_after_seconds !== "number" ||
+          !Number.isFinite(result.retry_after_seconds) ||
+          result.retry_after_seconds < 0
+        ) {
+          throw new Error("Invalid security retry response.");
+        }
+        return { retry_after_seconds: result.retry_after_seconds };
+      },
       15_000,
       signal,
     );

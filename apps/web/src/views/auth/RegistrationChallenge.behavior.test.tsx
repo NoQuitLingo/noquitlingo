@@ -1,14 +1,16 @@
-import { act, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   REGISTRATION_CHALLENGE_MESSAGE,
+  authService,
   type RegistrationStatus,
 } from "@lumoralingo/api";
 import { RegistrationChallenge } from "./RegistrationChallenge";
 
 const settings: RegistrationStatus = {
   registration_allowed: true,
+  retry_after_seconds: 0,
+  email_verification_required: true,
   message: "Registration is open",
   turnstile_required: true,
   turnstile_site_key: "public-key",
@@ -40,8 +42,21 @@ function send(
   );
 }
 
+beforeEach(() => {
+  vi.spyOn(authService, "getSecurityRetry").mockResolvedValue({
+    retry_after_seconds: 0,
+  });
+  vi.spyOn(authService, "reportSecurityFailure").mockResolvedValue({
+    retry_after_seconds: 60,
+  });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
 describe("registration frame", () => {
-  it("rejects foreign senders and stale messages, then accepts the current proof", () => {
+  it("rejects foreign senders and stale messages, then accepts the current proof", async () => {
     const onToken = vi.fn();
     render(
       <RegistrationChallenge
@@ -50,7 +65,9 @@ describe("registration frame", () => {
         onToken={onToken}
       />,
     );
-    const frame = screen.getByTitle("Security check") as HTMLIFrameElement;
+    const frame = (await screen.findByTitle(
+      "Security check",
+    )) as HTMLIFrameElement;
     send(frame, {}, "https://attacker.example");
     send(frame, {}, "https://app.example", window);
     send(frame, { requestId: "old-attempt" });
@@ -61,7 +78,6 @@ describe("registration frame", () => {
     expect(onToken).toHaveBeenLastCalledWith(null);
   });
   it("discards the proof and creates a new widget document on retry and submission completion", async () => {
-    const user = userEvent.setup();
     const onToken = vi.fn();
     const view = render(
       <RegistrationChallenge
@@ -70,20 +86,34 @@ describe("registration frame", () => {
         onToken={onToken}
       />,
     );
-    const original = screen.getByTitle("Security check") as HTMLIFrameElement;
+    const original = (await screen.findByTitle(
+      "Security check",
+    )) as HTMLIFrameElement;
     send(original);
-    await user.click(screen.getByRole("button", { name: "Try again" }));
+    vi.useFakeTimers();
+    await act(async () => {
+      send(original, { status: "error" });
+    });
+    expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    });
     const retry = screen.getByTitle("Security check") as HTMLIFrameElement;
     expect(retry.src).not.toBe(original.src);
     expect(onToken).toHaveBeenLastCalledWith(null);
     send(retry);
-    view.rerender(
-      <RegistrationChallenge
-        settings={settings}
-        attempt={1}
-        onToken={onToken}
-      />,
-    );
+    await act(async () => {
+      view.rerender(
+        <RegistrationChallenge
+          settings={settings}
+          attempt={1}
+          onToken={onToken}
+        />,
+      );
+    });
     expect(
       (screen.getByTitle("Security check") as HTMLIFrameElement).src,
     ).not.toBe(retry.src);

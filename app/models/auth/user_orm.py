@@ -68,6 +68,17 @@ class User(Base):
         Integer, default=0, server_default="0", nullable=False
     )
 
+    # Backoff survives a new code, the hourly send-window reset and restarts.
+    email_verification_send_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    email_verification_failures: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    email_verification_retry_at: Mapped[Optional[datetime]] = mapped_column(
+        AppDateTime, nullable=True
+    )
+
     # Security tracking
     token_version: Mapped[int] = mapped_column(
         Integer, default=0, server_default="0", nullable=False
@@ -97,3 +108,22 @@ class User(Base):
         if not self.avatar_key:
             return None
         return f"/api/auth/avatars/{self.avatar_key}"
+
+
+class AuthRetryLimit(Base):
+    """Short-lived HMAC-keyed abuse buckets; no raw IPs, emails or credentials."""
+
+    __tablename__ = "auth_retry_limits"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    failures: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    retry_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
+    window_started_at: Mapped[Optional[datetime]] = mapped_column(
+        AppDateTime, nullable=True
+    )
+    window_count: Mapped[int] = mapped_column(
+        Integer, server_default="0", nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        AppDateTime, nullable=False, index=True
+    )

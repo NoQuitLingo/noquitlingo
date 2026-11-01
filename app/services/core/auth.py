@@ -50,6 +50,7 @@ class AuthenticatedUser:
     is_active: bool
     locked_until: datetime | None
     token_version: int
+    is_verified: bool = False
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -176,6 +177,7 @@ async def get_active_user_for_token(
             User.is_active,
             User.locked_until,
             User.token_version,
+            User.is_verified,
         ).where(User.id == token_data.user_id, User.is_active.is_(True))
     )
     row = result.one_or_none()
@@ -189,6 +191,7 @@ async def get_active_user_for_token(
         is_active=bool(row.is_active),
         locked_until=row.locked_until,
         token_version=int(row.token_version or 0),
+        is_verified=bool(getattr(row, "is_verified", False)),
     )
 
 
@@ -205,7 +208,11 @@ async def authenticate_token(
 
     factory = session_factory or get_async_session_factory()
     async with open_async_session(factory) as db:
-        return await get_active_user_for_token(db, token_data)
+        user = await get_active_user_for_token(db, token_data)
+    # WebSocket/stream authentication must enforce the same learning gate as HTTP.
+    if user and settings.AUTH_EMAIL_VERIFICATION_ENABLED and not user.is_verified:
+        return None
+    return user
 
 
 async def authenticate_user(

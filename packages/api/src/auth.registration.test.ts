@@ -15,6 +15,8 @@ const storage = {
 };
 const settings: RegistrationStatus = {
   registration_allowed: true,
+  retry_after_seconds: 0,
+  email_verification_required: true,
   message: "Registration is open",
   turnstile_required: true,
   turnstile_site_key: "public-key",
@@ -23,6 +25,28 @@ const settings: RegistrationStatus = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("registration transport", () => {
+  it("bootstraps security retry state without bearer or cookie authority", async () => {
+    const fetcher = vi
+      .fn()
+      .mockImplementation(async () =>
+        Response.json({ retry_after_seconds: 60 }),
+      );
+    vi.stubGlobal("fetch", fetcher);
+    const service = new AuthService(storage);
+    service.setBaseUrl("https://api.example");
+    service.setSessionScope("pending-native-signup");
+    service.setRetainedLocalAccessEnabled(true);
+    await service.getSecurityRetry();
+    await service.reportSecurityFailure();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetcher.mock.calls) {
+      expect(init.credentials).toBe("omit");
+      expect(new Headers(init.headers).has("Authorization")).toBe(false);
+    }
+    expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({
+      reason: "widget_failure",
+    });
+  });
   it("forwards the one-time proof to the existing endpoint", async () => {
     const fetch = vi
       .fn()

@@ -2,9 +2,9 @@ import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import {
   REGISTRATION_CHALLENGE_MESSAGE,
+  authService,
   type RegistrationStatus,
 } from "@lumoralingo/api";
-import { setupUser } from "../../test/renderWithProviders";
 import { RegistrationChallenge } from "./RegistrationChallenge";
 
 jest.mock("react-native-webview", () => {
@@ -17,19 +17,33 @@ jest.mock("react-native-webview", () => {
 });
 const settings: RegistrationStatus = {
   registration_allowed: true,
+  retry_after_seconds: 0,
+  email_verification_required: true,
   message: "Registration is open",
   turnstile_required: true,
   turnstile_site_key: "public-key",
   challenge_page_url: "https://app.example/auth/bot-check",
 };
 
+beforeEach(() => {
+  jest
+    .spyOn(authService, "getSecurityRetry")
+    .mockResolvedValue({ retry_after_seconds: 0 });
+  jest
+    .spyOn(authService, "reportSecurityFailure")
+    .mockResolvedValue({ retry_after_seconds: 60 });
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
 it("accepts only the intended native challenge page and refreshes its instance on retry", async () => {
   const onToken = jest.fn();
-  const user = setupUser();
   render(
     <RegistrationChallenge settings={settings} attempt={0} onToken={onToken} />,
   );
-  const view = screen.getByTestId("registration-challenge-webview");
+  const view = await screen.findByTestId("registration-challenge-webview");
   const url = view.props.source.uri as string;
   const staleReceive = view.props.onMessage;
   const requestId = new URLSearchParams(new URL(url).hash.slice(1)).get(
@@ -52,9 +66,15 @@ it("accepts only the intended native challenge page and refreshes its instance o
     nativeEvent: { url: "https://app.example", data },
   });
   expect(onToken).toHaveBeenLastCalledWith("proof");
-  await user.press(screen.getByRole("button", { name: "Try again" }));
+  jest.useFakeTimers();
+  await fireEvent(view, "error");
+  expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
+  await act(async () => {
+    jest.advanceTimersByTime(60_000);
+  });
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   expect(onToken).toHaveBeenLastCalledWith(null);
-  const next = screen.getByTestId("registration-challenge-webview");
+  const next = await screen.findByTestId("registration-challenge-webview");
   expect(next.props.source.uri).not.toBe(url);
   await act(async () => staleReceive({ nativeEvent: { url, data } }));
   expect(onToken).toHaveBeenLastCalledWith(null);

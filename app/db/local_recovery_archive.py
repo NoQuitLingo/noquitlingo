@@ -555,6 +555,11 @@ def _validate_database(
             if revision < 7:
                 required.pop("content_upload_claims")
                 required.pop("content_upload_assets")
+            if revision < 31:
+                from app.db.signup_verification_v2 import SIGNUP_VERIFICATION_COLUMNS
+
+                required["users"].difference_update(SIGNUP_VERIFICATION_COLUMNS)
+                required.pop("auth_retry_limits")
             if revision < 30:
                 from app.db.email_verification_v1 import EMAIL_VERIFICATION_COLUMNS
 

@@ -434,6 +434,9 @@ function RootContent() {
 
     const redirectTarget = getMobileAuthGuardRedirect({
       hasUser: Boolean(user),
+      requiresVerification: Boolean(
+        user?.email_verification_required && user.is_verified !== true,
+      ),
       segments,
       mode: authMode,
     });
@@ -502,6 +505,12 @@ const ReadyAppShell = memo(function ReadyAppShell({
   onLayout: () => void;
 }) {
   const { surfaces } = useMobileTheme();
+  const requiresVerification = useAuthStore((state) =>
+    Boolean(
+      state.user?.email_verification_required &&
+      state.user.is_verified !== true,
+    ),
+  );
   return (
     <MobileContentUploadProvider>
       <BookFinaleProvider>
@@ -514,43 +523,59 @@ const ReadyAppShell = memo(function ReadyAppShell({
                   contentStyle: surfaces.page,
                 }}
               >
-                <Stack.Screen name="nav" />
-                <Stack.Screen name="(tabs)" dangerouslySingular />
                 <Stack.Screen name="auth" />
-                <Stack.Screen name="reading" />
-                <Stack.Screen
-                  name="podcast"
-                  // Match the nested podcast stack. A second native animation
-                  // would move the prepared cover destination during the handoff.
-                  options={{
-                    animation: "none",
-                    presentation: getPodcastPlayerPresentation(Platform.OS)
-                      .presentation,
-                    contentStyle: { backgroundColor: "transparent" },
-                  }}
-                />
-                <Stack.Screen name="audiobook" />
-                <Stack.Screen name="performance" />
-                <Stack.Screen name="voice" />
-                <Stack.Screen name="voice-lab" />
-                <Stack.Screen name="settings" options={settingsTransition} />
-                <Stack.Screen name="sentence-study" />
-                <Stack.Screen name="review-queue" />
-                <Stack.Screen name="weak-points" />
-                <Stack.Screen name="debug/design-system" />
-                <Stack.Screen name="study/[id]" />
-                <Stack.Screen name="books" />
-                <Stack.Screen name="books/[filename]" />
-                <Stack.Screen name="player/[sourceType]/[contentId]" />
+                <Stack.Protected guard={!requiresVerification}>
+                  {/* Expo auto-adds undeclared routes outside protected groups.
+                      Keep every root learning route inside this boundary. */}
+                  <Stack.Screen name="index" />
+                  <Stack.Screen name="comic/index" />
+                  <Stack.Screen name="comic/[itemId]" />
+                  <Stack.Screen name="pdf/[itemId]" />
+                  <Stack.Screen name="pdf-visual/[itemId]" />
+                  <Stack.Screen name="pdf-webview/[itemId]" />
+                  <Stack.Screen name="review/podcast-clips" />
+                  <Stack.Screen name="review/podcast/[itemId]" />
+                  <Stack.Screen name="nav" />
+                  <Stack.Screen name="(tabs)" dangerouslySingular />
+                  <Stack.Screen name="reading" />
+                  <Stack.Screen
+                    name="podcast"
+                    // Match the nested podcast stack. A second native animation
+                    // would move the prepared cover destination during the handoff.
+                    options={{
+                      animation: "none",
+                      presentation: getPodcastPlayerPresentation(Platform.OS)
+                        .presentation,
+                      contentStyle: { backgroundColor: "transparent" },
+                    }}
+                  />
+                  <Stack.Screen name="audiobook" />
+                  <Stack.Screen name="performance" />
+                  <Stack.Screen name="voice" />
+                  <Stack.Screen name="voice-lab" />
+                  <Stack.Screen name="settings" options={settingsTransition} />
+                  <Stack.Screen name="sentence-study" />
+                  <Stack.Screen name="review-queue" />
+                  <Stack.Screen name="weak-points" />
+                  <Stack.Screen name="debug/design-system" />
+                  <Stack.Screen name="study/[id]" />
+                  <Stack.Screen name="books" />
+                  <Stack.Screen name="books/[filename]" />
+                  <Stack.Screen name="player/[sourceType]/[contentId]" />
+                </Stack.Protected>
               </Stack>
-              <PodcastPlayerSurfaceHost />
-              <MobileRouteActivityBridge />
-              <MobilePodcastActivityBridge />
-              <MobileAudiobookActivityBridge />
-              <PodcastPlaybackErrorAlert />
-              <NativeDialogHost />
-              <MobileGlobalFeedbackHosts />
-              <PlayerBar />
+              {!requiresVerification ? (
+                <>
+                  <PodcastPlayerSurfaceHost />
+                  <MobileRouteActivityBridge />
+                  <MobilePodcastActivityBridge />
+                  <MobileAudiobookActivityBridge />
+                  <PodcastPlaybackErrorAlert />
+                  <NativeDialogHost />
+                  <MobileGlobalFeedbackHosts />
+                  <PlayerBar />
+                </>
+              ) : null}
             </View>
           </PodcastCoverReturnProvider>
         </CurrentPodcastArtworkProvider>

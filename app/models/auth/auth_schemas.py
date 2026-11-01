@@ -4,7 +4,8 @@ Designed for future public deployment with proper validation.
 """
 
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
+from app.config import settings
 from pydantic import BaseModel, EmailStr, Field, field_validator
 import re
 
@@ -102,13 +103,35 @@ class AccountDeletionResponse(BaseModel):
 
 
 class EmailVerificationConfirm(BaseModel):
-    code: str = Field(pattern=r"^[0-9]{6}$", repr=False)
+    # Format rejection belongs to the serialized service so failed requests also
+    # persist their retry deadline. Keep the transport payload bounded.
+    code: str = Field(max_length=64, repr=False)
+
+
+class EmailVerificationSend(BaseModel):
+    turnstile_token: str | None = Field(default=None, max_length=2048, repr=False)
+
+
+class SecurityRetryReport(BaseModel):
+    reason: Literal["widget_failure"] = "widget_failure"
+
+    model_config = {"extra": "forbid"}
+
+
+class AuthRetryStatus(BaseModel):
+    retry_after_seconds: int = Field(default=0, ge=0)
 
 
 class EmailVerificationStatus(BaseModel):
     is_verified: bool
     available: bool
     retry_after_seconds: int = Field(default=0, ge=0)
+    verification_retry_after_seconds: int = Field(default=0, ge=0)
+    attempts_remaining: int = Field(default=3, ge=0, le=3)
+    code_active: bool = False
+    turnstile_required: bool = False
+    turnstile_site_key: str | None = None
+    challenge_page_url: str | None = None
 
 
 class EmailVerificationSent(BaseModel):
@@ -130,6 +153,8 @@ class RegistrationStatusResponse(BaseModel):
     turnstile_required: bool = False
     turnstile_site_key: str | None = None
     challenge_page_url: str | None = None
+    retry_after_seconds: int = Field(default=0, ge=0)
+    email_verification_required: bool = False
 
 
 class UserResponse(BaseModel):
@@ -142,6 +167,10 @@ class UserResponse(BaseModel):
     role: str = "user"
     is_active: bool = True
     is_verified: bool = False
+    # Deployment policy, not proof of ownership; self-host explicitly opts out.
+    email_verification_required: bool = Field(
+        default_factory=lambda: settings.AUTH_EMAIL_VERIFICATION_ENABLED
+    )
     created_at: datetime
 
     model_config = {"from_attributes": True}

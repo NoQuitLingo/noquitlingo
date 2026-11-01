@@ -36,7 +36,7 @@ describe("authenticated email verification transport", () => {
     const service = new AuthService(storage);
     service.setBaseUrl("https://selected.example");
     await service.getEmailVerificationStatus();
-    await service.sendEmailVerification();
+    await service.sendEmailVerification(undefined, "fresh-send-proof");
     await service.confirmEmailVerification("012345");
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
       "https://selected.example/api/auth/email-verification/status",
@@ -48,6 +48,9 @@ describe("authenticated email verification transport", () => {
         "Bearer synthetic-access",
       );
     }
+    expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({
+      turnstile_token: "fresh-send-proof",
+    });
     expect(JSON.parse(fetcher.mock.calls[2][1].body)).toEqual({
       code: "012345",
     });

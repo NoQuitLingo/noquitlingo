@@ -121,6 +121,7 @@ export * from "./hooks/useCollocationLoader";
 export * from "./hooks/useSyncedPreferences";
 export * from "./hooks/useSpeechSynthesisProviders";
 export * from "./hooks/useEmailVerification";
+export * from "./hooks/useAuthRetry";
 export * from "./hooks/useSourceShelfSearch";
 export * from "./hooks/useClientReadQuery";
 export * from "./hooks/useOcrReadRefresh";

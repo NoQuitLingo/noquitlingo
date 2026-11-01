@@ -80,6 +80,92 @@ describe("Auth-owned verified local subject capability", () => {
     expect(await f.auth.getVerifiedLocalSubject(scope)).toBeNull();
     expect(f.fetcher).not.toHaveBeenCalled();
   });
+  it("does not admit a verification-only browser profile", async () => {
+    const f = await fixture(false);
+    f.values.set(
+      cachedSessionKey(scope),
+      JSON.stringify({
+        schema: 1,
+        scope,
+        verifiedAt: Date.now(),
+        user: {
+          ...user,
+          email_verification_required: true,
+          is_verified: false,
+        },
+      }),
+    );
+    expect(await f.auth.getVerifiedLocalSubject(scope)).toBeNull();
+    expect(f.fetcher).not.toHaveBeenCalled();
+  });
+  it("retires local owners and serializes verification-only withdrawal after an older grant", async () => {
+    const f = await fixture();
+    let release!: () => void;
+    let started!: () => void;
+    let restrictedProfileStored!: () => void;
+    const held = new Promise<void>((yes) => {
+      release = yes;
+    });
+    const writing = new Promise<void>((yes) => {
+      started = yes;
+    });
+    const restricted = new Promise<void>((yes) => {
+      restrictedProfileStored = yes;
+    });
+    const set = f.storage.setItem.bind(f.storage);
+    vi.spyOn(f.storage, "setItem").mockImplementation(async (key, value) => {
+      if (key === retainedLocalAccessKey(scope)) {
+        started();
+        await held;
+      }
+      await set(key, value);
+      if (
+        key === cachedSessionKey(scope) &&
+        JSON.parse(value).user.email_verification_required
+      ) {
+        restrictedProfileStored();
+      }
+    });
+    f.fetcher
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ...user,
+            email_verification_required: false,
+            is_verified: false,
+          }),
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ...user,
+            email_verification_required: true,
+            is_verified: false,
+          }),
+        ),
+      );
+    const olderGrant = f.auth.getCurrentUser();
+    const retired = expect(olderGrant).rejects.toMatchObject({
+      name: "AuthRuntimeChangedError",
+    });
+    await writing;
+    // Same-runtime profile reads are single-flight. A retired A -> B -> A
+    // writer may still own an asynchronous storage write when A is rechecked.
+    f.auth.setSessionScope(otherScope);
+    f.auth.setSessionScope(scope);
+    const current = f.auth.captureLocalAdmissionGuard();
+    const withdrawal = f.auth.getCurrentUser();
+    await restricted;
+    expect(current()).toBe(false);
+    release();
+    await Promise.all([retired, withdrawal]);
+    expect(f.values.has(retainedLocalAccessKey(scope))).toBe(false);
+    expect(await f.auth.getVerifiedLocalSubject(scope)).toBeNull();
+    expect(
+      (await f.auth.getCachedCurrentUser())?.user.email_verification_required,
+    ).toBe(true);
+  });
   it("rejects a changed subject or a foreign scope", async () => {
     const f = await fixture();
     f.values.set(

@@ -7,6 +7,7 @@ import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useDesktopRuntime } from "../context/DesktopRuntimeContext";
 import OfflineRequirementState from "./desktop/OfflineRequirementState";
+import { EmailVerificationGate } from "./layout/EmailVerificationGate";
 import { getLocalOnlyRouteCapability } from "../utils/offlineCapabilities";
 import { getAuthSessionScope } from "../api/auth";
 import {
@@ -22,6 +23,10 @@ interface AuthState {
   isAuthenticated: boolean;
   hasRetainedLocalAccess: boolean;
   loading: boolean;
+  user?: {
+    is_verified?: boolean;
+    email_verification_required?: boolean;
+  } | null;
 }
 
 type OfflineAdmission = "not-applicable" | "checking" | "allowed" | "denied";
@@ -46,7 +51,7 @@ function offlineAudiobookRoute(pathname: string): {
 
 export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { t } = useI18n();
-  const { isAuthenticated, hasRetainedLocalAccess, loading } =
+  const { isAuthenticated, hasRetainedLocalAccess, loading, user } =
     useAuth() as AuthState;
   const desktopRuntime = useDesktopRuntime();
   const location = useLocation();
@@ -155,6 +160,11 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
     }
 
     return <OfflineRequirementState capability={capability} />;
+  }
+
+  if (user?.email_verification_required && user.is_verified !== true) {
+    // Stay on the intended route; success resumes it without a duplicate action.
+    return <EmailVerificationGate />;
   }
 
   if (

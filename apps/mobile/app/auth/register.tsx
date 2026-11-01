@@ -12,6 +12,7 @@ import { useRouter } from "expo-router";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useAuthStore } from "@lumoralingo/store";
+import { useRetryCountdown } from "@lumoralingo/shared";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
@@ -31,6 +32,10 @@ export default function RegisterScreen() {
   const sessionScope = useAuthStore((state) => state.sessionScope);
   const router = useRouter();
   const [settings, setSettings] = useState<RegistrationStatus | null>(null);
+  const retry = useRetryCountdown(
+    sessionScope ?? "signup",
+    settings?.retry_after_seconds ?? 0,
+  );
   const [checkingStatus, setCheckingStatus] = useState(true);
   const [statusFailed, setStatusFailed] = useState(false);
   const [statusReload, setStatusReload] = useState(0);
@@ -62,7 +67,7 @@ export default function RegisterScreen() {
   }, [sessionScope, statusReload]);
 
   const handleRegister = async () => {
-    if (loading) return;
+    if (loading || retry.retrySeconds > 0) return;
     if (!settings || checkingStatus || !statusIsCurrent.current()) {
       setStatusReload((value) => value + 1);
       return;
@@ -93,6 +98,7 @@ export default function RegisterScreen() {
       await register(email, password, username || undefined, turnstileToken);
       // Navigation is handled by RootLayout listening to auth state
     } catch (error) {
+      retry.fail(error);
       setError(
         getMobileActionFailureFeedback(
           error,
@@ -247,10 +253,16 @@ export default function RegisterScreen() {
               key={sessionScope}
               settings={settings}
               attempt={challengeAttempt}
+              pauseSeconds={retry.retrySeconds}
               onToken={setTurnstileToken}
             />
           ) : null}
 
+          {retry.retrySeconds > 0 ? (
+            <Text className="mt-3 text-text-muted">
+              {t("auth:verification.wait", { seconds: retry.retrySeconds })}
+            </Text>
+          ) : null}
           <TouchableOpacity
             className={`bg-action-primary-bg p-4 rounded-lg mt-6 items-center ${
               loading ? "opacity-70" : ""
@@ -264,6 +276,7 @@ export default function RegisterScreen() {
             onPress={handleRegister}
             disabled={
               loading ||
+              retry.retrySeconds > 0 ||
               checkingStatus ||
               !settings?.registration_allowed ||
               (settings.turnstile_required && !turnstileToken)

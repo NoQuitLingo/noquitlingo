@@ -1,7 +1,7 @@
-"""Account-bound email codes. Delivery is never proof of email ownership.
+"""Account-bound email codes and durable, independent send/guess backoff.
 
-The User row serializes sends/guesses and keeps just one challenge. SQL closes
-before Resend I/O; uncertain delivery keeps the challenge and send limits intact.
+The User row serializes sends/guesses and keeps one challenge. SQL closes before
+provider I/O; uncertain delivery keeps the challenge and consumed send budgets.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ import asyncio
 import hashlib
 import hmac
 import json
-import math
+import re
 import secrets
 from datetime import timedelta
 from email.utils import parseaddr
@@ -30,31 +30,35 @@ from app.models.auth.auth_schemas import (
     EmailVerificationStatus,
 )
 from app.models.auth.user_orm import User
+from app.services.core.auth_retry import AuthRetry, remaining_seconds, retry_seconds
 from app.services.core.observability import ApplicationError
+from app.services.core.registration_challenge import verify_protected_challenge
 
 CODE_TTL = timedelta(minutes=10)
-SEND_COOLDOWN = timedelta(minutes=1)
 SEND_WINDOW = timedelta(hours=1)
 MAX_SENDS = 10
-MAX_ATTEMPTS = 5
+MAX_ATTEMPTS = 3
 _EMAIL = TypeAdapter(EmailStr)
 
 
-def verification_error(reason: str, status: int, *, retry_after: int = 0):
+def verification_error(reason: str, status: int, *, retry_after: int = 0, **params):
     headers = {"Cache-Control": "private, no-store"}
     if retry_after:
         headers["Retry-After"] = str(retry_after)
+        params["retry_after_seconds"] = retry_after
     return ApplicationError(
         code=f"auth.email.verification.{reason}",
         status_code=status,
         safe_message={
-            "unavailable": "Email verification is temporarily unavailable. Try again later.",
+            "unavailable": "We couldn't send the code. Check your inbox or try again after the wait.",
             "invalid": "This code is invalid or expired. Check it or request a new one.",
             "rate.limited": "Please wait before requesting another code.",
+            "retry": "Please wait before checking another code.",
             "session": "Sign in again to verify your email.",
+            "required": "Verify your email before continuing to learning.",
         }[reason],
-        retryable=reason == "unavailable",
-        safe_params={"retry_after_seconds": retry_after} if retry_after else {},
+        retryable=reason in {"unavailable", "rate.limited", "retry"},
+        safe_params=params,
         headers=headers,
     )
 
@@ -80,8 +84,6 @@ def email_verification_available() -> bool:
 
 
 def _digest(user: User, nonce: str, code: str) -> str:
-    # A keyed digest protects low-entropy codes from offline database guessing.
-    # Purpose, account, email and credential generation prevent cross-use.
     payload = json.dumps(
         ["email-verification-v1", user.id, user.email, user.token_version, nonce, code],
         separators=(",", ":"),
@@ -107,7 +109,7 @@ async def deliver_verification_code(email: str, code: str, nonce: str) -> None:
                         "text": (
                             f"Your LumoraLingo verification code is {code}.\n\n"
                             "It expires in 10 minutes. Enter it in the app to verify "
-                            "your account email.\n\n"
+                            "your account email and start learning.\n\n"
                             "If you did not request this code, you can ignore this email."
                         ),
                     },
@@ -121,7 +123,6 @@ async def deliver_verification_code(email: str, code: str, nonce: str) -> None:
                 ):
                     raise ValueError("Missing delivery receipt")
     except (httpx.HTTPError, ValueError, TimeoutError):
-        # Never expose provider bodies, recipients, codes or credentials.
         raise verification_error("unavailable", 503) from None
 
 
@@ -130,6 +131,7 @@ class EmailVerification:
         self.sessions = sessions
         self.sender = sender or deliver_verification_code
         self.clock = clock
+        self.retries = AuthRetry(sessions, clock=clock)
 
     async def _user(self, db, user_id: int, token_version: int, *, lock=False):
         query = select(User).where(User.id == user_id)
@@ -146,37 +148,102 @@ class EmailVerification:
         return user
 
     def _retry_after(self, user: User, now) -> int:
-        deadlines = []
         last_sent = ensure_utc_datetime(user.email_verification_last_sent_at)
         window = ensure_utc_datetime(user.email_verification_window_started_at)
+        deadlines = []
         if last_sent is not None:
-            deadlines.append(last_sent + SEND_COOLDOWN)
+            attempt = max(
+                1,
+                user.email_verification_send_attempts,
+                user.email_verification_send_count,
+            )
+            deadlines.append(last_sent + timedelta(seconds=retry_seconds(attempt)))
         if window is not None and user.email_verification_send_count >= MAX_SENDS:
             deadlines.append(window + SEND_WINDOW)
-        return max(
-            [
-                0,
-                *(
-                    math.ceil((deadline - now).total_seconds())
-                    for deadline in deadlines
-                ),
-            ]
-        )
+        return max([0, *(remaining_seconds(deadline, now) for deadline in deadlines)])
 
-    async def status(self, user_id: int, token_version: int) -> EmailVerificationStatus:
+    async def status(
+        self, user_id: int, token_version: int, *, client_ip=None
+    ) -> EmailVerificationStatus:
         async with open_async_session(self.sessions) as db:
             user = await self._user(db, user_id, token_version)
-            return EmailVerificationStatus(
+            now = self.clock()
+            expires = ensure_utc_datetime(user.email_verification_expires_at)
+            active = bool(
+                expires
+                and now < expires
+                and user.email_verification_digest
+                and user.email_verification_attempts < MAX_ATTEMPTS
+            )
+            result = EmailVerificationStatus(
                 is_verified=user.is_verified,
                 available=email_verification_available(),
                 retry_after_seconds=0
                 if user.is_verified
-                else self._retry_after(user, self.clock()),
+                else self._retry_after(user, now),
+                verification_retry_after_seconds=0
+                if user.is_verified
+                else remaining_seconds(user.email_verification_retry_at, now),
+                attempts_remaining=max(
+                    0, MAX_ATTEMPTS - user.email_verification_attempts
+                )
+                if active
+                else 0,
+                code_active=active and not user.is_verified,
+                turnstile_required=settings.AUTH_TURNSTILE_REQUIRED,
+                turnstile_site_key=settings.TURNSTILE_SITE_KEY
+                if settings.AUTH_TURNSTILE_REQUIRED
+                else None,
+                challenge_page_url=settings.AUTH_CHALLENGE_PAGE_URL
+                if settings.AUTH_TURNSTILE_REQUIRED
+                else None,
             )
+        if not result.is_verified:
+            result.retry_after_seconds = max(
+                result.retry_after_seconds, await self.retries.mail_wait(client_ip)
+            )
+        return result
 
-    async def send(self, user_id: int, token_version: int) -> EmailVerificationSent:
+    async def send(
+        self, user_id: int, token_version: int, *, turnstile_token=None, client_ip=None
+    ) -> EmailVerificationSent:
+        return await self._send(
+            user_id, token_version, turnstile_token=turnstile_token, client_ip=client_ip
+        )
+
+    async def send_initial(
+        self, user_id: int, token_version: int, *, client_ip=None
+    ) -> EmailVerificationSent:
+        """Only the protected registration operation calls this, never public input."""
+        return await self._send(
+            user_id, token_version, client_ip=client_ip, security_verified=True
+        )
+
+    async def _send(
+        self,
+        user_id,
+        token_version,
+        *,
+        turnstile_token=None,
+        client_ip=None,
+        security_verified=False,
+    ):
+        async with open_async_session(self.sessions) as db:
+            user = await self._user(db, user_id, token_version)
+            if user.is_verified:
+                return EmailVerificationSent(
+                    is_verified=True, expires_in=0, retry_after_seconds=0
+                )
+            wait = self._retry_after(user, self.clock())
+            if wait:
+                raise verification_error("rate.limited", 429, retry_after=wait)
         if not email_verification_available():
             raise verification_error("unavailable", 503)
+        budget_wait = await self.retries.mail_wait(client_ip)
+        if budget_wait:
+            raise verification_error("rate.limited", 429, retry_after=budget_wait)
+        if not security_verified:
+            await verify_protected_challenge(turnstile_token, client_ip, self.retries)
         async with open_async_session(self.sessions) as db:
             user = await self._user(db, user_id, token_version, lock=True)
             if user.is_verified:
@@ -184,9 +251,18 @@ class EmailVerification:
                     is_verified=True, expires_in=0, retry_after_seconds=0
                 )
             now = self.clock()
-            retry_after = self._retry_after(user, now)
-            if retry_after:
-                raise verification_error("rate.limited", 429, retry_after=retry_after)
+            wait = self._retry_after(user, now)
+            if wait:
+                raise verification_error("rate.limited", 429, retry_after=wait)
+            await self.retries.reserve_mail(db, client_ip)
+            # Preserve known pre-migration sends when initializing the new counter.
+            user.email_verification_send_attempts = (
+                max(
+                    user.email_verification_send_attempts,
+                    user.email_verification_send_count,
+                )
+                + 1
+            )
             window = ensure_utc_datetime(user.email_verification_window_started_at)
             if window is None or now >= window + SEND_WINDOW:
                 user.email_verification_window_started_at = now
@@ -199,42 +275,93 @@ class EmailVerification:
             user.email_verification_attempts = 0
             user.email_verification_last_sent_at = now
             user.email_verification_send_count += 1
+            # Do not clear the account's wrong-guess backoff when replacing a code.
             email = user.email
+            wait = self._retry_after(user, now)
             await db.commit()
-        await self.sender(email, code, nonce)
+        try:
+            await self.sender(email, code, nonce)
+        except ApplicationError:
+            raise verification_error("unavailable", 503, retry_after=wait) from None
         return EmailVerificationSent(
-            expires_in=int(CODE_TTL.total_seconds()),
-            retry_after_seconds=int(SEND_COOLDOWN.total_seconds()),
+            expires_in=int(CODE_TTL.total_seconds()), retry_after_seconds=wait
         )
 
     async def confirm(
         self, user_id: int, token_version: int, code: str
     ) -> EmailVerificationConfirmed:
         invalid = False
+        wait = 0
+        attempts_left = 0
         async with open_async_session(self.sessions) as db:
             user = await self._user(db, user_id, token_version, lock=True)
             if user.is_verified:
                 return EmailVerificationConfirmed()
+            now = self.clock()
+            wait = remaining_seconds(user.email_verification_retry_at, now)
+            if wait:
+                raise verification_error(
+                    "retry",
+                    429,
+                    retry_after=wait,
+                    attempts_remaining=max(
+                        0, MAX_ATTEMPTS - user.email_verification_attempts
+                    ),
+                )
             expires = ensure_utc_datetime(user.email_verification_expires_at)
-            if (
-                expires is None
-                or self.clock() >= expires
-                or not user.email_verification_nonce
-                or not user.email_verification_digest
-                or user.email_verification_attempts >= MAX_ATTEMPTS
-            ):
-                raise verification_error("invalid", 400)
+            active = bool(
+                expires
+                and now < expires
+                and user.email_verification_nonce
+                and user.email_verification_digest
+                and user.email_verification_attempts < MAX_ATTEMPTS
+            )
+            if not active or not re.fullmatch(r"[0-9]{6}", code):
+                # An unusable code consumes no guess, but a failed verification
+                # request still receives the same durable progressive retry wait.
+                user.email_verification_failures = min(
+                    3, user.email_verification_failures + 1
+                )
+                wait = retry_seconds(user.email_verification_failures)
+                user.email_verification_retry_at = now + timedelta(seconds=wait)
+                await db.commit()
+                raise verification_error(
+                    "invalid",
+                    400,
+                    retry_after=wait,
+                    attempts_remaining=max(
+                        0, MAX_ATTEMPTS - user.email_verification_attempts
+                    )
+                    if active
+                    else 0,
+                    code_active=active,
+                )
             expected = _digest(user, user.email_verification_nonce, code)
             if not hmac.compare_digest(expected, user.email_verification_digest):
                 user.email_verification_attempts += 1
+                user.email_verification_failures = min(
+                    3, user.email_verification_failures + 1
+                )
+                wait = retry_seconds(user.email_verification_failures)
+                user.email_verification_retry_at = now + timedelta(seconds=wait)
+                attempts_left = max(0, MAX_ATTEMPTS - user.email_verification_attempts)
                 invalid = True
             else:
                 user.is_verified = True
                 user.email_verification_nonce = user.email_verification_digest = None
-                user.email_verification_expires_at = None
+                user.email_verification_expires_at = (
+                    user.email_verification_retry_at
+                ) = None
                 user.email_verification_attempts = 0
-            # Persist failed attempts too; raising inside the session would roll back.
+            # Failed guesses must commit before raising; an exception inside the
+            # session would roll back the retry deadline and permit rapid guessing.
             await db.commit()
         if invalid:
-            raise verification_error("invalid", 400)
+            raise verification_error(
+                "invalid",
+                400,
+                retry_after=wait,
+                attempts_remaining=attempts_left,
+                code_active=attempts_left > 0,
+            )
         return EmailVerificationConfirmed()

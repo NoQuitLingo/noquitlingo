@@ -45,6 +45,29 @@ describe("mobile podcast routes under Jest", () => {
       }),
     ).toBe(mobileRoutes.authLogin());
   });
+  it("keeps verification-only accounts out of learning, without redirecting the verification screen", () => {
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: true,
+        requiresVerification: true,
+        segments: ["reading", "book"],
+      }),
+    ).toBe("/auth/verify-email");
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: true,
+        requiresVerification: true,
+        segments: ["auth", "verify-email"],
+      }),
+    ).toBeNull();
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: true,
+        requiresVerification: false,
+        segments: ["auth", "verify-email"],
+      }),
+    ).toBe(mobileRoutes.tabHome());
+  });
   it("builds native visual reading routes", () => {
     expect(mobileRoutes.visualReadingLibrary()).toBe(
       "/(tabs)/library?category=comics",

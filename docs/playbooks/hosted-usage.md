@@ -34,8 +34,12 @@ without new build-time feature flags or a client-side usage preflight.
 
 New company-funded work also requires an active account with a verified email.
 The eligibility check is implemented independently of email delivery. Account
-settings can verify the current account with a Resend-delivered code; see
+settings and the mandatory pre-learning gate can verify the current account with
+a Resend-delivered code; see
 [account email configuration](environment-configuration.md#account-email-verification-resend).
+When that deployment policy is enabled, unverified sessions cannot access ordinary
+learning either; disabling generation or reaching an AI budget does not impose a
+new restriction on an already-verified user's ordinary learning.
 Sender configuration and real inbox delivery acceptance remain deployment gates;
 never mark existing accounts verified as a usage rollout shortcut. Confirmation
 changes eligibility only, not usage history, budgets or feature switches.

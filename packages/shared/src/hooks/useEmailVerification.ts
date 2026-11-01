@@ -3,13 +3,16 @@ import {
   ApiError,
   authService,
   type EmailVerificationStatus,
+  type RegistrationStatus,
 } from "@lumoralingo/api";
 
-type Feedback = "sent" | "invalid" | "failed" | "unavailable" | "wait";
+type Feedback =
+  "sent" | "invalid" | "exhausted" | "failed" | "unavailable" | "wait";
 type Pending = "status" | "send" | "confirm" | null;
 interface Options {
   scope: string | null;
   enabled: boolean;
+  required?: boolean;
   onVerified: () => Promise<unknown>;
 }
 interface Lifetime {
@@ -20,16 +23,28 @@ interface Lifetime {
 }
 interface State {
   lifetime: Lifetime;
+  scope: string;
   status: EmailVerificationStatus | null;
   pending: Pending;
   statusFailed: boolean;
   code: string;
   feedback: Feedback | null;
   retryAt: number;
+  confirmRetryAt: number;
+  sendFailures: number;
+  confirmFailures: number;
 }
 
-/** Connection-local verification state. Never grants client-side AI authority. */
-export function useEmailVerification({ scope, enabled, onVerified }: Options) {
+const deadline = (seconds: number | undefined, now: number) =>
+  seconds && seconds > 0 ? now + seconds * 1000 : 0;
+
+/** Account-scoped UI state; only the backend can grant learning access. */
+export function useEmailVerification({
+  scope,
+  enabled,
+  required = false,
+  onVerified,
+}: Options) {
   const [revision, setRevision] = useState(0);
   const owner = useMemo(
     () => ({ scope, enabled, revision }),
@@ -61,15 +76,22 @@ export function useEmailVerification({ scope, enabled, onVerified }: Options) {
       busy: true,
     };
     lifetime.current = active;
-    setState({
+    setState((previous) => ({
       lifetime: active,
-      status: null,
+      scope,
+      status:
+        previous?.scope === scope && previous.status?.is_verified
+          ? previous.status
+          : null,
       pending: "status",
       statusFailed: false,
-      code: "",
+      code: previous?.scope === scope ? previous.code : "",
       feedback: null,
       retryAt: 0,
-    });
+      confirmRetryAt: 0,
+      sendFailures: previous?.scope === scope ? previous.sendFailures : 0,
+      confirmFailures: previous?.scope === scope ? previous.confirmFailures : 0,
+    }));
     void authService.getEmailVerificationStatus(controller.signal).then(
       (status) => {
         if (!active.current()) return;
@@ -82,10 +104,17 @@ export function useEmailVerification({ scope, enabled, onVerified }: Options) {
                 ...value,
                 status,
                 pending: null,
-                retryAt:
-                  status.retry_after_seconds > 0
-                    ? instant + status.retry_after_seconds * 1000
-                    : 0,
+                feedback:
+                  status.code_active &&
+                  status.attempts_remaining === 3 &&
+                  !status.verification_retry_after_seconds
+                    ? "sent"
+                    : value.feedback,
+                retryAt: deadline(status.retry_after_seconds, instant),
+                confirmRetryAt: deadline(
+                  status.verification_retry_after_seconds,
+                  instant,
+                ),
               }
             : value,
         );
@@ -113,15 +142,17 @@ export function useEmailVerification({ scope, enabled, onVerified }: Options) {
   const current =
     state?.lifetime.owner === owner && state.lifetime.current() ? state : null;
   const retryAt = current?.retryAt ?? 0;
+  const confirmRetryAt = current?.confirmRetryAt ?? 0;
   useEffect(() => {
-    if (retryAt <= Date.now()) return;
+    const lastDeadline = Math.max(retryAt, confirmRetryAt);
+    if (lastDeadline <= Date.now()) return;
     const timer = setInterval(() => {
       const instant = Date.now();
       setNow(instant);
-      if (instant >= retryAt) clearInterval(timer);
+      if (instant >= lastDeadline) clearInterval(timer);
     }, 1000);
     return () => clearInterval(timer);
-  }, [retryAt]);
+  }, [retryAt, confirmRetryAt]);
 
   const setCode = (value: string) => {
     const active = lifetime.current;
@@ -131,22 +162,31 @@ export function useEmailVerification({ scope, enabled, onVerified }: Options) {
         ? {
             ...previous,
             code: value.replace(/[^0-9]/g, "").slice(0, 6),
-            feedback: null,
+            feedback: previous.feedback === "exhausted" ? "exhausted" : null,
           }
         : previous,
     );
   };
 
-  const perform = async (kind: "send" | "confirm") => {
+  const perform = async (
+    kind: "send" | "confirm",
+    token: string | null = null,
+  ) => {
     const active = lifetime.current;
     if (
       !active?.current() ||
       active.owner !== owner ||
       active.busy ||
-      !current?.status?.available ||
+      !current?.status ||
       current.status.is_verified
     )
       return;
+    if (
+      kind === "send" &&
+      (!current.status.available || current.retryAt > Date.now())
+    )
+      return;
+    if (kind === "confirm" && current.confirmRetryAt > Date.now()) return;
     if (kind === "confirm" && !/^[0-9]{6}$/.test(current.code)) {
       setState((value) =>
         value?.lifetime === active ? { ...value, feedback: "invalid" } : value,
@@ -163,6 +203,7 @@ export function useEmailVerification({ scope, enabled, onVerified }: Options) {
       if (kind === "send") {
         const result = await authService.sendEmailVerification(
           active.controller.signal,
+          token,
         );
         if (!active.current()) return;
         const instant = Date.now();
@@ -173,11 +214,14 @@ export function useEmailVerification({ scope, enabled, onVerified }: Options) {
                 ...value,
                 code: "",
                 feedback: result.is_verified ? null : "sent",
-                status: { ...current.status!, is_verified: result.is_verified },
-                retryAt:
-                  result.retry_after_seconds > 0
-                    ? instant + result.retry_after_seconds * 1000
-                    : 0,
+                status: {
+                  ...current.status!,
+                  is_verified: result.is_verified,
+                  code_active: !result.is_verified,
+                  attempts_remaining: 3,
+                },
+                retryAt: deadline(result.retry_after_seconds, instant),
+                // A resend does not clear the wrong-code retry deadline.
               }
             : value,
         );
@@ -199,28 +243,35 @@ export function useEmailVerification({ scope, enabled, onVerified }: Options) {
               }
             : value,
         );
-        // Verification already committed. A temporary display refresh failure must
-        // not tell the user that confirmation failed or undo the successful state.
         await verifiedCallback.current().catch(() => undefined);
       }
     } catch (error) {
       if (!active.current()) return;
+      const api = error instanceof ApiError ? error : null;
+      const attempts =
+        typeof api?.params.attempts_remaining === "number"
+          ? api.params.attempts_remaining
+          : undefined;
       const feedback: Feedback =
-        error instanceof ApiError
-          ? error.code === "auth.email.verification.invalid" ||
-            error.status === 422
+        api?.code === "auth.email.verification.invalid"
+          ? attempts === 0
+            ? "exhausted"
+            : "invalid"
+          : api?.status === 422
             ? "invalid"
-            : error.code === "auth.email.verification.rate.limited"
+            : api?.status === 429
               ? "wait"
-              : error.code === "auth.email.verification.unavailable"
+              : api?.code === "auth.email.verification.unavailable"
                 ? "unavailable"
-                : "failed"
-          : "failed";
+                : "failed";
+      const failures = Math.min(
+        3,
+        (kind === "send" ? current.sendFailures : current.confirmFailures) + 1,
+      );
       const seconds =
-        error instanceof ApiError &&
-        typeof error.params.retry_after_seconds === "number"
-          ? Math.min(3600, Math.max(0, error.params.retry_after_seconds))
-          : 0;
+        typeof api?.params.retry_after_seconds === "number"
+          ? Math.max(0, api.params.retry_after_seconds)
+          : [60, 120, 300][failures - 1]!;
       const instant = Date.now();
       setNow(instant);
       setState((value) =>
@@ -228,7 +279,26 @@ export function useEmailVerification({ scope, enabled, onVerified }: Options) {
           ? {
               ...value,
               feedback,
-              ...(seconds ? { retryAt: instant + seconds * 1000 } : {}),
+              ...(kind === "send"
+                ? { sendFailures: failures }
+                : { confirmFailures: failures }),
+              ...(seconds
+                ? kind === "send"
+                  ? { retryAt: deadline(seconds, instant) }
+                  : { confirmRetryAt: deadline(seconds, instant) }
+                : {}),
+              ...(attempts !== undefined
+                ? {
+                    status: {
+                      ...value.status!,
+                      attempts_remaining: attempts,
+                      code_active:
+                        api?.params.code_active === false
+                          ? false
+                          : (value.status?.code_active ?? true),
+                    },
+                  }
+                : {}),
             }
           : value,
       );
@@ -241,23 +311,41 @@ export function useEmailVerification({ scope, enabled, onVerified }: Options) {
     }
   };
 
+  const status = current?.status;
+  const challengeSettings: RegistrationStatus | null = status
+    ? {
+        registration_allowed: true,
+        message: "",
+        retry_after_seconds: 0,
+        email_verification_required: required,
+        turnstile_required: status.turnstile_required,
+        turnstile_site_key: status.turnstile_site_key,
+        challenge_page_url: status.challenge_page_url,
+      }
+    : null;
   return {
     visible: Boolean(
       enabled &&
       current &&
-      (current.status?.available ||
-        current.status?.is_verified ||
+      (required ||
+        status?.available ||
+        status?.is_verified ||
         current.statusFailed),
     ),
-    verified: current?.status?.is_verified === true,
+    verified: status?.is_verified === true,
+    available: status?.available === true,
     statusFailed: current?.statusFailed ?? false,
     pending: current?.pending ?? null,
     code: current?.code ?? "",
     feedback: current?.feedback ?? null,
     retrySeconds: Math.max(0, Math.ceil((retryAt - now) / 1000)),
+    confirmRetrySeconds: Math.max(0, Math.ceil((confirmRetryAt - now) / 1000)),
+    attemptsRemaining: status?.attempts_remaining,
+    codeActive: status?.code_active !== false,
+    challengeSettings,
     setCode,
     reload,
-    send: () => perform("send"),
+    send: (token: string | null = null) => perform("send", token),
     confirm: () => perform("confirm"),
   };
 }

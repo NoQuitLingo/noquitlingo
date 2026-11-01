@@ -13,11 +13,29 @@ export interface paths {
         };
         /**
          * Get Registration Status
-         * @description Public, deployment-specific signup requirements; never expose secrets.
+         * @description Public requirements and authoritative waits, never secrets or identity.
          */
         get: operations["get_registration_status_api_auth_registration_status_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/security-retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Security Retry Status */
+        get: operations["security_retry_status_api_auth_security_retry_get"];
+        put?: never;
+        /** Security Retry Failure */
+        post: operations["security_retry_failure_api_auth_security_retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5955,6 +5973,14 @@ export interface components {
             /** Feed Id */
             feed_id: number;
         };
+        /** AuthRetryStatus */
+        AuthRetryStatus: {
+            /**
+             * Retry After Seconds
+             * @default 0
+             */
+            retry_after_seconds: number;
+        };
         /** BatchEpisodesRequest */
         BatchEpisodesRequest: {
             /** Episode Ids */
@@ -8628,6 +8654,11 @@ export interface components {
              */
             is_verified: boolean;
         };
+        /** EmailVerificationSend */
+        EmailVerificationSend: {
+            /** Turnstile Token */
+            turnstile_token?: string | null;
+        };
         /** EmailVerificationSent */
         EmailVerificationSent: {
             /**
@@ -8651,6 +8682,30 @@ export interface components {
              * @default 0
              */
             retry_after_seconds: number;
+            /**
+             * Verification Retry After Seconds
+             * @default 0
+             */
+            verification_retry_after_seconds: number;
+            /**
+             * Attempts Remaining
+             * @default 3
+             */
+            attempts_remaining: number;
+            /**
+             * Code Active
+             * @default false
+             */
+            code_active: boolean;
+            /**
+             * Turnstile Required
+             * @default false
+             */
+            turnstile_required: boolean;
+            /** Turnstile Site Key */
+            turnstile_site_key?: string | null;
+            /** Challenge Page Url */
+            challenge_page_url?: string | null;
         };
         /** EndSessionRequest */
         EndSessionRequest: {
@@ -12406,6 +12461,16 @@ export interface components {
             turnstile_site_key?: string | null;
             /** Challenge Page Url */
             challenge_page_url?: string | null;
+            /**
+             * Retry After Seconds
+             * @default 0
+             */
+            retry_after_seconds: number;
+            /**
+             * Email Verification Required
+             * @default false
+             */
+            email_verification_required: boolean;
         };
         /** ReviewContextResponse */
         ReviewContextResponse: {
@@ -12478,6 +12543,15 @@ export interface components {
             segments: {
                 [key: string]: unknown;
             }[];
+        };
+        /** SecurityRetryReport */
+        SecurityRetryReport: {
+            /**
+             * Reason
+             * @default widget_failure
+             * @constant
+             */
+            reason: "widget_failure";
         };
         /** SentenceAnswer */
         SentenceAnswer: {
@@ -13620,6 +13694,8 @@ export interface components {
              * @default false
              */
             is_verified: boolean;
+            /** Email Verification Required */
+            email_verification_required?: boolean;
             /**
              * Created At
              * Format: date-time
@@ -14083,6 +14159,59 @@ export interface operations {
             };
         };
     };
+    security_retry_status_api_auth_security_retry_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthRetryStatus"];
+                };
+            };
+        };
+    };
+    security_retry_failure_api_auth_security_retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecurityRetryReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthRetryStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     register_api_auth_register_post: {
         parameters: {
             query?: never;
@@ -14143,7 +14272,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationSend"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -14152,6 +14285,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EmailVerificationSent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useSecurityRetry } from "@lumoralingo/shared";
 import {
   registrationChallengeUrl,
   parseRegistrationChallengeMessage,
@@ -10,16 +11,23 @@ export function RegistrationChallenge({
   settings,
   attempt,
   onToken,
+  pauseSeconds = 0,
 }: {
   settings: RegistrationStatus;
   attempt: number;
   onToken: (token: string | null) => void;
+  pauseSeconds?: number;
 }) {
   const { t } = useI18n();
   const id = useId();
+  const security = useSecurityRetry(id, attempt);
+  const ready = security.ready && pauseSeconds === 0;
   const [retry, setRetry] = useState(0);
   const requestId = `${id}-${attempt}-${retry}`;
   const url = registrationChallengeUrl(settings, requestId);
+  useEffect(() => {
+    if (!url && security.ready) security.failure();
+  }, [url, security.ready, security.failure]);
   const frame = useRef<HTMLIFrameElement>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -36,20 +44,21 @@ export function RegistrationChallenge({
       const result = parseRegistrationChallengeMessage(event.data, requestId);
       if (!result) return;
       onToken(result.status === "token" ? result.token : null);
-      setFailed(result.status === "error");
+      setFailed(result.status !== "token");
+      if (result.status !== "token") security.failure();
     };
     window.addEventListener("message", receive);
     return () => {
       window.removeEventListener("message", receive);
       onToken(null);
     };
-  }, [onToken, requestId, url]);
+  }, [onToken, requestId, url, security.failure]);
   return (
     <section className="space-y-2 text-center">
       <p className="text-sm text-text-secondary">
         {t("auth:register.botCheck.label")}
       </p>
-      {url ? (
+      {url && ready ? (
         <iframe
           key={url}
           ref={frame}
@@ -61,24 +70,41 @@ export function RegistrationChallenge({
           onError={() => {
             onToken(null);
             setFailed(true);
+            security.failure();
           }}
         />
       ) : null}
-      {failed || !url ? (
+      {failed || !url || security.failed ? (
         <p role="alert" className="text-sm text-status-error-fg">
           {t("auth:register.botCheck.error")}
         </p>
       ) : null}
-      <button
-        type="button"
-        className="text-sm text-action-primary-bg underline"
-        onClick={() => {
-          onToken(null);
-          setRetry((value) => value + 1);
-        }}
-      >
-        {t("auth:register.actions.retry")}
-      </button>
+      {security.retrySeconds > 0 ? (
+        <p className="text-sm text-text-muted">
+          {t("auth:verification.wait", { seconds: security.retrySeconds })}
+        </p>
+      ) : null}
+      {security.loading ? (
+        <p role="status" className="text-sm text-text-muted">
+          {t("common:status.loading")}
+        </p>
+      ) : null}
+      {failed || !url || security.failed ? (
+        <button
+          type="button"
+          disabled={
+            security.retrySeconds > 0 || security.loading || pauseSeconds > 0
+          }
+          className="text-sm text-action-primary-bg underline disabled:opacity-50"
+          onClick={() => {
+            onToken(null);
+            setRetry((value) => value + 1);
+            security.retry();
+          }}
+        >
+          {t("auth:register.actions.retry")}
+        </button>
+      ) : null}
     </section>
   );
 }

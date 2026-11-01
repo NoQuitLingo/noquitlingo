@@ -24,6 +24,7 @@ export * from "./useStablePreviewSources";
 export * from "./useCacheAdmission";
 export * from "./useSpeechSynthesisProviders";
 export * from "./useEmailVerification";
+export * from "./useAuthRetry";
 export * from "./useLibraryCatalogReadModels";
 export * from "./useContentUploadSelection";
 export * from "./useLibraryCollectionsReadModel";

@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException, Response
@@ -52,11 +53,16 @@ class _FakeDB:
 async def test_registration_status_and_register_paths(monkeypatch):
     monkeypatch.setattr(router.settings, "ALLOW_REGISTRATION", True)
     request = SimpleNamespace(client=None)
-    status_open = await router.get_registration_status()
+    retries = SimpleNamespace(
+        check=AsyncMock(),
+        wait=AsyncMock(return_value=0),
+        fail=AsyncMock(return_value=60),
+    )
+    status_open = await router.get_registration_status(request, Response(), retries)
     assert status_open.registration_allowed is True
 
     monkeypatch.setattr(router.settings, "ALLOW_REGISTRATION", False)
-    status_closed = await router.get_registration_status()
+    status_closed = await router.get_registration_status(request, Response(), retries)
     assert status_closed.registration_allowed is False
 
     with pytest.raises(HTTPException) as exc:
@@ -65,7 +71,8 @@ async def test_registration_status_and_register_paths(monkeypatch):
                 email="u@test.com", password="abc12345", username="user1"
             ),
             request=request,
-            db=object(),
+            db=_FakeDB(),
+            retries=retries,
         )
     assert exc.value.status_code == 403
 
@@ -80,7 +87,8 @@ async def test_registration_status_and_register_paths(monkeypatch):
     created = await router.register(
         router.UserRegister(email="u@test.com", password="abc12345", username="user1"),
         request=request,
-        db=object(),
+        db=_FakeDB(),
+        retries=retries,
     )
     assert created.email == "u@test.com"
 
@@ -94,9 +102,10 @@ async def test_registration_status_and_register_paths(monkeypatch):
                 email="dup@test.com", password="abc12345", username="user2"
             ),
             request=request,
-            db=object(),
+            db=_FakeDB(),
+            retries=retries,
         )
-    assert exc2.value.status_code == 400
+    assert exc2.value.status_code == 429
 
 
 @pytest.mark.asyncio

@@ -10,6 +10,7 @@ import {
   type FormEvent,
 } from "react";
 import { authService, type RegistrationStatus } from "@lumoralingo/api";
+import { useRetryCountdown } from "@lumoralingo/shared";
 import { useNavigate, Link } from "react-router-dom";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -65,6 +66,10 @@ export default function RegisterPage() {
     getAuthBaseUrl,
   );
   const [settings, setSettings] = useState<RegistrationStatus | null>(null);
+  const retry = useRetryCountdown(
+    backendBaseUrl,
+    settings?.retry_after_seconds ?? 0,
+  );
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [challengeAttempt, setChallengeAttempt] = useState(0);
   const statusIsCurrent = useRef<() => boolean>(() => false);
@@ -131,7 +136,7 @@ export default function RegisterPage() {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
-    if (loading) return;
+    if (loading || retry.retrySeconds > 0) return;
     if (
       !settings ||
       checkingStatus ||
@@ -182,6 +187,7 @@ export default function RegisterPage() {
       await login(formData.email, formData.password);
       navigate("/nav");
     } catch (err: unknown) {
+      retry.fail(err);
       if (loginAttempt) {
         rollbackLoginAccountAttempt(loginAttempt);
         initializeAuthBaseUrlFromStorage();
@@ -303,10 +309,12 @@ export default function RegisterPage() {
 
             {/* Error Message */}
             {error && (
-              <div className="mb-6 p-4 bg-status-error-fg/10 border border-status-error-fg/20 rounded-xl text-status-error-fg text-xs font-mono uppercase tracking-wide flex items-center gap-3">
-                <div className="w-1.5 h-1.5 rounded-full bg-status-error-fg animate-pulse" />
+              <p
+                role="alert"
+                className="mb-6 rounded-xl border border-status-error-fg/20 bg-status-error-fg/10 p-4 text-sm text-status-error-fg"
+              >
                 {error}
-              </div>
+              </p>
             )}
 
             {/* Register Form */}
@@ -411,14 +419,21 @@ export default function RegisterPage() {
                   key={backendBaseUrl}
                   settings={settings}
                   attempt={challengeAttempt}
+                  pauseSeconds={retry.retrySeconds}
                   onToken={setTurnstileToken}
                 />
               ) : null}
 
+              {retry.retrySeconds > 0 ? (
+                <p className="text-sm text-text-muted">
+                  {t("auth:verification.wait", { seconds: retry.retrySeconds })}
+                </p>
+              ) : null}
               <button
                 type="submit"
                 disabled={
                   loading ||
+                  retry.retrySeconds > 0 ||
                   !settings ||
                   (settings.turnstile_required && !turnstileToken)
                 }

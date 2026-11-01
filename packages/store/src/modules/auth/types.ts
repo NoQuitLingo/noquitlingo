@@ -10,6 +10,7 @@ export interface User {
   role: "user" | "admin";
   is_active: boolean;
   is_verified?: boolean;
+  email_verification_required?: boolean;
   created_at: string;
 }
 

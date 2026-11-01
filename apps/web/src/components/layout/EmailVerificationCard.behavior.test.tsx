@@ -17,6 +17,10 @@ beforeEach(() => {
     available: true,
     is_verified: false,
     retry_after_seconds: 0,
+    verification_retry_after_seconds: 0,
+    attempts_remaining: 3,
+    code_active: true,
+    turnstile_required: false,
   });
   vi.spyOn(authService, "sendEmailVerification").mockResolvedValue({
     is_verified: false,
@@ -47,7 +51,7 @@ async function enterCode() {
 }
 
 describe("email verification account controls", () => {
-  it("sends a code, confirms it, and refreshes the profile without gating learning", async () => {
+  it("sends a code, confirms it, and refreshes the profile", async () => {
     const refresh = vi.fn().mockResolvedValue(undefined);
     render(<EmailVerificationCard {...props} onVerified={refresh} />);
     fireEvent.click(await screen.findByRole("button", { name: "Send code" }));
@@ -116,6 +120,42 @@ describe("email verification account controls", () => {
     expect(send).toBeEnabled();
   });
 
+  it("keeps wrong-code and resend countdowns independent, including after a new code", async () => {
+    vi.mocked(authService.confirmEmailVerification).mockRejectedValueOnce(
+      new ApiError(400, "private", undefined, {
+        code: "auth.email.verification.invalid",
+        params: {
+          retry_after_seconds: 60,
+          attempts_remaining: 2,
+          code_active: true,
+        },
+        retryable: false,
+      }),
+    );
+    render(<EmailVerificationCard {...props} />);
+    await enterCode();
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
+    });
+    expect(screen.getByRole("button", { name: "Verify email" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send code" })).toBeEnabled();
+    expect(screen.getByLabelText("Verification code")).toHaveValue("012345");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send code" }));
+    });
+    fireEvent.change(screen.getByLabelText("Verification code"), {
+      target: { value: "654321" },
+    });
+    expect(screen.getByRole("button", { name: "Verify email" })).toBeDisabled();
+    expect(screen.getByText("Try another code in 60s.")).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(screen.getByRole("button", { name: "Verify email" })).toBeEnabled();
+    expect(authService.confirmEmailVerification).toHaveBeenCalledTimes(1);
+  });
+
   it("discards a late confirmation across account A → B → A", async () => {
     let finish!: (value: { is_verified: boolean }) => void;
     vi.mocked(authService.confirmEmailVerification).mockImplementationOnce(
@@ -159,6 +199,10 @@ describe("email verification account controls", () => {
       available: false,
       is_verified: false,
       retry_after_seconds: 0,
+      verification_retry_after_seconds: 0,
+      attempts_remaining: 3,
+      code_active: false,
+      turnstile_required: false,
     });
     const view = render(<EmailVerificationCard {...props} />);
     await waitFor(() =>

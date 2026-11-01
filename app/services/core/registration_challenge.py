@@ -49,12 +49,18 @@ def _configuration_ready() -> bool:
 
 
 def registration_status() -> RegistrationStatusResponse:
+    from app.services.core.email_verification import email_verification_available
+
     ready = not settings.AUTH_TURNSTILE_REQUIRED or _configuration_ready()
-    allowed = settings.ALLOW_REGISTRATION and ready
+    mail_ready = (
+        not settings.AUTH_EMAIL_VERIFICATION_ENABLED or email_verification_available()
+    )
+    allowed = settings.ALLOW_REGISTRATION and ready and mail_ready
     return RegistrationStatusResponse(
         registration_allowed=allowed,
         message="Registration is open" if allowed else "Registration is closed",
         turnstile_required=settings.AUTH_TURNSTILE_REQUIRED,
+        email_verification_required=settings.AUTH_EMAIL_VERIFICATION_ENABLED,
         turnstile_site_key=settings.TURNSTILE_SITE_KEY
         if allowed and settings.AUTH_TURNSTILE_REQUIRED
         else None,
@@ -101,3 +107,17 @@ async def verify_registration_challenge(
         or result.get("hostname") not in settings.TURNSTILE_ALLOWED_HOSTNAMES
     ):
         raise forbidden
+
+
+async def verify_protected_challenge(token, client_ip, retries) -> None:
+    """Persist failure backoff without retaining SQL across Siteverify."""
+    if not settings.AUTH_TURNSTILE_REQUIRED:
+        return
+    from app.services.core.auth_retry import retry_error
+
+    await retries.check("security", client_ip)
+    try:
+        await verify_registration_challenge(token, client_ip)
+    except HTTPException:
+        seconds = await retries.fail("security", client_ip)
+        raise retry_error("security", seconds) from None

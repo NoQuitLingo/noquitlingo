@@ -4,6 +4,7 @@ type RouteMode = string | string[] | undefined;
 
 type AuthGuardInput = {
   hasUser: boolean;
+  requiresVerification?: boolean;
   segments: readonly string[];
   mode?: RouteMode;
   deviceDictionarySettingsAvailable?: boolean;
@@ -38,6 +39,7 @@ export function getMobileAuthGuardRedirectRequestKey({
 
 export function getMobileAuthGuardRedirect({
   hasUser,
+  requiresVerification = false,
   segments,
   mode,
   deviceDictionarySettingsAvailable = false,
@@ -54,6 +56,17 @@ export function getMobileAuthGuardRedirect({
   const isDedicatedAddAccountRoute = segments[1] === "add-account";
   if (!hasUser && !inAuthGroup) {
     return mobileRoutes.authLogin();
+  }
+
+  if (hasUser && requiresVerification) {
+    if (
+      inAuthGroup &&
+      (segments[1] === "verify-email" ||
+        isDedicatedAddAccountRoute ||
+        (isLoginRoute && isAddAccountMode(mode)))
+    )
+      return null;
+    return "/auth/verify-email";
   }
 
   if (hasUser && inAuthGroup) {

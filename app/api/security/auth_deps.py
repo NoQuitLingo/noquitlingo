@@ -27,6 +27,7 @@ class AuthenticatedPrincipal:
     user_id: int
     token_version: int = 0
     token_expires_at: int | None = None
+    is_verified: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,9 +94,13 @@ async def get_current_user(
 
     async with open_async_session(session_factory) as db:
         result = await db.execute(
-            select(User.id, User.is_active, User.token_version, User.deleted_at).where(
-                User.id == cast(int, token_user_id)
-            )
+            select(
+                User.id,
+                User.is_active,
+                User.token_version,
+                User.deleted_at,
+                User.is_verified,
+            ).where(User.id == cast(int, token_user_id))
         )
         row = result.one_or_none()
 
@@ -120,10 +125,18 @@ async def get_current_user(
         user_id=row.id,
         token_version=token_data.token_version,
         token_expires_at=token_data.expires_at,
+        is_verified=bool(getattr(row, "is_verified", False)),
     )
 
 
-async def require_current_user(
+def require_learning_access(principal) -> None:
+    if settings.AUTH_EMAIL_VERIFICATION_ENABLED and not principal.is_verified:
+        from app.services.core.email_verification import verification_error
+
+        raise verification_error("required", 403)
+
+
+async def require_account(
     principal: Optional[AuthenticatedPrincipal] = Depends(get_current_user),
 ) -> AuthenticatedPrincipal:
     """
@@ -138,6 +151,15 @@ async def require_current_user(
     return principal
 
 
+async def require_current_user(
+    principal: AuthenticatedPrincipal = Depends(require_account),
+) -> AuthenticatedPrincipal:
+    """Business access requires email proof when this deployment enables it."""
+    principal = await require_account(principal)
+    require_learning_access(principal)
+    return principal
+
+
 async def get_current_user_id(
     principal: Optional[AuthenticatedPrincipal] = Depends(get_current_user),
     local_profile_id: Optional[str] = Header(None, alias=LOCAL_PROFILE_ID_HEADER),
@@ -148,6 +170,7 @@ async def get_current_user_id(
     the sidecar is running against the local SQLite database.
     """
     if principal:
+        require_learning_access(principal)
         return str(principal.user_id)
 
     local_user_id = resolve_local_profile_user_id(local_profile_id)
@@ -169,6 +192,7 @@ async def get_optional_current_user_id(
     local_profile_id: Optional[str] = Header(None, alias=LOCAL_PROFILE_ID_HEADER),
 ) -> str | None:
     if principal:
+        require_learning_access(principal)
         return str(principal.user_id)
     return resolve_local_profile_user_id(local_profile_id)
 
@@ -282,9 +306,13 @@ async def get_current_asset_principal(
 
     async with open_async_session(session_factory) as db:
         result = await db.execute(
-            select(User.id, User.is_active, User.token_version, User.deleted_at).where(
-                User.id == cast(int, token_user_id)
-            )
+            select(
+                User.id,
+                User.is_active,
+                User.token_version,
+                User.deleted_at,
+                User.is_verified,
+            ).where(User.id == cast(int, token_user_id))
         )
         row = result.one_or_none()
 
@@ -308,6 +336,7 @@ async def get_current_asset_principal(
     account_write_subject.set(row.id)
     from app.services.usage.runtime import bind_authenticated_account
 
+    require_learning_access(row)
     bind_authenticated_account(str(row.id))
     return AuthenticatedAssetPrincipal(
         user_id=str(row.id),

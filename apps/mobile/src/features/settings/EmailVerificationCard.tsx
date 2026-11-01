@@ -1,12 +1,16 @@
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
+import { authService } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useEmailVerification } from "@lumoralingo/shared";
+import { RegistrationChallenge } from "../../components/auth/RegistrationChallenge";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 interface Props {
   scope: string;
   email: string;
   verified: boolean;
+  required?: boolean;
   onVerified: () => Promise<unknown>;
 }
 
@@ -14,19 +18,60 @@ export function EmailVerificationCard({
   scope,
   email,
   verified,
+  required = false,
   onVerified,
 }: Props) {
   const { t } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
-  const flow = useEmailVerification({ scope, enabled: !verified, onVerified });
+  const flow = useEmailVerification({
+    scope,
+    enabled: !verified,
+    required,
+    onVerified,
+  });
+  const latest = useRef({ flow, scope });
+  useLayoutEffect(() => {
+    latest.current = { flow, scope };
+  }, [flow, scope]);
+  const pendingSend = useRef<{ scope: string; current: () => boolean } | null>(
+    null,
+  );
+  const [securityScope, setSecurityScope] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const showingSecurity = securityScope === scope;
+  const onToken = useCallback((token: string | null) => {
+    const pending = pendingSend.current;
+    if (!token || !pending?.current() || pending.scope !== latest.current.scope)
+      return;
+    pendingSend.current = null;
+    setSecurityScope(null);
+    void latest.current.flow
+      .send(token)
+      .finally(() => setAttempt((value) => value + 1));
+  }, []);
   if (verified || flow.verified) {
     return (
-      <Text
-        accessibilityLiveRegion="polite"
-        className="mb-6 text-status-success-fg"
-      >
-        {t("auth:verification.verified")}
-      </Text>
+      <View className="mb-6">
+        <Text
+          accessibilityLiveRegion="polite"
+          className="text-status-success-fg"
+        >
+          {t("auth:verification.verified")}
+        </Text>
+        {required && !verified ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: flow.pending !== null }}
+            disabled={flow.pending !== null}
+            onPress={flow.reload}
+            className="mt-3 min-h-11 items-center justify-center rounded-lg bg-action-primary-bg px-4"
+          >
+            <Text className="font-semibold text-action-primary-fg">
+              {t("common:actions.continue")}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
     );
   }
   if (!flow.visible) return null;
@@ -35,6 +80,13 @@ export function EmailVerificationCard({
     flow.feedback !== null &&
     flow.feedback !== "sent" &&
     flow.feedback !== "wait";
+  const sendDisabled =
+    busy || showingSecurity || !flow.available || flow.retrySeconds > 0;
+  const confirmDisabled =
+    busy ||
+    flow.code.length !== 6 ||
+    flow.confirmRetrySeconds > 0 ||
+    flow.feedback === "exhausted";
   return (
     <View
       className="mb-6 rounded-xl border border-border-default bg-surface-card p-4"
@@ -63,13 +115,21 @@ export function EmailVerificationCard({
         <>
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: busy || flow.retrySeconds > 0 }}
-            disabled={busy || flow.retrySeconds > 0}
-            onPress={() => void flow.send()}
+            accessibilityState={{ disabled: sendDisabled }}
+            disabled={sendDisabled}
+            onPress={() => {
+              if (flow.challengeSettings?.turnstile_required) {
+                pendingSend.current = {
+                  scope,
+                  current: authService.captureRuntimeGuard(),
+                };
+                setSecurityScope(scope);
+              } else void flow.send();
+            }}
             className="mb-3 min-h-11 justify-center rounded-lg border border-border-default px-3"
             style={[
               nativeWindFallbacks.borderDefault,
-              { opacity: busy || flow.retrySeconds > 0 ? 0.5 : 1 },
+              { opacity: sendDisabled ? 0.5 : 1 },
             ]}
           >
             <Text className="font-semibold text-text-primary">
@@ -78,6 +138,28 @@ export function EmailVerificationCard({
                 : t("auth:verification.send")}
             </Text>
           </Pressable>
+          {showingSecurity && flow.challengeSettings ? (
+            <>
+              <RegistrationChallenge
+                key={scope}
+                settings={flow.challengeSettings}
+                attempt={attempt}
+                onToken={onToken}
+              />
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  pendingSend.current = null;
+                  setSecurityScope(null);
+                }}
+                className="min-h-11 items-center justify-center"
+              >
+                <Text className="text-text-secondary">
+                  {t("common:actions.cancel")}
+                </Text>
+              </Pressable>
+            </>
+          ) : null}
           <Text className="mb-1 text-text-secondary">
             {t("auth:verification.codeLabel")}
           </Text>
@@ -90,7 +172,9 @@ export function EmailVerificationCard({
             value={flow.code}
             onChangeText={flow.setCode}
             editable={!busy}
-            onSubmitEditing={() => void flow.confirm()}
+            onSubmitEditing={() => {
+              if (!confirmDisabled) void flow.confirm();
+            }}
             className="mb-3 rounded-lg border border-border-default bg-surface-card px-3 py-3 font-mono text-text-primary"
             style={[
               nativeWindFallbacks.borderDefault,
@@ -103,11 +187,11 @@ export function EmailVerificationCard({
           />
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: busy || flow.code.length !== 6 }}
-            disabled={busy || flow.code.length !== 6}
+            accessibilityState={{ disabled: confirmDisabled }}
+            disabled={confirmDisabled}
             onPress={() => void flow.confirm()}
             className="min-h-11 items-center justify-center rounded-lg bg-action-primary-bg px-3"
-            style={{ opacity: busy || flow.code.length !== 6 ? 0.5 : 1 }}
+            style={{ opacity: confirmDisabled ? 0.5 : 1 }}
           >
             <Text className="font-semibold text-action-primary-fg">
               {flow.pending === "confirm"
@@ -128,9 +212,45 @@ export function EmailVerificationCard({
           {t(`auth:verification.${flow.feedback}`)}
         </Text>
       ) : null}
+      {!flow.available &&
+      !busy &&
+      !flow.statusFailed &&
+      flow.feedback !== "unavailable" ? (
+        <Text
+          accessibilityLiveRegion="polite"
+          className="mt-3 text-text-secondary"
+        >
+          {t("auth:verification.unavailable")}
+        </Text>
+      ) : null}
+      {!flow.available && !busy && !flow.statusFailed ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={flow.reload}
+          className="min-h-11 justify-center"
+        >
+          <Text className="font-semibold text-text-primary">
+            {t("common:actions.retry")}
+          </Text>
+        </Pressable>
+      ) : null}
+      {flow.attemptsRemaining !== undefined && flow.codeActive ? (
+        <Text className="mt-3 text-text-muted">
+          {t("auth:verification.attempts", {
+            remaining: flow.attemptsRemaining,
+          })}
+        </Text>
+      ) : null}
       {flow.retrySeconds > 0 ? (
         <Text className="mt-3 text-text-muted">
           {t("auth:verification.wait", { seconds: flow.retrySeconds })}
+        </Text>
+      ) : null}
+      {flow.confirmRetrySeconds > 0 ? (
+        <Text className="mt-3 text-text-muted">
+          {t("auth:verification.codeWait", {
+            seconds: flow.confirmRetrySeconds,
+          })}
         </Text>
       ) : null}
     </View>

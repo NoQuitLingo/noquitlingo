@@ -18,6 +18,34 @@ const binding = {
   },
 };
 describe("retained local admission", () => {
+  it("does not restore a verification-only account as retained learning access", () => {
+    expect(
+      restoreRetainedLocalAccess(
+        JSON.stringify({
+          ...binding,
+          user: {
+            ...binding.user,
+            email_verification_required: true,
+            is_verified: false,
+          },
+        }),
+        scope,
+      ),
+    ).toBeNull();
+    const verified = restoreRetainedLocalAccess(
+      JSON.stringify({
+        ...binding,
+        user: {
+          ...binding.user,
+          email_verification_required: true,
+          is_verified: true,
+        },
+      }),
+      scope,
+    );
+    expect(verified?.user.is_verified).toBe(true);
+    expect(verified?.user.email_verification_required).toBe(true);
+  });
   it("restores an aged binding without granting a saved admin role", () => {
     const restored = restoreRetainedLocalAccess(JSON.stringify(binding), scope);
     expect(restored?.verifiedAt).toBe(1);

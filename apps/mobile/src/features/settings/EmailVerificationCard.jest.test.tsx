@@ -8,6 +8,11 @@ import {
 import { authService } from "@lumoralingo/api";
 import { EmailVerificationCard } from "./EmailVerificationCard";
 
+// Widget bridge behavior is covered by RegistrationChallenge.jest.test.tsx.
+jest.mock("../../components/auth/RegistrationChallenge", () => ({
+  RegistrationChallenge: () => null,
+}));
+
 beforeEach(() => {
   authService.invalidateRuntime();
   authService.setSessionScope("mobile-account");
@@ -15,6 +20,10 @@ beforeEach(() => {
     available: true,
     is_verified: false,
     retry_after_seconds: 0,
+    verification_retry_after_seconds: 0,
+    attempts_remaining: 3,
+    code_active: true,
+    turnstile_required: false,
   });
   jest.spyOn(authService, "sendEmailVerification").mockResolvedValue({
     is_verified: false,
@@ -61,6 +70,10 @@ it("keeps disabled self-host mail controls out of the native account screen", as
     available: false,
     is_verified: false,
     retry_after_seconds: 0,
+    verification_retry_after_seconds: 0,
+    attempts_remaining: 3,
+    code_active: false,
+    turnstile_required: false,
   });
   await render(
     <EmailVerificationCard

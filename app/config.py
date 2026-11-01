@@ -482,6 +482,8 @@ class Settings(BaseSettings):
     AUTH_EMAIL_VERIFICATION_ENABLED: bool = False
     RESEND_API_KEY: SecretStr = SecretStr("")
     AUTH_EMAIL_FROM: str = ""
+    AUTH_EMAIL_IP_SENDS_PER_HOUR: int = Field(default=30, ge=1, le=10000)
+    AUTH_EMAIL_GLOBAL_SENDS_PER_HOUR: int = Field(default=1000, ge=1, le=1000000)
     USE_HTTPS: bool = False  # Set to True if running over HTTPS
 
     # Network Settings

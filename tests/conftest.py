@@ -17,6 +17,10 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 # Signup tests explicitly opt into mocked Turnstile; never inherit live credentials.
 os.environ["AUTH_TURNSTILE_REQUIRED"] = "false"
 os.environ["TURNSTILE_SECRET_KEY"] = ""
+# No ordinary fixture registration may send real mail or inherit hosted gates.
+# Email-specific tests opt in with an explicitly controlled sender.
+os.environ["AUTH_EMAIL_VERIFICATION_ENABLED"] = "false"
+os.environ["RESEND_API_KEY"] = ""
 
 _PROVIDER_CREDENTIAL_ENV_NAMES = (
     "DEEPSEEK_API_KEY",

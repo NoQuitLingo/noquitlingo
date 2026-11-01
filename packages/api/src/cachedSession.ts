@@ -60,6 +60,8 @@ export function isCacheableSessionUser(user: unknown): user is UserProfile {
     value.is_active === true &&
     (value.is_verified === undefined ||
       typeof value.is_verified === "boolean") &&
+    (value.email_verification_required === undefined ||
+      typeof value.email_verification_required === "boolean") &&
     typeof value.created_at === "string"
   );
 }

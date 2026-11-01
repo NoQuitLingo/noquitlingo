@@ -56,6 +56,7 @@ interface AuthUser {
   localProfileId?: string;
   isLocalProfile?: boolean;
   is_verified?: boolean;
+  email_verification_required?: boolean;
 }
 
 interface AuthContextValue {

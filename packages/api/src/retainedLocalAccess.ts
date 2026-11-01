@@ -24,7 +24,8 @@ export function restoreRetainedLocalAccess(
       row.scope !== scope ||
       !Number.isFinite(row.verifiedAt) ||
       row.verifiedAt < 0 ||
-      !isCacheableSessionUser(row.user)
+      !isCacheableSessionUser(row.user) ||
+      (row.user.email_verification_required && row.user.is_verified !== true)
     )
       return null;
     const identity: unknown = JSON.parse(scope);
@@ -48,6 +49,8 @@ export function restoreRetainedLocalAccess(
         avatar_url: cacheableAvatarUrl(row.user.avatar_url),
         role: "user",
         is_active: true,
+        is_verified: row.user.is_verified,
+        email_verification_required: row.user.email_verification_required,
         created_at: row.user.created_at,
       },
     };

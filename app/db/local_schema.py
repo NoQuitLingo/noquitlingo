@@ -53,6 +53,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (28, "account-deletion-v1"),
     (29, "source-item-metadata-v1"),
     (30, "account-email-verification-v1"),
+    (31, "signup-verification-v2"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -1167,6 +1168,10 @@ async def ensure_local_sqlite_schema(
                 from app.db.email_verification_v1 import upgrade_email_verification_v1
 
                 await conn.run_sync(upgrade_email_verification_v1)
+            elif revision == 31:
+                from app.db.signup_verification_v2 import upgrade_signup_verification_v2
+
+                await conn.run_sync(upgrade_signup_verification_v2)
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(

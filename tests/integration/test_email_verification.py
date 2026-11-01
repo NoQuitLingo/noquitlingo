@@ -15,14 +15,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.api.routers.core.auth import router
 from app.app_factory import register_exception_handlers
 from app.config import settings
-from app.core.db import Base, get_async_session_factory
+from app.core.db import Base, get_async_session_factory, get_db
 from app.core.datetime_utils import utc_now
 from app.db.email_verification_v1 import (
     downgrade_email_verification_v1,
     upgrade_email_verification_v1,
 )
 from app.db.pragmas import install_sqlite_pragmas
-from app.models.auth.user_orm import User
+from app.models.auth.user_orm import User, AuthRetryLimit
 from app.models.core.managed_storage_orm import ManagedObject
 from app.services.core.auth import create_token_pair
 from app.services.core.email_verification import EmailVerification, verification_error
@@ -45,12 +45,13 @@ def mail_config(monkeypatch):
 async def seed(engine):
     async with engine.begin() as conn:
         await conn.run_sync(
-            Base.metadata.create_all, tables=[ManagedObject.__table__, User.__table__]
+            Base.metadata.create_all,
+            tables=[ManagedObject.__table__, User.__table__, AuthRetryLimit.__table__],
         )
     sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
     async with sessions() as db:
         users = [
-            User(id=i, email=f"verify-{i}@example.com", hashed_password="test-only")
+            User(email=f"verify-{i}@example.com", hashed_password="test-only")
             for i in (1, 2)
         ]
         db.add_all(users)
@@ -77,10 +78,32 @@ async def verification(library_database, mail_config, monkeypatch):
     app = FastAPI()
     register_exception_handlers(app)
     app.include_router(router)
+    from app.api.security.auth_deps import (
+        get_current_user_id,
+        get_current_asset_principal,
+    )
+    from fastapi import Depends
+
+    @app.get("/learning")
+    async def learning(user_id: str = Depends(get_current_user_id)):
+        return {"user_id": user_id}
+
+    @app.get("/learning-asset")
+    async def asset(principal=Depends(get_current_asset_principal)):
+        return {"user_id": principal.user_id}
+
+    async def request_db():
+        async with sessions() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = request_db
     app.dependency_overrides[get_async_session_factory] = lambda: sessions
     from app.api.routers.core.auth import _email_verification
 
+    from app.api.routers.core.auth import _auth_retry
+
     app.dependency_overrides[_email_verification] = lambda: owner
+    app.dependency_overrides[_auth_retry] = lambda: owner.retries
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
@@ -101,6 +124,12 @@ async def test_authenticated_send_confirm_and_profile(verification):
         "is_verified": False,
         "available": True,
         "retry_after_seconds": 0,
+        "verification_retry_after_seconds": 0,
+        "attempts_remaining": 0,
+        "code_active": False,
+        "turnstile_required": False,
+        "turnstile_site_key": None,
+        "challenge_page_url": None,
     }
     response = await client.post(
         "/api/auth/email-verification/send", headers=auth(tokens)
@@ -132,6 +161,40 @@ async def test_authenticated_send_confirm_and_profile(verification):
     await owner.confirm(1, 0, sent[0][1])
     await owner.send(1, 0)
     assert len(sent) == 1
+
+
+async def test_malformed_http_codes_persist_backoff_without_spending_guesses(
+    verification,
+):
+    owner, _, client, tokens, sent, now = verification
+    await owner.send(1, 0)
+    for malformed, seconds in zip(("", "12345", "abcdef"), (60, 120, 300), strict=True):
+        invalid = await client.post(
+            "/api/auth/email-verification/confirm",
+            json={"code": malformed},
+            headers=auth(tokens),
+        )
+        assert invalid.status_code == 400
+        assert invalid.headers["Retry-After"] == str(seconds)
+        assert invalid.json()["params"]["attempts_remaining"] == 3
+        assert invalid.json()["params"]["code_active"] is True
+        status = (
+            await client.get(
+                "/api/auth/email-verification/status",
+                headers=auth(tokens),
+            )
+        ).json()
+        assert status["verification_retry_after_seconds"] == seconds
+        assert status["attempts_remaining"] == 3
+        assert (
+            await client.post(
+                "/api/auth/email-verification/confirm",
+                json={"code": sent[0][1]},
+                headers=auth(tokens),
+            )
+        ).status_code == 429
+        now[0] += timedelta(seconds=seconds)
+    await owner.confirm(1, 0, sent[0][1])
 
 
 async def test_codes_are_bound_to_account_email_and_credential_generation(verification):
@@ -170,21 +233,29 @@ async def test_attempts_survive_restart_resend_replaces_and_expiry_is_enforced(
     owner, sessions, _, _, sent, now = verification
     await owner.send(1, 0)
     original = sent[0][1]
-    for _ in range(5):
-        with pytest.raises(ApplicationError):
+    for index, seconds in enumerate((60, 120, 300)):
+        with pytest.raises(ApplicationError) as failure:
             await owner.confirm(1, 0, "000000")
+        assert failure.value.status_code == 400
+        assert failure.value.headers["Retry-After"] == str(seconds)
+        assert failure.value.safe_params["attempts_remaining"] == 2 - index
+        if index < 2:
+            now[0] += timedelta(seconds=seconds)
     restarted = EmailVerification(sessions, sender=owner.sender, clock=owner.clock)
-    with pytest.raises(ApplicationError):
+    with pytest.raises(ApplicationError) as blocked:
         await restarted.confirm(1, 0, original)
-    now[0] += timedelta(seconds=60)
-    await restarted.send(1, 0)
-    with pytest.raises(ApplicationError):
-        await restarted.confirm(1, 0, original)
-    now[0] += timedelta(minutes=10)
-    with pytest.raises(ApplicationError):
-        await restarted.confirm(1, 0, sent[-1][1])
+    assert blocked.value.status_code == 429
     async with sessions() as db:
-        assert not (await db.get(User, 1)).is_verified
+        assert (await db.get(User, 1)).email_verification_attempts == 3
+    # A fresh code has new guesses, but cannot erase the account's 300s wait.
+    await restarted.send(1, 0)
+    with pytest.raises(ApplicationError) as still_waiting:
+        await restarted.confirm(1, 0, sent[-1][1])
+    assert still_waiting.value.headers["Retry-After"] == "300"
+    now[0] += timedelta(seconds=300)
+    await restarted.confirm(1, 0, sent[-1][1])
+    async with sessions() as db:
+        assert (await db.get(User, 1)).is_verified
 
 
 async def test_concurrent_sends_and_guesses_are_serialized(verification):
@@ -205,7 +276,8 @@ async def test_concurrent_sends_and_guesses_are_serialized(verification):
     )
     assert all(isinstance(result, ApplicationError) for result in guesses)
     async with sessions() as db:
-        assert (await db.get(User, 1)).email_verification_attempts == 5
+        assert (await db.get(User, 1)).email_verification_attempts == 1
+        assert (await db.get(User, 1)).email_verification_failures == 1
     with pytest.raises(ApplicationError):
         await owner.confirm(1, 0, sent[0][1])
 
@@ -218,17 +290,17 @@ async def test_durable_send_limits_include_failed_or_uncertain_deliveries(verifi
         raise verification_error("unavailable", 503)
 
     owner.sender = uncertain
-    for _ in range(10):
+    for seconds in (60, 120, 300, 300, 300, 300, 300, 300, 300, 300):
         with pytest.raises(ApplicationError) as failure:
             await owner.send(1, 0)
         assert failure.value.status_code == 503
-        now[0] += timedelta(seconds=60)
+        now[0] += timedelta(seconds=seconds)
     with pytest.raises(ApplicationError) as limited:
         await EmailVerification(sessions, sender=uncertain, clock=owner.clock).send(
             1, 0
         )
     assert limited.value.status_code == 429
-    assert limited.value.headers["Retry-After"] == "3000"
+    assert limited.value.headers["Retry-After"] == "1020"
     assert len(sent) == 10
     # A provider timeout need not mean nondelivery: its code remains redeemable.
     await owner.confirm(1, 0, sent[-1][1])
@@ -320,3 +392,217 @@ async def test_additive_migration_preserves_verification_and_is_repeatable(
             await conn.execute(sa.text("SELECT is_verified FROM users ORDER BY id"))
         ).scalars().all() == [False, True]
         await conn.run_sync(upgrade_email_verification_v1)
+
+
+async def test_signup_sends_once_and_pending_sessions_cannot_learn(verification):
+    _, sessions, client, _, sent, _ = verification
+    created = await client.post(
+        "/api/auth/register",
+        json={
+            "email": "new-learner@example.com",
+            "password": "Password123",
+        },
+    )
+    assert created.status_code == 201
+    assert created.json()["email_verification_required"] is True
+    assert created.json()["is_verified"] is False
+    assert len(sent) == 1
+    login = await client.post(
+        "/api/auth/login",
+        json={
+            "email": "new-learner@example.com",
+            "password": "Password123",
+        },
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    for path in ("/learning", "/learning-asset"):
+        blocked = await client.get(path, headers=headers)
+        assert blocked.status_code == 403
+        assert blocked.json()["error"] == "auth.email.verification.required"
+    assert (await client.get("/api/auth/me", headers=headers)).status_code == 200
+    status = (
+        await client.get("/api/auth/email-verification/status", headers=headers)
+    ).json()
+    assert status["code_active"] is True
+    assert status["attempts_remaining"] == 3
+    assert status["retry_after_seconds"] == 60
+    assert (
+        await client.post("/api/auth/email-verification/send", json={}, headers=headers)
+    ).status_code == 429
+    assert len(sent) == 1
+    assert (
+        await client.post(
+            "/api/auth/email-verification/confirm",
+            json={"code": sent[0][1]},
+            headers=headers,
+        )
+    ).status_code == 200
+    # The original token works; verification does not create a replacement account.
+    assert (await client.get("/learning", headers=headers)).status_code == 200
+    assert (await client.get("/learning-asset", headers=headers)).status_code == 200
+    async with sessions() as db:
+        assert await db.scalar(sa.select(sa.func.count()).select_from(User)) == 3
+
+
+async def test_signup_uncertain_delivery_still_reports_created_account(verification):
+    owner, _, client, _, sent, _ = verification
+
+    async def uncertain(email, code, nonce):
+        sent.append((email, code, nonce))
+        raise verification_error("unavailable", 503)
+
+    owner.sender = uncertain
+    created = await client.post(
+        "/api/auth/register",
+        json={
+            "email": "uncertain-learner@example.com",
+            "password": "Password123",
+        },
+    )
+    assert created.status_code == 201
+    assert len(sent) == 1
+    user_id = created.json()["id"]
+    assert (await owner.status(user_id, 0)).code_active
+    await owner.confirm(user_id, 0, sent[0][1])
+
+
+async def test_resends_need_fresh_security_proof_and_keep_failure_backoff(
+    verification, monkeypatch
+):
+    owner, _, client, _, sent, now = verification
+    from app.services.core import registration_challenge as challenge
+    from fastapi import HTTPException
+
+    seen = set()
+
+    async def proof(token, _ip):
+        if not token or token in seen:
+            raise HTTPException(status_code=403)
+        seen.add(token)
+
+    monkeypatch.setattr(challenge, "verify_registration_challenge", proof)
+    for key, value in {
+        "AUTH_TURNSTILE_REQUIRED": True,
+        "TURNSTILE_SITE_KEY": "0x4AAAAAunit",
+        "TURNSTILE_SECRET_KEY": SecretStr("synthetic-secret"),
+        "TURNSTILE_ALLOWED_HOSTNAMES": ["auth.example.com"],
+        "AUTH_CHALLENGE_PAGE_URL": "https://auth.example.com/auth/bot-check",
+    }.items():
+        monkeypatch.setattr(settings, key, value)
+    created = await client.post(
+        "/api/auth/register",
+        json={
+            "email": "protected-learner@example.com",
+            "password": "Password123",
+            "turnstile_token": "signup-proof",
+        },
+    )
+    assert created.status_code == 201
+    user_id = created.json()["id"]
+    async with owner.sessions() as db:
+        token = create_token_pair(await db.get(User, user_id))["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    now[0] += timedelta(seconds=60)
+    for token, seconds in ((None, 60), ("signup-proof", 120)):
+        blocked = await client.post(
+            "/api/auth/email-verification/send",
+            json={"turnstile_token": token},
+            headers=headers,
+        )
+        assert blocked.status_code == 429
+        assert blocked.headers["Retry-After"] == str(seconds)
+        assert len(sent) == 1
+        now[0] += timedelta(seconds=seconds)
+    accepted = await client.post(
+        "/api/auth/email-verification/send",
+        json={"turnstile_token": "fresh-resend-proof"},
+        headers=headers,
+    )
+    assert accepted.status_code == 200
+    assert accepted.json()["retry_after_seconds"] == 120
+    assert len(sent) == 2
+
+
+async def test_ip_global_limits_do_not_shorten_wait_or_block_correct_codes(
+    verification, monkeypatch
+):
+    owner, _, _, _, sent, now = verification
+    monkeypatch.setattr(settings, "AUTH_EMAIL_IP_SENDS_PER_HOUR", 1)
+    monkeypatch.setattr(settings, "AUTH_EMAIL_GLOBAL_SENDS_PER_HOUR", 2)
+    await owner.send(1, 0, client_ip="198.51.100.1")
+    with pytest.raises(ApplicationError) as ip_limited:
+        await owner.send(2, 0, client_ip="198.51.100.1")
+    assert ip_limited.value.headers["Retry-After"] == "3600"
+    await owner.send(2, 0, client_ip="198.51.100.2")
+    now[0] += timedelta(seconds=60)
+    with pytest.raises(ApplicationError) as globally_limited:
+        await owner.send(1, 0, client_ip="198.51.100.3")
+    assert globally_limited.value.headers["Retry-After"] == "3540"
+    assert (await owner.status(1, 0)).retry_after_seconds == 3540
+    await owner.confirm(1, 0, sent[0][1])
+
+
+async def test_expired_code_consumes_no_guess_but_has_a_retry_wait(verification):
+    owner, sessions, _, _, sent, now = verification
+    await owner.send(1, 0)
+    now[0] += timedelta(minutes=10)
+    with pytest.raises(ApplicationError) as expired:
+        await owner.confirm(1, 0, sent[0][1])
+    assert expired.value.headers["Retry-After"] == "60"
+    async with sessions() as db:
+        assert (await db.get(User, 1)).email_verification_attempts == 0
+
+
+async def test_security_wait_survives_restart_and_repeated_reports_do_not_extend_it(
+    verification, monkeypatch
+):
+    monkeypatch.setattr(settings, "AUTH_TURNSTILE_REQUIRED", True)
+    owner, _, client, _, _, now = verification
+    from app.services.core.auth_retry import AuthRetry
+
+    for seconds in (60, 120, 300, 300):
+        failure = await client.post(
+            "/api/auth/security-retry", json={"reason": "widget_failure"}
+        )
+        assert failure.json()["retry_after_seconds"] == seconds
+        repeated = await client.post(
+            "/api/auth/security-retry", json={"reason": "widget_failure"}
+        )
+        assert repeated.json()["retry_after_seconds"] == seconds
+        restarted = AuthRetry(owner.sessions, clock=owner.clock)
+        assert await restarted.wait("security", "127.0.0.1") == seconds
+        assert (await client.get("/api/auth/registration-status")).json()[
+            "retry_after_seconds"
+        ] == seconds
+        now[0] += timedelta(seconds=seconds)
+
+
+async def test_signup_retry_schema_preserves_accounts(library_database):
+    from app.db.signup_verification_v2 import (
+        upgrade_signup_verification_v2,
+        downgrade_signup_verification_v2,
+    )
+
+    engine, _ = library_database
+    async with engine.begin() as conn:
+        await conn.execute(
+            sa.text(
+                "CREATE TABLE users (id INTEGER PRIMARY KEY, is_verified BOOLEAN NOT NULL)"
+            )
+        )
+        await conn.execute(sa.text("INSERT INTO users VALUES (1, FALSE), (2, TRUE)"))
+        await conn.run_sync(upgrade_signup_verification_v2)
+        await conn.run_sync(upgrade_signup_verification_v2)
+        rows = (
+            await conn.execute(
+                sa.text(
+                    "SELECT is_verified, email_verification_failures, email_verification_send_attempts, email_verification_retry_at FROM users ORDER BY id"
+                )
+            )
+        ).all()
+        assert rows == [(False, 0, 0, None), (True, 0, 0, None)]
+        await conn.run_sync(downgrade_signup_verification_v2)
+        assert (
+            await conn.execute(sa.text("SELECT is_verified FROM users ORDER BY id"))
+        ).scalars().all() == [False, True]

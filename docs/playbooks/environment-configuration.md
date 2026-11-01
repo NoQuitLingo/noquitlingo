@@ -92,14 +92,20 @@ pnpm --filter @lumoralingo/mobile test:jest --runTestsByPath src/components/auth
 
 ## Account Email Verification (Resend)
 
-Email verification is opt-in and does not block registration, login, or ordinary
-learning. Hosted company-funded AI continues to require the durable
-`users.is_verified` flag; never bulk-verify existing accounts.
+When enabled, email verification is mandatory before onboarding or any learning.
+New and existing unverified accounts receive verification-only sessions: profile
+inspection, email verification, credential renewal, password change and account
+deletion remain available, but HTTP learning, protected assets and WebSockets are
+blocked. Configure working mail before enabling this policy for existing users;
+never bulk-verify accounts to bypass it. Hosted company-funded AI independently
+continues to require the durable `users.is_verified` flag.
 
 ```dotenv
 AUTH_EMAIL_VERIFICATION_ENABLED=true
 RESEND_API_KEY='your-domain-restricted-sending-key'
 AUTH_EMAIL_FROM='LumoraLingo <no-reply@auth.lumoralingo.com>'
+AUTH_EMAIL_IP_SENDS_PER_HOUR=30
+AUTH_EMAIL_GLOBAL_SENDS_PER_HOUR=1000
 ```
 
 Keep these settings backend-only. The sender's exact domain must be verified
@@ -109,14 +115,52 @@ restricted to the auth domain, and disable open/click tracking there. The
 installations need no mail credentials and leave the feature disabled by default.
 A non-default production `SECRET_KEY` is required for keyed challenge digests.
 
-Authenticated Account settings use `GET /api/auth/email-verification/status`,
+Protected email/password signup creates the account only after the required bot
+check, then sends its initial code once. Delivery failure does not undo committed
+creation or invite an automatic signup replay. Login can establish a restricted
+session to finish verification; already-verified logins never send another code.
+Missing required mail configuration closes new signup without blocking existing
+accounts' verification/recovery operations.
+
+Web/Desktop and Mobile reuse their inline verification controls, including on the
+mandatory access gate. `UserResponse.email_verification_required` publishes the
+deployment policy; it is not verification proof. The backend remains authoritative.
+Google/Apple sign-in is not implemented: no placeholder buttons, trusted email
+strings or implicit email-based account linking are accepted.
+
+Use `GET /api/auth/email-verification/status`,
 `POST /api/auth/email-verification/send`, and
-`POST /api/auth/email-verification/confirm`. Six-digit codes expire after ten
-minutes, allow five guesses, and are replaced by a new explicit send. Sending
-is limited to once per minute and ten times per hour per account. Limits and
-challenge digests live on the User row, survive restart, and are scrubbed during
-permanent deletion. No plaintext code is stored or logged. Only confirmation
-marks the current account/email verified; delivery events never do so.
+`POST /api/auth/email-verification/confirm`. Codes have six digits, expire after
+**10 minutes**, and allow **3 guesses per issued code**. Failed code checks and
+resends have independent **60 → 120 → 300 second** waits, capped at 300 seconds.
+A new code replaces the old one and has three guesses, but does not clear the
+account's outstanding verification wait or broader failure history. Expired or
+malformed codes consume no wrong-code guess. The initial attempt has no artificial
+wait. An already-verified confirmation/send is an idempotent no-op.
+
+Keep code entry usable during resend waits; disable confirmation only for its own
+retry wait. Display separate countdowns and remaining guesses, preserve entered
+codes on errors, and offer an explicit new-code action after exhaustion. No timer,
+refresh or view change automatically sends mail. A valid arriving code remains
+redeemable even when new sending is unavailable.
+
+Sending also has a **10 sends/account/hour** cap, an IP-aware cap (default 30/hour)
+and a global cap (default 1000/hour). Configure positive budgets for the deployment.
+The later applicable deadline wins: an hourly cap is never shortened to 300 seconds.
+Account limits/digests persist on User and are scrubbed during permanent deletion.
+HMAC-keyed anonymous IP/global buckets contain no raw addresses; inactive buckets
+are pruned after 24 hours. Persisted counters survive app restarts; database row
+locks serialize reservations. No plaintext code is stored or logged. Only confirmation marks the email verified;
+delivery events never do so.
+
+Every explicit resend needs a fresh Turnstile proof when bot protection is enabled.
+The initial signup mail belongs to the already-protected registration operation,
+not a replay of its proof at another endpoint. The existing widget action remains
+`registration`. `GET /api/auth/security-retry` restores security waits;
+`POST /api/auth/security-retry` accepts a JSON widget-failure report and can only
+add a wait, never grant proof or account access. Signup and security failures use
+the same progressive schedule. Reports during an existing wait do not extend it.
+An explicit self-host bot-check opt-out ignores these security waits.
 
 A failed or uncertain delivery still consumes the send limit. A code that arrives
 following a timeout may still be confirmed; otherwise request another after the
@@ -126,8 +170,12 @@ not proof of inbox delivery. Qualify a controlled real inbox and all client UIs
 before production rollout. Apply the additive database migration first; then
 recreate App using the reload command below to load the mail configuration.
 
-Runtime owner: `app/services/core/email_verification.py`; additive Alembic revision
-`c71d5e9fa123` / Desktop SQLite revision 30. Focused coverage lives in
+Runtime owners: `app/services/core/email_verification.py` and
+`app/services/core/auth_retry.py`. Apply additive Alembic revision `d82e6f0ab234`
+(after `c71d5e9fa123`) / Desktop SQLite revision 31 before running this backend.
+The migration preserves existing verification and learning/usage state. Client
+runtime E2E, real widget-token acceptance/replay and inbox delivery remain separate
+rollout gates. Focused coverage lives in
 `tests/test_email_verification.py`, `tests/integration/test_email_verification.py`,
 and the email-verification node of `tests/e2e/test_managed_audiobook_browser.py`.
 The browser fixture controls Resend HTTP only and does not prove real delivery.

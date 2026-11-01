@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useSecurityRetry } from "@lumoralingo/shared";
 import {
   isRegistrationChallengeDocument,
   isRegistrationChallengeMessageSource,
@@ -14,33 +15,40 @@ export function RegistrationChallenge({
   settings,
   attempt,
   onToken,
+  pauseSeconds = 0,
 }: {
   settings: RegistrationStatus;
   attempt: number;
   onToken: (token: string | null) => void;
+  pauseSeconds?: number;
 }) {
   const { t } = useI18n();
   const id = useId();
+  const security = useSecurityRetry(id, attempt);
+  const ready = security.ready && pauseSeconds === 0;
   const [retry, setRetry] = useState(0);
   const [failed, setFailed] = useState(false);
   const activeDocument = useRef<string | null>(null);
   const requestId = `${id}-${attempt}-${retry}`;
   const url = registrationChallengeUrl(settings, requestId);
   useEffect(() => {
-    activeDocument.current = url;
+    if (!url && security.ready) security.failure();
+  }, [url, security.ready, security.failure]);
+  useEffect(() => {
+    activeDocument.current = ready ? url : null;
     onToken(null);
     setFailed(false);
     return () => {
       activeDocument.current = null;
       onToken(null);
     };
-  }, [onToken, url]);
+  }, [onToken, url, ready]);
   return (
     <View className="mt-4">
       <Text className="text-text-secondary text-center">
         {t("auth:register.botCheck.label")}
       </Text>
-      {url ? (
+      {url && ready ? (
         <View style={styles.frame}>
           <WebView
             key={url}
@@ -84,22 +92,25 @@ export function RegistrationChallenge({
               );
               if (!result) return;
               onToken(result.status === "token" ? result.token : null);
-              setFailed(result.status === "error");
+              setFailed(result.status !== "token");
+              if (result.status !== "token") security.failure();
             }}
             onError={() => {
               if (activeDocument.current !== url) return;
               onToken(null);
               setFailed(true);
+              security.failure();
             }}
             onHttpError={() => {
               if (activeDocument.current !== url) return;
               onToken(null);
               setFailed(true);
+              security.failure();
             }}
           />
         </View>
       ) : null}
-      {failed || !url ? (
+      {failed || !url || security.failed ? (
         <Text
           accessibilityRole="alert"
           className="text-action-destructive-bg text-center"
@@ -107,18 +118,41 @@ export function RegistrationChallenge({
           {t("auth:register.botCheck.error")}
         </Text>
       ) : null}
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => {
-          onToken(null);
-          setRetry((value) => value + 1);
-        }}
-        className="items-center py-2"
-      >
-        <Text className="text-action-primary-bg">
-          {t("auth:register.actions.retry")}
+      {security.retrySeconds > 0 ? (
+        <Text className="text-text-muted text-center">
+          {t("auth:verification.wait", { seconds: security.retrySeconds })}
         </Text>
-      </Pressable>
+      ) : null}
+      {security.loading ? (
+        <Text
+          accessibilityLiveRegion="polite"
+          className="text-text-muted text-center"
+        >
+          {t("common:status.loading")}
+        </Text>
+      ) : null}
+      {failed || !url || security.failed ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{
+            disabled:
+              security.retrySeconds > 0 || security.loading || pauseSeconds > 0,
+          }}
+          disabled={
+            security.retrySeconds > 0 || security.loading || pauseSeconds > 0
+          }
+          onPress={() => {
+            onToken(null);
+            setRetry((value) => value + 1);
+            security.retry();
+          }}
+          className="items-center py-2"
+        >
+          <Text className="text-action-primary-bg">
+            {t("auth:register.actions.retry")}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

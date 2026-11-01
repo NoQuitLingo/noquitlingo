@@ -8,6 +8,7 @@ import pytest
 from PIL import Image
 
 from app.api.routers.core import auth as auth_router
+from app.models.auth.user_orm import AuthRetryLimit
 from httpx import ASGITransport, AsyncClient
 from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_user_avatars import avatar_runtime  # noqa: F401
@@ -101,10 +102,11 @@ async def test_duplicate_registration_and_bad_login_fail(db_only_client, monkeyp
         "/api/auth/register",
         json={"email": email, "password": password, "username": "dupe_user_2"},
     )
-    assert duplicate_response.status_code == 400
+    assert duplicate_response.status_code == 429
     duplicate_error = duplicate_response.json()
-    assert duplicate_error["error"] == "request.invalid"
-    assert duplicate_error["message"] == "The request could not be completed."
+    assert duplicate_error["error"] == "auth.signup.retry"
+    assert duplicate_error["params"]["retry_after_seconds"] == 60
+    assert duplicate_response.headers["Retry-After"] == "60"
     assert "Email already registered" not in duplicate_response.text
 
     bad_login_response = await db_only_client.post(
@@ -265,7 +267,9 @@ async def test_update_profile_and_change_password_flow(db_only_client, monkeypat
 
 @pytest.mark.asyncio
 async def test_avatar_upload_and_replacement_flow(avatar_runtime, monkeypatch):
-    owner, _, sessions, _, _ = avatar_runtime
+    owner, _, sessions, engine, _ = avatar_runtime
+    async with engine.begin() as conn:
+        await conn.run_sync(AuthRetryLimit.__table__.create, checkfirst=True)
     monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", True)
     async with AsyncClient(
         transport=ASGITransport(app=avatar_app(owner, sessions)), base_url="http://test"

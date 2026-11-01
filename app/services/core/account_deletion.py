@@ -500,8 +500,11 @@ class AccountDeletions:
                 user.email_verification_expires_at = None
                 user.email_verification_last_sent_at = None
                 user.email_verification_window_started_at = None
+                user.email_verification_retry_at = None
                 user.email_verification_attempts = (
                     user.email_verification_send_count
+                ) = user.email_verification_send_attempts = (
+                    user.email_verification_failures
                 ) = 0
                 receipt.private_paths = paths
                 receipt.state = "files"
