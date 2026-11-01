@@ -26,7 +26,19 @@ const audiobookLibrary: readonly CacheDomain[] = [
   "player-core",
   "user-state-preview",
 ];
-type Mutation = Pick<ApiMutation, "method" | "path">;
+type Mutation = Pick<ApiMutation, "method" | "path" | "contentProgress">;
+
+/** The retained bookmark/display owners can route this accepted identity exactly.
+ * Activity and other media progress keep their distinct server effects. */
+export function isReadingBookmarkMutation(event: Mutation): boolean {
+  return (
+    !!event.contentProgress &&
+    ["epub", "plain_text"].includes(event.contentProgress.sourceType) &&
+    /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/(?:replay|sync))$/.test(
+      `${event.method} ${event.path}`,
+    )
+  );
+}
 type Change = {
   domains: readonly CacheDomain[];
   mode: "refresh" | "invalidate";
@@ -140,8 +152,10 @@ export function cacheDomainsForMutation(
 
 /** These successful mutations already publish through the durable feature or
  * preference owner. Keep the legacy map only for clients without that runtime. */
-function hasLocalRecordOwner({ method, path }: Mutation): boolean {
+function hasLocalRecordOwner(event: Mutation): boolean {
+  const { method, path } = event;
   return (
+    isReadingBookmarkMutation(event) ||
     (method === "PUT" && path === "/api/vocabulary/mastery") ||
     /^\/api\/settings\/(?:wordbooks|preferences)(?:\/|$)/.test(path) ||
     path === "/api/content/notes/local-command" ||

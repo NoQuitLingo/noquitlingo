@@ -1,5 +1,8 @@
 import type { ApiMutation } from "@lumoralingo/api";
-import { cacheDomainsForMutation } from "../clientCache/mutationInvalidation";
+import {
+  cacheDomainsForMutation,
+  isReadingBookmarkMutation,
+} from "../clientCache/mutationInvalidation";
 import type { CacheDomain } from "../clientCache/types";
 
 /** Cache domains describe server effects, not local feature IDs. Keep their
@@ -26,8 +29,10 @@ const featuresByDomain = {
 } satisfies Record<CacheDomain, readonly string[]>;
 
 export function localFeaturesForMutation(
-  event: Pick<ApiMutation, "method" | "path">,
+  event: Pick<ApiMutation, "method" | "path" | "contentProgress">,
 ): string[] {
+  // The Navigation owner refreshes Continue and attested preparation targets.
+  if (isReadingBookmarkMutation(event)) return [];
   return [
     ...new Set(
       cacheDomainsForMutation(event).flatMap(

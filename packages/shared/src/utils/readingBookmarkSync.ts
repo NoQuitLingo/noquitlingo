@@ -83,11 +83,47 @@ export function resolveReadingBookmark(
     owner.signal,
   );
 }
-/** Reuse the frozen Reading outbox. Never obtain a new basis to retry an unknown
- * outcome, and never replace that receipt just because navigation has moved on. */
+const synchronizations = new WeakMap<
+  ReadingBookmarkOwner["storage"],
+  Map<string, Promise<ReadingBookmarkSnapshot | null>>
+>();
+
+/** Coordinate page and lifecycle HTTP separately from the short storage lock.
+ * Each queued owner keeps its own cancellation/admission fence. A departed page
+ * cannot cancel the lifecycle owner or block new local navigation. */
 export async function syncReadingBookmark(
   owner: ReadingBookmarkOwner,
   transport = readingBookmarkTransport,
+) {
+  if (owner.signal.aborted || !owner.binding.isCurrent())
+    throw new CacheReadError("obsolete");
+  let pending = synchronizations.get(owner.storage);
+  if (!pending) {
+    pending = new Map();
+    synchronizations.set(owner.storage, pending);
+  }
+  const key = JSON.stringify([
+    owner.binding.scope,
+    owner.identity.sourceType,
+    owner.identity.sourceId,
+  ]);
+  const work = (pending.get(key) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(() => synchronizeReadingBookmark(owner, transport));
+  pending.set(key, work);
+  try {
+    return await work;
+  } finally {
+    if (pending.get(key) === work) pending.delete(key);
+    if (!pending.size) synchronizations.delete(owner.storage);
+  }
+}
+
+/** Reuse the frozen Reading outbox. Never obtain a new basis to retry an unknown
+ * outcome, and never replace that receipt just because navigation has moved on. */
+async function synchronizeReadingBookmark(
+  owner: ReadingBookmarkOwner,
+  transport: ReadingBookmarkTransport,
 ) {
   const disk = <T>(work: () => Promise<T>) => readingBookmarkDisk(owner, work);
   await disk(() => recoverReadingBookmarkConfirmation(owner));

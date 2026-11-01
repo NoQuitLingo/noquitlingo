@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReadingProgressResolution } from "@lumoralingo/api";
 import { createCacheScope } from "../clientCache/identity";
+import { ClientReadCache } from "../clientCache/clientReadCache";
+import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
 import { createReadingProgressBinding } from "./readingProgressBinding";
 import { createReadingBookmarkController } from "./readingBookmarkController";
+import { bindReadingBookmarkSync } from "./readingBookmarkLifecycle";
 import {
   readReadingBookmark,
   saveReadingBookmark,
@@ -81,6 +84,74 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe("Reading bookmark view lifecycle", () => {
+  it("coordinates page and lifecycle uploads while retaining newer local navigation after the page leaves", async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    let remote = 80;
+    let version = "d".repeat(64);
+    let release!: () => void;
+    const firstSend = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    f.transport.resolve = async (request) => ({
+      ...f.resolution(request.anchor.index),
+      progress_version: version,
+      progress: {
+        source_type: "epub",
+        source_id: f.owner.identity.sourceId,
+        anchor: { kind: "sentence", index: remote },
+        updated_at: null,
+        is_completed: false,
+      },
+    });
+    const send = vi.fn<ReadingBookmarkTransport["send"]>(async (request) => {
+      if (send.mock.calls.length === 1) await firstSend;
+      remote = request.anchor.index;
+      version = "e".repeat(64);
+      return {
+        source_type: "epub",
+        source_id: request.source_id,
+        anchor: request.anchor,
+        updated_at: null,
+        is_completed: false,
+        progress_version: version,
+      };
+    });
+    f.transport.send = send;
+    const controller = f.controller();
+    const cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope(f.owner.binding.scope);
+    await controller.open();
+    const unbind = bindReadingBookmarkSync(cache, f.owner.storage, f.transport);
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      await controller.save(f.request(42));
+      await vi.advanceTimersByTimeAsync(750);
+      expect(send).toHaveBeenCalledTimes(1);
+      // Network coordination must not hold the local storage transaction.
+      await controller.save(f.request(43));
+      expect((await readReadingBookmark(f.owner))?.value).toMatchObject({
+        anchor: { index: 43 },
+        pending: true,
+      });
+      await vi.advanceTimersByTimeAsync(750);
+      controller.dispose();
+      release();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(send.mock.calls.map(([request]) => request.anchor.index)).toEqual([
+        42, 43,
+      ]);
+      expect((await readReadingBookmark(f.owner))?.value).toMatchObject({
+        anchor: { index: 43 },
+        pending: false,
+      });
+    } finally {
+      release();
+      controller.dispose();
+      unbind();
+      cache.dispose();
+    }
+  });
   it("finishes an already accepted local navigation under its old account after retirement", async () => {
     const f = fixture();
     await saveReadingBookmark(f.owner, { kind: "sentence", index: 37 });

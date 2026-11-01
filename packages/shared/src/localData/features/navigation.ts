@@ -16,7 +16,10 @@ import { subscribeContentProgressChanged } from "../../utils/contentProgressEven
 import type { LocalResource } from "../contracts";
 import { snapshotLocalResource } from "../snapshot";
 import { localFeaturesForMutation } from "../mutationEffects";
-import { cacheDomainsForMutation } from "../../clientCache/mutationInvalidation";
+import {
+  cacheDomainsForMutation,
+  isReadingBookmarkMutation,
+} from "../../clientCache/mutationInvalidation";
 import { requestPreparationRefresh } from "../preparation";
 import type { LocalDataRuntime } from "../runtime";
 import { defineFeatureData } from "../registry";
@@ -166,6 +169,15 @@ export function registerNavigationPreparation(
   // marks declared features due without clearing their local records first.
   const mutations = subscribeApiMutations((event) => {
     if (event.scope !== runtime.getAdmission()?.scope) return;
+    if (isReadingBookmarkMutation(event)) {
+      runtime.requestResourceRefresh(continued);
+      void requestReadingProgressPreparationRefresh(
+        runtime,
+        event.scope,
+        event.contentProgress!,
+      ).catch(() => undefined);
+      return;
+    }
     const features = localFeaturesForMutation(event);
     runtime.requestRefresh(
       features.filter((feature) => feature !== "statistics"),

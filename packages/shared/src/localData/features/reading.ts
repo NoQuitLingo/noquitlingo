@@ -260,6 +260,7 @@ export async function requestReadingProgressPreparationRefresh(
     scope,
     ["learning"],
     target.sourceId,
+    ["learning:study-material"],
   );
   let after: LocalCursor | undefined;
   do {
@@ -281,7 +282,9 @@ export async function requestReadingProgressPreparationRefresh(
         `${directory.parent}:${target.sourceId}`,
       );
       if (unit?.revision === row.revision)
-        await requestPreparationRefresh(runtime, scope, ["reading"], row.id);
+        await requestPreparationRefresh(runtime, scope, ["reading"], row.id, [
+          "reading:directories",
+        ]);
     }
     after = page.next ?? undefined;
   } while (after);

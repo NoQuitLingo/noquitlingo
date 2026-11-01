@@ -215,8 +215,15 @@ refresh does not hide committed data or prevent local pagination.
 Accepted API mutations map cache domains to affected local feature IDs in
 `mutationEffects.ts`. `requestRefresh(features)` makes only those resources and
 recipes due, including their in-flight continuation revisions; the no-argument
-form remains global. The broad `user-state-preview` domain still conservatively
-refreshes its shared readers. This is refresh eligibility, not a replay-backoff reset.
+form remains global. Typed accepted EPUB/plain-text bookmark mutations are delivered by their local
+owners: refresh the exact Continue resource, the source's Study preparation, and
+only directories attested by retained unit membership and document revision.
+They do not wake Library catalogs, vocabulary, Podcast lists, Review queues or
+Statistics. Reading activity uploads retain their existing distinct effects.
+`requestResourceRefresh` and `requestRecipeRefresh` fence in-flight work without
+resetting sibling readers' cooldowns. Other `user-state-preview` mutations still
+conservatively refresh that domain's shared readers. This is refresh eligibility,
+not a replay-backoff reset.
 Accepted native Podcast completion-sync mutations additionally acquire the existing
 Recently Played snapshot immediately, outside the ambient metadata recipe lane.
 They retire an older foreground acquisition before obtaining the post-acknowledgment
@@ -276,8 +283,13 @@ Reading unit directories retain exact document revisions. Mobile Reading and
 Sentence Study selectors share the account-scoped catalog and mode-aware directory
 owner; catalog Retry explicitly refreshes that owner. Web/Desktop uses the existing Reading bookmark
 controller and lifecycle, including local restoration and conditional replay;
-review authority remains a separate boundary. Home projects Reading Continue from
-that bookmark store and saved entry metadata. It does not create another cursor.
+review authority remains a separate boundary. Page and lifecycle bookmark syncs
+serialize HTTP for the same storage/account/backend/source independently of the
+short local storage transaction. Each caller retains its cancellation and account
+fence; newer local saves remain available while an upload is pending. Unknown
+acknowledgments retain their frozen receipt for replay.
+Home projects Reading Continue from that bookmark store and saved entry metadata.
+It does not create another cursor.
 
 Preparation shares the existing foreground/connectivity lifecycle. One metadata
 and one small-asset slot rotate across feeds, libraries, thumbnails and Reading

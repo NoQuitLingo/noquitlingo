@@ -31,6 +31,7 @@ export async function requestPreparationRefresh(
   scope: string,
   features: readonly string[],
   target?: string,
+  recipes?: readonly string[],
 ) {
   const context = await runtime.context();
   if (context.scope !== scope) return;
@@ -46,7 +47,8 @@ export async function requestPreparationRefresh(
         synchronizedAt: Date.now(),
       },
     });
-  runtime.requestRefresh(features);
+  if (recipes) recipes.forEach((id) => runtime.requestRecipeRefresh(id));
+  else runtime.requestRefresh(features);
 }
 
 /** A scan cursor owns fairness; this checkpoint owns one resource's retry state.

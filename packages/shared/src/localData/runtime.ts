@@ -43,6 +43,7 @@ export class LocalDataRuntime {
   >();
   private refreshRevision = 0;
   private featureRefreshRevisions = new Map<string, number>();
+  private targetRefreshRevisions = new Map<string, number>();
   private refreshes = new Map<string, SyncState>();
   private recipes = new Map<string, PreparationRecipe>();
   private commands = new Map<string, LocalCommand>();
@@ -168,6 +169,7 @@ export class LocalDataRuntime {
     this.refreshes.clear();
     this.recipeDue.clear();
     this.featureRefreshRevisions.clear();
+    this.targetRefreshRevisions.clear();
     this.replayRetries.clear();
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
@@ -312,9 +314,25 @@ export class LocalDataRuntime {
     }
     this.wakeSoon();
   }
-  private refreshRevisionFor(feature: string) {
+  /** Refresh an exact retained reader without waking its feature's other readers. */
+  requestResourceRefresh(resource: Pick<LocalResource<unknown>, "id">) {
+    this.refreshes.delete(resource.id);
+    this.requestRecipeRefresh(resource.id);
+  }
+  /** Persisted input hints belong to the recipe; this fences an in-flight turn. */
+  requestRecipeRefresh(id: string) {
+    this.targetRefreshRevisions.set(
+      id,
+      (this.targetRefreshRevisions.get(id) ?? 0) + 1,
+    );
+    this.recipeDue.delete(id);
+    this.wakeSoon();
+  }
+  private refreshRevisionFor(feature: string, id: string) {
     return (
-      this.refreshRevision + (this.featureRefreshRevisions.get(feature) ?? 0)
+      this.refreshRevision +
+      (this.featureRefreshRevisions.get(feature) ?? 0) +
+      (this.targetRefreshRevisions.get(id) ?? 0)
     );
   }
   synchronize<T>(resource: LocalResource<T>, force = false): Promise<void> {
@@ -325,7 +343,8 @@ export class LocalDataRuntime {
     const existing = this.flights.get(resource.id);
     if (existing)
       return resource.isSynchronizationComplete ||
-        existing.revision !== this.refreshRevisionFor(resource.feature)
+        existing.revision !==
+          this.refreshRevisionFor(resource.feature, resource.id)
         ? this.completeSharedSynchronization(
             resource,
             existing.work,
@@ -352,7 +371,7 @@ export class LocalDataRuntime {
             Promise.resolve(),
             force,
             this.admission,
-            this.refreshRevisionFor(resource.feature),
+            this.refreshRevisionFor(resource.feature, resource.id),
           )
         : Promise.resolve();
     return this.startSynchronization(resource, force);
@@ -372,7 +391,7 @@ export class LocalDataRuntime {
         throw new LocalDataError("retired");
       // An accepted mutation can invalidate work after it publishes local data,
       // but before the shared promise settles. Coalesce one fresh acquisition.
-      if (revision !== this.refreshRevisionFor(resource.feature))
+      if (revision !== this.refreshRevisionFor(resource.feature, resource.id))
         return this.synchronize(resource, force);
       if (!resource.isSynchronizationComplete) return;
       const flight = this.flights.get(resource.id);
@@ -386,7 +405,7 @@ export class LocalDataRuntime {
         refreshRequested: force,
       });
       if (admission !== this.admission) throw new LocalDataError("retired");
-      if (revision !== this.refreshRevisionFor(resource.feature))
+      if (revision !== this.refreshRevisionFor(resource.feature, resource.id))
         return this.synchronize(resource, force);
       if (complete) return;
       // Validation yields to other owners. Recheck before reserving a continuation
@@ -413,7 +432,7 @@ export class LocalDataRuntime {
       failures: previous?.failures ?? 0,
     });
     const epoch = this.epoch;
-    const revision = this.refreshRevisionFor(resource.feature);
+    const revision = this.refreshRevisionFor(resource.feature, resource.id);
     let work: Promise<void>;
     work = (async () => {
       try {
@@ -422,7 +441,7 @@ export class LocalDataRuntime {
         await resource.synchronize({ ...context, refreshRequested: force });
         if (epoch !== this.epoch) return;
         const invalidated =
-          revision !== this.refreshRevisionFor(resource.feature);
+          revision !== this.refreshRevisionFor(resource.feature, resource.id);
         this.refreshes.set(resource.id, {
           feature: resource.feature,
           status: "idle",
@@ -534,7 +553,7 @@ export class LocalDataRuntime {
           (this.recipeDue.get(item.id) ?? 0) <= this.now(),
       );
       if (!recipe) continue;
-      const revision = this.refreshRevisionFor(recipe.feature);
+      const revision = this.refreshRevisionFor(recipe.feature, recipe.id);
       this.preparation.add(kind);
       // Move selected recipe to the tail: one large collection cannot starve peers.
       this.recipes.delete(recipe.id);
@@ -545,7 +564,7 @@ export class LocalDataRuntime {
           if (epoch === this.epoch)
             this.recipeDue.set(
               recipe.id,
-              revision !== this.refreshRevisionFor(recipe.feature)
+              revision !== this.refreshRevisionFor(recipe.feature, recipe.id)
                 ? 0
                 : typeof more === "object"
                   ? more.nextRunAt
