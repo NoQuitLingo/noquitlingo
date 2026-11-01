@@ -201,33 +201,41 @@ it("shows the expanded controls on arrival before the rebound finishes", () => {
   expect(details.opacity).toBe(1);
 });
 
-it("gives admitted artwork sole ownership of the glass while retaining native fallback and handoff", () => {
+it("gives admitted artwork the glass and shadow while retaining native fallback and handoff", () => {
   const { result, rerender } = renderHook(() => {
     const handoff = {
       active: useSharedValue(false),
       destination: useSharedValue<"mini" | "full">("full"),
       progress: useSharedValue(0),
     };
-    const motion = useMiniPlayerMotion({ edgeDocking: true, handoff });
+    const motion = useMiniPlayerMotion({
+      edgeDocking: true,
+      collapsed: true,
+      handoff,
+    });
     return { handoff, motion };
   });
   expect(result.current.motion.backingStyle).toHaveProperty("opacity", 1);
+  expect(result.current.motion.artworkShadowStyle).toHaveProperty("opacity", 1);
   act(() => {
     result.current.motion.edgeArtworkReady.value = true;
   });
   rerender({});
   expect(result.current.motion.backingStyle).toHaveProperty("opacity", 0);
+  expect(result.current.motion.artworkShadowStyle).toHaveProperty("opacity", 0);
   act(() => {
     result.current.handoff.active.value = true;
   });
   rerender({});
   expect(result.current.motion.backingStyle).toHaveProperty("opacity", 1);
+  expect(result.current.motion.artworkShadowStyle).toHaveProperty("opacity", 0);
   act(() => {
     result.current.handoff.active.value = false;
     result.current.motion.edgeArtworkReady.value = false;
   });
   rerender({});
   expect(result.current.motion.backingStyle).toHaveProperty("opacity", 1);
+  expect(result.current.motion.artworkShadowStyle).toHaveProperty("opacity", 1);
 });
 
 it.each(["android", "ios"] as const)(

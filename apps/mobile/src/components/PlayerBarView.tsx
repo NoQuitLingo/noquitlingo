@@ -219,8 +219,9 @@ export function PlayerBarView({
               style={[
                 StyleSheet.absoluteFill,
                 styles.backing,
-                edgeDocking && styles.edgeBacking,
                 floatingGlassSurface,
+                edgeDocking && styles.edgeBacking,
+                edgeDocking && artworkDepth.backingSurface,
                 backingStyle,
                 backingMotionStyle,
               ]}
@@ -583,6 +584,9 @@ const artworkDepthStyles = createThemedStyles(({ colors, colorScheme }) => {
     ),
   };
   return {
+    // Before the admitted artwork can paint its Color Echo, keep the fallback
+    // equally opaque so Home text never leaks through the player's surface.
+    backingSurface: { backgroundColor: colors.surface.card },
     // A travelling cover keeps its soft lift, not a tight ink-like contact rim.
     flightShadow: { boxShadow: [lift] },
     shadow: {
@@ -635,7 +639,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 16,
   },
-  edgeBacking: { borderRadius: 15 },
+  // The edge cover owns the shadow; a glass shadow spills left after folding.
+  edgeBacking: {
+    borderRadius: 15,
+    borderWidth: 0,
+    elevation: 0,
+    shadowOpacity: 0,
+  },
   surface: {
     borderWidth: 1,
     zIndex: 1,

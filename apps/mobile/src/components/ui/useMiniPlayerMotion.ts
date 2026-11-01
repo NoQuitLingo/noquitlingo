@@ -583,8 +583,8 @@ export function useMiniPlayerMotion({
   // Reanimated's native fast path admits a whole style update, not selected
   // fields. Even a constant width/top in a moving style forces a Fabric commit.
   // Keep layout-only mappers independent of progress and impact entirely.
-  // The 58pt hit surface includes a transparent border. Fit the visible glass
-  // to the 56pt cover so their left edge and corner arcs share one outline.
+  // The 58pt hit surface includes a transparent border. Keep the glass 56pt
+  // tall; the expanded cover sits 3pt inside it and grows to 56pt at the dock.
   const backingInset = edgeDocking
     ? (MINI_PLAYER_HEIGHT - MINI_PLAYER_EDGE_COVER_SIZE) / 2
     : 0;
@@ -814,14 +814,13 @@ export function useMiniPlayerMotion({
   }));
   const artworkShadowStyle = useAnimatedStyle((): ViewStyle => ({
     ...artworkPose.value,
-    // As it wets the wall, the canvas takes over with a single combined
-    // cover+liquid silhouette. Do not cast a separate shadow inside that shape.
+    // The admitted canvas owns the combined cover+liquid shadow. Until then,
+    // retain the native cover's lift rather than the glass's broad shadow.
     opacity:
       handoff?.active.value ||
       (edgeArtworkReady.value && basePose.value.atScreenEdge)
         ? 0
-        : basePose.value.progress *
-          (1 - smoothUnit((edgeConnection.value?.merge ?? 0) / 0.22)),
+        : basePose.value.progress,
   }));
   const artworkEdgeStyle = useAnimatedStyle(() => ({
     borderRadius: artworkPose.value.borderRadius,

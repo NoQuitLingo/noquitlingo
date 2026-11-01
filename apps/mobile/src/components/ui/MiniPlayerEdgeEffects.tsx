@@ -1,14 +1,20 @@
 import { useEffect, useMemo } from "react";
 import { StyleSheet } from "react-native";
 import {
+  AlphaType,
   Canvas,
+  ColorType,
   Group as CanvasGroup,
   ImageShader,
+  LinearGradient,
   Path as CanvasPath,
   RoundedRect,
   Shadow,
   Skia,
   useImage,
+  type SkImage,
+  type SkPaint,
+  type SkSurface,
 } from "@shopify/react-native-skia";
 import {
   useDerivedValue,
@@ -18,6 +24,12 @@ import {
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { rgbaToken } from "../../styles/tokens";
 import type { MiniPlayerEdgeArtwork } from "./miniPlayerEdgeArtwork";
+import { MINI_PLAYER_EDGE_COVER_SIZE } from "./miniPlayerDockGeometry";
+import {
+  getMiniPlayerColorEcho,
+  getMiniPlayerOverlayShadowOpacity,
+  MINI_PLAYER_COLOR_ECHO_WIDTH,
+} from "./miniPlayerColorEcho";
 import {
   getMiniPlayerEdgeRipple,
   getMiniPlayerLiquidCover,
@@ -25,6 +37,44 @@ import {
   type MiniPlayerLiquidConnection,
   type MiniPlayerLiquidPose,
 } from "./miniPlayerLiquidGeometry";
+
+/** Sample only the admitted, already-decoded image. The 12x12 raster bounds
+ * readback/allocation and never creates another URI loader or persistent copy. */
+function readArtworkPalette(image: SkImage | null): Uint8Array | null {
+  if (!image) return null;
+  let surface: SkSurface | null = null;
+  let snapshot: SkImage | null = null;
+  let paint: SkPaint | null = null;
+  try {
+    surface = Skia.Surface.Make(12, 12);
+    if (!surface) return null;
+    paint = Skia.Paint();
+    surface
+      .getCanvas()
+      .drawImageRect(
+        image,
+        Skia.XYWHRect(0, 0, image.width(), image.height()),
+        Skia.XYWHRect(0, 0, 12, 12),
+        paint,
+      );
+    surface.flush();
+    snapshot = surface.makeImageSnapshot();
+    const pixels = snapshot.readPixels(0, 0, {
+      width: 12,
+      height: 12,
+      colorType: ColorType.RGBA_8888,
+      alphaType: AlphaType.Unpremul,
+    });
+    return pixels instanceof Uint8Array ? pixels : null;
+  } catch {
+    // Color is optional decoration; keep the opaque theme surface on failure.
+    return null;
+  } finally {
+    snapshot?.dispose();
+    paint?.dispose();
+    surface?.dispose();
+  }
+}
 
 /** Draw only the current owner's material: admitted local files, or already
  * displayed memory-only bytes. Inline bytes never enter a URI loader/disk cache.
@@ -40,7 +90,7 @@ export function MiniPlayerEdgeConnection({
   pose: DerivedValue<MiniPlayerLiquidPose>;
   artworkReady: SharedValue<boolean>;
 }) {
-  const { colors, colorScheme, floatingGlassSurface } = useMobileTheme();
+  const { colors, colorScheme } = useMobileTheme();
   const fileImage = useImage(
     artwork.kind === "retained-file" && artwork.uri.startsWith("file://")
       ? artwork.uri
@@ -56,6 +106,18 @@ export function MiniPlayerEdgeConnection({
     }
   }, [encoded]);
   const image = memoryImage ?? fileImage;
+  const palette = useMemo(() => readArtworkPalette(image), [image]);
+  const glassColors = useMemo(
+    () => [
+      getMiniPlayerColorEcho(
+        palette,
+        Skia.Color(colors.surface.card),
+        colorScheme === "dark",
+      ),
+      colors.surface.card,
+    ],
+    [palette, colors.surface.card, colorScheme],
+  );
   useEffect(() => {
     // Native artwork stays mounted for measurement and is the decode fallback.
     // Once ready, this canvas owns both the visible cover and its glass. Native
@@ -83,32 +145,47 @@ export function MiniPlayerEdgeConnection({
     return {
       rect: {
         x: value.expandedLeft + 1 + value.surfaceOffsetX,
-        y: value.y - value.size / 2,
+        y: value.y - MINI_PLAYER_EDGE_COVER_SIZE / 2,
         width: Math.max(0, value.expandedWidth - 2),
-        height: value.size,
+        height: MINI_PLAYER_EDGE_COVER_SIZE,
       },
       rx: 15,
       ry: 15,
     };
   });
   const glassRect = useDerivedValue(() => ({
-    rect: { ...imageRect.value, width: glassClip.value.rect.width },
+    rect: {
+      x:
+        imageRect.value.x - (MINI_PLAYER_EDGE_COVER_SIZE - pose.value.size) / 2,
+      y: glassClip.value.rect.y,
+      width: glassClip.value.rect.width,
+      height: MINI_PLAYER_EDGE_COVER_SIZE,
+    },
     rx: 15,
     ry: 15,
   }));
-  const glassBorderRect = useDerivedValue(() => {
-    const rect = glassRect.value.rect;
+  const glassShadowOpacity = useDerivedValue(() =>
+    getMiniPlayerOverlayShadowOpacity(pose.value.progress),
+  );
+  const glassShadowRect = useDerivedValue(() => {
+    const plate = glassRect.value.rect;
+    const clip = glassClip.value.rect;
+    const left = Math.max(plate.x, clip.x);
+    const right = Math.min(plate.x + plate.width, clip.x + clip.width);
     return {
-      rect: {
-        x: rect.x + 0.5,
-        y: rect.y + 0.5,
-        width: Math.max(0, rect.width - 1),
-        height: Math.max(0, rect.height - 1),
-      },
-      rx: 14.5,
-      ry: 14.5,
+      rect: { ...plate, x: left, width: Math.max(0, right - left) },
+      rx: 15,
+      ry: 15,
     };
   });
+  const echoStart = useDerivedValue(() => ({
+    x: glassRect.value.rect.x,
+    y: glassRect.value.rect.y,
+  }));
+  const echoEnd = useDerivedValue(() => ({
+    x: glassRect.value.rect.x + MINI_PLAYER_COLOR_ECHO_WIDTH,
+    y: glassRect.value.rect.y,
+  }));
   if (!image) return null;
   return (
     <Canvas
@@ -117,33 +194,37 @@ export function MiniPlayerEdgeConnection({
       accessible={false}
     >
       <CanvasGroup transform={[{ translateY: MINI_PLAYER_EDGE_PADDING }]}>
-        {/* The same image rect anchors both left edges in a single draw. Only
-            the right viewport stays fixed while the glass slides behind it. */}
-        <CanvasGroup clip={glassClip}>
-          <RoundedRect
-            rect={glassRect}
-            color={
-              typeof floatingGlassSurface.backgroundColor === "string"
-                ? floatingGlassSurface.backgroundColor
-                : rgbaToken(colors.surface.cardRgb, 0.94)
-            }
-          >
+        {/* Cast outside the glass clip so the resting plate separates from a
+            white page. Retire this small lift before it can trail the dock. */}
+        <CanvasGroup opacity={glassShadowOpacity}>
+          <RoundedRect rect={glassShadowRect}>
             <Shadow
               dx={0}
-              dy={10}
-              blur={18}
-              color={rgbaToken(colors.text.primaryRgb, 0.14)}
+              dy={2}
+              blur={4}
+              color={rgbaToken(
+                colors.overlay.scrimRgb,
+                colorScheme === "dark" ? 0.28 : 0.12,
+              )}
+              shadowOnly
             />
           </RoundedRect>
-          <RoundedRect
-            rect={glassBorderRect}
-            style="stroke"
-            strokeWidth={1}
-            color={colors.border.default}
-          />
         </CanvasGroup>
-        {/* One filled silhouette casts the attachment's shadow. Separate cover
-            shadows leave a rounded seam through the middle of the liquid. */}
+        {/* Keep the glass at full height while the expanded cover sits slightly
+            inset. Both still travel in one draw through the fixed viewport. */}
+        <CanvasGroup clip={glassClip}>
+          {/* Two opaque colors: the artwork echo ends before the title. Keep
+              the original moving plate/clip; no new fold or shadow owner. */}
+          <RoundedRect rect={glassRect}>
+            <LinearGradient
+              start={echoStart}
+              end={echoEnd}
+              colors={glassColors}
+            />
+          </RoundedRect>
+        </CanvasGroup>
+        {/* Only the cover+liquid silhouette casts the dock's compact shadow.
+            A broad glass shadow would linger to its left after the bar folds. */}
         <CanvasGroup opacity={lift}>
           <CanvasPath path={silhouette}>
             <Shadow

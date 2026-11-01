@@ -8,17 +8,17 @@ import {
 } from "./miniPlayerDockGeometry";
 
 describe("mini-player edge docking", () => {
-  it("fits the expanded cover to the bar and matches the docked cover size", () => {
+  it("slightly insets the expanded cover while retaining the larger docked cover", () => {
     const expanded = getMiniPlayerDockPose(390, 58, 0, true);
-    expect(expanded.size).toBe(56);
-    expect(expanded.radius).toBe(15);
-    expect(expanded.x - expanded.size / 2).toBe(13);
-    expect(expanded.y - expanded.size / 2).toBe(1);
+    expect(expanded.size).toBe(50);
+    expect(expanded.radius).toBe(12);
+    expect(expanded.x - expanded.size / 2).toBe(16);
+    expect(expanded.y - expanded.size / 2).toBe(4);
     expect(expanded.surfaceLeft).toBe(12);
     expect(expanded.surfaceWidth).toBe(366);
     const docked = getMiniPlayerDockPose(390, 58, 1, true);
     expect(docked.x).toBeCloseTo(370.4);
-    expect(docked.size).toBe(expanded.size);
+    expect(docked.size).toBe(56);
     expect(docked.radius).toBeCloseTo(14.32);
     expect(docked.surfaceLeft).toBe(322);
     expect(docked.surfaceWidth).toBe(68);
@@ -36,9 +36,9 @@ describe("mini-player edge docking", () => {
     expect(hardFlick.x).toBeLessThan(rebound.x);
     expect(expanded.x - hardFlick.x).toBeLessThan(4);
     expect(hardFlick.x - hardFlick.size / 2).toBeGreaterThan(8);
-    expect(rebound.size).toBe(56);
+    expect(rebound.size).toBe(50);
     expect(rebound.surfaceLeft).toBeLessThan(expanded.surfaceLeft);
-    expect(rebound.x - rebound.size / 2 - rebound.surfaceLeft).toBeCloseTo(1);
+    expect(rebound.x - rebound.size / 2 - rebound.surfaceLeft).toBeCloseTo(4);
     expect(rebound.surfaceOffsetX).toBeCloseTo(rebound.x - expanded.x);
     expect(rebound.surfaceWidth).toBe(expanded.surfaceWidth);
     expect(getMiniPlayerDockPose(390, 58, 1.2, true).x).toBe(370.4);
@@ -56,15 +56,17 @@ describe("mini-player edge docking", () => {
   );
 
   it.each([0, 0.25, 0.5, 1, -0.04])(
-    "keeps the reveal's right boundary fixed and its content aligned to the cover at %s",
+    "keeps the reveal's right boundary fixed while the cover grows out of its inset at %s",
     (progress) => {
       const pose = getMiniPlayerDockPose(390, 58, progress, true);
       const chrome = getMiniPlayerChromeMotion(pose);
       const viewportLeft = pose.surfaceLeft + 1 + chrome.viewportOffsetX;
       expect(viewportLeft).toBeCloseTo(13 + pose.surfaceOffsetX);
       expect(viewportLeft + 364).toBeCloseTo(377 + pose.surfaceOffsetX);
-      expect(viewportLeft + chrome.contentOffsetX).toBeCloseTo(
-        pose.x - pose.size / 2,
+      const glassLeft = viewportLeft + chrome.contentOffsetX;
+      expect(glassLeft).toBeCloseTo(pose.x - 28);
+      expect(pose.x - pose.size / 2 - glassLeft).toBeCloseTo(
+        3 * (1 - pose.progress),
       );
     },
   );

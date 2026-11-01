@@ -2,6 +2,7 @@ export const MINI_PLAYER_HEIGHT = 58;
 export const MINI_PLAYER_GUTTER = 12;
 const DOCKED_HIT_WIDTH = 68;
 export const MINI_PLAYER_EDGE_COVER_SIZE = 56;
+const EXPANDED_EDGE_COVER_INSET = 3;
 const DOCKED_VISIBLE_FRACTION = 0.85;
 // The joined cover and bar rebound together within the outer screen gutter.
 const EXPANDED_REBOUND_LIMIT = 4;
@@ -59,17 +60,19 @@ export function getMiniPlayerDockPose(
       29,
   );
   // Keep size and layout progress clamped while allowing a small leftward
-  // excursion. A flush cover must carry the bar with it so no seam opens.
+  // excursion. The inset cover and its bar retain their spacing through rebound.
   const excess = Math.min(0, progress) * travel;
   const rebound = excess / (1 + Math.abs(excess) / EXPANDED_REBOUND_LIMIT);
   const surfaceOffsetX = edgeDocking ? rebound : 0;
   const surfaceLeft = width - marginRight - surfaceWidth + surfaceOffsetX;
   const translateX = (foldedCenter - 29) * p + (edgeDocking ? 0 : rebound);
   const translateY = atScreenEdge ? 0 : -2 * p;
-  const expandedSize = edgeDocking ? MINI_PLAYER_EDGE_COVER_SIZE : 40;
+  const expandedSize = edgeDocking
+    ? MINI_PLAYER_EDGE_COVER_SIZE - EXPANDED_EDGE_COVER_INSET * 2
+    : 40;
   const foldedSize = atScreenEdge ? MINI_PLAYER_EDGE_COVER_SIZE : 44;
   const size = expandedSize + (foldedSize - expandedSize) * p;
-  const expandedRadius = edgeDocking ? 15 : 6;
+  const expandedRadius = edgeDocking ? 15 - EXPANDED_EDGE_COVER_INSET : 6;
   const radiusRatio = atScreenEdge
     ? MINI_PLAYER_DOCKED_ARTWORK_RADIUS_RATIO
     : MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO;
