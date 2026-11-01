@@ -6,7 +6,7 @@ import {
 } from "expo-router";
 import { useAnimatedReaction, useAnimatedRef } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { Platform, View } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getPlayerBarBottomOffset } from "../navigation/tabBarStyle";
 import {
@@ -31,6 +31,7 @@ import { PlayerBarView } from "./PlayerBarView";
 import { MiniPlayerProgressRing } from "./ui/MiniPlayerProgressRing";
 import {
   MINI_PLAYER_DOCKED_ARTWORK_RADIUS_RATIO,
+  MINI_PLAYER_EXPANDED_EDGE_ARTWORK_RADIUS_RATIO,
   MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO,
 } from "./ui/miniPlayerDockGeometry";
 import {
@@ -116,8 +117,7 @@ export default function PlayerBar() {
   }>();
   const coverReturn = usePodcastCoverReturn();
   const registerCoverTarget = coverReturn?.registerTarget;
-  const prefetchHandoffActive =
-    Platform.OS === "ios" ? coverReturn?.handoff.active : undefined;
+  const prefetchHandoffActive = coverReturn?.handoff.active;
   const prefetchIdle = useRef<number | null>(null);
   const prefetchPlayerRef = useRef<(() => void) | null>(null);
   const [currentListOpen, setCurrentListOpen] = useState(false);
@@ -180,7 +180,7 @@ export default function PlayerBar() {
         ? insets.right === 0
           ? MINI_PLAYER_DOCKED_ARTWORK_RADIUS_RATIO
           : MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO
-        : undefined,
+        : MINI_PLAYER_EXPANDED_EDGE_ARTWORK_RADIUS_RATIO,
       layoutKey: `${playerBarPath}:${bottomOffset}:${miniPlayerCollapsed}:${insets.left}:${insets.right}`,
     });
   }, [
@@ -207,8 +207,8 @@ export default function PlayerBar() {
       return;
     if (prefetchIdle.current !== null) cancelIdleCallback(prefetchIdle.current);
     const isRuntimeCurrent = authService.captureRuntimeGuard();
-    // iOS reveals Home before the cover lands. Its next preloaded route must
-    // not compete with that flight's native commits, even if JS is idle.
+    // Native returns reveal their destination before the cover lands. The next
+    // preloaded route must not compete with that flight, even if JS is idle.
     prefetchIdle.current = requestIdleCallback(
       () => {
         prefetchIdle.current = null;

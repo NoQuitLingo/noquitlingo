@@ -134,6 +134,7 @@ export function PlayerBarView({
     edgeArtworkReady,
     edgeCanvasLayoutStyle,
     edgeCanvasStyle,
+    edgeCoverOpacity,
     impactAge,
     impactStrength,
     artworkLayoutStyle,
@@ -244,6 +245,7 @@ export function PlayerBarView({
                 connection={edgeConnection}
                 pose={dockPose}
                 artworkReady={edgeArtworkReady}
+                coverOpacity={edgeCoverOpacity}
               />
             </Animated.View>
           ) : null}

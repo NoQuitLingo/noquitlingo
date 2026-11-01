@@ -1,0 +1,237 @@
+import type { PropsWithChildren } from "react";
+import { act, renderHook, screen } from "@testing-library/react-native";
+import { Platform, StyleSheet, type View } from "react-native";
+import type { AnimatedRef } from "react-native-reanimated";
+import * as Worklets from "react-native-worklets";
+import { authService, type PodcastEpisode } from "@lumoralingo/api";
+import { usePodcastStore } from "@lumoralingo/store";
+import {
+  PodcastCoverReturnProvider,
+  usePodcastCoverReturn,
+} from "./PodcastCoverReturnTransition";
+
+const pendingRN: Array<() => void> = [];
+const mockTimings: Array<(finished: boolean) => void> = [];
+
+type Bounds = { x: number; y: number; width: number; height: number };
+
+jest.mock("expo-router", () => ({ useIsFocused: () => true }));
+jest.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
+  useActiveMobilePersistenceScopeKey: () => "scope-a",
+}));
+jest.mock("./CurrentPodcastArtwork", () => ({
+  CurrentPodcastArtworkImage: ({ onDisplay }: { onDisplay(): void }) => {
+    require("react").useEffect(onDisplay, [onDisplay]);
+    return null;
+  },
+}));
+jest.mock("react-native-reanimated", () => {
+  const React = require("react");
+  return {
+    ...require("react-native-reanimated/mock"),
+    useReducedMotion: () => false,
+    useSharedValue: (value: unknown) => React.useRef({ value }).current,
+    useAnimatedRef: () =>
+      React.useMemo(
+        () =>
+          Object.assign(
+            (node?: unknown) => (node === undefined ? 1 : undefined),
+            { current: null },
+          ),
+        [],
+      ),
+    measure: (ref: { bounds?: Bounds }) => ({
+      pageX: ref.bounds?.x ?? 0,
+      pageY: ref.bounds?.y ?? 0,
+      width: ref.bounds?.width ?? 390,
+      height: ref.bounds?.height ?? 844,
+    }),
+    withTiming: jest.fn(
+      (
+        target: number,
+        _config: unknown,
+        complete?: (finished: boolean) => void,
+      ) => {
+        if (complete) mockTimings.push(complete);
+        // Hold each animation at its starting value: flight at zero, landing
+        // fade at one. React cleanup must not hard-cut that pending paint.
+        return target === 0 ? 1 : 0;
+      },
+    ),
+  };
+});
+
+function targetRef(bounds: Bounds): AnimatedRef<View> {
+  return Object.assign(() => 1, {
+    bounds,
+    current: {
+      measureInWindow: (callback: (...values: number[]) => void) =>
+        callback(bounds.x, bounds.y, bounds.width, bounds.height),
+    },
+  }) as unknown as AnimatedRef<View>;
+}
+
+function wrapper({ children }: PropsWithChildren) {
+  return <PodcastCoverReturnProvider>{children}</PodcastCoverReturnProvider>;
+}
+
+beforeEach(() => {
+  pendingRN.length = 0;
+  mockTimings.length = 0;
+  jest.replaceProperty(Platform, "OS", "android");
+  jest.spyOn(authService, "captureRuntimeGuard").mockReturnValue(() => true);
+  jest.spyOn(Worklets, "scheduleOnRN").mockImplementation((fn, ...args) => {
+    pendingRN.push(() => fn(...args));
+  });
+  act(() => {
+    usePodcastStore.getState().reset();
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Current episode",
+      audio_url: "https://example.com/episode.mp3",
+    } as PodcastEpisode);
+  });
+});
+afterEach(() => jest.restoreAllMocks());
+
+async function prepareReturn() {
+  const hook = renderHook(() => usePodcastCoverReturn()!, { wrapper });
+  const mini = {
+    episodeId: 42,
+    view: targetRef({ x: 16, y: 700, width: 50, height: 50 }),
+    visible: false,
+    circular: false,
+    cornerRadiusRatio: 12 / 50,
+    layoutKey: "mini",
+  };
+  const full = {
+    episodeId: 42,
+    // A 320pt full frame contains a 318pt face inset by its 1pt border.
+    view: targetRef({ x: 36, y: 201, width: 318, height: 318 }),
+    visible: true,
+    circular: false,
+    layoutKey: "full",
+    ready: true,
+  };
+  await act(async () => {
+    hook.result.current.registerTarget(mini);
+    hook.result.current.registerFullTarget(full);
+  });
+  return { ...hook, mini, full };
+}
+
+function floatingStyle() {
+  return StyleSheet.flatten(
+    screen.getByTestId("podcast-cover-flight", { includeHiddenElements: true })
+      .props.style,
+  );
+}
+
+function floatingOpacity() {
+  return floatingStyle().opacity;
+}
+
+it("lands the opening cover on the full image face with matching corners", async () => {
+  const { result, mini, full, rerender } = await prepareReturn();
+  const owner = {};
+  await act(async () => {
+    result.current.updateSurface(owner, null, false);
+    result.current.registerTarget({ ...mini, visible: true });
+    result.current.registerFullTarget({ ...full, visible: false });
+  });
+  const navigate = jest.fn();
+  act(() => result.current.openFullPlayer(42, navigate));
+  rerender(undefined);
+  expect(result.current.handoff.active.value).toBe(true);
+  expect(navigate).not.toHaveBeenCalled();
+  expect(floatingStyle().borderRadius * (50 / 320)).toBeCloseTo(12);
+  expect(floatingStyle().transform).toEqual([
+    { translateX: 16 },
+    { translateY: 700 },
+    { scaleX: 50 / 320 },
+    { scaleY: 50 / 320 },
+  ]);
+
+  act(() => {
+    result.current.handoff.progress.value = 1;
+    mockTimings[0](true);
+  });
+  rerender(undefined);
+  expect(floatingStyle().borderRadius * (318 / 320)).toBeCloseTo(19);
+  expect(floatingStyle().transform).toEqual([
+    { translateX: 36 },
+    { translateY: 201 },
+    { scaleX: 318 / 320 },
+    { scaleY: 318 / 320 },
+  ]);
+  act(() => pendingRN.shift()!());
+  expect(navigate).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    result.current.updateSurface(owner, null, true);
+    result.current.registerFullTarget(full);
+  });
+  rerender(undefined);
+  expect(result.current.handoff.active.value).toBe(false);
+  expect(floatingOpacity()).toBe(0);
+});
+
+it("unlocks on UI arrival while keeping the landed cover through RN cleanup", async () => {
+  const { result, mini, rerender } = await prepareReturn();
+  const navigate = jest.fn();
+  act(() => result.current.returnToMiniPlayer(42, navigate));
+  expect(result.current.handoff.active.value).toBe(true);
+  expect(mockTimings).toHaveLength(0);
+  // A deliberately delayed RN callback models navigation taking time. Keep
+  // that work before motion instead of parking an untappable cover after it.
+  act(() => pendingRN.shift()!());
+  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(mockTimings).toHaveLength(0);
+  await act(async () => {
+    result.current.registerTarget({ ...mini, visible: true });
+  });
+  expect(mockTimings).toHaveLength(1);
+  act(() => {
+    result.current.handoff.progress.value = 1;
+    mockTimings[0](true);
+  });
+  // Input is ready before RN cleanup, but native paint must remain over the
+  // destination while its renderer catches up. These lifetimes are distinct.
+  rerender(undefined);
+  expect(pendingRN).toHaveLength(1);
+  expect(result.current.handoff.active.value).toBe(false);
+  expect(floatingOpacity()).toBe(1);
+  expect(navigate).toHaveBeenCalledTimes(1);
+  act(() => pendingRN.shift()!());
+  rerender(undefined);
+  expect(floatingOpacity()).toBe(1);
+  expect(result.current.handoff.active.value).toBe(false);
+});
+
+it.each([false, true])(
+  "honors the first reopen and retires landing paint (RN cleanup done: %s)",
+  async (cleanupDone) => {
+    const { result, mini, rerender } = await prepareReturn();
+    act(() => result.current.returnToMiniPlayer(42, jest.fn()));
+    act(() => pendingRN.shift()!());
+    await act(async () => {
+      result.current.registerTarget({ ...mini, visible: true });
+    });
+    act(() => {
+      result.current.handoff.progress.value = 1;
+      mockTimings[0](true);
+    });
+    if (cleanupDone) act(() => pendingRN.shift()!());
+    const reopen = jest.fn();
+    act(() => result.current.openFullPlayer(42, reopen));
+    rerender(undefined);
+    expect(floatingOpacity()).toBe(0);
+    // There is no preloaded full surface in this fixture: the normal-navigation
+    // fallback is expected, but the first intent must never be silently dropped.
+    expect(reopen).toHaveBeenCalledTimes(1);
+    act(() => {
+      while (pendingRN.length) pendingRN.shift()!();
+    });
+    expect(reopen).toHaveBeenCalledTimes(1);
+    expect(result.current.handoff.active.value).toBe(false);
+  },
+);

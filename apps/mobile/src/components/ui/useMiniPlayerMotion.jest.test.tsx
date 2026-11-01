@@ -16,6 +16,15 @@ jest.mock("react-native-reanimated", () => {
   return {
     ...require("react-native-reanimated/mock"),
     useReducedMotion: () => false,
+    // Reanimated's mock leaves interpolation as a no-op. This hook uses only
+    // clamped two-point ranges, which must remain numeric in the fade checks.
+    interpolate: (
+      value: number,
+      [start, end]: number[],
+      [from, to]: number[],
+    ) =>
+      from +
+      (to - from) * Math.max(0, Math.min(1, (value - start) / (end - start))),
     useSharedValue: (value: unknown) => React.useRef({ value }).current,
     useDerivedValue: (compute: () => unknown) => ({
       get value() {
@@ -200,6 +209,82 @@ it("shows the expanded controls on arrival before the rebound finishes", () => {
   expect(backing.opacity).toBe(1);
   expect(details.opacity).toBe(1);
 });
+
+it("reveals the returning plate and chrome without a late material handoff", () => {
+  const { result, rerender } = renderHook(
+    ({ visible }) => {
+      const handoff = {
+        active: useSharedValue(true),
+        destination: useSharedValue<"mini" | "full">("mini"),
+        progress: useSharedValue(0.75),
+      };
+      return {
+        handoff,
+        motion: useMiniPlayerMotion({ edgeDocking: true, visible, handoff }),
+      };
+    },
+    { initialProps: { visible: false } },
+  );
+  // A stale route-hidden flag must not suppress a returning bar. Its canvas
+  // can already supply the plate/shadow, without duplicating the flying cover.
+  act(() => {
+    result.current.motion.edgeArtworkReady.value = true;
+  });
+  rerender({ visible: false });
+  const fading = result.current.motion.visibilityStyle as unknown as {
+    opacity: number;
+  };
+  expect(fading.opacity).toBeGreaterThan(0);
+  expect(fading.opacity).toBeLessThan(1);
+  expect(result.current.motion.detailsStyle).toHaveProperty("opacity", 1);
+  expect(result.current.motion.edgeCanvasStyle).toHaveProperty("opacity", 1);
+  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 0);
+  expect(result.current.motion.edgeCoverOpacity.value).toBe(0);
+  expect(result.current.motion.interactionProps).toHaveProperty(
+    "pointerEvents",
+    "none",
+  );
+  act(() => {
+    result.current.handoff.progress.value = 1;
+  });
+  rerender({ visible: false });
+  expect(result.current.motion.visibilityStyle).toHaveProperty("opacity", 1);
+  expect(result.current.motion.detailsStyle).toHaveProperty("opacity", 1);
+  // Arrival changes cover/input ownership, not the already-painted plate.
+  act(() => {
+    result.current.handoff.active.value = false;
+  });
+  rerender({ visible: true });
+  expect(result.current.motion.detailsStyle).toHaveProperty("opacity", 1);
+  expect(result.current.motion.edgeCanvasStyle).toHaveProperty("opacity", 1);
+  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 0);
+  expect(result.current.motion.edgeCoverOpacity.value).toBe(1);
+  expect(result.current.motion.interactionProps).toHaveProperty(
+    "pointerEvents",
+    "box-none",
+  );
+});
+
+it.each([
+  { visible: false, active: false, destination: "mini" as const },
+  { visible: true, active: true, destination: "full" as const },
+])(
+  "keeps hidden/outgoing chrome suppressed ($destination, active $active)",
+  (props) => {
+    const { result } = renderHook(() =>
+      useMiniPlayerMotion({
+        edgeDocking: true,
+        visible: props.visible,
+        handoff: {
+          active: useSharedValue(props.active),
+          destination: useSharedValue<"mini" | "full">(props.destination),
+          progress: useSharedValue(0),
+        },
+      }),
+    );
+    expect(result.current.detailsStyle).toHaveProperty("opacity", 0);
+  },
+);
 
 it("gives admitted artwork the glass and shadow while retaining native fallback and handoff", () => {
   const { result, rerender } = renderHook(() => {

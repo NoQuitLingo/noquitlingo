@@ -84,11 +84,13 @@ export function MiniPlayerEdgeConnection({
   connection,
   pose,
   artworkReady,
+  coverOpacity,
 }: {
   artwork: MiniPlayerEdgeArtwork;
   connection: DerivedValue<MiniPlayerLiquidConnection>;
   pose: DerivedValue<MiniPlayerLiquidPose>;
   artworkReady: SharedValue<boolean>;
+  coverOpacity: DerivedValue<number>;
 }) {
   const { colors, colorScheme } = useMobileTheme();
   const fileImage = useImage(
@@ -223,34 +225,38 @@ export function MiniPlayerEdgeConnection({
             />
           </RoundedRect>
         </CanvasGroup>
-        {/* Only the cover+liquid silhouette casts the dock's compact shadow.
-            A broad glass shadow would linger to its left after the bar folds. */}
-        <CanvasGroup opacity={lift}>
+        {/* During a return the plate above can paint, but the floating cover
+            remains the sole image owner until it lands. */}
+        <CanvasGroup opacity={coverOpacity}>
+          {/* Only the cover+liquid silhouette casts the dock's compact shadow.
+              A broad glass shadow would linger to its left after folding. */}
+          <CanvasGroup opacity={lift}>
+            <CanvasPath path={silhouette}>
+              <Shadow
+                dx={0}
+                dy={5}
+                blur={5}
+                color={rgbaToken(
+                  colors.overlay.scrimRgb,
+                  colorScheme === "dark" ? 0.5 : 0.25,
+                )}
+                shadowOnly
+              />
+            </CanvasPath>
+          </CanvasGroup>
+          <CanvasPath path={silhouette} color={colors.surface.mediaCanvas} />
           <CanvasPath path={silhouette}>
-            <Shadow
-              dx={0}
-              dy={5}
-              blur={5}
-              color={rgbaToken(
-                colors.overlay.scrimRgb,
-                colorScheme === "dark" ? 0.5 : 0.25,
-              )}
-              shadowOnly
+            {/* One texture and one outer clip for cover and wet connection:
+                no internal clip seam or independently moving duplicate. */}
+            <ImageShader
+              image={image}
+              rect={imageRect}
+              fit="cover"
+              tx="clamp"
+              ty="clamp"
             />
           </CanvasPath>
         </CanvasGroup>
-        <CanvasPath path={silhouette} color={colors.surface.mediaCanvas} />
-        <CanvasPath path={silhouette}>
-          {/* One texture and one outer clip for both cover and wet connection:
-              no internal native clip seam and no independently moving duplicate. */}
-          <ImageShader
-            image={image}
-            rect={imageRect}
-            fit="cover"
-            tx="clamp"
-            ty="clamp"
-          />
-        </CanvasPath>
       </CanvasGroup>
     </Canvas>
   );

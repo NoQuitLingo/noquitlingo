@@ -10,10 +10,10 @@ describe("podcast player presentation", () => {
     });
   });
 
-  it("preserves Android transparent presentation and deferred return navigation", () => {
+  it("keeps Android transparent but commits Back before return motion", () => {
     expect(getPodcastPlayerPresentation("android")).toEqual({
       presentation: "transparentModal",
-      navigateOnReturnStart: false,
+      navigateOnReturnStart: true,
     });
   });
 });

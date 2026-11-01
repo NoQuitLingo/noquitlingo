@@ -43,7 +43,10 @@ import { usePodcastStore } from "@lumoralingo/store";
 import type { PlayerBarHandoff } from "../../components/ui/useMiniPlayerMotion";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
 import { CurrentPodcastArtworkImage } from "./CurrentPodcastArtwork";
-import { getPodcastPlayerArtworkSize } from "./playerLayout";
+import {
+  getPodcastCoverCornerRadius,
+  getPodcastPlayerArtworkSize,
+} from "./playerLayout";
 import { getPodcastPlayerPresentation } from "./podcastPlayerPresentation";
 
 type Bounds = { x: number; y: number; width: number; height: number };
@@ -115,6 +118,13 @@ const MOTION = {
   easing: Easing.inOut(Easing.cubic),
   reduceMotion: ReduceMotion.System,
 };
+// Native opacity and the Skia destination can present on adjacent frames.
+// Blend only at the landed pose; input still releases immediately on arrival.
+const LANDING_BLEND = {
+  duration: 90,
+  easing: Easing.in(Easing.cubic),
+  reduceMotion: ReduceMotion.System,
+};
 const INITIAL_POSE: Pose = { x: 0, y: 0, width: 40, height: 40, radius: 6 };
 
 function measureView(ref: RefObject<View | null>): Promise<Bounds | null> {
@@ -161,6 +171,8 @@ export function PodcastCoverReturnProvider({
   const active = useSharedValue(false);
   const progress = useSharedValue(1);
   const destination = useSharedValue<PlayerSize>("mini");
+  const arrivedFlightId = useSharedValue(0);
+  const floatingCoverOpacity = useSharedValue(0);
   const fromPose = useSharedValue<Pose>(INITIAL_POSE);
   const toPose = useSharedValue<Pose>(INITIAL_POSE);
   const reduceMotion = useReducedMotion();
@@ -198,7 +210,7 @@ export function PodcastCoverReturnProvider({
   );
 
   const finish = useCallback(
-    (id: number) => {
+    (id: number, keepLandingCover = false) => {
       if (id !== sequence.current) return;
       sequence.current += 1;
       flight.current = null;
@@ -209,31 +221,43 @@ export function PodcastCoverReturnProvider({
         cancelAnimation(progress);
         active.value = false;
         progress.value = 1;
+        if (!keepLandingCover) {
+          cancelAnimation(floatingCoverOpacity);
+          floatingCoverOpacity.value = 0;
+        }
       })();
     },
-    [active, progress],
+    [active, floatingCoverOpacity, progress],
   );
 
   const finishIfReady = useCallback(() => {
     const current = flight.current;
     if (!current?.motionDone) return;
     const target = targets.current[current.destination];
+    const isCurrent = current.isCurrent();
     if (
-      !current.isCurrent() ||
+      !isCurrent ||
       (target?.visible &&
         target.episodeId === current.episodeId &&
         target.ready !== false)
     ) {
-      finish(current.id);
+      // Normal RN cleanup must not cut short the independent landing blend.
+      // Withdrawal/cancellation still removes the floating paint immediately.
+      finish(
+        current.id,
+        isCurrent &&
+          current.destination === "mini" &&
+          arrivedFlightId.value === current.id,
+      );
     }
-  }, [finish]);
+  }, [arrivedFlightId, finish]);
 
   const motionFinished = useCallback(
     (id: number) => {
       if (flight.current?.id !== id) return;
       flight.current.motionDone = true;
-      // Commit deferred navigation after motion; an iOS card return has already
-      // navigated to reveal Home, so its navigateOnce callback is now a no-op.
+      // Native returns already navigated before motion. Opening the full
+      // player still defers its route commit until the cover has arrived.
       flight.current.navigate();
       finishIfReady();
     },
@@ -247,14 +271,7 @@ export function PodcastCoverReturnProvider({
         if (!bounds || targets.current[size] !== target) return;
         const pose = {
           ...bounds,
-          radius:
-            target.cornerRadiusRatio !== undefined
-              ? Math.min(bounds.width, bounds.height) * target.cornerRadiusRatio
-              : target.circular
-                ? Math.min(bounds.width, bounds.height) / 2
-                : size === "full"
-                  ? 16
-                  : 6,
+          radius: getPodcastCoverCornerRadius(bounds, target, size),
         };
         known.current[size] = {
           episodeId: target.episodeId,
@@ -313,6 +330,11 @@ export function PodcastCoverReturnProvider({
       source: AnimatedRef<View>,
       navigate: () => void,
     ) => {
+      // UI arrival releases input before its RN cleanup is delivered. A first
+      // tap in that interval must retire the landed return, not be discarded.
+      if (flight.current?.id === arrivedFlightId.value) {
+        finish(flight.current.id);
+      }
       if (flight.current) {
         if (from === "full" && flight.current.destination === "full") {
           finish(flight.current.id);
@@ -333,6 +355,10 @@ export function PodcastCoverReturnProvider({
       ) {
         // A first/unmeasured destination gets ordinary navigation, never a cover
         // parked on screen while waiting for an arbitrary mount deadline.
+        runOnUI(() => {
+          cancelAnimation(floatingCoverOpacity);
+          floatingCoverOpacity.value = 0;
+        })();
         navigate();
         return;
       }
@@ -373,7 +399,14 @@ export function PodcastCoverReturnProvider({
             y: end.y - host.pageY,
           };
           progress.value = withTiming(1, MOTION, (completed) => {
-            if (completed) scheduleOnRN(motionFinished, id);
+            if (!completed) return;
+            // Unlock immediately, revealing the destination renderer. Retain
+            // the identical landed image over it briefly: a native hard cut
+            // can beat Skia's next picture and expose one blank frame.
+            arrivedFlightId.value = id;
+            active.value = false;
+            floatingCoverOpacity.value = withTiming(0, LANDING_BLEND);
+            scheduleOnRN(motionFinished, id);
           });
         })();
       };
@@ -392,9 +425,14 @@ export function PodcastCoverReturnProvider({
         finish(id);
       }, 2500);
       const end = landing.pose;
-      const sourceRadius = from === "full" ? 16 : 6;
+      // A mini source may be inset or docked, not the old 40pt/6pt tile.
+      // Capture only its shape, not the registration's native ref, on the UI thread.
+      const sourceShape = {
+        circular: targets.current[from]?.circular ?? false,
+        cornerRadiusRatio: targets.current[from]?.cornerRadiusRatio,
+      };
       // Prepare geometry and hide the original cover in one UI-thread turn.
-      // An iOS return holds this opaque pose while its card is removed.
+      // A native return holds this opaque pose while its route is removed.
       runOnUI(() => {
         // Fabric's measure binding throws for a detached null shadow-node ref,
         // rather than returning null. A route can retire before this UI turn.
@@ -413,11 +451,13 @@ export function PodcastCoverReturnProvider({
           y: origin.pageY - host.pageY,
           width: origin.width,
           height: origin.height,
-          radius: sourceRadius,
+          radius: getPodcastCoverCornerRadius(origin, sourceShape, from),
         };
         toPose.value = { ...end, x: end.x - host.pageX, y: end.y - host.pageY };
         destination.value = to;
         progress.value = 0;
+        cancelAnimation(floatingCoverOpacity);
+        floatingCoverOpacity.value = 1;
         active.value = true;
         if (navigateOnStart) {
           // The measured, newly visible mini target starts motion after the
@@ -432,8 +472,10 @@ export function PodcastCoverReturnProvider({
     },
     [
       active,
+      arrivedFlightId,
       destination,
       finish,
+      floatingCoverOpacity,
       fromPose,
       imageIdentity,
       motionFinished,
@@ -540,7 +582,7 @@ export function PodcastCoverReturnProvider({
     const scaleX = width / imageSize;
     const scaleY = height / imageSize;
     return {
-      opacity: active.value ? 1 : 0,
+      opacity: floatingCoverOpacity.value,
       borderRadius:
         (a.radius + (b.radius - a.radius) * p) / Math.min(scaleX, scaleY),
       transform: [
@@ -570,6 +612,7 @@ export function PodcastCoverReturnProvider({
           {children}
           {episode ? (
             <Animated.View
+              testID="podcast-cover-flight"
               pointerEvents="none"
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"

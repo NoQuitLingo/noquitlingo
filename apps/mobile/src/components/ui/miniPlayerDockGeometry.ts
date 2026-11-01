@@ -3,6 +3,9 @@ export const MINI_PLAYER_GUTTER = 12;
 const DOCKED_HIT_WIDTH = 68;
 export const MINI_PLAYER_EDGE_COVER_SIZE = 56;
 const EXPANDED_EDGE_COVER_INSET = 3;
+export const MINI_PLAYER_EXPANDED_EDGE_ARTWORK_RADIUS_RATIO =
+  (15 - EXPANDED_EDGE_COVER_INSET) /
+  (MINI_PLAYER_EDGE_COVER_SIZE - EXPANDED_EDGE_COVER_INSET * 2);
 const DOCKED_VISIBLE_FRACTION = 0.85;
 // The joined cover and bar rebound together within the outer screen gutter.
 const EXPANDED_REBOUND_LIMIT = 4;
@@ -72,7 +75,9 @@ export function getMiniPlayerDockPose(
     : 40;
   const foldedSize = atScreenEdge ? MINI_PLAYER_EDGE_COVER_SIZE : 44;
   const size = expandedSize + (foldedSize - expandedSize) * p;
-  const expandedRadius = edgeDocking ? 15 - EXPANDED_EDGE_COVER_INSET : 6;
+  const expandedRadius = edgeDocking
+    ? expandedSize * MINI_PLAYER_EXPANDED_EDGE_ARTWORK_RADIUS_RATIO
+    : 6;
   const radiusRatio = atScreenEdge
     ? MINI_PLAYER_DOCKED_ARTWORK_RADIUS_RATIO
     : MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO;

@@ -165,6 +165,20 @@ export function useMiniPlayerMotion({
   const chromeMotion = useDerivedValue(() =>
     getMiniPlayerChromeMotion(basePose.value),
   );
+  const returningToMini = useDerivedValue(() =>
+    Boolean(handoff?.active.value && handoff.destination.value === "mini"),
+  );
+  const edgeCanvasVisible = useDerivedValue(
+    () =>
+      basePose.value.atScreenEdge &&
+      (visible || returningToMini.value) &&
+      (!handoff?.active.value || returningToMini.value),
+  );
+  // The plate can arrive with its shadow while the floating image still owns
+  // the cover. Only the cover/liquid paint waits for the actual landing.
+  const edgeCoverOpacity = useDerivedValue(() =>
+    handoff?.active.value ? 0 : 1,
+  );
 
   // Contact starts one finite animation, not a permanently ticking frame loop.
   // Do not gate this on `moving`: the spring may finish on the contact frame
@@ -546,24 +560,23 @@ export function useMiniPlayerMotion({
   );
 
   const visibilityStyle = useAnimatedStyle(() => ({
-    opacity:
-      handoff?.active.value && handoff.destination.value === "mini"
-        ? interpolate(
-            handoff.progress.value,
-            [0.55, 0.9],
-            [0, 1],
-            Extrapolation.CLAMP,
-          )
-        : !visible
-          ? 0
-          : handoff?.active.value
-            ? interpolate(
-                handoff.progress.value,
-                [0, 0.3],
-                [1, 0],
-                Extrapolation.CLAMP,
-              )
-            : 1,
+    opacity: returningToMini.value
+      ? interpolate(
+          handoff?.progress.value ?? 0,
+          [0.55, 0.9],
+          [0, 1],
+          Extrapolation.CLAMP,
+        )
+      : !visible
+        ? 0
+        : handoff?.active.value
+          ? interpolate(
+              handoff.progress.value,
+              [0, 0.3],
+              [1, 0],
+              Extrapolation.CLAMP,
+            )
+          : 1,
   }));
   const interactionProps = useAnimatedProps<ViewProps>(() => ({
     pointerEvents: !visible || handoff?.active.value ? "none" : "box-none",
@@ -602,13 +615,11 @@ export function useMiniPlayerMotion({
   // WITH opacity, not in a separate static style. Cover motion stays synchronous.
   const orderedChromeFade = Platform.OS === "android";
   const backingStyle = useAnimatedStyle<ViewStyle>(() => ({
-    // An admitted canvas paints the glass with its cover so their leading edges
-    // cannot present on different frames. Retain native glass for decode fallback
-    // and the full-player handoff, which temporarily hides the whole canvas.
+    // An admitted canvas owns the plate even during a return flight, so its
+    // Color Echo and shadow do not pop in after navigation. Keep native glass
+    // for decode fallback and the outgoing full-player handoff.
     opacity:
-      edgeArtworkReady.value &&
-      basePose.value.atScreenEdge &&
-      !handoff?.active.value
+      edgeArtworkReady.value && edgeCanvasVisible.value
         ? 0
         : chromeOpacity.value.backing,
     ...(orderedChromeFade ? { backfaceVisibility: "visible" } : {}),
@@ -710,11 +721,18 @@ export function useMiniPlayerMotion({
   const rowMotionStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: chromeMotion.value.contentOffsetX }],
   }));
-  const detailsStyle = useAnimatedStyle<ViewStyle>(() => ({
-    opacity:
-      !visible || handoff?.active.value ? 0 : chromeOpacity.value.details,
-    ...(orderedChromeFade ? { backfaceVisibility: "visible" } : {}),
-  }));
+  const detailsStyle = useAnimatedStyle<ViewStyle>(() => {
+    // The parent already fades in the returning bar with its glass. Do not
+    // withhold its title/buttons until navigation retires the cover flight;
+    // the route can still mark the mini hidden while that flight is landing.
+    return {
+      opacity:
+        returningToMini.value || (visible && !handoff?.active.value)
+          ? chromeOpacity.value.details
+          : 0,
+      ...(orderedChromeFade ? { backfaceVisibility: "visible" } : {}),
+    };
+  });
   const progressRingLayoutStyle = useAnimatedStyle(() => {
     const pose = getMiniPlayerDockPose(
       width.value,
@@ -845,8 +863,7 @@ export function useMiniPlayerMotion({
   const edgeCanvasStyle = useAnimatedStyle(() => ({
     // The canvas is a stationary sibling of the moving hit surface. Do not
     // cancel a parent's native transform with a separately presented canvas.
-    opacity:
-      !visible || handoff?.active.value || !basePose.value.atScreenEdge ? 0 : 1,
+    opacity: edgeCanvasVisible.value ? 1 : 0,
   }));
 
   return {
@@ -874,6 +891,7 @@ export function useMiniPlayerMotion({
     edgeArtworkReady,
     edgeCanvasLayoutStyle,
     edgeCanvasStyle,
+    edgeCoverOpacity,
     impactAge,
     impactStrength,
     artworkLayoutStyle,

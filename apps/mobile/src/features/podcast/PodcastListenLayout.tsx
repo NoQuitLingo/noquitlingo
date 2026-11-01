@@ -16,7 +16,12 @@ import {
   createThemedStyles,
   useThemedStyles,
 } from "../../theme";
-import { getPodcastPlayerArtworkSize } from "./playerLayout";
+import {
+  getPodcastPlayerArtworkSize,
+  PODCAST_PLAYER_ARTWORK_BORDER_WIDTH,
+  PODCAST_PLAYER_ARTWORK_FACE_RADIUS,
+  PODCAST_PLAYER_ARTWORK_FRAME_RADIUS,
+} from "./playerLayout";
 
 // Shared presentation for normal listening, independent of Podcast stores/routes.
 export function PodcastListenHeader({
@@ -79,6 +84,7 @@ export function PodcastArtworkTitleStage({
   titleLabel,
 }: {
   artwork: ReactNode;
+  /** Measures the image face, excluding the decorative frame's border. */
   artworkRef?: Ref<View>;
   onArtworkLayout?: (event: LayoutChangeEvent) => void;
   artworkVisibilityStyle?: AnimatedProps<ViewProps>["style"];
@@ -89,6 +95,7 @@ export function PodcastArtworkTitleStage({
   titleLabel?: string;
 }) {
   const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
+  const s = useThemedStyles(styles);
   const viewport = useWindowDimensions();
   const size = getPodcastPlayerArtworkSize(viewport);
   const safeArtworkAspectRatio =
@@ -118,18 +125,25 @@ export function PodcastArtworkTitleStage({
   return (
     <>
       <Animated.View
-        ref={artworkRef}
         onLayout={onArtworkLayout}
         collapsable={false}
         testID="normal-player-artwork"
-        className="rounded-2xl bg-surface-card border border-border-default shadow-xl mb-8 overflow-hidden"
+        className="bg-surface-card shadow-xl mb-8 overflow-hidden"
         style={[
+          s.artworkFrame,
           STYLE_BORDER_DEFAULT,
           artworkDimensions,
           artworkVisibilityStyle,
         ]}
       >
-        {artwork}
+        <View
+          ref={artworkRef}
+          collapsable={false}
+          testID="normal-player-artwork-face"
+          style={s.artworkFace}
+        >
+          {artwork}
+        </View>
       </Animated.View>
       {onTitlePress ? (
         <TouchableOpacity
@@ -192,6 +206,15 @@ export function PodcastListenBody({
   );
 }
 const styles = createThemedStyles(() => ({
+  artworkFrame: {
+    borderRadius: PODCAST_PLAYER_ARTWORK_FRAME_RADIUS,
+    borderWidth: PODCAST_PLAYER_ARTWORK_BORDER_WIDTH,
+  },
+  artworkFace: {
+    flex: 1,
+    borderRadius: PODCAST_PLAYER_ARTWORK_FACE_RADIUS,
+    overflow: "hidden",
+  },
   actionRow: { flexDirection: "row", gap: 6, paddingLeft: 1, paddingRight: 1 },
   actionScroller: { width: "100%", overflow: "hidden" },
   skipButton: {
