@@ -364,7 +364,7 @@ describe("native PDF host lifetime", () => {
     },
   );
   it.each(["origin", "origin-slash", "reader-url"])(
-    "removes the loading overlay only for session-bound READY from the %s message URL",
+    "keeps loading until a session-bound canvas follows READY from the %s message URL",
     async (kind) => {
       renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
       await screen.findByTestId("native-pdf-webview");
@@ -402,6 +402,24 @@ describe("native PDF host lifetime", () => {
       expect(screen.getByText("Loading PDF…")).toBeTruthy();
       await act(async () => {
         message(props, ready, owner, url);
+      });
+      expect(screen.getByText("Loading PDF…")).toBeTruthy();
+      const rendered = {
+        type: "PDF_PAGE_RENDERED",
+        sourceId: owner.sourceId,
+        pageIndex: 0,
+      };
+      await act(async () => {
+        message(
+          props,
+          rendered,
+          { ...owner, id: "another-reader-session" },
+          url,
+        );
+      });
+      expect(screen.getByText("Loading PDF…")).toBeTruthy();
+      await act(async () => {
+        message(props, rendered, owner, url);
       });
       expect(screen.queryByText("Loading PDF…")).toBeNull();
     },
@@ -638,6 +656,12 @@ describe("native PDF host lifetime", () => {
         type: "PDF_READY",
         sourceId: owner.sourceId,
         pageCount: 3,
+        documentRevision: `sha256:${"a".repeat(64)}`,
+      });
+      message(props, {
+        type: "PDF_PAGE_RENDERED",
+        sourceId: owner.sourceId,
+        pageIndex: 0,
         documentRevision: `sha256:${"a".repeat(64)}`,
       });
     });

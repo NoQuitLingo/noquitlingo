@@ -1035,7 +1035,7 @@ function NativePdfReaderLifetime({
             }}
           />
         ) : null}
-        {loadingToken || (!readerReady && !error) ? (
+        {loadingToken || ((!readerReady || !pageRendered) && !error) ? (
           <View style={themedStyles.loadingOverlay} pointerEvents="auto">
             <ActivityIndicator color={colors.action.primaryBg} />
             <Text style={themedStyles.loadingText}>
