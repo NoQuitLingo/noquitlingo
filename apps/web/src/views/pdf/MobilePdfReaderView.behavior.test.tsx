@@ -28,9 +28,10 @@ const nativeMessage = (message: string) =>
   new MessageEvent("message", {
     data: wrapPdfReaderMessage(nativeSession, message),
   });
+const nativeHost = vi.hoisted(() => ({ active: true }));
 vi.mock("../../lib/nativePdfSession", () => ({
   getNativePdfSession: () => nativeSession,
-  isNativePdfSessionActive: () => true,
+  isNativePdfSessionActive: () => nativeHost.active,
 }));
 vi.mock("./useWebPdfReadModel", () => import("./pdfReadModelTestAdapter"));
 vi.mock("../../lib/webClientCache", async () => ({
@@ -180,6 +181,13 @@ import {
   restartPdfReadModelTestRuntime,
 } from "./pdfReadModelTestAdapter";
 
+const waitForNativeBook = (sourceId: string, title: string) =>
+  waitFor(() =>
+    expect(bridgeMocks.postPdfReaderMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "PDF_READY", sourceId, title }),
+    ),
+  );
+
 function NavigateToBookTwoButton() {
   const navigate = useNavigate();
   return (
@@ -206,6 +214,7 @@ function createDeferred<T>() {
 
 describe("MobilePdfReaderView", () => {
   beforeEach(() => {
+    nativeHost.active = true;
     clearPdfAnnotationApiTestState();
     vi.restoreAllMocks();
     // Vitest 4 restores spies separately from module mock implementations/queues.
@@ -321,6 +330,27 @@ describe("MobilePdfReaderView", () => {
     });
     runtimeMocks.isMobilePdfDiagnosticsEnabled.mockReturnValue(false);
   });
+
+  it.each([true, false])(
+    "shows the document heading only without a native host (native: %s)",
+    async (hasNativeHost) => {
+      nativeHost.active = hasNativeHost;
+      render(
+        <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+          <Routes>
+            <Route
+              path="/mobile-pdf/:itemId"
+              element={<MobilePdfReaderView />}
+            />
+          </Routes>
+        </MemoryRouter>,
+      );
+      await screen.findByText("Page 1 of 1");
+      const heading = screen.queryByRole("heading", { name: "Book One" });
+      if (hasNativeHost) expect(heading).toBeNull();
+      else expect(heading).toBeInTheDocument();
+    },
+  );
 
   it("prioritizes the resumed canvas before rendering adjacent pages", async () => {
     const bundle = await pdfApiMocks.getPdfBundle();
@@ -875,7 +905,7 @@ describe("MobilePdfReaderView", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText("Book One")).toBeVisible();
+    await waitForNativeBook("pdf:book-one:0", "Book One");
     expect(
       screen.queryByRole("button", { name: "Scan current page with OCR" }),
     ).toBeNull();
@@ -1219,7 +1249,7 @@ describe("MobilePdfReaderView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Open book two" }));
 
-    await waitFor(() => expect(screen.getByText("Book Two")).toBeVisible());
+    await waitForNativeBook("pdf:book-two:0", "Book Two");
     expect(screen.queryByRole("button", { name: "mock page" })).toBeNull();
     expect(screen.getByText("Loading PDF…")).toBeVisible();
   });
@@ -1319,7 +1349,7 @@ describe("MobilePdfReaderView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Open book two" }));
 
-    await waitFor(() => expect(screen.getByText("Book Two")).toBeVisible());
+    await waitForNativeBook("pdf:book-two:0", "Book Two");
     await screen.findByRole("button", { name: "mock page" });
     expect(document.querySelector("[data-pdf-selection-menu]")).toBeNull();
   });
@@ -1372,12 +1402,12 @@ describe("MobilePdfReaderView", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Book One");
+    await waitForNativeBook("pdf:book-one:0", "Book One");
     window.dispatchEvent(nativeMessage("refresh"));
     await waitFor(() => expect(bookOneAnnotationCalls).toBe(2));
 
     fireEvent.click(screen.getByRole("button", { name: "Open book two" }));
-    await waitFor(() => expect(screen.getByText("Book Two")).toBeVisible());
+    await waitForNativeBook("pdf:book-two:0", "Book Two");
 
     staleRefresh.resolve({
       items: [
@@ -1445,12 +1475,12 @@ describe("MobilePdfReaderView", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Book One");
+    await waitForNativeBook("pdf:book-one:0", "Book One");
     window.dispatchEvent(nativeMessage("refresh"));
     await waitFor(() => expect(bookOneAnnotationCalls).toBe(2));
 
     fireEvent.click(screen.getByRole("button", { name: "Open book two" }));
-    await waitFor(() => expect(screen.getByText("Book Two")).toBeVisible());
+    await waitForNativeBook("pdf:book-two:0", "Book Two");
     fireEvent.click(screen.getByRole("button", { name: "Open book one" }));
     await waitFor(() => expect(bookOneAnnotationCalls).toBe(3));
 
@@ -1556,7 +1586,7 @@ describe("MobilePdfReaderView", () => {
       await screen.findByRole("button", { name: "mock canvas rendered" }),
     );
     const retry = await screen.findByRole("button", { name: "Try again" });
-    expect(screen.getByText("Book One")).toBeVisible();
+    expect(screen.getByText("Page 1 of 1")).toBeVisible();
     expect(windows).toBe(1);
     fireEvent.pointerDown(retry);
     fireEvent.touchStart(retry);
@@ -1862,7 +1892,7 @@ describe("MobilePdfReaderView", () => {
       );
       await waitFor(() => expect(bookOneWindowCalls).toBe(1));
       fireEvent.click(screen.getByRole("button", { name: "Open book two" }));
-      await screen.findByText("Book Two");
+      await waitForNativeBook("pdf:book-two:0", "Book Two");
       fireEvent.click(screen.getByRole("button", { name: "Open book one" }));
       await screen.findByText("Page 19 of 30");
       fireEvent.click(
