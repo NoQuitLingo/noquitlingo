@@ -15,6 +15,7 @@ from app.services.content.reading.book_conversion_service import (
     _resolve_converter_binary,
 )
 from app.services.content.reading.epub_import_builder import (
+    EpubImportError,
     EpubImportSummary,
     build_epub_import_candidate,
 )
@@ -109,7 +110,12 @@ def _prepare_reading_generation(
                 raise ReadingPreparationError(
                     "content_upload.index_failed", retryable=True
                 )
-        summary = build_epub_import_candidate(
-            render, candidate_dir, filename=filename, source_item_id=epub_item_id
-        )
+        try:
+            summary = build_epub_import_candidate(
+                render, candidate_dir, filename=filename, source_item_id=epub_item_id
+            )
+        except EpubImportError:
+            # Candidate rejection is a content preparation failure. Repeating the
+            # same bytes cannot make an empty or out-of-bounds candidate usable.
+            raise ReadingPreparationError("content_upload.index_failed") from None
     return ReadingPreparation(title, format_name, summary)

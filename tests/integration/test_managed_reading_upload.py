@@ -48,6 +48,11 @@ from app.services.core.storage_materialization import (
 )
 from app.services.core.storage_workspace import StorageWorkspaces
 from tests.helpers.managed_storage import fake_s3
+from tests.helpers.epub_fixtures import (
+    EpubDocument,
+    EpubFixtureSpec,
+    write_epub_fixture,
+)
 from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.test_epub_import_builder import image_book
 
@@ -488,6 +493,41 @@ async def test_request_cancellation_after_claim_commit_preserves_received_genera
     assert (
         await module.get(user_id="alice", upload_id=outcome.claim_id)
     ).status == "ready"
+
+
+@pytest.mark.asyncio
+async def test_epub_without_readable_units_reports_content_failure(
+    reading_upload, tmp_path
+):
+    module, files, sessions, store, _ = reading_upload
+    source = write_epub_fixture(
+        tmp_path / "short.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="chapter",
+                    href="chapter.xhtml",
+                    title="Chapter",
+                    body="<p>This is the first sentence. This is the second sentence.</p>",
+                )
+            ]
+        ),
+    )
+    first = await module.accept(
+        user_id="alice", upload=uploaded("short.epub", source.read_bytes())
+    )
+    await module._process_asset(first.asset_id)
+    failed = await module.get(user_id="alice", upload_id=first.upload_id)
+    assert failed.status == "failed"
+    assert failed.error.code == "content_upload.index_failed"
+    assert failed.error.retryable is False
+    assert not list(store.incoming_root.iterdir())
+    assert files.workspaces.budget.used_bytes == 0
+    async with sessions() as db:
+        assert (
+            await db.scalar(select(func.count()).select_from(ContentPublication)) == 0
+        )
+        assert await db.scalar(select(func.count()).select_from(LibraryEntry)) == 0
 
 
 @pytest.mark.asyncio
