@@ -1,6 +1,6 @@
 import React from "react";
 import { Text } from "react-native";
-import { act, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { focusManager } from "@tanstack/react-query";
 import type { PodcastEpisode } from "@lumoralingo/api";
 import {
@@ -20,6 +20,7 @@ let mockWarm: MediaReadCache["warm"];
 const mockListeners = new Set<(event: MediaCacheChange) => void>();
 const mockRead = jest.fn();
 const mockLoad = jest.fn();
+const mockSnapshot = jest.fn();
 const mockReleaseFile = jest.fn();
 const mockReleaseImage = jest.fn();
 const decodedImage = { width: 512, height: 512, release: mockReleaseImage };
@@ -62,6 +63,10 @@ jest.mock("expo-image", () => {
   };
 });
 jest.mock("lucide-react-native", () => ({ Headphones: "Headphones" }));
+jest.mock("@shopify/react-native-skia", () => ({
+  ImageFormat: { PNG: 0 },
+  makeImageFromView: (...args: unknown[]) => mockSnapshot(...args),
+}));
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -117,6 +122,7 @@ beforeEach(() => {
   mockListeners.clear();
   mockRead.mockReset().mockImplementation(async () => file());
   mockLoad.mockReset().mockResolvedValue(decodedImage);
+  mockSnapshot.mockReset().mockResolvedValue(null);
 });
 afterEach(() => {
   focusManager.setFocused(undefined);
@@ -225,6 +231,56 @@ it("shares no-store display bytes with the liquid without native URL loading or 
   expect(mockLoad).not.toHaveBeenCalled();
   view.unmount();
   expect(mockReleaseFile).toHaveBeenCalled();
+});
+
+it("shares a displayed HTTP fallback with the liquid and withdraws it on denial", async () => {
+  mockRead.mockRejectedValue(new Error("Disk unavailable"));
+  const dispose = jest.fn();
+  mockSnapshot.mockResolvedValue({
+    encodeToBase64: () => "DISPLAYED_PIXELS",
+    dispose,
+  });
+  render(tree("mini"));
+  await act(async () => {});
+  expect(screen.getByTestId("mini").props.source.uri).toMatch(/^https:/);
+  expect(edgeSource()).toBeNull();
+
+  await act(async () => fireEvent(screen.getByTestId("mini"), "display"));
+  expect(edgeSource()).toMatchObject({
+    kind: "display-bytes",
+    base64: "DISPLAYED_PIXELS",
+  });
+  expect(mockLoad).not.toHaveBeenCalled();
+  expect(dispose).toHaveBeenCalledTimes(1);
+
+  await act(async () => fireEvent(screen.getByTestId("mini"), "display"));
+  expect(mockSnapshot).toHaveBeenCalledTimes(1);
+  await act(async () => emit({ kind: "denied", scope: "account-a" }));
+  expect(edgeSource()).toBeNull();
+});
+
+it("discards a late displayed-image snapshot after an account ABA", async () => {
+  mockRead.mockRejectedValue(new Error("Disk unavailable"));
+  const snapshot = deferred<{
+    encodeToBase64(): string;
+    dispose(): void;
+  }>();
+  mockSnapshot.mockReturnValue(snapshot.promise);
+  render(tree("mini"));
+  await act(async () => {});
+  act(() => fireEvent(screen.getByTestId("mini"), "display"));
+  await act(async () => {
+    mockAdmission = { scope: "account-b", epoch: 1 };
+    emit({ kind: "scope", scope: "account-b" });
+    mockAdmission = { scope: "account-a", epoch: 2 };
+    emit({ kind: "scope", scope: "account-a" });
+  });
+  const dispose = jest.fn();
+  await act(async () =>
+    snapshot.resolve({ encodeToBase64: () => "OBSOLETE_PIXELS", dispose }),
+  );
+  expect(edgeSource()).toBeNull();
+  expect(dispose).toHaveBeenCalledTimes(1);
 });
 
 it("does not acquire artwork without a current episode", async () => {

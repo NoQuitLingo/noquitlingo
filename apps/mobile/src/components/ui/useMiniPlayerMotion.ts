@@ -37,6 +37,7 @@ import {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { rgbaToken } from "../../styles/tokens";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import {
@@ -114,6 +115,8 @@ export function useMiniPlayerMotion({
     };
   }, [controlledCollapsed, onCollapsedChange]);
   const generation = useSharedValue(0);
+  const hapticGeneration = useSharedValue(-1);
+  const pullHapticPlayed = useSharedValue(false);
   const progress = useSharedValue(collapsed ? 1 : 0);
   const target = useSharedValue(collapsed ? 1 : 0);
   const width = useSharedValue(viewport.width);
@@ -180,6 +183,40 @@ export function useMiniPlayerMotion({
     handoff?.active.value ? 0 : 1,
   );
 
+  const playDockHaptic = useCallback(
+    (version: number) => {
+      playMobileHaptic(
+        "gesture",
+        () =>
+          mounted.current &&
+          visible &&
+          !handoff?.active.value &&
+          version === generation.value,
+      );
+    },
+    [generation, handoff, visible],
+  );
+
+  // Use the rendered liquid bridge's actual break, including impact deformation.
+  // Crossing its boundary repeatedly during one drag still gives only one pulse.
+  useAnimatedReaction(
+    () => edgeConnection.value !== null,
+    (connected, previous) => {
+      if (
+        previous !== true ||
+        connected ||
+        !visible ||
+        handoff?.active.value ||
+        !basePose.value.atScreenEdge ||
+        hapticGeneration.value !== generation.value ||
+        pullHapticPlayed.value
+      )
+        return;
+      pullHapticPlayed.value = true;
+      scheduleOnRN(playDockHaptic, generation.value);
+    },
+  );
+
   // Contact starts one finite animation, not a permanently ticking frame loop.
   // Do not gate this on `moving`: the spring may finish on the contact frame
   // and clear that flag before this reaction runs. Crossing + arming owns the
@@ -197,12 +234,16 @@ export function useMiniPlayerMotion({
       if (
         !previous ||
         !impactArmed.value ||
-        reduceMotion ||
         pose.x + pose.size / 2 < pose.width ||
         previous.x + previous.size / 2 >= previous.width
       )
         return;
       impactArmed.value = false;
+      if (hapticGeneration.value === generation.value) {
+        scheduleOnRN(playDockHaptic, generation.value);
+      }
+      // Reduced motion only disables the visual ripple, not touch feedback.
+      if (reduceMotion) return;
       impactStrength.value =
         0.22 + 0.78 * clampUnit(Math.abs(impactVelocity.value) / 1500);
       cancelAnimation(impactAge);
@@ -474,6 +515,8 @@ export function useMiniPlayerMotion({
         .onStart((event) => {
           if (width.value <= height.value) return;
           generation.value += 1;
+          hapticGeneration.value = generation.value;
+          pullHapticPlayed.value = false;
           cancelAnimation(progress);
           const expanded = getMiniPlayerDockPose(
             width.value,
@@ -544,6 +587,7 @@ export function useMiniPlayerMotion({
       dragging,
       generation,
       handoff,
+      hapticGeneration,
       height,
       edgeDocking,
       impactVelocity,
@@ -552,6 +596,7 @@ export function useMiniPlayerMotion({
       moving,
       progress,
       publishMotionState,
+      pullHapticPlayed,
       settle,
       target,
       visible,

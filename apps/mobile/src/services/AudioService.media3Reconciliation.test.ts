@@ -1375,6 +1375,99 @@ describe("AudioService Media3 reconciliation", () => {
     expect(ackPlaybackLedgerEvents).toHaveBeenCalledWith(14);
   });
 
+  it("acks locally persisted Media3 checkpoints without legacy position HTTP", async () => {
+    const ackPlaybackLedgerEvents = vi.fn().mockResolvedValue(undefined);
+    (audioService as any).media3PlaybackSession = {
+      ackPlaybackLedgerEvents,
+      getPlaybackLedgerEventsSince: vi.fn().mockResolvedValue([
+        {
+          nativeSeq: 14,
+          sourceGeneration: 7,
+          syncScopeId: "test-native-scope",
+          type: "progress_checkpoint",
+          currentMediaId: "43",
+          positionMs: 12_000,
+          durationMs: 80_000,
+          isPlaying: true,
+        },
+      ]),
+    };
+    (audioService as any).media3PlaybackGeneration = 1;
+    (audioService as any).media3PlaybackSourceGeneration = 7;
+    (audioService as any).sessionId = "local:retained-playback";
+    (audioService as any).sessionToken = null;
+    (audioService as any).sessionEpisodeId = 43;
+    usePodcastStore.getState().setEpisode({ id: 43 } as any);
+    vi.mocked(podcastApi.syncPosition).mockRejectedValue(
+      Object.assign(new Error("Network credentials unavailable"), {
+        name: "ApiError",
+        status: 503,
+      }),
+    );
+
+    await expect(
+      (audioService as any).reconcileMedia3PlaybackLedger(1, true),
+    ).resolves.toBeUndefined();
+
+    expect(podcastApi.session.ingestV2).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session_id: "local:retained-playback",
+        position_seconds: 12,
+      }),
+    );
+    expect(podcastApi.syncPosition).not.toHaveBeenCalled();
+    expect(ackPlaybackLedgerEvents).toHaveBeenCalledWith(14);
+  });
+
+  it("retains a failed server checkpoint for retry without rejecting the background task", async () => {
+    const ackPlaybackLedgerEvents = vi.fn().mockResolvedValue(undefined);
+    (audioService as any).media3PlaybackSession = {
+      ackPlaybackLedgerEvents,
+      getPlaybackLedgerEventsSince: vi.fn().mockResolvedValue([
+        {
+          nativeSeq: 14,
+          sourceGeneration: 7,
+          syncScopeId: "test-native-scope",
+          type: "progress_checkpoint",
+          currentMediaId: "43",
+          positionMs: 12_000,
+          durationMs: 80_000,
+          isPlaying: true,
+        },
+      ]),
+    };
+    (audioService as any).media3PlaybackGeneration = 1;
+    (audioService as any).media3PlaybackSourceGeneration = 7;
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+    (audioService as any).sessionEpisodeId = 43;
+    usePodcastStore.getState().setEpisode({ id: 43 } as any);
+    vi.mocked(podcastApi.syncPosition).mockRejectedValueOnce(
+      Object.assign(new Error("Network credentials unavailable"), {
+        name: "ApiError",
+        status: 503,
+      }),
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await expect(
+        (audioService as any).reconcileMedia3PlaybackLedger(1, true),
+      ).resolves.toBeUndefined();
+      expect(ackPlaybackLedgerEvents).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(
+        "[client.action_failure:warning]",
+        expect.objectContaining({
+          operation: "podcast.media3_ledger.reconcile",
+        }),
+      );
+
+      await (audioService as any).reconcileMedia3PlaybackLedger(1, true);
+      expect(ackPlaybackLedgerEvents).toHaveBeenCalledWith(14);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("does not process or ack Media3 ledger events from another sync scope", async () => {
     const activeEpisode = {
       id: 43,

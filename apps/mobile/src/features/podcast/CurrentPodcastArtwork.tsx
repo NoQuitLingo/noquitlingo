@@ -1,12 +1,14 @@
 import {
   createContext,
   useContext,
+  useCallback,
   useEffect,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import { Image, type ImageProps, type ImageRef } from "expo-image";
+import { ImageFormat, makeImageFromView } from "@shopify/react-native-skia";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { Headphones } from "lucide-react-native";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
@@ -32,6 +34,8 @@ type CurrentArtwork = {
   identity: string;
   model: ArtworkModel;
   decoded: DecodedArtwork | null;
+  displayBytes: string | null;
+  onDisplayPixels(identity: string, uri: string, base64: string): void;
   onError(): void;
 };
 const ArtworkContext = createContext<CurrentArtwork | null>(null);
@@ -69,6 +73,26 @@ export function CurrentPodcastArtworkProvider({
   const uri = model.data.uri;
   const transient = model.data.transient === true;
   const [decoded, setDecoded] = useState<DecodedArtwork | null>(null);
+  const [displayedPixels, setDisplayedPixels] = useState<{
+    identity: string;
+    uri: string;
+    base64: string;
+  } | null>(null);
+  const activeDisplay = useRef({ identity, uri, admission });
+  activeDisplay.current = { identity, uri, admission };
+  const onDisplayPixels = useCallback(
+    (ownerIdentity: string, sourceUri: string, base64: string) => {
+      const active = activeDisplay.current;
+      if (
+        active.identity !== ownerIdentity ||
+        active.uri !== sourceUri ||
+        active.admission !== getMobileMediaCache().getAdmission()
+      )
+        return;
+      setDisplayedPixels({ identity: ownerIdentity, uri: sourceUri, base64 });
+    },
+    [],
+  );
 
   useEffect(() => {
     if (
@@ -117,8 +141,14 @@ export function CurrentPodcastArtworkProvider({
         episodeId: episode?.id,
         identity,
         model,
+        displayBytes:
+          displayedPixels?.identity === identity && displayedPixels.uri === uri
+            ? displayedPixels.base64
+            : null,
+        onDisplayPixels,
         onError: () => {
           setDecoded(null);
+          setDisplayedPixels(null);
           model.actions.failed();
         },
         decoded:
@@ -154,6 +184,13 @@ export function useCurrentPodcastArtworkEdgeSource(
         base64: uri.slice(marker + 8),
       };
     }
+  }
+  if (current.displayBytes) {
+    return {
+      kind: "display-bytes",
+      identity: current.identity,
+      base64: current.displayBytes,
+    };
   }
   const decoded = current.decoded;
   if (!decoded?.isCurrent()) return undefined;
@@ -224,6 +261,8 @@ function PlaybackArtworkImage({
   const [displayed, setDisplayed] = useState<string | null>(null);
   const displayIdentity = JSON.stringify([identity, uri]);
   const current = useRef(displayIdentity);
+  const imageView = useRef<Image>(null);
+  const capturedDisplay = useRef<string | null>(null);
   current.current = displayIdentity;
   const ready = !!uri && (!!decoded || displayed === displayIdentity);
   return (
@@ -232,6 +271,7 @@ function PlaybackArtworkImage({
       style={[styles.frame, style as StyleProp<ViewStyle>]}
     >
       <Image
+        ref={imageView}
         style={StyleSheet.absoluteFill}
         testID={testID}
         source={
@@ -257,6 +297,32 @@ function PlaybackArtworkImage({
         onDisplay={() => {
           if (!uri || current.current !== displayIdentity) return;
           setDisplayed(displayIdentity);
+          if (
+            /^https?:\/\//.test(uri) &&
+            !artwork.displayBytes &&
+            capturedDisplay.current !== displayIdentity
+          ) {
+            capturedDisplay.current = displayIdentity;
+            // A working native HTTP fallback may have no retained file. Share
+            // only its displayed pixels: this performs no fetch or disk write.
+            void makeImageFromView(imageView)
+              .then((image) => {
+                if (!image) return;
+                try {
+                  if (current.current === displayIdentity)
+                    artwork.onDisplayPixels(
+                      identity,
+                      uri,
+                      image.encodeToBase64(ImageFormat.PNG, 100),
+                    );
+                } finally {
+                  image.dispose();
+                }
+              })
+              .catch(() => {
+                // The native cover remains the decode/capture fallback.
+              });
+          }
           onDisplay?.();
         }}
       />

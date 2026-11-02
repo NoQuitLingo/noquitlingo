@@ -2643,11 +2643,20 @@ class AudioService {
 
     const reconciliation = this.reconcileMedia3PlaybackLedgerOnce(
       playerGeneration,
-    ).finally(() => {
-      if (this.media3LedgerReconciliationInFlight === reconciliation) {
-        this.media3LedgerReconciliationInFlight = null;
-      }
-    });
+    )
+      .catch((error) => {
+        // Status notifications do not await this work. Leave failed events
+        // unacknowledged for retry without leaking a rejected background task.
+        reportMobileActionFailure(error, {
+          operation: "podcast.media3_ledger.reconcile",
+          severity: "warning",
+        });
+      })
+      .finally(() => {
+        if (this.media3LedgerReconciliationInFlight === reconciliation) {
+          this.media3LedgerReconciliationInFlight = null;
+        }
+      });
     this.media3LedgerReconciliationInFlight = reconciliation;
     return reconciliation;
   }
@@ -2941,7 +2950,14 @@ class AudioService {
       durationSeconds || undefined,
     );
 
-    if (!this.sessionId || this.sessionEpisodeId !== episodeId) return true;
+    // Local session snapshots and saved positions have durable replay owners.
+    // Only legacy server sessions still need this additional position request.
+    if (
+      !this.sessionId ||
+      this.sessionEpisodeId !== episodeId ||
+      typeof this.sessionId === "string"
+    )
+      return true;
     const deviceId = await this.getDeviceId();
     await podcastApi.syncPosition(
       episodeId,
@@ -4424,7 +4440,9 @@ class AudioService {
         options.durationSeconds,
       );
 
-      if (!shouldSyncPosition) {
+      // Local activity/progress owners replay their own durable writes. A
+      // redundant legacy HTTP sync breaks retained playback without credentials.
+      if (!shouldSyncPosition || typeof sessionId === "string") {
         return;
       }
 

@@ -39,6 +39,10 @@ jest.mock("react-native-reanimated", () => {
 });
 
 // Native paint is checked on-device; this suite owns playback and hit behavior.
+jest.mock("@shopify/react-native-skia", () => ({
+  ImageFormat: { PNG: 0 },
+  makeImageFromView: jest.fn().mockResolvedValue(null),
+}));
 jest.mock("./ui/MiniPlayerEdgeEffects", () => ({
   MiniPlayerEdgeConnection: () => null,
   MiniPlayerEdgeRipple: () => null,

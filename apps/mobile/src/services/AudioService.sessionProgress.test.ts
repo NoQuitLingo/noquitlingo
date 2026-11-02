@@ -190,6 +190,23 @@ describe("AudioService session progress", () => {
     }
   });
 
+  it("keeps a local session heartbeat off the legacy position transport", async () => {
+    (audioService as any).sessionId = "local:retained-playback";
+    (audioService as any).sessionToken = null;
+    usePodcastStore.getState().setEpisode({ id: 42 } as any);
+
+    await (audioService as any).syncSession(12, "heartbeat", true);
+
+    expect(podcastApi.session.ingestV2).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session_id: "local:retained-playback",
+        position_seconds: 12,
+        reason: "heartbeat",
+      }),
+    );
+    expect(podcastApi.syncPosition).not.toHaveBeenCalled();
+  });
+
   it("logs sync failures without passing raw API error objects to console", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const apiError = { status: 422, message: "Validation failed" };

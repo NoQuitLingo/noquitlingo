@@ -42,6 +42,10 @@ import {
 } from "../../test/localDataFixture";
 let mockCache: ClientReadCache;
 let fixture: MobileLocalFixture;
+jest.mock("@shopify/react-native-skia", () => ({
+  ImageFormat: { PNG: 0 },
+  makeImageFromView: jest.fn().mockResolvedValue(null),
+}));
 jest.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mockCache,
 }));
