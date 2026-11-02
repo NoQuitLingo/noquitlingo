@@ -34,6 +34,7 @@ const mockShowNativeNotice = jest.fn();
 const mockReportFailure = jest.fn();
 let mockScopeKey: string | null = "podcast-scope";
 let mockIsSubscribed = false;
+let mockFeedLoading = false;
 let runtimeEpoch = 0;
 const mockCacheScope = {};
 const mockAdmission = {};
@@ -85,7 +86,7 @@ jest.mock("@lumoralingo/shared", () => ({
   }),
   usePodcastFeedReadModel: () => ({
     data: {
-      feed,
+      feed: mockFeedLoading ? undefined : feed,
       episodes: [],
       coverage: "complete",
       totalEpisodes: 0,
@@ -186,6 +187,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockScopeKey = "podcast-scope";
   mockIsSubscribed = false;
+  mockFeedLoading = false;
   runtimeEpoch = 0;
   jest.spyOn(podcastApi, "subscribe").mockResolvedValue(feed);
   jest.spyOn(authService, "captureRuntimeGuard").mockImplementation(() => {
@@ -214,6 +216,29 @@ const routes = [
 ];
 
 describe("podcast detail subscribe action", () => {
+  it("exposes the ready heading and Back button separately after loading", () => {
+    mockFeedLoading = true;
+    const { rerender } = renderInQuery(<PodcastDetailScreen />);
+    expect(
+      screen.getByRole("progressbar", { name: "Loading podcast" }),
+    ).toBeTruthy();
+
+    mockFeedLoading = false;
+    rerender(<PodcastDetailScreen />);
+
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByLabelText("Loading podcast")).toBeNull();
+    const header = screen.getByTestId("podcast-channel-header");
+    expect(header.props.accessible).toBe(false);
+    expect(header.props.accessibilityLabel).toBe("");
+    expect(
+      within(header).getByRole("header", { name: "Preview feed" }),
+    ).toBeTruthy();
+    expect(
+      within(header).getByRole("button", { name: "Back to podcasts" }),
+    ).toBeEnabled();
+  });
+
   it.each(
     routes.flatMap((route) =>
       (["light", "dark"] as const).map((theme) => ({ ...route, theme })),

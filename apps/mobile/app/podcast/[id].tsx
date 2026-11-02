@@ -538,6 +538,7 @@ export default function PodcastDetailScreen() {
           </Text>
         </View>
         <View
+          key="podcast-feed-loading"
           accessible
           accessibilityRole="progressbar"
           accessibilityLabel={t("podcast:feed.loading")}
@@ -722,7 +723,10 @@ export default function PodcastDetailScreen() {
 
       {/* Header */}
       <View
+        key="podcast-feed-ready-header"
         testID="podcast-channel-header"
+        accessible={false}
+        accessibilityLabel=""
         className="h-14 flex-row items-center px-4 border-b bg-surface-card"
         style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
       >
@@ -735,6 +739,7 @@ export default function PodcastDetailScreen() {
           <ChevronLeft color={colors.text.primary} size={24} />
         </TouchableOpacity>
         <Text
+          accessibilityRole="header"
           className="text-text-primary font-bold ml-2 text-sm flex-1"
           numberOfLines={1}
         >
