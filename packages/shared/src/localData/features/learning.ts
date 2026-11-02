@@ -380,7 +380,13 @@ export function learningQueueResource(
           conflicts++;
           continue;
         }
-        if (local.completed || local.action || local.data.eligible === false) {
+        // The random sentence queue admits active items before they are due.
+        // Prepared eligibility gates scheduled answers; practice stays local.
+        if (
+          local.completed ||
+          local.action ||
+          (local.data.eligible === false && !(domain === "sentence" && random))
+        ) {
           answered++;
           continue;
         }

@@ -196,6 +196,48 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         expect(query).toHaveBeenCalledTimes(1);
       },
     );
+    it("opens not-due sentences for random practice without authorizing scheduled answers", async () => {
+      const { runtime, storage, access } = await fixture();
+      vi.mocked(apiGet).mockResolvedValueOnce({
+        ...snapshot(),
+        data: { ...snapshot().data, eligible: false },
+      });
+      const context = await runtime.context();
+      await learningSubjectResource("sentence", "1").synchronize(context);
+      await context.commit({
+        origin: "remote",
+        upserts: ["due", "random"].map((mode) =>
+          projectedRecord(
+            "resource-snapshots",
+            `learning:queue:sentence:${mode}`,
+            { items: [{ id: 1 }], count: 1 },
+          ),
+        ),
+      });
+
+      const due = await access.read<{ items: unknown[]; count: number }>({
+        type: "sentence.queue",
+        limit: 20,
+        random: false,
+      });
+      expect(due).toMatchObject({ items: [], count: 0 });
+      const practice = await access.read<{
+        items: Array<{ id: number; learning_version: typeof version }>;
+        count: number;
+      }>({ type: "sentence.queue", limit: 20, random: true });
+      expect(practice.items.map((item) => item.id)).toEqual([1]);
+      expect(practice.count).toBe(1);
+      expect(practice.items[0].learning_version).toEqual(version);
+      await expect(
+        access.save(
+          "sentence",
+          "1",
+          { type: "sentence.answer", action: "easy" },
+          version,
+        ),
+      ).rejects.toThrow("conflict");
+      expect(await storage.operations(scopeA, 100)).toEqual([]);
+    });
     it("keeps a lost response retry and chains subsequent corrections to the original answer", async () => {
       let now = 0;
       const { runtime, storage, access } = await fixture("sentence", () => now);
