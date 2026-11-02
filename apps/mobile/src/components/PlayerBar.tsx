@@ -196,8 +196,12 @@ export default function PlayerBar() {
     registerCoverTarget,
   ]);
 
+  // Across root layouts, Expo preloads the whole podcast stack. Opening a feed
+  // can then reuse that stack with the unopened player left underneath it.
+  const isPodcastStack = segments[0] === "podcast";
   const prefetchPlayer = useCallback(() => {
     if (
+      !isPodcastStack ||
       isHidden ||
       hasActiveAudiobook ||
       isDismissed ||
@@ -229,6 +233,7 @@ export default function PlayerBar() {
     hasActiveAudiobook,
     isDismissed,
     isHidden,
+    isPodcastStack,
     pathname,
     prefetchHandoffActive,
     router,
