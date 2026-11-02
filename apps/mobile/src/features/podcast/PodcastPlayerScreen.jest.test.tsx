@@ -1387,6 +1387,24 @@ describe("PodcastPlayerScreen", () => {
     expect(audioService.playEpisode).not.toHaveBeenCalled();
   });
 
+  it("leaves an initialized player when playback was dismissed on another screen", async () => {
+    mockPodcastState.currentEpisode = episode;
+    mockPodcastState.isPlaying = false;
+    const view = renderPlayer();
+    await screen.findByText("Resume episode");
+
+    mockPodcastState.currentEpisode = null;
+    view.rerender(
+      <QueryClientProvider client={view.client}>
+        <PodcastPlayerScreen />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    expect(audioService.playEpisode).not.toHaveBeenCalled();
+    expect(audioService.resume).not.toHaveBeenCalled();
+  });
+
   it("keeps the working cover through the fetched-to-active episode handoff", async () => {
     const withArtwork = {
       ...episode,

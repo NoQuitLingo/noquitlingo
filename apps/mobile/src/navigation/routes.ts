@@ -135,5 +135,7 @@ export const shouldHideGlobalPlayerBar = (pathname: string) =>
   pathname.startsWith("/player/") ||
   pathname.startsWith("/comic") ||
   pathname.startsWith("/pdf") ||
+  pathname === "/review-queue" ||
+  pathname.startsWith("/study/") ||
   pathname.startsWith("/debug/design-system") ||
   pathname.startsWith("/auth/");

@@ -608,6 +608,12 @@ function PodcastPlayerScreen() {
 
       if (action === "wait" || !displayEpisode) return;
 
+      if (action === "leave-dismissed-route") {
+        if (router.canGoBack()) router.back();
+        else router.replace(collapseTarget as never);
+        return;
+      }
+
       if (action === "replace-route-with-current" && currentEpisode?.id) {
         router.replace(
           mobileRoutes.podcastPlayer(currentEpisode.id, returnTo) as never,
@@ -645,6 +651,7 @@ function PodcastPlayerScreen() {
       id,
       isInvalidEpisodeId,
       refetchEpisode,
+      collapseTarget,
       returnTo,
       routePlaybackContext,
       router,

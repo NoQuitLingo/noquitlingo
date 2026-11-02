@@ -1552,6 +1552,47 @@ describe("BooksLibraryScreen", () => {
     expect(screen.queryByText(/Course 101 Volume/)).toBeNull();
   });
 
+  it.each(["clear", "retry"])(
+    "removes a search failure after %s recovers the shelf",
+    async (recovery) => {
+      await renderSourcesScreen();
+      const query = business.storage.query.bind(business.storage);
+      let failSearch = true;
+      const fault = vi
+        .spyOn(business.storage, "query")
+        .mockImplementation(async (scope, options) => {
+          if (
+            failSearch &&
+            options.collection === "library-memberships" &&
+            options.search === "book"
+          ) {
+            failSearch = false;
+            throw new Error("Search read failed");
+          }
+          return query(scope, options);
+        });
+      try {
+        fireEvent.changeText(screen.getByLabelText("Search books"), "book");
+        await waitFor(() =>
+          expect(
+            screen.getByText("We couldn't search your shelf. Try again."),
+          ).toBeTruthy(),
+        );
+        fireEvent.press(
+          screen.getByLabelText(
+            recovery === "clear" ? "Clear library search" : "Try again",
+          ),
+        );
+        await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
+        expect(
+          screen.queryByText("We couldn't search your shelf. Try again."),
+        ).toBeNull();
+      } finally {
+        fault.mockRestore();
+      }
+    },
+  );
+
   it("updates active search when committed membership changes without retyping", async () => {
     const source = localLibrary.sources[0]!;
     const title = "Mummies and Pyramids";

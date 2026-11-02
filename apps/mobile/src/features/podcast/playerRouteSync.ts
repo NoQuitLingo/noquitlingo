@@ -2,6 +2,7 @@ export type PodcastPlayerRouteSyncAction =
   | "replace-route-with-current"
   | "refresh-current-metadata"
   | "start-route-episode"
+  | "leave-dismissed-route"
   | "wait";
 
 type ResolvePodcastPlayerRouteSyncActionOptions = {
@@ -24,7 +25,11 @@ export function resolvePodcastPlayerRouteSyncAction({
   }
 
   if (!currentEpisodeId) {
-    return "start-route-episode";
+    // Closing the mini-player retires playback, while navigation can retain
+    // this initialized screen underneath another route.
+    return hasInitializedRoute && !routeChanged
+      ? "leave-dismissed-route"
+      : "start-route-episode";
   }
 
   if (currentEpisodeId === displayEpisodeId) {

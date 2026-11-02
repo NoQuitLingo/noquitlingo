@@ -624,22 +624,19 @@ export function BooksLibraryScreen({
       : null,
   );
 
+  const searchMessage = shelfSearch.data.error
+    ? getMobileActionFailureFeedback(shelfSearch.data.error, {
+        titleDescriptor: describeMessage("sources:library.errors.searchTitle"),
+        messageDescriptor: describeMessage(
+          "sources:library.errors.searchMessage",
+        ),
+      }).messageDescriptor
+    : null;
   useEffect(() => {
     if (shelfSearch.data.error) {
-      setMessage(
-        getMobileActionFailureFeedback(
-          shelfSearch.data.error,
-          {
-            titleDescriptor: describeMessage(
-              "sources:library.errors.searchTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "sources:library.errors.searchMessage",
-            ),
-          },
-          { operation: "source_library.search" },
-        ).messageDescriptor,
-      );
+      reportMobileActionFailure(shelfSearch.data.error, {
+        operation: "source_library.search",
+      });
     }
   }, [shelfSearch.data.error]);
 
@@ -1031,8 +1028,9 @@ export function BooksLibraryScreen({
           ),
         }).messageDescriptor
       : null;
-  const hasCacheBanner = message === null && cacheMessage !== null;
-  const hasActionBanner = message !== null;
+  const hasCacheBanner =
+    searchMessage === null && message === null && cacheMessage !== null;
+  const hasActionBanner = searchMessage !== null || message !== null;
   useEffect(() => {
     observeLibraryView({
       scope: accountScopeKey,
@@ -1063,13 +1061,10 @@ export function BooksLibraryScreen({
   };
   const feedbackBanner = (
     <SourcesMessageBanner
-      message={message ?? cacheMessage}
+      message={searchMessage ?? message ?? cacheMessage}
       onRetry={
         shelfSearch.data.error
-          ? () => {
-              setMessage(null);
-              void shelfSearch.actions.retry();
-            }
+          ? () => void shelfSearch.actions.retry()
           : cacheFailure
             ? retryCachedRead
             : undefined

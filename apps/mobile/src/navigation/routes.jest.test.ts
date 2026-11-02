@@ -141,7 +141,7 @@ describe("mobile podcast routes under Jest", () => {
     expect("podcastIntensive" in mobileRoutes).toBe(false);
   });
 
-  it("hides the global mini player only on full player routes", () => {
+  it("hides the global mini player on immersive routes while keeping the review hub available", () => {
     expect(shouldHideGlobalPlayerBar("/player/podcast/42")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/player/audiobook/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/audiobook/listen/book-1")).toBe(true);
@@ -150,6 +150,12 @@ describe("mobile podcast routes under Jest", () => {
     expect(shouldHideGlobalPlayerBar("/pdf/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/pdf-visual/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/debug/design-system")).toBe(true);
+    expect(shouldHideGlobalPlayerBar(mobileRoutes.reviewQueue())).toBe(true);
+    expect(
+      shouldHideGlobalPlayerBar(mobileRoutes.studyDetail("source-1")),
+    ).toBe(true);
+    expect(shouldHideGlobalPlayerBar(mobileRoutes.sentenceStudy())).toBe(false);
+    expect(shouldHideGlobalPlayerBar("/")).toBe(false);
   });
 
   it("treats only the Podcast hub as a top-level tab route", () => {
