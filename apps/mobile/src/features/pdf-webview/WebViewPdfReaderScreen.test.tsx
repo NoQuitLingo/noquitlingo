@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   stopTts: vi.fn(),
   openLookup: vi.fn(),
   back: vi.fn(),
+  alert: vi.fn(),
   serial: 0,
   imageResource: vi.fn(async (): Promise<MediaResource | null> => null),
 }));
@@ -68,6 +69,9 @@ vi.mock("../../currentActivity/useFocusedActivitySource", () => ({
 }));
 vi.mock("../../components/DictionaryModal", () => ({
   DictionaryModal: () => null,
+}));
+vi.mock("../../components/ui/nativeDialog", () => ({
+  showNativeAlert: mocks.alert,
 }));
 vi.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
@@ -177,6 +181,27 @@ afterEach(async () => {
 });
 
 describe("native PDF host lifetime", () => {
+  it("keeps Back available while loading and exposes the full admitted title", async () => {
+    renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+    fireEvent.press(screen.getByLabelText("Back"));
+    expect(mocks.back).toHaveBeenCalledTimes(1);
+    await screen.findByTestId("native-pdf-webview");
+    const title =
+      "A long document title with author, edition and publication details";
+    await act(async () => {
+      message(mocks.props, {
+        type: "PDF_READY",
+        sourceId: "pdf:book:0",
+        title,
+        pageCount: 3,
+        documentRevision: `sha256:${"a".repeat(64)}`,
+      });
+    });
+    fireEvent.press(screen.getByLabelText(title));
+    expect(mocks.alert).toHaveBeenCalledWith({ title: "PDF", message: title });
+    expect(screen.getByLabelText("Back")).toBeTruthy();
+  });
+
   async function seedResumePreview() {
     const revision = `sha256:${"a".repeat(64)}`;
     const sourceId = "pdf:book:0";

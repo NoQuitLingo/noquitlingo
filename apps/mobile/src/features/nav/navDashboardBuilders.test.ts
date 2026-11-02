@@ -173,6 +173,55 @@ describe("mobile Home preview builders", () => {
     });
   });
 
+  it("uses localized PDF copy for opaque titles while retaining resume identity", () => {
+    const title = "92d075ae-482e-466b-bf8d-8c437f828df4";
+    const sources = buildSourceSummaryPreviewSources({
+      assetUrlResolver: resolveAsset,
+      summary: {
+        collections: {
+          ...emptyCollections,
+          reading: {
+            count: 1,
+            previews: [
+              {
+                id: "pdf:retained:0",
+                source_type: "pdf",
+                item_id: "retained",
+                title,
+              },
+            ],
+          },
+        },
+      } as any,
+    });
+    expect(sources.reading[0]).toMatchObject({
+      title: "PDF",
+      itemId: "retained",
+    });
+    const [resume] = buildContinueItems({
+      assetUrlResolver: resolveAsset,
+      continueRecords: [
+        {
+          id: "pdf:retained",
+          source_type: "pdf",
+          content_id: "retained",
+          mode: "visual_reading",
+          title,
+          path: "/pdf/retained",
+          native_progress_label: "Page 2/392",
+          progress_percent: 1,
+        },
+      ],
+    });
+    expect(resume).toMatchObject({
+      id: "pdf:retained",
+      title: "PDF",
+      subtitle: "Page 2/392",
+      path: "/pdf/retained",
+      progress: 1,
+    });
+  });
+
   it("derives exact category counts", () => {
     expect(
       buildMobileCollectionCounts({

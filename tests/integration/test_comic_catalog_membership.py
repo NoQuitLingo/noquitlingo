@@ -103,6 +103,7 @@ async def _comic(db, source, item_id, *, owners=()):
             "filename": f"{item_id}.cbz",
             "format": "cbz",
             "page_count": 4,
+            "document_revision": "sha256:" + "a" * 64,
             "metadata": {"summary": f"Private metadata {item_id}"},
         },
     )
@@ -118,6 +119,7 @@ async def _comic(db, source, item_id, *, owners=()):
         progress_total=4,
         content_profile="image_pages",
         status="active",
+        detail_json={"document_revision": "sha256:" + "a" * 64},
     )
     db.add(unit)
     await db.flush()
@@ -236,6 +238,51 @@ async def test_remove_then_include_hides_comic_and_restores_same_progress(
         assert await _catalog(client) == alice
         assert await _catalog(client, "bob") == bob
         assert await _history(sessions) == history
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("position", ["legacy", "replaced", "unit-replaced", "current"])
+async def test_available_catalog_uses_current_document_progress_without_changing_history(
+    comic_database, position
+):
+    _, sessions = comic_database
+    async with sessions() as db:
+        source = await _source(db)
+        _, unit = await _comic(db, source, "versioned", owners=("alice",))
+        revision = "sha256:" + "a" * 64
+        if position == "legacy":
+            revision = None
+        elif position == "replaced":
+            revision = "sha256:" + "b" * 64
+        elif position == "unit-replaced":
+            unit.detail_json = {"document_revision": "sha256:" + "b" * 64}
+        _progress(
+            db,
+            unit.source_id,
+            document_revision=revision,
+            is_completed=position != "current",
+            completed_at=READ_AT if position != "current" else None,
+        )
+        await db.commit()
+    history = await _history(sessions)
+    async with _catalog_client(sessions) as client:
+        rows = await _catalog(client)
+    assert len(rows) == 1
+    card = rows[0]
+    assert card["id"] == "versioned"
+    if position == "current":
+        assert card["progress"]["anchor"] == {"kind": "page", "index": 2}
+        assert card["card_state"] == "continue"
+        assert card["native_progress_label"] == "Page 3/4"
+    else:
+        assert card["progress"] is None
+        assert card["card_state"] == "new"
+        assert card["native_progress_label"] is None
+        assert card["progress_percent"] is None
+        assert card["last_read_at"] is None
+        assert card["is_completed"] is False
+        assert card["completed_at"] is None
+    assert await _history(sessions) == history
 
 
 @pytest.mark.asyncio

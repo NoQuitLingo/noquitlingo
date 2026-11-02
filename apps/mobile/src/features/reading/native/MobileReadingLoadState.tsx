@@ -75,12 +75,12 @@ export function MobileReadingLoadState({
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel={t("reading:actions.backToLibrary")}
+            accessibilityLabel={t("reading:actions.back")}
             onPress={onBack}
             style={themedStyles.secondaryButton}
           >
             <Text style={themedStyles.secondaryButtonText}>
-              {t("reading:actions.backToLibrary")}
+              {t("reading:actions.back")}
             </Text>
           </TouchableOpacity>
         </View>

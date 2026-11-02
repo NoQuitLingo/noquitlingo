@@ -28,7 +28,7 @@ describe("MobileReadingLoadState", () => {
     expect(screen.queryByTestId("mobile-reading-loading-indicator")).toBeNull();
 
     fireEvent.press(screen.getByLabelText("Try loading book again"));
-    fireEvent.press(screen.getByLabelText("Back to library"));
+    fireEvent.press(screen.getByLabelText("Back"));
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(onBack).toHaveBeenCalledTimes(1);
   });

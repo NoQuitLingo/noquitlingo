@@ -100,6 +100,7 @@ export const buildContinueItems = (
     const displayText = getContinueDisplayText(record, {
       continueLearning: t("navigation:dashboard.source.continueLearning"),
       untitled: t("navigation:dashboard.source.untitled"),
+      pdf: t("content:pdf.title"),
     });
     const subtitle =
       isNormalPodcast &&

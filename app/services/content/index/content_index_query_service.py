@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import String, and_, case, cast, func, select
+from sqlalchemy import String, and_, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import AsyncSessionFactory, open_async_session
 
@@ -1203,6 +1203,19 @@ async def _comic_progress_by_source_id(
             SourceItemUnit.source_type == "comic",
             ContentSource.source_id == BUILTIN_VISUAL_READING_SOURCE_ID,
             accessible_indexed_item_clause(user_id),
+            # Available cards must advertise the same exact revision as the
+            # reader. Keep unavailable members' history for missing-file cards;
+            # neither projection migrates or discards their stored positions.
+            or_(
+                SourceItem.status != "active",
+                ContentSource.status != "active",
+                and_(
+                    ContentProgress.document_revision
+                    == SourceItem.detail_json["document_revision"].as_string(),
+                    SourceItemUnit.detail_json["document_revision"].as_string()
+                    == SourceItem.detail_json["document_revision"].as_string(),
+                ),
+            ),
         )
         .correlate(ContentProgress)
         .exists()

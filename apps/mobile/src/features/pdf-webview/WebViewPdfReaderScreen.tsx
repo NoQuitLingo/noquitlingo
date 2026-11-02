@@ -218,6 +218,7 @@ function NativePdfReaderLifetime({
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [loadingToken, setLoadingToken] = useState(true);
   const [readerReady, setReaderReady] = useState(false);
+  const [readerTitle, setReaderTitle] = useState("");
   const [pageRendered, setPageRendered] = useState(false);
   const [error, setError] = useState<MessageDescriptor | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
@@ -387,6 +388,7 @@ function NativePdfReaderLifetime({
     setPageIndex(0);
     setLoadingToken(true);
     setReaderReady(false);
+    setReaderTitle("");
     // Cached admission can display before any refresh HTTP. The host will handle
     // a real 401 independently; an expired stored token does not delay first paint.
     void runWithRequestDeadline(
@@ -824,6 +826,7 @@ function NativePdfReaderLifetime({
           break;
         case "PDF_READY":
           previewActions.ready(message.documentRevision, message.pageCount);
+          setReaderTitle(message.title?.trim() || "");
           setError(null);
           setReaderReady(true);
           break;
@@ -901,158 +904,187 @@ function NativePdfReaderLifetime({
       style={themedStyles.container}
       edges={["top", "left", "right"]}
     >
-      {!loadingToken &&
-      session &&
-      (accessToken || session.version === 2) &&
-      isCurrent() ? (
-        <WebView
-          ref={webViewRef}
-          // Revalidate the deployable reader shell instead of keeping an old
-          // HTML/asset graph in WebKit's heuristic cache across app upgrades.
-          // Document bytes, annotations and the instant preview keep native owners.
-          source={{ uri: readerUrl, headers: { "Cache-Control": "no-cache" } }}
-          style={themedStyles.webView}
-          originWhitelist={["http://*", "https://*"]}
-          injectedJavaScriptBeforeContentLoaded={
-            injectedJavaScriptBeforeContentLoaded
-          }
-          onMessage={handleMessage}
-          onLoadStart={(event) => {
-            // Android also emits this callback for same-document history
-            // updates. Those do not replace JS or reset bridge request IDs.
-            if (
-              event.nativeEvent.loading === false ||
-              !isCurrent() ||
-              !isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)
-            )
-              return;
-            if (!documentLoadStartedRef.current) {
-              documentLoadStartedRef.current = true;
-              return;
-            }
-            // A document reload resets all renderer port request IDs. Replace
-            // its native lifetime too, rather than reusing the surviving hosts'
-            // monotonic counters or admitting late work into the new document.
-            aliveRef.current = false;
-            readerGenerationRef.current += 1;
-            authRecoveryRef.current = null;
-            previewActions.retire();
-            webViewRef.current?.injectJavaScript(
-              buildNativePdfReaderScript({ type: "RETIRE" }, session),
-            );
-            webViewRef.current?.stopLoading();
-            onRestart();
+      <View style={themedStyles.toolbar}>
+        <Pressable
+          testID="native-pdf-back"
+          accessibilityRole="button"
+          accessibilityLabel={t("common:actions.back")}
+          onPress={() => router.back()}
+          style={themedStyles.toolbarButton}
+        >
+          <Text style={themedStyles.secondaryButtonText}>
+            {t("common:actions.back")}
+          </Text>
+        </Pressable>
+        <Pressable
+          testID="native-pdf-title"
+          accessibilityRole="button"
+          accessibilityLabel={readerTitle || t("content:pdf.readerTitle")}
+          disabled={!readerTitle}
+          onPress={() => {
+            void showNativeAlert({
+              title: t("content:pdf.title"),
+              message: readerTitle,
+            });
           }}
-          onShouldStartLoadWithRequest={(request) => {
-            const allowed = isAllowedPdfReaderUrl(request.url, readerUrl);
-            if (!allowed) {
+          style={themedStyles.toolbarTitleButton}
+        >
+          <Text numberOfLines={1} style={themedStyles.toolbarTitle}>
+            {readerTitle || t("content:pdf.readerTitle")}
+          </Text>
+        </Pressable>
+      </View>
+      <View style={themedStyles.readerSurface}>
+        {!loadingToken &&
+        session &&
+        (accessToken || session.version === 2) &&
+        isCurrent() ? (
+          <WebView
+            ref={webViewRef}
+            // Revalidate the deployable reader shell instead of keeping an old
+            // HTML/asset graph in WebKit's heuristic cache across app upgrades.
+            // Document bytes, annotations and the instant preview keep native owners.
+            source={{
+              uri: readerUrl,
+              headers: { "Cache-Control": "no-cache" },
+            }}
+            style={themedStyles.webView}
+            originWhitelist={["http://*", "https://*"]}
+            injectedJavaScriptBeforeContentLoaded={
+              injectedJavaScriptBeforeContentLoaded
+            }
+            onMessage={handleMessage}
+            onLoadStart={(event) => {
+              // Android also emits this callback for same-document history
+              // updates. Those do not replace JS or reset bridge request IDs.
+              if (
+                event.nativeEvent.loading === false ||
+                !isCurrent() ||
+                !isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)
+              )
+                return;
+              if (!documentLoadStartedRef.current) {
+                documentLoadStartedRef.current = true;
+                return;
+              }
+              // A document reload resets all renderer port request IDs. Replace
+              // its native lifetime too, rather than reusing the surviving hosts'
+              // monotonic counters or admitting late work into the new document.
+              aliveRef.current = false;
+              readerGenerationRef.current += 1;
+              authRecoveryRef.current = null;
+              previewActions.retire();
+              webViewRef.current?.injectJavaScript(
+                buildNativePdfReaderScript({ type: "RETIRE" }, session),
+              );
+              webViewRef.current?.stopLoading();
+              onRestart();
+            }}
+            onShouldStartLoadWithRequest={(request) => {
+              const allowed = isAllowedPdfReaderUrl(request.url, readerUrl);
+              if (!allowed) {
+                reportMobileActionFailure(
+                  { code: "pdf_reader_navigation_blocked" },
+                  {
+                    operation: "pdf.reader.navigation",
+                    severity: "warning",
+                  },
+                );
+                setError(describeMessage("content:pdf.unsupportedPage"));
+                setReaderReady(true);
+              }
+              return allowed;
+            }}
+            setSupportMultipleWindows={false}
+            allowsBackForwardNavigationGestures={false}
+            javaScriptEnabled
+            domStorageEnabled
+            // WebView's default error page prints native URLs and diagnostics.
+            // The translated native error overlay below owns recovery instead.
+            renderError={() => <View />}
+            onError={(event) => {
+              if (isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)) {
+                handleReaderShellFailure(event.nativeEvent);
+                return;
+              }
               reportMobileActionFailure(
-                { code: "pdf_reader_navigation_blocked" },
+                { code: "pdf_webview_load_failed" },
+                { operation: "pdf.reader.webview.load" },
+              );
+              setError(describeMessage("content:pdf.openFailed"));
+              setReaderReady(true);
+            }}
+            onHttpError={(event) => {
+              if (isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)) {
+                handleReaderShellFailure(event.nativeEvent);
+                return;
+              }
+              // Android also reports subresource HTTP errors here. PDF/API owners
+              // handle those (including a recoverable 401); only a failed reader
+              // document above may replace the native shell with an error.
+              reportMobileActionFailure(
                 {
-                  operation: "pdf.reader.navigation",
+                  code: "pdf_webview_http_error",
+                  status: event.nativeEvent.statusCode,
+                },
+                {
+                  operation: "pdf.reader.webview.resource",
                   severity: "warning",
                 },
               );
-              setError(describeMessage("content:pdf.unsupportedPage"));
-              setReaderReady(true);
-            }
-            return allowed;
-          }}
-          setSupportMultipleWindows={false}
-          allowsBackForwardNavigationGestures={false}
-          javaScriptEnabled
-          domStorageEnabled
-          // WebView's default error page prints native URLs and diagnostics.
-          // The translated native error overlay below owns recovery instead.
-          renderError={() => <View />}
-          onError={(event) => {
-            if (isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)) {
-              handleReaderShellFailure(event.nativeEvent);
-              return;
-            }
-            reportMobileActionFailure(
-              { code: "pdf_webview_load_failed" },
-              { operation: "pdf.reader.webview.load" },
-            );
-            setError(describeMessage("content:pdf.openFailed"));
-            setReaderReady(true);
-          }}
-          onHttpError={(event) => {
-            if (isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)) {
-              handleReaderShellFailure(event.nativeEvent);
-              return;
-            }
-            // Android also reports subresource HTTP errors here. PDF/API owners
-            // handle those (including a recoverable 401); only a failed reader
-            // document above may replace the native shell with an error.
-            reportMobileActionFailure(
-              {
-                code: "pdf_webview_http_error",
-                status: event.nativeEvent.statusCode,
-              },
-              { operation: "pdf.reader.webview.resource", severity: "warning" },
-            );
-          }}
-        />
-      ) : null}
-      {loadingToken || (!readerReady && !error) ? (
-        <View style={themedStyles.loadingOverlay} pointerEvents="auto">
-          <ActivityIndicator color={colors.action.primaryBg} />
-          <Text style={themedStyles.loadingText}>
-            {t("content:pdf.loading")}
-          </Text>
-        </View>
-      ) : null}
-      {preview.data && !error ? (
-        <PdfResumePreviewOverlay
-          key={preview.data.resourceKey}
-          preview={preview.data}
-          onError={previewActions.failed}
-        />
-      ) : null}
-      {error ? (
-        <View style={themedStyles.loadingOverlay} pointerEvents="auto">
-          <Text
-            accessibilityLiveRegion="polite"
-            accessibilityRole="alert"
-            style={themedStyles.errorText}
-          >
-            {formatMessage(error)}
-          </Text>
-          <View style={themedStyles.errorActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("common:actions.retry")}
-              onPress={retryReader}
-              style={themedStyles.primaryButton}
+            }}
+          />
+        ) : null}
+        {loadingToken || (!readerReady && !error) ? (
+          <View style={themedStyles.loadingOverlay} pointerEvents="auto">
+            <ActivityIndicator color={colors.action.primaryBg} />
+            <Text style={themedStyles.loadingText}>
+              {t("content:pdf.loading")}
+            </Text>
+          </View>
+        ) : null}
+        {preview.data && !error ? (
+          <PdfResumePreviewOverlay
+            key={preview.data.resourceKey}
+            preview={preview.data}
+            onError={previewActions.failed}
+          />
+        ) : null}
+        {error ? (
+          <View style={themedStyles.loadingOverlay} pointerEvents="auto">
+            <Text
+              accessibilityLiveRegion="polite"
+              accessibilityRole="alert"
+              style={themedStyles.errorText}
             >
-              <Text style={themedStyles.primaryButtonText}>
-                {t("common:actions.retry")}
-              </Text>
-            </Pressable>
-            {onReaderUnavailable ? (
+              {formatMessage(error)}
+            </Text>
+            <View style={themedStyles.errorActions}>
               <Pressable
                 accessibilityRole="button"
-                onPress={requestVisualFallback}
-                style={themedStyles.secondaryButton}
+                accessibilityLabel={t("common:actions.retry")}
+                onPress={retryReader}
+                style={themedStyles.primaryButton}
               >
-                <Text style={themedStyles.secondaryButtonText}>
-                  {t("content:pdf.useVisualReader")}
+                <Text style={themedStyles.primaryButtonText}>
+                  {t("common:actions.retry")}
                 </Text>
               </Pressable>
-            ) : null}
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.back()}
-              style={themedStyles.secondaryButton}
-            >
-              <Text style={themedStyles.secondaryButtonText}>
-                {t("common:actions.back")}
-              </Text>
-            </Pressable>
+              {onReaderUnavailable ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={requestVisualFallback}
+                  style={themedStyles.secondaryButton}
+                >
+                  <Text style={themedStyles.secondaryButtonText}>
+                    {t("content:pdf.useVisualReader")}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
           </View>
-        </View>
-      ) : null}
+        ) : null}
+      </View>
       <DictionaryModal
         visible={!!selectedWord}
         onClose={closeInspector}
@@ -1088,6 +1120,36 @@ const styles = createThemedStyles(({ colors }) => ({
   container: {
     flex: 1,
     backgroundColor: colors.surface.canvas,
+  },
+  toolbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.card,
+    paddingHorizontal: 8,
+  },
+  toolbarButton: {
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+  },
+  toolbarTitleButton: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 48,
+    justifyContent: "center",
+    paddingHorizontal: 8,
+  },
+  toolbarTitle: {
+    color: colors.text.primary,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  readerSurface: {
+    flex: 1,
   },
   webView: {
     flex: 1,

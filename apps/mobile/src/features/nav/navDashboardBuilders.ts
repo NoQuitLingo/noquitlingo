@@ -2,6 +2,7 @@ import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
 import {
   applyEpubNextChapterHandoff,
   getContinueDisplayText,
+  getContentDisplayTitle,
   groupEpubContinueItems,
 } from "@lumoralingo/shared";
 import type {
@@ -139,7 +140,12 @@ export function buildSourceSummaryPreviewSources({
         sourceType: item.source_type,
         itemId: item.item_id,
         collectionId,
-        title: safeTitle(item.title, t("navigation:dashboard.source.untitled")),
+        title: getContentDisplayTitle(
+          item,
+          item.source_type === "pdf"
+            ? t("content:pdf.title")
+            : t("navigation:dashboard.source.untitled"),
+        ),
         subtitle: safeTitle(
           item.subtitle || undefined,
           collectionLabels[collectionId],
@@ -262,6 +268,7 @@ export function buildContinueItems({
     const displayText = getContinueDisplayText(record, {
       continueLearning: t("navigation:dashboard.source.continueLearning"),
       untitled: t("navigation:dashboard.source.untitled"),
+      pdf: t("content:pdf.title"),
     });
     const subtitle =
       isNormalPodcast &&

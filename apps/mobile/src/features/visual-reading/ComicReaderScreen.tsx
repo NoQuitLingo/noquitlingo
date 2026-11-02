@@ -260,6 +260,9 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
   readerBadgeSurface: {
     backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
   },
+  readerBadgeSelectedSurface: {
+    backgroundColor: colors.action.primaryBg,
+  },
   readerBadgeDisabled: {
     opacity: 0.42,
   },
@@ -531,7 +534,11 @@ function SegmentButton({
     <TouchableOpacity
       className="rounded-full px-3 py-1.5"
       onPress={onPress}
-      style={selected ? undefined : themedStyles.readerBadgeSurface}
+      style={
+        selected
+          ? themedStyles.readerBadgeSelectedSurface
+          : themedStyles.readerBadgeSurface
+      }
     >
       <Text
         className={`text-[11px] font-bold uppercase ${
