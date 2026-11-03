@@ -26,6 +26,7 @@ and full Playbook Index in this file; do not delete or relocate them when trimmi
 - **Self-Evolution (local index):** [README](docs/local/self-evolution/README.md) maps domain keywords to optional local-only notes. Read matching notes when present, then verify against current code and playbooks.
 - Before commit or handoff, audit for reusable learnings. If none, write nothing; otherwise add them to indexed domain files and ask before promoting them into tracked docs. See `docs/playbooks/post-change-verification.md#session-self-evolution-audit`.
 - If working under `app/`, also read `app/AGENTS.md` for backend package structure.
+- Before changing files under `apps/mobile/`, read `apps/mobile/AGENTS.md`.
 - Historical plans are not default context; consult an active specification only when relevant to the task.
 - Use [GLOSSARY.md](GLOSSARY.md) for the project's domain vocabulary.
 - API schema changes start in Pydantic models under `app/models/`; run `pnpm turbo gen:types` before clients rely on new shapes.

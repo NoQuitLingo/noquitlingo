@@ -1,8 +1,12 @@
 # Mobile Development Pitfalls
 
-> Mobile development pitfalls (2026-01).
->
-> This document records problems and solutions encountered with NativeWind v4 + React Native + Expo SDK 54, including mobile styling, test environments, and small continuous animations.
+> Use this playbook for mobile styling, native/runtime mismatches, list rendering,
+> and gesture regressions. Dependency versions come from the current package
+> manifests and `pnpm-workspace.yaml`; theme rules come from
+> [Design Tokens Single Source](design-tokens-best-practices.md#mobile-contract).
+> The explicitly marked SDK 54 incident below is historical. Current architecture,
+> data ownership and test environments follow [Mobile Architecture](mobile-architecture.md),
+> [Local data](local-data.md) and [Frontend And Mobile Testing](frontend-mobile-testing.md).
 
 ---
 
@@ -14,31 +18,23 @@
 
 ### Root Cause
 
-Multiple React versions (19.1.0 vs 19.2.4) in the monorepo workspace due to nested dependencies.
+Different workspace consumers can resolve multiple React runtimes, or resolve
+versions incompatible with the installed Expo/React Native binary.
 
 ### Fix
 
-**Option A**: Add `react` and `react-dom` as devDependencies in `packages/shared/package.json`:
+Inspect resolution before changing dependencies:
 
-```json
-{
-  "devDependencies": {
-    "react": "19.1.0",
-    "react-dom": "19.1.0"
-  }
-}
+```bash
+pnpm --filter @lumoralingo/mobile why react
+pnpm --filter @lumoralingo/mobile why react-dom
+pnpm --filter @lumoralingo/mobile exec expo install --check
 ```
 
-**Option B**: Use pnpm overrides in root `package.json`:
-
-```json
-{
-  "overrides": {
-    "react": "19.1.0",
-    "react-dom": "19.1.0"
-  }
-}
-```
+Align the Mobile manifest, shared-package peer/dev dependencies and the existing
+`pnpm-workspace.yaml` overrides with the current Expo SDK. Keep React and React DOM
+aligned. Native dependency changes also require a matching native build; Metro
+cache clearing cannot repair a JS/native version mismatch.
 
 ---
 
@@ -50,61 +46,34 @@ App renders with no styles - white background, unstyled text.
 
 ### Root Cause
 
-Mobile's `tailwind.config.js` had no custom color tokens defined, so classes like `bg-bg-base`, `text-text-primary` were ignored.
+Missing generated tokens, incomplete content globs, or broken Babel/Metro
+integration can leave NativeWind classes without usable native styles.
 
 ### Fix
 
-**Step 1**: Add Cyber-Noir design tokens to `apps/mobile/global.css`:
+Check the existing integration points rather than introducing another palette:
 
-```css
-:root {
-  /* Background Hierarchy */
-  --color-bg-base: #050505;
-  --color-bg-surface: #0a0a0a;
+- `apps/mobile/global.css` imports generated token CSS before NativeWind directives:
 
-  /* Text Hierarchy */
-  --color-text-primary: #e0e0e0;
-  --color-text-secondary: #888888;
-  --color-text-muted: #666666;
+  ```css
+  @import "@lumoralingo/ui-tokens/generated/css/variables.css";
+  ```
 
-  /* ... all other tokens (same as web index.css) */
-}
-```
+- `tailwind.config.js` scans both `app/` and `src/`, and composes `nativewind/preset`
+  with `@lumoralingo/ui-tokens/generated/nativewind/preset`.
+- Preserve the current Babel and Metro wrappers, including `withNativeWind`'s
+  `global.css` input. Their other native, cache and Storybook configuration still
+  applies; a minimal replacement config can remove required behavior.
+- Token source changes belong in `packages/ui-tokens/tokens/`; rebuild generated
+  output with `pnpm tokens:build`. Product UI selects theme maps through
+  `apps/mobile/src/theme/` and keeps explicit themed RN styles for critical roots.
 
-**Step 2**: Configure color tokens in `apps/mobile/tailwind.config.js`:
-
-```js
-module.exports = {
-  content: ["./app/**/*.{js,jsx,ts,tsx}"],
-  presets: [require("nativewind/preset")],
-  theme: {
-    extend: {
-      colors: {
-        bg: { base: "var(--color-bg-base)" },
-        text: { primary: "var(--color-text-primary)" },
-        accent: {
-          primary: "rgb(var(--color-accent-primary) / <alpha-value>)",
-        },
-        // ... all other tokens
-      },
-    },
-  },
-};
-```
-
-**Step 3**: Configure Metro in `apps/mobile/metro.config.cjs`:
-
-```js
-const { getDefaultConfig } = require("expo/metro-config");
-const { withNativeWind } = require("nativewind/metro");
-
-const config = getDefaultConfig(__dirname);
-module.exports = withNativeWind(config, { input: "./global.css" });
-```
+Follow the [Mobile token contract](design-tokens-best-practices.md#mobile-contract)
+for generation, consumption and style checks.
 
 ---
 
-## 3. Android Emulator Crash — SafeAreaView edges Prop
+## 3. Historical SDK 54 SafeAreaView edges Crash
 
 ### Symptom
 
@@ -119,25 +88,20 @@ at RNCSafeAreaViewShadowNode::adjustLayoutWithState()
 
 ### Root Cause
 
-The `edges` prop on `SafeAreaView` (e.g., `edges={["top"]}`) causes a native crash in React Native 0.81.5 / Expo SDK 54.
+This failure was observed with React Native 0.81.5 / Expo SDK 54 and an explicit
+`edges` prop. That incident does not establish a restriction for the current SDK.
 
 ### Fix
 
-Remove all `edges` props from SafeAreaView components:
-
-```jsx
-// BEFORE (crashes)
-<SafeAreaView className="flex-1" edges={["top"]}>
-
-// AFTER (works)
-<SafeAreaView className="flex-1">
-```
-
-**Affected files**: All screens using SafeAreaView with edges prop.
+For a current crash, capture the native stack, verify the installed binary and
+`react-native-safe-area-context` version, and reproduce the affected layout. The
+historical workaround removed explicit `edges` on the affected screen. Apply it
+only when the same failure is established; preserve intentional inset ownership
+on current screens.
 
 ---
 
-## 4. expo-notifications Removed in SDK 53+
+## 4. Android Remote Push Notifications in Expo Go
 
 ### Symptom
 
@@ -149,31 +113,21 @@ expo-notifications: Android Push notifications functionality provided by expo-no
 
 ### Root Cause
 
-Expo Go SDK 53+ removed expo-notifications support.
+Android remote push notification support was removed from Expo Go in SDK 53.
+The `expo-notifications` package remains part of this app's native build; this
+message does not mean all notification functionality was removed.
 
 ### Fix
 
-**Step 1**: Comment out imports in `apps/mobile/app/_layout.tsx`:
+Use the installed development client for this app's native integrations:
 
-```tsx
-// NOTE: expo-notifications removed from Expo Go in SDK 53+
-// Uncomment when using Development Build
-// import { notificationService } from "../src/services/NotificationService";
+```bash
+pnpm --filter @lumoralingo/mobile dev
 ```
 
-**Step 2**: Replace notification toggle in `apps/mobile/app/settings.tsx`:
-
-```tsx
-const toggleNotifications = async (value: boolean) => {
-  Alert.alert(
-    "Not Available",
-    "Push notifications require a Development Build. This feature is disabled in Expo Go.",
-  );
-  setNotificationsEnabled(false);
-};
-```
-
-**Step 3**: Re-enable when using Development Build (APK via `npx expo run:android`).
+When a new native binary is needed, use the platform build script (`android` or
+`ios`). Preserve the app's `NotificationService` initialization and settings
+behavior; removing them to accommodate Expo Go changes the product.
 
 ---
 
@@ -189,22 +143,17 @@ The package was only installed as a transitive dependency, not explicitly in `pa
 
 ### Fix
 
-Add explicit dependency to `apps/mobile/package.json`:
-
-```json
-{
-  "dependencies": {
-    "react-native-safe-area-context": "~5.6.0"
-  }
-}
-```
-
-**Important**: After changing dependencies:
+Keep `react-native-safe-area-context` as a direct Mobile dependency compatible
+with the current Expo SDK. When repairing that dependency, use Expo's version
+selection from the Mobile package:
 
 ```bash
-npx expo prebuild --clean
-npx expo run:android
+pnpm --filter @lumoralingo/mobile exec expo install react-native-safe-area-context
 ```
+
+A native dependency change requires a matching platform build and installed
+client. Follow the applicable native build playbook before regenerating projects;
+`prebuild --clean` is not a routine prerequisite for JS changes or native unit tests.
 
 ---
 
@@ -242,12 +191,14 @@ Changes to `tailwind.config.js` or `global.css` not reflected in app.
 
 ### Fix
 
-Always clear Metro cache after config changes:
+Restart Metro after bundler configuration changes. If extraction still serves
+stale styles, start the development client with a cleared Metro cache:
 
 ```bash
-npx expo start --clear
-# or manually delete node_modules/.cache
+pnpm --filter @lumoralingo/mobile dev --clear
 ```
+
+Cache clearing does not update native code or repair a mismatched installed binary.
 
 ---
 
@@ -259,67 +210,58 @@ App crashes, freezes, or shows black screen on Android emulator.
 
 ### Context
 
-Android x86 emulators are known to be unstable, especially with native modules and GPU rendering.
+The original incident involved an older x86 emulator/native stack. A black
+screen alone does not establish emulator instability; inspect native and JS logs
+and verify the installed build before changing app code.
 
 ### Workaround
 
-Use a real physical device for development:
-
-```bash
-# Connect via USB with USB debugging enabled
-# Run and press 'a' to open on connected device
-npx expo start
-
-# Or use adb connect for wireless debugging
-adb connect <device-ip>
-```
+Reproduce on the intended emulator/device. Use a physical device for native
+painting, gesture continuity and background-playback qualification. Start the
+installed development client with the Mobile `dev` script; device selection and
+ADB/CDP procedures live in [Mobile CDP And ADB Debugging](mobile-cdp-adb-debugging.md).
 
 ---
 
 ## 9. Development Build vs Expo Go
 
-| Feature                          | Expo Go            | Development Build     |
-| -------------------------------- | ------------------ | --------------------- |
-| Native modules (not in Expo SDK) | ❌ No              | ✅ Yes                |
-| Background audio                 | ❌ No              | ✅ Yes                |
-| Push notifications               | ❌ Removed SDK 53+ | ✅ Yes                |
-| Build speed                      | Instant (download) | 3-10 minutes          |
-| Debugging                        | Limited            | Full native debugging |
+| Boundary                                                      | Required environment                                 |
+| ------------------------------------------------------------- | ---------------------------------------------------- |
+| This app's native storage, dictionaries and Media3 modules    | A native build containing those modules              |
+| Android remote push notifications                             | A development/production build rather than Expo Go   |
+| Background playback, lock-screen controls and native painting | The affected native platform and build configuration |
 
 ### Recommendation
 
-For production features requiring native code, always use **Development Build**:
+The Mobile `dev`/`start` scripts target a **development client**. Build a matching
+client when native dependencies or configuration change:
 
 ```bash
-# Create development build
-npx expo run:android
-
-# Or build for distribution
-eas build --profile development
+pnpm --filter @lumoralingo/mobile android
+# On an iOS build host:
+pnpm --filter @lumoralingo/mobile ios
 ```
 
-Use **Expo Go** only for rapid prototyping of pure JS/React features.
+The optional `dev:go` script is for compatible prototypes; it cannot qualify this
+app's custom native integrations. Keep build profiles in `apps/mobile/eas.json`
+and native-module procedures in their existing owners.
 
 ---
 
 ## Quick Commands Reference
 
 ```bash
-# Start development with cache clear
-cd apps/mobile
-npx expo start --clear --offline
+# From the repository root: start the installed development client
+pnpm --filter @lumoralingo/mobile dev
 
-# Build development APK
-npx expo run:android
+# Clear stale Metro transforms when required
+pnpm --filter @lumoralingo/mobile dev --clear
 
-# Rebuild native code after dependency changes
-npx expo prebuild --clean
+# Build a matching Android client after native changes
+pnpm --filter @lumoralingo/mobile android
 
-# Install dependencies
-pnpm install
-
-# Clear problematic temp dirs
-rm -rf node_modules/react-native-css-interop_tmp_*
+# Inspect dependency compatibility
+pnpm --filter @lumoralingo/mobile exec expo install --check
 ```
 
 ---
@@ -327,7 +269,7 @@ rm -rf node_modules/react-native-css-interop_tmp_*
 ## Related Files
 
 - `apps/mobile/package.json` - Dependencies
-- `apps/mobile/global.css` - Design tokens
+- `apps/mobile/global.css` - Generated token CSS entry
 - `apps/mobile/tailwind.config.js` - Tailwind config
 - `apps/mobile/metro.config.cjs` - Metro bundler config
 - `apps/mobile/app/_layout.tsx` - App entry point
@@ -350,37 +292,35 @@ The modal background is transparent, showing a white screen instead of a translu
 
 ### Root Cause
 
-NativeWind v4 **does not support** Tailwind alpha slash syntax, such as `bg-black/50` or `bg-accent-primary/20`.
+Alpha utilities and token combinations have produced unreliable paint on
+critical native surfaces. Generated preset support for opacity does not replace
+verification of the actual NativeWind/RN boundary.
 
 ### Fix
 
-Use generated semantic tokens in a module-level `StyleSheet` to provide explicit RN styles; do not add raw color literals to production code:
+Build theme-dependent styles once per theme, then select them through the Mobile
+scope. This preserves theme changes and explicit RN paint:
 
 ```tsx
-import { StyleSheet } from "react-native";
+import { View } from "react-native";
+import { rgbaToken } from "../styles/tokens";
+import { createThemedStyles, useThemedStyles } from "../theme";
 
-import { colorTokens, rgbaToken } from "../styles/tokens";
-
-const styles = StyleSheet.create({
+const stylesByTheme = createThemedStyles(({ colors }) => ({
   scrim: {
-    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.5),
+    backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.5),
   },
-});
+}));
 
-<View style={styles.scrim}>
-  <Text>Content</Text>
-</View>;
+function Scrim() {
+  const styles = useThemedStyles(stylesByTheme);
+  return <View style={styles.scrim} />;
+}
 ```
 
-### Affected Code
-
-```tsx
-// BEFORE (broken)
-<View className="bg-black/50" />
-
-// AFTER (works and follows the current token contract)
-<View style={styles.scrim} />
-```
+Use the same pattern for critical borders and backgrounds. Retired static
+`colorTokens`/`surfaceStyles` aliases and hardcoded production palettes are not
+valid replacements; see the [Mobile token contract](design-tokens-best-practices.md#mobile-contract).
 
 ---
 
@@ -405,47 +345,25 @@ Dynamically switching className with ternary expressions can produce unstable st
 
 ### Fix
 
-**Option A**: Use explicit style declarations (recommended)
+Keep static layout classes and resolve state-dependent colors from the current
+theme. Inside the component:
 
-```jsx
-<Text className="text-sm text-text-muted" style={{ color: isCompleted ? "#6fe3b1" : undefined }}>
+```tsx
+const { colors } = useMobileTheme();
+
+<Text
+  className="text-sm"
+  style={{ color: isCompleted ? colors.text.primary : colors.text.muted }}
+>
+  {label}
+</Text>;
 ```
 
-**Option B**: Choose different components based on state
-
-```jsx
-{
-  isCompleted ? (
-    <Text className="text-sm text-accent-primary">Completed</Text>
-  ) : (
-    <Text className="text-sm text-text-muted">To Read</Text>
-  );
-}
-```
-
-**Option C**: Control element visibility with `display`
-
-```jsx
-<CheckCircle
-  size={14}
-  color="#00FF94"
-  style={{ display: isCompleted ? "flex" : "none" }}
-/>
-```
-
-### Affected Code
-
-```jsx
-// BEFORE (warning)
-<Text className={`text-sm font-bold ${isCompleted ? "text-accent-primary" : "text-text-muted"}`}>
-  {title}
-</Text>
-
-// AFTER (clean)
-<Text className="text-sm font-bold text-text-muted">
-  {title}
-</Text>
-```
+Complete literal class strings can still be used where supported; constructing
+partial class names prevents reliable extraction. For function-valued pressed
+styles, use `StyledPressable` from `src/components/ui/StyledPressable.tsx`, which
+resolves callbacks before NativeWind interop. See the architecture's
+[style guardrails](mobile-architecture.md#mobile-style-guardrails).
 
 ---
 
@@ -466,38 +384,23 @@ NativeWind cannot parse dynamically concatenated class names, especially when co
 
 ### Fix
 
-Use inline styles:
+Resolve the conditional value from the current theme. Inside the component:
 
-```jsx
-// Before the fix
-<View className={`w-2 h-full rounded-full bg-accent-${item.difficulty > 3 ? 'danger' : 'primary'}/20`} />
+```tsx
+const { colors } = useMobileTheme();
 
-// After the fix
 <View
   className="w-2 h-full rounded-full"
   style={{
-    backgroundColor: item.difficulty > 3
-      ? "rgb(var(--color-accent-danger))"
-      : "rgb(var(--color-accent-primary))",
-    opacity: 0.2
+    backgroundColor: isSelected ? colors.action.primaryBg : colors.surface.card,
   }}
-/>
+/>;
 ```
 
-### Color Variable Format
-
-Configure RGB-format colors in `tailwind.config.js`:
-
-```js
-colors: {
-  accent: {
-    primary: "111 227 177",  // RGB format without commas
-    danger: "255 107 107",
-  }
-}
-```
-
-Reference them with `rgb(var(--color-accent-primary))`.
+For color alpha, use `rgbaToken` with a generated RGB role. Whole-view `opacity`
+also fades children. Generated presets own CSS variable/opacity formatting;
+RN style values must be concrete native values. Keep editable color definitions
+in canonical token sources rather than adding app-local Tailwind scales.
 
 ---
 
@@ -513,43 +416,20 @@ NativeWind's `bg-black/50` syntax is not applied, leaving the background fully t
 
 ### Fix
 
-Use a fully inline-styled modal structure:
+For ordinary sheets, reuse `src/components/ui/NativeBottomSheet.tsx`; it owns a
+themed RN scrim, surface and border independently of NativeWind alpha classes:
 
 ```tsx
-<Modal
-  visible={isBookModalVisible}
-  transparent
-  animationType="slide"
-  onRequestClose={() => setIsBookModalVisible(false)}
->
-  {/* Inline styles instead of Tailwind classes */}
-  <View
-    style={{
-      flex: 1,
-      justifyContent: "flex-end",
-      backgroundColor: "rgba(0, 0, 0, 0.5)",
-    }}
-  >
-    <View
-      style={{
-        backgroundColor: "#0a0f0d",
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
-        padding: 24,
-        width: "100%",
-        borderTopWidth: 1,
-        borderColor: "rgba(255, 255, 255, 0.08)",
-      }}
-    >
-      {/* Content */}
-    </View>
-  </View>
-</Modal>
+<NativeBottomSheet visible={visible} onDismiss={onDismiss}>
+  {children}
+</NativeBottomSheet>
 ```
 
-### Complete Example
-
-See the library modal in `apps/mobile/src/features/sources/screens/BooksLibraryScreen.tsx`.
+Custom modal flows retain their own gesture/keyboard requirements. Reading lookup
+sheet motion and backdrop lifetimes follow
+[Native Reading Chrome and Lookup Sheet](mobile-architecture.md#native-reading-chrome-and-lookup-sheet).
+Input-heavy audiobook sheets follow the architecture's audiobook contract. Keep
+critical styles themed and explicit rather than copying a dark-only modal palette.
 
 ---
 
@@ -571,15 +451,15 @@ Some styles do not work on Native:
 
 ### Fix
 
-Use explicit color values:
+Resolve a concrete themed native surface inside the component:
 
-```jsx
-// BEFORE (web only)
-<View className="bg-current" />
+```tsx
+const { surfaces } = useMobileTheme();
 
-// AFTER (works on both)
-<View style={{ backgroundColor: "currentColor" }} />
+<View style={surfaces.page} />;
 ```
+
+CSS `currentColor` and `var(...)` strings are not concrete RN background colors.
 
 ---
 
@@ -591,27 +471,16 @@ The `bg-opacity-XX` classes cannot be used to set opacity dynamically.
 
 ### Root Cause
 
-NativeWind disables the `backgroundOpacity` plugin by default for performance.
+A background-opacity utility may be absent from extraction or fail at the
+native interop boundary. Changing a Tailwind plugin alone does not establish
+correct native paint.
 
 ### Fix
 
-**Option A**: Enable the plugin in `tailwind.config.js`:
-
-```js
-module.exports = {
-  corePlugins: {
-    backgroundOpacity: true,
-  },
-};
-```
-
-**Option B**: Use inline styles directly (recommended for simple cases):
-
-```jsx
-<View style={{ opacity: 0.5 }}>
-  <Text>Content</Text>
-</View>
-```
+Use `rgbaToken` with the current theme's generated color role for a translucent
+background, as in section 10. Use native `opacity` only when the entire subtree
+should fade. Keep the existing generated NativeWind preset and verify the
+critical surface on the affected device.
 
 ---
 
@@ -647,45 +516,40 @@ Three factors combine:
 
 ### Fix
 
-1. Move **critical card-shell styles** into a module-level `StyleSheet`:
-   - Generate translucent backgrounds with `rgbaToken(colorTokens.*Rgb, alpha)`
-   - Set `borderRadius`, `borderWidth`, and `borderColor` explicitly
-   - Reuse generated `shadowTokens` / `elevation` when needed
-2. Keep Tailwind classes for layout semantics—spacing, flex, and text hierarchy—not critical visual variables.
-3. After token/class changes, explicitly clear the cache before verification:
-
-```bash
-npx expo start --clear
-```
+1. Build **critical card-shell styles** with module-level `createThemedStyles`:
+   - Generate translucent backgrounds with the selected theme's RGB roles and `rgbaToken`.
+   - Set `borderRadius`, `borderWidth`, and `borderColor` explicitly.
+   - Reuse the theme's generated shadows/elevation where required.
+2. Select styles with `useThemedStyles`; retain utility classes for stable layout.
+3. Restart Metro after configuration changes; clear transforms only when stale
+   extraction remains, as described in section 7.
 
 ### Stability Rule (Recommended)
 
 - **Card-shell first rule**: For components most sensitive to visual differences—main page cards, list cards, and section shells—prefer `StyleSheet` to make the appearance reliable.
 - **Utility-class second**: Use className for structure/typography, not high-risk visual semantics such as alpha, complex conditional concatenation, or arbitrary values.
 
-### Fix
-
-**Option A**: Use generated opaque surfaces (recommended for best performance)
+### Themed Surface Example
 
 ```tsx
-import { surfaceStyles } from "../styles/surfaces";
+const stylesByTheme = createThemedStyles(({ colors }) => ({
+  card: {
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+}));
 
-<View className="rounded-xl" style={surfaceStyles.elevatedCard} />;
+function Card() {
+  const styles = useThemedStyles(stylesByTheme);
+  return <View style={styles.card} />;
+}
 ```
 
-**Option B**: Wrap with `expo-blur`, while keeping the generated RN fallback on the inner view
-
-```tsx
-import { BlurView } from "expo-blur";
-
-import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
-
-<BlurView intensity={20} tint="dark" className="overflow-hidden rounded-xl">
-  <View className="p-4" style={nativeWindFallbacks.whiteOverlay}>
-    {/* Content */}
-  </View>
-</BlurView>;
-```
+Import the helpers through `src/theme/`, as in section 10. Choose blur only when
+required by the product and supported by its native dependencies; keep the
+surface readable in both themes.
 
 ---
 
@@ -707,47 +571,39 @@ NativeWind does not reliably resolve `border-*` tokens, `border-*/xx` alpha slas
 
 ### Fix
 
-Add explicit RN style fallbacks for every critical border. className can retain layout and semantic roles, but `style` must supply the actual border color:
+Build explicit themed RN borders. Directional borders need the matching color
+property as well as their width:
 
 ```tsx
-// BEFORE (may fall back to black)
-<View className="rounded-2xl border border-white/10 bg-zinc-950/80" />
+const stylesByTheme = createThemedStyles(({ colors }) => ({
+  card: { borderWidth: 1, borderColor: colors.border.default },
+  divider: { borderBottomWidth: 1, borderBottomColor: colors.border.default },
+}));
 
-// AFTER (stable)
-<View
-  className="rounded-2xl border"
-  style={nativeWindFallbacks.whiteBorder10}
-/>
-
-// Directional borders also need the matching directional color
-<View className="border-b" style={nativeWindFallbacks.borderBottomSubtle} />
+function Card() {
+  const styles = useThemedStyles(stylesByTheme);
+  return (
+    <View style={styles.card}>
+      <View style={styles.divider} />
+    </View>
+  );
+}
 ```
 
-Prefer reusing `apps/mobile/src/styles/nativeWindFallbacks.ts` rather than hand-writing a color set on each page:
-
-```tsx
-import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
-
-<View className="rounded-2xl border" style={nativeWindFallbacks.whiteBorder10} />
-<View className="border-b" style={nativeWindFallbacks.borderBottomSubtle} />
-```
+Use theme-selected fallback maps from `useMobileTheme()` when an existing helper
+fits the surface. Low-level generated maps live in `src/styles/`; the retired
+static `nativeWindFallbacks` export must not return.
 
 ### Regression Tests
 
-When adding or changing high-risk pages, add static regression tests for bare borders so `border` / `border-b` / `border-l` cannot exist only in className:
-
-```tsx
-expect(source).not.toMatch(
-  /className="[^"]*border(?:-[blrtxy])?[^"}]*"(?![^>]*style=)/,
-);
-```
+Run `pnpm --filter @lumoralingo/mobile lint:styles` and the relevant existing
+style guardrails. Component behavior belongs in the formal Jest/RNTL lane;
+source audits alone do not prove native border paint. Verify affected themes
+on the native platform when making visual claims.
 
 Existing reference tests:
 
 - `apps/mobile/src/styles/nativeWindBorderFallback.test.ts`
-- `apps/mobile/src/features/podcast/podcastTabBorders.test.ts`
-- `apps/mobile/src/features/review/reviewBorders.test.ts`
-- `apps/mobile/src/features/settings/settingsBorders.test.ts`
 
 ---
 
@@ -770,11 +626,13 @@ This usually comes from multiple overlapping background layers, not just a trans
 Home and other full-screen pages need a consistent opaque foundation:
 
 ```tsx
-<SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
-  <ScrollView className="flex-1" style={surfaceStyles.pageBackground}>
+const { surfaces } = useMobileTheme();
+
+<SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
+  <ScrollView className="flex-1" style={surfaces.pageBackground}>
     {/* content */}
   </ScrollView>
-</SafeAreaView>
+</SafeAreaView>;
 ```
 
 Do not place fixed-height vertical color bands behind scrolling content. For visual hierarchy, let cards/sections own their `backgroundColor`, borders, and shadows instead of simulating a gradient with page-level absolutely positioned bands.
@@ -783,8 +641,12 @@ Do not place fixed-height vertical color bands behind scrolling content. For vis
 
 Existing reference tests:
 
-- `apps/mobile/src/styles/mobilePageBackground.test.ts`: full-screen `flex-1 bg-bg-base` containers must have an explicit RN `style`; foundation alpha classes such as `bg-bg-base/xx`, `bg-bg-surface/xx`, and `bg-bg-elevated/xx` are forbidden.
-- `apps/mobile/src/components/nav/MobileNavBackdrop.test.tsx`: the Home background must not reintroduce fixed vertical wash bands.
+- `apps/mobile/src/styles/mobilePageBackground.test.ts` guards explicit page
+  backgrounds and rejects foundation alpha classes such as `bg-bg-base/xx`,
+  `bg-bg-surface/xx`, and `bg-bg-elevated/xx`.
+
+For Home changes, also verify native scrolling against `NavScreen.tsx` and its
+shared backdrop; source guardrails alone cannot establish the painted result.
 
 ---
 
@@ -839,8 +701,8 @@ The current working approach spans `apps/mobile/app/reading/[id].tsx`, `NativeRe
 10. **Prioritize nearby foreground work; prefetch distant content**: use foreground loading for current-screen/near-window collocations and only `prefetchCollocations` for distant lookahead, so far-away pending queues do not delay upcoming sentences.
 11. **Notification policy affects visual refresh only**: notify and refresh locally as soon as practical for the restore critical range, current screen, and the area ahead in the scrolling direction. Distant prefetch results must not trigger broad rerenders. `FlatList extraData` must not carry a global collocation version; paragraph-local subscriptions handle collocation updates.
 12. **RN fallback rich sentences use `View flexWrap + Text token`**: each token `Text` owns a real `borderBottomColor` instead of using inline `textDecorationLine` for study underlines.
-13. **Study word / study phrase**: use pale yellow `rgba(255, 192, 0, 0.1)` with a real orange `borderBottomColor: "#e6a817"`.
-14. **Collocation**: use a real black/translucent-black `borderBottomColor`, not `textDecorationColor`.
+13. **Study word / study phrase**: use the current theme's `colors.learning.wordHighlightBgRgb` / `phraseHighlightBgRgb` with `rgbaToken`, and `wordHighlightBorder` / `phraseHighlightBorder` for the real bottom border. `NativeSentence.tsx` owns the concrete styles.
+14. **Collocation**: use the themed `colors.learning.collocationUnderline` as the real `borderBottomColor`, not `textDecorationColor`.
 15. **Line placement**: keep token `lineHeight` below body-sentence line height so the border stays close to the text, then restore interline spacing with `marginBottom`. The current working value is token `lineHeight: 22`, with `sentenceTextStyle.lineHeight - tokenLineHeight` making up the difference.
 16. **No `paddingVertical` on study phrases**: vertical padding pushes the border away and creates a noticeable mismatch with Web.
 17. **Preserve study-phrase word boundaries**: tapping a collocation changes styling only. Keep word / space / word segmentation rather than merging the phrase into one token, avoiding width jumps and RN line-wrap clipping.
@@ -1103,26 +965,26 @@ Treat `apps/mobile/src/components/{SimpleMarkdown,StreamingSimpleMarkdown}.tsx` 
 
 ## Quick Reference: NativeWind vs Tailwind Web
 
-| Feature                      | Tailwind Web   | NativeWind v4                                                |
-| ---------------------------- | -------------- | ------------------------------------------------------------ |
-| `bg-black/50`                | ✅             | ❌ Use `StyleSheet` + `rgbaToken(...)`                       |
-| `bg-opacity-50`              | ✅             | ❌ Use explicit RN `opacity`                                 |
-| `bg-inherit`                 | ✅             | ❌ Use generated concrete semantic colors                    |
-| `bg-current`                 | ✅             | ❌ Use generated concrete semantic colors                    |
-| Conditional className        | ✅             | ⚠️ Warnings; use explicit styles                             |
-| Dynamic template class names | ✅             | ❌ Use module-level `StyleSheet`                             |
-| `border-white/10`            | ✅             | ⚠️ Use `nativeWindFallbacks` or explicit token border colors |
-| flex-direction               | row (default)  | column (default)                                             |
-| Low-opacity backgrounds      | ✅ (with blur) | ❌ Use tokenized opaque colors or Expo Blur                  |
+| Feature                      | Tailwind Web   | NativeWind v4                                                   |
+| ---------------------------- | -------------- | --------------------------------------------------------------- |
+| `bg-black/50`                | ✅             | ⚠️ Critical surfaces use themed RN styles + `rgbaToken(...)`    |
+| `bg-opacity-50`              | ✅             | ⚠️ Use color alpha; RN `opacity` fades the whole subtree        |
+| `bg-inherit`                 | ✅             | ❌ Use generated concrete semantic colors                       |
+| `bg-current`                 | ✅             | ❌ Use generated concrete semantic colors                       |
+| Conditional className        | ✅             | ⚠️ Warnings; use explicit styles                                |
+| Dynamic template class names | ✅             | ❌ Use module-level `StyleSheet`                                |
+| `border-white/10`            | ✅             | ⚠️ Use theme-selected fallbacks or explicit token border colors |
+| flex-direction               | row (default)  | column (default)                                                |
+| Low-opacity backgrounds      | ✅ (with blur) | ❌ Use tokenized opaque colors or Expo Blur                     |
 
 ---
 
 ## Best Practices for NativeWind
 
 1. **Prefer Tailwind classes** for simple, static styles such as `p-4` and `rounded-xl`.
-2. **Use explicit RN styles for opacity**: use `opacity` for plain opacity and module-level `StyleSheet` + `rgbaToken(colorTokens.*Rgb, alpha)` for color alpha.
-3. **Avoid conditional className**: use `style` or render separate components for each state.
-4. **RGB color variables**: use the `"111 227 177"` format with `rgb(var(--...))`.
+2. **Use explicit themed RN styles for opacity**: use `createThemedStyles` / `useThemedStyles` and `rgbaToken` for color alpha; native `opacity` fades the entire subtree.
+3. **Keep class names extractable**: use complete static strings; resolve dynamic colors from the current theme.
+4. **Use generated colors**: NativeWind presets own CSS variable formatting; native styles consume concrete values through `src/theme/` and `src/styles/`.
 5. **Explicit flex direction**: always add `flex-row` or `flex-col`.
 6. **Mobile backgrounds**: avoid very low-opacity backgrounds unless paired with `BlurView`.
 7. **Test on physical devices**: emulators may differ in style rendering.

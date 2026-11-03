@@ -9,21 +9,33 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 
 ## Scope
 
-- Rebuildable client JSON uses a dedicated OP-SQLite database under the cache
-  directory, through `src/lib/mobileClientCache.ts`. The shared resource module
-  owns keys, policies and invalidation; native database calls use one private
-  leased connection and a serialized transaction queue shared across JS owners.
-  Keep native directory/filename and schema compatibility when changing bindings.
-  Do not replace MMKV settings,
-  highlight snapshots, download records or pending outboxes. Adding SQLite requires
-  rebuilding the native client; it does not require a Python/background daemon.
-  See [Client Read Cache](client-read-cache.md) for budgets and auth/display rules.
+- Rebuildable client JSON uses OP-SQLite through `src/lib/mobileClientCache.ts`.
+  `mobileCacheDatabase.ts` places reusable cache databases under the private
+  document root's `client-content/` directory so OS cache purges do not remove
+  them. Shared resource owners define keys, policies and invalidation; the native
+  driver provides leased connections and a serialized transaction queue across
+  JS owners. Preserve directory, filename and schema compatibility when changing
+  bindings. See [Client Read Cache](client-read-cache.md).
+- Durable business records use the separate
+  `client-data/client-data.sqlite`, opened by `src/lib/mobileLocalData.ts` with
+  DELETE/FULL durability. Business records, pending operations and checkpoints
+  have no TTL and remain outside cache clearing/repair. Highlights have one
+  durable client-data owner; `activeWordbookSnapshot.ts` observes it in memory.
+  Settings, bookmarks, downloads and delegated outboxes retain their existing
+  owners. Native storage dependency/binding changes require a new native build;
+  neither store requires a Python/background daemon. See [Local data](local-data.md).
 
-- Auth startup restores only AuthService's backend/account-scoped verified lease;
-  the old unscoped Zustand user snapshot is retired. Bind the runtime before an
-  account transition, clear protected query state synchronously on identity
-  changes, and do not block the first admitted paint on `/auth/me`. A transient
-  verification error keeps the original lease; rejection/expiry removes display.
+- AuthService owns backend/account-scoped session admission. Startup may restore
+  an eligible verified display lease or the native retained-local binding for a
+  previously verified account; the old unscoped Zustand user snapshot is retired.
+  Retained-local access grants local identity, not remote request authority.
+  Bind the runtime before an account transition, clear protected query state
+  synchronously on identity changes, and do not block the first admitted paint
+  on `/auth/me`. Temporary verification failure does not become logout. Lease or
+  credential expiry does not revoke eligible retained-local access; explicit
+  logout/removal or confirmed account revocation retires that admission. Follow
+  [API Session Admission](api-client.md#session-admission) and
+  [Local data](local-data.md) for the separate authority and data-retention rules.
   Derived persistence scopes follow cache admission identity, not `User` object
   identity or route segments: same-account verification and ordinary navigation
   must not publish a transient `null` scope or replace loaded content with loading.
@@ -407,6 +419,11 @@ per job**, and **bounded request fan-out**. Satisfying one does not imply the ot
 
 ## Mobile Style Guardrails
 
+- [Design Tokens Single Source](design-tokens-best-practices.md#mobile-contract)
+  owns current theme/token consumption. Product UI selects generated theme maps
+  through `src/theme/`; theme-dependent module styles use `createThemedStyles`
+  and `useThemedStyles`. Historical snippets in the pitfalls document must not
+  restore retired static token aliases or app-local palettes.
 - Retain the pinned `react-native-css-interop` patch's read-only inherited-variable
   fast path. Styled leaves without local variables reuse the inherited object;
   local overrides still merge into a new object and Map normalization is unchanged.
@@ -431,7 +448,7 @@ per job**, and **bounded request fan-out**. Satisfying one does not imply the ot
 - Review covers pass stable token-free resource URLs to `CachedCoverImage`.
   That scoped owner authenticates network reads and admits retained local files;
   an extra screen-level fresh-token gate incorrectly hides offline cached covers.
-- Mobile full-screen/page backgrounds must have explicit RN `style` fallbacks (`surfaceStyles.page` / `surfaceStyles.pageBackground`) in addition to `bg-bg-base`; do not rely on NativeWind alone for opaque roots, and do not place fixed-height backdrop wash bands behind scroll views because they create visible white/gray split lines during Home scrolling.
+- Mobile full-screen/page backgrounds must have explicit RN `style` fallbacks (`surfaces.page` / `surfaces.pageBackground`, selected through `useMobileTheme()`) in addition to their NativeWind classes; do not rely on NativeWind alone for opaque roots, and do not place fixed-height backdrop wash bands behind scroll views because they create visible white/gray split lines during Home scrolling.
 - Mobile foundation alpha backgrounds (`bg-bg-base/xx`, `bg-bg-surface/xx`, `bg-bg-elevated/xx`) are banned in source; use `StyleSheet`/`nativeWindFallbacks` with explicit `rgba(...)` and keep `apps/mobile/src/styles/mobilePageBackground.test.ts` green.
 - Mobile podcast detail styling must reuse `apps/mobile/src/components/podcast/podcastStyles.ts` (web-aligned accent/border/tint constants) and `apps/mobile/src/components/podcast/transcriptStatus.ts`; avoid `border-*/xx` alpha token classes on podcast detail/search/header surfaces because NativeWind fallback can render black borders on real devices.
 - Mobile style guardrail command: `pnpm --filter @lumoralingo/mobile run lint:styles` (`apps/mobile/scripts/style-audit.mjs`): strict-fails reintroducing `border-*/xx` classes in podcast detail/tab surfaces and reports app-wide hotspot files for incremental visual unification.
