@@ -421,7 +421,6 @@
       "missingDetailsMessage": "缺少單集詳情。請重新整理下載列表後重試。",
       "failedTitle": "下載失敗",
       "failedMessage": "請檢查網路連線後重試。",
-      "directFailedMessage": "無法直接下載。請在設定中開啟「{{setting}}」後重試。",
       "notRemovedTitle": "未能移除下載",
       "notRemovedMessage": "已下載的單集仍保留在此裝置上，請重試。"
     },

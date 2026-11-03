@@ -421,7 +421,6 @@
       "missingDetailsMessage": "Thiếu thông tin chi tiết của tập. Hãy làm mới Nội dung tải xuống rồi thử lại.",
       "failedTitle": "Tải xuống thất bại",
       "failedMessage": "Hãy kiểm tra kết nối rồi thử lại.",
-      "directFailedMessage": "Tải xuống trực tiếp thất bại. Bật “{{setting}}” trong Cài đặt rồi thử lại.",
       "notRemovedTitle": "Chưa xóa bản tải xuống",
       "notRemovedMessage": "Tập đã tải xuống vẫn ở trên thiết bị này. Hãy thử lại."
     },

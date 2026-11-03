@@ -593,7 +593,7 @@ export default function PodcastPlaylistDetailView() {
         </button>
         <h1
           dir="auto"
-          className="mt-3 break-words text-2xl font-bold tracking-tight text-text-primary sm:text-3xl"
+          className="mt-3 break-words font-sans text-lg font-semibold leading-snug text-text-primary"
         >
           {playlist.name}
         </h1>

@@ -2871,7 +2871,6 @@ export const MESSAGE_KEYS = [
   "podcast:player.download.addA11y",
   "podcast:player.download.deleteMessage",
   "podcast:player.download.deleteTitle",
-  "podcast:player.download.directFailedMessage",
   "podcast:player.download.downloaded",
   "podcast:player.download.failedMessage",
   "podcast:player.download.failedTitle",

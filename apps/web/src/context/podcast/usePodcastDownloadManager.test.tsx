@@ -202,7 +202,7 @@ describe("usePodcastDownloadManager", () => {
     expect(mocks.removeOfflineEpisodeForRuntime).not.toHaveBeenCalled();
   });
 
-  it("explains the server audio setting after a direct download failure", async () => {
+  it("shows safe download feedback without recommending a transport setting", async () => {
     mocks.downloadEpisodeForRuntime.mockRejectedValueOnce(
       Object.assign(
         new Error("Failed to fetch https://private.example/audio"),
@@ -231,8 +231,7 @@ describe("usePodcastDownloadManager", () => {
         audio_url: "https://audio.example/episode.mp3",
       });
     });
-    const message =
-      "Direct download failed. Turn on “Use Server for Podcast Audio” in Settings and try again.";
+    const message = "Check your connection and try again.";
     expect(result.current.downloadState[42]).toEqual({
       status: "error",
       progress: 0,

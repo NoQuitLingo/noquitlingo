@@ -421,7 +421,6 @@
       "missingDetailsMessage": "Detail episode tidak ada. Segarkan Unduhan lalu coba lagi.",
       "failedTitle": "Unduhan gagal",
       "failedMessage": "Periksa koneksi lalu coba lagi.",
-      "directFailedMessage": "Unduhan langsung gagal. Aktifkan “{{setting}}” di Pengaturan lalu coba lagi.",
       "notRemovedTitle": "Unduhan tidak dihapus",
       "notRemovedMessage": "Episode unduhan masih ada di perangkat ini. Coba lagi."
     },

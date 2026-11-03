@@ -439,7 +439,6 @@
       "missingDetailsMessage": "Les détails de l’épisode sont manquants. Actualisez Téléchargements, puis réessayez.",
       "failedTitle": "Échec du téléchargement",
       "failedMessage": "Vérifiez votre connexion, puis réessayez.",
-      "directFailedMessage": "Le téléchargement direct a échoué. Activez « {{setting}} » dans les paramètres, puis réessayez.",
       "notRemovedTitle": "Téléchargement non supprimé",
       "notRemovedMessage": "L’épisode téléchargé se trouve toujours sur cet appareil. Réessayez."
     },

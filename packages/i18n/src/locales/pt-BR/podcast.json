@@ -439,7 +439,6 @@
       "missingDetailsMessage": "Faltam detalhes do episódio. Atualize Downloads e tente novamente.",
       "failedTitle": "Falha no download",
       "failedMessage": "Verifique sua conexão e tente novamente.",
-      "directFailedMessage": "A transferência direta falhou. Ative “{{setting}}” nas Configurações e tente novamente.",
       "notRemovedTitle": "Download não removido",
       "notRemovedMessage": "O episódio baixado continua neste dispositivo. Tente novamente."
     },

@@ -727,17 +727,9 @@ export const usePodcastDownloadManager = ({
           },
           { operation: "podcast.download.save" },
         );
-        const directDownloadFailed =
-          error instanceof Error &&
-          "code" in error &&
-          error.code === "direct_download_failed";
         const errorMsg = storageFull
           ? t("podcast:downloads.storageFull")
-          : directDownloadFailed
-            ? t("podcast:player.download.directFailedMessage", {
-                setting: t("settings:podcast.proxyAudio"),
-              })
-            : formatMessage(feedback.messageDescriptor);
+          : formatMessage(feedback.messageDescriptor);
 
         setDownloadState((prev) => ({
           ...prev,
