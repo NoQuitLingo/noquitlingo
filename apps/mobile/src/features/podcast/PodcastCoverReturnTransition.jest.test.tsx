@@ -172,7 +172,93 @@ it("lands the opening cover on the full image face with matching corners", async
   });
   rerender(undefined);
   expect(result.current.handoff.active.value).toBe(false);
+  // Native detail paint may trail onDisplay: retain the landed cover during
+  // the same short blend used when returning to the mini player.
+  expect(floatingOpacity()).toBe(1);
+});
+
+it("starts opening at destination layout without waiting for its image decode", async () => {
+  const { result, rerender } = renderHook(() => usePodcastCoverReturn()!, {
+    wrapper,
+  });
+  await act(async () => {
+    result.current.registerTarget({
+      episodeId: 42,
+      view: targetRef({ x: 13, y: 700, width: 56, height: 56 }),
+      visible: true,
+      circular: false,
+      cornerRadiusRatio: 15 / 56,
+      layoutKey: "mini",
+    });
+  });
+  const navigate = jest.fn();
+  act(() => result.current.openFullPlayer(42, navigate));
+  rerender(undefined);
+  expect(result.current.handoff.active.value).toBe(true);
+  expect(result.current.handoff.preparing?.value).toBe(true);
   expect(floatingOpacity()).toBe(0);
+  expect(floatingStyle().transform).toContainEqual({ scaleX: 56 / 320 });
+  act(() => pendingRN.shift()!());
+  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(mockTimings).toHaveLength(0);
+
+  const full = {
+    episodeId: 42,
+    view: targetRef({ x: 36, y: 201, width: 318, height: 318 }),
+    visible: true,
+    circular: false,
+    layoutKey: "new-full",
+    ready: false,
+  };
+  await act(async () => {
+    result.current.updateSurface({}, null, true);
+    result.current.registerFullTarget(full);
+  });
+  expect(mockTimings).toHaveLength(1);
+  expect(result.current.handoff.preparing?.value).toBe(false);
+  act(() => {
+    result.current.handoff.progress.value = 1;
+    mockTimings[0](true);
+  });
+  rerender(undefined);
+  expect(floatingStyle().transform).toContainEqual({ scaleX: 318 / 320 });
+  expect(result.current.handoff.active.value).toBe(true);
+  expect(floatingOpacity()).toBe(1);
+  act(() => pendingRN.shift()!());
+  rerender(undefined);
+  expect(result.current.handoff.active.value).toBe(true);
+  // The destination's late decode affects only the final paint handoff.
+  await act(async () => {
+    result.current.registerFullTarget({ ...full, ready: true });
+  });
+  rerender(undefined);
+  expect(result.current.handoff.active.value).toBe(false);
+  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(floatingOpacity()).toBe(1);
+});
+
+it("retires a pending open when its episode changes before the destination mounts", async () => {
+  const { result, mini, rerender } = await prepareReturn();
+  await act(async () => {
+    result.current.registerTarget({ ...mini, visible: true });
+  });
+  const navigate = jest.fn();
+  act(() => result.current.openFullPlayer(42, navigate));
+  act(() => {
+    usePodcastStore.getState().setEpisode({
+      id: 43,
+      title: "Replacement",
+      audio_url: "https://example.com/replacement.mp3",
+    } as PodcastEpisode);
+  });
+  act(() => {
+    while (pendingRN.length) pendingRN.shift()!();
+  });
+  rerender(undefined);
+  expect(navigate).not.toHaveBeenCalled();
+  expect(result.current.handoff.active.value).toBe(false);
+  expect(floatingOpacity()).toBe(0);
+  expect(mockTimings).toHaveLength(0);
 });
 
 it("unlocks on UI arrival while keeping the landed cover through RN cleanup", async () => {
@@ -224,14 +310,14 @@ it.each([false, true])(
     const reopen = jest.fn();
     act(() => result.current.openFullPlayer(42, reopen));
     rerender(undefined);
+    // The native mini remains visible during preparation; don't leave the old
+    // floating copy behind or drop the first intent before RN cleanup.
     expect(floatingOpacity()).toBe(0);
-    // There is no preloaded full surface in this fixture: the normal-navigation
-    // fallback is expected, but the first intent must never be silently dropped.
-    expect(reopen).toHaveBeenCalledTimes(1);
+    expect(result.current.handoff.preparing?.value).toBe(true);
     act(() => {
       while (pendingRN.length) pendingRN.shift()!();
     });
     expect(reopen).toHaveBeenCalledTimes(1);
-    expect(result.current.handoff.active.value).toBe(false);
+    expect(result.current.handoff.active.value).toBe(true);
   },
 );

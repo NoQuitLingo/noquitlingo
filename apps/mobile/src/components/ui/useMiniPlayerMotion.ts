@@ -63,6 +63,8 @@ export { MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO } from "./miniPlayerDockGeometr
 
 export type PlayerBarHandoff = {
   active: SharedValue<boolean>;
+  /** Navigation can prepare a destination while the complete mini stays painted. */
+  preparing?: SharedValue<boolean>;
   destination: SharedValue<"mini" | "full">;
   progress: SharedValue<number>;
 };
@@ -171,17 +173,20 @@ export function useMiniPlayerMotion({
   const returningToMini = useDerivedValue(() =>
     Boolean(handoff?.active.value && handoff.destination.value === "mini"),
   );
+  const openingFull = useDerivedValue(() =>
+    Boolean(handoff?.active.value && handoff.destination.value === "full"),
+  );
+  const coverInFlight = useDerivedValue(() =>
+    Boolean(handoff?.active.value && !handoff.preparing?.value),
+  );
   const edgeCanvasVisible = useDerivedValue(
     () =>
       basePose.value.atScreenEdge &&
-      (visible || returningToMini.value) &&
-      (!handoff?.active.value || returningToMini.value),
+      (visible || returningToMini.value || openingFull.value),
   );
-  // The plate can arrive with its shadow while the floating image still owns
-  // the cover. Only the cover/liquid paint waits for the actual landing.
-  const edgeCoverOpacity = useDerivedValue(() =>
-    handoff?.active.value ? 0 : 1,
-  );
+  // Keep the full material while preparing/opening; its parent fades only once
+  // motion progresses. Transfer just the cover when the floating copy moves.
+  const edgeCoverOpacity = useDerivedValue(() => (coverInFlight.value ? 0 : 1));
 
   const playDockHaptic = useCallback(
     (version: number) => {
@@ -612,16 +617,16 @@ export function useMiniPlayerMotion({
           [0, 1],
           Extrapolation.CLAMP,
         )
-      : !visible
-        ? 0
-        : handoff?.active.value
-          ? interpolate(
-              handoff.progress.value,
-              [0, 0.3],
-              [1, 0],
-              Extrapolation.CLAMP,
-            )
-          : 1,
+      : openingFull.value
+        ? interpolate(
+            handoff?.progress.value ?? 0,
+            [0, 0.3],
+            [1, 0],
+            Extrapolation.CLAMP,
+          )
+        : visible
+          ? 1
+          : 0,
   }));
   const interactionProps = useAnimatedProps<ViewProps>(() => ({
     pointerEvents: !visible || handoff?.active.value ? "none" : "box-none",
@@ -642,7 +647,7 @@ export function useMiniPlayerMotion({
   // fields. Even a constant width/top in a moving style forces a Fabric commit.
   // Keep layout-only mappers independent of progress and impact entirely.
   // The 58pt hit surface includes a transparent border. Keep the glass 56pt
-  // tall; the expanded cover sits 3pt inside it and grows to 56pt at the dock.
+  // tall, with the cover flush to its edges both at rest and at the dock.
   const backingInset = edgeDocking
     ? (MINI_PLAYER_HEIGHT - MINI_PLAYER_EDGE_COVER_SIZE) / 2
     : 0;
@@ -772,7 +777,7 @@ export function useMiniPlayerMotion({
     // the route can still mark the mini hidden while that flight is landing.
     return {
       opacity:
-        returningToMini.value || (visible && !handoff?.active.value)
+        returningToMini.value || openingFull.value || visible
           ? chromeOpacity.value.details
           : 0,
       ...(orderedChromeFade ? { backfaceVisibility: "visible" } : {}),
@@ -859,7 +864,7 @@ export function useMiniPlayerMotion({
   const artworkStyle = useAnimatedStyle((): ViewStyle => ({
     ...artworkPose.value,
     opacity:
-      handoff?.active.value ||
+      coverInFlight.value ||
       (edgeArtworkReady.value && basePose.value.atScreenEdge)
         ? 0
         : 1,
@@ -880,7 +885,7 @@ export function useMiniPlayerMotion({
     // The admitted canvas owns the combined cover+liquid shadow. Until then,
     // retain the native cover's lift rather than the glass's broad shadow.
     opacity:
-      handoff?.active.value ||
+      coverInFlight.value ||
       (edgeArtworkReady.value && basePose.value.atScreenEdge)
         ? 0
         : basePose.value.progress,

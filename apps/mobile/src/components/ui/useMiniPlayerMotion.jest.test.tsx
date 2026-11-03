@@ -265,26 +265,59 @@ it("reveals the returning plate and chrome without a late material handoff", () 
   );
 });
 
-it.each([
-  { visible: false, active: false, destination: "mini" as const },
-  { visible: true, active: true, destination: "full" as const },
-])(
-  "keeps hidden/outgoing chrome suppressed ($destination, active $active)",
-  (props) => {
-    const { result } = renderHook(() =>
-      useMiniPlayerMotion({
-        edgeDocking: true,
-        visible: props.visible,
-        handoff: {
-          active: useSharedValue(props.active),
-          destination: useSharedValue<"mini" | "full">(props.destination),
-          progress: useSharedValue(0),
-        },
-      }),
-    );
-    expect(result.current.detailsStyle).toHaveProperty("opacity", 0);
-  },
-);
+it("keeps an ordinarily hidden player suppressed", () => {
+  const { result } = renderHook(() =>
+    useMiniPlayerMotion({ edgeDocking: true, visible: false }),
+  );
+  expect(result.current.detailsStyle).toHaveProperty("opacity", 0);
+  expect(result.current.visibilityStyle).toHaveProperty("opacity", 0);
+});
+
+it("keeps the complete mini through route preparation and fades it only with flight progress", () => {
+  const { result, rerender } = renderHook(() => {
+    const handoff = {
+      active: useSharedValue(true),
+      preparing: useSharedValue(true),
+      destination: useSharedValue<"mini" | "full">("full"),
+      progress: useSharedValue(0),
+    };
+    // Navigation has already hidden the mini by route; preparation owns paint.
+    const motion = useMiniPlayerMotion({
+      edgeDocking: true,
+      visible: false,
+      handoff,
+    });
+    return { handoff, motion };
+  });
+  act(() => {
+    result.current.motion.edgeArtworkReady.value = true;
+  });
+  rerender({});
+  expect(result.current.motion.visibilityStyle).toHaveProperty("opacity", 1);
+  expect(result.current.motion.detailsStyle).toHaveProperty("opacity", 1);
+  expect(result.current.motion.edgeCanvasStyle).toHaveProperty("opacity", 1);
+  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 0);
+  expect(result.current.motion.edgeCoverOpacity.value).toBe(1);
+  expect(result.current.motion.interactionProps).toHaveProperty(
+    "pointerEvents",
+    "none",
+  );
+  act(() => {
+    result.current.handoff.preparing.value = false;
+    result.current.handoff.progress.value = 0.15;
+  });
+  rerender({});
+  expect(result.current.motion.visibilityStyle).toHaveProperty("opacity", 0.5);
+  expect(result.current.motion.detailsStyle).toHaveProperty("opacity", 1);
+  expect(result.current.motion.edgeCanvasStyle).toHaveProperty("opacity", 1);
+  expect(result.current.motion.edgeCoverOpacity.value).toBe(0);
+  act(() => {
+    result.current.handoff.progress.value = 1;
+    result.current.handoff.active.value = false;
+  });
+  rerender({});
+  expect(result.current.motion.visibilityStyle).toHaveProperty("opacity", 0);
+});
 
 it("gives admitted artwork the glass and shadow while retaining native fallback and handoff", () => {
   const { result, rerender } = renderHook(() => {
@@ -312,7 +345,7 @@ it("gives admitted artwork the glass and shadow while retaining native fallback 
     result.current.handoff.active.value = true;
   });
   rerender({});
-  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 1);
+  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 0);
   expect(result.current.motion.artworkShadowStyle).toHaveProperty("opacity", 0);
   act(() => {
     result.current.handoff.active.value = false;

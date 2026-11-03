@@ -74,7 +74,7 @@ type Flight = {
   motionDone: boolean;
   navigate(): void;
   isCurrent(): boolean;
-  startReturnMotion?: (pose: Pose) => void;
+  startMeasuredMotion?: (pose: Pose) => void;
 };
 type CoverTransitionContext = {
   episodeId: number | undefined;
@@ -169,6 +169,7 @@ export function PodcastCoverReturnProvider({
   const flight = useRef<Flight | null>(null);
   const timeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const active = useSharedValue(false);
+  const preparing = useSharedValue(false);
   const progress = useSharedValue(1);
   const destination = useSharedValue<PlayerSize>("mini");
   const arrivedFlightId = useSharedValue(0);
@@ -220,6 +221,7 @@ export function PodcastCoverReturnProvider({
       runOnUI(() => {
         cancelAnimation(progress);
         active.value = false;
+        preparing.value = false;
         progress.value = 1;
         if (!keepLandingCover) {
           cancelAnimation(floatingCoverOpacity);
@@ -227,7 +229,7 @@ export function PodcastCoverReturnProvider({
         }
       })();
     },
-    [active, floatingCoverOpacity, progress],
+    [active, floatingCoverOpacity, preparing, progress],
   );
 
   const finishIfReady = useCallback(() => {
@@ -241,23 +243,29 @@ export function PodcastCoverReturnProvider({
         target.episodeId === current.episodeId &&
         target.ready !== false)
     ) {
+      // Opening also needs a paint handoff: the newly mounted native image can
+      // present after its onDisplay callback. Keep the landed copy briefly over
+      // it, just as on return to the Skia mini player.
+      if (isCurrent && arrivedFlightId.value !== current.id) {
+        const id = current.id;
+        runOnUI(() => {
+          arrivedFlightId.value = id;
+          active.value = false;
+          floatingCoverOpacity.value = withTiming(0, LANDING_BLEND);
+        })();
+      }
       // Normal RN cleanup must not cut short the independent landing blend.
       // Withdrawal/cancellation still removes the floating paint immediately.
-      finish(
-        current.id,
-        isCurrent &&
-          current.destination === "mini" &&
-          arrivedFlightId.value === current.id,
-      );
+      finish(current.id, isCurrent);
     }
-  }, [arrivedFlightId, finish]);
+  }, [active, arrivedFlightId, finish, floatingCoverOpacity]);
 
   const motionFinished = useCallback(
     (id: number) => {
       if (flight.current?.id !== id) return;
       flight.current.motionDone = true;
-      // Native returns already navigated before motion. Opening the full
-      // player still defers its route commit until the cover has arrived.
+      // Cold opens and native returns already navigated before motion. A warm
+      // opening commits its preloaded route only once the cover has arrived.
       flight.current.navigate();
       finishIfReady();
     },
@@ -266,7 +274,8 @@ export function PodcastCoverReturnProvider({
 
   const remember = useCallback(
     (size: PlayerSize, target: CoverTarget) => {
-      if (target.ready === false) return;
+      // Layout readiness starts the flight; image readiness owns only its final
+      // paint handoff. The retained source already supplies the moving pixels.
       void measureView(target.view).then((bounds) => {
         if (!bounds || targets.current[size] !== target) return;
         const pose = {
@@ -279,15 +288,15 @@ export function PodcastCoverReturnProvider({
           layoutKey: target.layoutKey,
           pose,
         };
-        const pendingReturn = flight.current;
+        const pending = flight.current;
         if (
-          size === "mini" &&
+          size === pending?.destination &&
           target.visible &&
-          pendingReturn?.episodeId === target.episodeId &&
-          pendingReturn.startReturnMotion
+          pending.episodeId === target.episodeId &&
+          pending.startMeasuredMotion
         ) {
-          const startMotion = pendingReturn.startReturnMotion;
-          pendingReturn.startReturnMotion = undefined;
+          const startMotion = pending.startMeasuredMotion;
+          pending.startMeasuredMotion = undefined;
           startMotion(pose);
         }
         finishIfReady();
@@ -344,17 +353,19 @@ export function PodcastCoverReturnProvider({
       }
       const to: PlayerSize = from === "mini" ? "full" : "mini";
       const landing = known.current[to];
+      const hasLanding = Boolean(
+        landing &&
+        landing.episodeId === episodeId &&
+        landing.viewportKey === viewportKey &&
+        landing.layoutKey === targets.current[to]?.layoutKey,
+      );
       if (
         reduceMotion ||
         imageReady.current !== imageIdentity ||
-        !landing ||
-        landing.episodeId !== episodeId ||
-        landing.viewportKey !== viewportKey ||
-        landing.layoutKey !== targets.current[to]?.layoutKey ||
-        (from === "mini" && !surfaceOwner.current)
+        (from === "full" && !hasLanding)
       ) {
-        // A first/unmeasured destination gets ordinary navigation, never a cover
-        // parked on screen while waiting for an arbitrary mount deadline.
+        // Without admitted artwork (or a return target), ordinary navigation
+        // remains available. A full page need not be preloaded to animate open.
         runOnUI(() => {
           cancelAnimation(floatingCoverOpacity);
           floatingCoverOpacity.value = 0;
@@ -379,9 +390,10 @@ export function PodcastCoverReturnProvider({
         navigateOnce();
       };
       const navigateOnStart =
-        from === "full" &&
-        getPodcastPlayerPresentation(Platform.OS).navigateOnReturnStart;
-      const startReturnMotion = (end: Pose) => {
+        from === "mini"
+          ? !hasLanding || !surfaceOwner.current
+          : getPodcastPlayerPresentation(Platform.OS).navigateOnReturnStart;
+      const startMeasuredMotion = (end: Pose) => {
         if (flight.current?.id !== id || !isCurrent()) {
           finish(id);
           return;
@@ -398,14 +410,17 @@ export function PodcastCoverReturnProvider({
             x: end.x - host.pageX,
             y: end.y - host.pageY,
           };
+          preparing.value = false;
+          floatingCoverOpacity.value = 1;
           progress.value = withTiming(1, MOTION, (completed) => {
             if (!completed) return;
-            // Unlock immediately, revealing the destination renderer. Retain
-            // the identical landed image over it briefly: a native hard cut
-            // can beat Skia's next picture and expose one blank frame.
-            arrivedFlightId.value = id;
-            active.value = false;
-            floatingCoverOpacity.value = withTiming(0, LANDING_BLEND);
+            if (to === "mini") {
+              // The mounted mini is ready on arrival. A newly mounted full
+              // image may still be decoding; finishIfReady owns that handoff.
+              arrivedFlightId.value = id;
+              active.value = false;
+              floatingCoverOpacity.value = withTiming(0, LANDING_BLEND);
+            }
             scheduleOnRN(motionFinished, id);
           });
         })();
@@ -417,22 +432,22 @@ export function PodcastCoverReturnProvider({
         motionDone: false,
         navigate: navigateOnce,
         isCurrent,
-        startReturnMotion: navigateOnStart ? startReturnMotion : undefined,
+        startMeasuredMotion: navigateOnStart ? startMeasuredMotion : undefined,
       };
       timeout.current = setTimeout(() => {
         if (flight.current?.id !== id) return;
         navigateOnce();
         finish(id);
       }, 2500);
-      const end = landing.pose;
-      // A mini source may be inset or docked, not the old 40pt/6pt tile.
+      const end = hasLanding ? landing!.pose : null;
+      // A mini source may be expanded or docked, not the old 40pt/6pt tile.
       // Capture only its shape, not the registration's native ref, on the UI thread.
       const sourceShape = {
         circular: targets.current[from]?.circular ?? false,
         cornerRadiusRatio: targets.current[from]?.cornerRadiusRatio,
       };
-      // Prepare geometry and hide the original cover in one UI-thread turn.
-      // A native return holds this opaque pose while its route is removed.
+      // Capture the source before navigation. Cold opens keep the complete mini
+      // painted until destination layout starts motion; returns retain the cover.
       runOnUI(() => {
         // Fabric's measure binding throws for a detached null shadow-node ref,
         // rather than returning null. A route can retire before this UI turn.
@@ -453,15 +468,18 @@ export function PodcastCoverReturnProvider({
           height: origin.height,
           radius: getPodcastCoverCornerRadius(origin, sourceShape, from),
         };
-        toPose.value = { ...end, x: end.x - host.pageX, y: end.y - host.pageY };
+        toPose.value = end
+          ? { ...end, x: end.x - host.pageX, y: end.y - host.pageY }
+          : fromPose.value;
         destination.value = to;
         progress.value = 0;
         cancelAnimation(floatingCoverOpacity);
-        floatingCoverOpacity.value = 1;
+        preparing.value = from === "mini" && navigateOnStart;
+        floatingCoverOpacity.value = preparing.value ? 0 : 1;
         active.value = true;
         if (navigateOnStart) {
-          // The measured, newly visible mini target starts motion after the
-          // navigation commit, rather than competing with its native updates.
+          // Mount/pop the destination while retaining the source presentation.
+          // Start at its first valid layout, without waiting for another decode.
           scheduleOnRN(navigateOnce);
         } else {
           progress.value = withTiming(1, MOTION, (completed) => {
@@ -479,6 +497,7 @@ export function PodcastCoverReturnProvider({
       fromPose,
       imageIdentity,
       motionFinished,
+      preparing,
       progress,
       reduceMotion,
       root,
@@ -526,8 +545,8 @@ export function PodcastCoverReturnProvider({
   }, []);
 
   const handoff = useMemo(
-    () => ({ active, destination, progress }),
-    [active, destination, progress],
+    () => ({ active, preparing, destination, progress }),
+    [active, preparing, destination, progress],
   );
   const value = useMemo(
     () => ({

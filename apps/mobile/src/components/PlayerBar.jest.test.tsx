@@ -245,7 +245,7 @@ describe("PlayerBar podcast loading state under Jest", () => {
         expect.objectContaining({
           episodeId: 42,
           circular: false,
-          cornerRadiusRatio: 12 / 50,
+          cornerRadiusRatio: 15 / 56,
         }),
       );
     } finally {

@@ -2,7 +2,7 @@ export const MINI_PLAYER_HEIGHT = 58;
 export const MINI_PLAYER_GUTTER = 12;
 const DOCKED_HIT_WIDTH = 68;
 export const MINI_PLAYER_EDGE_COVER_SIZE = 56;
-const EXPANDED_EDGE_COVER_INSET = 3;
+const EXPANDED_EDGE_COVER_INSET = 0;
 export const MINI_PLAYER_EXPANDED_EDGE_ARTWORK_RADIUS_RATIO =
   (15 - EXPANDED_EDGE_COVER_INSET) /
   (MINI_PLAYER_EDGE_COVER_SIZE - EXPANDED_EDGE_COVER_INSET * 2);
@@ -63,7 +63,7 @@ export function getMiniPlayerDockPose(
       29,
   );
   // Keep size and layout progress clamped while allowing a small leftward
-  // excursion. The inset cover and its bar retain their spacing through rebound.
+  // excursion. The cover and its bar retain their alignment through rebound.
   const excess = Math.min(0, progress) * travel;
   const rebound = excess / (1 + Math.abs(excess) / EXPANDED_REBOUND_LIMIT);
   const surfaceOffsetX = edgeDocking ? rebound : 0;
@@ -131,10 +131,13 @@ export function getMiniPlayerChromeOpacity(pose: MiniPlayerDockPose) {
   };
 }
 
-/** A little plate separation at rest, never a second shadow beside the dock. */
-export function getMiniPlayerOverlayShadowOpacity(progress: number) {
+/** Keep the plate lifted while it is exposed. Hand its shadow to the cover only
+ * when the clipped plate has shrunk to the cover's width near the screen edge. */
+export function getMiniPlayerOverlayShadowOpacity(pose: MiniPlayerDockPose) {
   "worklet";
-  return 1 - smoothUnit(progress / 0.2);
+  const visibleWidth =
+    pose.expandedWidth - 2 - getMiniPlayerChromeMotion(pose).contentOffsetX;
+  return smoothUnit((visibleWidth - pose.size) / pose.size);
 }
 
 /** A deliberate pull expands; a short tug returns to its previous destination.

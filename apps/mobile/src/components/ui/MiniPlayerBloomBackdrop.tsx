@@ -26,10 +26,10 @@ export function MiniPlayerBloomBackdrop({
     ry: 15,
   }));
   const cover = useDerivedValue(() => ({
-    x: edgeLayout ? 3 : 8,
-    y: (size.height - (edgeLayout ? 50 : 40)) / 2,
-    width: edgeLayout ? 50 : 40,
-    height: edgeLayout ? 50 : 40,
+    x: edgeLayout ? 0 : 8,
+    y: (size.height - (edgeLayout ? 56 : 40)) / 2,
+    width: edgeLayout ? 56 : 40,
+    height: edgeLayout ? 56 : 40,
   }));
   return (
     <Canvas

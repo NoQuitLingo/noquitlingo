@@ -9,12 +9,12 @@ import {
 } from "./miniPlayerDockGeometry";
 
 describe("mini-player edge docking", () => {
-  it("slightly insets the expanded cover while retaining the larger docked cover", () => {
+  it("aligns the expanded cover with the plate while retaining the docked cover", () => {
     const expanded = getMiniPlayerDockPose(390, 58, 0, true);
-    expect(expanded.size).toBe(50);
-    expect(expanded.radius).toBe(12);
-    expect(expanded.x - expanded.size / 2).toBe(16);
-    expect(expanded.y - expanded.size / 2).toBe(4);
+    expect(expanded.size).toBe(56);
+    expect(expanded.radius).toBe(15);
+    expect(expanded.x - expanded.size / 2).toBe(13);
+    expect(expanded.y - expanded.size / 2).toBe(1);
     expect(expanded.surfaceLeft).toBe(12);
     expect(expanded.surfaceWidth).toBe(366);
     const docked = getMiniPlayerDockPose(390, 58, 1, true);
@@ -36,10 +36,10 @@ describe("mini-player edge docking", () => {
     expect(rebound.x).toBeLessThan(expanded.x);
     expect(hardFlick.x).toBeLessThan(rebound.x);
     expect(expanded.x - hardFlick.x).toBeLessThan(4);
-    expect(hardFlick.x - hardFlick.size / 2).toBeGreaterThan(8);
-    expect(rebound.size).toBe(50);
+    expect(hardFlick.x - hardFlick.size / 2).toBeGreaterThan(9);
+    expect(rebound.size).toBe(56);
     expect(rebound.surfaceLeft).toBeLessThan(expanded.surfaceLeft);
-    expect(rebound.x - rebound.size / 2 - rebound.surfaceLeft).toBeCloseTo(4);
+    expect(rebound.x - rebound.size / 2 - rebound.surfaceLeft).toBeCloseTo(1);
     expect(rebound.surfaceOffsetX).toBeCloseTo(rebound.x - expanded.x);
     expect(rebound.surfaceWidth).toBe(expanded.surfaceWidth);
     expect(getMiniPlayerDockPose(390, 58, 1.2, true).x).toBe(370.4);
@@ -57,7 +57,7 @@ describe("mini-player edge docking", () => {
   );
 
   it.each([0, 0.25, 0.5, 1, -0.04])(
-    "keeps the reveal's right boundary fixed while the cover grows out of its inset at %s",
+    "keeps the reveal's right boundary fixed and the cover flush to the plate at %s",
     (progress) => {
       const pose = getMiniPlayerDockPose(390, 58, progress, true);
       const chrome = getMiniPlayerChromeMotion(pose);
@@ -66,9 +66,7 @@ describe("mini-player edge docking", () => {
       expect(viewportLeft + 364).toBeCloseTo(377 + pose.surfaceOffsetX);
       const glassLeft = viewportLeft + chrome.contentOffsetX;
       expect(glassLeft).toBeCloseTo(pose.x - 28);
-      expect(pose.x - pose.size / 2 - glassLeft).toBeCloseTo(
-        3 * (1 - pose.progress),
-      );
+      expect(pose.x - pose.size / 2).toBeCloseTo(glassLeft);
     },
   );
 
@@ -87,13 +85,22 @@ describe("mini-player edge docking", () => {
     expect(visibleAt(0)).toEqual([true, true, true, true]);
   });
 
-  it("fades the plate shadow early and leaves the collapsed dock shadow unchanged", () => {
-    expect(getMiniPlayerOverlayShadowOpacity(0)).toBe(1);
-    expect(getMiniPlayerOverlayShadowOpacity(-0.04)).toBe(1);
-    expect(getMiniPlayerOverlayShadowOpacity(0.1)).toBeCloseTo(0.5);
-    expect(getMiniPlayerOverlayShadowOpacity(0.2)).toBe(0);
-    expect(getMiniPlayerOverlayShadowOpacity(1)).toBe(0);
-  });
+  it.each([320, 430])(
+    "keeps the exposed plate shadow on small pulls and hands it off near the dock (%spt)",
+    (width) => {
+      const opacity = (progress: number) =>
+        getMiniPlayerOverlayShadowOpacity(
+          getMiniPlayerDockPose(width, 58, progress, true),
+        );
+      expect(opacity(0)).toBe(1);
+      expect(opacity(-0.04)).toBe(1);
+      expect(opacity(0.1)).toBe(1);
+      expect(opacity(0.5)).toBe(1);
+      expect(opacity(0.85)).toBeGreaterThan(0);
+      expect(opacity(0.85)).toBeLessThan(1);
+      expect(opacity(1)).toBe(0);
+    },
+  );
 
   it("retains the position-driven reveal beside a landscape cutout", () => {
     expect(

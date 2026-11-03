@@ -97,7 +97,7 @@ export function MiniPlayerEdgeConnection({
     ry: 15,
   }));
   const glassShadowOpacity = useDerivedValue(() =>
-    getMiniPlayerOverlayShadowOpacity(pose.value.progress),
+    getMiniPlayerOverlayShadowOpacity(pose.value),
   );
   const glassShadowRect = useDerivedValue(() => {
     const plate = glassRect.value.rect;
@@ -118,8 +118,8 @@ export function MiniPlayerEdgeConnection({
       accessible={false}
     >
       <CanvasGroup transform={[{ translateY: MINI_PLAYER_EDGE_PADDING }]}>
-        {/* Cast outside the glass clip so the resting plate separates from a
-            white page. Retire this small lift before it can trail the dock. */}
+        {/* Follow the exposed plate outside its clip. Hand the lift to the
+            cover only when the remaining plate disappears underneath it. */}
         <CanvasGroup opacity={glassShadowOpacity}>
           <RoundedRect rect={glassShadowRect}>
             <Shadow
@@ -134,8 +134,8 @@ export function MiniPlayerEdgeConnection({
             />
           </RoundedRect>
         </CanvasGroup>
-        {/* Keep the glass at full height while the expanded cover sits slightly
-            inset. Both still travel in one draw through the fixed viewport. */}
+        {/* Cover and plate meet at the same bounds and travel in one draw
+            through the fixed viewport. */}
         <CanvasGroup clip={glassClip}>
           {/* Opaque Afterglow and cover-derived Bloom share the accepted
               geometry. The existing viewport still owns folding and handoff. */}
