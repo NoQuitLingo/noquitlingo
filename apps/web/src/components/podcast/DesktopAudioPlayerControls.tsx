@@ -17,6 +17,7 @@ import {
 
 import CachedImage from "../CachedImage";
 import { OverflowMarquee } from "../ui/OverflowMarquee";
+import { MiniPlayerBloomSurface } from "./MiniPlayerBloomSurface";
 
 type ProgressPreview = {
   percent: number;
@@ -208,6 +209,8 @@ export function DesktopAudioPlayerIdentity({
         {coverUrl ? (
           <CachedImage
             src={coverUrl}
+            canvasReadable
+            data-mini-player-artwork
             alt=""
             referrerPolicy="no-referrer"
             className={`h-12 w-12 rounded-md border border-border-default bg-surface-raised shadow-lg md:h-14 md:w-14 ${
@@ -249,6 +252,8 @@ export function DesktopAudioPlayerIdentity({
 // spacing, and surface treatment for both Podcast and Audiobook playback.
 export function DesktopAudioPlayerBar({
   className = "",
+  artworkKey,
+  playing = false,
   currentTime,
   duration,
   formatTime,
@@ -261,6 +266,8 @@ export function DesktopAudioPlayerBar({
   trailing,
 }: {
   className?: string;
+  artworkKey?: string | null;
+  playing?: boolean;
   currentTime: number;
   duration: number;
   formatTime: (seconds: number) => string;
@@ -274,7 +281,7 @@ export function DesktopAudioPlayerBar({
 }) {
   return (
     <div
-      className={`fixed inset-x-0 bottom-0 z-50 border-t border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl ${className}`}
+      className={`fixed inset-x-0 bottom-0 z-50 border-t border-border-default bg-surface-canvas shadow-2xl shadow-action-primary-bg/20 ${className}`}
     >
       <DesktopAudioProgressBar
         currentTime={currentTime}
@@ -285,11 +292,13 @@ export function DesktopAudioPlayerBar({
         onSeek={onSeek}
         valueText={progressValueText}
       />
-      <DesktopAudioPlayerBarLayout
-        leading={leading}
-        playback={playback}
-        trailing={trailing}
-      />
+      <MiniPlayerBloomSurface artworkKey={artworkKey} playing={playing}>
+        <DesktopAudioPlayerBarLayout
+          leading={leading}
+          playback={playback}
+          trailing={trailing}
+        />
+      </MiniPlayerBloomSurface>
     </div>
   );
 }

@@ -42,6 +42,10 @@
       "types": "./src/utils/actionFailureFeedback.ts",
       "default": "./src/utils/actionFailureFeedback.ts"
     },
+    "./mini-player-bloom": {
+      "types": "./src/miniPlayerBloom.ts",
+      "default": "./src/miniPlayerBloom.ts"
+    },
     "./page-progress": {
       "types": "./src/pageProgress.ts",
       "default": "./src/pageProgress.ts"

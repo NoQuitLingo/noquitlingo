@@ -17,6 +17,7 @@ export const cachedCoverUrl = (id: string) => {
 export async function respondWithCachedCover(
   request: Request,
   filesRoot: string,
+  rendererOrigin?: string,
 ): Promise<Response> {
   const unavailable = () =>
     new Response(null, {
@@ -55,6 +56,13 @@ export async function respondWithCachedCover(
         "Content-Length": String(bytes.byteLength),
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
+        // Permit pixel sampling only by our Web renderer. Other origins may
+        // still display an opaque capability but cannot read its image bytes.
+        ...(rendererOrigin &&
+        rendererOrigin !== "null" &&
+        request.headers.get("Origin") === rendererOrigin
+          ? { "Access-Control-Allow-Origin": rendererOrigin, Vary: "Origin" }
+          : {}),
       },
     });
   } catch {

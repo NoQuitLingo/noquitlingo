@@ -1,6 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { Image, type ImageProps, type ImageSource } from "expo-image";
 import { useMobileCachedImage } from "../hooks/useMobileCachedImage";
+import {
+  miniPlayerArtworkFromLease,
+  type MiniPlayerEdgeArtwork,
+} from "./ui/miniPlayerEdgeArtwork";
 
 type Props = ImageProps & {
   version?: string | number;
@@ -10,6 +14,8 @@ type Props = ImageProps & {
   onSettled?: () => void;
   /** Withdrawn/missing artwork; show a local placeholder, never a provider fallback. */
   onUnavailable?: () => void;
+  /** Optional passive paint shares this owner's live admission; null retires it. */
+  onMaterialArtwork?: (artwork: MiniPlayerEdgeArtwork | undefined) => void;
 };
 
 function RemoteCover({
@@ -20,6 +26,7 @@ function RemoteCover({
   onDisplay,
   onSettled,
   onUnavailable,
+  onMaterialArtwork,
   ...props
 }: Omit<Props, "source"> & { source: ImageSource & { uri: string } }) {
   const model = useMobileCachedImage(
@@ -47,6 +54,12 @@ function RemoteCover({
   const uri = model.data.uri;
   const transient = model.data.transient === true;
   const identity = JSON.stringify([model.scope, source.uri, version ?? null]);
+  const materialIdentity = JSON.stringify([identity, uri, model.displayEpoch]);
+  useLayoutEffect(() => {
+    if (!onMaterialArtwork) return;
+    onMaterialArtwork(miniPlayerArtworkFromLease(uri, materialIdentity));
+    return () => onMaterialArtwork(undefined);
+  }, [uri, materialIdentity, onMaterialArtwork]);
   const display = useRef({ identity, uri });
   display.current = { identity, uri };
   return (
@@ -93,9 +106,24 @@ export function CachedCoverImage({
   onUnavailable,
   onDisplay,
   onError,
+  onMaterialArtwork,
   ...props
 }: Props) {
   const image = typeof source === "string" ? { uri: source } : source;
+  const directUri =
+    image &&
+    typeof image === "object" &&
+    !Array.isArray(image) &&
+    "uri" in image &&
+    typeof image.uri === "string" &&
+    !/^https?:\/\//i.test(image.uri)
+      ? image.uri
+      : null;
+  useLayoutEffect(() => {
+    if (!directUri || !onMaterialArtwork) return;
+    onMaterialArtwork(miniPlayerArtworkFromLease(directUri, directUri));
+    return () => onMaterialArtwork(undefined);
+  }, [directUri, onMaterialArtwork]);
   if (
     image &&
     typeof image === "object" &&
@@ -114,6 +142,7 @@ export function CachedCoverImage({
         onError={onError}
         onSettled={onSettled}
         onUnavailable={onUnavailable}
+        onMaterialArtwork={onMaterialArtwork}
       />
     );
   }

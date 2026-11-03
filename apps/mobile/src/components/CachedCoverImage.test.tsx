@@ -166,6 +166,36 @@ it("restores a hidden file without clearing its native source when selected", as
   expect(release).not.toHaveBeenCalled();
 });
 
+it("retires a player's material lease when its admitted cover is withdrawn", async () => {
+  const onMaterialArtwork = vi.fn();
+  fixture.read.mockResolvedValue(cached());
+  const view = render(
+    <CachedCoverImage
+      testID="cover"
+      source={backendPodcastArtworkUri}
+      onMaterialArtwork={onMaterialArtwork}
+    />,
+  );
+  await waitFor(() =>
+    expect(onMaterialArtwork).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: "retained-file",
+        uri: "file:///cache/client-media/files/cover.image",
+      }),
+    ),
+  );
+  fixture.read.mockImplementation(neverRead);
+  view.rerender(
+    <CachedCoverImage
+      testID="cover"
+      source="https://backend.test/api/podcast/episode/99/artwork?variant=thumb"
+      onMaterialArtwork={onMaterialArtwork}
+    />,
+  );
+  expect(onMaterialArtwork).toHaveBeenLastCalledWith(undefined);
+  expect(screen.getByTestId("cover").props.source).toBeNull();
+});
+
 it("uses the scoped file for public backend podcast artwork", async () => {
   fixture.read.mockResolvedValue(cached());
   render(<CachedCoverImage testID="cover" source={backendPodcastArtworkUri} />);

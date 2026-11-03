@@ -310,6 +310,8 @@ export default function AudiobookPlayerBar() {
     <>
       <DesktopAudioPlayerBar
         className="pb-safe"
+        artworkKey={coverUrl}
+        playing={playback.isPlaying && playback.isReady && !playback.errorCode}
         currentTime={playback.positionSeconds}
         duration={playback.durationSeconds}
         formatTime={formatClock}

@@ -2346,6 +2346,7 @@ app.whenReady().then(async () => {
     respondWithCachedCover(
       request,
       join(app.getPath("userData"), "cache", "client-media", "files"),
+      new URL(resolveAppUrl()).origin,
     ),
   );
   registerProtocolClient(app, DESKTOP_PROTOCOL);

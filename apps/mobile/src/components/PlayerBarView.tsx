@@ -4,9 +4,17 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import type { ImageProps } from "expo-image";
-import { useEffect, type ReactNode, type Ref } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ListMusic, Music, Pause, Play, X } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -35,7 +43,11 @@ import { rgbaToken } from "../styles/tokens";
 import { CachedCoverImage } from "./CachedCoverImage";
 import { MiniPlayerEdgeView } from "../../modules/mini-player-edge";
 import type { MiniPlayerEdgeArtwork } from "./ui/miniPlayerEdgeArtwork";
-import { MINI_PLAYER_EDGE_COVER_SIZE } from "./ui/miniPlayerDockGeometry";
+import {
+  MINI_PLAYER_EDGE_COVER_SIZE,
+  getMiniPlayerDockPose,
+} from "./ui/miniPlayerDockGeometry";
+import { MiniPlayerBloomBackdrop } from "./ui/MiniPlayerBloomBackdrop";
 
 const ANDROID_EDGE_TOUCH_PADDING = 32;
 
@@ -105,6 +117,37 @@ export function PlayerBarView({
   closeLabel,
 }: PlayerBarViewProps) {
   const { colors, floatingGlassSurface } = useMobileTheme();
+  const viewport = useWindowDimensions(),
+    insets = useSafeAreaInsets();
+  const atScreenEdge = getMiniPlayerDockPose(
+    viewport.width,
+    58,
+    0,
+    edgeDocking,
+    insets.left,
+    insets.right,
+  ).atScreenEdge;
+  const sourceKey =
+    typeof artworkSource === "string"
+      ? artworkSource
+      : artworkSource &&
+          typeof artworkSource === "object" &&
+          !Array.isArray(artworkSource) &&
+          "uri" in artworkSource
+        ? artworkSource.uri
+        : undefined;
+  const [materialLease, setMaterialLease] = useState<{
+    source: typeof sourceKey;
+    artwork?: MiniPlayerEdgeArtwork;
+  }>();
+  const receiveMaterial = useCallback(
+    (value: MiniPlayerEdgeArtwork | undefined) =>
+      setMaterialLease({ source: sourceKey, artwork: value }),
+    [sourceKey],
+  );
+  const materialArtwork =
+    edgeArtwork ??
+    (materialLease?.source === sourceKey ? materialLease?.artwork : undefined);
   const artworkDepth = useThemedStyles(artworkDepthStyles);
   const { formatter, t } = useI18n();
   const { STYLE_PLAYER_COVER_FALLBACK, STYLE_PLAYER_PRIMARY_BUTTON } =
@@ -221,12 +264,28 @@ export function PlayerBarView({
                 StyleSheet.absoluteFill,
                 styles.backing,
                 floatingGlassSurface,
+                { backgroundColor: colors.surface.canvas },
                 edgeDocking && styles.edgeBacking,
-                edgeDocking && artworkDepth.backingSurface,
                 backingStyle,
                 backingMotionStyle,
               ]}
-            />
+            >
+              {!atScreenEdge && materialArtwork ? (
+                <MiniPlayerBloomBackdrop
+                  key={materialArtwork.identity}
+                  artwork={materialArtwork}
+                  edgeLayout={edgeDocking}
+                  playing={
+                    isPlaying &&
+                    !isLoading &&
+                    !hasPlaybackError &&
+                    !hidden &&
+                    !collapsed &&
+                    !isMoving
+                  }
+                />
+              ) : null}
+            </Animated.View>
           </Animated.View>
           {edgeDocking && edgeArtwork ? (
             <Animated.View
@@ -246,6 +305,15 @@ export function PlayerBarView({
                 pose={dockPose}
                 artworkReady={edgeArtworkReady}
                 coverOpacity={edgeCoverOpacity}
+                playing={
+                  atScreenEdge &&
+                  isPlaying &&
+                  !isLoading &&
+                  !hasPlaybackError &&
+                  !hidden &&
+                  !collapsed &&
+                  !isMoving
+                }
               />
             </Animated.View>
           ) : null}
@@ -292,6 +360,7 @@ export function PlayerBarView({
                     (artworkSource ? (
                       <CachedCoverImage
                         source={artworkSource}
+                        onMaterialArtwork={receiveMaterial}
                         contentFit="cover"
                         style={styles.artwork}
                         transition={0}
@@ -586,9 +655,6 @@ const artworkDepthStyles = createThemedStyles(({ colors, colorScheme }) => {
     ),
   };
   return {
-    // Before the admitted artwork can paint its Color Echo, keep the fallback
-    // equally opaque so Home text never leaks through the player's surface.
-    backingSurface: { backgroundColor: colors.surface.card },
     // A travelling cover keeps its soft lift, not a tight ink-like contact rim.
     flightShadow: { boxShadow: [lift] },
     shadow: {

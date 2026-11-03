@@ -43,6 +43,9 @@ jest.mock("@shopify/react-native-skia", () => ({
   ImageFormat: { PNG: 0 },
   makeImageFromView: jest.fn().mockResolvedValue(null),
 }));
+jest.mock("./ui/MiniPlayerBloomBackdrop", () => ({
+  MiniPlayerBloomBackdrop: () => null,
+}));
 jest.mock("./ui/MiniPlayerEdgeEffects", () => ({
   MiniPlayerEdgeConnection: () => null,
   MiniPlayerEdgeRipple: () => null,

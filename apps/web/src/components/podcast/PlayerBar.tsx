@@ -4,6 +4,7 @@
  */
 
 import CachedImage from "../CachedImage";
+import { MiniPlayerBloomSurface } from "./MiniPlayerBloomSurface";
 import {
   usePodcast,
   usePodcastPlaybackProgress,
@@ -1072,6 +1073,8 @@ export function PlayerBarSurface({
       {episode ? (
         <DesktopAudioPlayerBar
           className="hidden lg:block"
+          artworkKey={coverImage}
+          playing={isPlaying && !isLoading && !playbackStatusText}
           currentTime={safeCurrentTime}
           duration={duration}
           formatTime={formatTime}
@@ -1257,13 +1260,19 @@ export function PlayerBarSurface({
                     />
                   </div>
 
-                  <div className="flex items-center gap-3 px-3 py-2.5">
+                  <MiniPlayerBloomSurface
+                    artworkKey={coverImage}
+                    playing={isPlaying && !isLoading && isMobileHubOpen}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-b-2xl"
+                  >
                     <div className="flex min-w-0 flex-1 items-center gap-2.5">
                       {coverImage ? (
                         <CachedImage
                           src={coverImage}
                           alt=""
                           referrerPolicy="no-referrer"
+                          canvasReadable
+                          data-mini-player-artwork
                           className="h-9 w-9 rounded-md border border-border-default object-cover"
                         />
                       ) : (
@@ -1392,7 +1401,7 @@ export function PlayerBarSurface({
                     >
                       <X className="h-4 w-4" />
                     </button>
-                  </div>
+                  </MiniPlayerBloomSurface>
 
                   {showMobileLiveCaptions ? (
                     <div className="border-t border-border-default/70 px-3 py-2">

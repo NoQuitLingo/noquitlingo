@@ -17,6 +17,8 @@ type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> & {
   onSettled?: () => void;
   onUnavailable?: () => void;
   requestAdmission?: ImageRequestAdmission;
+  /** Opt into readback for the desktop's admitted local cover capability. */
+  canvasReadable?: boolean;
 };
 
 /** Visibility admission stays with the DOM, while cache/auth/expiry stay in the
@@ -30,6 +32,7 @@ export default function CachedImage({
   onSettled,
   onUnavailable,
   requestAdmission,
+  canvasReadable = false,
   style,
   ...props
 }: Props) {
@@ -83,6 +86,11 @@ export default function CachedImage({
     <img
       {...props}
       ref={element}
+      crossOrigin={
+        canvasReadable && imageUri?.startsWith("lumoralingo-cover:")
+          ? "anonymous"
+          : props.crossOrigin
+      }
       src={imageUri ?? undefined}
       // Visibility admission already bounded cold work. Do not defer decoding a
       // local warm hit behind a second browser lazy-loading check.

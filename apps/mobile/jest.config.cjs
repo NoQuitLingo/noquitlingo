@@ -33,6 +33,8 @@ module.exports = {
       "<rootDir>/../../packages/shared/src/hooks/useReaderChrome.ts",
     "^@lumoralingo/shared/feedback$":
       "<rootDir>/../../packages/shared/src/utils/actionFailureFeedback.ts",
+    "^@lumoralingo/shared/mini-player-bloom$":
+      "<rootDir>/../../packages/shared/src/miniPlayerBloom.ts",
     "^@lumoralingo/shared/page-progress$":
       "<rootDir>/../../packages/shared/src/pageProgress.ts",
     "^@lumoralingo/shared/pdf-reader$":

@@ -661,8 +661,8 @@ export function useMiniPlayerMotion({
   const orderedChromeFade = Platform.OS === "android";
   const backingStyle = useAnimatedStyle<ViewStyle>(() => ({
     // An admitted canvas owns the plate even during a return flight, so its
-    // Color Echo and shadow do not pop in after navigation. Keep native glass
-    // for decode fallback and the outgoing full-player handoff.
+    // artwork background and shadow do not pop in after navigation. Keep the
+    // native glass for decode fallback and the outgoing full-player handoff.
     opacity:
       edgeArtworkReady.value && edgeCanvasVisible.value
         ? 0

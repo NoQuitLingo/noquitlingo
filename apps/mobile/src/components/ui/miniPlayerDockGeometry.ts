@@ -131,6 +131,12 @@ export function getMiniPlayerChromeOpacity(pose: MiniPlayerDockPose) {
   };
 }
 
+/** A little plate separation at rest, never a second shadow beside the dock. */
+export function getMiniPlayerOverlayShadowOpacity(progress: number) {
+  "worklet";
+  return 1 - smoothUnit(progress / 0.2);
+}
+
 /** A deliberate pull expands; a short tug returns to its previous destination.
  * Project a little of the release momentum so a light moving pull can clear the
  * threshold without requiring the same distance as a stopped drag. */

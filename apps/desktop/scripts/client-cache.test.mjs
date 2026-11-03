@@ -243,6 +243,22 @@ try {
   assert.equal(coverResponse.headers.get("content-type"), "image/png");
   assert.equal(coverResponse.headers.get("cache-control"), "no-store");
   assert.deepEqual(new Uint8Array(await coverResponse.arrayBuffer()), image);
+  for (const origin of [
+    "http://127.0.0.1:5173",
+    "https://foreign.test",
+    "null",
+  ]) {
+    const sampled = await respondWithCachedCover(
+      new Request(coverRequestUrl, { headers: { Origin: origin } }),
+      filesRoot,
+      "http://127.0.0.1:5173",
+    );
+    assert.equal(sampled.status, 200);
+    assert.equal(
+      sampled.headers.get("access-control-allow-origin"),
+      origin === "http://127.0.0.1:5173" ? origin : null,
+    );
+  }
   for (const url of [
     "lumoralingo-cover://image/../business.sqlite",
     `${coverRequestUrl}?path=secret`,

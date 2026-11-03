@@ -3,6 +3,7 @@ import {
   getMiniPlayerChromeMotion,
   getMiniPlayerChromeOpacity,
   getMiniPlayerDockPose,
+  getMiniPlayerOverlayShadowOpacity,
   getMiniPlayerReleaseSpring,
   getMiniPlayerReleaseTarget,
 } from "./miniPlayerDockGeometry";
@@ -84,6 +85,14 @@ describe("mini-player edge docking", () => {
     expect(visibleAt(0.3)).toEqual([true, true, false, false]);
     expect(visibleAt(0.15)).toEqual([true, true, true, false]);
     expect(visibleAt(0)).toEqual([true, true, true, true]);
+  });
+
+  it("fades the plate shadow early and leaves the collapsed dock shadow unchanged", () => {
+    expect(getMiniPlayerOverlayShadowOpacity(0)).toBe(1);
+    expect(getMiniPlayerOverlayShadowOpacity(-0.04)).toBe(1);
+    expect(getMiniPlayerOverlayShadowOpacity(0.1)).toBeCloseTo(0.5);
+    expect(getMiniPlayerOverlayShadowOpacity(0.2)).toBe(0);
+    expect(getMiniPlayerOverlayShadowOpacity(1)).toBe(0);
   });
 
   it("retains the position-driven reveal beside a landscape cutout", () => {

@@ -1,20 +1,12 @@
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { StyleSheet } from "react-native";
 import {
-  AlphaType,
   Canvas,
-  ColorType,
   Group as CanvasGroup,
   ImageShader,
-  LinearGradient,
   Path as CanvasPath,
   RoundedRect,
   Shadow,
-  Skia,
-  useImage,
-  type SkImage,
-  type SkPaint,
-  type SkSurface,
 } from "@shopify/react-native-skia";
 import {
   useDerivedValue,
@@ -23,13 +15,13 @@ import {
 } from "react-native-reanimated";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { rgbaToken } from "../../styles/tokens";
+import { MiniPlayerBloomMaterial } from "./MiniPlayerBloomMaterial";
+import { useMiniPlayerArtworkImage } from "./useMiniPlayerArtworkImage";
 import type { MiniPlayerEdgeArtwork } from "./miniPlayerEdgeArtwork";
-import { MINI_PLAYER_EDGE_COVER_SIZE } from "./miniPlayerDockGeometry";
 import {
-  getMiniPlayerColorEcho,
+  MINI_PLAYER_EDGE_COVER_SIZE,
   getMiniPlayerOverlayShadowOpacity,
-  MINI_PLAYER_COLOR_ECHO_WIDTH,
-} from "./miniPlayerColorEcho";
+} from "./miniPlayerDockGeometry";
 import {
   getMiniPlayerEdgeRipple,
   getMiniPlayerLiquidCover,
@@ -37,44 +29,6 @@ import {
   type MiniPlayerLiquidConnection,
   type MiniPlayerLiquidPose,
 } from "./miniPlayerLiquidGeometry";
-
-/** Sample only the admitted, already-decoded image. The 12x12 raster bounds
- * readback/allocation and never creates another URI loader or persistent copy. */
-function readArtworkPalette(image: SkImage | null): Uint8Array | null {
-  if (!image) return null;
-  let surface: SkSurface | null = null;
-  let snapshot: SkImage | null = null;
-  let paint: SkPaint | null = null;
-  try {
-    surface = Skia.Surface.Make(12, 12);
-    if (!surface) return null;
-    paint = Skia.Paint();
-    surface
-      .getCanvas()
-      .drawImageRect(
-        image,
-        Skia.XYWHRect(0, 0, image.width(), image.height()),
-        Skia.XYWHRect(0, 0, 12, 12),
-        paint,
-      );
-    surface.flush();
-    snapshot = surface.makeImageSnapshot();
-    const pixels = snapshot.readPixels(0, 0, {
-      width: 12,
-      height: 12,
-      colorType: ColorType.RGBA_8888,
-      alphaType: AlphaType.Unpremul,
-    });
-    return pixels instanceof Uint8Array ? pixels : null;
-  } catch {
-    // Color is optional decoration; keep the opaque theme surface on failure.
-    return null;
-  } finally {
-    snapshot?.dispose();
-    paint?.dispose();
-    surface?.dispose();
-  }
-}
 
 /** Draw only the current owner's material: admitted local files, or already
  * displayed memory-only bytes. Inline bytes never enter a URI loader/disk cache.
@@ -85,41 +39,17 @@ export function MiniPlayerEdgeConnection({
   pose,
   artworkReady,
   coverOpacity,
+  playing,
 }: {
   artwork: MiniPlayerEdgeArtwork;
   connection: DerivedValue<MiniPlayerLiquidConnection>;
   pose: DerivedValue<MiniPlayerLiquidPose>;
   artworkReady: SharedValue<boolean>;
   coverOpacity: DerivedValue<number>;
+  playing: boolean;
 }) {
   const { colors, colorScheme } = useMobileTheme();
-  const fileImage = useImage(
-    artwork.kind === "retained-file" && artwork.uri.startsWith("file://")
-      ? artwork.uri
-      : null,
-  );
-  const encoded = artwork.kind === "display-bytes" ? artwork.base64 : null;
-  const memoryImage = useMemo(() => {
-    if (!encoded) return null;
-    try {
-      return Skia.Image.MakeImageFromEncoded(Skia.Data.fromBase64(encoded));
-    } catch {
-      return null;
-    }
-  }, [encoded]);
-  const image = memoryImage ?? fileImage;
-  const palette = useMemo(() => readArtworkPalette(image), [image]);
-  const glassColors = useMemo(
-    () => [
-      getMiniPlayerColorEcho(
-        palette,
-        Skia.Color(colors.surface.card),
-        colorScheme === "dark",
-      ),
-      colors.surface.card,
-    ],
-    [palette, colors.surface.card, colorScheme],
-  );
+  const image = useMiniPlayerArtworkImage(artwork);
   useEffect(() => {
     // Native artwork stays mounted for measurement and is the decode fallback.
     // Once ready, this canvas owns both the visible cover and its glass. Native
@@ -180,14 +110,6 @@ export function MiniPlayerEdgeConnection({
       ry: 15,
     };
   });
-  const echoStart = useDerivedValue(() => ({
-    x: glassRect.value.rect.x,
-    y: glassRect.value.rect.y,
-  }));
-  const echoEnd = useDerivedValue(() => ({
-    x: glassRect.value.rect.x + MINI_PLAYER_COLOR_ECHO_WIDTH,
-    y: glassRect.value.rect.y,
-  }));
   if (!image) return null;
   return (
     <Canvas
@@ -215,15 +137,16 @@ export function MiniPlayerEdgeConnection({
         {/* Keep the glass at full height while the expanded cover sits slightly
             inset. Both still travel in one draw through the fixed viewport. */}
         <CanvasGroup clip={glassClip}>
-          {/* Two opaque colors: the artwork echo ends before the title. Keep
-              the original moving plate/clip; no new fold or shadow owner. */}
-          <RoundedRect rect={glassRect}>
-            <LinearGradient
-              start={echoStart}
-              end={echoEnd}
-              colors={glassColors}
-            />
-          </RoundedRect>
+          {/* Opaque Afterglow and cover-derived Bloom share the accepted
+              geometry. The existing viewport still owns folding and handoff. */}
+          <MiniPlayerBloomMaterial
+            image={image}
+            rect={glassRect}
+            cover={imageRect}
+            playing={playing}
+            surfaceColor={colors.surface.canvas}
+            surfaceRgb={colors.surface.canvasRgb}
+          />
         </CanvasGroup>
         {/* During a return the plate above can paint, but the floating cover
             remains the sole image owner until it lands. */}
