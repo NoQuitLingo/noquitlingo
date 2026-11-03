@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { readPodcastLibraryEpisodes } from "@lumoralingo/shared/local-data";
 import { useNavigate } from "react-router-dom";
 import {
   Trash2,
@@ -333,7 +334,8 @@ export default function PodcastDownloadsView() {
     try {
       const episodesData = localOnlyMode
         ? await getLocalPodcastEpisodesBatch(allIds)
-        : ((await podcastApi.getEpisodesBatch(allIds)) as EpisodeBatchItem[]);
+        : ((await readPodcastLibraryEpisodes(allIds))
+            .data as EpisodeBatchItem[]);
       if (!isCurrent()) return;
 
       // Sort by recently added (reverse order of allIds)
@@ -363,11 +365,15 @@ export default function PodcastDownloadsView() {
 
       setEpisodes(nextEpisodes);
       setLoadedMetadataIdsKey(episodeMetadataIdsKey);
+      setLoading(false);
       let activeJobStatuses: Record<number, string> = {};
       if (!localOnlyMode && nextEpisodes.length > 0) {
-        const jobs = await podcastApi.getPodcastTranscriptionJobsBatch(
-          nextEpisodes.map((item) => item.episode.id),
-        );
+        // Online transcription status must not hide saved episodes offline.
+        const jobs = await podcastApi
+          .getPodcastTranscriptionJobsBatch(
+            nextEpisodes.map((item) => item.episode.id),
+          )
+          .catch(() => ({ jobs: {} }));
         if (!isCurrent()) return;
         activeJobStatuses = mapActiveTranscriptionJobsToTranscriptStatus(jobs);
       }

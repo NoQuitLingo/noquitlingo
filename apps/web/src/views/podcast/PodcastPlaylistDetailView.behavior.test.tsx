@@ -183,6 +183,16 @@ describe("PodcastPlaylistDetailView", () => {
     vi.restoreAllMocks();
   });
 
+  it("shows the playlist name when the playlist is empty", async () => {
+    serverPlaylist = { ...serverPlaylist, items: [] };
+    await business.runtime.synchronize(podcastPlaylistsLocalResource(), true);
+    renderDetail();
+    expect(await screen.findByText("This playlist is empty.")).toBeVisible();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Learning Mix" }),
+    ).toBeVisible();
+  });
+
   it("does not auto-start from a playlist continue link", async () => {
     renderDetail("?resume_episode=43");
     await screen.findByText("Current episode");
@@ -379,6 +389,9 @@ describe("PodcastPlaylistDetailView", () => {
   it("uses separated muted rows and standardized episode controls", async () => {
     renderDetail();
     await screen.findByText("Current episode");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Learning Mix" }),
+    ).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Rename" }),
     ).not.toBeInTheDocument();

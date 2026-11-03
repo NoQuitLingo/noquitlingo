@@ -591,6 +591,12 @@ export default function PodcastPlaylistDetailView() {
           <BackArrowIcon className="w-4 h-4" />
           {t("common:actions.back")}
         </button>
+        <h1
+          dir="auto"
+          className="mt-3 break-words text-2xl font-bold tracking-tight text-text-primary sm:text-3xl"
+        >
+          {playlist.name}
+        </h1>
       </div>
 
       {itemsError && items.length === 0 ? (

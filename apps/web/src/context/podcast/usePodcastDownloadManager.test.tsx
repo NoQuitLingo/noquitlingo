@@ -202,6 +202,45 @@ describe("usePodcastDownloadManager", () => {
     expect(mocks.removeOfflineEpisodeForRuntime).not.toHaveBeenCalled();
   });
 
+  it("explains the server audio setting after a direct download failure", async () => {
+    mocks.downloadEpisodeForRuntime.mockRejectedValueOnce(
+      Object.assign(
+        new Error("Failed to fetch https://private.example/audio"),
+        {
+          code: "direct_download_failed",
+        },
+      ),
+    );
+    const addToast = vi.fn();
+    const { result } = renderHook(() =>
+      usePodcastDownloadManager({
+        desktopRuntime: false,
+        authReady: true,
+        scopeRefreshKey: "scope",
+        updateDesktopContentDownloadDir: vi.fn(),
+        addToast,
+      }),
+    );
+    await waitFor(() =>
+      expect(result.current.offlineEpisodesLoading).toBe(false),
+    );
+    await act(async () => {
+      await result.current.startDownload({
+        id: 42,
+        title: "Episode",
+        audio_url: "https://audio.example/episode.mp3",
+      });
+    });
+    const message =
+      "Direct download failed. Turn on “Use Server for Podcast Audio” in Settings and try again.";
+    expect(result.current.downloadState[42]).toEqual({
+      status: "error",
+      progress: 0,
+      error: message,
+    });
+    expect(addToast).toHaveBeenLastCalledWith(message, "error");
+  });
+
   it("keeps duplicate and indeterminate progress updates stable", async () => {
     let onProgress: ((received: number, total: number) => void) | undefined;
     let finishDownload: (() => void) | undefined;

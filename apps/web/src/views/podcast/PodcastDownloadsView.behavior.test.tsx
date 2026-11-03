@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   usePodcast: vi.fn(),
   usePodcastPlaybackProgress: vi.fn(),
   getEpisodesBatch: vi.fn(),
+  readPodcastLibraryEpisodes: vi.fn(),
   getPodcastTranscriptionJobsBatch: vi.fn(),
   getFavoriteEpisodeIds: vi.fn(),
   addFavoriteEpisode: vi.fn(),
@@ -50,6 +51,11 @@ vi.mock("../../context/GlobalContext", () => ({
   }),
 }));
 
+vi.mock("@lumoralingo/shared/local-data", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/shared/local-data")>()),
+  readPodcastLibraryEpisodes: mocks.readPodcastLibraryEpisodes,
+}));
+
 vi.mock("../../api/podcast", () => ({
   getEpisodesBatch: mocks.getEpisodesBatch,
   getPodcastTranscriptionJobsBatch: mocks.getPodcastTranscriptionJobsBatch,
@@ -70,6 +76,16 @@ vi.mock("../../utils/desktopBridge", () => ({
 }));
 
 import PodcastDownloadsView from "./PodcastDownloadsView";
+
+beforeEach(() => {
+  mocks.readPodcastLibraryEpisodes.mockImplementation(
+    async (ids: number[]) => ({
+      data: await mocks.getEpisodesBatch(ids),
+      complete: true,
+      source: "local",
+    }),
+  );
+});
 
 describe("PodcastDownloadsView", () => {
   beforeEach(() => {
@@ -318,6 +334,54 @@ describe("PodcastDownloadsView", () => {
     await waitFor(() =>
       expect(mocks.getEpisodesBatch).toHaveBeenCalledTimes(2),
     );
+  });
+
+  it("keeps saved episodes playable while online transcription status is pending or unavailable", async () => {
+    const context = mocks.usePodcast();
+    mocks.usePodcast.mockReturnValue({ ...context, downloadState: {} });
+    mocks.readPodcastLibraryEpisodes.mockResolvedValueOnce({
+      data: [
+        {
+          episode: {
+            id: 42,
+            title: "Saved offline episode",
+            audio_url: "https://audio.example/saved.mp3",
+          },
+          feed: { id: 7, title: "Saved feed" },
+        },
+      ],
+      source: "local",
+      complete: true,
+    });
+    mocks.getEpisodesBatch.mockRejectedValue(new TypeError("offline"));
+    let failJobs!: (error: Error) => void;
+    mocks.getPodcastTranscriptionJobsBatch.mockReturnValue(
+      new Promise((_, reject) => {
+        failJobs = reject;
+      }),
+    );
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Saved offline episode")).toBeVisible();
+    await waitFor(() =>
+      expect(mocks.getPodcastTranscriptionJobsBatch).toHaveBeenCalledWith([42]),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(mocks.getEpisodesBatch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTitle("Play"));
+    expect(context.playEpisode).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 42, title: "Saved offline episode" }),
+      expect.objectContaining({ id: 7, title: "Saved feed" }),
+      null,
+      null,
+      expect.objectContaining({ entryPoint: "downloads" }),
+    );
+    await act(async () => failJobs(new TypeError("offline")));
+    expect(screen.getByText("Saved offline episode")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("renders downloading episodes in the list without a separate task center", async () => {

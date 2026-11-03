@@ -439,6 +439,7 @@
       "missingDetailsMessage": "Faltan los detalles del episodio. Actualiza Descargas e inténtalo de nuevo.",
       "failedTitle": "Falló la descarga",
       "failedMessage": "Revisa tu conexión e inténtalo de nuevo.",
+      "directFailedMessage": "La descarga directa falló. Activa «{{setting}}» en Configuración e inténtalo de nuevo.",
       "notRemovedTitle": "No se eliminó la descarga",
       "notRemovedMessage": "El episodio descargado sigue en este dispositivo. Inténtalo de nuevo."
     },

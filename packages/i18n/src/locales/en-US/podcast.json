@@ -430,6 +430,7 @@
       "missingDetailsMessage": "Episode details are missing. Refresh Downloads and try again.",
       "failedTitle": "Download failed",
       "failedMessage": "Check your connection and try again.",
+      "directFailedMessage": "Direct download failed. Turn on “{{setting}}” in Settings and try again.",
       "notRemovedTitle": "Download not removed",
       "notRemovedMessage": "The downloaded episode is still on this device. Try again."
     },

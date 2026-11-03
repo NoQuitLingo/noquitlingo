@@ -430,6 +430,7 @@
       "missingDetailsMessage": "Folgendetails fehlen. Aktualisieren Sie Downloads und versuchen Sie es erneut.",
       "failedTitle": "Download fehlgeschlagen",
       "failedMessage": "Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+      "directFailedMessage": "Der direkte Download ist fehlgeschlagen. Aktivieren Sie „{{setting}}“ in den Einstellungen und versuchen Sie es erneut.",
       "notRemovedTitle": "Download nicht entfernt",
       "notRemovedMessage": "Die heruntergeladene Folge befindet sich noch auf diesem Gerät. Versuchen Sie es erneut."
     },

@@ -430,6 +430,7 @@
       "missingDetailsMessage": "エピソードの詳細がありません。「ダウンロード」を更新して、もう一度お試しください。",
       "failedTitle": "ダウンロードに失敗しました",
       "failedMessage": "接続を確認して、もう一度お試しください。",
+      "directFailedMessage": "直接ダウンロードできませんでした。設定で「{{setting}}」をオンにして、もう一度お試しください。",
       "notRemovedTitle": "ダウンロードを削除できませんでした",
       "notRemovedMessage": "ダウンロード済みエピソードはこの端末に残っています。もう一度お試しください。"
     },
