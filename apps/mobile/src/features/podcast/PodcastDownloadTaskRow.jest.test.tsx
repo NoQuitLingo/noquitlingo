@@ -70,6 +70,23 @@ describe("PodcastDownloadTaskRow selected design", () => {
     expect(props.onCancel).toHaveBeenCalledTimes(1);
   });
 
+  it("explains an insecure connection and removes the ineffective retry action", () => {
+    render(
+      <PodcastDownloadTaskRow
+        {...props}
+        status="error"
+        errorCode="insecure_audio_source"
+      />,
+    );
+    expect(screen.getByText("Audio connection is not secure")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: `Retry download for ${title}` }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: `Cancel download for ${title}` }),
+    ).toBeTruthy();
+  });
+
   it("shows safe failure status without a stale progress bar or percentage", () => {
     render(<PodcastDownloadTaskRow {...props} status="error" />);
     expect(screen.getByText("Download failed")).toBeTruthy();

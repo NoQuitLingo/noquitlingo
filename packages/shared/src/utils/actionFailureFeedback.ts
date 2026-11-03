@@ -4,6 +4,7 @@ import {
 } from "@lumoralingo/i18n";
 
 import { isUsageErrorCode, safeUsageParams } from "@lumoralingo/api";
+import { isInsecurePodcastAudioError } from "../podcastMedia";
 
 export interface ActionFailureFeedback {
   /** @deprecated Resolve titleDescriptor at the presentation boundary. */
@@ -252,6 +253,16 @@ export function getActionFailureFeedback(
   const status = getFailureStatus(failure);
   const message = getFailureMessageForClassification(failure);
   const code = getFailureCode(failure);
+  if (isInsecurePodcastAudioError(failure)) {
+    return withSupportCode(
+      {
+        titleDescriptor: describeMessage("podcast:audioSecurity.title"),
+        messageDescriptor: describeMessage("podcast:audioSecurity.message"),
+      },
+      failure,
+      "unknown",
+    );
+  }
   if (isUsageErrorCode(code)) {
     const key = {
       "usage.rate_limited": "errors:usage.rateLimited",

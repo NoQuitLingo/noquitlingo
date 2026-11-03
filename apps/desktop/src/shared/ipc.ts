@@ -328,7 +328,8 @@ export type DesktopAudiobookOwnerRequest = {
 export type SaveFileToPathResult = {
   ok: boolean;
   savedPath?: string;
-  errorCode?: "invalid_request" | "write_failed" | "cancelled";
+  errorCode?:
+    "invalid_request" | "write_failed" | "cancelled" | "insecure_audio_source";
 };
 
 export type DesktopNotificationRequest = {
@@ -493,6 +494,12 @@ export type LumoraDesktopApi = {
   createLocalMediaUrl: (filePath: string) => Promise<string | null>;
   createPodcastMediaUrl: (url: string) => Promise<string | null>;
   releasePodcastMediaUrl: (url: string) => Promise<void>;
+  onPodcastMediaFailure: (
+    listener: (payload: {
+      mediaUrl: string;
+      errorCode: "insecure_audio_source";
+    }) => void,
+  ) => () => void;
   writeTextFile: (request: WriteTextFileRequest) => Promise<boolean>;
   deletePath: (filePath: string) => Promise<boolean>;
   pathExists: (filePath: string) => Promise<boolean>;

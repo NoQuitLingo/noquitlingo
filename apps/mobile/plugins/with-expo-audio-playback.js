@@ -6,10 +6,6 @@ const {
 
 const PLAYBACK_SERVICE_NAME = "expo.modules.audio.service.AudioControlsService";
 
-function shouldAllowCleartextTraffic() {
-  return process.env.EAS_BUILD_PROFILE !== "production";
-}
-
 function withExpoAudioPlayback(config) {
   config = withInfoPlist(config, (pluginConfig) => {
     const modes = pluginConfig.modResults.UIBackgroundModes;
@@ -19,16 +15,15 @@ function withExpoAudioPlayback(config) {
     if (!pluginConfig.modResults.UIBackgroundModes.includes("audio")) {
       pluginConfig.modResults.UIBackgroundModes.push("audio");
     }
-    // Public podcast feeds can supply HTTP enclosures on arbitrary hosts.
-    // Keep direct playback available without requiring the experimental proxy.
+    // Public media requires HTTPS. Keep local development networking separate.
     const transportSecurity = {
       ...pluginConfig.modResults.NSAppTransportSecurity,
-      NSAllowsArbitraryLoads: true,
+      NSAllowsArbitraryLoads: false,
+      NSAllowsLocalNetworking: true,
     };
-    // On iOS 10+, any of these keys makes NSAllowsArbitraryLoads ineffective.
+    // Retire broad media/web exemptions from earlier native builds.
     delete transportSecurity.NSAllowsArbitraryLoadsForMedia;
     delete transportSecurity.NSAllowsArbitraryLoadsInWebContent;
-    delete transportSecurity.NSAllowsLocalNetworking;
     pluginConfig.modResults.NSAppTransportSecurity = transportSecurity;
     return pluginConfig;
   });
@@ -44,11 +39,7 @@ function withExpoAudioPlayback(config) {
     const application = AndroidConfig.Manifest.getMainApplicationOrThrow(
       pluginConfig.modResults,
     );
-    if (shouldAllowCleartextTraffic()) {
-      application.$["android:usesCleartextTraffic"] = "true";
-    } else {
-      delete application.$["android:usesCleartextTraffic"];
-    }
+    application.$["android:usesCleartextTraffic"] = "false";
 
     const services = application.service || [];
     const existing = services.find(

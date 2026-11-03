@@ -3,8 +3,11 @@ package expo.modules.lumoramedia3audio
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.annotation.OptIn
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import expo.modules.core.arguments.ReadableArguments
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
@@ -595,7 +598,53 @@ internal object Media3PlaybackErrorClassifier {
     recoverable = true
   )
 
+  @OptIn(markerClass = [UnstableApi::class])
+  fun classify(error: PlaybackException): Media3PlaybackFailureClassification {
+    var cause: Throwable? = error
+    repeat(8) {
+      val current = cause ?: return classify(error.errorCode)
+      if (current is HttpDataSource.InvalidResponseCodeException) {
+        classifyHttpResponse(
+          current.responseCode,
+          current.headerFields,
+          current.dataSpec.uri.scheme
+        )?.let { return it }
+      }
+      cause = current.cause
+    }
+    return classify(error.errorCode)
+  }
+
+  fun classifyHttpResponse(
+    responseCode: Int,
+    headers: Map<*, *>,
+    requestScheme: String?
+  ): Media3PlaybackFailureClassification? {
+    // HttpURLConnection includes a null-key status line despite Media3's
+    // non-null Java generic signature. Treat transport metadata as nullable.
+    val markedInsecure = headers.any { (name, values) ->
+      name is String &&
+        name.equals("X-Podcast-Error-Code", ignoreCase = true) &&
+        values is List<*> && values.contains("insecure_audio_source")
+    }
+    val downgrade = requestScheme.equals("https", ignoreCase = true) &&
+      responseCode in setOf(301, 302, 303, 307, 308) &&
+      headers.any { (name, values) ->
+        name is String && name.equals("Location", ignoreCase = true) &&
+          values is List<*> && values.any { location ->
+            location is String && runCatching {
+              java.net.URI(location.trim()).scheme.equals("http", ignoreCase = true)
+            }.getOrDefault(false)
+          }
+      }
+    return if (markedInsecure || downgrade)
+      Media3PlaybackFailureClassification("insecure_audio_source", false)
+    else null
+  }
+
   fun classify(errorCode: Int): Media3PlaybackFailureClassification = when (errorCode) {
+    PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED ->
+      Media3PlaybackFailureClassification("insecure_audio_source", false)
     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
       Media3PlaybackFailureClassification("network_timeout", true)
     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ->

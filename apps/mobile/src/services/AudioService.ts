@@ -15,6 +15,7 @@ import {
   notifyContentProgressChanged,
   PODCAST_SESSION_HEARTBEAT_MS,
 } from "@lumoralingo/shared";
+import { isInsecurePodcastAudioError } from "@lumoralingo/shared/podcast-media";
 import {
   authService,
   podcastApi,
@@ -789,8 +790,29 @@ class AudioService {
         episode,
         ...getInitialPlaybackQueueEpisodes(initialPlaybackContext),
       ],
+    }).catch((error) => {
+      if (
+        playbackRuntimeCurrent() &&
+        playbackGeneration === this.playerGeneration
+      ) {
+        reportMobileActionFailure(error, {
+          operation: "podcast.audio.source.resolve",
+        });
+        this.pendingInitialPlayback = false;
+        this.playbackIntent = null;
+        store.setBuffering(false);
+        store.setIsPlaying(false);
+        const insecure = isInsecurePodcastAudioError(error);
+        store.setPlaybackError({
+          category: insecure ? "insecure_audio_source" : "source",
+          recoverable: !insecure,
+          positionMillis: resolvedStartPosition * 1000,
+        });
+      }
+      return null;
     });
     if (
+      !playbackSource ||
       !playbackRuntimeCurrent() ||
       playbackGeneration !== this.playerGeneration
     )
@@ -829,17 +851,13 @@ class AudioService {
               )
           : undefined,
       initialContext: initialPlaybackContext,
-      resolveEpisodeUri: async (queuedEpisode) =>
-        (
-          await resolvePodcastPlaybackSource({
-            downloadScopeId: downloadScope.scopeId,
-            downloads: downloadState.downloads,
-            episode: queuedEpisode,
-            proxyPlaybackEnabled:
-              useSettingsStore.getState().podcastProxyPlaybackEnabled,
-            proxyPlaybackUriMap,
-          })
-        ).uri,
+      resolveEpisodeUri: (queuedEpisode) =>
+        this.resolveQueuedPodcastPlaybackUri(
+          queuedEpisode,
+          downloadState,
+          downloadScope.scopeId,
+          proxyPlaybackUriMap,
+        ),
       resolveEpisodeUris: (queuedEpisodes) =>
         resolvePodcastPlaybackSourceMap({
           downloadScopeId: downloadScope.scopeId,
@@ -1012,13 +1030,14 @@ class AudioService {
       store.setBuffering(false);
       store.setIsPlaying(false);
       store.setPlaybackError({
-        category:
-          diagnostics.category === "connection"
+        category: isInsecurePodcastAudioError(error)
+          ? "insecure_audio_source"
+          : diagnostics.category === "connection"
             ? "network_unavailable"
             : diagnostics.status
               ? "http_status"
               : "unknown",
-        recoverable: true,
+        recoverable: !isInsecurePodcastAudioError(error),
         positionMillis: resolvedStartPosition * 1000,
       });
     }
@@ -1069,6 +1088,9 @@ class AudioService {
         proxyPlaybackEnabled:
           useSettingsStore.getState().podcastProxyPlaybackEnabled,
         proxyPlaybackUriMap,
+      }).catch((error) => {
+        if (isInsecurePodcastAudioError(error)) return { uri: null };
+        throw error;
       })
     ).uri;
   }
@@ -1482,13 +1504,17 @@ class AudioService {
       reportedPositionMillis,
       knownDurationMillis,
     );
-    const category = normalizeMedia3PlaybackErrorCategory(event.category);
+    const category = isInsecurePodcastAudioError(event)
+      ? "insecure_audio_source"
+      : normalizeMedia3PlaybackErrorCategory(event.category);
     const recoverable =
-      typeof event.recoverable === "boolean"
-        ? event.recoverable
-        : category === "network_timeout" ||
-          category === "network_unavailable" ||
-          category === "http_status";
+      category === "insecure_audio_source"
+        ? false
+        : typeof event.recoverable === "boolean"
+          ? event.recoverable
+          : category === "network_timeout" ||
+            category === "network_unavailable" ||
+            category === "http_status";
     const mediaId =
       typeof event.mediaId === "string" && event.mediaId.trim()
         ? event.mediaId
@@ -2169,13 +2195,14 @@ class AudioService {
           operation: "podcast.audio.playback_status",
         });
         store.setPlaybackError({
-          category:
-            diagnostics.category === "connection"
+          category: isInsecurePodcastAudioError(playbackError)
+            ? "insecure_audio_source"
+            : diagnostics.category === "connection"
               ? "network_unavailable"
               : diagnostics.status
                 ? "http_status"
                 : "unknown",
-          recoverable: true,
+          recoverable: !isInsecurePodcastAudioError(playbackError),
           positionMillis: positionSeconds * 1000,
         });
       }

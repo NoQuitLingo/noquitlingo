@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "Audio connection not supported",
+    "status": "Audio connection is not secure",
+    "message": "This episode uses an unencrypted audio connection, which this app doesn't support. Choose another episode."
+  },
   "title": "Podcast",
   "subtitle": "Audio Learning",
   "tabs": {

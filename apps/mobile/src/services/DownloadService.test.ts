@@ -127,6 +127,46 @@ function emitProgress(
 }
 
 describe("DownloadService", () => {
+  it.each([false, true])(
+    "rejects HTTP before creating a transfer (proxy: %s)",
+    async (proxyEnabled) => {
+      mocks.settingsState.podcastProxyPlaybackEnabled = proxyEnabled;
+      await downloadService.downloadEpisode({
+        id: 42,
+        title: "Insecure episode",
+        audio_url: "http://media.example/episode.mp3",
+      } as PodcastEpisode);
+      expect(mocks.createDownloadResumable).not.toHaveBeenCalled();
+      expect(mocks.buildPodcastBackendProxyPlaybackUri).not.toHaveBeenCalled();
+      expect(mocks.storeState.activeDownloads["scope-a:42"]).toMatchObject({
+        status: "error",
+        error: "insecure_audio_source",
+      });
+      expect(mocks.storeState.addDownload).not.toHaveBeenCalled();
+    },
+  );
+
+  it("preserves a structured upstream policy failure and never saves its response as audio", async () => {
+    mocks.settingsState.podcastProxyPlaybackEnabled = true;
+    mocks.downloadAsync.mockResolvedValueOnce({
+      uri: "file:///failed.mp3",
+      status: 422,
+      headers: { "x-podcast-error-code": "insecure_audio_source" },
+    });
+    await downloadService.downloadEpisode({
+      id: 42,
+      title: "Blocked redirect",
+      audio_url: "https://media.example/episode.mp3",
+    } as PodcastEpisode);
+    expect(mocks.storeState.activeDownloads["scope-a:42"]).toMatchObject({
+      status: "error",
+      error: "insecure_audio_source",
+    });
+    expect(mocks.storeState.addDownload).not.toHaveBeenCalled();
+    expect(mocks.deleteAsync).toHaveBeenCalledWith("file:///failed.mp3", {
+      idempotent: true,
+    });
+  });
   beforeEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();

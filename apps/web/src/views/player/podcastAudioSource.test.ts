@@ -55,6 +55,20 @@ vi.mock("../../api/auth", () => ({
 
 describe("resolvePodcastAudioUrl", () => {
   afterEach(() => authService.setSessionScope(null));
+  it.each([false, true])(
+    "rejects an HTTP publisher before proxy or desktop transfer (proxy: %s)",
+    async (proxyPlaybackEnabled) => {
+      vi.mocked(getCachedAudioUrl).mockResolvedValue(null);
+      await expect(
+        resolvePodcastAudioSource(101, "http://media.example/audio.mp3", {
+          proxyPlaybackEnabled,
+        }),
+      ).rejects.toMatchObject({ code: "insecure_audio_source" });
+      expect(createDesktopPodcastMediaUrl).not.toHaveBeenCalled();
+      expect(authFetch).not.toHaveBeenCalled();
+    },
+  );
+
   it("plays a canonical offline copy even when no provider address was cached", async () => {
     authService.setSessionScope("account-a");
     vi.mocked(getCachedAudioUrl).mockResolvedValueOnce("blob:scoped-local");

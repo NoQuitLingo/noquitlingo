@@ -195,6 +195,48 @@ describe("downloadEpisodeForOffline", () => {
     });
   });
 
+  it.each([false, true])(
+    "rejects HTTP before starting any transfer (proxy: %s)",
+    async (proxyEnabled) => {
+      vi.stubGlobal("fetch", vi.fn());
+      await expect(
+        downloadEpisodeForOffline(
+          42,
+          "http://media.example/audio.mp3",
+          undefined,
+          null,
+          null,
+          proxyEnabled,
+        ),
+      ).rejects.toMatchObject({ code: "insecure_audio_source" });
+      expect(fetch).not.toHaveBeenCalled();
+      expect(authFetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("preserves a policy reason on a bodyless proxy HEAD response without falling back", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    authFetchMock.mockResolvedValueOnce(
+      new Response(null, {
+        status: 422,
+        headers: { "X-Podcast-Error-Code": "insecure_audio_source" },
+      }),
+    );
+    await expect(
+      downloadEpisodeForOffline(
+        42,
+        "https://media.example/audio.mp3",
+        undefined,
+        null,
+        null,
+        true,
+      ),
+    ).rejects.toMatchObject({ code: "insecure_audio_source" });
+    expect(authFetchMock).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(cachePutMock).not.toHaveBeenCalled();
+  });
+
   it("routes backend proxy web downloads through the active backend with authFetch", async () => {
     authFetchMock.mockImplementation(async (_url, init?: RequestInit) => {
       if (init?.method === "HEAD") {

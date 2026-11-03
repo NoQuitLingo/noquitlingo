@@ -11,6 +11,39 @@ describe("playbackRecovery", () => {
   });
 
   describe("PodcastPlaybackRecoveryController", () => {
+    it("keeps a policy failure terminal through native events and permits a new episode", () => {
+      vi.useFakeTimers();
+      const onRecoveryRequested = vi.fn();
+      const controller = createPodcastPlaybackRecoveryController({
+        onRecoveryRequested,
+      });
+      controller.dispatch({ type: "episode-started", positionSeconds: 0 });
+      controller.dispatch({
+        type: "media-error",
+        positionSeconds: 0,
+        reason: "insecure_audio_source",
+      });
+      for (const type of [
+        "paused",
+        "network-error",
+        "manual-retry",
+        "buffering",
+      ] as const)
+        controller.dispatch({ type, positionSeconds: 0 });
+      vi.advanceTimersByTime(60_000);
+      expect(controller.getSnapshot()).toMatchObject({
+        phase: "failed",
+        failureReason: "insecure_audio_source",
+      });
+      expect(onRecoveryRequested).not.toHaveBeenCalled();
+      controller.dispatch({ type: "episode-started", positionSeconds: 0 });
+      expect(controller.getSnapshot()).toMatchObject({
+        phase: "loading",
+        failureReason: null,
+      });
+      controller.dispose();
+    });
+
     it("requests at most one automatic recovery for a network interruption", () => {
       const onRecoveryRequested = vi.fn();
       const controller = createPodcastPlaybackRecoveryController({

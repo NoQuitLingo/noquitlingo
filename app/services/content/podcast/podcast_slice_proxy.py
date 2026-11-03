@@ -14,6 +14,9 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.content.podcast.podcast_service import podcast_service
+from app.services.content.podcast.podcast_audio_policy import (
+    assert_secure_podcast_audio_url,
+)
 from app.services.content.podcast.podcast_upstream import (
     BROWSER_USER_AGENT,
     content_type_for_audio_url,
@@ -198,7 +201,9 @@ async def resolve_podcast_media_identity(
     source = await podcast_service.get_episode_media_source(db, episode_id)
     if source is None:
         return None
+    assert_secure_podcast_audio_url(source.audio_url)
     upstream_audio_url = normalize_podcast_audio_url(source.audio_url)
+    assert_secure_podcast_audio_url(upstream_audio_url)
     return PodcastMediaIdentity(
         episode_id=episode_id,
         upstream_audio_url=upstream_audio_url,
@@ -301,6 +306,7 @@ async def open_podcast_slice(
             "Range": requested.header_value,
         },
         episode_id=identity.episode_id,
+        require_secure_audio=True,
     )
     try:
         validated = validate_podcast_slice_response(

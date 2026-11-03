@@ -18,7 +18,7 @@ const ignoreLateRequestError = (): void => {};
 /** Transport failures may relay; URL-policy and completed-file failures may not. */
 export class AudiobookPublisherError extends Error {
   constructor(
-    readonly kind: "network" | "unsafe_url",
+    readonly kind: "network" | "unsafe_url" | "insecure_audio_source",
     readonly status?: number,
   ) {
     super("Audiobook publisher transfer failed");
@@ -71,7 +71,7 @@ export async function fetchPodcastPublisher(
 ): Promise<{ response: Response; resolvedUrl: string }> {
   if (range && !/^bytes=(?:\d+-\d*|-\d+)$/.test(range))
     throw new AudiobookPublisherError("unsafe_url");
-  return fetchPublicAudio(value, signal, network, range);
+  return fetchPublicAudio(value, signal, network, range, true);
 }
 
 /** Resolver work cannot be cancelled by Electron; stop waiting and ignore late results. */
@@ -339,6 +339,7 @@ async function fetchPublicAudio(
   signal: AbortSignal,
   network?: DesktopNetworkSettings,
   range?: string | null,
+  requireSecurePodcast = false,
 ): Promise<{ response: Response; resolvedUrl: string }> {
   // Keep legacy validation, but these Python trust settings do not restrict
   // Chromium's automatic fake-IP support or select its system route.
@@ -348,6 +349,8 @@ async function fetchPublicAudio(
     throw new AudiobookPublisherError("unsafe_url");
   }
   let url = publisherUrl(value);
+  if (requireSecurePodcast && url.protocol !== "https:")
+    throw new AudiobookPublisherError("insecure_audio_source");
   signal.throwIfAborted();
   try {
     audioSession ??= session.fromPartition(PUBLIC_AUDIO_SESSION_PARTITION, {
@@ -362,7 +365,9 @@ async function fetchPublicAudio(
       if (redirect === 5) throw new AudiobookPublisherError("unsafe_url");
       const next = publisherUrl(result.nextUrl, url);
       if (url.protocol === "https:" && next.protocol !== "https:")
-        throw new AudiobookPublisherError("unsafe_url");
+        throw new AudiobookPublisherError(
+          requireSecurePodcast ? "insecure_audio_source" : "unsafe_url",
+        );
       url = next;
     }
   } catch (error) {

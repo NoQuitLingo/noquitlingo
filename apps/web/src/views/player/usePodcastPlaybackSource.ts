@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { podcastApi, runWithRequestDeadline } from "@lumoralingo/api";
 import { cacheReadErrorForStatus } from "@lumoralingo/shared/client-cache";
 import { getWebClientCache } from "../../lib/webClientCache";
+import { InsecurePodcastAudioError } from "@lumoralingo/shared/podcast-media";
+import { onDesktopPodcastMediaFailure } from "../../utils/desktopBridge";
 import {
   resolvePodcastAudioSource,
   type ResolvedPodcastAudioSource,
@@ -43,12 +45,15 @@ export function usePodcastPlaybackSource({
     const controller = new AbortController();
     let ownedUrl: string | undefined;
     let releaseTransport: (() => void) | undefined;
+    let unsubscribeFailure: (() => void) | undefined;
     setAudio(undefined);
     const current = () =>
       !controller.signal.aborted && cache.getScope() === scope;
     const release = () => {
       if (ownedUrl) URL.revokeObjectURL(ownedUrl);
       ownedUrl = undefined;
+      unsubscribeFailure?.();
+      unsubscribeFailure = undefined;
       releaseTransport?.();
       releaseTransport = undefined;
     };
@@ -63,6 +68,12 @@ export function usePodcastPlaybackSource({
       }
       ownedUrl = url;
       releaseTransport = resolved.release;
+      if (resolved.source === "desktop-remote") {
+        unsubscribeFailure = onDesktopPodcastMediaFailure(({ mediaUrl }) => {
+          if (current() && mediaUrl === resolved.audioUrl)
+            setAudio({ identity, error: new InsecurePodcastAudioError() });
+        });
+      }
       return true;
     };
     void (async () => {

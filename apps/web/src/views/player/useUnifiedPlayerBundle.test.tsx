@@ -161,6 +161,22 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("unified player cached core and live owners", () => {
+  it("keeps a known podcast policy failure visible without retrying the same source", async () => {
+    mocks.resolvePodcastAudioSource.mockRejectedValue({
+      code: "insecure_audio_source",
+    });
+    const { result } = renderHook(() => useUnifiedPlayerBundle(options));
+    await waitFor(() =>
+      expect(result.current.restrictionError).toBe(
+        "This episode uses an unencrypted audio connection, which this app doesn't support. Choose another episode.",
+      ),
+    );
+    expect(result.current.retryable).toBe(false);
+    const reads = mocks.resolvePodcastAudioSource.mock.calls.length;
+    await act(async () => result.current.retry());
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(reads);
+  });
+
   it("retries the current missing podcast once without acquiring the saved older episode", async () => {
     mocks.cache.setScope(
       createCacheScope("https://backend-a.test", "account-a"),

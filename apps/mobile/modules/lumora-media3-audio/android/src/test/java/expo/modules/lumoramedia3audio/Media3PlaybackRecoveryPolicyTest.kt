@@ -4,6 +4,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,6 +23,45 @@ class Media3PlaybackRecoveryPolicyTest {
 
     assertEquals("network_timeout", failure.category)
     assertTrue(failure.recoverable)
+  }
+
+  @Test
+  fun `cleartext failure is terminal without an automatic retry`() {
+    val code = PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED
+    val failure = Media3PlaybackErrorClassifier.classify(code)
+    assertEquals("insecure_audio_source", failure.category)
+    assertFalse(failure.recoverable)
+    assertEquals(Media3PlaybackRecoveryOutcome.EMIT_TERMINAL, Media3PlaybackRecoveryPolicy().onPlayerError(code))
+  }
+
+  @Test
+  fun `nullable status metadata preserves the case insensitive backend policy marker`() {
+    val headers = linkedMapOf<String?, List<String>?>(
+      null to listOf("HTTP/1.1 403 Forbidden"),
+      "Date" to null,
+      "x-podcast-error-code" to listOf("insecure_audio_source")
+    )
+    val failure = Media3PlaybackErrorClassifier.classifyHttpResponse(403, headers, "https")
+    assertEquals("insecure_audio_source", failure?.category)
+    assertEquals(false, failure?.recoverable)
+  }
+
+  @Test
+  fun `visible HTTPS downgrade is a terminal policy failure`() {
+    val failure = Media3PlaybackErrorClassifier.classifyHttpResponse(
+      302,
+      mapOf(null to listOf("HTTP/1.1 302 Found"), "location" to listOf("http://audio.example/episode.mp3")),
+      "https"
+    )
+    assertEquals("insecure_audio_source", failure?.category)
+    assertEquals(false, failure?.recoverable)
+  }
+
+  @Test
+  fun `unmarked errors and secure redirects do not invent a policy reason`() {
+    assertNull(Media3PlaybackErrorClassifier.classifyHttpResponse(403, mapOf(null to listOf("HTTP/1.1 403 Forbidden")), "https"))
+    assertNull(Media3PlaybackErrorClassifier.classifyHttpResponse(302, mapOf("Location" to listOf("https://audio.example/episode.mp3")), "https"))
+    assertNull(Media3PlaybackErrorClassifier.classifyHttpResponse(302, mapOf("Location" to listOf("http://localhost/media")), "http"))
   }
 
   @Test

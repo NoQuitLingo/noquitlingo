@@ -5,6 +5,7 @@ import {
   refreshAccessToken,
 } from "../api/auth";
 import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
+import { assertSecurePodcastAudioUrl } from "@lumoralingo/shared/podcast-media";
 import { resolveApiUrl } from "./backendEndpoint";
 import { reportWebActionFailure } from "./actionFailureReporting";
 import {
@@ -66,6 +67,12 @@ function captureOfflineRuntime() {
 function createDesktopDownloadFailure(
   errorCode: SaveFileToPathResult["errorCode"],
 ): Error {
+  if (errorCode === "insecure_audio_source") {
+    return Object.assign(
+      new Error("Unencrypted podcast audio is not supported."),
+      { code: errorCode },
+    );
+  }
   if (errorCode === "cancelled") {
     return Object.assign(new Error("Download cancelled."), {
       code: "download_cancelled",
@@ -359,6 +366,7 @@ export async function downloadEpisodeForRuntime(
       return;
     }
 
+    assertSecurePodcastAudioUrl(episode.audio_url);
     const proxyDownloadPath = `/api/podcast/episode/${episode.id}/download`;
     const downloadUrl = useBackendAudioProxy
       ? resolveDesktopDownloadUrl(proxyDownloadPath)

@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "Koneksi audio tidak didukung",
+    "status": "Koneksi audio tidak aman",
+    "message": "Episode ini menggunakan koneksi audio tanpa enkripsi yang tidak didukung aplikasi. Pilih episode lain."
+  },
   "title": "Podcast",
   "subtitle": "Belajar dengan Audio",
   "tabs": {

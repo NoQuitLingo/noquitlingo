@@ -536,6 +536,37 @@ describe("PodcastDownloadsView", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows a known audio policy reason without an ineffective retry action", async () => {
+    mocks.usePodcast.mockReturnValue({
+      ...mocks.usePodcast(),
+      offlineEpisodes: new Set(),
+      downloadState: {
+        42: {
+          status: "error",
+          progress: 0,
+          errorCode: "insecure_audio_source",
+          retryable: false,
+        },
+      },
+    });
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByText(
+        "This episode uses an unencrypted audio connection, which this app doesn\'t support. Choose another episode.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /Retry download/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Cancel download/ }),
+    ).toBeVisible();
+  });
+
   it("keeps failed tasks compact with direct retry and cancellation, not playback or audio deletion", async () => {
     mocks.getEpisodesBatch.mockResolvedValue([
       {

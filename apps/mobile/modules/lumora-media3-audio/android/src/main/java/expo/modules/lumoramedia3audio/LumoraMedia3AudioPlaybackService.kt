@@ -1045,14 +1045,17 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     override fun onPlayerError(error: PlaybackException) {
       val isActivePlayer = this@LumoraMedia3AudioPlaybackService.player === player
       if (isActivePlayer) cancelStartupGuard()
-      val isRetriable = Media3PlaybackRecoveryPolicy.isRetriable(error.errorCode)
+      val classification = Media3PlaybackErrorClassifier.classify(error)
+      val effectiveCode = if (classification.category == "insecure_audio_source")
+        PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED else error.errorCode
+      val isRetriable = Media3PlaybackRecoveryPolicy.isRetriable(effectiveCode)
       val failure = Media3PlaybackFailure(
         errorCode = error.errorCode,
         errorCodeName = error.errorCodeName,
-        classification = Media3PlaybackErrorClassifier.classify(error.errorCode)
+        classification = classification
       )
       val recoveryOutcome = if (isActivePlayer) {
-        recoveryPolicy?.onPlayerError(error.errorCode)
+        recoveryPolicy?.onPlayerError(effectiveCode)
           ?: Media3PlaybackRecoveryOutcome.EMIT_TERMINAL
       } else {
         null
@@ -1396,6 +1399,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     request: Media3AudioPlaybackRequest
   ): DefaultMediaSourceFactory {
     val httpFactory = DefaultHttpDataSource.Factory()
+      .setAllowCrossProtocolRedirects(false)
       .setConnectTimeoutMs(Media3NetworkPolicy.CONNECT_TIMEOUT_MS)
       .setReadTimeoutMs(Media3NetworkPolicy.READ_TIMEOUT_MS)
     val upstreamFactory = DefaultDataSource.Factory(context, httpFactory)

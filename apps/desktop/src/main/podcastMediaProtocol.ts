@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import type { IpcMain, IpcMainInvokeEvent } from "electron";
 import { IPC_CHANNELS } from "../shared/ipc";
 import type { DesktopNetworkSettings } from "./outboundNetworkPolicy";
-import { fetchPodcastPublisher } from "./audiobookPublisherTransport";
+import {
+  AudiobookPublisherError,
+  fetchPodcastPublisher,
+} from "./audiobookPublisherTransport";
 
 export const PODCAST_MEDIA_SCHEME = "lumoralingo-podcast";
 
@@ -11,6 +14,7 @@ type Source = {
   url: string;
   pinned?: { url: string; total: string | null; etag: string | null };
   opening?: Promise<void>;
+  onPolicyFailure?: () => void;
   active: Set<AbortController>;
 };
 
@@ -24,22 +28,22 @@ export class PodcastMediaTransport {
     private readonly fetch = fetchPodcastPublisher,
   ) {}
 
-  create(owner: number, url: unknown): string | null {
+  create(
+    owner: number,
+    url: unknown,
+    onPolicyFailure?: () => void,
+  ): string | null {
     if (typeof url !== "string" || url.length > 8192 || this.sources.size >= 32)
       return null;
     try {
       const parsed = new URL(url);
-      if (
-        !["http:", "https:"].includes(parsed.protocol) ||
-        parsed.username ||
-        parsed.password
-      )
+      if (parsed.protocol !== "https:" || parsed.username || parsed.password)
         return null;
     } catch {
       return null;
     }
     const key = randomUUID();
-    this.sources.set(key, { owner, url, active: new Set() });
+    this.sources.set(key, { owner, url, onPolicyFailure, active: new Set() });
     return `${PODCAST_MEDIA_SCHEME}://audio/${key}`;
   }
 
@@ -182,7 +186,16 @@ export class PodcastMediaTransport {
         status: upstream.status,
         headers: responseHeaders,
       });
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof AudiobookPublisherError &&
+        error.kind === "insecure_audio_source" &&
+        this.sources.get(key) === source &&
+        !controller.signal.aborted
+      ) {
+        source.onPolicyFailure?.();
+        source.onPolicyFailure = undefined;
+      }
       controller.abort();
       await upstream?.body?.cancel().catch(() => undefined);
       cleanup();
@@ -219,7 +232,15 @@ export function registerPodcastMediaIpc({
         },
       );
     }
-    return transport.create(owner, url);
+    let mediaUrl: string | null = null;
+    mediaUrl = transport.create(owner, url, () => {
+      if (mediaUrl && !event.sender.isDestroyed())
+        event.sender.send(IPC_CHANNELS.podcastMediaFailure, {
+          mediaUrl,
+          errorCode: "insecure_audio_source",
+        });
+    });
+    return mediaUrl;
   });
   ipcMain.handle(IPC_CHANNELS.releasePodcastMediaUrl, (event, url: unknown) => {
     assertTrustedIpcSender(event, IPC_CHANNELS.releasePodcastMediaUrl);

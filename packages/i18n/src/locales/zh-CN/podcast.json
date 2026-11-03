@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "暂不支持此音源连接",
+    "status": "音源连接不安全",
+    "message": "节目当前提供的音频连接未加密，应用暂不支持。请选择其他节目。"
+  },
   "title": "播客",
   "subtitle": "听力学习",
   "tabs": {

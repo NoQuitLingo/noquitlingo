@@ -2058,6 +2058,7 @@ export function PodcastHomeScreen() {
                         resolveAssetUrl,
                       )}
                       status={item.status}
+                      errorCode={item.error}
                       progress={item.progress || 0}
                       onRetry={() => handleRetryDownload(item.episodeId)}
                       onCancel={() => handleCancelDownload(item.episodeId)}

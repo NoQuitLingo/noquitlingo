@@ -31,6 +31,8 @@ module.exports = {
       "<rootDir>/../../packages/shared/src/featureRelease.ts",
     "^@lumoralingo/shared/reader-chrome$":
       "<rootDir>/../../packages/shared/src/hooks/useReaderChrome.ts",
+    "^@lumoralingo/shared/podcast-media$":
+      "<rootDir>/../../packages/shared/src/podcastMedia.ts",
     "^@lumoralingo/shared/feedback$":
       "<rootDir>/../../packages/shared/src/utils/actionFailureFeedback.ts",
     "^@lumoralingo/shared/mini-player-bloom$":

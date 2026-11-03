@@ -8,6 +8,12 @@ import {
   loadIpcChannels,
 } from "./test-helpers/typescript-runtime.mjs";
 
+class AudiobookPublisherError extends Error {
+  constructor(kind) {
+    super("Publisher failure");
+    this.kind = kind;
+  }
+}
 const globals = { URL, AbortController, Buffer, Uint8Array };
 const backend = "http://127.0.0.1:31801/service";
 const endpoint = `${backend}/api/podcast/episode/12/download`;
@@ -27,9 +33,10 @@ const transport = loadDesktopTs(
       },
     },
     "./audiobookPublisherTransport": {
-      fetchAudiobookPublisher: (...args) => {
+      AudiobookPublisherError,
+      fetchPodcastPublisher: async (...args) => {
         publisherCalls.push(args);
-        return respond(args[1]);
+        return { response: await respond(args[1]), resolvedUrl: args[0] };
       },
     },
   },
@@ -44,7 +51,12 @@ const direct = await fetchPodcastDownload(
 );
 assert.equal(await direct.text(), "audio");
 assert.equal(publisherCalls.length, 1);
-assert.deepEqual(publisherCalls[0], [publisher, controller.signal]);
+assert.deepEqual(publisherCalls[0], [
+  publisher,
+  controller.signal,
+  undefined,
+  null,
+]);
 assert.equal(backendCalls.length, 0);
 
 await fetchPodcastDownload(
@@ -71,6 +83,17 @@ assert.deepEqual(Object.entries(admitted.options.headers), [
   ["x-lumora-local-profile-id", "profile-a"],
 ]);
 await fetchPodcastDownload({ url: endpoint }, controller.signal, `${backend}/`);
+
+respond = () =>
+  new Response(null, {
+    status: 422,
+    headers: { "X-Podcast-Error-Code": "insecure_audio_source" },
+  });
+await assert.rejects(
+  fetchPodcastDownload({ url: endpoint }, controller.signal, backend),
+  (error) => error.kind === "insecure_audio_source",
+);
+respond = () => new Response("audio");
 
 const rejected = [
   { url: publisher, headers: {} },
@@ -193,6 +216,7 @@ const fileSystem = loadDesktopTs(
     "./fileDialogUtils": fileDialogUtils,
     "./pathSecurity": {},
     "./podcastDownloadTransport": transport,
+    "./audiobookPublisherTransport": { AudiobookPublisherError },
   },
   globals,
 );
@@ -310,6 +334,15 @@ try {
   assert.equal(owner.progress.at(-1).received, 9);
   assert.equal(owner.progress.at(-1).total, 9);
   assert.equal(owner.listenerCount("destroyed"), 0);
+
+  respond = () =>
+    Promise.reject(new AudiobookPublisherError("insecure_audio_source"));
+  const insecureRequest = request();
+  assert.equal(
+    (await download({ sender: owner }, insecureRequest)).errorCode,
+    "insecure_audio_source",
+  );
+  assert.deepEqual(files(insecureRequest.directoryPath), []);
 
   // Both handlers select their temporary paths before either response arrives.
   // Each successful transfer must retain its own bytes at a distinct final path.

@@ -1949,7 +1949,7 @@ describe("AudioService startup and commands", () => {
     }
   });
 
-  it("starts an HTTP enclosure directly while the experimental proxy is disabled", async () => {
+  it("rejects an HTTP enclosure without starting a player or an automatic retry", async () => {
     vi.useFakeTimers();
     try {
       (audioService as any).player = null;
@@ -1965,19 +1965,15 @@ describe("AudioService startup and commands", () => {
       await vi.advanceTimersByTimeAsync(0);
       await playPromise;
 
-      expect(createAudioPlayer).toHaveBeenCalledWith(
-        { uri: "http://cdn.example.com/episode.mp3" },
-        { updateInterval: 500 },
-      );
-      await (audioService as any).onPlaybackStatusUpdate({
-        currentTime: 4,
-        duration: 60,
-        isBuffering: false,
-        isLoaded: true,
-        playing: true,
+      expect(createAudioPlayer).not.toHaveBeenCalled();
+      expect(usePodcastStore.getState().isPlaying).toBe(false);
+      expect(usePodcastStore.getState().playbackError).toMatchObject({
+        category: "insecure_audio_source",
+        recoverable: false,
       });
-      expect(usePodcastStore.getState().isPlaying).toBe(true);
-      expect(usePodcastStore.getState().playbackError).toBeNull();
+      await vi.advanceTimersByTimeAsync(15_000);
+      await audioService.resume();
+      expect(createAudioPlayer).not.toHaveBeenCalled();
       expect(useSettingsStore.getState().podcastProxyPlaybackEnabled).toBe(
         false,
       );

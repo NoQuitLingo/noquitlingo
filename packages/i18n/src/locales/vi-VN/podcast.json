@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "Kết nối âm thanh không được hỗ trợ",
+    "status": "Kết nối âm thanh không an toàn",
+    "message": "Tập này sử dụng kết nối âm thanh không mã hóa mà ứng dụng không hỗ trợ. Hãy chọn tập khác."
+  },
   "title": "Podcast",
   "subtitle": "Học qua âm thanh",
   "tabs": {

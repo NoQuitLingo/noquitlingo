@@ -38,6 +38,10 @@
       "types": "./src/accounts.ts",
       "default": "./src/accounts.ts"
     },
+    "./podcast-media": {
+      "types": "./src/podcastMedia.ts",
+      "default": "./src/podcastMedia.ts"
+    },
     "./feedback": {
       "types": "./src/utils/actionFailureFeedback.ts",
       "default": "./src/utils/actionFailureFeedback.ts"

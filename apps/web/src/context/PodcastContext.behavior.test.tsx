@@ -22,6 +22,16 @@ const mocks = vi.hoisted(() => ({
   getLatestPosition: vi.fn(),
   syncPosition: vi.fn(),
   isDesktopRuntime: vi.fn(() => false),
+  onDesktopPodcastMediaFailure: vi.fn(
+    (
+      _listener: (failure: {
+        mediaUrl: string;
+        errorCode: "insecure_audio_source";
+      }) => void,
+    ) =>
+      () =>
+        undefined,
+  ),
   useOptionalDesktopRuntime: vi.fn<
     () => Pick<
       NonNullable<ReturnType<typeof useOptionalDesktopRuntime>>,
@@ -106,6 +116,7 @@ vi.mock("../components/ui", () => ({
 }));
 
 vi.mock("../utils/desktopBridge", () => ({
+  onDesktopPodcastMediaFailure: mocks.onDesktopPodcastMediaFailure,
   isDesktopRuntime: mocks.isDesktopRuntime,
 }));
 
@@ -1485,6 +1496,35 @@ describe("PodcastProvider playlist completion", () => {
 
     expect(revokeObjectUrl).toHaveBeenCalledWith("blob:episode-two");
     expect(revokeObjectUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserves a desktop policy failure through native errors and rejects stale media events", async () => {
+    const mediaUrl = "lumoralingo-podcast://audio/current";
+    mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
+      audioUrl: mediaUrl,
+      source: "desktop-remote",
+      release: vi.fn(),
+    });
+    await startPlaylist();
+    const onFailure = mocks.onDesktopPodcastMediaFailure.mock.calls.at(-1)![0];
+    act(() =>
+      onFailure({
+        mediaUrl: "lumoralingo-podcast://audio/retired",
+        errorCode: "insecure_audio_source",
+      }),
+    );
+    expect(latestPodcast?.playbackPhase).toBe("playing");
+    await act(async () => {
+      onFailure({ mediaUrl, errorCode: "insecure_audio_source" });
+      audio.error = { code: 2, message: "network failure" };
+      audio.dispatch("error");
+      audio.dispatch("pause");
+      latestPodcast?.togglePlayPause();
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(latestPodcast?.playbackFailureCode).toBe("insecure_audio_source");
+    expect(latestPodcast?.playbackPhase).toBe("failed");
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(1);
   });
 
   it("automatically reloads once after a network media error", async () => {

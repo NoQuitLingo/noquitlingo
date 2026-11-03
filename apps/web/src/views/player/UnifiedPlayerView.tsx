@@ -433,6 +433,7 @@ export default function UnifiedPlayerView() {
     transcribeAudiobook,
     transcriptChoices,
     retry: retryBundleLoad,
+    retryable: bundleRetryable = true,
   } = useUnifiedPlayerBundle({
     sourceType,
     contentId,
@@ -3074,18 +3075,18 @@ export default function UnifiedPlayerView() {
             <h1 className="text-lg font-semibold text-text-primary">
               {t("player:status.contentUnavailable")}
             </h1>
-            <p className="mt-2 text-sm text-text-secondary">
-              {t("player:errors.openContentMessage")}
-            </p>
+            <p className="mt-2 text-sm text-text-secondary">{error}</p>
           </div>
           <div className="flex justify-center gap-3">
-            <button
-              type="button"
-              onClick={retryBundleLoad}
-              className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
-            >
-              {t("player:actions.tryAgain")}
-            </button>
+            {bundleRetryable ? (
+              <button
+                type="button"
+                onClick={retryBundleLoad}
+                className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+              >
+                {t("player:actions.tryAgain")}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => navigate(-1)}
@@ -3136,13 +3137,15 @@ export default function UnifiedPlayerView() {
           className="flex shrink-0 items-center justify-between gap-3 border-b border-border-default px-4 py-2 text-sm text-text-muted"
         >
           <span>{restrictionError}</span>
-          <button
-            type="button"
-            onClick={retryBundleLoad}
-            className="shrink-0 text-action-primary-bg underline"
-          >
-            {t("player:actions.tryAgain")}
-          </button>
+          {bundleRetryable ? (
+            <button
+              type="button"
+              onClick={retryBundleLoad}
+              className="shrink-0 text-action-primary-bg underline"
+            >
+              {t("player:actions.tryAgain")}
+            </button>
+          ) : null}
         </div>
       ) : null}
       {sourceType === "audiobook" && audiobookProgressRecord?.conflict ? (

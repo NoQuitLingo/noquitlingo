@@ -12,6 +12,11 @@ import {
 import { resolveDesktopExportedAudioPathForPlayback } from "../../utils/desktopAudioLibrary";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { authFetch } from "../../api/auth";
+import {
+  assertSecurePodcastAudioUrl,
+  InsecurePodcastAudioError,
+  isInsecurePodcastAudioError,
+} from "@lumoralingo/shared/podcast-media";
 
 export type PodcastAudioUrlSource =
   "desktop-file" | "desktop-remote" | "cache" | "backend-proxy" | "remote";
@@ -71,6 +76,8 @@ async function getEpisodePlaybackMediaToken(
       `/api/podcast/episode/${episodeId}/playback-token`,
     );
     if (!response.ok) {
+      if (isInsecurePodcastAudioError(await response.json().catch(() => null)))
+        throw new InsecurePodcastAudioError();
       return null;
     }
     const payload = (await response.json().catch(() => null)) as {
@@ -81,7 +88,8 @@ async function getEpisodePlaybackMediaToken(
         ? payload.media_token.trim()
         : "";
     return mediaToken || null;
-  } catch {
+  } catch (error) {
+    if (isInsecurePodcastAudioError(error)) throw error;
     return null;
   }
 }
@@ -290,6 +298,8 @@ async function resolveAudioForRuntime(
       };
     }
   }
+
+  if (remoteAudioUrl) assertSecurePodcastAudioUrl(remoteAudioUrl);
 
   if (options.proxyPlaybackEnabled) {
     if (!isCurrent()) throw new AuthRuntimeChangedError();

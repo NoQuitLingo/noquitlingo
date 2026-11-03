@@ -26,6 +26,26 @@ existing bytes usable but does not renew freshness. See
   retires only the exact legacy unscoped `podcast-api-cache`, `images-cache` and
   `podcast-audio-cache` names; never delete `podcast-audio-cache::<scope>` downloads.
 
+## Public audio transport
+
+External podcast playback and downloads require HTTPS in every client and build
+profile. Check publisher metadata before a remote request; local files and
+runtime-owned backend addresses use their existing source resolvers. Server audio
+mode applies the same rule to its publisher leg, including each redirect and
+normalized tracking target. Keep shared RSS/artwork/audiobook URL policies separate.
+
+The client reason is `insecure_audio_source`; the backend error envelope uses
+`podcast.audio.insecure` with `retryable: false`. Backend media failures also expose
+`X-Podcast-Error-Code: insecure_audio_source`, including bodyless HEAD responses.
+Desktop sends the reason against an opaque media capability; Media3 preserves
+explicit native cleartext errors and the backend header. Generic browser fetch
+or media errors do not establish an insecure connection and retain generic copy.
+Do not add playback HEAD probes or historical HTTP-download migration logic.
+
+The audio config plugin removes global iOS ATS exemptions, retains local
+networking, and disables global Android cleartext in preview and production.
+Native policy changes require rebuilding the app; OTA JavaScript is insufficient.
+
 ## Favorites and playlists
 
 Migrated clients use the shared `localData/features/podcastLists.ts` owner for

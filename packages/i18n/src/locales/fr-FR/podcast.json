@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "Connexion audio non prise en charge",
+    "status": "La connexion audio n’est pas sécurisée",
+    "message": "Cet épisode utilise une connexion audio non chiffrée, non prise en charge par l’application. Choisissez un autre épisode."
+  },
   "title": "Podcast",
   "subtitle": "Apprentissage audio",
   "tabs": {

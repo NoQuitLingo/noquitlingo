@@ -17,6 +17,10 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  INSECURE_PODCAST_AUDIO,
+  isInsecurePodcastAudioError,
+} from "@lumoralingo/shared/podcast-media";
 import { authService, type PodcastSessionIdentity } from "@lumoralingo/api";
 import { useGlobalState } from "./GlobalContext";
 import { useOptionalDesktopRuntime } from "./DesktopRuntimeContext";
@@ -27,7 +31,10 @@ import {
   getLocalPosition,
   getLatestPosition,
 } from "../utils/localProgress";
-import { isDesktopRuntime } from "../utils/desktopBridge";
+import {
+  isDesktopRuntime,
+  onDesktopPodcastMediaFailure,
+} from "../utils/desktopBridge";
 import { resolvePodcastAudioSource } from "../views/player/podcastAudioSource";
 import {
   usePodcastDownloadManager,
@@ -136,6 +143,7 @@ interface PodcastContextValue {
   currentPlaybackContext: PodcastPlaybackContext;
   playbackErrorEpisodeId: number | null;
   playbackPhase: PodcastPlaybackRecoveryPhase;
+  playbackFailureCode?: string | null;
   isPlaying: boolean;
   isLoading: boolean;
   playbackRate: number;
@@ -523,6 +531,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     ((failureReason: string | null) => void) | null
   >(null);
   const automaticRecoveryInFlightRef = useRef(false);
+  const [playbackFailureCode, setPlaybackFailureCode] = useState<string | null>(
+    null,
+  );
   const [playbackPhase, setPlaybackPhase] =
     useState<PodcastPlaybackRecoveryPhase>("idle");
   const playbackRecoveryControllerRef =
@@ -554,6 +565,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
             ? "recovering"
             : snapshot.phase;
         setPlaybackPhase(visiblePhase);
+        setPlaybackFailureCode(snapshot.failureReason);
       },
       onRecoveryFailed: (snapshot) => {
         reportWebActionFailure(
@@ -901,7 +913,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   }, [finalizeEpisodePlayback]);
 
   const failCurrentPlayback = useCallback(
-    (_failureReason: string | null) => {
+    (failureReason: string | null) => {
+      if (failureReason === INSECURE_PODCAST_AUDIO) {
+        addToast(t("podcast:audioSecurity.message"), "error");
+      }
       const audio = audioRef.current;
       const wasActive = playbackActiveRef.current;
       playbackActiveRef.current = false;
@@ -941,7 +956,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [clearLiveCaptionAudioSource, releaseOwnedAudioObjectUrl],
+    [addToast, t, clearLiveCaptionAudioSource, releaseOwnedAudioObjectUrl],
   );
 
   useEffect(() => {
@@ -952,6 +967,22 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       }
     };
   }, [failCurrentPlayback]);
+
+  useEffect(
+    () =>
+      onDesktopPodcastMediaFailure(({ mediaUrl }) => {
+        const audio = audioRef.current;
+        if (!audio || audio.src !== mediaUrl) return;
+        intendedPlayingRef.current = false;
+        automaticRecoveryInFlightRef.current = false;
+        dispatchPlaybackRecovery({
+          type: "media-error",
+          reason: INSECURE_PODCAST_AUDIO,
+          positionSeconds: audio.currentTime || 0,
+        });
+      }),
+    [dispatchPlaybackRecovery],
+  );
 
   // Initialize audio element
   useEffect(() => {
@@ -1184,6 +1215,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         if (!audio) return;
         // Ignore error when src is empty (cleanup triggers this)
         if (!audio.src || audio.src === window.location.href) return;
+        if (
+          getPlaybackRecoverySnapshot().failureReason === INSECURE_PODCAST_AUDIO
+        )
+          return;
         const wasActive = playbackActiveRef.current;
         const mediaErrorCode = audio.error?.code ?? null;
         reportWebActionFailure(
@@ -1388,6 +1423,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     mediaSession.playbackState = isPlaying ? "playing" : "paused";
 
     setActionHandlerSafely("play", () => {
+      if (
+        playbackRecoveryControllerRef.current?.getSnapshot().failureReason ===
+        INSECURE_PODCAST_AUDIO
+      )
+        return;
       const audio = audioRef.current;
       if (!audio) return;
       if (playbackErrorEpisodeId === currentEpisode.id) {
@@ -1943,6 +1983,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         releaseOwnedAudioObjectUrl();
         dispatchPlaybackRecovery({
           type: "media-error",
+          reason: isInsecurePodcastAudioError(error)
+            ? INSECURE_PODCAST_AUDIO
+            : undefined,
           positionSeconds: resumePosition,
         });
         reportWebActionFailure(error, {
@@ -2059,6 +2102,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
   const retryCurrentPlayback = useCallback(
     (recoveryRequest?: PodcastPlaybackRecoveryRequest) => {
+      if (
+        playbackRecoveryControllerRef.current?.getSnapshot().failureReason ===
+        INSECURE_PODCAST_AUDIO
+      )
+        return;
       const episode = currentEpisode;
       const feed = currentFeed;
       if (!episode || !feed) {
@@ -2158,6 +2206,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
   // Toggle play/pause
   const togglePlayPause = useCallback(() => {
+    if (
+      playbackRecoveryControllerRef.current?.getSnapshot().failureReason ===
+      INSECURE_PODCAST_AUDIO
+    )
+      return;
     const audio = audioRef.current;
     if (!audio) return;
 
@@ -2387,6 +2440,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       currentPlaybackContext,
       playbackErrorEpisodeId,
       playbackPhase,
+      playbackFailureCode,
       isPlaying,
       isLoading,
       playbackRate,
@@ -2441,6 +2495,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       playEpisode,
       playbackErrorEpisodeId,
       playbackPhase,
+      playbackFailureCode,
       playbackRate,
       removeDownload,
       seek,

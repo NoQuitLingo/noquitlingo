@@ -57,6 +57,7 @@ export function PodcastDownloadTaskRow({
   progress,
   onRetry,
   onCancel,
+  errorCode,
   testID,
 }: {
   title: string;
@@ -65,12 +66,14 @@ export function PodcastDownloadTaskRow({
   progress: number;
   onRetry: () => void;
   onCancel: () => void;
+  errorCode?: string;
   testID?: string;
 }) {
   const { colors } = useMobileTheme();
   const { t, formatter } = useI18n();
   const s = useThemedStyles(styles);
   const failed = status === "error";
+  const insecureAudio = failed && errorCode === "insecure_audio_source";
   const paused = status === "paused";
   const showProgress = status === "downloading" || paused;
   const fraction = Number.isFinite(progress)
@@ -80,13 +83,15 @@ export function PodcastDownloadTaskRow({
     style: "percent",
     maximumFractionDigits: 0,
   });
-  const statusLabel = failed
-    ? t("podcast:feed.episodeState.downloadFailed")
-    : paused
-      ? t("podcast:feed.episodeState.downloadPaused")
-      : status === "pending"
-        ? t("podcast:player.download.saving")
-        : t("podcast:feed.episodeState.downloading", { progress: percent });
+  const statusLabel = insecureAudio
+    ? t("podcast:audioSecurity.status")
+    : failed
+      ? t("podcast:feed.episodeState.downloadFailed")
+      : paused
+        ? t("podcast:feed.episodeState.downloadPaused")
+        : status === "pending"
+          ? t("podcast:player.download.saving")
+          : t("podcast:feed.episodeState.downloading", { progress: percent });
 
   return (
     <View style={s.row} testID={testID}>
@@ -146,7 +151,7 @@ export function PodcastDownloadTaskRow({
         ) : null}
       </View>
       <View style={s.actions}>
-        {failed || paused ? (
+        {(failed && !insecureAudio) || paused ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t("podcast:actions.retryDownload", { title })}

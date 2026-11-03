@@ -9,6 +9,12 @@ import {
 } from "expo-file-system/legacy";
 import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
 import { authService, type PodcastEpisode } from "@lumoralingo/api";
+import {
+  assertSecurePodcastAudioUrl,
+  INSECURE_PODCAST_AUDIO,
+  InsecurePodcastAudioError,
+  isInsecurePodcastAudioError,
+} from "@lumoralingo/shared/podcast-media";
 import { playMobileHaptic } from "../lib/mobileHaptics";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import {
@@ -264,6 +270,7 @@ class DownloadService {
     };
 
     try {
+      if (episode.audio_url) assertSecurePodcastAudioUrl(episode.audio_url);
       const podcastDir = await this.ensurePodcastDirectory(scopeId);
       if (!isDownloadStillActive()) {
         return;
@@ -321,6 +328,15 @@ class DownloadService {
               severity: "warning",
             });
           }
+          if (
+            Object.entries(result.headers || {}).some(
+              ([name, value]) =>
+                name.toLowerCase() === "x-podcast-error-code" &&
+                value === INSECURE_PODCAST_AUDIO,
+            )
+          ) {
+            throw new InsecurePodcastAudioError();
+          }
           throw Object.assign(
             new Error("The download could not be completed."),
             {
@@ -362,19 +378,27 @@ class DownloadService {
           episode.id,
           {
             status: "error",
-            error: "connection_interrupted",
+            error: isInsecurePodcastAudioError(error)
+              ? INSECURE_PODCAST_AUDIO
+              : "connection_interrupted",
             scopeId,
           },
           scopeId,
         );
         podcastTaskActivity.downloadFailed({
           ...activityRef,
-          errorCode: "download_failed",
+          errorCode: isInsecurePodcastAudioError(error)
+            ? INSECURE_PODCAST_AUDIO
+            : "download_failed",
         });
         if (feedback) playMobileHaptic("error", runtimeCurrent);
         showNativeNotice({
           title: describeMessage("podcast:player.download.failedTitle"),
-          message: describeMessage("podcast:player.download.failedMessage"),
+          message: describeMessage(
+            isInsecurePodcastAudioError(error)
+              ? "podcast:audioSecurity.message"
+              : "podcast:player.download.failedMessage",
+          ),
           tone: "warning",
           dedupeKey: `podcast-download-failed:${episode.id}`,
         });

@@ -187,6 +187,7 @@ export interface PlayerBarSurfaceProps {
   isPlaying: boolean;
   isLoading: boolean;
   playbackPhase: PodcastPlaybackRecoveryPhase;
+  playbackFailureCode?: string | null;
   currentTime: number;
   duration: number;
   playbackRate: number;
@@ -536,6 +537,7 @@ export default function PlayerBar() {
     isPlaying,
     isLoading,
     playbackPhase,
+    playbackFailureCode,
     playbackRate,
     togglePlayPause,
     skip,
@@ -584,6 +586,7 @@ export default function PlayerBar() {
       isPlaying={isPlaying}
       isLoading={isLoading}
       playbackPhase={playbackPhase}
+      playbackFailureCode={playbackFailureCode}
       currentTime={currentTime}
       duration={duration}
       playbackRate={playbackRate}
@@ -608,6 +611,7 @@ export function PlayerBarSurface({
   isPlaying,
   isLoading,
   playbackPhase,
+  playbackFailureCode,
   currentTime,
   duration,
   playbackRate,
@@ -647,19 +651,25 @@ export function PlayerBarSurface({
   const episode = currentEpisode;
   const isRecovering = playbackPhase === "recovering";
   const hasPlaybackFailed = playbackPhase === "failed";
-  const playbackStatusText = isRecovering
-    ? t("podcast:player.reconnecting")
-    : hasPlaybackFailed
-      ? t("podcast:player.interruptedRetry")
-      : null;
-  const playbackToggleLabel = t(
-    isRecovering
-      ? "podcast:player.reconnectingAudio"
+  const insecureAudio =
+    hasPlaybackFailed && playbackFailureCode === "insecure_audio_source";
+  const playbackStatusText = insecureAudio
+    ? t("podcast:audioSecurity.status")
+    : isRecovering
+      ? t("podcast:player.reconnecting")
       : hasPlaybackFailed
-        ? "podcast:player.retryPlaybackA11y"
-        : isPlaying
-          ? "podcast:player.pause"
-          : "podcast:player.play",
+        ? t("podcast:player.interruptedRetry")
+        : null;
+  const playbackToggleLabel = t(
+    insecureAudio
+      ? "podcast:audioSecurity.title"
+      : isRecovering
+        ? "podcast:player.reconnectingAudio"
+        : hasPlaybackFailed
+          ? "podcast:player.retryPlaybackA11y"
+          : isPlaying
+            ? "podcast:player.pause"
+            : "podcast:player.play",
   );
   const coverImage =
     resolveListCoverImageUrl(episode) || resolveListCoverImageUrl(currentFeed);
@@ -1100,6 +1110,7 @@ export function PlayerBarSurface({
               isPlaying={isPlaying}
               isLoading={isLoading}
               toggleLabel={playbackToggleLabel}
+              disabled={insecureAudio}
               backLabel={skipBackLabel}
               forwardLabel={skipForwardLabel}
               onBack={() => triggerPodcastSeek("backward")}
@@ -1302,7 +1313,7 @@ export function PlayerBarSurface({
                       </button>
                       <button
                         onClick={togglePlayPause}
-                        disabled={isLoading}
+                        disabled={isLoading || insecureAudio}
                         aria-label={playbackToggleLabel}
                         className="rounded-full bg-action-primary-bg p-2 text-text-inverse transition disabled:opacity-50"
                       >

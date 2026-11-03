@@ -4,6 +4,11 @@
  */
 
 import { authService } from "@lumoralingo/api";
+import {
+  assertSecurePodcastAudioUrl,
+  InsecurePodcastAudioError,
+  isInsecurePodcastAudioError,
+} from "@lumoralingo/shared/podcast-media";
 import { getPodcastEpisodeOfflineKey } from "./podcastOfflineIdentity";
 import {
   buildScopedCacheKey,
@@ -147,6 +152,7 @@ export async function downloadEpisodeForOffline(
     );
   }
 
+  assertSecurePodcastAudioUrl(audioUrl);
   const key = getPodcastEpisodeOfflineKey(episodeId);
   const isCurrent = authService.captureRuntimeGuard();
   if (!key)
@@ -179,8 +185,7 @@ export async function downloadEpisodeForOffline(
     : undefined;
 
   if (!useBackendAudioProxy) {
-    // Direct mode avoids backend bandwidth. If the CDN cannot be downloaded
-    // directly, the user can enable server-routed podcast audio and retry.
+    // Direct requests must also pass browser CORS and mixed-content policy.
     let corsSucceeded = false;
     let corsVerified = false;
 
@@ -270,7 +275,7 @@ export async function downloadEpisodeForOffline(
     if (corsSucceeded) return true;
 
     throw createPodcastDownloadFailure(
-      "The episode couldn't be downloaded directly. Turn on Use Server for Podcast Audio in Settings and try again.",
+      "The episode could not be downloaded directly.",
       "direct_download_failed",
     );
   }
@@ -285,6 +290,15 @@ export async function downloadEpisodeForOffline(
       signal: signal || undefined,
     });
 
+    if (!headResponse.ok) {
+      if (
+        headResponse.headers.get("X-Podcast-Error-Code") ===
+          "insecure_audio_source" ||
+        isInsecurePodcastAudioError(await headResponse.json().catch(() => null))
+      )
+        throw new InsecurePodcastAudioError();
+      throw new Error("Podcast download source is unavailable.");
+    }
     const cl = headResponse.headers.get("content-length");
     const proxySize = cl ? Number.parseInt(cl, 10) : 0;
     const proxyContentType =
@@ -312,6 +326,7 @@ export async function downloadEpisodeForOffline(
     }
     return true;
   } catch (proxyError) {
+    if (isInsecurePodcastAudioError(proxyError)) throw proxyError;
     if (signal?.aborted || !isCurrent()) {
       throw createPodcastDownloadFailure(
         "Download cancelled.",
@@ -346,6 +361,8 @@ async function performStreamDownload(
   });
 
   if (!response.ok) {
+    if (isInsecurePodcastAudioError(await response.json().catch(() => null)))
+      throw new InsecurePodcastAudioError();
     throw new Error(`Stream download failed: ${response.status}`);
   }
 
@@ -393,13 +410,17 @@ async function performChunkedDownload(
         });
 
         if (!response.ok && response.status !== 206) {
+          if (
+            isInsecurePodcastAudioError(await response.json().catch(() => null))
+          )
+            throw new InsecurePodcastAudioError();
           throw new Error(`Chunk failed: ${response.status}`);
         }
 
         chunkData = await response.blob();
         break;
       } catch (error) {
-        if (signal?.aborted) throw error;
+        if (signal?.aborted || isInsecurePodcastAudioError(error)) throw error;
         reportWebActionFailure(error, {
           operation: "podcast.download.chunk_retry",
           severity: "warning",

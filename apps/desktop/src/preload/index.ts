@@ -462,6 +462,20 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
     }
     return result as ReadBinaryFilePayload;
   },
+  onPodcastMediaFailure: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: unknown) => {
+      if (!payload || typeof payload !== "object") return;
+      const failure = payload as { mediaUrl?: unknown; errorCode?: unknown };
+      if (
+        typeof failure.mediaUrl === "string" &&
+        failure.errorCode === "insecure_audio_source"
+      )
+        listener({ mediaUrl: failure.mediaUrl, errorCode: failure.errorCode });
+    };
+    ipcRenderer.on(IPC_CHANNELS.podcastMediaFailure, handler);
+    return () =>
+      ipcRenderer.removeListener(IPC_CHANNELS.podcastMediaFailure, handler);
+  },
   createPodcastMediaUrl: (url: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.createPodcastMediaUrl, url),
   releasePodcastMediaUrl: (url: string) =>

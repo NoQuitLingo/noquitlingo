@@ -145,7 +145,9 @@ export function getPodcastPlayerStatusLabel({
 export function getPodcastPlaybackErrorMessage(
   category: PodcastPlaybackErrorCategory,
 ) {
-  return describeMessage(`podcast:player.playbackErrors.${category}`);
+  return category === "insecure_audio_source"
+    ? describeMessage("podcast:audioSecurity.message")
+    : describeMessage(`podcast:player.playbackErrors.${category}`);
 }
 
 export function shouldCollapsePodcastAdjustmentOnPlayToggle({

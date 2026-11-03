@@ -9,8 +9,11 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import http from "node:http";
+import https from "node:https";
+import net from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -22,8 +25,9 @@ const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const mainEntry = join(desktopRoot, "out/main/index.js");
 // Public transport contract; only this partition in the disposable profile gets a proxy.
 const PUBLIC_AUDIO_SESSION_PARTITION = "lumoralingo-public-audio";
-const publisher = "http://publisher.audio-network.test";
-const cdn = "http://cdn.audio-network.test";
+const publisher = "https://publisher.audio-network.test";
+const cdn = "https://cdn.audio-network.test";
+const insecurePublisher = "http://publisher.audio-network.test";
 const authHeaders = {
   Authorization: "Bearer audio-network-fixture-only",
   "X-Lumora-Local-Profile-Id": "audio-network-fixture-profile",
@@ -69,6 +73,8 @@ const wav = makeWav();
 const requests = [];
 const changed = new EventEmitter();
 const unexpected = [];
+const tlsFailures = [];
+const proxyConnects = [];
 const servers = [];
 let stage = "setup";
 let electronApp;
@@ -87,9 +93,11 @@ function observe(predicate, label) {
   return bounded(result, label).finally(() => changed.off("change", listener));
 }
 
-async function listen(handler) {
+async function listen(handler, tls) {
   const sockets = new Set();
-  const server = http.createServer(handler);
+  const server = tls
+    ? https.createServer(tls, handler)
+    : http.createServer(handler);
   server.on("connection", (socket) => {
     sockets.add(socket);
     socket.once("close", () => sockets.delete(socket));
@@ -175,6 +183,42 @@ async function run() {
   mkdirSync(userData);
   mkdirSync(appData);
 
+  // Trust only a freshly generated fixture certificate in the disposable audio
+  // session. No global certificate bypass or existing key material is used.
+  const keyPath = join(testRoot, "publisher.key");
+  const certPath = join(testRoot, "publisher.crt");
+  const certConfig = join(testRoot, "publisher.cnf");
+  writeFileSync(
+    certConfig,
+    "[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=ext\n" +
+      "[dn]\nCN=publisher.audio-network.test\n" +
+      "[ext]\nsubjectAltName=DNS:publisher.audio-network.test,DNS:cdn.audio-network.test\n",
+  );
+  const certificate = spawnSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      keyPath,
+      "-out",
+      certPath,
+      "-days",
+      "1",
+      "-config",
+      certConfig,
+    ],
+    { timeout: 30_000, stdio: "pipe" },
+  );
+  assert.equal(certificate.status, 0, "fixture certificate generation failed");
+  const tls = { key: readFileSync(keyPath), cert: readFileSync(certPath) };
+  const certificateBody = tls.cert
+    .toString()
+    .replace(/-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s/g, "");
+
   const appUrl = await listen((req, res) => {
     const path = new URL(req.url, "http://fixture.invalid").pathname;
     if (path === "/" || path === "/favicon.ico") {
@@ -198,6 +242,9 @@ async function run() {
     } else if (path === "/backend/api/podcast/episode/42/download") {
       res.writeHead(302, { Location: `${cdn}/credential-redirect.wav` });
       res.end();
+    } else if (path === "/backend/api/podcast/episode/44/download") {
+      res.writeHead(403, { "X-Podcast-Error-Code": "insecure_audio_source" });
+      res.end();
     } else if (path === "/backend/api/podcast/episode/43/download") {
       // A reachable same-origin target distinguishes redirect refusal from DNS failure.
       res.writeHead(302, {
@@ -210,10 +257,13 @@ async function run() {
       res.end();
     }
   });
-  const proxyUrl = await listen((req, res) => {
+  const publisherHandler = (req, res) => {
     let url;
     try {
-      url = new URL(req.url);
+      url = new URL(
+        req.url,
+        `${req.socket.encrypted ? "https" : "http"}://${req.headers.host}`,
+      );
     } catch {
       /* A proxy request must use absolute form. */
     }
@@ -232,6 +282,9 @@ async function run() {
         Location: `${cdn}/final.wav`,
         "Set-Cookie": "redirect_cookie=fixture; Path=/",
       });
+      res.end();
+    } else if (url.href === `${publisher}/downgrade.wav`) {
+      res.writeHead(302, { Location: `${insecurePublisher}/forbidden.wav` });
       res.end();
     } else if (
       url.href === `${cdn}/final.wav` ||
@@ -259,6 +312,35 @@ async function run() {
       res.writeHead(501);
       res.end();
     }
+  };
+  const tlsUrl = await listen(publisherHandler, tls);
+  servers.at(-1).server.on("tlsClientError", (error) => {
+    tlsFailures.push(error.code || error.name);
+  });
+  const tlsPort = new URL(tlsUrl).port;
+  const proxyUrl = await listen(publisherHandler);
+  const proxy = servers.at(-1);
+  proxy.server.on("connect", (req, client, head) => {
+    proxyConnects.push(req.url);
+    if (
+      ![`${new URL(publisher).host}:443`, `${new URL(cdn).host}:443`].includes(
+        req.url,
+      )
+    ) {
+      unexpected.push("unexpected proxy CONNECT destination");
+      client.destroy();
+      return;
+    }
+    const upstream = net.connect(Number(tlsPort), "127.0.0.1", () => {
+      client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+      if (head.length) upstream.write(head);
+      client.pipe(upstream).pipe(client);
+    });
+    proxy.sockets.add(upstream);
+    upstream.once("close", () => proxy.sockets.delete(upstream));
+    upstream.on("error", () => client.destroy());
+    client.on("error", () => upstream.destroy());
+    client.on("close", () => upstream.destroy());
   });
 
   stage = "launch isolated built shell";
@@ -321,6 +403,25 @@ async function run() {
     electronApp.evaluate(
       async ({ session }, config) => {
         const audio = session.fromPartition(config.partition, { cache: false });
+        globalThis.audioFixtureTlsChecks = [];
+        audio.setCertificateVerifyProc((request, done) => {
+          const knownHost = [
+            new URL(config.publisher).hostname,
+            new URL(config.cdn).hostname,
+          ].includes(request.hostname);
+          const knownCertificate =
+            request.certificate.data.replace(
+              /-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s/g,
+              "",
+            ) === config.certificateBody;
+          globalThis.audioFixtureTlsChecks.push({
+            knownHost,
+            knownCertificate,
+            errorCode: request.errorCode,
+            fingerprint: request.certificate.fingerprint,
+          });
+          done(knownHost && knownCertificate ? 0 : -3);
+        });
         await audio.setProxy({
           mode: "fixed_servers",
           proxyRules: config.proxyUrl,
@@ -346,6 +447,7 @@ async function run() {
       },
       {
         partition: PUBLIC_AUDIO_SESSION_PARTITION,
+        certificateBody,
         proxyUrl,
         publisher,
         cdn,
@@ -497,6 +599,85 @@ async function run() {
     );
   };
 
+  stage = "initial HTTP rejection before publisher networking";
+  const beforeHttp = requests.length;
+  assert.equal(
+    await evaluate(
+      page,
+      (url) => window.lumoraDesktop.createPodcastMediaUrl(url),
+      `${insecurePublisher}/forbidden.wav`,
+    ),
+    null,
+  );
+  assert.deepEqual(
+    (
+      await download(
+        page,
+        request("http-download", `${insecurePublisher}/forbidden.wav`),
+      )
+    ).result,
+    { ok: false, errorCode: "insecure_audio_source" },
+  );
+  assert.equal(requests.length, beforeHttp);
+  assertUnpublished("http-download");
+
+  stage = "visible HTTPS downgrade keeps the explicit policy reason";
+  await evaluate(page, () => {
+    window.policyFailures = [];
+    window.unsubscribePolicy = window.lumoraDesktop.onPodcastMediaFailure(
+      (failure) => window.policyFailures.push(failure),
+    );
+  });
+  const downgradeUrl = await evaluate(
+    page,
+    (url) => window.lumoraDesktop.createPodcastMediaUrl(url),
+    `${publisher}/downgrade.wav`,
+  );
+  assert.match(downgradeUrl, /^lumoralingo-podcast:\/\/audio\//);
+  const downgradeStatus = await evaluate(
+    page,
+    async (url) => (await fetch(url)).status,
+    downgradeUrl,
+  );
+  assert.equal(downgradeStatus, 502);
+  await page.waitForFunction(() => window.policyFailures.length === 1);
+  assert.deepEqual(await evaluate(page, () => window.policyFailures), [
+    { mediaUrl: downgradeUrl, errorCode: "insecure_audio_source" },
+  ]);
+  assert.equal(
+    await evaluate(
+      page,
+      async (url) => (await fetch(url)).status,
+      downgradeUrl,
+    ),
+    502,
+  );
+  assert.equal(await evaluate(page, () => window.policyFailures.length), 1);
+  await evaluate(
+    page,
+    async (url) => {
+      window.unsubscribePolicy();
+      await window.lumoraDesktop.releasePodcastMediaUrl(url);
+    },
+    downgradeUrl,
+  );
+  assert.deepEqual(
+    (
+      await download(
+        page,
+        request("downgrade-download", `${publisher}/downgrade.wav`),
+      )
+    ).result,
+    { ok: false, errorCode: "insecure_audio_source" },
+  );
+  assertUnpublished("downgrade-download");
+  assert.equal(
+    requests.some(
+      (entry) => entry.url === `${insecurePublisher}/forbidden.wav`,
+    ),
+    false,
+  );
+
   stage = "publisher download bytes and IPC progress";
   assertSaved(
     await download(
@@ -620,6 +801,22 @@ async function run() {
     authHeaders["X-Lumora-Local-Profile-Id"],
   );
   assert.equal(backendRequest.headers.cookie, undefined);
+
+  stage = "backend policy header survives IPC and leaves no audio file";
+  assert.deepEqual(
+    (
+      await download(
+        page,
+        request(
+          "backend-policy",
+          `${backendBaseUrl}/api/podcast/episode/44/download`,
+          authHeaders,
+        ),
+      )
+    ).result,
+    { ok: false, errorCode: "insecure_audio_source" },
+  );
+  assertUnpublished("backend-policy");
 
   stage = "reject header-bearing publisher and nonexact backend requests";
   const denied = [
@@ -776,6 +973,27 @@ try {
   await run();
 } catch (error) {
   failure = { stage, error };
+  // Only deterministic fixture metadata; no credentials, bodies or user paths.
+  const diagnostics = {
+    publisherRequests: requests.filter((entry) => entry.kind === "publisher")
+      .length,
+    proxyConnects: proxyConnects.length,
+    tlsFailures,
+  };
+  if (electronApp) {
+    diagnostics.certificateChecks = await evaluate(
+      electronApp,
+      () => globalThis.audioFixtureTlsChecks || [],
+    ).catch(() => []);
+    const page = electronApp.windows()[0];
+    if (page)
+      diagnostics.media = await evaluate(page, () => ({
+        errorCode: window.fixtureAudio?.error?.code,
+        readyState: window.fixtureAudio?.readyState,
+        networkState: window.fixtureAudio?.networkState,
+      })).catch(() => null);
+  }
+  console.error(`audio-network diagnostics: ${JSON.stringify(diagnostics)}`);
 } finally {
   try {
     await cleanup();
@@ -799,6 +1017,6 @@ if (failure) {
   process.exitCode = 1;
 } else {
   console.log(
-    "audio-network: PASS proxy-side DNS; isolated credentials; HTMLAudio decode/play/seek; final URL/range; exact download/progress; cancel/connection close; truncated cleanup; backend authorization/redirect refusal",
+    "audio-network: PASS HTTPS proxy-side DNS; isolated credentials; HTMLAudio decode/play/seek; final URL/range; initial HTTP rejection; downgrade policy IPC; exact download/progress; cancel/connection close; truncated cleanup; backend policy/authorization/redirect refusal",
   );
 }

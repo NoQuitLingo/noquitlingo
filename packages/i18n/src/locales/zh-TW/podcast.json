@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "暫不支援此音源連線",
+    "status": "音源連線不安全",
+    "message": "節目目前提供的音訊連線未加密，應用程式暫不支援。請選擇其他節目。"
+  },
   "title": "Podcast",
   "subtitle": "聽力學習",
   "tabs": {

@@ -35,7 +35,8 @@ type SaveFileRequest = {
 export type SaveFileToPathResult = {
   ok: boolean;
   savedPath?: string;
-  errorCode?: "invalid_request" | "write_failed" | "cancelled";
+  errorCode?:
+    "invalid_request" | "write_failed" | "cancelled" | "insecure_audio_source";
 };
 
 export type DesktopPathStat = {
@@ -282,6 +283,7 @@ export type DesktopApi = {
   createLocalMediaUrl?: (filePath: string) => Promise<string | null>;
   createPodcastMediaUrl?: (url: string) => Promise<string | null>;
   releasePodcastMediaUrl?: (url: string) => Promise<void>;
+  onPodcastMediaFailure?: LumoraDesktopApi["onPodcastMediaFailure"];
   writeTextFile?: (request: {
     filePath: string;
     content: string;
@@ -650,6 +652,12 @@ export async function createDesktopPodcastMediaUrl(
   url: string,
 ): Promise<string | null> {
   return (await getDesktopApi()?.createPodcastMediaUrl?.(url)) ?? null;
+}
+
+export function onDesktopPodcastMediaFailure(
+  listener: Parameters<LumoraDesktopApi["onPodcastMediaFailure"]>[0],
+): () => void {
+  return getDesktopApi()?.onPodcastMediaFailure?.(listener) ?? (() => {});
 }
 
 export async function releaseDesktopPodcastMediaUrl(

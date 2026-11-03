@@ -1,4 +1,9 @@
 {
+  "audioSecurity": {
+    "title": "Conexão de áudio não compatível",
+    "status": "A conexão de áudio não é segura",
+    "message": "Este episódio usa uma conexão de áudio sem criptografia, que o aplicativo não aceita. Escolha outro episódio."
+  },
   "title": "Podcast",
   "subtitle": "Aprendizagem com áudio",
   "tabs": {

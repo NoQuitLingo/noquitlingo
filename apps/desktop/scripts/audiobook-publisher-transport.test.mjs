@@ -16,6 +16,7 @@ const server = createServer((request, response) => {
   requests.push({ path: request.url, headers: request.headers });
   const redirect = {
     "/redirect": "http://cdn.example.test/audio#ignored",
+    "/secure-redirect": "https://cdn.example.test/audio#ignored",
     "/private": "http://127.0.0.1/private",
     "/unsafe-dns": "http://private.example.test/audio",
     "/downgrade": "http://publisher.example.test/audio",
@@ -389,17 +390,42 @@ try {
   harness.answers = [{ address: "93.184.216.34" }];
   harness.lookups.length = 0;
   const redirected = await fetchPodcastPublisher(
-    "http://publisher.example.test/redirect",
+    "https://publisher.example.test/secure-redirect",
     signal,
     undefined,
     null,
   );
-  assert.equal(redirected.resolvedUrl, "http://cdn.example.test/audio");
+  assert.equal(redirected.resolvedUrl, "https://cdn.example.test/audio");
   assert.equal(await redirected.response.text(), "audio-bytes");
   assert.deepEqual(harness.lookups, [
     "publisher.example.test",
     "cdn.example.test",
   ]);
+  const beforeInsecure = harness.clients.length;
+  const insecure = (error) =>
+    error instanceof AudiobookPublisherError &&
+    error.kind === "insecure_audio_source" &&
+    !canRelay(error);
+  await assert.rejects(
+    fetchPodcastPublisher(
+      "http://publisher.example.test/audio",
+      signal,
+      undefined,
+      null,
+    ),
+    insecure,
+  );
+  assert.equal(harness.clients.length, beforeInsecure);
+  await assert.rejects(
+    fetchPodcastPublisher(
+      "https://publisher.example.test/downgrade",
+      signal,
+      undefined,
+      null,
+    ),
+    insecure,
+  );
+  assert.equal(harness.clients.length, beforeInsecure + 1);
   const beforePrivate = harness.clients.length;
   await assert.rejects(
     fetchPublisher("http://publisher.example.test/private", signal),
@@ -495,12 +521,12 @@ try {
     Promise.reject(new Error("proxy-only hostname has no local DNS"));
   harness.lookups.length = 0;
   const proxied = await fetchPodcastPublisher(
-    "http://proxy-only.example.test/redirect",
+    "https://proxy-only.example.test/secure-redirect",
     signal,
     undefined,
     null,
   );
-  assert.equal(proxied.resolvedUrl, "http://cdn.example.test/audio");
+  assert.equal(proxied.resolvedUrl, "https://cdn.example.test/audio");
   assert.equal(await proxied.response.text(), "audio-bytes");
   assert.deepEqual(
     harness.lookups,

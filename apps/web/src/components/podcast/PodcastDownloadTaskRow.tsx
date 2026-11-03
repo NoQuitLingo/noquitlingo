@@ -12,6 +12,8 @@ export function PodcastDownloadTaskRow({
   progress,
   onRetry,
   onCancel,
+  errorCode,
+  retryable = true,
 }: {
   title: string;
   artworkUrl?: string | null;
@@ -19,21 +21,26 @@ export function PodcastDownloadTaskRow({
   progress: number;
   onRetry: () => void;
   onCancel: () => void;
+  errorCode?: string;
+  retryable?: boolean;
 }) {
   const { t, formatter } = useI18n();
   const [failedArtworkUrl, setFailedArtworkUrl] = useState<string>();
   const failed = status === "error";
+  const insecureAudio = failed && errorCode === "insecure_audio_source";
   const fraction = Number.isFinite(progress)
     ? Math.min(1, Math.max(0, progress))
     : 0;
-  const statusLabel = failed
-    ? t("podcast:feed.episodeState.downloadFailed")
-    : t("podcast:feed.episodeState.downloading", {
-        progress: formatter.formatNumber(fraction, {
-          style: "percent",
-          maximumFractionDigits: 0,
-        }),
-      });
+  const statusLabel = insecureAudio
+    ? t("podcast:audioSecurity.message")
+    : failed
+      ? t("podcast:feed.episodeState.downloadFailed")
+      : t("podcast:feed.episodeState.downloading", {
+          progress: formatter.formatNumber(fraction, {
+            style: "percent",
+            maximumFractionDigits: 0,
+          }),
+        });
   const actionClass =
     "inline-flex h-11 w-11 shrink-0 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-action-primary-bg";
 
@@ -80,11 +87,13 @@ export function PodcastDownloadTaskRow({
               className="h-[11px] w-[11px] shrink-0"
             />
           )}
-          <span className="truncate">{statusLabel}</span>
+          <span className={failed ? "break-words" : "truncate"}>
+            {statusLabel}
+          </span>
         </div>
       </div>
       <div className="flex shrink-0 items-center">
-        {failed && (
+        {failed && retryable && !insecureAudio && (
           <button
             type="button"
             title={t("podcast:actions.retryDownload", { title })}

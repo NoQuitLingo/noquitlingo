@@ -43,6 +43,7 @@ import {
 } from "./fileDialogUtils";
 import { isValidNativePathName } from "./pathSecurity";
 import { fetchPodcastDownload } from "./podcastDownloadTransport";
+import { AudiobookPublisherError } from "./audiobookPublisherTransport";
 
 const MAX_READ_FILE_BYTES = 100 * 1024 * 1024;
 const MAX_LIST_DIRECTORY_ENTRIES = 2000;
@@ -463,6 +464,14 @@ export function registerFileSystemIpcHandlers({
           } satisfies SaveFileToPathResult;
         }
 
+        if (
+          error instanceof AudiobookPublisherError &&
+          error.kind === "insecure_audio_source"
+        )
+          return {
+            ok: false,
+            errorCode: "insecure_audio_source",
+          } satisfies SaveFileToPathResult;
         const errorName = error instanceof Error ? error.name : "UnknownError";
         logDesktop(
           `Desktop operation failed operation=desktop.podcast.download code=download_failed errorName=${errorName}`,

@@ -1230,6 +1230,8 @@ export default function PodcastDownloadsView() {
                     artworkUrl={coverImageUrl}
                     status={isError ? "error" : "downloading"}
                     progress={(dState?.progress ?? 0) / 100}
+                    errorCode={dState?.errorCode}
+                    retryable={dState?.retryable}
                     onRetry={() => {
                       void cacheDesktopLocalPodcastEpisode(ep, item.feed);
                       void startDownload(ep);

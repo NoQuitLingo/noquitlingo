@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
+import { isInsecurePodcastAudioError } from "@lumoralingo/shared/podcast-media";
 import {
   getAudiobookProgress,
   type AudiobookContentOrigin,
@@ -186,16 +187,19 @@ export function useUnifiedPlayerBundle({
         : null,
     [failure, failureMessage],
   );
+  const retryable = !isInsecurePodcastAudioError(failure);
   const retry = useCallback(() => {
+    if (!retryable) return;
     // Subtitle/content retries must not rebuild healthy playback or its resume.
     if (!bundle || liveAudio.error || currentProgressError)
       setReloadVersion((value) => value + 1);
     void refresh();
-  }, [bundle, liveAudio.error, currentProgressError, refresh]);
+  }, [bundle, liveAudio.error, currentProgressError, refresh, retryable]);
 
   return {
     bundle,
     loading: core.loading,
+    retryable,
     error: bundle ? null : feedback,
     refreshError: bundle ? feedback : null,
     restrictionError:

@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
+import {
+  INSECURE_PODCAST_AUDIO,
+  isInsecurePodcastAudioError,
+} from "@lumoralingo/shared/podcast-media";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -47,6 +51,8 @@ export interface DownloadItemState {
   status: "idle" | "downloading" | "done" | "error";
   progress: number;
   error?: string;
+  errorCode?: string;
+  retryable?: boolean;
 }
 
 export interface StorageInfo {
@@ -727,20 +733,31 @@ export const usePodcastDownloadManager = ({
           },
           { operation: "podcast.download.save" },
         );
+        const insecureAudio = isInsecurePodcastAudioError(error);
         const errorMsg = storageFull
           ? t("podcast:downloads.storageFull")
           : formatMessage(feedback.messageDescriptor);
 
         setDownloadState((prev) => ({
           ...prev,
-          [episodeId]: { status: "error", progress: 0, error: errorMsg },
+          [episodeId]: {
+            status: "error",
+            progress: 0,
+            error: errorMsg,
+            errorCode: insecureAudio ? INSECURE_PODCAST_AUDIO : undefined,
+            retryable: !insecureAudio,
+          },
         }));
         if (desktopRuntime) {
           forgetPendingDesktopDownload(episodeId);
         }
         podcastTaskActivity.downloadFailed({
           ...activityRef,
-          errorCode: storageFull ? "storage_quota_exceeded" : "download_failed",
+          errorCode: insecureAudio
+            ? INSECURE_PODCAST_AUDIO
+            : storageFull
+              ? "storage_quota_exceeded"
+              : "download_failed",
         });
         delete downloadActivityRefs.current[episodeId];
         delete downloadActivityProgressRef.current[episodeId];

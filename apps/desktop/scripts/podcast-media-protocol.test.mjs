@@ -10,7 +10,11 @@ const root = await mkdtemp(join(tmpdir(), "podcast-media-contract-"));
 try {
   const output = join(root, "protocol.mjs");
   await build({
-    entryPoints: [resolve(here, "../src/main/podcastMediaProtocol.ts")],
+    stdin: {
+      contents: `export * from ${JSON.stringify(resolve(here, "../src/main/podcastMediaProtocol.ts"))}; export { AudiobookPublisherError } from ${JSON.stringify(resolve(here, "../src/main/audiobookPublisherTransport.ts"))};`,
+      resolveDir: here,
+      loader: "ts",
+    },
     outfile: output,
     bundle: true,
     format: "esm",
@@ -38,7 +42,9 @@ try {
       },
     ],
   });
-  const { PodcastMediaTransport } = await import(pathToFileURL(output).href);
+  const { PodcastMediaTransport, AudiobookPublisherError } = await import(
+    pathToFileURL(output).href
+  );
   const calls = [];
   let etag = '"variant-a"';
   const transport = new PodcastMediaTransport(
@@ -63,6 +69,10 @@ try {
   const url = transport.create(1, "https://publisher.example.test/episode.mp3");
   assert.match(url, /^lumoralingo-podcast:\/\/audio\/[a-f0-9-]+$/);
   assert.equal(transport.create(1, "file:///private"), null);
+  assert.equal(
+    transport.create(1, "http://publisher.example.test/audio"),
+    null,
+  );
   assert.equal(
     transport.create(1, "https://user:secret@example.test/audio"),
     null,
@@ -129,6 +139,26 @@ try {
     new Uint8Array([7, 8]),
   );
   progressive.release(1);
+  let policyFailures = 0;
+  const blocked = new PodcastMediaTransport(
+    () => undefined,
+    async () => {
+      throw new AudiobookPublisherError("insecure_audio_source");
+    },
+  );
+  const blockedUrl = blocked.create(
+    1,
+    "https://publisher.example.test/downgrade",
+    () => {
+      policyFailures++;
+    },
+  );
+  assert.equal((await blocked.respond(new Request(blockedUrl))).status, 502);
+  assert.equal((await blocked.respond(new Request(blockedUrl))).status, 502);
+  assert.equal(policyFailures, 1);
+  blocked.release(1);
+  assert.equal((await blocked.respond(new Request(blockedUrl))).status, 404);
+  assert.equal(policyFailures, 1);
   console.log(
     "Podcast media capability contracts passed: ownership, Range, pinning, sanitized headers, retirement.",
   );

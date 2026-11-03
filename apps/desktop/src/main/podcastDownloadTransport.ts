@@ -1,5 +1,8 @@
 import { net } from "electron";
-import { fetchAudiobookPublisher } from "./audiobookPublisherTransport";
+import {
+  AudiobookPublisherError,
+  fetchPodcastPublisher,
+} from "./audiobookPublisherTransport";
 
 /** Main supplies backend authority; renderer URLs never grant backend trust. */
 export async function fetchPodcastDownload(
@@ -24,7 +27,8 @@ export async function fetchPodcastDownload(
     if (request.headers !== undefined) {
       throw new Error("Publisher download headers are not allowed.");
     }
-    return fetchAudiobookPublisher(request.url, signal);
+    return (await fetchPodcastPublisher(request.url, signal, undefined, null))
+      .response;
   }
 
   const basePath = backend.pathname.replace(/\/+$/, "");
@@ -64,7 +68,7 @@ export async function fetchPodcastDownload(
     }
   }
 
-  return net.fetch(url.href, {
+  const response = await net.fetch(url.href, {
     method: "GET",
     headers,
     signal,
@@ -72,4 +76,12 @@ export async function fetchPodcastDownload(
     cache: "no-store",
     redirect: "error",
   });
+  if (
+    !response.ok &&
+    response.headers.get("X-Podcast-Error-Code") === "insecure_audio_source"
+  ) {
+    await response.body?.cancel();
+    throw new AudiobookPublisherError("insecure_audio_source");
+  }
+  return response;
 }

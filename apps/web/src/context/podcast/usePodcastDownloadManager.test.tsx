@@ -236,6 +236,8 @@ describe("usePodcastDownloadManager", () => {
       status: "error",
       progress: 0,
       error: message,
+      errorCode: undefined,
+      retryable: true,
     });
     expect(addToast).toHaveBeenLastCalledWith(message, "error");
   });

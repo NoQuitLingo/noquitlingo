@@ -11,8 +11,8 @@ const withExpoAudioPlayback = require("../plugins/with-expo-audio-playback.js");
 
 afterEach(() => vi.unstubAllEnvs());
 
-describe("iOS direct HTTP podcast playback", () => {
-  it("allows arbitrary podcast hosts without granular ATS keys overriding the policy", async () => {
+describe("public podcast audio transport policy", () => {
+  it("requires HTTPS while retaining local networking and unrelated ATS exceptions", async () => {
     const modified = withExpoAudioPlayback(appConfig());
     const result = await modified.mods.ios.infoPlist({
       ...modified,
@@ -35,11 +35,47 @@ describe("iOS direct HTTP podcast playback", () => {
     expect(result.modResults).toEqual({
       UIBackgroundModes: ["fetch", "audio"],
       NSAppTransportSecurity: {
-        NSAllowsArbitraryLoads: true,
+        NSAllowsArbitraryLoads: false,
+        NSAllowsLocalNetworking: true,
         NSExceptionDomains: { "api.example.com": {} },
       },
     });
   });
+});
+
+describe("Android public podcast audio transport policy", () => {
+  it.each(["preview", "production"])(
+    "disables global cleartext for %s",
+    async (profile) => {
+      vi.stubEnv("EAS_BUILD_PROFILE", profile);
+      const modified = withExpoAudioPlayback(appConfig());
+      const result = await modified.mods.android.manifest({
+        ...modified,
+        modResults: {
+          manifest: {
+            application: [
+              {
+                $: {
+                  "android:name": ".MainApplication",
+                  "android:usesCleartextTraffic": "true",
+                },
+              },
+            ],
+          },
+        },
+        modRequest: {
+          platform: "android",
+          modName: "manifest",
+          introspect: false,
+        },
+      });
+      expect(
+        result.modResults.manifest.application[0].$[
+          "android:usesCleartextTraffic"
+        ],
+      ).toBe("false");
+    },
+  );
 });
 
 describe("linked dictionary default capability", () => {

@@ -322,6 +322,22 @@ async def test_download_media_token_accepts_local_profile_subject():
 
 
 @pytest.mark.asyncio
+async def test_internal_authorization_preserves_policy_reason_for_nginx(monkeypatch):
+    async def insecure_source(*args):
+        return SimpleNamespace(
+            audio_url="http://cdn.example.com/audio.mp3", file_size=100
+        )
+
+    monkeypatch.setattr(
+        router.podcast_service, "get_episode_media_source", insecure_source
+    )
+    with pytest.raises(router.InsecurePodcastAudioError) as exc:
+        await router.authorize_episode_media(42, user_id="7", db=object())
+    assert exc.value.status_code == 403
+    assert exc.value.headers["X-Podcast-Error-Code"] == "insecure_audio_source"
+
+
+@pytest.mark.asyncio
 async def test_internal_authorize_returns_stable_media_revision(monkeypatch):
     _patch_internal_media_identity(
         monkeypatch,
@@ -782,6 +798,67 @@ async def test_podcast_upstream_logs_structured_timings_without_credentials(
     assert "connect_latency_ms=" in log_text
     assert "first_byte_latency_ms=" in log_text
     assert "do-not-log" not in log_text
+
+
+@pytest.mark.asyncio
+async def test_secure_audio_policy_rejects_http_before_transport_creation(monkeypatch):
+    _patch_httpx(monkeypatch)
+    with pytest.raises(router.InsecurePodcastAudioError) as exc:
+        await podcast_upstream.send_upstream_request_with_retry(
+            method="GET",
+            audio_url="http://cdn.example.com/audio.mp3",
+            headers={},
+            episode_id=42,
+            require_secure_audio=True,
+        )
+    assert exc.value.code == "podcast.audio.insecure"
+    assert exc.value.retryable is False
+    assert exc.value.headers["X-Podcast-Error-Code"] == "insecure_audio_source"
+    assert _FakeClient.instances == []
+
+
+@pytest.mark.asyncio
+async def test_secure_audio_policy_closes_redirect_without_following_or_retrying(
+    monkeypatch,
+):
+    _patch_httpx(monkeypatch)
+    redirect = _FakeStreamResponse(
+        status_code=302, headers={"location": "http://cdn.example.com/final.mp3"}
+    )
+    _FakeClient.send_results = [redirect]
+    with pytest.raises(router.InsecurePodcastAudioError):
+        await podcast_upstream.send_upstream_request_with_retry(
+            method="GET",
+            audio_url="https://cdn.example.com/start.mp3",
+            headers={},
+            episode_id=42,
+            require_secure_audio=True,
+        )
+    assert len(_FakeClient.requests) == 1
+    assert len(_FakeClient.instances) == 1
+    assert redirect.closed is True
+    assert _FakeClient.instances[0].closed is True
+
+
+@pytest.mark.asyncio
+async def test_http_sources_cannot_obtain_tokens_or_enter_server_downloads(monkeypatch):
+    _patch_httpx(monkeypatch)
+
+    async def audio_url(*args):
+        return "http://cdn.example.com/audio.mp3"
+
+    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", audio_url)
+    with pytest.raises(router.InsecurePodcastAudioError):
+        await router.get_podcast_playback_token(42, "user", object())
+    with pytest.raises(router.InsecurePodcastAudioError):
+        await router.download_episode_head(42, "user", object())
+    with pytest.raises(router.InsecurePodcastAudioError):
+        await router.download_episode(42, SimpleNamespace(headers={}), "user", object())
+    assert _FakeClient.instances == []
+    result = await router.get_podcast_playback_tokens(
+        router.PodcastPlaybackTokenBatchRequest(episode_ids=[42]), "user", object()
+    )
+    assert result.tokens == []
 
 
 @pytest.mark.asyncio
