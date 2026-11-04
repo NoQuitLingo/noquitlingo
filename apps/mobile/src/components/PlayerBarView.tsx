@@ -48,6 +48,7 @@ import {
   getMiniPlayerDockPose,
 } from "./ui/miniPlayerDockGeometry";
 import { MiniPlayerBloomBackdrop } from "./ui/MiniPlayerBloomBackdrop";
+import { MiniPlayerSwipeHint } from "./ui/MiniPlayerSwipeHint";
 
 const ANDROID_EDGE_TOUCH_PADDING = 32;
 
@@ -76,6 +77,7 @@ export type PlayerBarViewProps = {
   hidden?: boolean;
   collapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
+  showSwipeHint?: boolean;
   onPress: () => void;
   onTogglePlay: () => void;
   onOpenCurrentList?: () => void;
@@ -107,6 +109,7 @@ export function PlayerBarView({
   hidden = false,
   collapsed: controlledCollapsed,
   onCollapsedChange,
+  showSwipeHint = false,
   onPress,
   onTogglePlay,
   onOpenCurrentList,
@@ -182,6 +185,7 @@ export function PlayerBarView({
     impactStrength,
     artworkLayoutStyle,
     artworkStyle,
+    swipeHintStyle,
     artworkClipStyle,
     artworkShadowStyle,
     artworkEdgeStyle,
@@ -576,6 +580,22 @@ export function PlayerBarView({
                 <MiniPlayerCrownSheen />
               </Animated.View>
             </Animated.View>
+            {showSwipeHint && !controlsHidden ? (
+              <Animated.View
+                testID="mini-player-swipe-hint"
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={[
+                  styles.artworkFrame,
+                  styles.swipeHint,
+                  artworkLayoutStyle,
+                  swipeHintStyle,
+                ]}
+              >
+                <MiniPlayerSwipeHint />
+              </Animated.View>
+            ) : null}
             {edgeDocking && AnimatedEdgeExclusion ? (
               // ExpoView does not implement RN's pointer-events interface on
               // Android. Exclude its whole subtree at a retained RN boundary
@@ -699,6 +719,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     direction: "ltr",
   },
+  swipeHint: { zIndex: 5 },
   backingViewport: {
     borderRadius: 16,
     overflow: "hidden",

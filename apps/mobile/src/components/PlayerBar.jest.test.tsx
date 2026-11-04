@@ -86,6 +86,7 @@ jest.mock("../lib/persistenceScope", () => ({
 }));
 
 import { audioService } from "../services/AudioService";
+import { mobileStorage } from "../lib/mmkvStorage";
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import { colorTokensByTheme, rgbaToken } from "../styles/tokens";
 import PlayerBar from "./PlayerBar";
@@ -121,6 +122,7 @@ describe("PlayerBar podcast loading state under Jest", () => {
   });
 
   beforeEach(() => {
+    mobileStorage.removeItem("mini-player-swipe-hint-used");
     pendingAnimationFrames = [];
     requestAnimationFrameSpy = jest
       .spyOn(global, "requestAnimationFrame")
@@ -252,6 +254,55 @@ describe("PlayerBar podcast loading state under Jest", () => {
       transitionSpy.mockRestore();
     }
   });
+
+  it("keeps the swipe hint until the first fold and remembers it across remounts", () => {
+    let view = render(<PlayerBar />);
+    const hint = () =>
+      screen.queryByTestId("mini-player-swipe-hint", {
+        includeHiddenElements: true,
+      });
+    expect(hint()).toBeTruthy();
+    expect(screen.queryByText("Swipe right to collapse")).toBeNull();
+
+    // Merely seeing the hint must not count as learning the gesture.
+    view.unmount();
+    view = render(<PlayerBar />);
+    expect(hint()).toBeTruthy();
+
+    // The motion owner reports a fold only when it has finished settling.
+    fireEvent(view.UNSAFE_getByType(PlayerBarView), "collapsedChange", true);
+    expect(hint()).toBeNull();
+    fireEvent(view.UNSAFE_getByType(PlayerBarView), "collapsedChange", false);
+    expect(hint()).toBeNull();
+
+    view.unmount();
+    render(<PlayerBar />);
+    expect(hint()).toBeNull();
+  });
+
+  it.each([{ hidden: true }, { collapsed: true }])(
+    "hides the swipe hint when the bar is unavailable: %j",
+    (state) => {
+      render(
+        <PlayerBarView
+          title="Episode under test"
+          isPlaying={false}
+          isLoading={false}
+          shouldPauseOnToggle={false}
+          showSwipeHint
+          onPress={jest.fn()}
+          onTogglePlay={jest.fn()}
+          onClose={jest.fn()}
+          {...state}
+        />,
+      );
+      expect(
+        screen.queryByTestId("mini-player-swipe-hint", {
+          includeHiddenElements: true,
+        }),
+      ).toBeNull();
+    },
+  );
 
   it("shows loading instead of paused while the current episode is buffering", () => {
     const view = render(<PlayerBar />);

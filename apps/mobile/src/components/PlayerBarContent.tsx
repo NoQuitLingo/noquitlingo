@@ -17,6 +17,7 @@ import {
 } from "@lumoralingo/store";
 import { audioService } from "../services/AudioService";
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
+import { mobileStorage } from "../lib/mmkvStorage";
 import {
   isTabNavigatorPath,
   getPodcastPlayerCollapseFallback,
@@ -52,6 +53,8 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { authService } from "@lumoralingo/api";
 import { useAudiobookPlayback } from "../features/audiobook/useAudiobookPlayback";
 import { audiobookPlaybackService } from "../services/AudiobookPlaybackService";
+
+const MINI_PLAYER_SWIPE_HINT_KEY = "mini-player-swipe-hint-used";
 
 function persistCurrentDownloadedEpisodeCover(
   episodeId: number,
@@ -122,6 +125,20 @@ export default function PlayerBarContent() {
   const prefetchPlayerRef = useRef<(() => void) | null>(null);
   const [currentListOpen, setCurrentListOpen] = useState(false);
   const [miniPlayerCollapsed, setMiniPlayerCollapsed] = useState(false);
+  const [hasUsedMiniPlayerSwipe, setHasUsedMiniPlayerSwipe] = useState(
+    () => mobileStorage.getItem(MINI_PLAYER_SWIPE_HINT_KEY) === "true",
+  );
+  const handleCollapsedChange = useCallback(
+    (collapsed: boolean) => {
+      setMiniPlayerCollapsed(collapsed);
+      // Motion publishes a changed mode only after the gesture has settled.
+      if (collapsed && !hasUsedMiniPlayerSwipe) {
+        mobileStorage.setItem(MINI_PLAYER_SWIPE_HINT_KEY, "true");
+        setHasUsedMiniPlayerSwipe(true);
+      }
+    },
+    [hasUsedMiniPlayerSwipe],
+  );
   const [dismissedEpisodeId, setDismissedEpisodeId] = useState<number | null>(
     null,
   );
@@ -291,7 +308,8 @@ export default function PlayerBarContent() {
         shouldPauseOnToggle={shouldPause}
         bottomOffset={bottomOffset}
         collapsed={miniPlayerCollapsed}
-        onCollapsedChange={setMiniPlayerCollapsed}
+        onCollapsedChange={handleCollapsedChange}
+        showSwipeHint={!hasUsedMiniPlayerSwipe}
         onPress={() =>
           router.push(
             mobileRoutes.audiobookNowPlaying(
@@ -418,7 +436,8 @@ export default function PlayerBarContent() {
         shouldPauseOnToggle={shouldPauseOnToggle}
         bottomOffset={bottomOffset}
         collapsed={miniPlayerCollapsed}
-        onCollapsedChange={setMiniPlayerCollapsed}
+        onCollapsedChange={handleCollapsedChange}
+        showSwipeHint={!hasUsedMiniPlayerSwipe}
         onPress={handlePress}
         onTogglePlay={togglePlay}
         onOpenCurrentList={() => setCurrentListOpen(true)}

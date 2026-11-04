@@ -133,6 +133,23 @@ it("ignores a completed spring's queued acknowledgement after a newer drag start
   expect(withSpring).toHaveBeenCalledTimes(1);
 });
 
+it("does not acknowledge a fold when the swipe is canceled", () => {
+  const onCollapsedChange = jest.fn();
+  const { result } = renderHook(() =>
+    useMiniPlayerMotion({ edgeDocking: true, onCollapsedChange }),
+  );
+  const pan = handlers(result.current);
+  act(() => {
+    pan.onStart({ translationX: 4 });
+    pan.onUpdate({ translationX: 100, velocityX: 800 });
+    pan.onEnd({ translationX: 100, velocityX: 800 }, false);
+    mockSprings[0](true);
+  });
+  flushRN();
+  expect(result.current.collapsed).toBe(false);
+  expect(onCollapsedChange).not.toHaveBeenCalled();
+});
+
 it("acknowledges only the settled destination without replacing its pan or restarting the spring", () => {
   const { result } = controlledPlayer();
   const gesture = result.current.gesture;

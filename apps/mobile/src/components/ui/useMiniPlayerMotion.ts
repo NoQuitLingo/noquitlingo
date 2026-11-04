@@ -880,6 +880,14 @@ export function useMiniPlayerMotion({
         }
       : {}),
   }));
+  // Keep the cue above both the native image and its optional Skia paint.
+  const swipeHintStyle = useAnimatedStyle((): ViewStyle => ({
+    ...artworkPose.value,
+    opacity:
+      visible && !moving.value && target.value === 0 && !handoff?.active.value
+        ? 1
+        : 0,
+  }));
   const artworkShadowStyle = useAnimatedStyle((): ViewStyle => ({
     ...artworkPose.value,
     // The admitted canvas owns the combined cover+liquid shadow. Until then,
@@ -946,6 +954,7 @@ export function useMiniPlayerMotion({
     impactStrength,
     artworkLayoutStyle,
     artworkStyle,
+    swipeHintStyle,
     artworkClipStyle,
     artworkShadowStyle,
     artworkEdgeStyle,
