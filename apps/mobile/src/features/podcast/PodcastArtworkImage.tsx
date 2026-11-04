@@ -20,6 +20,7 @@ type PodcastArtworkImageProps = {
   fallbackIconSize?: number;
   revealOnDisplay?: boolean;
   onDisplay?: () => void;
+  onSourceDisplay?: (uri: string) => void;
   testID?: string;
   fallbackTestID?: string;
 };
@@ -81,6 +82,7 @@ function PodcastArtworkImageContent({
   fallbackIconSize = 24,
   revealOnDisplay = false,
   onDisplay,
+  onSourceDisplay,
   testID = "podcast-artwork-image",
   fallbackTestID = "podcast-artwork-fallback",
 }: Omit<PodcastArtworkImageProps, "uri" | "uris"> & {
@@ -117,11 +119,12 @@ function PodcastArtworkImageContent({
           cacheOnly={cacheOnly}
           contentFit={contentFit}
           onDisplay={
-            revealOnDisplay || onDisplay
+            revealOnDisplay || onDisplay || onSourceDisplay
               ? () => {
                   if (currentImageUriRef.current !== imageUri) return;
                   if (revealOnDisplay) setDisplayState("displayed");
                   onDisplay?.();
+                  onSourceDisplay?.(imageUri);
                 }
               : undefined
           }

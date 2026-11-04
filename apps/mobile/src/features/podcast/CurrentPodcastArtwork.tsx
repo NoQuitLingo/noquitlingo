@@ -19,6 +19,8 @@ import { getMobileMediaCache } from "../../lib/mobileClientCache";
 import { useMobileCachedImage } from "../../hooks/useMobileCachedImage";
 import { resolvePodcastPlayerArtworkUrls } from "./playerDisplayEpisode";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
+import { PodcastEntryArtworkImage } from "./PodcastEntryArtworkImage";
+import { getPodcastArtworkPreview } from "./podcastArtworkPreview";
 import type { MiniPlayerEdgeArtwork } from "../../components/ui/miniPlayerEdgeArtwork";
 
 type ArtworkModel = ReturnType<typeof useMobileCachedImage>;
@@ -200,25 +202,58 @@ export function useCurrentPodcastArtworkEdgeSource(
   };
 }
 
-/** Mini/full player consume the same admitted source and, when available, the
- * same decoded native image. Non-current episodes keep the ordinary owner. */
-export function CurrentPodcastArtworkImage({
-  episode,
-  style,
-  className,
-  fallbackIconSize = 24,
-  testID = "podcast-artwork-image",
-  onDisplay,
-}: {
+type CurrentPodcastArtworkImageProps = {
+  previewToken?: string;
   episode: Pick<PodcastEpisode, "id" | "image_url">;
   style?: ImageProps["style"];
   className?: string;
   fallbackIconSize?: number;
   testID?: string;
   onDisplay?: () => void;
-}) {
+};
+
+/** Views opened during playback share its admitted source/decoded image. An
+ * already-mounted preview keeps its own live lease instead of remounting a
+ * blank image when playback starts. Neither choice captures bytes/admission. */
+export function CurrentPodcastArtworkImage(
+  props: CurrentPodcastArtworkImageProps,
+) {
+  return (
+    <PodcastArtworkView
+      key={`${props.episode.id}:${props.previewToken ?? ""}`}
+      {...props}
+    />
+  );
+}
+
+function PodcastArtworkView({
+  episode,
+  previewToken,
+  style,
+  className,
+  fallbackIconSize = 24,
+  testID = "podcast-artwork-image",
+  onDisplay,
+}: CurrentPodcastArtworkImageProps) {
   const current = useContext(ArtworkContext);
-  if (!current || current.episodeId !== episode.id) {
+  const [entryPreview] = useState(() =>
+    getPodcastArtworkPreview(episode.id, previewToken),
+  );
+  const [previewOwner] = useState(
+    () => !current || current.episodeId !== episode.id,
+  );
+  if (entryPreview) {
+    return (
+      <PodcastEntryArtworkImage
+        preview={entryPreview}
+        style={style}
+        className={className}
+        testID={testID}
+        onDisplay={onDisplay}
+      />
+    );
+  }
+  if (previewOwner || !current || current.episodeId !== episode.id) {
     return (
       <PodcastArtworkImage
         uris={resolvePodcastPlayerArtworkUrls(episode)}

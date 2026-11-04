@@ -1,5 +1,13 @@
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -44,7 +52,6 @@ import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   selectCurrentEpisode,
-  selectIsPlaying,
   useDownloadStore,
   usePodcastStore,
 } from "@lumoralingo/store";
@@ -80,9 +87,9 @@ import { withFeedImageFallback } from "../episodeMetadata";
 import { PodcastArtworkImage } from "../PodcastArtworkImage";
 import { PodcastTabPager } from "../PodcastTabPager";
 import {
-  PodcastHomeDownloadedEpisodeRow,
-  PodcastHomeFavoriteEpisodeRow,
-} from "../PodcastHomeSurfaces";
+  PodcastHomeDownloadedPlaybackRow,
+  PodcastHomeFavoritePlaybackRow,
+} from "../PodcastHomePlaybackRows";
 import { PodcastDownloadTaskRow } from "../PodcastDownloadTaskRow";
 import { PodcastNewPlaylistButton } from "../PodcastNewPlaylistButton";
 import { PodcastPlaylistList } from "../PodcastPlaylistList";
@@ -279,6 +286,71 @@ const formatTopTabLabel = (
 
 const PODCAST_DISCOVERY_LIMIT = 100;
 
+// Playback metadata can repair a download without re-rendering the retained
+// Home/list tree for every active-episode change.
+function PodcastDownloadArtworkRepair({
+  downloadScopeKey,
+  setDownloadCoverImageByEpisodeId,
+}: {
+  downloadScopeKey: string | null;
+  setDownloadCoverImageByEpisodeId: Dispatch<
+    SetStateAction<Record<number, string>>
+  >;
+}) {
+  const currentPodcastEpisode = usePodcastStore(selectCurrentEpisode);
+  useEffect(() => {
+    if (!downloadScopeKey || !currentPodcastEpisode?.id) {
+      return;
+    }
+
+    const imageUrl = resolvePodcastArtworkImageUrl(
+      currentPodcastEpisode,
+      resolveAssetUrl,
+    );
+    if (!imageUrl) {
+      return;
+    }
+
+    const store = useDownloadStore.getState();
+    const currentDownload = getScopedPodcastDownload(
+      store.downloads,
+      currentPodcastEpisode.id,
+      downloadScopeKey,
+    );
+    if (
+      !isSamePodcastEpisodeIdentity(
+        currentPodcastEpisode,
+        currentDownload?.episode,
+      )
+    ) {
+      return;
+    }
+
+    const currentImageUrl = currentDownload?.episode.image_url?.trim();
+    // Keep the list's hydrated/displayed candidate first. Playback may repair
+    // saved metadata below, but must not alternate feed/episode cover URLs each
+    // time the player opens and the Downloads metadata refresh runs on return.
+    setDownloadCoverImageByEpisodeId((prev) =>
+      prev[currentPodcastEpisode.id] || currentImageUrl === imageUrl
+        ? prev
+        : { ...prev, [currentPodcastEpisode.id]: currentImageUrl || imageUrl },
+    );
+
+    if (currentDownload && currentImageUrl !== imageUrl) {
+      store.updateDownloadEpisode(
+        currentPodcastEpisode.id,
+        { image_url: imageUrl },
+        downloadScopeKey,
+      );
+    }
+  }, [
+    currentPodcastEpisode,
+    downloadScopeKey,
+    setDownloadCoverImageByEpisodeId,
+  ]);
+  return null;
+}
+
 export function PodcastHomeScreen() {
   const { surfaces, colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
@@ -360,11 +432,6 @@ export function PodcastHomeScreen() {
   } = usePodcastSearch(searchQuery, podcastDiscoveryQueryOptions);
   const downloadMap = useDownloadStore((state) => state.downloads);
   const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
-  const currentPodcastEpisode = usePodcastStore(selectCurrentEpisode);
-  const isCurrentPodcastPlaying = usePodcastStore(selectIsPlaying);
-  const isCurrentPodcastBuffering = usePodcastStore(
-    (state) => state.isBuffering,
-  );
   const {
     items: favoriteItems,
     isLoading: favoritesLoading,
@@ -543,6 +610,9 @@ export function PodcastHomeScreen() {
   }, []);
 
   useEffect(() => {
+    // Child repairs run before parent passive effects. The initial empty state
+    // needs no reset; do not erase a cover preference repaired on first mount.
+    if (latestDownloadScopeKeyRef.current === downloadScopeKey) return;
     latestDownloadScopeKeyRef.current = downloadScopeKey;
     setDownloadCoverImageByEpisodeId({});
     setTranscriptStatus({});
@@ -597,9 +667,17 @@ export function PodcastHomeScreen() {
     [favoriteItems],
   );
 
+  // Favorites depends on download membership, not refreshed artwork/progress.
+  // Metadata writes replace download records during playback; rebuilding this
+  // set would invalidate every retained favorite row's render callback.
   const downloadedEpisodeIdSet = useMemo(
-    () => new Set(downloads.map((item) => item.episode.id)),
-    [downloads],
+    () =>
+      new Set(
+        sortedDownloadEpisodeIdsKey
+          ? sortedDownloadEpisodeIdsKey.split(",").map(Number)
+          : [],
+      ),
+    [sortedDownloadEpisodeIdsKey],
   );
 
   const groupedByFeed = useMemo(() => {
@@ -773,50 +851,6 @@ export function PodcastHomeScreen() {
     void refreshDownloadedEpisodeMetadata();
   }, [refreshDownloadedEpisodeMetadata]);
 
-  useEffect(() => {
-    if (!downloadScopeKey || !currentPodcastEpisode?.id) {
-      return;
-    }
-
-    const imageUrl = resolvePodcastArtworkImageUrl(
-      currentPodcastEpisode,
-      resolveAssetUrl,
-    );
-    if (!imageUrl) {
-      return;
-    }
-
-    const store = useDownloadStore.getState();
-    const currentDownload = getScopedPodcastDownload(
-      store.downloads,
-      currentPodcastEpisode.id,
-      downloadScopeKey,
-    );
-    if (
-      !isSamePodcastEpisodeIdentity(
-        currentPodcastEpisode,
-        currentDownload?.episode,
-      )
-    ) {
-      return;
-    }
-
-    setDownloadCoverImageByEpisodeId((prev) =>
-      prev[currentPodcastEpisode.id] === imageUrl
-        ? prev
-        : { ...prev, [currentPodcastEpisode.id]: imageUrl },
-    );
-
-    const currentImageUrl = currentDownload?.episode.image_url?.trim();
-    if (currentDownload && currentImageUrl !== imageUrl) {
-      store.updateDownloadEpisode(
-        currentPodcastEpisode.id,
-        { image_url: imageUrl },
-        downloadScopeKey,
-      );
-    }
-  }, [currentPodcastEpisode, downloadScopeKey]);
-
   useFocusEffect(
     useCallback(() => {
       if (activeTab !== "downloads") {
@@ -973,11 +1007,13 @@ export function PodcastHomeScreen() {
     (
       episodeId: number,
       sourceType: Exclude<PodcastTopTab, "playlists"> = "library",
+      artworkPreview?: string,
     ) => {
       router.push({
         pathname: "/podcast/player",
         params: {
           episodeId: episodeId.toString(),
+          ...(artworkPreview ? { artworkPreview } : {}),
           ...(sourceType
             ? {
                 sourceType,
@@ -1435,7 +1471,6 @@ export function PodcastHomeScreen() {
   const renderFavoriteEpisodeRow = useCallback(
     (item: PodcastFavoriteItem, showFeedTitle: boolean) => {
       const episodeId = item.episode.id;
-      const isCurrent = currentPodcastEpisode?.id === episodeId;
       const isOffline = downloadedEpisodeIdSet.has(episodeId);
       const activeDownload = activeDownloadByEpisodeId.get(episodeId);
       const preparingDownload =
@@ -1446,7 +1481,8 @@ export function PodcastHomeScreen() {
       );
 
       return (
-        <PodcastHomeFavoriteEpisodeRow
+        <PodcastHomeFavoritePlaybackRow
+          episodeId={episodeId}
           artworkUris={resolvePodcastEpisodeArtworkImageUrls(
             item.episode,
             item.feed,
@@ -1454,9 +1490,6 @@ export function PodcastHomeScreen() {
           )}
           favoriteBusy={Boolean(removingFavorite[episodeId])}
           feedTitle={showFeedTitle ? item.feed.title : undefined}
-          isCurrent={isCurrent}
-          isCurrentAndBuffering={isCurrent && isCurrentPodcastBuffering}
-          isCurrentAndPlaying={isCurrent && isCurrentPodcastPlaying}
           isOffline={isOffline}
           downloadStatus={
             activeDownload?.status ??
@@ -1468,7 +1501,7 @@ export function PodcastHomeScreen() {
           }
           onAddToPlaylist={() => void handleAddToPlaylist(episodeId)}
           onOpenIntensive={() => handleOpenIntensive(episodeWithFeedArtwork)}
-          onPress={() => handlePlay(episodeId, "favorites")}
+          onPress={(preview) => handlePlay(episodeId, "favorites", preview)}
           onRemoveFavorite={() => void handleToggleFavorite(episodeId, false)}
           onToggleDownload={() => {
             if (isOffline) {
@@ -1489,7 +1522,6 @@ export function PodcastHomeScreen() {
     },
     [
       activeDownloadByEpisodeId,
-      currentPodcastEpisode,
       downloadedEpisodeIdSet,
       downloadFavoriteEpisode,
       downloadScopeKey,
@@ -1499,8 +1531,6 @@ export function PodcastHomeScreen() {
       handlePlay,
       handleToggleFavorite,
       handleRetryDownload,
-      isCurrentPodcastBuffering,
-      isCurrentPodcastPlaying,
       preparingFavoriteDownloads,
       removingFavorite,
       transcriptStatus,
@@ -2091,41 +2121,22 @@ export function PodcastHomeScreen() {
             renderItem={({ item }) => {
               const isFavorite = favoriteEpisodeIdSet.has(item.episode.id);
               const isFinished = !!item.episode.is_finished;
-              const isCurrentDownloadEpisode = isSamePodcastEpisodeIdentity(
-                currentPodcastEpisode,
-                item.episode,
-              );
-              const currentEpisodeCoverImageUrls = isCurrentDownloadEpisode
-                ? resolvePodcastArtworkImageUrls(
-                    currentPodcastEpisode,
-                    resolveAssetUrl,
-                  )
-                : [];
-              const coverImageUrls = mergeArtworkImageUrls(
-                currentEpisodeCoverImageUrls,
-                resolveDownloadedEpisodeCoverImageUrls(
-                  item.episode.image_url,
-                  downloadCoverImageByEpisodeId[item.episode.id],
-                  CARD_IMAGE_PLACEHOLDER,
-                  resolveAssetUrl,
-                ),
+              const coverImageUrls = resolveDownloadedEpisodeCoverImageUrls(
+                item.episode.image_url,
+                downloadCoverImageByEpisodeId[item.episode.id],
+                CARD_IMAGE_PLACEHOLDER,
+                resolveAssetUrl,
               );
 
               return (
-                <PodcastHomeDownloadedEpisodeRow
+                <PodcastHomeDownloadedPlaybackRow
+                  episode={item.episode}
                   title={item.episode.title}
                   metadata={`${formatter.formatFileSize(item.size)} • ${formatter.formatDuration(
                     item.episode.duration_seconds || 0,
                     { maxUnits: 2, unitDisplay: "short" },
                   )}`}
                   artworkUris={coverImageUrls}
-                  isActive={isCurrentDownloadEpisode}
-                  isPlaying={
-                    isCurrentDownloadEpisode && isCurrentPodcastPlaying
-                  }
-                  isBuffering={
-                    isCurrentDownloadEpisode && isCurrentPodcastBuffering
-                  }
                   isFinished={isFinished}
                   transcriptStatus={
                     transcriptStatus[item.episode.id] ??
@@ -2134,7 +2145,9 @@ export function PodcastHomeScreen() {
                   isFavorite={isFavorite}
                   favoriteBusy={Boolean(removingFavorite[item.episode.id])}
                   testID={`downloaded-episode-row-${item.episode.id}`}
-                  onPress={() => handlePlay(item.episode.id, "downloads")}
+                  onPress={(preview) =>
+                    handlePlay(item.episode.id, "downloads", preview)
+                  }
                   onToggleFavorite={() =>
                     void handleToggleFavorite(item.episode.id, !isFavorite)
                   }
@@ -2157,7 +2170,6 @@ export function PodcastHomeScreen() {
       [
         activeDownloads,
         colors,
-        currentPodcastEpisode,
         downloadCoverImageByEpisodeId,
         downloadScopeKey,
         favoriteEpisodeIdSet,
@@ -2169,8 +2181,6 @@ export function PodcastHomeScreen() {
         handlePlay,
         handleRetryDownload,
         handleToggleFavorite,
-        isCurrentPodcastBuffering,
-        isCurrentPodcastPlaying,
         removingFavorite,
         sortedDownloads,
         t,
@@ -2412,6 +2422,10 @@ export function PodcastHomeScreen() {
 
   return (
     <MobileTabScreen testID="podcast-screen">
+      <PodcastDownloadArtworkRepair
+        downloadScopeKey={downloadScopeKey}
+        setDownloadCoverImageByEpisodeId={setDownloadCoverImageByEpisodeId}
+      />
       <PodcastTabPager
         key={downloadScopeKey ?? "pending"}
         tabs={tabs}

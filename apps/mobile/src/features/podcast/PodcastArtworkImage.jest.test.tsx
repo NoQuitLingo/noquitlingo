@@ -44,6 +44,24 @@ const getRenderedImageUri = () =>
     .uri;
 
 describe("PodcastArtworkImage", () => {
+  it("reports the candidate that actually painted, not a pending or failed source", () => {
+    const displayed = jest.fn();
+    render(
+      <PodcastArtworkImage
+        uris={["large", "thumb"]}
+        onSourceDisplay={displayed}
+      />,
+    );
+    expect(displayed).not.toHaveBeenCalled();
+    const oldDisplay = screen.getByTestId("podcast-artwork-image").props
+      .onDisplay;
+    fireEvent(screen.getByTestId("podcast-artwork-image"), "error");
+    act(() => oldDisplay());
+    expect(displayed).not.toHaveBeenCalled();
+    fireEvent(screen.getByTestId("podcast-artwork-image"), "display");
+    expect(displayed).toHaveBeenCalledWith("thumb");
+  });
+
   it("falls back from large player artwork to the existing thumbnail", () => {
     render(
       <PodcastArtworkImage

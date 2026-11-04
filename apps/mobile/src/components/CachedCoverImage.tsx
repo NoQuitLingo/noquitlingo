@@ -22,11 +22,6 @@ function RemoteCover({
   source,
   version,
   cacheOnly,
-  onError,
-  onDisplay,
-  onSettled,
-  onUnavailable,
-  onMaterialArtwork,
   ...props
 }: Omit<Props, "source"> & { source: ImageSource & { uri: string } }) {
   const model = useMobileCachedImage(
@@ -36,6 +31,32 @@ function RemoteCover({
     true,
     cacheOnly,
   );
+  return (
+    <CachedCoverImageView
+      {...props}
+      source={source}
+      version={version}
+      model={model}
+    />
+  );
+}
+
+/** Render a live cache model without acquiring a second lease. This keeps the
+ * same native cache identity when a selected thumbnail enters the full player. */
+export function CachedCoverImageView({
+  model,
+  source,
+  version,
+  onError,
+  onDisplay,
+  onSettled,
+  onUnavailable,
+  onMaterialArtwork,
+  ...props
+}: Omit<Props, "source" | "cacheOnly"> & {
+  source: ImageSource & { uri: string };
+  model: ReturnType<typeof useMobileCachedImage>;
+}) {
   const handlers = useRef({ onError, onSettled, onUnavailable });
   useEffect(() => {
     handlers.current = { onError, onSettled, onUnavailable };

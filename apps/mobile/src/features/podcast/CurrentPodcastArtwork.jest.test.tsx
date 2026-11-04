@@ -5,9 +5,15 @@ import { focusManager } from "@tanstack/react-query";
 import type { PodcastEpisode } from "@lumoralingo/api";
 import {
   MediaReadCache,
+  createMediaDescriptor,
   type MediaCacheChange,
   type MediaReadResult,
 } from "@lumoralingo/shared/client-cache";
+import {
+  preparePodcastArtworkPreview,
+  getPodcastArtworkPreview,
+} from "./podcastArtworkPreview";
+
 let mockEpisode: PodcastEpisode | null;
 let mockSkiaInitialized = false;
 let mockAdmission = { scope: "account-a" as string | null, epoch: 0 };
@@ -97,14 +103,19 @@ function EdgeSourceProbe() {
 const edgeSource = () =>
   JSON.parse(screen.getByTestId("edge-source").props.children);
 
-function tree(view: "mini" | "full" = "full") {
+function tree(
+  view: "mini" | "full" = "full",
+  displayedEpisode: PodcastEpisode | null = mockEpisode,
+  previewToken?: string,
+) {
   return (
     <CurrentPodcastArtworkProvider>
       <EdgeSourceProbe />
-      {mockEpisode ? (
+      {displayedEpisode ? (
         <CurrentPodcastArtworkImage
           key={view}
-          episode={mockEpisode}
+          episode={displayedEpisode}
+          previewToken={previewToken}
           testID={view}
         />
       ) : null}
@@ -135,6 +146,128 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+function warmPreview(uri: string, transient = false) {
+  const descriptor = createMediaDescriptor(uri, "https://backend.test")!;
+  mockWarm
+    .remember(descriptor, uri, {
+      ...file("file:///cache/thumbnail.image"),
+      ...(transient ? { transient: true as const } : {}),
+    })
+    .file?.release();
+  return preparePodcastArtworkPreview(42, uri);
+}
+
+it("paints the admitted thumbnail while the matching large cover is pending without replacing it", async () => {
+  const episode = mockEpisode!;
+  mockEpisode = null;
+  const token = warmPreview(
+    "https://backend.test/api/podcast/episode/42/artwork?variant=thumb",
+  );
+  expect(token).toBeDefined();
+  const large = deferred<MediaReadResult>();
+  mockRead.mockReturnValue(large.promise);
+  const view = render(tree("full", episode, token));
+  const thumbnail = screen.getByTestId("full");
+  expect(thumbnail.props.source.uri).toBe("file:///cache/thumbnail.image");
+  expect(screen.getByTestId("full-upgrade").props.source).toBeNull();
+  fireEvent(thumbnail, "display");
+  await act(async () => large.resolve(file("file:///cache/large.image")));
+  expect(screen.getByTestId("full")).toBe(thumbnail);
+  expect(thumbnail.props.source.uri).toBe("file:///cache/thumbnail.image");
+  const upgrade = screen.getByTestId("full-upgrade");
+  expect(upgrade.props.source.uri).toBe("file:///cache/large.image");
+  expect(upgrade.props.transition).toBe(0);
+  fireEvent(upgrade, "display");
+  mockEpisode = episode;
+  view.rerender(tree("full", episode, token));
+  await act(async () => {});
+  expect(screen.getByTestId("full")).toBe(thumbnail);
+  expect(screen.queryByTestId("full-placeholder")).toBeNull();
+  // A native decode repair can clear the large layer; the preview stays underneath.
+  mockRead.mockReturnValue(new Promise(() => {}));
+  fireEvent(upgrade, "error");
+  await act(async () => {});
+  expect(screen.getByTestId("full-upgrade").props.source).toBeNull();
+  expect(screen.getByTestId("full")).toBe(thumbnail);
+  expect(thumbnail.props.source.uri).toBe("file:///cache/thumbnail.image");
+});
+
+it("keeps a selected feed cover instead of swapping to unrelated episode artwork", async () => {
+  const episode = mockEpisode!;
+  mockEpisode = null;
+  const token = warmPreview(
+    "https://backend.test/api/podcast/feed/7/artwork?variant=thumb",
+  );
+  const view = render(tree("full", episode, token));
+  const thumbnail = screen.getByTestId("full");
+  await act(async () => {});
+  expect(thumbnail.props.source.uri).toBe("file:///cache/thumbnail.image");
+  expect(screen.queryByTestId("full-upgrade")).toBeNull();
+  expect(mockRead).not.toHaveBeenCalled();
+  view.rerender(
+    tree(
+      "full",
+      { ...episode, image_url: "https://publisher.test/different.jpg" },
+      token,
+    ),
+  );
+  expect(screen.getByTestId("full")).toBe(thumbnail);
+});
+
+it("does not turn missing or no-store artwork into a navigation cache", () => {
+  const uri =
+    "https://backend.test/api/podcast/episode/42/artwork?variant=thumb";
+  expect(preparePodcastArtworkPreview(42, uri)).toBeUndefined();
+  expect(warmPreview(uri, true)).toBeUndefined();
+  const token = warmPreview(uri);
+  expect(getPodcastArtworkPreview(42, token)?.uri).toBe(uri);
+  expect(getPodcastArtworkPreview(43, token)).toBeUndefined();
+  mockAdmission = { scope: "account-b", epoch: 1 };
+  expect(getPodcastArtworkPreview(42, token)).toBeUndefined();
+  mockAdmission = { scope: "account-a", epoch: 2 };
+  expect(getPodcastArtworkPreview(42, token)).toBeUndefined();
+});
+
+it.each(["clear", "denial", "account ABA"] as const)(
+  "withdraws the preview and ignores late large-image completion after %s",
+  async (reason) => {
+    const episode = mockEpisode!;
+    mockEpisode = null;
+    const largeUri =
+      "https://backend.test/api/podcast/episode/42/artwork?variant=large";
+    const token = warmPreview(
+      "https://backend.test/api/podcast/episode/42/artwork?variant=thumb",
+    );
+    const pending = deferred<MediaReadResult>();
+    mockRead
+      .mockReturnValueOnce(pending.promise)
+      .mockReturnValue(new Promise(() => {}));
+    render(tree("full", episode, token));
+    await act(async () => {});
+    act(() => {
+      if (reason === "account ABA") {
+        mockAdmission = { scope: "account-b", epoch: 1 };
+        emit({ kind: "scope", scope: "account-b" });
+        mockAdmission = { scope: "account-a", epoch: 2 };
+        emit({ kind: "scope", scope: "account-a" });
+      } else {
+        emit({
+          kind: reason === "clear" ? "invalidate" : "denied",
+          scope: "account-a",
+          ...(reason === "denial" ? { key: largeUri } : {}),
+        });
+      }
+    });
+    await act(async () =>
+      pending.resolve(file("file:///cache/obsolete.image")),
+    );
+    expect(screen.queryByTestId("full")?.props.source ?? null).toBeNull();
+    expect(
+      screen.queryByTestId("full-upgrade")?.props.source ?? null,
+    ).toBeNull();
+  },
+);
+
 it("does not acquire artwork or initialize Skia without a current episode", async () => {
   mockEpisode = null;
   render(tree());
@@ -142,6 +275,102 @@ it("does not acquire artwork or initialize Skia without a current episode", asyn
   expect(mockRead).not.toHaveBeenCalled();
   expect(mockLoad).not.toHaveBeenCalled();
   expect(mockSkiaInitialized).toBe(false);
+});
+
+it.each([false, true])(
+  "keeps a painted preview mounted when playback starts or clears (transient: %s)",
+  async (transient) => {
+    const displayedEpisode = mockEpisode!;
+    mockEpisode = null;
+    const uri = transient
+      ? "data:image/webp;base64,AAAA"
+      : "file:///cache/client-media/episode.image";
+    mockRead.mockResolvedValue({
+      ...file(uri),
+      ...(transient ? { transient: true } : {}),
+    });
+    const view = render(tree("full", displayedEpisode));
+    await act(async () => {});
+    const image = screen.getByTestId("full");
+    fireEvent(image, "display");
+    expect(image.props.source.uri).toBe(uri);
+
+    // The session's separate native decode may finish later than the preview.
+    mockLoad.mockReturnValue(new Promise(() => {}));
+    mockEpisode = displayedEpisode;
+    view.rerender(tree("full", displayedEpisode));
+    await act(async () => {});
+    expect(screen.getByTestId("full") === image).toBe(true);
+    expect(image.props.source.uri).toBe(uri);
+    expect(image.props.cachePolicy).toBe(transient ? "none" : "memory");
+    expect(screen.queryByTestId("full-placeholder")).toBeNull();
+
+    mockEpisode = null;
+    view.rerender(tree("full", displayedEpisode));
+    expect(screen.getByTestId("full") === image).toBe(true);
+    expect(image.props.source.uri).toBe(uri);
+  },
+);
+
+it.each(["denial", "clear", "account ABA"])(
+  "still withdraws a retained preview on %s",
+  async (reason) => {
+    const displayedEpisode = mockEpisode!;
+    mockEpisode = null;
+    const view = render(tree("full", displayedEpisode));
+    await act(async () => {});
+    fireEvent(screen.getByTestId("full"), "display");
+    mockLoad.mockReturnValue(new Promise(() => {}));
+    mockEpisode = displayedEpisode;
+    view.rerender(tree("full", displayedEpisode));
+    await act(async () => {});
+    const oldDisplay = screen.getByTestId("full").props.onDisplay;
+    mockRead.mockReturnValue(new Promise(() => {}));
+    await act(async () => {
+      if (reason === "account ABA") {
+        mockAdmission = { scope: "account-b", epoch: 1 };
+        emit({ kind: "scope", scope: "account-b" });
+        mockAdmission = { scope: "account-a", epoch: 2 };
+        emit({ kind: "scope", scope: "account-a" });
+      } else {
+        emit({
+          kind: reason === "denial" ? "denied" : "invalidate",
+          scope: "account-a",
+        });
+      }
+    });
+    act(() => oldDisplay());
+    expect(screen.getByTestId("full").props.source).toBeNull();
+    expect(edgeSource()).toBeNull();
+  },
+);
+
+it("replaces the preview owner for a different episode and never borrows mismatched playback artwork", async () => {
+  const preview = mockEpisode!;
+  mockEpisode = null;
+  const view = render(tree("full", preview));
+  await act(async () => {});
+  const image = screen.getByTestId("full");
+  mockEpisode = { ...preview, id: 43 };
+  const nextImage = { ...decodedImage, release: jest.fn() };
+  mockRead.mockResolvedValue(file("file:///cache/client-media/next.image"));
+  mockLoad.mockResolvedValue(nextImage);
+  view.rerender(tree("full", preview));
+  await act(async () => {});
+  expect(screen.getByTestId("full") === image).toBe(true);
+  expect(image.props.source.uri).toBe(
+    "file:///cache/client-media/episode.image",
+  );
+
+  view.rerender(tree("full"));
+  expect(screen.getByTestId("full") === image).toBe(false);
+  expect(screen.getByTestId("full").props.source).toBe(nextImage);
+  mockEpisode = preview;
+  view.rerender(tree("full", { ...preview, id: 43 }));
+  await act(async () => {});
+  expect(screen.getByTestId("full").props.source.uri).toBe(
+    "file:///cache/client-media/next.image",
+  );
 });
 
 it("reopens with the same decoded artwork after a long background stay and warm-tier expiry", async () => {

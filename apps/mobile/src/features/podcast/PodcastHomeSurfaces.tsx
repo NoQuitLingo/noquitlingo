@@ -273,6 +273,7 @@ export function PodcastHomeDownloadedEpisodeRow({
   title,
   metadata,
   artworkUris,
+  onArtworkSourceDisplay,
   isActive = false,
   isPlaying = false,
   isBuffering = false,
@@ -290,6 +291,7 @@ export function PodcastHomeDownloadedEpisodeRow({
   title: string;
   metadata: string;
   artworkUris?: string[];
+  onArtworkSourceDisplay?: (uri: string) => void;
   isActive?: boolean;
   isPlaying?: boolean;
   isBuffering?: boolean;
@@ -309,6 +311,7 @@ export function PodcastHomeDownloadedEpisodeRow({
       title={title}
       subtitle={metadata}
       artworkUris={artworkUris}
+      onArtworkSourceDisplay={onArtworkSourceDisplay}
       isCurrent={isActive}
       isPlaying={isPlaying}
       isBuffering={isBuffering}
@@ -331,6 +334,7 @@ export function PodcastHomeFavoriteEpisodeRow({
   title,
   feedTitle,
   artworkUris,
+  onArtworkSourceDisplay,
   isCurrent = false,
   isCurrentAndPlaying = false,
   isCurrentAndBuffering = false,
@@ -349,6 +353,7 @@ export function PodcastHomeFavoriteEpisodeRow({
   title: string;
   feedTitle?: string;
   artworkUris?: string[];
+  onArtworkSourceDisplay?: (uri: string) => void;
   isCurrent?: boolean;
   isCurrentAndPlaying?: boolean;
   isCurrentAndBuffering?: boolean;
@@ -369,6 +374,7 @@ export function PodcastHomeFavoriteEpisodeRow({
       title={title}
       subtitle={feedTitle}
       artworkUris={artworkUris}
+      onArtworkSourceDisplay={onArtworkSourceDisplay}
       isCurrent={isCurrent}
       isPlaying={isCurrentAndPlaying}
       isBuffering={isCurrentAndBuffering}
@@ -392,6 +398,7 @@ function PodcastHomeEpisodeRow({
   title,
   subtitle,
   artworkUris,
+  onArtworkSourceDisplay,
   isCurrent,
   isPlaying,
   isBuffering,
@@ -412,6 +419,7 @@ function PodcastHomeEpisodeRow({
   title: string;
   subtitle?: string;
   artworkUris?: string[];
+  onArtworkSourceDisplay?: (uri: string) => void;
   isCurrent: boolean;
   isPlaying: boolean;
   isBuffering: boolean;
@@ -480,6 +488,7 @@ function PodcastHomeEpisodeRow({
           style={themedStyles.artwork}
           testID={testID ? `${testID}-artwork` : undefined}
           uris={artworkUris}
+          onSourceDisplay={onArtworkSourceDisplay}
         />
         <View
           style={themedStyles.playBadge}

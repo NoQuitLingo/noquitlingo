@@ -14,7 +14,14 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import { authFetch, podcastApi, apiGet, apiPost } from "@lumoralingo/api";
+import {
+  authFetch,
+  podcastApi,
+  apiGet,
+  apiPost,
+  type PodcastEpisode,
+} from "@lumoralingo/api";
+import { usePodcastStore } from "@lumoralingo/store";
 import { renderWithProviders as render } from "../../test/renderWithProviders";
 import {
   createMobileLocalFixture,
@@ -36,6 +43,11 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { useMobilePodcastRecentlyPlayed } from "./recentlyPlayedQueries";
 import { PodcastHomeScreen } from "./screens/PodcastHomeScreen";
+import { PodcastHomeDownloadedPlaybackRow } from "./PodcastHomePlaybackRows";
+import { preparePodcastArtworkPreview } from "./podcastArtworkPreview";
+jest.mock("./podcastArtworkPreview", () => ({
+  preparePodcastArtworkPreview: jest.fn(),
+}));
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
 import { downloadService } from "../../services/DownloadService";
@@ -64,6 +76,7 @@ let mockRecentlyPlayed: Array<{
   feed: { id: number; title: string };
 }> = [];
 let mockSubscriptionFeeds: Array<{ id: number; title: string }> = [];
+let mockFavoriteIds = [42];
 const mockRouter = { setParams: jest.fn(), push: jest.fn() };
 const mockRefetchSubscriptions = jest.fn();
 const mockRefetchRecent = jest.fn();
@@ -79,7 +92,7 @@ const mockArtworkRender = jest.fn();
 const mockFocusEffects = new Set<() => unknown>();
 let releaseRecentRefresh: (() => void) | undefined;
 const mockPlayback = {
-  currentEpisode: null,
+  currentEpisode: null as PodcastEpisode | null,
   isPlaying: false,
   isBuffering: false,
 };
@@ -125,8 +138,11 @@ jest.mock("@lumoralingo/store", () => ({
       selector(mockDownloads),
     { getState: () => mockDownloads },
   ),
-  usePodcastStore: (selector: (state: typeof mockPlayback) => unknown) =>
-    selector(mockPlayback),
+  usePodcastStore: jest.requireActual("zustand").create(() => ({
+    currentEpisode: null,
+    isPlaying: false,
+    isBuffering: false,
+  })),
   selectCurrentEpisode: (state: typeof mockPlayback) => state.currentEpisode,
   selectIsPlaying: (state: typeof mockPlayback) => state.isPlaying,
 }));
@@ -258,6 +274,8 @@ beforeEach(async () => {
   mockFocusEffects.clear();
   mockDownloads.downloads = {};
   mockDownloads.activeDownloads = {};
+  mockDownloads.updateDownloadEpisode.mockReset();
+  usePodcastStore.setState(mockPlayback);
   releaseRecentRefresh = undefined;
   mockRefetchRecent.mockReset().mockResolvedValue(undefined);
   mockRefetchSubscriptions.mockReset().mockResolvedValue(undefined);
@@ -281,6 +299,7 @@ beforeEach(async () => {
   mockRecentlyPlayedLoading = false;
   mockRecentlyPlayed = [];
   mockSubscriptionFeeds = [];
+  mockFavoriteIds = [42];
   onlineManager.setOnline(true);
   mockStorage = createMemoryCacheStorage();
   mockCache = new ClientReadCache(mockStorage);
@@ -293,7 +312,8 @@ beforeEach(async () => {
     .mockImplementation(async (path) => {
       if (path === "/api/podcast/playlists")
         return podcastApi.getPlaylists() as never;
-      if (path === "/api/podcast/favorites/ids") return [42] as never;
+      if (path === "/api/podcast/favorites/ids")
+        return mockFavoriteIds as never;
       if (String(path).startsWith("/api/podcast/favorites?"))
         return podcastApi.getFavorites(50, 0) as never;
       throw new Error(`Unexpected read: ${path}`);
@@ -357,6 +377,371 @@ afterEach(async () => {
   fixture.dispose();
   mockCache.dispose();
   onlineManager.setOnline(true);
+});
+
+it("passes an opaque preview hint for the Downloads cover that actually painted", async () => {
+  mockParams.tab = "downloads";
+  const cover = "https://api.test/api/podcast/feed/7/artwork?variant=thumb";
+  mockDownloads.downloads = {
+    "account-a:42": {
+      episode: { id: 42, title: "Preview episode", image_url: cover },
+      localPath: "file:///42.mp3",
+      scopeId: "account-a",
+      downloadedAt: 1,
+      size: 1024,
+    },
+  };
+  jest.mocked(preparePodcastArtworkPreview).mockReturnValueOnce("entry-42");
+  renderHome();
+  await screen.findByTestId("downloaded-episode-row-42");
+  const artwork = mockArtworkRender.mock.calls
+    .filter(([props]) => props.testID === "downloaded-episode-row-42-artwork")
+    .at(-1)![0];
+  act(() => artwork.onSourceDisplay(cover));
+  fireEvent.press(screen.getByText("Preview episode"));
+  expect(preparePodcastArtworkPreview).toHaveBeenCalledWith(42, cover);
+  expect(mockRouter.push).toHaveBeenCalledWith(
+    expect.objectContaining({
+      pathname: "/podcast/player",
+      params: expect.objectContaining({
+        episodeId: "42",
+        artworkPreview: "entry-42",
+      }),
+    }),
+  );
+  expect(JSON.stringify(mockRouter.push.mock.calls)).not.toContain(cover);
+});
+
+it("keeps the retained Home read-model owner out of unrelated playback selection updates", async () => {
+  renderHome();
+  await act(async () => {});
+  const reads = jest.mocked(useMobilePodcastRecentlyPlayed).mock.calls.length;
+  act(() =>
+    usePodcastStore.setState({
+      currentEpisode: {
+        id: 43,
+        guid: "another-43",
+        title: "Another episode",
+        audio_url: "https://media.test/43.mp3",
+        transcript_status: "none",
+      },
+      isBuffering: true,
+    }),
+  );
+  expect(jest.mocked(useMobilePodcastRecentlyPlayed).mock.calls.length).toBe(
+    reads,
+  );
+  act(() =>
+    usePodcastStore.setState({ currentEpisode: null, isBuffering: false }),
+  );
+  expect(jest.mocked(useMobilePodcastRecentlyPlayed).mock.calls.length).toBe(
+    reads,
+  );
+});
+
+it("keeps downloaded artwork independent of mini-player selection and dismissal", () => {
+  const current = {
+    id: 42,
+    guid: "episode-42",
+    title: "Saved episode",
+    image_url: "https://media.test/episode-cover.jpg",
+  } as PodcastEpisode;
+  const savedArtwork = [
+    "https://media.test/feed-cover.jpg",
+    current.image_url!,
+  ];
+  const row = (artworkUris: string[]) => (
+    <PodcastHomeDownloadedPlaybackRow
+      episode={current}
+      title={current.title}
+      metadata="10 MB"
+      artworkUris={artworkUris}
+      testID="saved-episode"
+    />
+  );
+  const view = render(row(savedArtwork));
+  act(() =>
+    usePodcastStore.setState({ currentEpisode: current, isPlaying: true }),
+  );
+  expect(
+    screen.getByTestId("saved-episode").props.accessibilityState.selected,
+  ).toBe(true);
+  expect(mockArtworkRender).toHaveBeenLastCalledWith(
+    expect.objectContaining({ uris: savedArtwork }),
+  );
+
+  act(() =>
+    usePodcastStore.setState({ currentEpisode: null, isPlaying: false }),
+  );
+  expect(
+    screen.getByTestId("saved-episode").props.accessibilityState.selected,
+  ).toBe(false);
+  expect(mockArtworkRender).toHaveBeenLastCalledWith(
+    expect.objectContaining({ uris: savedArtwork }),
+  );
+  view.rerender(row(["https://media.test/repaired-cover.jpg"]));
+  expect(mockArtworkRender).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      uris: ["https://media.test/repaired-cover.jpg"],
+    }),
+  );
+});
+
+it("keeps the saved cover when active playback repairs metadata as Home mounts", () => {
+  mockParams.tab = "downloads";
+  const current = {
+    id: 42,
+    guid: "episode-42",
+    title: "Saved episode",
+    audio_url: "https://media.test/42.mp3",
+    transcript_status: "none",
+    image_url: "https://media.test/saved-cover.jpg",
+  } as PodcastEpisode;
+  const repaired = {
+    ...current,
+    image_url: "https://media.test/player-cover.jpg",
+  };
+  mockDownloads.downloads = {
+    "account-a:42": {
+      episode: current,
+      localPath: "file:///42.mp3",
+      scopeId: "account-a",
+      downloadedAt: 1,
+      size: 1024,
+    },
+  };
+  jest.mocked(podcastApi.getEpisodesBatch).mockResolvedValue([]);
+  usePodcastStore.setState({ currentEpisode: repaired, isPlaying: true });
+  const view = renderHome();
+  expect(mockDownloads.updateDownloadEpisode).toHaveBeenCalledWith(
+    42,
+    { image_url: repaired.image_url },
+    "account-a",
+  );
+  mockDownloads.downloads = {
+    "account-a:42": {
+      ...mockDownloads.downloads["account-a:42"],
+      episode: repaired,
+    },
+  };
+  rerenderHome(view);
+  const cover = mockArtworkRender.mock.calls
+    .filter(([props]) => props.testID === "downloaded-episode-row-42-artwork")
+    .at(-1)?.[0].uris[0];
+  expect(cover).toBe(current.image_url);
+});
+
+it("preserves the hydrated Downloads cover while playback repairs saved metadata", async () => {
+  mockParams.tab = "downloads";
+  const feedCover = "https://api.test/feed/7/thumb.jpg";
+  const episodeCover = "https://api.test/episode/42/thumb.jpg";
+  const current = {
+    id: 42,
+    guid: "episode-42",
+    title: "Saved episode",
+    audio_url: "https://media.test/42.mp3",
+    transcript_status: "none",
+    image_url: "https://publisher.test/cover.jpg",
+    artwork: {
+      thumbnail_url: episodeCover,
+      image_url: "https://publisher.test/cover.jpg",
+    },
+  } as PodcastEpisode;
+  mockDownloads.downloads = {
+    "account-a:42": {
+      episode: current,
+      localPath: "file:///42.mp3",
+      scopeId: "account-a",
+      downloadedAt: 1,
+      size: 1024,
+    },
+  };
+  jest.mocked(podcastApi.getEpisodesBatch).mockResolvedValue([
+    {
+      episode: current,
+      feed: {
+        id: 7,
+        title: "Saved feed",
+        image_url: current.image_url,
+        artwork: { thumbnail_url: feedCover, image_url: current.image_url },
+      },
+    },
+  ] as never);
+  const view = renderHome();
+  const cover = () =>
+    mockArtworkRender.mock.calls
+      .filter(([props]) => props.testID === "downloaded-episode-row-42-artwork")
+      .at(-1)?.[0].uris[0];
+  await waitFor(() => expect(cover()).toBe(feedCover));
+  act(() =>
+    usePodcastStore.setState({
+      currentEpisode: { ...current, image_url: episodeCover },
+      isPlaying: true,
+    }),
+  );
+  expect(cover()).toBe(feedCover);
+  expect(mockDownloads.updateDownloadEpisode).toHaveBeenCalledWith(
+    42,
+    { image_url: episodeCover },
+    "account-a",
+  );
+  mockDownloads.downloads = {
+    ...mockDownloads.downloads,
+    "account-a:42": {
+      ...mockDownloads.downloads["account-a:42"],
+      episode: { ...current, image_url: episodeCover },
+    },
+  };
+  rerenderHome(view);
+  act(() =>
+    usePodcastStore.setState({ currentEpisode: null, isPlaying: false }),
+  );
+  expect(cover()).toBe(feedCover);
+});
+
+it("limits playback updates to matching rows across retained Downloads and Favorites", async () => {
+  mockParams.tab = "favorites";
+  const episode = (id: number) =>
+    ({
+      id,
+      title: `Episode ${id}`,
+      guid: `episode-${id}`,
+      audio_url: `https://media.test/${id}.mp3`,
+      image_url: `https://media.test/${id}.jpg`,
+      duration_seconds: 600,
+      transcript_status: "none",
+    }) as PodcastEpisode;
+  const current = episode(42);
+  mockFavoriteIds = [42, 43];
+  const unrelatedFavorite = episode(43);
+  const unrelatedDownload = episode(44);
+  jest.mocked(podcastApi.getFavorites).mockResolvedValue(
+    [current, unrelatedFavorite].map((item) => ({
+      episode: item,
+      feed: { id: 7, title: "Saved show" },
+      favorited_at: "2026-09-01T00:00:00Z",
+    })) as never,
+  );
+  jest.mocked(podcastApi.getEpisodesBatch).mockResolvedValue([]);
+  mockDownloads.downloads = Object.fromEntries(
+    [current, unrelatedDownload].map((item) => [
+      `account-a:${item.id}`,
+      {
+        episode: item,
+        localPath: `file:///${item.id}.mp3`,
+        scopeId: "account-a",
+        downloadedAt: item.id,
+        size: 1024,
+      },
+    ]),
+  );
+
+  const view = renderHome();
+  await screen.findByTestId("favorite-episode-row-43");
+  selectTab("downloads");
+  await screen.findByTestId("downloaded-episode-row-44");
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  mockArtworkRender.mockClear();
+
+  act(() => {
+    usePodcastStore.setState({ currentEpisode: current, isBuffering: true });
+  });
+  const currentAction = () =>
+    screen.getByRole("button", { name: "Play downloaded episode Episode 42" });
+  expect(currentAction().props.accessibilityState.busy).toBe(true);
+  act(() => {
+    usePodcastStore.setState({ isPlaying: true, isBuffering: false });
+  });
+  expect(currentAction().props.accessibilityState.busy).toBe(false);
+  expect(
+    screen.getByTestId("downloaded-episode-row-42").props.accessibilityState
+      .selected,
+  ).toBe(true);
+  const renderedArtworkIds = mockArtworkRender.mock.calls.map(
+    ([props]) => props.testID,
+  );
+  expect(renderedArtworkIds).toContain("downloaded-episode-row-42-artwork");
+  expect(renderedArtworkIds).toContain("favorite-episode-row-42-artwork");
+  expect(renderedArtworkIds).not.toContain("downloaded-episode-row-44-artwork");
+  expect(renderedArtworkIds).not.toContain("favorite-episode-row-43-artwork");
+
+  // Playback also refreshes retained download metadata. Its membership did
+  // not change, so the hidden Favorites list must not be rebuilt for it.
+  mockArtworkRender.mockClear();
+  mockDownloads.downloads = {
+    ...mockDownloads.downloads,
+    "account-a:42": {
+      ...mockDownloads.downloads["account-a:42"],
+      episode: { ...current, title: "Updated downloaded title" },
+    },
+  };
+  rerenderHome(view);
+  expect(
+    screen.getByRole("button", {
+      name: "Play downloaded episode Updated downloaded title",
+    }),
+  ).toBeTruthy();
+  expect(
+    mockArtworkRender.mock.calls.some(([props]) =>
+      props.testID?.startsWith("favorite-episode-row-"),
+    ),
+  ).toBe(false);
+  expect(
+    mockArtworkRender.mock.calls.map(([props]) => props.testID),
+  ).not.toContain("downloaded-episode-row-44-artwork");
+  // Nonvisual progress refreshes also replace the action's episode argument.
+  // Keep the row paint stable, but invoke the latest committed action data.
+  mockArtworkRender.mockClear();
+  mockDownloads.downloads = {
+    ...mockDownloads.downloads,
+    "account-a:42": {
+      ...mockDownloads.downloads["account-a:42"],
+      episode: {
+        ...mockDownloads.downloads["account-a:42"].episode,
+        position_seconds: 90,
+      },
+    },
+  };
+  rerenderHome(view);
+  expect(mockArtworkRender).not.toHaveBeenCalled();
+  fireEvent.press(
+    screen.getByRole("button", {
+      name: "Open Updated downloaded title in Intensive Listening",
+    }),
+  );
+  expect(mockOpenIntensive).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      id: 42,
+      title: "Updated downloaded title",
+      position_seconds: 90,
+    }),
+  );
+
+  // A retained pane must still react to an actual selection change and keep
+  // its actions usable; skipping work must not freeze stale row state.
+  act(() => {
+    usePodcastStore.setState({ currentEpisode: unrelatedFavorite });
+  });
+  expect(
+    screen.getByTestId("downloaded-episode-row-42").props.accessibilityState
+      .selected,
+  ).toBe(false);
+  selectTab("favorites");
+  expect(
+    screen.getByTestId("favorite-episode-row-43").props.accessibilityState
+      .selected,
+  ).toBe(true);
+  fireEvent.press(
+    screen.getByRole("button", { name: "Play episode Episode 43" }),
+  );
+  expect(mockRouter.push).toHaveBeenCalledWith(
+    expect.objectContaining({
+      params: expect.objectContaining({
+        episodeId: "43",
+        sourceType: "favorites",
+      }),
+    }),
+  );
 });
 
 it.each([

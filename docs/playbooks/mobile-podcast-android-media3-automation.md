@@ -13,7 +13,7 @@ Use this playbook to verify Android podcast playback through the custom `LumoraM
 
 ## CDP Capture Timing (Important)
 
-`GET /api/podcast/current-list` is issued as soon as the play button is tapped, before native Media3 initialization completes. If you need to capture this network request (e.g., to verify `limit` parameter or response structure), **start the CDP capture before tapping play**:
+Current-list timing depends on the start path. A normal downloaded episode with no explicit queued context starts Media3 with the selected local item first, then builds/repairs and appends upcoming items. Explicit queued contexts, near-completion resumes and other source/backends retain their pre-start preparation. To capture both the initial request and post-start enrichment (e.g., verify `limit` or response structure), **start the CDP capture before tapping play**:
 
 ```powershell
 # Start CDP capture FIRST, then tap play
@@ -167,6 +167,8 @@ cd apps/mobile/android
 ## Current-List And Lookahead
 
 The normal Media3 path requests current-list with current plus up to 10 lookahead items. The actual native queue can be shorter if the selected episode is near the tail of the returned current-list window.
+
+Eligible downloaded starts initially seed only the selected local item; inspect a subsequent `queue_appended` on the same player/session before judging lookahead readiness. Bootstrap shares the existing lookahead lane with status ticks and completion, preserves queued resume positions, and must not restart the current item. Queue discovery finishes before listening-session source publication so an initial `single` context cannot overwrite a discoverable channel/playlist. Auth, ownership, generation and context retirement discard stale work. Fetch/append failure must leave selected audio intact. Explicit queued contexts and resumes within the completion window retain pre-seeding. Backgrounding before asynchronous enrichment completes still leaves a short one-item native window; do not claim immediate multi-item screen-off readiness from the first start event.
 
 If `podcastApi` is reachable from the runtime, use CDP to query the same window:
 

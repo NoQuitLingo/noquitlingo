@@ -824,10 +824,11 @@ describe("AudioService startup and commands", () => {
         duration_seconds: 60,
       } as any);
 
-      await flushMicrotasksUntil(() => Boolean(releaseInteraction));
+      await flushMicrotasksUntil(() => Boolean(releaseInteraction), 30);
+      expect(releaseInteraction).toBeTypeOf("function");
       expect(createAudioPlayer).not.toHaveBeenCalled();
 
-      releaseInteraction?.();
+      releaseInteraction!();
       await playPromise;
 
       expect(createAudioPlayer).toHaveBeenCalledOnce();
@@ -1638,6 +1639,12 @@ describe("AudioService startup and commands", () => {
         setPlaybackRate: vi.fn(),
       } as any);
 
+    // This private startup stage is entered only after claiming playback.
+    (audioService as any).audioOwnershipLease = {
+      isCurrent: () => true,
+      release: vi.fn(),
+    };
+    (audioService as any).playerGeneration = 1;
     let settled = false;
     const startPromise = (audioService as any)
       .startMedia3PodcastPlayback({
@@ -1660,14 +1667,18 @@ describe("AudioService startup and commands", () => {
         return result;
       });
 
-    await flushMicrotasksUntil(() => remove.mock.calls.length > 0);
-    expect(remove).toHaveBeenCalledOnce();
-    expect(settled).toBe(false);
+    try {
+      await flushMicrotasksUntil(() => remove.mock.calls.length > 0);
+      expect(remove).toHaveBeenCalledOnce();
+      expect(settled).toBe(false);
 
-    resolveRemove?.();
-    await expect(startPromise).resolves.toBe(false);
-    expect(settled).toBe(true);
-    backendStart.mockRestore();
+      resolveRemove?.();
+      await expect(startPromise).resolves.toBe(false);
+      expect(settled).toBe(true);
+    } finally {
+      resolveRemove?.();
+      backendStart.mockRestore();
+    }
   });
 
   it("falls back to Expo audio when Android Media3 startup rejects", async () => {

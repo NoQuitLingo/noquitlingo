@@ -125,10 +125,12 @@ export const PodcastPlayerProgress = memo(function PodcastPlayerProgress({
 
 export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
   episodeId,
+  isInitializing = false,
   onToggle,
   onRetry,
 }: {
   episodeId: number;
+  isInitializing?: boolean;
   onToggle: (intent: PodcastPlayerToggleIntent) => void;
   onRetry?: () => void;
 }) {
@@ -143,6 +145,7 @@ export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
   const activePlaybackError = isCurrentEpisode ? playbackError : null;
 
   const togglePlay = () => {
+    if (isInitializing) return;
     if (onRetry) {
       onRetry();
       return;
@@ -165,19 +168,24 @@ export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
   return (
     <PodcastPlayButtonSurface
       onPress={togglePlay}
-      isPlaying={!onRetry && isPlaying}
-      isBuffering={!onRetry && isBuffering}
+      isPlaying={!onRetry && isCurrentEpisode && isPlaying}
+      isBuffering={
+        isInitializing || (!onRetry && isCurrentEpisode && isBuffering)
+      }
       disabled={Boolean(
-        !onRetry && activePlaybackError && !activePlaybackError.recoverable,
+        isInitializing ||
+        (!onRetry && activePlaybackError && !activePlaybackError.recoverable),
       )}
       label={
-        onRetry || activePlaybackError?.recoverable
-          ? t("podcast:player.retryPlayback")
-          : activePlaybackError
-            ? t("podcast:player.unavailable")
-            : isPlaying || isBuffering
-              ? t("podcast:player.pause")
-              : t("podcast:player.resume")
+        isInitializing
+          ? t("podcast:player.status.loading")
+          : onRetry || activePlaybackError?.recoverable
+            ? t("podcast:player.retryPlayback")
+            : activePlaybackError
+              ? t("podcast:player.unavailable")
+              : isCurrentEpisode && (isPlaying || isBuffering)
+                ? t("podcast:player.pause")
+                : t("podcast:player.resume")
       }
     />
   );

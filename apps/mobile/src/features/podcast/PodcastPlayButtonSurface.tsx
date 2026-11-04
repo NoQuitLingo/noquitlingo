@@ -33,7 +33,9 @@ export function PodcastPlayButtonSurface({
         pressed && !disabled
           ? { backgroundColor: colors.action.primaryBgPressed }
           : null,
-        disabled ? { opacity: 0.5 } : null,
+        // Initializing and native buffering share one visual loading state.
+        // Keep the tap/accessibility guard without a grey-to-black flash.
+        disabled && !isBuffering ? { opacity: 0.5 } : null,
       ]}
     >
       <StateTransition

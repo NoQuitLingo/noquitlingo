@@ -16,6 +16,7 @@ import {
   startMedia3Audio,
 } from "../features/podcast/media3Audio";
 import {
+  getActiveMobilePersistenceScope,
   invalidateMobilePersistenceScopeCache,
   refreshActiveNativePodcastSyncScopeId,
 } from "../lib/persistenceScope";
@@ -137,6 +138,9 @@ describe("AudioService queue planning", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    vi.mocked(authService.captureRuntimeGuard).mockImplementation(
+      () => () => true,
+    );
     mobileMMKV.clearAll();
     invalidateMobilePersistenceScopeCache();
     await refreshActiveNativePodcastSyncScopeId();
@@ -158,6 +162,310 @@ describe("AudioService queue planning", () => {
     (audioService as any).media3QueueLookaheadInFlight = null;
     (audioService as any).media3QueueLookaheadAttempt = null;
     appStateListeners.clear();
+  });
+
+  async function downloadedStartupFixture() {
+    const current = {
+      id: 42,
+      guid: "downloaded-current-42",
+      title: "Downloaded current episode",
+      audio_url: "https://cdn.example.com/current.mp3",
+      transcript_status: "none",
+      duration_seconds: 600,
+      position_seconds: 25,
+    };
+    const next = {
+      ...current,
+      id: 43,
+      guid: "next-43",
+      position_seconds: 37.5,
+    };
+    const third = { ...current, id: 44, guid: "third-44", position_seconds: 0 };
+    const list = {
+      current_episode: { episode: current, feed: { id: 7, title: "Feed" } },
+      current_episode_id: 42,
+      is_complete: false,
+      items: [current, next, third].map((episode) => ({
+        episode,
+        feed: { id: 7, title: "Feed" },
+      })),
+      order_mode: "ordered",
+      source_id: "7",
+      source_name: "Feed",
+      source_type: "channel",
+      upcoming: [],
+    };
+    const session = {
+      getStats: vi.fn(() => null),
+      appendQueue: vi.fn().mockResolvedValue({ appended: true }),
+      pause: vi.fn(),
+      remove: vi.fn(),
+      resume: vi.fn(),
+      seek: vi.fn(),
+      setPcmEnabled: vi.fn(),
+      setPlaybackRate: vi.fn(),
+    };
+    const scope = await getActiveMobilePersistenceScope();
+    useDownloadStore.setState({
+      downloads: {
+        "42": {
+          episode: current,
+          localPath: "file:///downloads/current.mp3",
+          scopeId: scope.scopeId,
+          downloadedAt: 1,
+          size: 1200,
+        },
+      },
+    });
+    (Platform as any).OS = "android";
+    vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+    vi.mocked(getInfoAsync).mockResolvedValue({ exists: true } as any);
+    vi.mocked(startMedia3Audio).mockResolvedValue(session as any);
+    vi.mocked(podcastApi.session.getCurrentList).mockResolvedValue(list as any);
+    (audioService as any).player = null;
+    (audioService as any).isLoaded = false;
+    return { current, list, session };
+  }
+
+  it("starts downloaded audio before queue reads and serializes bootstrap with status/completion", async () => {
+    const { current, list, session } = await downloadedStartupFixture();
+    let resolveList!: (value: any) => void;
+    vi.mocked(podcastApi.session.getCurrentList).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveList = resolve;
+      }),
+    );
+    const playing = audioService.playEpisode(current);
+    await flushMicrotasksUntil(
+      () => vi.mocked(podcastApi.session.getCurrentList).mock.calls.length > 0,
+      60,
+    );
+    expect(startMedia3Audio).toHaveBeenCalledOnce();
+    expect(startMedia3Audio).toHaveBeenCalledWith(
+      expect.objectContaining({
+        uri: "file:///downloads/current.mp3",
+        startPositionSeconds: 25,
+        queue: undefined,
+      }),
+      expect.any(Object),
+    );
+    expect(podcastApi.session.startV2).not.toHaveBeenCalled();
+
+    await (audioService as any).onMedia3PlaybackStatusUpdate(
+      createMedia3Status({
+        mediaId: "42",
+        currentTime: 26,
+        positionMillis: 26000,
+        duration: 600,
+        durationMillis: 600000,
+      }),
+      (audioService as any).media3PlaybackGeneration,
+    );
+    expect(usePodcastStore.getState().isPlaying).toBe(true);
+    const completion = (audioService as any).playNextFromQueueIfAvailable(42);
+    expect(podcastApi.session.getCurrentList).toHaveBeenCalledOnce();
+    resolveList(list);
+    await Promise.all([playing, completion]);
+
+    expect(session.appendQueue).toHaveBeenCalledOnce();
+    expect(session.appendQueue).toHaveBeenCalledWith([
+      expect.objectContaining({ episodeId: "43", startPositionSeconds: 37.5 }),
+      expect.objectContaining({ episodeId: "44" }),
+    ]);
+    expect(startMedia3Audio).toHaveBeenCalledOnce();
+    expect(podcastApi.session.startV2).toHaveBeenCalledWith(
+      42,
+      "normal",
+      expect.objectContaining({ mode: "channel", feedId: 7 }),
+      undefined,
+      expect.any(String),
+    );
+    expect(usePodcastStore.getState().position).toBe(26000);
+    await audioService.unload();
+  });
+
+  it.each(["unload", "account retirement"])(
+    "does not append or publish a deferred queue after %s",
+    async (retirement) => {
+      let currentRuntime = true;
+      vi.mocked(authService.captureRuntimeGuard).mockImplementation(
+        () => () => currentRuntime,
+      );
+      const { current, list, session } = await downloadedStartupFixture();
+      let resolveList!: (value: any) => void;
+      vi.mocked(podcastApi.session.getCurrentList).mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveList = resolve;
+        }),
+      );
+      const playing = audioService.playEpisode(current);
+      await flushMicrotasksUntil(
+        () =>
+          vi.mocked(podcastApi.session.getCurrentList).mock.calls.length > 0,
+        60,
+      );
+      expect(startMedia3Audio).toHaveBeenCalledOnce();
+      let releaseRemoval = () => {};
+      let unloading: Promise<void> | undefined;
+      if (retirement === "unload") {
+        session.remove.mockImplementationOnce(
+          () =>
+            new Promise<void>((resolve) => {
+              releaseRemoval = resolve;
+            }),
+        );
+        unloading = audioService.unload();
+        expect(session.remove).toHaveBeenCalledOnce();
+      } else currentRuntime = false;
+      try {
+        resolveList(list);
+        await playing;
+        expect(session.appendQueue).not.toHaveBeenCalled();
+        expect(podcastApi.session.startV2).not.toHaveBeenCalled();
+      } finally {
+        releaseRemoval();
+        await unloading;
+        await audioService.unload();
+      }
+    },
+  );
+
+  it("removes a late native handle when unloaded before startup settles", async () => {
+    const { current, session } = await downloadedStartupFixture();
+    let resolveNative!: () => void;
+    vi.mocked(startMedia3Audio).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveNative = () => resolve(session as any);
+      }),
+    );
+    const playing = audioService.playEpisode(current);
+    await flushMicrotasksUntil(
+      () => vi.mocked(startMedia3Audio).mock.calls.length > 0,
+      60,
+    );
+    await audioService.unload();
+    resolveNative();
+    await playing;
+    expect(session.remove).toHaveBeenCalledOnce();
+    expect(podcastApi.session.getCurrentList).not.toHaveBeenCalled();
+    expect(podcastApi.session.startV2).not.toHaveBeenCalled();
+    expect(createAudioPlayer).not.toHaveBeenCalled();
+  });
+
+  it("does not replace a newer same-episode context with deferred discovery", async () => {
+    const { current, list, session } = await downloadedStartupFixture();
+    let resolveList!: (value: any) => void;
+    vi.mocked(podcastApi.session.getCurrentList).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveList = resolve;
+      }),
+    );
+    const playing = audioService.playEpisode(current);
+    await flushMicrotasksUntil(
+      () => vi.mocked(podcastApi.session.getCurrentList).mock.calls.length > 0,
+      60,
+    );
+    usePodcastStore.getState().setIsPlaying(true);
+    await audioService.playEpisode(current, undefined, "normal", {
+      mode: "playlist",
+      playlistId: "replacement",
+    });
+    resolveList(list);
+    await playing;
+    expect(session.appendQueue).not.toHaveBeenCalled();
+    expect(podcastApi.session.startV2).toHaveBeenCalledWith(
+      42,
+      "normal",
+      expect.objectContaining({ mode: "playlist", playlistId: "replacement" }),
+      undefined,
+      expect.any(String),
+    );
+    await audioService.unload();
+  });
+
+  it("keeps successors preseeded for a downloaded near-end resume", async () => {
+    const { current, list } = await downloadedStartupFixture();
+    let resolveList!: (value: any) => void;
+    vi.mocked(podcastApi.session.getCurrentList).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveList = resolve;
+      }),
+    );
+    const playing = audioService.playEpisode(current, 598);
+    await flushMicrotasksUntil(
+      () => vi.mocked(podcastApi.session.getCurrentList).mock.calls.length > 0,
+      60,
+    );
+    expect(podcastApi.session.getCurrentList).toHaveBeenCalledOnce();
+    expect(startMedia3Audio).not.toHaveBeenCalled();
+    resolveList(list);
+    await playing;
+    expect(startMedia3Audio).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startPositionSeconds: 598,
+        queue: [
+          expect.objectContaining({ episodeId: "42" }),
+          expect.objectContaining({ episodeId: "43" }),
+          expect.objectContaining({ episodeId: "44" }),
+        ],
+      }),
+      expect.any(Object),
+    );
+    await audioService.unload();
+  });
+
+  it("keeps downloaded audio running when upcoming-queue discovery fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const { current, session } = await downloadedStartupFixture();
+      vi.mocked(podcastApi.session.getCurrentList).mockRejectedValue(
+        new Error("permanent unavailable source"),
+      );
+      await audioService.playEpisode(current);
+      expect(startMedia3Audio).toHaveBeenCalledOnce();
+      expect(session.remove).not.toHaveBeenCalled();
+      expect(createAudioPlayer).not.toHaveBeenCalled();
+      expect(podcastApi.session.startV2).toHaveBeenCalledOnce();
+      const requests = vi.mocked(podcastApi.session.getCurrentList).mock.calls
+        .length;
+      (audioService as any).maintainMedia3QueueLookahead(42);
+      (audioService as any).maintainMedia3QueueLookahead(42);
+      expect(podcastApi.session.getCurrentList).toHaveBeenCalledTimes(requests);
+      await audioService.unload();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("prepares the downloaded context before Expo fallback after a failed native start", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const { current } = await downloadedStartupFixture();
+      vi.mocked(startMedia3Audio).mockResolvedValue(null);
+      const playing = audioService.playEpisode(current);
+      await vi.runOnlyPendingTimersAsync();
+      await playing;
+      expect(createAudioPlayer).toHaveBeenCalledWith(
+        { uri: "file:///downloads/current.mp3" },
+        { updateInterval: 500 },
+      );
+      expect(podcastApi.session.getCurrentList).toHaveBeenCalledOnce();
+      expect(usePodcastStore.getState().currentEpisode).toMatchObject({
+        feed_title: "Feed",
+      });
+      expect(podcastApi.session.startV2).toHaveBeenCalledWith(
+        42,
+        "normal",
+        expect.objectContaining({ mode: "channel", feedId: 7 }),
+        undefined,
+        expect.any(String),
+      );
+      await audioService.unload();
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it("seeds Media3 with upcoming playlist items for native background auto-advance", async () => {

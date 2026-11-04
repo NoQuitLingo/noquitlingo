@@ -80,6 +80,7 @@ const mockPodcastState = {
   currentEpisode: null as PodcastEpisode | null,
   playbackRate: 1,
   isPlaying: true,
+  isBuffering: false,
 };
 const mockPlaybackListeners = new Set<
   (state: typeof mockPodcastState, previous: typeof mockPodcastState) => void
@@ -130,7 +131,13 @@ jest.mock("@lumoralingo/shared", () => ({
 jest.mock("@lumoralingo/store", () => ({
   usePodcastStore: Object.assign(
     (selector: (state: typeof mockPodcastState) => unknown) =>
-      selector(mockPodcastState),
+      require("react").useSyncExternalStore(
+        (notify: () => void) => {
+          mockPlaybackListeners.add(notify);
+          return () => mockPlaybackListeners.delete(notify);
+        },
+        () => selector(mockPodcastState),
+      ),
     {
       getState: () => mockPodcastState,
       subscribe: (
@@ -371,6 +378,7 @@ describe("PodcastPlayerScreen", () => {
     mockScopeKey = "scope-a";
     mockPodcastState.currentEpisode = null;
     mockPodcastState.isPlaying = true;
+    mockPodcastState.isBuffering = false;
     mockDownloadState.downloads = {};
     useSettingsStore.setState({ podcastLiveCaptionLookaheadSeconds: 4 });
     jest
@@ -1328,6 +1336,102 @@ describe("PodcastPlayerScreen", () => {
       "normal",
       undefined,
     );
+  });
+
+  it("shows the downloaded player immediately but waits for fresh progress and native playback", async () => {
+    mockParams = { episodeId: "42", sourceType: "downloads" };
+    mockPodcastState.currentEpisode = { ...episode, id: 99 };
+    mockDownloadState.downloads = {
+      downloaded: {
+        episode: {
+          ...episode,
+          title: "Downloaded episode",
+          position_seconds: 10,
+        },
+        scopeId: "scope-a",
+        localPath: "file:///episode.mp3",
+      },
+    };
+    let resolveEpisode!: (value: PodcastEpisode) => void;
+    jest.mocked(podcastApi.getEpisode).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveEpisode = resolve;
+      }),
+    );
+    renderPlayer();
+
+    expect(screen.getByText("Downloaded episode")).toBeTruthy();
+    expect(screen.getByTestId("podcast-artwork-image")).toBeTruthy();
+    expect(screen.queryByRole("progressbar", { name: "Loading" })).toBeNull();
+    const loadingButton = screen.getByRole("button", { name: "Loading" });
+    expect(loadingButton).toBeDisabled();
+    expect(loadingButton.props.accessibilityState.busy).toBe(true);
+    expect(StyleSheet.flatten(loadingButton.props.style).opacity ?? 1).toBe(1);
+    expect(
+      within(loadingButton).UNSAFE_getByType(ActivityIndicator),
+    ).toBeTruthy();
+    fireEvent.press(loadingButton);
+    fireEvent.press(screen.getByRole("button", { name: "Back 10 seconds" }));
+    expect(audioService.playEpisode).not.toHaveBeenCalled();
+    expect(audioService.pause).not.toHaveBeenCalled();
+    expect(audioService.resume).not.toHaveBeenCalled();
+    expect(audioService.seek).not.toHaveBeenCalled();
+
+    await act(async () => resolveEpisode(episode));
+    await waitFor(() =>
+      expect(audioService.playEpisode).toHaveBeenCalledTimes(1),
+    );
+    expect(audioService.playEpisode).toHaveBeenCalledWith(
+      episode,
+      undefined,
+      "normal",
+      expect.objectContaining({ entryPoint: "downloads" }),
+    );
+    expect(screen.getByText("Resume episode")).toBeTruthy();
+    act(() =>
+      publishPlaybackState({
+        currentEpisode: episode,
+        isPlaying: false,
+        isBuffering: true,
+      }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Pause podcast" }).props
+        .accessibilityState.busy,
+    ).toBe(true);
+    act(() => publishPlaybackState({ isPlaying: true, isBuffering: false }));
+    const playingButton = screen.getByRole("button", { name: "Pause podcast" });
+    expect(playingButton).not.toBeDisabled();
+    expect(playingButton.props.accessibilityState.busy).toBe(false);
+    expect(
+      within(playingButton).UNSAFE_queryByType(ActivityIndicator),
+    ).toBeNull();
+  });
+
+  it("keeps the downloaded player visible and falls back to local audio when metadata fails", async () => {
+    mockParams = { episodeId: "42", sourceType: "downloads" };
+    mockDownloadState.downloads = {
+      downloaded: {
+        episode,
+        scopeId: "scope-a",
+        localPath: "file:///episode.mp3",
+      },
+    };
+    jest
+      .mocked(podcastApi.getEpisode)
+      .mockRejectedValueOnce(new Error("offline"));
+    renderPlayer();
+    expect(screen.getByText("Resume episode")).toBeTruthy();
+    await waitFor(() =>
+      expect(audioService.playEpisode).toHaveBeenCalledTimes(1),
+    );
+    expect(audioService.playEpisode).toHaveBeenCalledWith(
+      episode,
+      undefined,
+      "normal",
+      expect.objectContaining({ entryPoint: "downloads" }),
+    );
+    expect(screen.queryByText("Episode unavailable")).toBeNull();
   });
 
   it("keeps the loaded resume player visible during later background revalidation", async () => {

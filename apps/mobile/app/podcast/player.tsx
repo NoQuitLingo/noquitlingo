@@ -204,9 +204,11 @@ const formatCaptionLookaheadLabel = (
 function ArtworkTitleStage({
   episode,
   handoff,
+  previewToken,
 }: {
   episode: PodcastEpisode;
   handoff?: PlayerBarHandoff;
+  previewToken?: string;
 }) {
   const { t } = useI18n();
   // This presentation survives route replacement. Its native ref must share
@@ -254,6 +256,7 @@ function ArtworkTitleStage({
       artwork={
         <CurrentPodcastArtworkImage
           episode={episode}
+          previewToken={previewToken}
           className="w-full h-full"
           fallbackIconSize={44}
           onDisplay={() => setDisplayedEpisodeId(episode.id)}
@@ -329,15 +332,23 @@ function PodcastPlayerScreen() {
   const { colors, surfaces } = useMobileTheme();
   const { formatter, locale, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
-  const { episodeId, resume, returnTo, sourceType, sourceId, sourceName } =
-    useLocalSearchParams<{
-      episodeId: string;
-      resume?: string;
-      returnTo?: string;
-      sourceType?: string;
-      sourceId?: string;
-      sourceName?: string;
-    }>();
+  const {
+    episodeId,
+    resume,
+    returnTo,
+    sourceType,
+    sourceId,
+    sourceName,
+    artworkPreview,
+  } = useLocalSearchParams<{
+    episodeId: string;
+    resume?: string;
+    returnTo?: string;
+    sourceType?: string;
+    sourceId?: string;
+    sourceName?: string;
+    artworkPreview?: string;
+  }>();
   const router = useRouter();
   const coverReturn = usePodcastCoverReturn();
   const returnToMiniPlayer = coverReturn?.returnToMiniPlayer;
@@ -496,8 +507,8 @@ function PodcastPlayerScreen() {
     id,
     scopeKey,
   );
-  // Display Episode: active player state, fresh API progress, then offline download fallback.
-  const displayEpisode = useMemo(() => {
+  // Route initialization still waits for fresh progress before starting audio.
+  const routeEpisode = useMemo(() => {
     const downloadedEpisode = download?.episode;
     const isResumeRoute = resume === "1" || resume === "true";
     const hasInitializedCurrentRoute =
@@ -538,6 +549,10 @@ function PodcastPlayerScreen() {
     isLoading,
     resume,
   ]);
+  // A scoped download can paint the full player immediately without letting its
+  // stale progress start playback. Only routeEpisode drives initialization below.
+  const displayEpisode = routeEpisode ?? download?.episode;
+  const isEpisodeInitializing = Boolean(download && currentEpisode?.id !== id);
   const episodePositionMillis =
     Number(displayEpisode?.position_seconds ?? 0) * 1000;
   const episodeDurationMillis =
@@ -607,7 +622,7 @@ function PodcastPlayerScreen() {
     useCallback(() => {
       // A stale preloaded route may no longer observe the active episode. Its
       // focus event must still be able to load the explicitly requested route.
-      if (!displayEpisode && !isInvalidEpisodeId) void refetchEpisode();
+      if (!routeEpisode && !isInvalidEpisodeId) void refetchEpisode();
       const routeChanged = routeSyncRef.current.routeEpisodeId !== id;
       if (routeChanged) {
         routeSyncRef.current = {
@@ -618,13 +633,13 @@ function PodcastPlayerScreen() {
 
       const action = resolvePodcastPlayerRouteSyncAction({
         currentEpisodeId: currentEpisode?.id,
-        displayEpisodeId: displayEpisode?.id,
+        displayEpisodeId: routeEpisode?.id,
         hasInitializedRoute: routeSyncRef.current.hasInitializedRoute,
         routeChanged,
         routeEpisodeId: id,
       });
 
-      if (action === "wait" || !displayEpisode) return;
+      if (action === "wait" || !routeEpisode) return;
 
       if (action === "leave-dismissed-route") {
         if (router.canGoBack()) router.back();
@@ -643,7 +658,7 @@ function PodcastPlayerScreen() {
         if (!episode && !download) return;
         routeSyncRef.current.hasInitializedRoute = true;
         audioService.playEpisode(
-          displayEpisode,
+          routeEpisode,
           undefined,
           "normal",
           routePlaybackContext,
@@ -655,15 +670,15 @@ function PodcastPlayerScreen() {
 
       if (
         (episode || download) &&
-        shouldRefreshEpisodeMetadata(currentEpisode, displayEpisode)
+        shouldRefreshEpisodeMetadata(currentEpisode, routeEpisode)
       ) {
-        const episodeWithArtwork = withFeedImageFallback(displayEpisode);
+        const episodeWithArtwork = withFeedImageFallback(routeEpisode);
         usePodcastStore.getState().setEpisode(episodeWithArtwork);
         audioService.updateEpisodeMetadata(episodeWithArtwork);
       }
     }, [
       currentEpisode,
-      displayEpisode,
+      routeEpisode,
       episode,
       download,
       id,
@@ -1607,7 +1622,7 @@ function PodcastPlayerScreen() {
             <PodcastPlayerStatus
               episodeId={id}
               episodeDurationMillis={episodeDurationMillis}
-              isEpisodeLoading={isLoading && !displayEpisode}
+              isEpisodeLoading={isEpisodeInitializing}
             />
           }
         />
@@ -1622,6 +1637,11 @@ function PodcastPlayerScreen() {
             ) : (
               <ArtworkTitleStage
                 episode={displayEpisode}
+                previewToken={
+                  typeof artworkPreview === "string"
+                    ? artworkPreview
+                    : undefined
+                }
                 handoff={
                   coverReturn?.episodeId === id
                     ? coverReturn.handoff
@@ -1849,6 +1869,7 @@ function PodcastPlayerScreen() {
 
               <PodcastPlayerPlayButton
                 episodeId={id}
+                isInitializing={isEpisodeInitializing}
                 onToggle={handlePlaybackToggle}
                 onRetry={isMissingEpisodeAudio ? handleRetryEpisode : undefined}
               />

@@ -144,6 +144,7 @@ export default function PlayerBarContent() {
   );
   const closeRequestRef = useRef(0);
   const isMountedRef = useRef(true);
+  const presentedPodcastEpisode = useRef<number | null>(null);
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const edgeArtwork = useCurrentPodcastArtworkEdgeSource(currentEpisode?.id);
   const isPlaying = usePodcastStore(selectIsPlaying);
@@ -179,12 +180,35 @@ export default function PlayerBarContent() {
     audiobookPlayback.currentTrackTitle,
   );
 
+  // The full player already owns visible startup feedback. Do not mount the
+  // heavy hidden mini-player before first audio. Once presented, keep its live
+  // artwork mounted through hiding/rebuffering; an early collapse mounts it now.
+  const deferHiddenPodcastMount =
+    isFullPodcastPlayer &&
+    isBuffering &&
+    !isPlaying &&
+    !playbackError &&
+    presentedPodcastEpisode.current !== currentEpisodeId;
+  useEffect(() => {
+    if (!currentEpisodeId || isDismissed || hasActiveAudiobook) {
+      presentedPodcastEpisode.current = null;
+    } else if (!deferHiddenPodcastMount) {
+      presentedPodcastEpisode.current = currentEpisodeId;
+    }
+  }, [
+    currentEpisodeId,
+    deferHiddenPodcastMount,
+    hasActiveAudiobook,
+    isDismissed,
+  ]);
+
   useEffect(() => {
     if (
       !registerCoverTarget ||
       !currentEpisodeId ||
       hasActiveAudiobook ||
-      isDismissed
+      isDismissed ||
+      deferHiddenPodcastMount
     ) {
       return;
     }
@@ -203,6 +227,7 @@ export default function PlayerBarContent() {
   }, [
     bottomOffset,
     currentEpisodeId,
+    deferHiddenPodcastMount,
     hasActiveAudiobook,
     isDismissed,
     isHidden,
@@ -333,7 +358,7 @@ export default function PlayerBarContent() {
     );
   }
 
-  if (!currentEpisode || isDismissed) return null;
+  if (!currentEpisode || isDismissed || deferHiddenPodcastMount) return null;
 
   const shouldPauseOnToggle = shouldPausePodcastPlayerOnToggle({
     isCurrentEpisode: true,

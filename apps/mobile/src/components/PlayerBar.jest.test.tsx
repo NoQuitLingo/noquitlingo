@@ -14,6 +14,7 @@ const mockRouter = {
   prefetch: jest.fn(),
 };
 const mockSegments = ["podcast", "1"];
+let mockPathname = "/podcast/1";
 let pendingAnimationFrames: FrameRequestCallback[] = [];
 let requestAnimationFrameSpy: jest.SpyInstance;
 
@@ -52,7 +53,7 @@ jest.mock("./ui/MiniPlayerEdgeEffects", () => ({
 }));
 
 jest.mock("expo-router", () => ({
-  usePathname: () => "/podcast/1",
+  usePathname: () => mockPathname,
   useGlobalSearchParams: () => ({}),
   useRouter: () => mockRouter,
   useSegments: () => mockSegments,
@@ -145,6 +146,7 @@ describe("PlayerBar podcast loading state under Jest", () => {
       store.setBuffering(true);
       useDownloadStore.setState({ downloads: {}, activeDownloads: {} });
     });
+    mockPathname = "/podcast/1";
     mockSegments.splice(0, mockSegments.length, "podcast", "1");
     mockRouter.push.mockClear();
     mockRouter.prefetch.mockClear();
@@ -303,6 +305,50 @@ describe("PlayerBar podcast loading state under Jest", () => {
       ).toBeNull();
     },
   );
+
+  it("defers the hidden mini-player during first startup but retains it through later rebuffering", () => {
+    mockPathname = "/podcast/player";
+    render(<PlayerBar />);
+    const mini = () =>
+      screen.queryByTestId("mini-player", { includeHiddenElements: true });
+    expect(mini()).toBeNull();
+
+    act(() => {
+      usePodcastStore.getState().setIsPlaying(true);
+      usePodcastStore.getState().setBuffering(false);
+    });
+    const mounted = mini();
+    expect(mounted).not.toBeNull();
+    act(() => {
+      usePodcastStore.getState().setIsPlaying(false);
+      usePodcastStore.getState().setBuffering(true);
+    });
+    expect(mini() === mounted).toBe(true);
+  });
+
+  it("shows loading controls if the player is collapsed before first audio", () => {
+    mockPathname = "/podcast/player";
+    const view = render(<PlayerBar />);
+    expect(
+      screen.queryByTestId("mini-player", { includeHiddenElements: true }),
+    ).toBeNull();
+
+    mockPathname = "/podcast/1";
+    view.rerender(<PlayerBar />);
+    const mounted = screen.getByTestId("mini-player");
+    expect(
+      screen.getByLabelText("Pause podcast").props.accessibilityState.busy,
+    ).toBe(true);
+    fireEvent.press(screen.getByLabelText("Pause podcast"));
+    expect(mockAudioService.pause).toHaveBeenCalledTimes(1);
+
+    mockPathname = "/podcast/player";
+    view.rerender(<PlayerBar />);
+    expect(
+      screen.getByTestId("mini-player", { includeHiddenElements: true }) ===
+        mounted,
+    ).toBe(true);
+  });
 
   it("shows loading instead of paused while the current episode is buffering", () => {
     const view = render(<PlayerBar />);
