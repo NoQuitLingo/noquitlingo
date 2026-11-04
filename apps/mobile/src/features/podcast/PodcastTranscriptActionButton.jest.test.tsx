@@ -6,6 +6,7 @@ import { getPodcastTranscriptAction } from "./transcriptionAction";
 
 jest.mock("lucide-react-native", () => ({
   BookOpen: () => null,
+  BookOpenCheck: () => null,
 }));
 
 describe("PodcastTranscriptActionButton", () => {
@@ -13,7 +14,7 @@ describe("PodcastTranscriptActionButton", () => {
     ["none", "Generate for Intensive Listening", "AI", false],
     ["pending", "Generating transcript", "Working", true],
     ["failed", "Retry generation", null, false],
-    ["completed", "Open Intensive Listening", "Ready", false],
+    ["completed", "Open Intensive Listening", null, false],
   ])(
     "presents the %s transcript state",
     (status, description, stateLabel, disabled) => {
@@ -32,7 +33,7 @@ describe("PodcastTranscriptActionButton", () => {
       if (stateLabel) {
         expect(screen.getByText(stateLabel)).toBeTruthy();
       } else {
-        expect(screen.queryByText("Retry")).toBeNull();
+        expect(screen.queryByText(/^(Ready|Retry)$/)).toBeNull();
       }
       expect(action.props.accessibilityState).toEqual({
         disabled,
