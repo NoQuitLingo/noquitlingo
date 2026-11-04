@@ -493,17 +493,13 @@ export default function ReviewHubScreen() {
     [resolveLaunch, loadData, router],
   );
 
-  const openReadingReview = useCallback(
-    (item?: ReadingReviewHubItem) => {
-      if (!item) {
-        router.push(mobileRoutes.readingIndex() as never);
-        return;
-      }
-
-      void startFromLiveQueue("reading");
-    },
-    [router, startFromLiveQueue],
-  );
+  const openReadingReview = useCallback(() => {
+    // A count-only preview can advertise due work without carrying its material.
+    // Only the live queue selects a session; missing cover metadata is not a
+    // command to send Continue back to the ordinary chapter list.
+    if (data.reading.dueCount > 0) void startFromLiveQueue("reading");
+    else router.push(mobileRoutes.readingIndex() as never);
+  }, [data.reading.dueCount, router, startFromLiveQueue]);
 
   const openPodcastReview = useCallback(() => {
     void startFromLiveQueue("podcast");
@@ -541,8 +537,6 @@ export default function ReviewHubScreen() {
   }, [loadData, podcastScopeKey]);
 
   const modeCards = useMemo<ReviewModeCardData[]>(() => {
-    const firstReadingItem = data.reading.items[0];
-
     const cards: ReviewModeCardData[] = [
       {
         id: "sentence",
@@ -575,7 +569,7 @@ export default function ReviewHubScreen() {
         fallbackLabel: t("learning:reviewHub.modes.reading.fallback"),
         clearActionLabel: t("learning:reviewHub.openLibrary"),
         icon: BookOpen,
-        onStart: () => openReadingReview(firstReadingItem),
+        onStart: openReadingReview,
         starting: starting === "reading",
       },
       {

@@ -257,6 +257,35 @@ describe("ReviewHubScreen protected covers", () => {
     expect(screen.queryByText("private server error")).toBeNull();
   });
 
+  it("resolves a count-only Article preview through the live queue instead of opening the chapter list", async () => {
+    mockReviewHub.getReadingQueue.mockResolvedValue({
+      due_count: 1,
+      total_count: 1,
+      items: [],
+    });
+    renderScreen();
+    expect(await screen.findByText("Continue article review")).toBeTruthy();
+    mockReviewHub.getReadingQueue.mockResolvedValue({
+      due_count: 1,
+      total_count: 1,
+      items: [
+        {
+          id: 99,
+          unit_source_id: "epub:current-book:0",
+          title: "Current item",
+          metadata: {},
+        },
+      ],
+    });
+    fireEvent.press(screen.getByText("Continue article review"));
+    await waitFor(() =>
+      expect(mockReviewHub.push).toHaveBeenCalledWith(
+        "/reading/epub%3Acurrent-book%3A0?review_item_id=99&review_mode=content_review",
+      ),
+    );
+    expect(mockReviewHub.push).toHaveBeenCalledTimes(1);
+  });
+
   it("reports an explicit live launch failure without inserting a layout warning", async () => {
     renderScreen();
     expect(await screen.findByText("Continue article review")).toBeTruthy();
