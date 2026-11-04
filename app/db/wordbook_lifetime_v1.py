@@ -52,8 +52,28 @@ def upgrade_wordbook_lifetime_v1(connection) -> None:
 
 
 def downgrade_wordbook_lifetime_v1(connection) -> None:
-    # A removed lifetime can still be referenced by a client-held command, even
-    # when this database is empty. Downgrade would make those commands ambiguous.
-    raise RuntimeError(
-        "Restore a coordinated backup rather than remove Wordbook lifetime identities"
-    )
+    # Pre-release empty-state rollback only. An empty server cannot prove that
+    # released clients have no pending commands; reassess before shipping them.
+    if connection.dialect.name == "postgresql":
+        connection.execute(
+            sa.text(
+                "LOCK TABLE user_wordbooks, local_command_receipts "
+                "IN ACCESS EXCLUSIVE MODE"
+            )
+        )
+    if (
+        connection.execute(sa.text("SELECT 1 FROM user_wordbooks LIMIT 1")).first()
+        is not None
+        or connection.execute(
+            sa.text(
+                "SELECT 1 FROM local_command_receipts WHERE domain='wordbooks' LIMIT 1"
+            )
+        ).first()
+        is not None
+    ):
+        raise RuntimeError(
+            "Restore a coordinated backup rather than remove Wordbook lifetime identities"
+        )
+    op = Operations(MigrationContext.configure(connection))
+    op.drop_index(_INDEX, table_name=_TABLE)
+    op.drop_column(_TABLE, "lifetime_id")

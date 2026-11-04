@@ -184,6 +184,26 @@ synthetic historical annotation rows, are not qualification of either upgrade or
 of the complete production revision interval. Apply the continuity gate above
 before release; source inspection alone is not migration evidence.
 
+### Wordbook lifetime identities (pre-release)
+
+Revision `93fcf507213a` adds an immutable UUID `user_wordbooks.lifetime_id`,
+backfills existing Wordbooks, and makes the column non-null and uniquely indexed.
+It preserves Wordbook routing IDs and entries. The lifetime binds retained client
+commands to one entity rather than a recyclable numeric ID; see
+[Local data](local-data.md#lists-notes-vocabulary-and-preferences).
+
+The pre-release structural downgrade removes the lifetime index and column only
+when `user_wordbooks` is empty and no `local_command_receipts` row has
+`domain='wordbooks'`. Other domains' receipts are preserved and do not block it.
+PostgreSQL locks both tables before checking and changing the schema. Populated
+Wordbooks or Wordbook receipts require coordinated backup recovery; do not delete
+internal data to satisfy the release gate.
+
+This empty-state path supports the disposable PostgreSQL release round-trip gate.
+It does not prove that external clients have no pending commands. Reassess this
+rollback policy before distributing lifetime-aware clients; an empty server alone
+cannot establish that dropping identities is safe for released clients.
+
 ### Portable instant columns
 
 Application ORM instant columns use `AppDateTime` from `app/db/types.py`, not
