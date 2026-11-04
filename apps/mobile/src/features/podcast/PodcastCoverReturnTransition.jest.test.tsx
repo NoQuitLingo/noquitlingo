@@ -1,12 +1,13 @@
 import type { PropsWithChildren } from "react";
 import { act, renderHook, screen } from "@testing-library/react-native";
-import { Platform, StyleSheet, type View } from "react-native";
+import { Platform, StyleSheet, type View, type ViewStyle } from "react-native";
 import type { AnimatedRef } from "react-native-reanimated";
 import * as Worklets from "react-native-worklets";
 import { authService, type PodcastEpisode } from "@lumoralingo/api";
 import { usePodcastStore } from "@lumoralingo/store";
 import {
   PodcastCoverReturnProvider,
+  PodcastPlayerSurfaceHost,
   usePodcastCoverReturn,
 } from "./PodcastCoverReturnTransition";
 
@@ -30,6 +31,14 @@ jest.mock("react-native-reanimated", () => {
   return {
     ...require("react-native-reanimated/mock"),
     useReducedMotion: () => false,
+    // The default mock does not interpolate; these fades use clamped ranges.
+    interpolate: (
+      value: number,
+      [start, end]: number[],
+      [from, to]: number[],
+    ) =>
+      from +
+      (to - from) * Math.max(0, Math.min(1, (value - start) / (end - start))),
     useSharedValue: (value: unknown) => React.useRef({ value }).current,
     useAnimatedRef: () =>
       React.useMemo(
@@ -72,7 +81,12 @@ function targetRef(bounds: Bounds): AnimatedRef<View> {
 }
 
 function wrapper({ children }: PropsWithChildren) {
-  return <PodcastCoverReturnProvider>{children}</PodcastCoverReturnProvider>;
+  return (
+    <PodcastCoverReturnProvider>
+      {children}
+      <PodcastPlayerSurfaceHost />
+    </PodcastCoverReturnProvider>
+  );
 }
 
 beforeEach(() => {
@@ -130,6 +144,43 @@ function floatingStyle() {
 function floatingOpacity() {
   return floatingStyle().opacity;
 }
+
+it.each(["android", "ios"] as const)(
+  "keeps the full-player fade ordered with native mounts on %s",
+  async (platform) => {
+    jest.replaceProperty(Platform, "OS", platform);
+    const { result, mini, rerender } = await prepareReturn();
+    const owner = {};
+    act(() => result.current.updateSurface(owner, null, true));
+    act(() => result.current.returnToMiniPlayer(42, jest.fn()));
+    act(() => pendingRN.shift()!());
+    await act(async () => {
+      result.current.removeSurface(owner);
+      result.current.registerTarget({ ...mini, visible: true });
+    });
+    act(() => {
+      result.current.handoff.progress.value = 0.6;
+    });
+    rerender(undefined);
+
+    // The route has gone, but the outgoing surface remains during cover motion.
+    // Assert the update grouping: a separate static prop cannot keep opacity
+    // out of Reanimated's synchronous path. Native pixels require device checks.
+    const fadeUpdate = screen
+      .getByTestId("podcast-player-surface", {
+        includeHiddenElements: true,
+      })
+      .props.style.flat(Infinity)
+      .find((update: ViewStyle) => update?.opacity !== undefined);
+    expect(fadeUpdate.opacity).toBe(0);
+    if (platform === "android") {
+      expect(fadeUpdate.backfaceVisibility).toBe("visible");
+    } else {
+      expect(fadeUpdate).not.toHaveProperty("backfaceVisibility");
+    }
+    expect(floatingStyle()).not.toHaveProperty("backfaceVisibility");
+  },
+);
 
 it("lands the opening cover on the full image face with matching corners", async () => {
   const { result, mini, full, rerender } = await prepareReturn();

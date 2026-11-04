@@ -573,7 +573,12 @@ export function PodcastCoverReturnProvider({
     ],
   );
 
-  const surfaceStyle = useAnimatedStyle(() => ({
+  // Keep Android's full-screen fade ordered with React's native mounts, just
+  // like mini-player chrome. A synchronous opacity update can otherwise be
+  // overwritten for one frame by an older mount while the cover keeps moving.
+  // This default-valued prop must share the opacity update to bypass that path.
+  const orderedSurfaceFade = Platform.OS === "android";
+  const surfaceStyle = useAnimatedStyle<ViewStyle>(() => ({
     opacity: active.value
       ? interpolate(
           progress.value,
@@ -584,6 +589,7 @@ export function PodcastCoverReturnProvider({
       : surfaceShown.value
         ? 1
         : 0,
+    ...(orderedSurfaceFade ? { backfaceVisibility: "visible" } : {}),
   }));
   const surfaceProps = useAnimatedProps<ViewProps>(() => ({
     pointerEvents: !active.value && surfaceShown.value ? "auto" : "none",
@@ -615,6 +621,7 @@ export function PodcastCoverReturnProvider({
 
   const surfaceElement = surface ? (
     <Animated.View
+      testID="podcast-player-surface"
       style={[StyleSheet.absoluteFill, { zIndex: 60 }, surfaceStyle]}
       animatedProps={surfaceProps}
     >
