@@ -2,7 +2,8 @@
 
 ## Status and mandate
 
-**Runtime execution is in progress; the audit is not complete. Completed repairs
+**The audit is not complete. Broad runtime execution is paused pending a
+user-selected, explicitly approved observation-led Desktop pilot. Completed repairs
 have separate artifact-bound verification. Partial assertions, prerequisite checks
 and regression gates do not establish complete scenario or breadth qualification.**
 
@@ -18,18 +19,105 @@ with SHA-256 `3c6058916e42c8c0d4cc6c771d621e8cbfe9bf7bdbf6954421e34e86cc9f7304`.
 Freeze each later fix/build separately; a checkout, installed client, production
 backend and delivery Worker can have different versions.
 
-The user explicitly permits **device-specific verification subagents, pipeline
-parallelism, running a real backend when needed, and real local/dev accounts**.
-These are the execution methods for the audit, not permission for production
-fault injection, deployment, device resets or unbounded provider jobs. The user
-subsequently authorized autonomous execution and demonstrated-defect repairs,
-requested no questions or interim conversational reports, and required a normal
-commit after each completed logical part. At most **three verification subagents**
-may run concurrently. Continue through all approved available work rather than
-stopping at a pilot; notifications may report progress and important information.
-Do not bypass hooks, weaken contracts or fabricate qualification to satisfy that
-completion instruction. Physical iPhone is confirmed unavailable: hardware-only
-cells remain explicitly blocked, without preventing available-device execution.
+The user permits **device-specific verification subagents, pipeline parallelism,
+running a real backend when needed, and real local/dev accounts**. At most **three
+verification subagents** may run concurrently; main owns application changes and
+commits. These permissions do not authorize production faults/deployment, device
+resets, worktrees, unbounded provider jobs, pushes or changes to original data and
+security policy. Physical iPhone is unavailable: hardware-only cells remain
+explicitly blocked, without preventing approved available-device execution.
+
+Earlier autonomous breadth execution and no-question instructions are superseded
+by the current pilot approval gates below. After the user accepts the pilot method
+and authorizes broader execution, retain the full approved scope rather than
+stopping after a few convenient journeys. Do not weaken contracts or fabricate
+qualification to satisfy a completion instruction.
+
+### Current direction: real automation and observation-led diagnosis
+
+The user's starting observation is that offline Desktop shows the book cover in
+Continue / "Pick up where you left off" and most Podcast covers, while Books and
+Comics shelf covers fail to load locally. This is a reported symptom and a lead,
+not a current-artifact reproduction or proof of one shared cache cause.
+
+The primary audit unit is **a real, UI-automated user journey with correlated
+network, storage and rendering observations**. Running test suites, observing
+network connectivity, or logging a successful cache function alone is insufficient.
+Use traces to establish what the user actually received, where its data/bytes came
+from, which dependencies were attempted, and what changes under each fault and
+lifecycle transition. Tests support diagnosis and regression verification; they
+are not the main runtime-audit deliverable.
+
+**Agreed cover intent:** a content cover actually displayed through ordinary
+online UI use should normally remain available locally during offline navigation
+and after a normal quit/relaunch, without clicking Download or invoking special
+preparation. Hold the admitted account/backend and content revision constant.
+This does not promise unseen whole-library acquisition, access after revocation,
+or retention of private no-store avatars. If existing response/admission policy
+conflicts with this intent, identify that conflict explicitly and fix the proper
+owner only after diagnosis; never globally ignore no-store or extend auth leases.
+
+The user selected **Home page** as the first pilot, reviewed the previous
+environment and preservation approach, and then approved starting this pilot only.
+The reported cover discrepancy is its starting lead. Observe Home metadata and
+actually displayed cover variants; do not infer complete Home, Reading or playback
+qualification from these cover observations. Pilot boundaries:
+
+- **Target:** server-connected Desktop, using a source-bound frozen artifact,
+  an owned profile/account/content namespace and the real Windows dev/PostgreSQL
+  backend. Local-Only remains in the broader scope, not an interchangeable pilot.
+- **Acquisition:** ordinary UI actions and actual decoded/displayed covers.
+  No diagnostic prefetch, direct business-data seeding, forced cache warming,
+  durable-row polling, or extra waits until a cache result turns green. Record
+  natural foreground opportunity and actual publication timing.
+- **Two distinct faults:** selected-backend-only failure while other networking
+  remains available; and external-network unavailability for the owned client,
+  keeping necessary loopback services available. Independently prove each scope
+  across participating renderer, Electron main, Service Worker and native
+  transports. An API 503, browser offline toggle or connectivity flag alone is
+  not whole-client offline evidence. If a safe control cannot establish the
+  required scope, report that variant blocked rather than changing host policy.
+- **Two lifecycle observations per fault:** warm navigation/return in an existing
+  session and a complete normal quit/relaunch preserving the same owned storage.
+  This is an online baseline plus four fault/lifecycle observations, not four
+  independent product scenarios. Abrupt kills/clock/storage faults are not part
+  of this initial pilot unless separately declared later.
+- **Observation strategy:** reuse passive network/request and existing owner
+  diagnostics first. Add small bounded, opt-in, privacy-safe instrumentation only
+  for missing attribution. Use profiling for a concrete timing/work question;
+  neither maximal logging nor a full performance suite is a default prerequisite.
+- **Evidence:** actual UI/decode state joined to cover candidate/variant identity,
+  admission/revision, storage publication and reopening, request attempts versus
+  genuine receipts, failures and recovery. A blob/local URI label is not proof of
+  durable bytes. Storage inspection is a separately declared diagnostic phase,
+  not a means of creating or warming the measured state.
+
+**Approval gates:** the user approved starting the Home-only pilot after the
+environment review. Preserve the old artifacts/data/evidence; use a fresh owned
+profile, source-bound services and append-only attempt receipts. Successful
+controlled external delivery does not qualify the embedded-sidecar startup path.
+Run only this pilot. Broader execution waits for the user's acceptance of
+its demonstrated workflow, including honest limitations, and explicit go-ahead.
+Retain **all clients, Desktop first**: full applicable Desktop/Mobile journeys,
+targeted standalone Web checks and the extension's separate ownership scope.
+
+For a demonstrated defect, the approved sequence is **fix → verify → commit →
+notify the user**. Preserve the original failure and test the causal explanation
+against a control/refutation before a scoped main-agent fix. Freeze any changed
+artifact/instrumentation identity, repeat the real failing journey and affected
+boundaries, and run the smallest reliable change-scoped static/regression checks.
+Commit a verified logical part through normal hooks; do not silently skip red
+checks or commit an unresolved repair as completed. Notify only the actual outcome,
+with the commit/evidence and any remaining limits. A fix or notification does not
+automatically authorize the broader audit, push or release.
+
+Reuse successful frozen producers; do not rebuild or create diagnostic scaffolding
+without a concrete need. Artifact, source, actor, fault and process-safety checks
+are safeguards for the chosen journey, not substitutes for it. In particular, a
+Local-Only business-SQLite gate is not evidence for server-connected cover
+retention; its historical failure and release limitations remain visible. Linux
+remains on its recorded ownership HOLD. Earlier failures, partial results and
+restoration uncertainty are not rewritten by this planning update.
 
 ### Approved setup choices
 
@@ -138,13 +226,16 @@ aliases. It reconciles 99 route/layout entries, 351 ownership entries, 19
 registered features, six exact legacy seams and 17 helper seams. Candidate drift
 was reconciled without adding routes or inventing runtime outcomes.
 
-The source-derived matrix contains 17 target slots, 4,065 finite branch assertions
-and **48,726 proposed scenario/target/transition campaigns**. These are not atomic
-test counts, execution estimates or passed qualification. Real fixtures,
-applicability, runner bindings and evidence still govern each verdict. The 86
-physical-iPhone campaigns are visibly hardware-blocked; four embedded-native PDF
-recovery target cells require explicit source/runtime qualification. Keep product,
-shared-owner, diagnostic, campaign and executed-assertion counts distinct.
+The current persisted inventory contains 17 target slots, 4,065 finite branch
+assertions and **48,733 proposed scenario/target/transition campaigns**. The earlier
+48,726 count preceded seven additional iOS-simulator recovery campaigns. These are
+not atomic test counts, execution estimates or passed qualification. The ddd1063
+source reconciliation remains a scoped proposal, not runtime qualification or
+canonical promotion. Real fixtures, applicability, runner bindings and evidence
+still govern each verdict. The 86 physical-iPhone campaigns are hardware-blocked;
+three embedded-native PDF recovery target cells still require explicit
+source/runtime qualification. Keep product, shared-owner, diagnostic, campaign
+and executed-assertion counts distinct.
 
 The mandate remains all supported Desktop/Mobile local-first journeys, not
 cover-only work, with the approved targeted standalone Web depth. Nineteen
@@ -210,9 +301,11 @@ These are coverage requirements, not a claim that Web needs only six test cases:
 
 Do not add exhaustive standalone-browser OS/engine, physical eviction, PWA cold
 launch or multi-day soak campaigns without a new scope decision. Shared Web UI
-still runs the complete applicable Desktop journeys. Full matching Web/shared
-regression gates remain required for touched code; reduced runtime qualification
-is not permission to skip package tests or silently weaken browser data safety.
+still runs the complete applicable Desktop journeys. Reliable change-scoped
+regression/static checks remain required for touched code; widen to package/shared
+or full gates for broad/shared impact, uncertain coverage or an explicit request.
+Reduced runtime qualification is not permission to skip relevant checks or weaken
+browser data safety, and full suites are not the default cover-pilot workflow.
 
 ### Client targets
 
@@ -359,6 +452,16 @@ observer, existing backend request IDs, and `enablePersistenceTrace()` /
 persistence; it does not already trace the entire application. The API observer
 currently provides pathname-level completion data, not a complete sanitized,
 correlated native/edge request ledger.
+
+For the cover pilot, join the normal UI action and actual visible/decode milestone
+to candidate selection → admission → memory/durable read or miss → remote
+acquisition → publication → later reopen → decode/display. Observe only stages
+that actually occur; unknown attribution stays unknown. Compare Continue and
+shelf usage by exact item/revision and selected variant, not title alone or assumed
+cache-key equality. List/large cover selection and Podcast artwork admission can
+differ. A working control is useful but does not qualify another owner. Add only
+the missing opt-in events, using run-local aliases and finite result categories;
+never export account IDs, paths, credentials, signed URLs or content payloads.
 
 Distinguish four independent signals: OS connectivity, app/Query online/focus
 state, selected backend reachability and actual request outcome. A device can be
@@ -529,35 +632,51 @@ turning observations into CI thresholds; do not change existing budgets to pass.
    supported target/device list, expected local/transient/online-only guarantees,
    fixture ownership and environment-restoration checklist. Unresolved product
    promises and missing targets are visible blockers for their cells.
-2. **Observability and pilot.** Add minimal passive missing hooks, then run a small
-   known-good/known-bad pilot on each client to prove attribution and fault isolation.
-   Pilot results are not full coverage. Check privacy, overhead and dropped events.
-3. **Breadth audit.** Execute the full applicable manifest in bounded domain/client
-   batches. Every row receives evidence or an explicit fail/blocked/unverified
-   result. Keep first failures; no retrying a measured journey into a pass.
-4. **Deep causal diagnosis.** Investigate all failures and uncategorized requests,
-   reconcile producer/consumer identity and durable publication, and verify each
-   proposed cause against a control/refutation. Cluster only proven shared causes.
-5. **Fix review and implementation.** Record concrete causes, affected consumers,
-   expected behavior changes and regression cases. The user's autonomous execution
-   authorization permits scoped demonstrated-defect fixes without an additional
-   question. Make changes at the correct owner; preserve no-store,
-   revision/admission and write rules. Verification agents do not implement or
-   commit application fixes.
-6. **Requalification.** Rerun each original failing journey and all affected clients
-   plus shared contract/full matching gates. Exercise actual writer → backend →
-   other-client consumption for shared mutations. Repeat cold/outage/reconnect
-   paths on matching release-facing artifacts; do not transfer a Web pass to native.
-7. **Handoff.** Publish coverage, causes, before/after evidence, remaining limitations
-   and exact build/device identities. Commit each completed logical part through
-   normal hooks. Push, merge, production deployment and release remain separate
-   unauthorized decisions.
+2. **Observability and approved pilot.** For the selected server-connected Desktop
+   Home-page pilot, agree its precise journey and assertion boundaries. Present
+   concrete real-UI automation, fault scopes, expected results, observers and
+   ownership/closeout, then obtain execution approval. Observe the online baseline plus warm and normal cold
+   behavior under the two separately proved fault conditions. Use a relevant
+   natural working control where available, not a fabricated successful response.
+   Add only missing passive hooks; report overhead, dropped events and unknowns.
+   Pilot results are not full coverage. Diagnose/fix a demonstrated pilot defect
+   using phases 4–6, but do not start breadth until the user accepts the method.
+3. **Breadth audit after acceptance.** Once the user accepts the demonstrated pilot
+   workflow and authorizes broader execution, automate full applicable journeys in
+   bounded domain/client batches, Desktop first. Every row receives real evidence
+   or an explicit fail/blocked/unverified result. Keep first failures; do not retry
+   a measured journey into a pass or substitute suite totals for UI observations.
+4. **Deep causal diagnosis.** Investigate observed failures and uncategorized
+   requests, reconcile producer/consumer identity, durable publication/reopen and
+   rendering, and verify each proposed cause against a control/refutation. Cluster
+   only proven shared causes; a source hypothesis or log label is not causation.
+5. **Scoped fix.** Record the concrete cause, affected consumers, expected change
+   and regression boundaries before implementation. The user authorizes main to
+   fix demonstrated defects without a separate per-fix question. Preserve the
+   original failing evidence, freeze the changed candidate/patch identity, and
+   change the correct owner while preserving privacy, revision/admission and write
+   rules. Verification agents do not implement or commit application fixes.
+6. **Verify → commit → notify.** Repeat the original real UI journey and affected
+   client boundaries, then run reliable change-scoped static/regression checks.
+   Use broader gates only where impact/coverage warrants them. For shared writes,
+   exercise real writer → backend → independent reader. Repeat affected
+   cold/outage/reconnect paths on matching artifacts; a Web pass is not native
+   evidence. After successful verification and closeout, commit the logical part
+   through normal hooks and notify the user with the actual outcome, commit,
+   evidence and remaining limits. A blocked/unresolved repair is not completed;
+   a notification does not authorize breadth, push or release.
+7. **Coverage/restoration handoff.** Publish accountable coverage, causes,
+   before/after evidence, limitations and exact build/device identities, and
+   independently verify environment restoration. Push, merge, production
+   deployment and release remain separate unauthorized decisions.
 
 ### Parallel execution: one pipeline per client lane
 
-The user explicitly requested pipeline parallelism and verification subagents.
-Use a deterministic workflow once execution starts, with independent lanes on
-the supplied machines—not all devices run serially by the parent.
+The user previously requested pipeline parallelism and verification subagents.
+Retain that execution method after pilot acceptance and authorization of breadth,
+with independent lanes on the supplied machines and at most three verification
+children. The first pilot has one owned controller; the diagram below describes
+later breadth, not permission to start every client during pilot design.
 
 ```text
 Freeze candidate + real dev backend ready + fixture ownership
@@ -682,8 +801,12 @@ Deliver:
 
 - scenario/client coverage manifest, with declared cache layers and guarantees;
 - source/build/backend/Worker/device/version and artifact hash manifest;
-- sanitized request/storage/render/replay timelines and per-scenario counters;
-- expected versus observed behavior, latency/cost samples and dropped-event count;
+- actual UI automation action ledger and visible/decode/readiness outcomes;
+- sanitized, correlated request/storage/render/replay timelines and per-scenario
+  counters, separating attempted requests, genuine receipts and local reopening;
+- expected versus observed behavior, latency/cost samples, observer overhead,
+  dropped-event counts and unexplained attribution;
+- pilot workflow acceptance and broader-execution authorization checkpoints;
 - verified cause list with affected consumers, evidence, rejected alternatives and
   proposed/final fixes; initial cover leads are not automatically confirmed runtime causes;
 - before/after qualification and exact cross-client mutation receipts/effects;
