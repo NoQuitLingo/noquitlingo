@@ -627,7 +627,11 @@ export function PodcastTranscriptActionDock({
             type="button"
             onClick={onReturnToPlaying}
             aria-label={t("player:actions.backToPlaying")}
-            title={t("player:actions.backToPlaying")}
+            aria-keyshortcuts="F"
+            title={t("player:hotkeys.shortcutHint", {
+              action: t("player:actions.backToPlaying"),
+              shortcut: "F",
+            })}
             className={`${secondaryClass} text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary`}
           >
             <LocateFixed aria-hidden="true" className="h-3.5 w-3.5" />

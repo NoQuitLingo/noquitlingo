@@ -60,7 +60,11 @@ import {
 import type { Collocation, ContentBlock } from "../../components/content/types";
 
 // Import the component directly (not the class)
-import { AudioPlayerUI } from "../../components/content/renderers/AudioContentRenderer";
+import {
+  AudioPlayerUI,
+  type AudioTranscriptControls,
+  type AudioTranscriptRevealTrigger,
+} from "../../components/content/renderers/AudioContentRenderer";
 import {
   PodcastIntensiveHeader,
   type PodcastTranscriptVisibility,
@@ -529,6 +533,9 @@ export default function UnifiedPlayerView() {
   );
   const [replayRevealedSegmentIndexes, setReplayRevealedSegmentIndexes] =
     useState<Set<number>>(new Set());
+  const [manuallyRevealedSegmentIndexes, setManuallyRevealedSegmentIndexes] =
+    useState<ReadonlySet<number>>(new Set());
+  const transcriptControlsRef = useRef<AudioTranscriptControls | null>(null);
   const [focusReplayTask, setFocusReplayTask] = useState<ReplayTask | null>(
     null,
   );
@@ -786,6 +793,7 @@ export default function UnifiedPlayerView() {
       transcriptVisibilityRef.current = next;
       setTranscriptVisibility(next);
       setReplayRevealedSegmentIndexes(new Set());
+      setManuallyRevealedSegmentIndexes(new Set());
     },
     [],
   );
@@ -799,6 +807,7 @@ export default function UnifiedPlayerView() {
     transcriptVisibilityRef.current = nextVisibility;
     setTranscriptVisibility(nextVisibility);
     setReplayRevealedSegmentIndexes(new Set());
+    setManuallyRevealedSegmentIndexes(new Set());
     cancelFocusReplayFlow();
     setRevealedUnclearKeys(new Set());
     setManualClipEvidenceBySegment(new Map());
@@ -913,6 +922,44 @@ export default function UnifiedPlayerView() {
       bundle?.title,
       sourceType,
       subtitleSyncedSegments,
+    ],
+  );
+
+  const handleTranscriptReveal = useCallback(
+    (segmentIndex: number, trigger: AudioTranscriptRevealTrigger) => {
+      if (
+        sourceType !== "podcast" ||
+        transcriptVisibility !== "mask" ||
+        manuallyRevealedSegmentIndexes.has(segmentIndex) ||
+        replayRevealedSegmentIndexes.has(segmentIndex)
+      )
+        return;
+      const segment = subtitleSyncedSegments[segmentIndex];
+      if (!segment || !activityResourceId) return;
+      setManuallyRevealedSegmentIndexes(
+        (previous) => new Set([...previous, segmentIndex]),
+      );
+      mediaActivity.subtitleRevealed({
+        sourceId: "web:unified-player",
+        resource: {
+          type: "podcast_episode",
+          id: activityResourceId,
+          title: bundle?.title,
+        },
+        segmentIndex: segment.index,
+        startSec: segment.startTime,
+        endSec: segment.endTime,
+        trigger,
+      });
+    },
+    [
+      activityResourceId,
+      bundle?.title,
+      manuallyRevealedSegmentIndexes,
+      replayRevealedSegmentIndexes,
+      sourceType,
+      subtitleSyncedSegments,
+      transcriptVisibility,
     ],
   );
 
@@ -1394,6 +1441,10 @@ export default function UnifiedPlayerView() {
         activeSegmentIndex: audioState.activeSegmentIndex,
         segments: subtitleSyncedSegments,
         transcriptVisibleRange,
+        transcriptVisibility:
+          sourceType === "podcast" ? transcriptVisibility : undefined,
+        manuallyRevealedSegmentIndexes,
+        replayRevealedSegmentIndexes,
         subtitleOffsetSeconds,
         intensiveListening: {
           enabled: sourceType === "podcast",
@@ -1432,9 +1483,16 @@ export default function UnifiedPlayerView() {
       subtitleOffsetSeconds,
       subtitleSyncedSegments,
       transcriptVisibleRange,
+      transcriptVisibility,
+      manuallyRevealedSegmentIndexes,
+      replayRevealedSegmentIndexes,
       unclearMarks.length,
     ],
   );
+  const transcriptPresentationSignature =
+    mediaActivityContribution?.state?.type === "media"
+      ? `${mediaActivityContribution.state.transcriptVisibility || ""}:${mediaActivityContribution.state.surroundingSegments.map((segment) => `${segment.index}=${segment.textVisible}`).join(",")}`
+      : "";
   const mediaActivitySignature = useMemo(
     () =>
       [
@@ -1449,6 +1507,7 @@ export default function UnifiedPlayerView() {
         subtitleOffsetSeconds,
         transcriptVisibleRange?.start ?? "",
         transcriptVisibleRange?.end ?? "",
+        transcriptPresentationSignature,
         activitySelectedLookup?.term || "",
         lookupItems.length,
         bookmarkedSentences.length,
@@ -1468,6 +1527,7 @@ export default function UnifiedPlayerView() {
       sourceType,
       subtitleOffsetSeconds,
       transcriptVisibleRange,
+      transcriptPresentationSignature,
       unclearMarks.length,
     ],
   );
@@ -2022,6 +2082,7 @@ export default function UnifiedPlayerView() {
 
       const shouldResume = audioState.isPlaying;
       audioActions.seekToSegment(target);
+      transcriptControlsRef.current?.followSegment(target);
       if (shouldResume) {
         void audioActions.play();
       }
@@ -2063,6 +2124,7 @@ export default function UnifiedPlayerView() {
 
       const shouldResume = audioState.isPlaying;
       audioActions.seekToSegment(target);
+      transcriptControlsRef.current?.followSegment(target);
       if (shouldResume) {
         void audioActions.play();
       }
@@ -3012,7 +3074,14 @@ export default function UnifiedPlayerView() {
     playbackRate: audioState.playbackRate,
     onPlaybackRateChange: handlePlaybackRateChange,
     onToggleSegmentLoop: audioActions.toggleSegmentLoop,
+    onReturnToPlaying: () => transcriptControlsRef.current?.returnToPlaying(),
     onKeyboardSeek: (event) => {
+      updateSentenceNavigationAnchorForTime(event.toPositionSeconds);
+      if (sentenceNavIndexRef.current != null) {
+        transcriptControlsRef.current?.followSegment(
+          sentenceNavIndexRef.current,
+        );
+      }
       emitReplayForBackwardSeek(
         event.fromPositionSeconds,
         event.toPositionSeconds,
@@ -3303,6 +3372,11 @@ export default function UnifiedPlayerView() {
                 sourceType === "podcast" ? transcriptVisibility : "show"
               }
               replayRevealedSegmentIndexes={replayRevealedSegmentIndexes}
+              manuallyRevealedSegmentIndexes={manuallyRevealedSegmentIndexes}
+              onMaskedPeek={
+                sourceType === "podcast" ? handleTranscriptReveal : undefined
+              }
+              transcriptControlsRef={transcriptControlsRef}
               showPodcastIntensiveControls={sourceType === "podcast"}
               podcastKeymapMode={settings.podcastKeymapMode || "vim"}
               podcastUnclearCount={sortedUnclearMarks.length}

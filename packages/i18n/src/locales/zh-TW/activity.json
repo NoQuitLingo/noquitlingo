@@ -188,6 +188,8 @@
       "itemOpenedWithTitle": "開啟了《{{title}}》"
     },
     "media": {
+      "subtitleRevealed": "顯示了一條字幕",
+      "subtitleRevealedNumbered": "顯示了第 {{segment}} 條字幕",
       "segmentReplayed": "回聽了一個片段",
       "segmentReplayedNumbered": "回聽了第 {{segment}} 個片段",
       "segmentRepeated": "{{window}} 秒內重復回聽同一片段 {{count}} 次",

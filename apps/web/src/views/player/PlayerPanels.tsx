@@ -1382,6 +1382,10 @@ export function HotkeyHelpModal({
             <div className="text-text-muted">{t("player:hotkeys.seek")}</div>
             <div className="font-mono">{t("player:hotkeys.arrows")}</div>
             <div className="text-text-muted">
+              {t("player:actions.backToPlaying")}
+            </div>
+            <div className="font-mono">F</div>
+            <div className="text-text-muted">
               {t("player:hotkeys.loopSentence")}
             </div>
             <div className="font-mono">L</div>

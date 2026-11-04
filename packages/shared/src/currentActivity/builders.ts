@@ -231,6 +231,9 @@ export interface BuildMediaActivityStateInput {
   activeSegmentIndex?: number;
   /** Immutable transcript snapshot; replace the array when entries change. */
   segments: ReadonlyArray<NormalizedMediaSegmentInput>;
+  transcriptVisibility?: MediaActivityState["transcriptVisibility"];
+  manuallyRevealedSegmentIndexes?: ReadonlySet<number>;
+  replayRevealedSegmentIndexes?: ReadonlySet<number>;
   transcriptVisibleRange?: { start: number; end: number } | null;
   subtitleOffsetSeconds?: number;
   intensiveListening?: MediaActivityState["intensiveListening"];
@@ -245,6 +248,19 @@ export function buildMediaActivityState(
   const segments = prepared.entries;
   const requestedIndex = nonNegativeInteger(input.activeSegmentIndex) ?? 0;
   const activePosition = positionByIndex(prepared, requestedIndex) ?? 0;
+  // Visibility belongs to the current presentation, never the cached transcript.
+  // Annotate only the bounded Consumer window, not the full reveal collection.
+  const withVisibility = (segment: TranscriptSegmentActivityState) =>
+    input.transcriptVisibility === undefined
+      ? segment
+      : {
+          ...segment,
+          textVisible:
+            input.transcriptVisibility === "show" ||
+            Boolean(input.manuallyRevealedSegmentIndexes?.has(segment.index)) ||
+            Boolean(input.replayRevealedSegmentIndexes?.has(segment.index)),
+        };
+  const activeSegment = copyEntry(segments[activePosition]);
   return {
     type: "media",
     sourceType: input.sourceType,
@@ -254,12 +270,13 @@ export function buildMediaActivityState(
       durationSec: nonNegativeNumber(input.playback.durationSec),
       playbackRate: nonNegativeNumber(input.playback.playbackRate),
     },
-    activeSegment: copyEntry(segments[activePosition]),
+    activeSegment: activeSegment ? withVisibility(activeSegment) : undefined,
     surroundingSegments: centeredWindow(
       segments,
       activePosition,
       MEDIA_WINDOW_RADIUS * 2 + 1,
-    ),
+    ).map(withVisibility),
+    transcriptVisibility: input.transcriptVisibility,
     transcriptVisibleRange: input.transcriptVisibleRange || undefined,
     subtitleOffsetMs:
       typeof input.subtitleOffsetSeconds === "number" &&

@@ -127,6 +127,15 @@
       "detailSourceId": "web:sentence-review"
     },
     {
+      "id": "settings.device_dictionaries",
+      "path": "/settings/device-dictionaries",
+      "domain": "settings",
+      "activity": "configuring",
+      "journey": "manage_device_dictionaries",
+      "title": "Device dictionaries",
+      "priority": 20
+    },
+    {
       "id": "settings.manage",
       "path": "/settings",
       "domain": "settings",

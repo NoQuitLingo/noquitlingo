@@ -192,6 +192,8 @@
       "itemOpenedWithTitle": "“{{title}}” foi aberto"
     },
     "media": {
+      "subtitleRevealed": "Uma legenda foi revelada",
+      "subtitleRevealedNumbered": "A legenda {{segment}} foi revelada",
       "segmentReplayed": "Um segmento foi reproduzido novamente",
       "segmentReplayedNumbered": "O segmento {{segment}} foi reproduzido novamente",
       "segmentRepeated": "O mesmo segmento foi reproduzido {{count}} vezes em {{window}} segundos",

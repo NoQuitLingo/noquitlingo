@@ -188,6 +188,8 @@
       "itemOpenedWithTitle": "Membuka “{{title}}”"
     },
     "media": {
+      "subtitleRevealed": "Menampilkan subtitel",
+      "subtitleRevealedNumbered": "Menampilkan subtitel {{segment}}",
       "segmentReplayed": "Memutar ulang sebuah segmen",
       "segmentReplayedNumbered": "Memutar ulang segmen {{segment}}",
       "segmentRepeated": "Memutar ulang segmen yang sama {{count}} kali dalam {{window}} detik",

@@ -190,6 +190,8 @@
       "itemOpenedWithTitle": "Opened “{{title}}”"
     },
     "media": {
+      "subtitleRevealed": "Revealed a subtitle",
+      "subtitleRevealedNumbered": "Revealed subtitle {{segment}}",
       "segmentReplayed": "Replayed a segment",
       "segmentReplayedNumbered": "Replayed segment {{segment}}",
       "segmentRepeated": "Replayed the same segment {{count}} times within {{window}} seconds",

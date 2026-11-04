@@ -188,6 +188,8 @@
       "itemOpenedWithTitle": "เปิด “{{title}}” แล้ว"
     },
     "media": {
+      "subtitleRevealed": "แสดงคำบรรยายแล้ว",
+      "subtitleRevealedNumbered": "แสดงคำบรรยายที่ {{segment}} แล้ว",
       "segmentReplayed": "เล่นช่วงหนึ่งซ้ำแล้ว",
       "segmentReplayedNumbered": "เล่นช่วงที่ {{segment}} ซ้ำแล้ว",
       "segmentRepeated": "เล่นช่วงเดิมซ้ำ {{count}} ครั้งภายใน {{window}} วินาที",

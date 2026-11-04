@@ -198,6 +198,8 @@
       "itemOpenedWithTitle": "تم فتح «{{title}}»"
     },
     "media": {
+      "subtitleRevealed": "تم إظهار سطر ترجمة",
+      "subtitleRevealedNumbered": "تم إظهار سطر الترجمة {{segment}}",
       "segmentReplayed": "تمت إعادة تشغيل مقطع",
       "segmentReplayedNumbered": "تمت إعادة تشغيل المقطع {{segment}}",
       "segmentRepeated": "تمت إعادة تشغيل المقطع نفسه {{count}} مرة خلال {{window}} ثانية",

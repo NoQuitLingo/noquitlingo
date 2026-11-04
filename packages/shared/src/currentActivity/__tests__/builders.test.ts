@@ -180,6 +180,50 @@ describe("prepared activity snapshots", () => {
     expect(result.playback.positionSec).toBe(205);
   });
 
+  it("projects reveal visibility only on the bounded transcript window without changing cached text", () => {
+    const segments = Array.from({ length: 100 }, (_, index) => ({
+      index,
+      text: `Segment ${index}.`,
+    }));
+    const input = {
+      segments,
+      playback: { isPlaying: true },
+      activeSegmentIndex: 40,
+    };
+    const masked = buildMediaActivityState({
+      ...input,
+      transcriptVisibility: "mask",
+      manuallyRevealedSegmentIndexes: new Set([39, 90]),
+      replayRevealedSegmentIndexes: new Set([41]),
+    });
+    expect(masked.transcriptVisibility).toBe("mask");
+    expect(masked.activeSegment?.textVisible).toBe(false);
+    expect(
+      masked.surroundingSegments.map(({ index, textVisible }) => [
+        index,
+        textVisible,
+      ]),
+    ).toEqual([
+      [37, false],
+      [38, false],
+      [39, true],
+      [40, false],
+      [41, true],
+      [42, false],
+      [43, false],
+    ]);
+    const shown = buildMediaActivityState({
+      ...input,
+      transcriptVisibility: "show",
+    });
+    expect(
+      shown.surroundingSegments.every((segment) => segment.textVisible),
+    ).toBe(true);
+    expect(buildMediaActivityState(input).activeSegment).not.toHaveProperty(
+      "textVisible",
+    );
+  });
+
   it("preserves timing normalization, sparse indices and first duplicate selection", () => {
     const segments = [
       { index: 7, text: " First. ", startSeconds: 5, endSeconds: 2 },

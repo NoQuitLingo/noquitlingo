@@ -13,10 +13,12 @@ import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
 import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
+import { verifyPodcastIntensiveInteractions } from "./podcast-intensive-interactions.mjs";
 
 const HOST = "127.0.0.1";
 const podcastEpisodeId = "9319";
 const podcastTitle = "Desktop Full Player Analytics";
+const publisherAudioUrl = "https://media.example.test/desktop-podcast.mp3";
 const contentRevision = "a".repeat(64);
 const reviewItem = {
   id: 8101,
@@ -319,6 +321,7 @@ async function handleApiRoute(req, res, url, state) {
 
   if (url.pathname === "/api/settings/preferences") {
     sendJson(res, {
+      schema_version: 1,
       revision: 0,
       preferences: {},
       field_updated_at: {},
@@ -334,6 +337,11 @@ async function handleApiRoute(req, res, url, state) {
 
   if (url.pathname === "/api/vocabulary/unfamiliar-items") {
     sendJson(res, { items: [], total: 0, limit: 500, offset: 0 });
+    return true;
+  }
+
+  if (url.pathname === "/api/vocabulary/usages") {
+    sendJson(res, []);
     return true;
   }
 
@@ -409,7 +417,7 @@ async function handleApiRoute(req, res, url, state) {
           id: Number(podcastEpisodeId),
           guid: "desktop-analytics-fixture",
           title: podcastTitle,
-          audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
+          audio_url: publisherAudioUrl,
           duration_seconds: 180,
           transcript_status: "completed",
         },
@@ -444,6 +452,15 @@ async function handleApiRoute(req, res, url, state) {
     return true;
   }
 
+  if (url.pathname === "/api/podcast/alignment/capability") {
+    sendJson(res, {
+      available: false,
+      window_seconds: 15,
+      max_window_seconds: 30,
+    });
+    return true;
+  }
+
   if (url.pathname === "/api/voice/captions/capability") {
     sendJson(res, { enabled: false, mode: "streaming", max_seconds: 120 });
     return true;
@@ -461,7 +478,7 @@ async function handleApiRoute(req, res, url, state) {
         id: `podcast:${podcastEpisodeId}`,
         source_type: "podcast",
         title: podcastTitle,
-        audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
+        audio_url: publisherAudioUrl,
         blocks: podcastSegments,
         metadata: {
           episode_id: Number(podcastEpisodeId),
@@ -490,6 +507,13 @@ async function handleApiRoute(req, res, url, state) {
         ETag: `"${contentRevision}"`,
       },
     );
+    return true;
+  }
+
+  if (
+    url.pathname === `/api/podcast/episode/${podcastEpisodeId}/playback-token`
+  ) {
+    sendJson(res, { media_token: "desktop-fixture-media" });
     return true;
   }
 
@@ -763,6 +787,7 @@ async function run() {
         LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
         LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
         LUMORALINGO_DESKTOP_TRAY: "false",
+        LUMORALINGO_DESKTOP_CONTEXT_INSPECTOR: "true",
         LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
         LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
         LUMORALINGO_DESKTOP_APP_DATA_DIR: userDataDir,
@@ -770,7 +795,18 @@ async function run() {
       },
     });
 
-    const window = await electronApp.firstWindow();
+    await waitForCondition(
+      () => electronApp.windows().some((page) => page.url() === waitUrl),
+      "the main Electron window should load the fixture wait page",
+    );
+    const window = electronApp.windows().find((page) => page.url() === waitUrl);
+    window.on("pageerror", (error) =>
+      console.error("Player runtime error:", error.message),
+    );
+    window.on("console", (message) => {
+      if (message.type() === "error")
+        console.error("Player console error:", message.text());
+    });
     await window.waitForFunction(
       (targetUrl) =>
         window.location.href === targetUrl &&
@@ -799,6 +835,7 @@ async function run() {
         cloudSyncEnabled: true,
         localMergeRequired: false,
         unclearMarkAutoReplayCount: 1,
+        podcastProxyPlaybackEnabled: true,
       };
       const saved = await shell.saveSettingsSnapshot(settings);
       window.localStorage.setItem("user_settings", JSON.stringify(settings));
@@ -824,6 +861,19 @@ async function run() {
     assert.equal(configured, true, "desktop runtime settings should save");
 
     await window.addInitScript(() => {
+      window.__podcastInputKeys = [];
+      window.addEventListener(
+        "keydown",
+        (event) => {
+          if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+            window.__podcastInputKeys.push({
+              key: event.key,
+              at: performance.now(),
+            });
+          }
+        },
+        true,
+      );
       class FakeAudio extends EventTarget {
         preload = "";
         duration = 180;
@@ -832,6 +882,7 @@ async function run() {
         ended = false;
         privateSrc = "";
         privateCurrentTime = 0;
+        seeks = [];
 
         constructor(src) {
           super();
@@ -860,6 +911,10 @@ async function run() {
 
         set currentTime(value) {
           this.privateCurrentTime = Math.max(0, Number(value) || 0);
+          this.seeks.push({
+            time: this.privateCurrentTime,
+            at: performance.now(),
+          });
           this.dispatchEvent(new Event("timeupdate"));
         }
 
@@ -908,7 +963,7 @@ async function run() {
     const isEpisodeAudioPaused = () =>
       window.evaluate((episodeId) => {
         const episodeAudio = window.__podcastTestAudios?.find((audio) =>
-          audio.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+          audio.src.includes(`/api/podcast/episode/${episodeId}/`),
         );
         return episodeAudio?.paused ?? null;
       }, podcastEpisodeId);
@@ -916,7 +971,7 @@ async function run() {
       window.waitForFunction(
         ({ episodeId, paused }) => {
           const episodeAudio = window.__podcastTestAudios?.find((audio) =>
-            audio.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+            audio.src.includes(`/api/podcast/episode/${episodeId}/`),
           );
           return episodeAudio?.paused === paused;
         },
@@ -1074,7 +1129,7 @@ async function run() {
     const manualScrollTop = await scroller.evaluate((node) => node.scrollTop);
     await window.evaluate((episodeId) => {
       const audio = window.__podcastTestAudios.find((item) =>
-        item.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+        item.src.includes(`/api/podcast/episode/${episodeId}/`),
       );
       audio.currentTime = 9.5;
     }, podcastEpisodeId);
@@ -1131,7 +1186,7 @@ async function run() {
       await window.evaluate(
         (episodeId) =>
           window.__podcastTestAudios.find((audio) =>
-            audio.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+            audio.src.includes(`/api/podcast/episode/${episodeId}/`),
           ).currentTime,
         podcastEpisodeId,
       ),
@@ -1142,7 +1197,7 @@ async function run() {
     await window.waitForFunction(
       (episodeId) =>
         window.__podcastTestAudios.find((audio) =>
-          audio.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+          audio.src.includes(`/api/podcast/episode/${episodeId}/`),
         ).currentTime > 100,
       podcastEpisodeId,
     );
@@ -1151,7 +1206,7 @@ async function run() {
     });
     await window.waitForFunction((episodeId) => {
       const time = window.__podcastTestAudios.find((audio) =>
-        audio.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+        audio.src.includes(`/api/podcast/episode/${episodeId}/`),
       ).currentTime;
       return time > 40 && time < 50;
     }, podcastEpisodeId);
@@ -1242,6 +1297,20 @@ async function run() {
       false,
       "persistent analytics must not contain the looked-up learning content",
     );
+
+    const inspector = electronApp
+      .windows()
+      .find((page) => page.url().includes("context-inspector"));
+    assert(inspector, "the real Context Inspector must be running");
+    await verifyPodcastIntensiveInteractions({
+      page: window,
+      inspector,
+      episodeId: podcastEpisodeId,
+      segments: podcastSegments,
+      outputDirectory:
+        process.env.LL_PODCAST_INTERACTION_OUTPUT ||
+        join(workspaceRoot, ".tmp", "podcast-intensive-interactions"),
+    });
 
     await window.goto(`${baseUrl}/review/sentences`, {
       waitUntil: "domcontentloaded",

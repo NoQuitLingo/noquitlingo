@@ -30,7 +30,10 @@ vi.mock("react-virtuoso", async () => {
   };
 });
 
-import { AudioPlayerUI } from "./AudioContentRenderer";
+import {
+  AudioPlayerUI,
+  type AudioTranscriptControls,
+} from "./AudioContentRenderer";
 
 const bundle = {
   id: "podcast-intensive-interactions",
@@ -192,6 +195,50 @@ describe("Podcast intensive transcript interactions", () => {
       />,
     );
     expect(scrollToIndex).not.toHaveBeenCalled();
+  });
+
+  it("delegates explicit reveals to the authoritative owner without seeking", () => {
+    const onMaskedPeek = vi.fn();
+    const { rerender } = render(
+      <AudioPlayerUI
+        {...props}
+        manuallyRevealedSegmentIndexes={new Set()}
+        onMaskedPeek={onMaskedPeek}
+      />,
+    );
+    fireEvent.click(row(0));
+    expect(onMaskedPeek).toHaveBeenCalledExactlyOnceWith(0, "pointer");
+    rerender(
+      <AudioPlayerUI
+        {...props}
+        manuallyRevealedSegmentIndexes={new Set([0])}
+        onMaskedPeek={onMaskedPeek}
+      />,
+    );
+    expect(row(0)).toHaveAttribute("data-audio-segment-visible", "true");
+    fireEvent.keyDown(row(1), { key: "Enter" });
+    expect(onMaskedPeek).toHaveBeenLastCalledWith(1, "keyboard");
+    expect(actions.seekToSegment).not.toHaveBeenCalled();
+    expect(actions.play).not.toHaveBeenCalled();
+  });
+
+  it("restores following through an explicit command even when the playing index is unchanged", () => {
+    const controls = React.createRef<AudioTranscriptControls>();
+    render(<AudioPlayerUI {...props} transcriptControlsRef={controls} />);
+    const scroller = screen.getByTestId("transcript-scroller");
+    scroller.tabIndex = 0;
+    scroller.focus();
+    fireEvent.wheel(scroller, { deltaY: 100 });
+    scrollToIndex.mockClear();
+    act(() => controls.current?.returnToPlaying());
+    expect(scrollToIndex).toHaveBeenCalledWith({
+      index: 0,
+      align: "center",
+      behavior: "auto",
+    });
+    expect(document.activeElement).toBe(scroller);
+    expect(actions.seekTo).not.toHaveBeenCalled();
+    expect(actions.seekToSegment).not.toHaveBeenCalled();
   });
 
   it("lets keyboard users reveal a masked sentence", () => {

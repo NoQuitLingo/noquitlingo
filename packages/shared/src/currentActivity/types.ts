@@ -115,6 +115,8 @@ export interface TranscriptSegmentActivityState {
   startSec?: number;
   endSec?: number;
   text: string;
+  /** Whether the learner can currently read this text in the transcript UI. */
+  textVisible?: boolean;
 }
 
 export interface StudyBasketItemActivityState {
@@ -130,6 +132,7 @@ export interface MediaActivityState {
   playback: PlaybackActivityState;
   activeSegment?: TranscriptSegmentActivityState;
   surroundingSegments: TranscriptSegmentActivityState[];
+  transcriptVisibility?: "mask" | "show";
   transcriptVisibleRange?: { start: number; end: number };
   subtitleOffsetMs?: number;
   intensiveListening?: {

@@ -151,6 +151,7 @@ describe("usePlayerHotkeys", () => {
       playbackRate: 1,
       onPlaybackRateChange: vi.fn(),
       onToggleSegmentLoop: vi.fn(),
+      onReturnToPlaying: vi.fn(),
       audioActions: {
         togglePlay: vi.fn(),
         seekTo: vi.fn(),
@@ -180,6 +181,33 @@ describe("usePlayerHotkeys", () => {
       fromPositionSeconds: 12,
       toPositionSeconds: 10,
     });
+  });
+
+  it("locates with bare F without seeking and leaves modified F available", () => {
+    const params = renderHotkeys();
+    for (const init of [
+      { key: "f" },
+      { key: "f", repeat: true },
+      { key: "f", ctrlKey: true },
+      { key: "f", metaKey: true },
+      { key: "f", altKey: true },
+    ])
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { ...init, bubbles: true }),
+      );
+    expect(params.onReturnToPlaying).toHaveBeenCalledOnce();
+    expect(params.audioActions.seekTo).not.toHaveBeenCalled();
+    expect(params.audioActions.togglePlay).not.toHaveBeenCalled();
+  });
+
+  it("keeps every distinct rapid sentence-navigation tap", () => {
+    const params = renderHotkeys();
+    for (let index = 0; index < 3; index += 1) {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }),
+      );
+    }
+    expect(params.seekPrevSentence).toHaveBeenCalledTimes(3);
   });
 
   it("reports playback toggle hotkeys with the previous playback state", () => {
@@ -473,26 +501,30 @@ describe("usePlayerHotkeys", () => {
     },
   );
 
-  it("keeps B available as a label while Quick Jump is active", () => {
-    const handleSaveCurrentSentence = vi.fn();
-    const setQuickJumpInput = vi.fn();
-    renderHotkeys({
-      quickJumpActive: true,
-      quickJumpTargets: [
-        { label: "b", element: document.createElement("span") },
-      ],
-      handleSaveCurrentSentence,
-      setQuickJumpInput,
-      quickJumpInputRef: { current: "" },
-    });
+  it.each(["b", "f"])(
+    "keeps %s available as a label while Quick Jump is active",
+    (key) => {
+      const handleSaveCurrentSentence = vi.fn();
+      const setQuickJumpInput = vi.fn();
+      const params = renderHotkeys({
+        quickJumpActive: true,
+        quickJumpTargets: [
+          { label: key, element: document.createElement("span") },
+        ],
+        handleSaveCurrentSentence,
+        setQuickJumpInput,
+        quickJumpInputRef: { current: "" },
+      });
 
-    window.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "b", bubbles: true }),
-    );
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true }),
+      );
 
-    expect(setQuickJumpInput).toHaveBeenCalledWith("b");
-    expect(handleSaveCurrentSentence).not.toHaveBeenCalled();
-  });
+      expect(setQuickJumpInput).toHaveBeenCalledWith(key);
+      expect(handleSaveCurrentSentence).not.toHaveBeenCalled();
+      expect(params.onReturnToPlaying).not.toHaveBeenCalled();
+    },
+  );
 
   it("ignores shortcuts from editable targets", () => {
     const onKeyboardSeek = vi.fn();
@@ -519,6 +551,10 @@ describe("usePlayerHotkeys", () => {
     expect(params.audioActions.seekTo).not.toHaveBeenCalled();
     expect(onKeyboardSeek).not.toHaveBeenCalled();
     expect(onPlaybackRateChange).not.toHaveBeenCalled();
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "f", bubbles: true }),
+    );
+    expect(params.onReturnToPlaying).not.toHaveBeenCalled();
     expect(onToggleSegmentLoop).not.toHaveBeenCalled();
   });
 

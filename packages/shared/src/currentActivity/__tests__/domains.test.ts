@@ -9,6 +9,7 @@ import {
   getActivityFactDefinitions,
 } from "../domains/registry";
 import { podcastActivity, podcastTaskActivity } from "../domains/podcast";
+import { mediaActivity } from "../domains/media";
 import { visualActivity } from "../domains/visual";
 import { libraryActivity } from "../domains/library";
 import { getPodcastBackgroundTasks } from "../domains/podcastTaskStore";
@@ -101,6 +102,36 @@ describe("Activity domain capabilities", () => {
       projection: "ongoing_and_recent",
       coverage: "contract",
     });
+  });
+
+  it("media.subtitleReveal records a local action without inferring learning difficulty", () => {
+    mediaActivity.subtitleRevealed({
+      sourceId: "web:unified-player",
+      resource: { type: "podcast_episode", id: "42" },
+      segmentIndex: 7,
+      startSec: 30,
+      endSec: 35,
+      trigger: "keyboard",
+    });
+    expect(getCurrentActivityContext().recent[0]).toMatchObject({
+      type: "media.subtitle_revealed.v1",
+      kind: "action",
+      payload: {
+        segmentIndex: 7,
+        segmentNumber: 8,
+        startSec: 30,
+        endSec: 35,
+        trigger: "keyboard",
+      },
+    });
+    expect(
+      getActivityFactDefinitions().find(
+        (fact) => fact.type === "media.subtitle_revealed.v1",
+      ),
+    ).toMatchObject({ analytics: "none", privacy: "identifier_only" });
+    expect(getCurrentActivityContext().recent[0].payload).not.toHaveProperty(
+      "difficulty",
+    );
   });
 
   it("records Podcast facts only through the typed domain capability", () => {

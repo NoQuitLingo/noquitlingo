@@ -158,6 +158,20 @@ describe("Current Activity narration", () => {
     );
   });
 
+  it("describes an explicit subtitle reveal without claiming difficulty", () => {
+    const descriptor = formatRecentActivityItemMessage({
+      id: "reveal-1",
+      kind: "action",
+      type: "media.subtitle_revealed.v1",
+      domain: "media",
+      startedAt: "2026-08-24T00:00:00.000Z",
+      updatedAt: "2026-08-24T00:00:00.000Z",
+      payload: { segmentNumber: 3 },
+    });
+    expect(en(descriptor)).toBe("Revealed subtitle 3");
+    expect(zh(descriptor)).toBe("显示了第 3 条字幕");
+  });
+
   it("renders a single segment replay without its versioned type", () => {
     const descriptor = formatRecentActivityItemMessage({
       id: "action-1",

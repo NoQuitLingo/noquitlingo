@@ -93,13 +93,15 @@ interface AudioContextCallbacks {
 // Audio Segment Block Component
 // ============================================================
 
+export type AudioTranscriptRevealTrigger = "pointer" | "keyboard";
+
 interface AudioSegmentBlockProps {
   segment: AudioSegment;
   isActive: boolean;
   transcriptVisibility: PodcastTranscriptVisibility;
   replayContextRevealed: boolean;
   manuallyRevealed: boolean;
-  onMaskedPeek: (index: number) => void;
+  onMaskedPeek: (index: number, trigger: AudioTranscriptRevealTrigger) => void;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
@@ -165,7 +167,7 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
     (event: React.MouseEvent) => {
       if (maskedPeekAvailable) {
         event.preventDefault();
-        onMaskedPeek(segment.index);
+        onMaskedPeek(segment.index, "pointer");
         return;
       }
 
@@ -210,7 +212,7 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
         return;
       }
       event.preventDefault();
-      onMaskedPeek(segment.index);
+      onMaskedPeek(segment.index, "keyboard");
     },
     [maskedPeekAvailable, onMaskedPeek, segment.index],
   );
@@ -233,7 +235,7 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
         replayContextRevealed ? "true" : undefined
       }
       className={`
-        px-3 sm:px-6 py-2 rounded-lg cursor-pointer transition-all duration-300 group outline-none
+        px-3 sm:px-6 py-2 rounded-lg cursor-pointer transition-colors duration-100 group outline-none
         ${maskedPeekAvailable ? "focus-visible:ring-2 focus-visible:ring-action-primary-bg/60" : ""}
         ${
           isActive
@@ -373,7 +375,7 @@ interface TranscriptViewportProps {
   transcriptVisibility: PodcastTranscriptVisibility;
   replayRevealedSegmentIndexes: ReadonlySet<number>;
   manuallyRevealedSegmentIndexes: ReadonlySet<number>;
-  onMaskedPeek: (index: number) => void;
+  onMaskedPeek: (index: number, trigger: AudioTranscriptRevealTrigger) => void;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
@@ -642,7 +644,7 @@ function PlayerControls({
 
         {/* Buffered/Progress Track */}
         <div
-          className="absolute left-0 h-1 bg-action-primary-bg group-hover:h-1.5 transition-all duration-200 shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.5)]"
+          className="absolute left-0 h-1 bg-action-primary-bg group-hover:h-1.5 transition-[height] duration-200 shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.5)]"
           style={{ width: `${displayedProgress}%` }}
         />
 
@@ -890,12 +892,20 @@ function PlayerControls({
 
 const EMPTY_SEGMENT_INDEX_SET: ReadonlySet<number> = new Set<number>();
 
+export interface AudioTranscriptControls {
+  followSegment: (segmentIndex: number) => void;
+  returnToPlaying: () => void;
+}
+
 interface AudioPlayerUIProps extends ContentRendererProps {
   segments: AudioSegment[];
   state: AudioPlayerState;
   actions: AudioPlayerActions;
   transcriptVisibility?: PodcastTranscriptVisibility;
   replayRevealedSegmentIndexes?: ReadonlySet<number>;
+  manuallyRevealedSegmentIndexes?: ReadonlySet<number>;
+  onMaskedPeek?: (index: number, trigger: AudioTranscriptRevealTrigger) => void;
+  transcriptControlsRef?: React.Ref<AudioTranscriptControls>;
   showPodcastIntensiveControls?: boolean;
   podcastKeymapMode?: PodcastKeymapMode;
   podcastUnclearCount?: number;
@@ -919,6 +929,9 @@ export function AudioPlayerUI({
   actions,
   transcriptVisibility = "show",
   replayRevealedSegmentIndexes = EMPTY_SEGMENT_INDEX_SET,
+  manuallyRevealedSegmentIndexes: controlledRevealedSegmentIndexes,
+  onMaskedPeek,
+  transcriptControlsRef,
   showPodcastIntensiveControls = false,
   podcastKeymapMode = "standard",
   podcastUnclearCount = 0,
@@ -956,20 +969,29 @@ export function AudioPlayerUI({
   const previousActiveSegmentIndexRef = useRef(state.activeSegmentIndex);
   const cancelActiveSegmentStabilizerRef = useRef<(() => void) | null>(null);
   const followingTranscriptRef = useRef(true);
-  const [manuallyRevealedSegmentIndexes, setManuallyRevealedSegmentIndexes] =
+  const [localRevealedSegmentIndexes, setLocalRevealedSegmentIndexes] =
     React.useState<ReadonlySet<number>>(EMPTY_SEGMENT_INDEX_SET);
+  const manuallyRevealedSegmentIndexes =
+    controlledRevealedSegmentIndexes ?? localRevealedSegmentIndexes;
   const [visibleRange, setVisibleRange] = React.useState<SegmentRange | null>(
     initialVisibleRange,
   );
 
-  const handleMaskedPeek = useCallback((index: number) => {
-    setManuallyRevealedSegmentIndexes((previous) =>
-      previous.has(index) ? previous : new Set([...previous, index]),
-    );
-  }, []);
+  const handleMaskedPeek = useCallback(
+    (index: number, trigger: AudioTranscriptRevealTrigger) => {
+      if (onMaskedPeek) {
+        onMaskedPeek(index, trigger);
+        return;
+      }
+      setLocalRevealedSegmentIndexes((previous) =>
+        previous.has(index) ? previous : new Set([...previous, index]),
+      );
+    },
+    [onMaskedPeek],
+  );
 
   useEffect(() => {
-    setManuallyRevealedSegmentIndexes(EMPTY_SEGMENT_INDEX_SET);
+    setLocalRevealedSegmentIndexes(EMPTY_SEGMENT_INDEX_SET);
   }, [bundle?.id, transcriptVisibility]);
 
   useEffect(() => {
@@ -1050,6 +1072,14 @@ export function AudioPlayerUI({
   const returnToPlayingSegment = useCallback(() => {
     followSegment(state.activeSegmentIndex);
   }, [followSegment, state.activeSegmentIndex]);
+
+  // The keyboard owner issues the same explicit viewport commands as the dock.
+  // Keep DOM focus and private scroll/follow mechanics inside this renderer.
+  React.useImperativeHandle(
+    transcriptControlsRef,
+    () => ({ followSegment, returnToPlaying: returnToPlayingSegment }),
+    [followSegment, returnToPlayingSegment],
+  );
 
   useEffect(() => {
     const previousActiveSegmentIndex = previousActiveSegmentIndexRef.current;

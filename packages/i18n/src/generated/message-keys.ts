@@ -127,6 +127,8 @@ export const MESSAGE_KEYS = [
   "activity:recent.media.segmentReplayed",
   "activity:recent.media.segmentReplayedNumbered",
   "activity:recent.media.sentenceBookmarked",
+  "activity:recent.media.subtitleRevealed",
+  "activity:recent.media.subtitleRevealedNumbered",
   "activity:recent.media.unclearMarked",
   "activity:recent.pdf.highlightCreated",
   "activity:recent.pdf.highlightCreatedOnPage",

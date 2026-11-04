@@ -28,6 +28,9 @@ export interface BuildMediaActivityContributionInput {
   playback: PlaybackActivityState;
   activeSegmentIndex: number;
   segments: MediaSegmentInput[];
+  transcriptVisibility?: MediaActivityState["transcriptVisibility"];
+  manuallyRevealedSegmentIndexes?: ReadonlySet<number>;
+  replayRevealedSegmentIndexes?: ReadonlySet<number>;
   transcriptVisibleRange?: { start: number; end: number } | null;
   subtitleOffsetSeconds?: number;
   intensiveListening?: MediaActivityState["intensiveListening"];
@@ -101,6 +104,9 @@ export function buildMediaActivityContribution(
     playback: input.playback,
     activeSegmentIndex: input.activeSegmentIndex,
     segments: prepareSegments(input.segments),
+    transcriptVisibility: input.transcriptVisibility,
+    manuallyRevealedSegmentIndexes: input.manuallyRevealedSegmentIndexes,
+    replayRevealedSegmentIndexes: input.replayRevealedSegmentIndexes,
     transcriptVisibleRange: input.transcriptVisibleRange,
     subtitleOffsetSeconds: input.subtitleOffsetSeconds,
     intensiveListening: input.intensiveListening,
