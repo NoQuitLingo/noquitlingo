@@ -211,6 +211,96 @@ describe("DictionaryModal lookup recovery", () => {
 });
 
 describe("DictionaryModal dictionary rendering", () => {
+  beforeEach(() => {
+    jest.mocked(vocabularyApi.getContexts).mockResolvedValue([]);
+    jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
+  });
+
+  it.each(["pending", "error", "unavailable"] as const)(
+    "keeps a %s local tab, then switches to a useful result after a final miss",
+    (status) => {
+      const inspectorData = (localStatus: string) => ({
+        found: true,
+        sources: [
+          {
+            sourceId: "device:local",
+            displayName: "Device Dictionary",
+            source: { origin: "device", installationId: "local" },
+            found: false,
+            status: localStatus,
+            entries: [],
+          },
+          {
+            sourceId: "online",
+            displayName: "Online Dictionary",
+            found: true,
+            entries: [
+              {
+                headword: "tenacious",
+                senses: [{ definition: "A useful definition." }],
+              },
+            ],
+          },
+        ],
+      });
+      const { rerender } = render(
+        <DictionaryModal
+          {...contextualModalProps}
+          inspectorData={inspectorData(status)}
+        />,
+      );
+      expect(
+        screen.getByRole("tab", { name: "Device Dictionary", selected: true }),
+      ).toBeOnTheScreen();
+
+      rerender(
+        <DictionaryModal
+          {...contextualModalProps}
+          inspectorData={inspectorData("not-found")}
+        />,
+      );
+      expect(
+        screen.queryByRole("tab", { name: "Device Dictionary" }),
+      ).toBeNull();
+      expect(
+        screen.getByRole("tab", { name: "Online Dictionary", selected: true }),
+      ).toBeOnTheScreen();
+      expect(screen.getByText("A useful definition.")).toBeOnTheScreen();
+      expect(screen.queryByText("Word not found")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Open Settings" }),
+      ).toBeNull();
+    },
+  );
+
+  it("hides a local dictionary with no result without hiding the original phrase or explanation", () => {
+    render(
+      <DictionaryModal
+        {...contextualModalProps}
+        selectedWord="stone sarcophagus"
+        inspectorData={{
+          found: false,
+          sources: [
+            {
+              sourceId: "device:local",
+              displayName: "Device Dictionary",
+              source: { origin: "device", installationId: "local" },
+              status: "not-found",
+              found: false,
+              entries: [],
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.queryByRole("tab", { name: "Device Dictionary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open Settings" })).toBeNull();
+    expect(screen.getByText("stone sarcophagus")).toBeOnTheScreen();
+    expect(
+      screen.getByText("Original contextual explanation."),
+    ).toBeOnTheScreen();
+  });
+
   it("renders the bounded real dictionary result while AI is still streaming", () => {
     render(
       <DictionaryModal

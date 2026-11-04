@@ -484,59 +484,70 @@ describe("owned local dictionary presentation", () => {
       ),
     ).toHaveLength(0);
   });
-  it("paginates duplicate references with exact case and retains only one finite page", async () => {
-    const p = port();
-    const body = {
-      kind: "html" as const,
-      documents: Array.from({ length: 8 }, (_, i) => ({
-        documentId: `d${i}`,
-        headword: "US",
-      })),
-      nextOffset: 8,
-      total: 9,
-    };
-    p.request.mockImplementation(async (r) =>
-      r.operation === "lookup"
-        ? {
-            status: "ok",
-            data: {
-              source: { origin: "device", installationId: "local" },
-              revision: "r1",
-              status: "found",
-              body: {
-                kind: "html",
-                documents: [{ documentId: "d8", headword: "US" }],
-                total: 9,
+  it.each([
+    { query: "US", lookupQuery: undefined },
+    { query: "the US", lookupQuery: "US" },
+  ])(
+    "paginates $query with the exact successful query and retains only one finite page",
+    async ({ query, lookupQuery }) => {
+      const p = port();
+      const body = {
+        kind: "html" as const,
+        lookupQuery,
+        documents: Array.from({ length: 8 }, (_, i) => ({
+          documentId: `d${i}`,
+          headword: "US",
+        })),
+        nextOffset: 8,
+        total: 9,
+      };
+      p.request.mockImplementation(async (r) =>
+        r.operation === "lookup"
+          ? {
+              status: "ok",
+              data: {
+                source: { origin: "device", installationId: "local" },
+                revision: "r1",
+                status: "found",
+                body: {
+                  kind: "html",
+                  documents: [{ documentId: "d8", headword: "US" }],
+                  total: 9,
+                },
               },
-            },
-          }
-        : { status: "ok", data: null },
-    );
-    let model!: ReturnType<typeof useDeviceDictionaryEntries>;
-    function Harness() {
-      model = useDeviceDictionaryEntries({
-        port: p,
-        installationId: "local",
-        revision: "r1",
-        query: "US",
-        body,
+            }
+          : { status: "ok", data: null },
+      );
+      let model!: ReturnType<typeof useDeviceDictionaryEntries>;
+      function Harness() {
+        model = useDeviceDictionaryEntries({
+          port: p,
+          installationId: "local",
+          revision: "r1",
+          query,
+          body,
+        });
+        return null;
+      }
+      await act(async () => {
+        trees.push(create(<Harness />));
+        await flush();
       });
-      return null;
-    }
-    await act(async () => {
-      trees.push(create(<Harness />));
-      await flush();
-    });
-    expect(model.data.document?.documentId).toBe("d0");
-    await act(async () => {
-      model.actions.next();
-      await flush();
-    });
-    expect(p.request).toHaveBeenCalledWith(
-      expect.objectContaining({ operation: "lookup", query: "US", offset: 8 }),
-    );
-    expect(model.data.body.documents).toHaveLength(1);
-    expect(model.data.offset).toBe(8);
-    expect(model.data.document?.documentId).toBe("d8");
-  });
+      expect(model.data.document?.documentId).toBe("d0");
+      await act(async () => {
+        model.actions.next();
+        await flush();
+      });
+      expect(p.request).toHaveBeenCalledWith(
+        expect.objectContaining({
+          operation: "lookup",
+          query: "US",
+          offset: 8,
+        }),
+      );
+      expect(model.data.body.documents).toHaveLength(1);
+      expect(model.data.offset).toBe(8);
+      expect(model.data.document?.documentId).toBe("d8");
+    },
+  );
 });

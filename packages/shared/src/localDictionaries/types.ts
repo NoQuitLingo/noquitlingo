@@ -70,6 +70,8 @@ export type DeviceCatalog = {
 export type DictionaryDocumentRef = { documentId: string; headword: string };
 export type DictionaryHtmlBody = {
   kind: "html";
+  /** Exact successful local query, retained by the composed reader for paging. */
+  lookupQuery?: string;
   documents: DictionaryDocumentRef[];
   nextOffset?: number;
   total: number;

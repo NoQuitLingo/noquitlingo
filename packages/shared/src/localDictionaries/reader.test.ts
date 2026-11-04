@@ -110,11 +110,13 @@ function setup() {
     word = "US",
     ids: string[] = [],
     preferredSourceId?: string,
+    keyWord?: string,
   ) => {
     const reader = createLinkedDictionaryReader(port, remote);
     const owner = observeDictionaryLookup({
       reader,
       word,
+      keyWord,
       sourceIds: ids,
       preferredSourceId,
       onChange: (v) => {
@@ -208,6 +210,137 @@ describe("linked dictionary composition", () => {
     expect(f.remote.lookup).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { keyWord: undefined, expected: "sarcophagus" },
+    { keyWord: "stone", expected: "stone" },
+  ])(
+    "uses $expected after a local phrase miss without replacing another dictionary's phrase hit",
+    async ({ keyWord, expected }) => {
+      const f = setup();
+      f.replace({
+        ...f.catalog(),
+        sources: [source("phrase"), { ...source("fallback"), order: 1 }],
+      });
+      let finishFallback!: (response: LocalDictionaryResponse) => void;
+      f.nativeResult(async (r) => {
+        if (r.operation !== "lookup") throw new Error("Expected lookup");
+        const data = {
+          source: {
+            origin: "device" as const,
+            installationId: r.installationId,
+          },
+          revision: "r1",
+        };
+        if (r.installationId === "phrase")
+          return {
+            status: "ok",
+            data: {
+              ...data,
+              status: "found",
+              body: {
+                kind: "html",
+                documents: [{ documentId: "phrase", headword: r.query }],
+                total: 1,
+              },
+            },
+          };
+        if (r.query === "stone sarcophagus")
+          return { status: "ok", data: { ...data, status: "not-found" } };
+        return new Promise((resolve) => {
+          finishFallback = resolve;
+        });
+      });
+      f.start("stone sarcophagus", [], undefined, keyWord);
+      await flush();
+      expect(
+        f.request.mock.calls.flatMap(([r]) =>
+          r.operation === "lookup" ? [[r.installationId, r.query]] : [],
+        ),
+      ).toEqual([
+        ["phrase", "stone sarcophagus"],
+        ["fallback", "stone sarcophagus"],
+        ["fallback", expected],
+      ]);
+      expect(f.state().data?.sources[0]).toMatchObject({
+        found: true,
+        body: { documents: [{ headword: "stone sarcophagus" }] },
+      });
+      expect(f.state().data?.sources[1].status).toBe("pending");
+      expect(f.state().pending).toBe(true);
+      finishFallback({
+        status: "ok",
+        data: {
+          source: { origin: "device", installationId: "fallback" },
+          revision: "r1",
+          status: "found",
+          body: {
+            kind: "html",
+            documents: [{ documentId: "word", headword: expected }],
+            total: 1,
+          },
+        },
+      });
+      await flush();
+      expect(f.state()).toMatchObject({
+        pending: false,
+        data: {
+          word: "stone sarcophagus",
+          sources: [
+            {
+              body: {
+                lookupQuery: "stone sarcophagus",
+                documents: [{ headword: "stone sarcophagus" }],
+              },
+            },
+            {
+              found: true,
+              body: {
+                lookupQuery: expected,
+                documents: [{ headword: expected }],
+              },
+            },
+          ],
+        },
+      });
+      expect(f.remote.sources).not.toHaveBeenCalled();
+      expect(f.remote.lookup).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["not-found", "error", "unavailable"] as const)(
+    "keeps a final %s result and only retries a missing phrase locally",
+    async (status) => {
+      const f = setup();
+      f.nativeResult(async () => ({
+        status: "ok",
+        data: {
+          source: { origin: "device", installationId: "opaque" },
+          revision: "r1",
+          ...(status === "not-found"
+            ? { status }
+            : { status, code: "read-failed" }),
+        },
+      }));
+      f.start("stone sarcophagus");
+      await flush();
+      expect(
+        f.request.mock.calls.flatMap(([r]) =>
+          r.operation === "lookup" ? [r.query] : [],
+        ),
+      ).toEqual(
+        status === "not-found"
+          ? ["stone sarcophagus", "sarcophagus"]
+          : ["stone sarcophagus"],
+      );
+      expect(f.state()).toMatchObject({
+        pending: false,
+        data: { found: false, sources: [{ status }] },
+      });
+      expect(f.remote.sources).not.toHaveBeenCalled();
+      expect(f.remote.lookup).not.toHaveBeenCalled();
+    },
+  );
+
   it("combines enabled local dictionaries with selected online sources and retains local results on remote failure", async () => {
     const f = setup();
     f.start("US", ["online"]);
@@ -278,46 +411,57 @@ describe("linked dictionary composition", () => {
     ).toHaveLength(1);
     expect(f.remote.lookup).not.toHaveBeenCalled();
   });
-  it("retires a replaced generation and ignores its late native completion; theme changes do not reread", async () => {
-    const f = setup();
-    let resolve!: (value: LocalDictionaryResponse) => void;
-    f.nativeResult(
-      () =>
-        new Promise((done) => {
+  it.each(["US", "stone sarcophagus"])(
+    "retires a replaced generation during %s lookup and ignores its late native completion; theme changes do not reread",
+    async (word) => {
+      const f = setup();
+      let resolve!: (value: LocalDictionaryResponse) => void;
+      f.nativeResult((r) => {
+        if (r.operation === "lookup" && r.query === "stone sarcophagus")
+          return Promise.resolve({
+            status: "ok",
+            data: {
+              source: { origin: "device", installationId: "opaque" },
+              revision: "r1",
+              status: "not-found",
+            },
+          });
+        return new Promise((done) => {
           resolve = done;
-        }),
-    );
-    f.start();
-    await flush();
-    f.nativeResult(undefined);
-    f.replace({ ...f.catalog(), sources: [source("opaque", "r2")] });
-    await flush();
-    expect(f.state().data?.sources[0].revision).toBe("r2");
-    resolve({
-      status: "ok",
-      data: {
-        source: { origin: "device", installationId: "opaque" },
-        revision: "r1",
-        status: "not-found",
-      },
-    });
-    await flush();
-    expect(f.state().data?.sources[0]).toMatchObject({
-      revision: "r2",
-      found: true,
-    });
-    const count = f.request.mock.calls.filter(
-      ([r]) => r.operation === "lookup",
-    ).length;
-    f.replace({
-      ...f.catalog(),
-      sources: [{ ...source("opaque", "r2"), themeMode: "dictionary" }],
-    });
-    await flush();
-    expect(
-      f.request.mock.calls.filter(([r]) => r.operation === "lookup"),
-    ).toHaveLength(count);
-  });
+        });
+      });
+      f.start(word);
+      await flush();
+      f.nativeResult(undefined);
+      f.replace({ ...f.catalog(), sources: [source("opaque", "r2")] });
+      await flush();
+      expect(f.state().data?.sources[0].revision).toBe("r2");
+      resolve({
+        status: "ok",
+        data: {
+          source: { origin: "device", installationId: "opaque" },
+          revision: "r1",
+          status: "not-found",
+        },
+      });
+      await flush();
+      expect(f.state().data?.sources[0]).toMatchObject({
+        revision: "r2",
+        found: true,
+      });
+      const count = f.request.mock.calls.filter(
+        ([r]) => r.operation === "lookup",
+      ).length;
+      f.replace({
+        ...f.catalog(),
+        sources: [{ ...source("opaque", "r2"), themeMode: "dictionary" }],
+      });
+      await flush();
+      expect(
+        f.request.mock.calls.filter(([r]) => r.operation === "lookup"),
+      ).toHaveLength(count);
+    },
+  );
   it("account transitions clear the visible owner without unlinking installations", async () => {
     const f = setup();
     f.start();

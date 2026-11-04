@@ -21,6 +21,7 @@ export function useDeviceDictionaryEntries(options: {
   query: string;
   body: DictionaryHtmlBody;
 }) {
+  const query = options.body.lookupQuery ?? options.query;
   const [page, setPage] = useState({
     body: options.body,
     offset: 0,
@@ -56,7 +57,7 @@ export function useDeviceDictionaryEntries(options: {
           {
             operation: "lookup",
             installationId: options.installationId,
-            query: options.query,
+            query,
             offset,
             requestId: dictionaryRequestId(),
           },
@@ -90,7 +91,7 @@ export function useDeviceDictionaryEntries(options: {
       options.port,
       options.installationId,
       options.revision,
-      options.query,
+      query,
       page.body.total,
     ],
   );

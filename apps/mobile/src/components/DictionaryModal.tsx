@@ -1253,7 +1253,6 @@ function DictionaryModalContent({
       .filter(
         (source: any) =>
           source?.found ||
-          source?.source?.origin === "device" ||
           ["pending", "unavailable", "error"].includes(source?.status || ""),
       )
       .map((source: any, index: number) => ({

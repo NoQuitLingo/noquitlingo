@@ -4,10 +4,11 @@ import {
   type DictionaryLookupOwner,
   type DictionaryReader,
 } from "../utils/dictionaryLookupReader";
-import type {
-  InspectorData,
-  InspectorSourceData,
-  DictionaryMultiLookupResult,
+import {
+  getDictionaryFallbackWord,
+  type InspectorData,
+  type InspectorSourceData,
+  type DictionaryMultiLookupResult,
 } from "../utils/dictionaryLookupModel";
 import type {
   DeviceCatalog,
@@ -73,12 +74,15 @@ const initialSource = (source: DeviceSource): InspectorSourceData => ({
 const foundSource = (
   source: DeviceSource,
   result: DeviceLookupResult,
+  query: string,
 ): InspectorSourceData => ({
   ...initialSource(source),
   revision: result.revision,
   status: result.status,
   found: result.status === "found",
-  ...(result.status === "found" ? { body: result.body } : {}),
+  ...(result.status === "found"
+    ? { body: { ...result.body, lookupQuery: query } }
+    : {}),
   ...("code" in result ? { code: result.code } : {}),
 });
 const errorSource = (
@@ -179,6 +183,15 @@ function observeLinkedDictionary(
   remote: DictionaryReader,
   options: DictionaryLookupOptions,
 ): DictionaryLookupOwner {
+  const word = options.word.trim().replace(/\s+/g, " ");
+  const keyWord = options.keyWord?.trim().replace(/\s+/g, " ");
+  const fallback =
+    keyWord && keyWord !== word
+      ? keyWord
+      : word.includes(" ")
+        ? getDictionaryFallbackWord(word)
+        : undefined;
+  const terms = fallback && fallback !== word ? [word, fallback] : [word];
   type Slot = {
     source: DeviceSource;
     controller: AbortController;
@@ -261,37 +274,33 @@ function observeLinkedDictionary(
   const drain = () => {
     while (alive && running < 2 && queue.length) {
       const slot = queue.shift()!;
-      if (
-        slot.controller.signal.aborted ||
-        slots.get(slot.source.installationId) !== slot
-      )
-        continue;
+      const current = () =>
+        alive &&
+        !slot.controller.signal.aborted &&
+        slots.get(slot.source.installationId) === slot;
+      if (!current()) continue;
       running++;
-      void querySource(port, slot.source, options.word, slot.controller.signal)
-        .then((result) => {
-          if (
-            !alive ||
-            slot.controller.signal.aborted ||
-            slots.get(slot.source.installationId) !== slot
-          )
-            return;
-          // The host fences file identity; do not admit a changed generation here.
-          if (result.revision !== slot.source.revision) {
-            slot.data = errorSource(
-              slot.source,
-              new LocalDictionaryReadError("source-changed"),
-            );
+      void (async () => {
+        for (let index = 0; index < terms.length; index++) {
+          const result = await querySource(
+            port,
+            slot.source,
+            terms[index],
+            slot.controller.signal,
+          );
+          if (!current()) return;
+          // Fence both attempts against changed files before admitting a result.
+          if (result.revision !== slot.source.revision)
+            throw new LocalDictionaryReadError("source-changed");
+          // Keep this source pending until its local word fallback settles.
+          if (result.status !== "not-found" || index === terms.length - 1) {
+            slot.data = foundSource(slot.source, result, terms[index]);
             return;
           }
-          slot.data = foundSource(slot.source, result);
-        })
+        }
+      })()
         .catch((error) => {
-          if (
-            alive &&
-            !slot.controller.signal.aborted &&
-            slots.get(slot.source.installationId) === slot
-          )
-            slot.data = errorSource(slot.source, error);
+          if (current()) slot.data = errorSource(slot.source, error);
         })
         .finally(() => {
           running--;

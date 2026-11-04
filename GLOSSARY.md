@@ -128,6 +128,16 @@ _Avoid_: Screenshot, arbitrary archive entry, library membership
 An explicit operation that adds a selected set of source files to a specified account's library. Merely placing files in a folder is not a Bulk Import.
 _Avoid_: Folder watching, library refresh, parser upgrade
 
+## Dictionary Language
+
+**Linked Dictionary**:
+A dictionary registered from the learner's local files, together with its accompanying resources. It remains distinct from an online dictionary service and from the learner's vocabulary records.
+_Avoid_: Uploaded dictionary, cloud source, compiled server artifact
+
+**Dictionary Presentation**:
+One dictionary's entry as offered to the learner, including its local media and publisher-provided interactions. It is not a new source of learning records or a promise that every publisher dependency is available.
+_Avoid_: Definition text alone, normalized senses, arbitrary application extension
+
 ## Audio Learning Language
 
 **Audiobook Edition**:
