@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { RotateCcw } from "lucide-react-native";
 import type { ContentUpload } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -10,7 +11,7 @@ import type {
 } from "@lumoralingo/shared";
 
 import { MobileLibraryToolbar } from "../../components/library/MobileLibraryToolbar";
-import { NativeNoticeCard, SurfaceCard } from "../../components/ui";
+import { IconButton, NativeNoticeCard, SurfaceCard } from "../../components/ui";
 import { MobileContentUploadDestinationSheet } from "../../features/content-upload/MobileContentUploadDestinationSheet";
 import { MobileContentUploadProgressCard } from "../../features/content-upload/MobileContentUploadProgressBubble";
 import { MobileLibraryUploadTabIconView } from "../../features/content-upload/MobileLibraryUploadTabIcon";
@@ -18,11 +19,10 @@ import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 const meta = {
   title: "Patterns/Mobile/Content Upload",
+  parameters: { layout: "fullscreen" },
 };
 
 export default meta;
-
-const noop = () => {};
 
 type UploadItemOptions = {
   retryable?: boolean;
@@ -89,9 +89,12 @@ function queueSnapshot(
 ): ContentUploadQueueSnapshot {
   const readyCount = items.filter((item) => item.phase === "ready").length;
   const failedCount = items.filter((item) =>
-    ["failed", "removed", "canceled", "expired"].includes(item.phase),
+    ["failed", "removed", "expired"].includes(item.phase),
   ).length;
-  const finishedCount = readyCount + failedCount;
+  const finishedCount =
+    readyCount +
+    failedCount +
+    items.filter((item) => item.phase === "canceled").length;
   const activeCount = items.length - finishedCount;
   return {
     items,
@@ -162,6 +165,20 @@ const pausedComic = queueSnapshot([
   },
 ]);
 
+const canceledAudiobook = audiobookSnapshot("canceled");
+const canceledComic = queueSnapshot(
+  pausedComic.items.map((item) => ({ ...item, phase: "canceled" })),
+);
+// A real failure takes precedence over cancellation in the production card.
+// Keep this batch settled without failures so its canceled 2/2 status is visible.
+const completedAndCanceled = queueSnapshot([
+  queueItem("reader", "Patient Listening.epub", "ready"),
+  ...canceledComic.items,
+]);
+const replacementComplete = queueSnapshot([
+  queueItem("replacement", "Practice Reader.epub", "ready"),
+]);
+
 const ambiguousEpubChoices: readonly ContentUploadDestinationChoice[] = [
   {
     id: 1,
@@ -223,38 +240,105 @@ function UploadDestinationPreview({
   );
 }
 
+function FixtureReset({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors } = useMobileTheme();
+  return (
+    <View className="flex-row items-center gap-2">
+      <IconButton
+        accessibilityLabel={label}
+        icon={<RotateCcw color={colors.text.secondary} size={16} />}
+        onPress={onPress}
+      />
+      <Text className="text-text-secondary text-sm">{label}</Text>
+    </View>
+  );
+}
+
 function UploadScreenPreview({
-  snapshot,
+  snapshot: initialSnapshot,
 }: {
   snapshot?: ContentUploadQueueSnapshot;
 }) {
+  // Frozen presentation snapshots; no picker transport or queue is mounted.
+  const [snapshot, setSnapshot] = useState(initialSnapshot);
+  const changePhase = (id: string, phase: ContentUploadQueueItem["phase"]) => {
+    setSnapshot((current) =>
+      current
+        ? queueSnapshot(
+            current.items.map((item) =>
+              item.id === id
+                ? {
+                    ...item,
+                    phase,
+                    retryable: false,
+                    failure: undefined,
+                    upload: undefined,
+                  }
+                : item,
+            ),
+          )
+        : current,
+    );
+  };
+  const chooseFiles = () => setSnapshot(replacementComplete);
+
   return (
-    <View className="gap-3">
+    <View style={storyStyles.screenPreview}>
+      <FixtureReset
+        label="Reset example"
+        onPress={() => setSnapshot(initialSnapshot)}
+      />
       <MobileLibraryToolbar
-        addAction={{ accessibilityLabel: "Add files", onPress: noop }}
-        onRefresh={noop}
-        search={{ noun: "books", onChange: noop, query: "" }}
+        addAction={{ accessibilityLabel: "Add files", onPress: chooseFiles }}
       />
       <SurfaceCard variant="subtle" className="gap-2">
         <Text className="text-text-primary text-base font-bold">
-          Local books stay available
+          Recently added
         </Text>
         <Text className="text-text-secondary text-sm leading-5">
-          Upload progress floats above the bottom chrome without replacing the
-          Library header or shelf.
+          Patient Listening
         </Text>
       </SurfaceCard>
       {snapshot ? (
         <View style={storyStyles.uploadBubbleRow}>
           <MobileContentUploadProgressCard
-            onCancel={noop}
-            onChooseFiles={noop}
-            onDismiss={noop}
-            onPause={noop}
-            onReselect={noop}
-            onResume={noop}
-            onRetry={noop}
+            onCancel={(id) => changePhase(id, "canceled")}
+            onChooseFiles={chooseFiles}
+            onDismiss={() => setSnapshot(undefined)}
+            onPause={(id) => changePhase(id, "paused")}
+            onReselect={(id) => changePhase(id, "uploading")}
+            onResume={(id) => changePhase(id, "uploading")}
+            onRetry={(id) => changePhase(id, "ready")}
             snapshot={snapshot}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function UnsupportedSelectionPreview() {
+  const [visible, setVisible] = useState(true);
+  return (
+    <View className="gap-4">
+      <FixtureReset label="Replay notice" onPress={() => setVisible(true)} />
+      <MobileLibraryToolbar
+        addAction={{
+          accessibilityLabel: "Add files",
+          onPress: () => setVisible(false),
+        }}
+      />
+      {visible ? (
+        <View className="items-center">
+          <NativeNoticeCard
+            notice={unsupportedNotice}
+            onPress={() => setVisible(false)}
           />
         </View>
       ) : null}
@@ -303,6 +387,11 @@ function TabIndicatorPreview() {
 }
 
 const storyStyles = StyleSheet.create({
+  screenPreview: {
+    flex: 1,
+    gap: 12,
+    padding: 16,
+  },
   destinationPreview: {
     flex: 1,
     padding: 16,
@@ -327,7 +416,8 @@ const unsupportedNotice = {
   id: 1,
   message: describeMessage("sources:uploads.selection.unsupported"),
   tone: "warning" as const,
-  durationMs: 60_000,
+  // NativeNoticeCard has no auto-dismiss timer; only the app-level host does.
+  durationMs: 4_500,
 };
 
 export const AmbiguousEpubLight = {
@@ -373,6 +463,36 @@ export const ComicPausedLight = {
 
 export const ComicPausedDark = {
   ...ComicPausedLight,
+  parameters: { theme: "dark" },
+};
+
+export const AudiobookCanceledLight = {
+  parameters: { theme: "light" },
+  render: () => <UploadScreenPreview snapshot={canceledAudiobook} />,
+};
+
+export const AudiobookCanceledDark = {
+  ...AudiobookCanceledLight,
+  parameters: { theme: "dark" },
+};
+
+export const ComicCanceledLight = {
+  parameters: { theme: "light" },
+  render: () => <UploadScreenPreview snapshot={canceledComic} />,
+};
+
+export const ComicCanceledDark = {
+  ...ComicCanceledLight,
+  parameters: { theme: "dark" },
+};
+
+export const CompletedAndCanceledLight = {
+  parameters: { theme: "light" },
+  render: () => <UploadScreenPreview snapshot={completedAndCanceled} />,
+};
+
+export const CompletedAndCanceledDark = {
+  ...CompletedAndCanceledLight,
   parameters: { theme: "dark" },
 };
 
@@ -432,28 +552,21 @@ export const PartialSuccess = {
 };
 
 export const LibraryTabIndicators = {
+  parameters: { layout: "padded", theme: "light" },
   render: () => <TabIndicatorPreview />,
 };
 
 export const LibraryTabIndicatorsDark = {
   ...LibraryTabIndicators,
-  parameters: { theme: "dark" },
+  parameters: { layout: "padded", theme: "dark" },
 };
 
 export const UnsupportedFileSelection = {
-  render: () => (
-    <View className="gap-4">
-      <SurfaceCard variant="subtle" className="gap-2">
-        <Text className="text-text-primary text-base font-bold">
-          Unsupported selection
-        </Text>
-        <Text className="text-text-secondary text-sm leading-5">
-          The picker stays available while the notice explains the next action.
-        </Text>
-      </SurfaceCard>
-      <View className="items-center">
-        <NativeNoticeCard notice={unsupportedNotice} onPress={noop} />
-      </View>
-    </View>
-  ),
+  parameters: { layout: "padded", theme: "light" },
+  render: () => <UnsupportedSelectionPreview />,
+};
+
+export const UnsupportedFileSelectionDark = {
+  ...UnsupportedFileSelection,
+  parameters: { layout: "padded", theme: "dark" },
 };

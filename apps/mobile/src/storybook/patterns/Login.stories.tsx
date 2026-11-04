@@ -8,6 +8,7 @@ import {
 
 const meta = {
   title: "Patterns/Mobile/Login",
+  parameters: { layout: "fullscreen" },
 };
 
 export default meta;
@@ -80,7 +81,13 @@ function LoginFixture({ initialState }: { initialState: LoginSurfaceState }) {
             backendOverrideEnabled,
             connectionError: null,
           })),
-        submit: () => {},
+        submit: () =>
+          setState((current) => ({
+            ...current,
+            error: null,
+            loading: false,
+            reviewOptionsForError: false,
+          })),
         useSavedAccount: (switchingAccountId) =>
           setState((current) => ({ ...current, switchingAccountId })),
       }}
@@ -179,4 +186,37 @@ export const ExpandedPanelsLongPage = {
       }}
     />
   ),
+};
+
+export const NormalLoginDark = {
+  ...NormalLogin,
+  parameters: { theme: "dark", layout: "fullscreen" },
+};
+export const AddAccountModeDark = {
+  ...AddAccountMode,
+  parameters: { theme: "dark", layout: "fullscreen" },
+};
+export const CredentialErrorDark = {
+  ...CredentialError,
+  parameters: { theme: "dark", layout: "fullscreen" },
+};
+export const LoginInProgressDark = {
+  ...LoginInProgress,
+  parameters: { theme: "dark", layout: "fullscreen" },
+};
+export const ConnectionErrorPanelDark = {
+  ...ConnectionErrorPanel,
+  parameters: { theme: "dark", layout: "fullscreen" },
+};
+export const SavedAccountsCollapsedDark = {
+  ...SavedAccountsCollapsed,
+  parameters: { theme: "dark", layout: "fullscreen" },
+};
+export const SavedAccountsExpandedDark = {
+  ...SavedAccountsExpanded,
+  parameters: { theme: "dark", layout: "fullscreen" },
+};
+export const ExpandedPanelsLongPageDark = {
+  ...ExpandedPanelsLongPage,
+  parameters: { theme: "dark", layout: "fullscreen" },
 };

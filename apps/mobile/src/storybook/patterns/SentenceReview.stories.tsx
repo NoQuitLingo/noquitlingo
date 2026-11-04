@@ -144,7 +144,7 @@ function SelectedS05Fixture({
       </View>
     );
   return (
-    <View style={{ flex: 1, marginHorizontal: -16 }}>
+    <View style={{ flex: 1 }}>
       <SentenceReviewHeader currentIndex={2} queueLength={12} onBack={reset} />
       <SentenceReviewCard
         currentItem={{
@@ -195,7 +195,7 @@ function SelectedS05Fixture({
 }
 const selectedS05 = (initialStage: number, theme = "light") => ({
   name: `S05 · Applied · Stage ${initialStage}${theme === "dark" ? " · Dark" : ""}`,
-  parameters: { theme },
+  parameters: { theme, layout: "fullscreen" },
   render: () => <SelectedS05Fixture initialStage={initialStage} />,
 });
 export const S05Stage1 = selectedS05(1);
@@ -208,18 +208,33 @@ export const S05Stage3Dark = selectedS05(3, "dark");
 export const S05Stage4Dark = selectedS05(4, "dark");
 export const S05Loading = {
   name: "S05 · Loading",
-  parameters: { theme: "light" },
+  parameters: { theme: "light", layout: "fullscreen" },
   render: () => <SelectedS05Fixture initialStage={2} loading />,
 };
 export const S05Context = {
   name: "S05 · Context",
-  parameters: { theme: "light" },
+  parameters: { theme: "light", layout: "fullscreen" },
   render: () => <SelectedS05Fixture initialStage={2} context />,
 };
 export const S05Long = {
   name: "S05 · Long explanation",
-  parameters: { theme: "light" },
+  parameters: { theme: "light", layout: "fullscreen" },
   render: () => <SelectedS05Fixture initialStage={3} long />,
+};
+export const S05LoadingDark = {
+  ...S05Loading,
+  name: "S05 · Loading · Dark",
+  parameters: { theme: "dark", layout: "fullscreen" },
+};
+export const S05ContextDark = {
+  ...S05Context,
+  name: "S05 · Context · Dark",
+  parameters: { theme: "dark", layout: "fullscreen" },
+};
+export const S05LongDark = {
+  ...S05Long,
+  name: "S05 · Long explanation · Dark",
+  parameters: { theme: "dark", layout: "fullscreen" },
 };
 
 function ReviewSessionFixture({
@@ -261,7 +276,7 @@ function ReviewSessionFixture({
       />
     );
   return (
-    <View style={{ flex: 1, marginHorizontal: -16 }}>
+    <View style={{ flex: 1 }}>
       <SentenceReviewHeader
         currentIndex={cardIndex}
         queueLength={4}
@@ -311,20 +326,37 @@ function ReviewSessionFixture({
   );
 }
 export const ReadyLight = {
-  parameters: { theme: "light" },
+  parameters: { theme: "light", layout: "fullscreen" },
   render: () => <ReviewSessionFixture />,
 };
-export const ReadyDark = { ...ReadyLight, parameters: { theme: "dark" } };
+export const ReadyDark = {
+  ...ReadyLight,
+  parameters: { theme: "dark", layout: "fullscreen" },
+};
 export const RetryNextBatchLight = {
-  parameters: { theme: "light" },
+  parameters: { theme: "light", layout: "fullscreen" },
   render: () => <ReviewSessionFixture retryAdvance />,
 };
 export const RetryNextBatchDark = {
   ...RetryNextBatchLight,
-  parameters: { theme: "dark" },
+  parameters: { theme: "dark", layout: "fullscreen" },
 };
-export const SavingAnswer = { render: () => <ReviewSessionFixture saving /> };
-export const LongSentence = { render: () => <ReviewSessionFixture long /> };
+export const SavingAnswer = {
+  parameters: { theme: "light", layout: "fullscreen" },
+  render: () => <ReviewSessionFixture saving />,
+};
+export const SavingAnswerDark = {
+  ...SavingAnswer,
+  parameters: { theme: "dark", layout: "fullscreen" },
+};
+export const LongSentence = {
+  parameters: { theme: "light", layout: "fullscreen" },
+  render: () => <ReviewSessionFixture long />,
+};
+export const LongSentenceDark = {
+  ...LongSentence,
+  parameters: { theme: "dark", layout: "fullscreen" },
+};
 
 function PunctuationCardFixture({
   highlighted = false,

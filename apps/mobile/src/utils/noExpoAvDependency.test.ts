@@ -203,6 +203,7 @@ describe("mobile Storybook production dependency boundary", () => {
       expect(developmentDependencies).not.toHaveProperty(packageName);
     }
     for (const packageName of onDeviceAddons) {
+      expect(runtimeDependencies).not.toHaveProperty(packageName);
       expect(developmentDependencies).not.toHaveProperty(packageName);
     }
   });

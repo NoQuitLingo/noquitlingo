@@ -1450,6 +1450,12 @@ export async function captureStorybookCatalog(
     : null;
   let manifest = prepared.manifest;
   if (manifest?.options) {
+    // Replay the recorded scope before validating the live index. New CLI
+    // filters must not hide added stories or widen a bounded capture.
+    options.storyPrefix = manifest.options.storyPrefix ?? null;
+    options.storyIds = manifest.options.storyIds ?? [];
+    options.groups = manifest.options.groups ?? [];
+    options.limit = manifest.options.limit ?? null;
     options.scale = manifest.options.scale ?? options.scale;
     options.trees = manifest.options.trees ?? options.trees;
   }
@@ -1565,17 +1571,10 @@ export async function captureStorybookCatalog(
       dependencies,
     });
 
-    const resumeStoryIds = manifest
-      ? manifest.stories.map((story) => story.id)
-      : options.storyIds;
     const preflight = await preflightMobileStorybook(
       {
         ...options,
         device: deviceId,
-        storyIds: resumeStoryIds,
-        groups: manifest ? [] : options.groups,
-        storyPrefix: manifest ? null : options.storyPrefix,
-        limit: manifest ? null : options.limit,
       },
       {
         runCommand: dependencies.runCommand,

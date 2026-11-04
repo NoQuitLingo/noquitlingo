@@ -57,7 +57,10 @@
     {
       "folder": "06-dictionary",
       "label": "Dictionary",
-      "groups": ["Components/Mobile/Dictionary Inspector Modal"]
+      "groups": [
+        "Components/Mobile/Dictionary Conversation",
+        "Components/Mobile/Dictionary Inspector Modal"
+      ]
     },
     {
       "folder": "07-learning-and-review",
@@ -87,6 +90,7 @@
         "Components/Mobile/Podcast Detail Supplement",
         "Components/Mobile/Podcast More Actions Modal",
         "Components/Mobile/Podcast Player Controls",
+        "Patterns/Mobile/Podcast Clip Plan",
         "Patterns/Mobile/Podcast Download States",
         "Patterns/Mobile/Podcast Home Surfaces",
         "Patterns/Mobile/Podcast Playlists",
@@ -99,6 +103,7 @@
       "label": "Audiobook",
       "groups": [
         "Patterns/Mobile/Audiobook Library",
+        "Patterns/Mobile/Audiobook Transcript Picker",
         "Prototypes/Audiobook Experience/Mobile"
       ]
     },

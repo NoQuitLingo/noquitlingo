@@ -198,21 +198,37 @@ function SelectedDownloadsFixture() {
 function SingleTaskFixture({
   initialStatus,
   progress,
+  errorCode,
 }: {
   initialStatus: PodcastDownloadTaskStatus;
   progress: number;
+  errorCode?: string;
 }) {
   const [status, setStatus] = useState(initialStatus);
   const [visible, setVisible] = useState(true);
   return (
-    <View style={{ gap: 12 }}>
-      <Text className="text-text-muted text-xs">
-        Selected production task · {initialStatus}
-      </Text>
+    <View
+      style={[
+        { gap: 12 },
+        errorCode
+          ? { width: "100%", maxWidth: 320, alignSelf: "center" }
+          : undefined,
+      ]}
+    >
+      {errorCode ? null : (
+        <Text className="text-text-muted text-xs">
+          Selected production task · {initialStatus}
+        </Text>
+      )}
       {visible ? (
         <PodcastDownloadTaskRow
-          title={titles[1]}
+          title={
+            errorCode
+              ? "The surprising science of remembering what you learn — a conversation about everyday habits and finding time to practise"
+              : titles[1]
+          }
           status={status}
+          errorCode={errorCode}
           progress={
             status === "downloading" && initialStatus !== "downloading"
               ? 0.12
@@ -239,6 +255,21 @@ function SingleTaskFixture({
     </View>
   );
 }
+
+export const InsecureAudioLight = {
+  parameters: { theme: "light", layout: "padded" },
+  render: () => (
+    <SingleTaskFixture
+      initialStatus="error"
+      progress={0}
+      errorCode="insecure_audio_source"
+    />
+  ),
+};
+export const InsecureAudioDark = {
+  ...InsecureAudioLight,
+  parameters: { theme: "dark", layout: "padded" },
+};
 
 export const P07 = {
   name: "P07 · Selected downloaded icon",

@@ -1,5 +1,8 @@
+import { useState } from "react";
+import { Text } from "react-native";
 import type { AudiobookLibraryItem } from "@lumoralingo/api";
 
+import { StyledPressable } from "../../components/ui/StyledPressable";
 import {
   AudiobookLibraryContent,
   AudiobookLibraryErrorState,
@@ -8,6 +11,7 @@ import {
 
 const meta = {
   title: "Patterns/Mobile/Audiobook Library",
+  parameters: { layout: "fullscreen", theme: "light" },
 };
 
 export default meta;
@@ -59,6 +63,94 @@ const longTitleBook: AudiobookLibraryItem = {
   track_count: 4,
 };
 
+const fixtureBooks = [multiTrackBook, subtitleBook];
+
+function ResetPreview({ onPress }: { onPress: () => void }) {
+  return (
+    <StyledPressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={{
+        minHeight: 44,
+        justifyContent: "center",
+        alignSelf: "flex-start",
+      }}
+    >
+      <Text className="text-sm text-text-secondary">Reset preview</Text>
+    </StyledPressable>
+  );
+}
+
+function ActiveBookFixture({ resolving = false }: { resolving?: boolean }) {
+  const initialPlayingBookId = resolving ? null : multiTrackBook.id;
+  const [books, setBooks] = useState(fixtureBooks);
+  const [playingBookId, setPlayingBookId] = useState(initialPlayingBookId);
+  const [menuBookId, setMenuBookId] = useState<string | null>(null);
+
+  return (
+    <AudiobookLibraryContent
+      {...libraryActions}
+      books={books}
+      resolvingBookId={resolving ? multiTrackBook.id : null}
+      playingBookId={playingBookId}
+      menuBookId={menuBookId}
+      onToggleMenu={setMenuBookId}
+      onPlayBook={(book) => {
+        setPlayingBookId((current) => (current === book.id ? null : book.id));
+        setMenuBookId(null);
+      }}
+      onRequestUnsubscribe={(book) => {
+        setBooks((current) => current.filter((item) => item.id !== book.id));
+        setMenuBookId(null);
+      }}
+      collectionFilter={
+        <ResetPreview
+          onPress={() => {
+            setBooks(fixtureBooks);
+            setPlayingBookId(initialPlayingBookId);
+            setMenuBookId(null);
+          }}
+        />
+      }
+    />
+  );
+}
+
+function FilteredEmptyFixture() {
+  const [searchQuery, setSearchQuery] = useState("Ocean voyage");
+  const query = searchQuery.trim().toLocaleLowerCase();
+  const books = fixtureBooks.filter((book) =>
+    `${book.title} ${book.author ?? ""}`.toLocaleLowerCase().includes(query),
+  );
+
+  return (
+    <AudiobookLibraryContent
+      {...libraryActions}
+      books={books}
+      unfilteredBookCount={fixtureBooks.length}
+      searchQuery={searchQuery}
+      onSearchQueryChange={setSearchQuery}
+      onClearFilters={() => setSearchQuery("")}
+      collectionFilter={
+        <ResetPreview onPress={() => setSearchQuery("Ocean voyage")} />
+      }
+    />
+  );
+}
+
+function ErrorFixture() {
+  const [failed, setFailed] = useState(true);
+  return failed ? (
+    <AudiobookLibraryErrorState onRetry={() => setFailed(false)} />
+  ) : (
+    <AudiobookLibraryContent
+      {...libraryActions}
+      books={fixtureBooks}
+      collectionFilter={<ResetPreview onPress={() => setFailed(true)} />}
+    />
+  );
+}
+
 export const EmptyLibrary = {
   render: () => <AudiobookLibraryContent {...libraryActions} books={[]} />,
 };
@@ -95,7 +187,42 @@ export const Loading = {
 };
 
 export const Error = {
-  render: () => <AudiobookLibraryErrorState onRetry={noop} />,
+  render: () => <ErrorFixture />,
+};
+
+export const ErrorDark = {
+  ...Error,
+  parameters: { theme: "dark" },
+};
+
+export const ResolvingBookLight = {
+  parameters: { theme: "light" },
+  render: () => <ActiveBookFixture resolving />,
+};
+
+export const ResolvingBookDark = {
+  ...ResolvingBookLight,
+  parameters: { theme: "dark" },
+};
+
+export const PlayingBookLight = {
+  parameters: { theme: "light" },
+  render: () => <ActiveBookFixture />,
+};
+
+export const PlayingBookDark = {
+  ...PlayingBookLight,
+  parameters: { theme: "dark" },
+};
+
+export const FilteredEmptyLight = {
+  parameters: { theme: "light" },
+  render: () => <FilteredEmptyFixture />,
+};
+
+export const FilteredEmptyDark = {
+  ...FilteredEmptyLight,
+  parameters: { theme: "dark" },
 };
 
 export const RetainedLibraryRefreshing = {

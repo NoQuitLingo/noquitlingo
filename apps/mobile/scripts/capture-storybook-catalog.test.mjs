@@ -12,6 +12,7 @@ import {
   buildDesignSystemUrl,
   buildDevClientUrl,
   buildMetroStartArgs,
+  captureStorybookCatalog,
   defaultCatalogOutputPath,
   isWirelessSerial,
   latestMetroLogSequence,
@@ -26,6 +27,7 @@ import {
 import {
   assertResumeCompatible,
   buildContactSheetSvg,
+  CATALOG_MANIFEST_NAME,
   classifyStoryEntries,
   createCatalogManifest,
   getPendingStoryIds,
@@ -75,7 +77,7 @@ async function listStoryFiles(directory) {
   for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
     const entryPath = path.join(directory, entry.name);
     if (entry.isDirectory()) files.push(...(await listStoryFiles(entryPath)));
-    if (entry.isFile() && entry.name.endsWith(".stories.tsx")) {
+    if (entry.isFile() && /\.stories\.(?:tsx?|jsx?)$/.test(entry.name)) {
       files.push(entryPath);
     }
   }
@@ -97,6 +99,93 @@ function createManifest(outputRoot, entries = null) {
     options: { trees: false },
     runtime: { deviceId: "test-device" },
   });
+}
+
+async function resumeCatalogWithIndex({
+  recordedStory,
+  liveEntries,
+  originalOptions,
+  resumeOptions = {},
+}) {
+  const outputRoot = await fs.mkdtemp(
+    path.join(os.tmpdir(), "mobile-storybook-catalog-resume-"),
+  );
+  try {
+    const manifest = createCatalogManifest({
+      outputRoot,
+      entries: [recordedStory],
+      taxonomy: JSON.parse(await fs.readFile(taxonomyPath, "utf8")),
+      options: {
+        storyPrefix: null,
+        storyIds: [],
+        groups: [],
+        limit: null,
+        scale: 1,
+        trees: false,
+        ...originalOptions,
+      },
+      runtime: { deviceId: "test-ios-simulator" },
+    });
+    const story = manifest.stories[0];
+    const screenshotPath = path.join(outputRoot, story.screenshotRelativePath);
+    await fs.mkdir(path.dirname(screenshotPath), { recursive: true });
+    await fs.writeFile(screenshotPath, pngBuffer(390, 844));
+    story.status = "captured";
+    manifest.captured = 1;
+    manifest.missing = 0;
+    await fs.writeFile(
+      path.join(outputRoot, CATALOG_MANIFEST_NAME),
+      JSON.stringify(manifest),
+    );
+
+    return await captureStorybookCatalog(
+      { output: outputRoot, resume: true, ...resumeOptions },
+      {
+        probeMetro: async () => ({ ok: true }),
+        delay: async () => {},
+        runCommand: async (command, args) => {
+          if (command === "xcrun" && args[1] === "openurl") {
+            return commandResult();
+          }
+          if (command === "argent" && args[0] === "--version") {
+            return commandResult("0.20.0\n");
+          }
+          if (command === "argent" && args[1] === "list-devices") {
+            return commandResult(
+              JSON.stringify({
+                result: {
+                  devices: [{ platform: "ios", udid: "test-ios-simulator" }],
+                },
+              }),
+            );
+          }
+          if (command === "argent" && args[1] === "debugger-connect") {
+            return commandResult(JSON.stringify({ result: { ok: true } }));
+          }
+          if (command === "argent" && args[1] === "debugger-status") {
+            return commandResult(
+              JSON.stringify({ result: { connected: true } }),
+            );
+          }
+          if (command === "argent" && args[1] === "debugger-evaluate") {
+            return commandResult(
+              JSON.stringify({
+                result: {
+                  hasChannel: true,
+                  hasStoryIndex: true,
+                  storyIds: liveEntries.map((entry) => entry.id),
+                  storyEntries: liveEntries,
+                },
+              }),
+            );
+          }
+          throw new Error(`Unexpected command: ${command} ${args.join(" ")}`);
+        },
+      },
+    );
+  } finally {
+    await fs.rm(outputRoot, { recursive: true, force: true });
+  }
 }
 
 describe("Mobile Storybook catalog options and recovery", () => {
@@ -425,7 +514,121 @@ describe("Mobile Storybook catalog options and recovery", () => {
   });
 });
 
+describe("Mobile Storybook catalog resume selection", () => {
+  const recordedStory = {
+    id: "patterns-mobile-reading-recovery-states--ready",
+    title: "Patterns/Mobile/Reading Recovery States",
+    name: "Ready",
+    type: "story",
+  };
+  const addedStory = {
+    ...recordedStory,
+    id: "patterns-mobile-reading-recovery-states--retry",
+    name: "Retry",
+  };
+
+  it.each([
+    { scope: "full catalog", originalOptions: {} },
+    {
+      scope: "group",
+      originalOptions: { groups: [recordedStory.title] },
+    },
+    {
+      scope: "prefix",
+      originalOptions: { storyPrefix: "patterns-mobile-reading-" },
+    },
+    {
+      scope: "bounded selection whose first entry changed",
+      originalOptions: { limit: 1 },
+      addition: {
+        ...recordedStory,
+        id: "patterns-mobile-reading-recovery-states--loading",
+        name: "Loading",
+      },
+    },
+  ])(
+    "rejects an added story in the original $scope despite narrower resume flags",
+    async ({ originalOptions, addition = addedStory }) => {
+      await expect(
+        resumeCatalogWithIndex({
+          recordedStory,
+          liveEntries: [recordedStory, addition],
+          originalOptions,
+          resumeOptions: { storyIds: [recordedStory.id], limit: 1 },
+        }),
+      ).rejects.toThrow(/changed since this output was created/);
+    },
+  );
+
+  it.each([
+    {
+      scope: "explicit-ID subset",
+      originalOptions: { storyIds: [recordedStory.id] },
+    },
+    {
+      scope: "bounded selection",
+      originalOptions: { limit: 1 },
+    },
+    {
+      scope: "group with an out-of-scope addition",
+      originalOptions: { groups: [recordedStory.title] },
+      addition: {
+        id: "components-mobile-controls--ready",
+        title: "Components/Mobile/Controls",
+        name: "Ready",
+        type: "story",
+      },
+    },
+  ])(
+    "preserves the original $scope despite broader resume flags",
+    async ({ originalOptions, addition = addedStory }) => {
+      const result = await resumeCatalogWithIndex({
+        recordedStory,
+        liveEntries: [recordedStory, addition],
+        originalOptions,
+        resumeOptions: { limit: 100 },
+      });
+
+      expect(result.manifest.status).toBe("passed");
+      expect(result.manifest.options).toMatchObject(originalOptions);
+      expect(result.manifest.stories.map((story) => story.id)).toEqual([
+        recordedStory.id,
+      ]);
+      expect(result.reports.verification).toMatchObject({
+        status: "passed",
+        expected: 1,
+        valid: 1,
+      });
+    },
+  );
+});
+
 describe("Mobile Storybook catalog taxonomy and manifest", () => {
+  it("discovers every registered story extension", async () => {
+    const directory = await fs.mkdtemp(
+      path.join(os.tmpdir(), "mobile-storybook-catalog-extensions-"),
+    );
+    const storyNames = [
+      "fixture.stories.js",
+      "fixture.stories.jsx",
+      "fixture.stories.ts",
+      "fixture.stories.tsx",
+    ];
+    try {
+      await Promise.all(
+        [...storyNames, "fixture.test.tsx", "fixture.stories.mdx"].map((name) =>
+          fs.writeFile(path.join(directory, name), ""),
+        ),
+      );
+      const files = await listStoryFiles(directory);
+      expect(files.map((file) => path.basename(file)).sort()).toEqual(
+        storyNames,
+      );
+    } finally {
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("covers every checked-in Mobile story group with ASCII metadata", async () => {
     const taxonomySource = await fs.readFile(taxonomyPath, "utf8");
     expect(taxonomySource).not.toMatch(/[^\x00-\x7f]/);
