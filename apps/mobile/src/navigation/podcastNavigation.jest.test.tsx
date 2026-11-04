@@ -37,9 +37,15 @@ jest.mock("../features/audiobook/useAudiobookPlayback", () => ({
   useAudiobookPlayback: () => ({ activeBookId: null }),
 }));
 jest.mock("../services/AudioService", () => ({ audioService: {} }));
-jest.mock("../services/AudiobookPlaybackService", () => ({
-  audiobookPlaybackService: {},
-}));
+jest.mock("../services/AudiobookPlaybackService", () => {
+  const snapshot = { activeBookId: null };
+  return {
+    audiobookPlaybackService: {
+      getSnapshot: () => snapshot,
+      subscribe: () => () => {},
+    },
+  };
+});
 
 function RootLayout() {
   return (

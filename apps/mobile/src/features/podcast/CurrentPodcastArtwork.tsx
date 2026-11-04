@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from "react";
 import { Image, type ImageProps, type ImageRef } from "expo-image";
-import { ImageFormat, makeImageFromView } from "@shopify/react-native-skia";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { Headphones } from "lucide-react-native";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
@@ -305,8 +304,10 @@ function PlaybackArtworkImage({
             capturedDisplay.current = displayIdentity;
             // A working native HTTP fallback may have no retained file. Share
             // only its displayed pixels: this performs no fetch or disk write.
-            void makeImageFromView(imageView)
-              .then((image) => {
+            void import("@shopify/react-native-skia")
+              .then(async ({ ImageFormat, makeImageFromView }) => {
+                if (current.current !== displayIdentity) return;
+                const image = await makeImageFromView(imageView);
                 if (!image) return;
                 try {
                   if (current.current === displayIdentity)

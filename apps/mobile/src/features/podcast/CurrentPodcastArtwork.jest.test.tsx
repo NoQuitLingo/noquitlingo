@@ -8,13 +8,8 @@ import {
   type MediaCacheChange,
   type MediaReadResult,
 } from "@lumoralingo/shared/client-cache";
-import {
-  CurrentPodcastArtworkImage,
-  CurrentPodcastArtworkProvider,
-  useCurrentPodcastArtworkEdgeSource,
-} from "./CurrentPodcastArtwork";
-
 let mockEpisode: PodcastEpisode | null;
+let mockSkiaInitialized = false;
 let mockAdmission = { scope: "account-a" as string | null, epoch: 0 };
 let mockWarm: MediaReadCache["warm"];
 const mockListeners = new Set<(event: MediaCacheChange) => void>();
@@ -63,10 +58,20 @@ jest.mock("expo-image", () => {
   };
 });
 jest.mock("lucide-react-native", () => ({ Headphones: "Headphones" }));
-jest.mock("@shopify/react-native-skia", () => ({
-  ImageFormat: { PNG: 0 },
-  makeImageFromView: (...args: unknown[]) => mockSnapshot(...args),
-}));
+jest.mock("@shopify/react-native-skia", () => {
+  mockSkiaInitialized = true;
+  return {
+    ImageFormat: { PNG: 0 },
+    makeImageFromView: (...args: unknown[]) => mockSnapshot(...args),
+  };
+});
+
+// Load after the probe exists so an eager Skia import cannot escape this check.
+const {
+  CurrentPodcastArtworkImage,
+  CurrentPodcastArtworkProvider,
+  useCurrentPodcastArtworkEdgeSource,
+}: typeof import("./CurrentPodcastArtwork") = require("./CurrentPodcastArtwork");
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -128,6 +133,15 @@ afterEach(() => {
   focusManager.setFocused(undefined);
   mockWarm.clear();
   jest.restoreAllMocks();
+});
+
+it("does not acquire artwork or initialize Skia without a current episode", async () => {
+  mockEpisode = null;
+  render(tree());
+  await act(async () => {});
+  expect(mockRead).not.toHaveBeenCalled();
+  expect(mockLoad).not.toHaveBeenCalled();
+  expect(mockSkiaInitialized).toBe(false);
 });
 
 it("reopens with the same decoded artwork after a long background stay and warm-tier expiry", async () => {
@@ -281,12 +295,4 @@ it("discards a late displayed-image snapshot after an account ABA", async () => 
   );
   expect(edgeSource()).toBeNull();
   expect(dispose).toHaveBeenCalledTimes(1);
-});
-
-it("does not acquire artwork without a current episode", async () => {
-  mockEpisode = null;
-  render(tree());
-  await act(async () => {});
-  expect(mockRead).not.toHaveBeenCalled();
-  expect(mockLoad).not.toHaveBeenCalled();
 });
