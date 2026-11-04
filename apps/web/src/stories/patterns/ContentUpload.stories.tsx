@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ContentUpload } from "@lumoralingo/api";
 import type {
@@ -6,8 +6,9 @@ import type {
   ContentUploadQueueItem,
   ContentUploadQueueSnapshot,
 } from "@lumoralingo/shared";
+import { Button } from "../../components/ui";
 import { ContentUploadDestinationDialog } from "../../features/content-upload/ContentUploadDestinationDialog";
-import { applyWebTheme, useWebTheme } from "../../theme";
+import { useStoryPortalTheme } from "../useStoryPortalTheme";
 import {
   ContentUploadDropOverlay,
   ContentUploadProgressPanel,
@@ -17,7 +18,10 @@ import {
 
 const meta = {
   title: "Patterns/Web/Content Upload",
-  parameters: { layout: "fullscreen" },
+  parameters: {
+    layout: "fullscreen",
+    docs: { story: { inline: false, height: "680px" } },
+  },
 } satisfies Meta;
 
 export default meta;
@@ -88,9 +92,12 @@ function queueSnapshot(
 ): ContentUploadQueueSnapshot {
   const readyCount = items.filter((item) => item.phase === "ready").length;
   const failedCount = items.filter((item) =>
-    ["failed", "removed", "canceled", "expired"].includes(item.phase),
+    ["failed", "removed", "expired"].includes(item.phase),
   ).length;
-  const finishedCount = readyCount + failedCount;
+  const finishedCount =
+    readyCount +
+    failedCount +
+    items.filter((item) => item.phase === "canceled").length;
   const activeCount = items.length - finishedCount;
   return {
     items,
@@ -176,6 +183,20 @@ const pausedComic = queueSnapshot([
   },
 ]);
 
+const canceledAudiobook = audiobookSnapshot("canceled");
+const canceledComic = queueSnapshot(
+  pausedComic.items.map((item) => ({ ...item, phase: "canceled" })),
+);
+// A real failure takes precedence over cancellation in the production panel.
+// This settled batch keeps the canceled item and its 2/2 position observable.
+const completedAndCanceled = queueSnapshot([
+  queueItem("reader", "Patient Listening.epub", "ready"),
+  ...canceledComic.items,
+]);
+const replacementComplete = queueSnapshot([
+  queueItem("replacement", "Practice Reader.epub", "ready"),
+]);
+
 const ambiguousEpubChoices: readonly ContentUploadDestinationChoice[] = [
   {
     id: 1,
@@ -206,20 +227,7 @@ function UploadDestinationPreview({
 }) {
   const [choices, setChoices] =
     useState<readonly ContentUploadDestinationChoice[]>(initialChoices);
-  const { themeId } = useWebTheme();
-
-  // The real Dialog portals outside Storybook's scoped theme.
-  useLayoutEffect(() => {
-    const target = document.body;
-    const previousTheme = target.getAttribute("data-theme");
-    const previousColorScheme = target.style.colorScheme;
-    applyWebTheme(target, themeId);
-    return () => {
-      if (previousTheme === null) target.removeAttribute("data-theme");
-      else target.setAttribute("data-theme", previousTheme);
-      target.style.colorScheme = previousColorScheme;
-    };
-  }, [themeId]);
+  useStoryPortalTheme();
 
   // Only control the fixture; no upload queue or picker transport is mounted.
   return (
@@ -247,7 +255,15 @@ function UploadDestinationPreview({
   );
 }
 
-function LibraryBackdrop({ children }: { children?: ReactNode }) {
+function LibraryBackdrop({
+  actions,
+  children,
+  onChooseFiles = () => undefined,
+}: {
+  actions?: ReactNode;
+  children?: ReactNode;
+  onChooseFiles?: () => void;
+}) {
   return (
     <div className="min-h-screen bg-surface-canvas px-5 py-6 md:px-10 lg:bg-surface-desktopCanvas">
       <div className="mx-auto max-w-6xl">
@@ -264,7 +280,10 @@ function LibraryBackdrop({ children }: { children?: ReactNode }) {
               prepared for reading.
             </p>
           </div>
-          <WebContentUploadPickerButton onClick={() => undefined} />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {actions}
+            <WebContentUploadPickerButton onClick={onChooseFiles} />
+          </div>
         </header>
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {["Recently added", "Reading", "Reference"].map((label) => (
@@ -286,20 +305,53 @@ function LibraryBackdrop({ children }: { children?: ReactNode }) {
 }
 
 function UploadProgressPreview({
-  snapshot,
+  snapshot: initialSnapshot,
 }: {
   snapshot: ContentUploadQueueSnapshot;
 }) {
+  // These presentation snapshots change only through explicit local actions.
+  const [snapshot, setSnapshot] = useState(initialSnapshot);
+  const changePhase = (id: string, phase: ContentUploadQueueItem["phase"]) => {
+    setSnapshot((current) =>
+      queueSnapshot(
+        current.items.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                phase,
+                retryable: false,
+                failure: undefined,
+                upload: undefined,
+              }
+            : item,
+        ),
+      ),
+    );
+    return true;
+  };
+  const chooseFiles = () => setSnapshot(replacementComplete);
+
   return (
-    <LibraryBackdrop>
+    <LibraryBackdrop
+      actions={
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => setSnapshot(initialSnapshot)}
+        >
+          Reset example
+        </Button>
+      }
+      onChooseFiles={chooseFiles}
+    >
       <ContentUploadProgressPanel
-        cancel={async () => true}
-        clearSettled={() => undefined}
-        openFilePicker={() => undefined}
-        pause={() => true}
-        reselect={() => undefined}
-        resume={() => true}
-        retry={() => true}
+        cancel={async (id) => changePhase(id, "canceled")}
+        clearSettled={() => setSnapshot(queueSnapshot([]))}
+        openFilePicker={chooseFiles}
+        pause={(id) => changePhase(id, "paused")}
+        reselect={(id) => changePhase(id, "uploading")}
+        resume={(id) => changePhase(id, "uploading")}
+        retry={(id) => changePhase(id, "ready")}
         snapshot={snapshot}
       />
     </LibraryBackdrop>
@@ -307,13 +359,23 @@ function UploadProgressPreview({
 }
 
 function UnsupportedSelectionPreview() {
+  const [visible, setVisible] = useState(true);
   return (
-    <LibraryBackdrop>
-      <ContentUploadUnsupportedNotice
-        fileName="class-notes.docx"
-        onChooseAnother={() => undefined}
-        onDismiss={() => undefined}
-      />
+    <LibraryBackdrop
+      actions={
+        <Button variant="secondary" size="sm" onClick={() => setVisible(true)}>
+          Replay notice
+        </Button>
+      }
+      onChooseFiles={() => setVisible(false)}
+    >
+      {visible ? (
+        <ContentUploadUnsupportedNotice
+          fileName="class-notes.docx"
+          onChooseAnother={() => setVisible(false)}
+          onDismiss={() => setVisible(false)}
+        />
+      ) : null}
     </LibraryBackdrop>
   );
 }
@@ -361,6 +423,36 @@ export const ComicPausedLight: Story = {
 
 export const ComicPausedDark: Story = {
   ...ComicPausedLight,
+  parameters: { theme: "dark" },
+};
+
+export const AudiobookCanceledLight: Story = {
+  parameters: { theme: "light" },
+  render: () => <UploadProgressPreview snapshot={canceledAudiobook} />,
+};
+
+export const AudiobookCanceledDark: Story = {
+  ...AudiobookCanceledLight,
+  parameters: { theme: "dark" },
+};
+
+export const ComicCanceledLight: Story = {
+  parameters: { theme: "light" },
+  render: () => <UploadProgressPreview snapshot={canceledComic} />,
+};
+
+export const ComicCanceledDark: Story = {
+  ...ComicCanceledLight,
+  parameters: { theme: "dark" },
+};
+
+export const CompletedAndCanceledLight: Story = {
+  parameters: { theme: "light" },
+  render: () => <UploadProgressPreview snapshot={completedAndCanceled} />,
+};
+
+export const CompletedAndCanceledDark: Story = {
+  ...CompletedAndCanceledLight,
   parameters: { theme: "dark" },
 };
 

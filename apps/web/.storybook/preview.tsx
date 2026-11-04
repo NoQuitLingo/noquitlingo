@@ -1,12 +1,12 @@
 import type { Preview } from "@storybook/react-vite";
 import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import { resolveThemeId } from "@lumoralingo/shared/theme";
-import { createI18nRuntime } from "@lumoralingo/i18n";
 import { I18nProvider } from "@lumoralingo/i18n/react";
 
 import "@lumoralingo/ui-tokens/generated/css";
 import "../src/index.css";
 import { WebThemeScope } from "../src/theme";
+import { initializeWebI18n } from "../src/i18n/webI18n";
 
 const lumoraViewports = {
   lumoraMobileWeb: {
@@ -21,7 +21,14 @@ const lumoraViewports = {
   },
 } as const;
 
-const storyI18nRuntime = createI18nRuntime({ locale: "en-US" });
+// Share the same isolated translator with React consumers and imperative
+// feedback mappers, without reading/writing app preferences or page metadata.
+const storyI18nRuntime = initializeWebI18n({
+  preference: "en-US",
+  preferredLanguages: ["en-US"],
+  storage: null,
+  document: null,
+}).then(({ runtime }) => runtime);
 
 const preview: Preview = {
   tags: ["autodocs"],

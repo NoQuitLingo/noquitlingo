@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type React from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import {
@@ -27,18 +27,21 @@ import {
   coverOverlayActionStateClass,
 } from "../../views/shared/coverActionStyles";
 import { StoryGrid, StorySection } from "../storybook-layout";
+import { useStoryPortalTheme } from "../useStoryPortalTheme";
 
 const meta = {
   title: "Components/Web/Surfaces",
-  parameters: { layout: "fullscreen" },
+  parameters: {
+    layout: "fullscreen",
+    docs: { story: { inline: false, height: "680px" } },
+  },
 } satisfies Meta;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const noop = () => {};
-
 function DialogPreview() {
+  useStoryPortalTheme();
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -94,35 +97,150 @@ function ToastPreview() {
   );
 }
 
-function AutoToastPreview({
+interface ToastReviewProps {
+  message: string;
+  type: "error" | "warning" | "success";
+  recoveryMessage?: string;
+}
+
+function ToastReviewContent({
   message,
   type,
-}: {
-  message: string;
-  type: "error" | "warning";
-}) {
+  recoveryMessage = message,
+  onReplay,
+}: ToastReviewProps & { onReplay: () => void }) {
   const { addToast } = useToast();
   const shownRef = useRef(false);
 
   useEffect(() => {
     if (shownRef.current) return;
     shownRef.current = true;
-    addToast(message, type, 60_000, {
-      label: "Try again",
-      onClick: noop,
-    });
-  }, [addToast, message, type]);
+    // Actionable production toasts stay visible until acted on or dismissed.
+    const replayAction = { label: "Replay", onClick: onReplay };
+    addToast(
+      message,
+      type,
+      undefined,
+      type === "success"
+        ? replayAction
+        : {
+            label: "Try again",
+            onClick: () =>
+              addToast(recoveryMessage, "success", undefined, replayAction),
+          },
+    );
+  }, [addToast, message, onReplay, recoveryMessage, type]);
 
   return (
-    <div className="min-h-[360px] bg-surface-canvas p-8">
-      <h2 className="text-xl font-semibold text-text-primary">
-        Actionable {type} notification
-      </h2>
-      <p className="mt-2 max-w-lg text-sm leading-6 text-text-secondary">
-        The notification remains visible for visual review and provides a direct
-        recovery action.
+    <StorySection
+      title="Notification review"
+      description="Dismiss the notification or try its action. Replay restores the initial state."
+    >
+      <Button variant="secondary" onClick={onReplay}>
+        Replay notification
+      </Button>
+    </StorySection>
+  );
+}
+
+function ToastReviewSurface(props: ToastReviewProps) {
+  const [revision, setRevision] = useState(0);
+  const replay = useCallback(() => setRevision((value) => value + 1), []);
+
+  return (
+    <ToastProvider key={revision}>
+      <ToastReviewContent {...props} onReplay={replay} />
+    </ToastProvider>
+  );
+}
+
+type ConfirmationPhase = "confirm" | "busy" | "failed";
+
+function DestructiveConfirmationPreview({
+  initialPhase = "confirm",
+}: {
+  initialPhase?: ConfirmationPhase;
+}) {
+  useStoryPortalTheme();
+  const [isOpen, setIsOpen] = useState(true);
+  const [phase, setPhase] = useState(initialPhase);
+  const [removed, setRemoved] = useState(false);
+
+  const complete = () => {
+    setRemoved(true);
+    setIsOpen(false);
+  };
+
+  return (
+    <StorySection
+      title="Saved account"
+      description="This preview changes only the sample saved session."
+    >
+      <p className="mb-4 text-text-secondary" role="status">
+        {removed
+          ? "The saved session was removed from this device. Your account and synced learning data are unchanged."
+          : "maya@example.com is saved on this device."}
       </p>
-    </div>
+      <Button
+        variant="secondary"
+        onClick={() => {
+          setRemoved(false);
+          setPhase(initialPhase);
+          setIsOpen(true);
+        }}
+      >
+        Show confirmation
+      </Button>
+      <ConfirmDialog
+        isOpen={isOpen}
+        onClose={() => setIsOpen(false)}
+        onConfirm={() => {
+          if (phase === "busy") return;
+          if (phase === "failed") complete();
+          else setPhase("busy");
+        }}
+        title="Remove account from this device?"
+        message={
+          <div className="space-y-4">
+            <p>
+              {phase === "failed"
+                ? "We couldn't remove the saved session for maya@example.com. Nothing was removed. Try again."
+                : phase === "busy"
+                  ? "The saved session for maya@example.com is being removed."
+                  : "The saved session for maya@example.com will be removed."}{" "}
+              Your account and synced learning data will not be deleted.
+            </p>
+            {phase === "busy" ? (
+              <fieldset className="space-y-2 border-t border-border pt-3">
+                <legend className="text-xs text-text-muted">
+                  Fixture controls
+                </legend>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    onClick={() => setPhase("failed")}
+                  >
+                    Simulate failure
+                  </Button>
+                  <Button variant="secondary" onClick={complete}>
+                    Simulate success
+                  </Button>
+                </div>
+              </fieldset>
+            ) : null}
+          </div>
+        }
+        confirmText={
+          phase === "busy"
+            ? "Removing…"
+            : phase === "failed"
+              ? "Try again"
+              : "Remove"
+        }
+        confirmVariant="danger"
+        confirmDisabled={phase === "busy"}
+      />
+    </StorySection>
   );
 }
 
@@ -145,56 +263,43 @@ function CoverOverlayActionState({
   );
 }
 
-export const ActionableWarningToast: Story = {
+export const ActionableWarningToast = {
   render: () => (
-    <ToastProvider>
-      <AutoToastPreview
-        type="warning"
-        message="We couldn't sync your settings. Your changes remain saved on this device."
-      />
-    </ToastProvider>
-  ),
-};
-
-export const ActionableErrorToast: Story = {
-  render: () => (
-    <ToastProvider>
-      <AutoToastPreview
-        type="error"
-        message="We couldn't load your podcast subscriptions. Try again."
-      />
-    </ToastProvider>
-  ),
-};
-
-export const DestructiveConfirmation: Story = {
-  render: () => (
-    <ConfirmDialog
-      isOpen
-      onClose={noop}
-      onConfirm={noop}
-      title="Remove account from this device?"
-      message="The saved session for maya@example.com will be removed. The account and synced learning data will not be deleted."
-      confirmText="Remove"
-      confirmVariant="danger"
+    <ToastReviewSurface
+      type="warning"
+      message="We couldn't sync your settings. Your changes remain saved on this device."
+      recoveryMessage="Your settings are up to date."
     />
   ),
-};
+} satisfies Story;
 
-export const BusyDestructiveConfirmation: Story = {
+export const ActionableErrorToast = {
   render: () => (
-    <ConfirmDialog
-      isOpen
-      onClose={noop}
-      onConfirm={noop}
-      title="Remove account from this device?"
-      message="The saved session for maya@example.com is being removed. The account and synced learning data will not be deleted."
-      confirmText="Removing…"
-      confirmVariant="danger"
-      confirmDisabled
+    <ToastReviewSurface
+      type="error"
+      message="We couldn't load your podcast subscriptions. Try again."
+      recoveryMessage="Your podcast subscriptions are up to date."
     />
   ),
-};
+} satisfies Story;
+
+export const SuccessToast = {
+  render: () => (
+    <ToastReviewSurface type="success" message="Saved learning preference" />
+  ),
+} satisfies Story;
+
+export const DestructiveConfirmation = {
+  render: () => <DestructiveConfirmationPreview />,
+} satisfies Story;
+
+export const BusyDestructiveConfirmation = {
+  render: () => <DestructiveConfirmationPreview initialPhase="busy" />,
+} satisfies Story;
+
+export const FailedDestructiveConfirmation = {
+  render: () => <DestructiveConfirmationPreview initialPhase="failed" />,
+} satisfies Story;
 
 function ArtworkLoadingPreview() {
   return (
