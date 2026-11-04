@@ -254,6 +254,16 @@ def artifact_from_envelope(
     return artifact
 
 
+def _model_payload(value: BaseModel) -> dict[str, Any]:
+    # Absent new layout instructions must not change historical canonical bytes.
+    excluded = {
+        name
+        for name in ("first_line_indent_em", "text_align")
+        if isinstance(value, ContentBlock) and getattr(value, name) is None
+    }
+    return value.model_dump(mode="json", exclude=excluded)
+
+
 def _json_value(value: Any) -> Any:
     if isinstance(value, DiskText):
         return str(value)
@@ -262,7 +272,7 @@ def _json_value(value: Any) -> Any:
     if isinstance(value, Enum):
         return value.value
     if isinstance(value, BaseModel):
-        return value.model_dump(mode="json")
+        return _model_payload(value)
     if isinstance(value, Mapping):
         return {str(key): _json_value(item) for key, item in value.items()}
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
@@ -437,9 +447,7 @@ def _iter_canonical_json_tokens(
         )
         return
     if isinstance(value, BaseModel):
-        yield _observed_token(
-            canonical_json_bytes(value.model_dump(mode="json")), state
-        )
+        yield _observed_token(canonical_json_bytes(_model_payload(value)), state)
         return
     if isinstance(value, _LazyJsonObject):
         items = sorted(value.items_factory(), key=lambda item: item[0])
@@ -926,7 +934,7 @@ def _document_from_payload(payload: Any) -> RichDocument:
 
 
 def _rich_block_payload(block: RichBlock) -> dict[str, Any]:
-    return {
+    payload = {
         "kind": block.kind,
         "text": block.text,
         "source_path": block.source_path,
@@ -958,6 +966,11 @@ def _rich_block_payload(block: RichBlock) -> dict[str, Any]:
         "semantic_role": block.semantic_role,
         "white_space": block.white_space,
     }
+    if block.first_line_indent_em is not None:
+        payload["first_line_indent_em"] = block.first_line_indent_em
+    if block.text_align is not None:
+        payload["text_align"] = block.text_align
+    return payload
 
 
 def _rich_block_from_payload(payload: Any) -> RichBlock:
@@ -995,6 +1008,10 @@ def _rich_block_from_payload(payload: Any) -> RichBlock:
         list_index=_optional_int(payload.get("list_index")),
         semantic_role=_optional_string(payload.get("semantic_role")),
         white_space=_required_string(payload, "white_space"),
+        first_line_indent_em=_optional_layout_number(
+            payload.get("first_line_indent_em")
+        ),
+        text_align=_optional_string(payload.get("text_align")),
     )
 
 
@@ -1093,6 +1110,14 @@ def _optional_int(value: Any) -> int | None:
         return None
     if isinstance(value, bool) or not isinstance(value, int):
         raise EpubArtifactCodecError("artifact optional integer has invalid type")
+    return value
+
+
+def _optional_layout_number(value: Any) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise EpubArtifactCodecError("artifact layout number has invalid type")
     return value
 
 

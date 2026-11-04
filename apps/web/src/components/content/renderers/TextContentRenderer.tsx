@@ -2,7 +2,10 @@
 
 import React, { useRef, useEffect, useCallback } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { getMathImageCompanion } from "@lumoralingo/shared";
+import {
+  getMathImageCompanion,
+  getSourceTextLayout,
+} from "@lumoralingo/shared";
 import { Loader2 } from "lucide-react";
 import type {
   ContentRenderer,
@@ -15,6 +18,10 @@ import {
   renderInlineTextRange,
 } from "../shared/richText";
 import { sliceBlocksForVisibleCount } from "./textProgressive";
+import {
+  getReadingSentenceStyle,
+  getReadingTextStyle,
+} from "../shared/sourceTextLayout";
 import { buildContentImageUrl } from "../../../utils/mediaUrl";
 import { resolveReadingClickAction } from "../../reading/clickDelegation";
 import { MathImageCompanion } from "../../reading/MathImageCompanion";
@@ -223,6 +230,11 @@ function TextContentRendererComponent({
       let globalSentenceIndex = 0;
 
       return visibleBlocks.map((block, blockIdx) => {
+        const sourceLayout = getSourceTextLayout(block);
+        const sourceStyle = getReadingTextStyle(
+          sourceLayout,
+          block.semantic_role,
+        );
         switch (block.type) {
           case "heading":
             return (
@@ -231,6 +243,7 @@ function TextContentRendererComponent({
                 text={block.text || ""}
                 level={block.level || 2}
                 inlineSpans={block.inline_spans}
+                {...getSourceTextLayout(block)}
               />
             );
 
@@ -284,7 +297,10 @@ function TextContentRendererComponent({
               ) {
                 return (
                   <React.Fragment key={`p-${blockIdx}`}>
-                    <pre className="my-4 overflow-x-auto whitespace-pre-wrap rounded bg-surface-elevated p-4 font-mono text-sm leading-relaxed">
+                    <pre
+                      className="my-4 overflow-x-auto whitespace-pre-wrap rounded bg-surface-elevated p-4 font-mono text-sm leading-relaxed"
+                      style={sourceStyle}
+                    >
                       {content}
                     </pre>
                     {mathImage}
@@ -295,14 +311,15 @@ function TextContentRendererComponent({
                 return (
                   <blockquote
                     key={`p-${blockIdx}`}
-                    className="my-4 border-s-4 border-border ps-4 italic text-text-secondary"
+                    className="my-4 border-s-2 border-border text-text-secondary"
+                    style={sourceStyle}
                   >
                     {content}
                   </blockquote>
                 );
               }
               return (
-                <div key={`p-${blockIdx}`} className="mb-4">
+                <div key={`p-${blockIdx}`} className="mb-4" style={sourceStyle}>
                   {content}
                   {mathImage}
                 </div>
@@ -319,6 +336,7 @@ function TextContentRendererComponent({
                     key={`s-${globalIdx}`}
                     data-sentence-idx={globalIdx}
                     data-sentence-text={sentence}
+                    style={getReadingSentenceStyle(sourceLayout, sentIdx)}
                   >
                     <SentenceBlock
                       text={sentence}
@@ -362,7 +380,7 @@ function TextContentRendererComponent({
                   >
                     {marker}
                   </span>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1" style={sourceStyle}>
                     {sentenceContent}
                     {mathImage}
                   </div>
@@ -372,13 +390,17 @@ function TextContentRendererComponent({
 
             const paragraphClassName =
               block.semantic_role === "blockquote"
-                ? "mb-4 border-s-4 border-border ps-4 italic text-text-secondary"
+                ? "mb-4 border-s-2 border-border text-text-secondary"
                 : block.semantic_role === "table_cell" ||
                     block.semantic_role === "table_header"
                   ? "mb-2 border border-border/60 px-3 py-2"
                   : "mb-4";
             return (
-              <div key={`p-${blockIdx}`} className={paragraphClassName}>
+              <div
+                key={`p-${blockIdx}`}
+                className={paragraphClassName}
+                style={sourceStyle}
+              >
                 {sentenceContent}
                 {mathImage}
               </div>
@@ -390,6 +412,7 @@ function TextContentRendererComponent({
               <div
                 key={`sub-${blockIdx}`}
                 className="text-lg italic text-text-secondary mb-4 font-serif"
+                style={sourceStyle}
               >
                 {block.text}
               </div>

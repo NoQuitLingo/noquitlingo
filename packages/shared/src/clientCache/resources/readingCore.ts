@@ -1,5 +1,6 @@
 import type { components } from "@lumoralingo/api";
 import { getMathImageCompanion } from "../../utils/mathImageCompanion";
+import { SOURCE_TEXT_ALIGNS } from "../../utils/sourceTextLayout";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import { chapterContentKey } from "../localRetention";
 import {
@@ -109,6 +110,19 @@ function block(value: unknown): ReadingCore["blocks"][number] {
       invalid();
     result.list_index = raw.list_index;
   }
+  if (raw.first_line_indent_em != null) {
+    const value = raw.first_line_indent_em;
+    if (
+      typeof value !== "number" ||
+      !Number.isFinite(value) ||
+      value < 0 ||
+      value > 4
+    )
+      invalid();
+    result.first_line_indent_em = value;
+  }
+  if (raw.text_align != null)
+    result.text_align = member(raw.text_align, SOURCE_TEXT_ALIGNS);
   if (raw.white_space != null)
     result.white_space = member(raw.white_space, ["normal", "pre"]);
   if (raw.list_kind != null)

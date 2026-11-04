@@ -1,4 +1,5 @@
 import type { ReactNode, RefObject } from "react";
+import type { SourceTextLayout, ReadingTextLayout } from "@lumoralingo/shared";
 
 // ============================================================
 // Source & Block Types (Mirror backend enums)
@@ -49,7 +50,7 @@ export interface ContentSentenceSpan {
   end: number;
 }
 
-export interface ContentBlock {
+export interface ContentBlock extends SourceTextLayout {
   type: BlockType;
 
   // Stable reader anchors from backend (optional/additive)
@@ -399,7 +400,7 @@ export interface ImageBlockProps {
   onImageClick?: (src: string, alt?: string, caption?: string) => void;
 }
 
-export interface HeadingBlockProps {
+export interface HeadingBlockProps extends ReadingTextLayout {
   /** 标题文本 */
   text: string;
 

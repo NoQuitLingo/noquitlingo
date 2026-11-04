@@ -97,6 +97,42 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
     }
   };
 
+  it("renders source heading alignment and only the original paragraph's first indent", () => {
+    const { container } = render(
+      <ReadingVirtualizedRenderer
+        articleId="epub:book:typography"
+        title="Source typography"
+        sentenceCount={4}
+        blocks={[
+          { type: "heading", text: "I", text_align: "center" },
+          {
+            type: "paragraph",
+            sentences: ["One.", "Two.", "Three.", "Four."],
+            first_line_indent_em: 2,
+            text_align: "justify",
+          },
+        ]}
+        onWordClick={() => undefined}
+        onImageClick={() => undefined}
+      />,
+    );
+    expect(screen.getByText("I").style.textAlign).toBe("center");
+    const first = container.querySelector<HTMLElement>(
+      '[data-sentence-idx="0"]',
+    )!.parentElement!;
+    const next = container.querySelector<HTMLElement>(
+      '[data-sentence-idx="3"]',
+    )!.parentElement!;
+    expect(first.style.textIndent).toContain("2em");
+    expect(first.style.textAlign).toBe("justify");
+    expect(["0", "0px"]).toContain(
+      container.querySelector<HTMLElement>('[data-sentence-idx="1"]')!.style
+        .textIndent,
+    );
+    expect(["0", "0px"]).toContain(next.style.textIndent);
+    expect(container.querySelectorAll("[data-sentence-idx]")).toHaveLength(4);
+  });
+
   it("renders list markers while keeping sentence anchors", () => {
     render(
       <ReadingVirtualizedRenderer

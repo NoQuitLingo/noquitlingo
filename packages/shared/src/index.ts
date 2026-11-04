@@ -30,6 +30,7 @@ export type * from "./utils/audioBackendCapabilities";
 export * from "./utils/sentenceStudyCapabilities";
 export * from "./utils/contentReaderMode";
 export * from "./utils/mathImageCompanion";
+export * from "./utils/sourceTextLayout";
 export * from "./utils/epubToc";
 export * from "./utils/continueDisplay";
 export * from "./utils/visualReadingState";

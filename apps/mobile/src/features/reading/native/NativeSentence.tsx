@@ -15,6 +15,7 @@ import {
   type Collocation,
   type ContentInlineSpan,
   type ReadingWordWiseController,
+  type SourceTextAlign,
 } from "@lumoralingo/shared";
 import type { ThemeId } from "@lumoralingo/shared/theme";
 import { rgbaToken } from "../../../styles/tokens";
@@ -26,6 +27,11 @@ import {
   NativeWordWiseTips,
 } from "./NativeWordWiseTips";
 import { buildNativeCjkFlexLayoutUnits } from "./cjkFlexLayout";
+import { NativeFirstLineIndent } from "./NativeFirstLineIndent";
+import {
+  getNativeSourceRowStyle,
+  getNativeSourceTextStyle,
+} from "./sourceTextLayout";
 import { ReadingLexicalGestureContext } from "./ReadingLexicalGestureContext";
 import {
   applyInlineSemanticsToNativeTokens,
@@ -49,6 +55,8 @@ interface NativeSentenceProps {
   text: string;
   sentenceIndex: number;
   compactSpacing?: boolean;
+  firstLineIndentEm?: number;
+  textAlign?: SourceTextAlign;
   rich?: boolean;
   renderMode?: NativeSentenceRenderMode;
   allowLookupInVisualRich?: boolean;
@@ -581,6 +589,8 @@ export const NativeSentence = React.memo(function NativeSentence({
   text,
   sentenceIndex,
   compactSpacing = false,
+  firstLineIndentEm,
+  textAlign,
   showHighlights = true,
   interactiveLookupScope = "all",
   emphasizedStudyWordSet,
@@ -1246,8 +1256,14 @@ export const NativeSentence = React.memo(function NativeSentence({
   const hadHydratedReviewTokenTree =
     interactiveLookupScope === "highlighted" &&
     reviewTokenTreeStateRef.current.hydrated;
+  // First-line layout requires a real leading attachment in the token row;
+  // do not substitute spaces or indent every wrapped line/sentence.
+  const requiresFirstLineLayout = (firstLineIndentEm ?? 0) > 0;
   const shouldBuildTokenSpans =
-    !lightweight || hadHydratedReviewTokenTree || requiresScriptTextHosts;
+    !lightweight ||
+    hadHydratedReviewTokenTree ||
+    requiresScriptTextHosts ||
+    requiresFirstLineLayout;
   const spans = React.useMemo(
     () =>
       shouldBuildTokenSpans
@@ -1303,9 +1319,13 @@ export const NativeSentence = React.memo(function NativeSentence({
   const useLookupScopedPlainText =
     interactiveLookupScope === "highlighted" &&
     !preserveHydratedReviewTokenTree &&
-    !requiresScriptTextHosts;
+    !requiresScriptTextHosts &&
+    !requiresFirstLineLayout;
   const useLightweightPlainText =
-    lightweight && !preserveHydratedReviewTokenTree && !requiresScriptTextHosts;
+    lightweight &&
+    !preserveHydratedReviewTokenTree &&
+    !requiresScriptTextHosts &&
+    !requiresFirstLineLayout;
 
   const layoutUnits = React.useMemo(
     () =>
@@ -1439,7 +1459,10 @@ export const NativeSentence = React.memo(function NativeSentence({
             ? `native-review-plain-flow-${sentenceIndex}`
             : undefined
         }
-        style={themeValues.sentenceTextStyle}
+        style={[
+          themeValues.sentenceTextStyle,
+          getNativeSourceTextStyle(textAlign),
+        ]}
       >
         {lightweightRuns.map((run) => (
           <React.Fragment key={run.key}>
@@ -1463,7 +1486,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       <View
         {...disableCssInteropProps}
         testID={`native-token-row-${sentenceIndex}`}
-        style={sentenceTokenRowStyle}
+        style={[sentenceTokenRowStyle, getNativeSourceRowStyle(textAlign)]}
         onTouchMove={handleTokenTouchMove}
         onTouchCancel={handleTokenTouchCancel}
         ref={
@@ -1482,6 +1505,12 @@ export const NativeSentence = React.memo(function NativeSentence({
             : undefined
         }
       >
+        {requiresFirstLineLayout ? (
+          <NativeFirstLineIndent
+            em={firstLineIndentEm}
+            testID={`native-first-line-indent-${sentenceIndex}`}
+          />
+        ) : null}
         {renderedUnits}
         {wordWise ? (
           <NativeWordWiseTips

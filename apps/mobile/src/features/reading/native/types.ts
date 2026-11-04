@@ -2,11 +2,12 @@ import type {
   ArticleDetail,
   ContentInlineSpan,
   MathImageCompanion,
+  ReadingTextLayout,
 } from "@lumoralingo/shared";
 
 export type NativeReadingArticle = ArticleDetail;
 
-interface NativeReadingNodeBase {
+interface NativeReadingNodeBase extends ReadingTextLayout {
   nodeId: string;
   blockIndex: number;
   blockId?: string;

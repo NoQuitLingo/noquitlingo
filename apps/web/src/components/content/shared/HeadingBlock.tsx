@@ -1,6 +1,7 @@
 import React, { memo } from "react";
 import type { HeadingBlockProps } from "../types";
 import { renderInlineTextRange } from "./richText";
+import { getReadingTextStyle } from "./sourceTextLayout";
 
 /**
  * 标题渲染组件
@@ -17,6 +18,8 @@ export const HeadingBlock = memo(function HeadingBlock({
   text,
   level,
   inlineSpans,
+  firstLineIndentEm,
+  textAlign,
 }: HeadingBlockProps) {
   const className = headingStyles[level] || headingStyles[2];
 
@@ -24,7 +27,10 @@ export const HeadingBlock = memo(function HeadingBlock({
   const Tag = `h${Math.min(Math.max(level, 1), 6)}` as React.ElementType;
 
   return (
-    <Tag className={className}>
+    <Tag
+      className={className}
+      style={getReadingTextStyle({ firstLineIndentEm, textAlign })}
+    >
       {renderInlineTextRange(text, inlineSpans, 0, text.length, "heading")}
     </Tag>
   );

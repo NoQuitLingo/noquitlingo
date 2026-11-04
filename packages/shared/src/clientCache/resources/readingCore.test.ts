@@ -98,6 +98,51 @@ function bundle() {
 }
 
 describe("Reading content representation", () => {
+  it("retains source typography including zero through the portable content cache", () => {
+    const original = bundle();
+    const core = projectReadingCore(
+      {
+        ...original,
+        blocks: [
+          {
+            ...original.blocks[0],
+            first_line_indent_em: 0,
+            text_align: "justify",
+          },
+          {
+            type: "heading",
+            text: "I",
+            first_line_indent_em: 1.2,
+            text_align: "center",
+          },
+        ],
+      },
+      options,
+    );
+    expect(core.blocks[0]).toMatchObject({
+      first_line_indent_em: 0,
+      text_align: "justify",
+      text: "One. Two.",
+    });
+    expect(core.blocks[1]).toMatchObject({
+      first_line_indent_em: 1.2,
+      text_align: "center",
+      text: "I",
+    });
+    expect(core.blocks[0].sentence_spans).toEqual(
+      original.blocks[0].sentence_spans,
+    );
+    expect(() =>
+      projectReadingCore(
+        {
+          ...original,
+          blocks: [{ ...original.blocks[0], first_line_indent_em: -1 }],
+        },
+        options,
+      ),
+    ).toThrow();
+  });
+
   it("keeps delivery out of identity and leaves stored conditional reads unchanged", async () => {
     const edgeRequest = vi.fn();
     const request = vi.fn(

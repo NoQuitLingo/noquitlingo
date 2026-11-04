@@ -1,85 +1,89 @@
 import {
   getMathImageCompanion,
+  getSourceTextLayout,
+  type ReadingTextLayout,
   type MathImageCompanion,
 } from "@lumoralingo/shared";
 import type { ContentBlock, ContentInlineSpan } from "../content/types";
 import { getSentenceInlineSpans } from "../content/shared/richText";
 
-export type ReadingNode =
-  | {
-      kind: "heading";
-      nodeId: string;
-      blockIndex: number;
-      blockId?: string;
-      anchorId?: string;
-      sourceFragment?: string;
-      text: string;
-      level?: number;
-      inlineSpans?: ContentInlineSpan[];
-    }
-  | {
-      kind: "subtitle";
-      nodeId: string;
-      blockIndex: number;
-      blockId?: string;
-      anchorId?: string;
-      sourceFragment?: string;
-      text: string;
-    }
-  | {
-      kind: "image";
-      nodeId: string;
-      blockIndex: number;
-      blockId?: string;
-      anchorId?: string;
-      sourceFragment?: string;
-      pageIndex?: number;
-      imageWidth?: number;
-      imageHeight?: number;
-      imagePath: string;
-      alt?: string;
-      caption?: string;
-    }
-  | {
-      kind: "paragraph";
-      nodeId: string;
-      blockIndex: number;
-      blockId?: string;
-      anchorId?: string;
-      sourceFragment?: string;
-      sentences: string[];
-      listKind?: "unordered" | "ordered";
-      listLevel?: number;
-      listIndex?: number;
-      showListMarker: boolean;
-      sentenceStartIndex: number;
-      sentenceEndIndex: number;
-      sentenceInlineSpans: ContentInlineSpan[][];
-      mathImage?: MathImageCompanion;
-      semanticRole?: string;
-      whiteSpace?: "normal" | "pre";
-    }
-  | {
-      kind: "non_sentence";
-      nodeId: string;
-      blockIndex: number;
-      blockId?: string;
-      anchorId?: string;
-      sourceFragment?: string;
-      text: string;
-      inlineSpans?: ContentInlineSpan[];
-      mathImage?: MathImageCompanion;
-      semanticRole?: string;
-      whiteSpace?: "normal" | "pre";
-    }
-  | {
-      kind: "horizontal_rule";
-      nodeId: string;
-      blockIndex: number;
-      blockId?: string;
-      anchorId?: string;
-      sourceFragment?: string;
-    };
+export type ReadingNode = ReadingTextLayout &
+  (
+    | {
+        kind: "heading";
+        nodeId: string;
+        blockIndex: number;
+        blockId?: string;
+        anchorId?: string;
+        sourceFragment?: string;
+        text: string;
+        level?: number;
+        inlineSpans?: ContentInlineSpan[];
+      }
+    | {
+        kind: "subtitle";
+        nodeId: string;
+        blockIndex: number;
+        blockId?: string;
+        anchorId?: string;
+        sourceFragment?: string;
+        text: string;
+      }
+    | {
+        kind: "image";
+        nodeId: string;
+        blockIndex: number;
+        blockId?: string;
+        anchorId?: string;
+        sourceFragment?: string;
+        pageIndex?: number;
+        imageWidth?: number;
+        imageHeight?: number;
+        imagePath: string;
+        alt?: string;
+        caption?: string;
+      }
+    | {
+        kind: "paragraph";
+        nodeId: string;
+        blockIndex: number;
+        blockId?: string;
+        anchorId?: string;
+        sourceFragment?: string;
+        sentences: string[];
+        listKind?: "unordered" | "ordered";
+        listLevel?: number;
+        listIndex?: number;
+        showListMarker: boolean;
+        sentenceStartIndex: number;
+        sentenceEndIndex: number;
+        sentenceInlineSpans: ContentInlineSpan[][];
+        mathImage?: MathImageCompanion;
+        semanticRole?: string;
+        whiteSpace?: "normal" | "pre";
+      }
+    | {
+        kind: "non_sentence";
+        nodeId: string;
+        blockIndex: number;
+        blockId?: string;
+        anchorId?: string;
+        sourceFragment?: string;
+        text: string;
+        inlineSpans?: ContentInlineSpan[];
+        mathImage?: MathImageCompanion;
+        semanticRole?: string;
+        whiteSpace?: "normal" | "pre";
+      }
+    | {
+        kind: "horizontal_rule";
+        nodeId: string;
+        blockIndex: number;
+        blockId?: string;
+        anchorId?: string;
+        sourceFragment?: string;
+      }
+  );
 
 export interface NormalizedReadingNodes {
   nodes: ReadingNode[];
@@ -162,6 +166,7 @@ export function normalizeReadingNodes(
             anchorId: block.anchor_id,
             sourceFragment: block.source_fragment,
             text: block.text,
+            ...getSourceTextLayout(block),
             inlineSpans: block.inline_spans,
             ...(mathImage ? { mathImage } : {}),
             semanticRole: block.semantic_role,
@@ -192,6 +197,7 @@ export function normalizeReadingNodes(
           anchorId: block.anchor_id,
           sourceFragment: block.source_fragment,
           sentences: chunk,
+          ...getSourceTextLayout(block, localStart === 0),
           listKind: block.list_kind,
           listLevel: block.list_level,
           listIndex: block.list_index,
@@ -230,6 +236,7 @@ export function normalizeReadingNodes(
         anchorId: block.anchor_id,
         sourceFragment: block.source_fragment,
         text: block.text || "",
+        ...getSourceTextLayout(block),
         level: block.level,
         inlineSpans: block.inline_spans,
       });
@@ -245,6 +252,7 @@ export function normalizeReadingNodes(
         anchorId: block.anchor_id,
         sourceFragment: block.source_fragment,
         text: block.text || "",
+        ...getSourceTextLayout(block),
       });
       return;
     }

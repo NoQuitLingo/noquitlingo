@@ -66,6 +66,24 @@ forward it through `AudioPlayerUI` and `AudioSegmentBlock` before
 | Studied phrase  | `studyPhraseSet` plus phrase match  | Amber background and border |
 | Detected phrase | `collocations`, not already studied | Gold dashed underline       |
 
+## Source-Aware Reading Typography
+
+EPUB blocks may carry `first_line_indent_em` (finite, 0–4) and `text_align`
+(`start|end|left|right|center|justify`). Missing/null values retain Reader defaults;
+explicit zero is meaningful. The parser consumes simple nonnegative `em` indents
+and zero, using the existing bounded source CSS cascade. Unsupported winning
+layout declarations must not expose an older supported value. Fonts, line height,
+publisher margins and arbitrary layout CSS remain Reader-owned.
+
+Carry these optional values through canonical storage, public projections and
+Reading caches without changing prose, sentence/inline spans or stable anchors.
+Apply indentation only at the original paragraph's first virtual chunk, not at
+every sentence/chunk. Native first-line spacing must use layout, never inserted
+text; token-flow alignment must not simulate full justification with word gaps.
+Use restrained responsive quote presentation from `semantic_role=blockquote`,
+not nested source margins. Keep original source-layout comparison evidence
+available and explicitly label any normalized reading presentation.
+
 ## Collocation Detection
 
 `packages/shared/src/hooks/useCollocationLoader.ts` owns client loading and a

@@ -21,6 +21,8 @@ BUNDLE_BLOCK_FIELDS = (
     "inline_spans",
     "semantic_role",
     "white_space",
+    "first_line_indent_em",
+    "text_align",
     "list_kind",
     "list_level",
     "list_index",

@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from math import isfinite
 from types import MappingProxyType
 from typing import Any, Mapping
 
 from app.services.content_providers.epub.scratch import DiskText
 
 
-EPUB_RICH_DOCUMENT_SCHEMA_VERSION = 5
+EPUB_RICH_DOCUMENT_SCHEMA_VERSION = 6
 
 
 def has_authored_spacing(value: str) -> bool:
@@ -88,6 +89,8 @@ class RichBlock:
     list_index: int | None = None
     semantic_role: str | None = None
     white_space: str = "normal"
+    first_line_indent_em: float | None = None
+    text_align: str | None = None
 
     def __post_init__(self) -> None:
         if self.source_range.end - self.source_range.start != len(self.text):
@@ -97,6 +100,24 @@ class RichBlock:
                 raise ValueError("block span exceeds canonical block text")
         if self.white_space not in {"normal", "pre"}:
             raise ValueError("unsupported white-space mode")
+        indent = self.first_line_indent_em
+        if indent is not None and (
+            isinstance(indent, bool)
+            or not isinstance(indent, (int, float))
+            or not isfinite(indent)
+            or not 0 <= indent <= 4
+        ):
+            raise ValueError("unsupported first-line indentation")
+        if self.text_align not in {
+            None,
+            "start",
+            "end",
+            "left",
+            "right",
+            "center",
+            "justify",
+        }:
+            raise ValueError("unsupported text alignment")
 
     @property
     def sentences(self) -> tuple[str, ...]:

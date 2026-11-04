@@ -32,6 +32,26 @@ const imageNode: NativeImageNode = {
 };
 
 describe("NativeParagraphBlock", () => {
+  it("uses one bounded quotation inset while preserving source sentences", () => {
+    render(
+      <NativeParagraphBlock
+        node={{ ...paragraphNode, semanticRole: "blockquote" }}
+      />,
+    );
+    const style = flattenStyle(
+      screen.getByTestId(`${paragraphNode.nodeId}:paragraph`).props.style,
+    );
+    expect(style).toMatchObject({
+      borderStartWidth: 2,
+      marginHorizontal: 20,
+      paddingHorizontal: 0,
+      paddingStart: 12,
+    });
+    expect(
+      screen.getAllByTestId(/^sentence-/).map((node) => node.props.testID),
+    ).toEqual(["sentence-4", "sentence-5"]);
+  });
+
   it("renders sentences in order and reports layout by sentence index", () => {
     const onSentenceLayout = jest.fn();
 

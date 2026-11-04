@@ -1,4 +1,6 @@
 import { useI18n } from "@lumoralingo/i18n/react";
+import { NativeFirstLineIndent } from "./NativeFirstLineIndent";
+import { getNativeSourceTextStyle } from "./sourceTextLayout";
 import React, {
   forwardRef,
   useCallback,
@@ -842,7 +844,19 @@ export const NativePageReadingRenderer = forwardRef<
               </Text>
               <View style={themedStyles.headerRule} />
             </View>
-            <Text style={themedStyles.title}>{item.title}</Text>
+            <Text
+              style={[
+                themedStyles.title,
+                getNativeSourceTextStyle(item.textAlign),
+              ]}
+            >
+              <NativeFirstLineIndent
+                em={item.firstLineIndentEm}
+                fontSize={32}
+                inline
+              />
+              {item.title}
+            </Text>
             {item.metaLine ? (
               <Text style={themedStyles.metaLine}>{item.metaLine}</Text>
             ) : null}
@@ -961,9 +975,10 @@ export const NativePageReadingRenderer = forwardRef<
                       style={{
                         marginHorizontal: 20,
                         marginVertical: 8,
-                        borderLeftWidth: quote ? 3 : 0,
+                        borderLeftWidth: quote ? 2 : 0,
                         borderLeftColor: colors.border.default,
                         paddingHorizontal: preformatted ? 12 : 0,
+                        paddingStart: quote ? 12 : preformatted ? 12 : 0,
                         paddingVertical: preformatted ? 10 : 0,
                       }}
                     >
@@ -984,12 +999,22 @@ export const NativePageReadingRenderer = forwardRef<
                           lineHeight: preformatted ? 22 : 34,
                           fontWeight: node.kind === "heading" ? "700" : "400",
                           fontStyle:
-                            node.kind === "subtitle" || quote
-                              ? "italic"
-                              : "normal",
+                            node.kind === "subtitle" ? "italic" : "normal",
                           writingDirection: "ltr",
+                          ...getNativeSourceTextStyle(node.textAlign),
                         }}
                       >
+                        <NativeFirstLineIndent
+                          em={node.firstLineIndentEm}
+                          fontSize={
+                            preformatted
+                              ? 14
+                              : node.kind === "heading"
+                                ? 26
+                                : 18
+                          }
+                          inline
+                        />
                         {buildNativeInlineTextRuns(
                           node.text,
                           node.inlineSpans,

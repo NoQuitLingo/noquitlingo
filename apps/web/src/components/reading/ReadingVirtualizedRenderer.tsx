@@ -18,6 +18,10 @@ import type {
 } from "../content/types";
 import { SentenceBlock } from "../content/shared";
 import { renderInlineTextRange } from "../content/shared/richText";
+import {
+  getReadingSentenceStyle,
+  getReadingTextStyle,
+} from "../content/shared/sourceTextLayout";
 import { buildContentImageUrl } from "../../utils/mediaUrl";
 import MemoizedImage from "./MemoizedImage";
 import { MathImageCompanion } from "./MathImageCompanion";
@@ -536,6 +540,10 @@ const ReadingVirtualizedRenderer = forwardRef<
 
   const renderNode = useCallback(
     (node: ReadingNode) => {
+      const sourceStyle = getReadingTextStyle(
+        node,
+        "semanticRole" in node ? node.semanticRole : undefined,
+      );
       const mathImage =
         (node.kind === "paragraph" || node.kind === "non_sentence") &&
         node.mathImage ? (
@@ -548,7 +556,7 @@ const ReadingVirtualizedRenderer = forwardRef<
         ) : null;
       if (node.kind === "heading") {
         return (
-          <div className={getHeadingClassName(node.level)}>
+          <div className={getHeadingClassName(node.level)} style={sourceStyle}>
             {renderInlineTextRange(
               node.text,
               node.inlineSpans,
@@ -562,7 +570,10 @@ const ReadingVirtualizedRenderer = forwardRef<
 
       if (node.kind === "subtitle") {
         return (
-          <div className="text-lg italic text-text-secondary mb-4 font-serif">
+          <div
+            className="text-lg italic text-text-secondary mb-4 font-serif"
+            style={sourceStyle}
+          >
             {node.text}
           </div>
         );
@@ -583,7 +594,10 @@ const ReadingVirtualizedRenderer = forwardRef<
         if (node.whiteSpace === "pre" || node.semanticRole === "preformatted") {
           return (
             <>
-              <pre className="my-4 overflow-x-auto whitespace-pre-wrap rounded bg-surface-elevated p-4 font-mono text-sm leading-relaxed">
+              <pre
+                className="my-4 overflow-x-auto whitespace-pre-wrap rounded bg-surface-elevated p-4 font-mono text-sm leading-relaxed"
+                style={sourceStyle}
+              >
                 {content}
               </pre>
               {mathImage}
@@ -592,13 +606,16 @@ const ReadingVirtualizedRenderer = forwardRef<
         }
         if (node.semanticRole === "blockquote") {
           return (
-            <blockquote className="my-4 border-s-4 border-border ps-4 italic text-text-secondary">
+            <blockquote
+              className="my-4 border-s-2 border-border text-text-secondary"
+              style={sourceStyle}
+            >
               {content}
             </blockquote>
           );
         }
         return (
-          <div className="mb-4">
+          <div className="mb-4" style={sourceStyle}>
             {content}
             {mathImage}
           </div>
@@ -630,6 +647,7 @@ const ReadingVirtualizedRenderer = forwardRef<
             key={`s-${sentenceIndex}`}
             data-sentence-idx={sentenceIndex}
             data-sentence-text={sentence}
+            style={getReadingSentenceStyle(node, sentenceOffset)}
           >
             <SentenceBlock
               text={sentence}
@@ -670,7 +688,7 @@ const ReadingVirtualizedRenderer = forwardRef<
             >
               {node.showListMarker ? marker : ""}
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1" style={sourceStyle}>
               {sentenceContent}
               {mathImage}
             </div>
@@ -680,13 +698,17 @@ const ReadingVirtualizedRenderer = forwardRef<
 
       const paragraphClassName =
         node.semanticRole === "blockquote"
-          ? "mb-4 border-s-4 border-border ps-4 italic text-text-secondary"
+          ? "mb-4 border-s-2 border-border text-text-secondary"
           : node.semanticRole === "table_cell" ||
               node.semanticRole === "table_header"
             ? "mb-2 border border-border/60 px-3 py-2"
             : "mb-4";
       return (
-        <div className={paragraphClassName} onClick={handleClick}>
+        <div
+          className={paragraphClassName}
+          style={sourceStyle}
+          onClick={handleClick}
+        >
           {sentenceContent}
           {mathImage}
         </div>

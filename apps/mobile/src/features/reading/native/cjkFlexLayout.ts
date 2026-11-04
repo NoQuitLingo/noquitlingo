@@ -98,25 +98,14 @@ const splitSpanForCjkLayout = (
   }));
 };
 
-const createUnit = (
-  spans: NativeSentenceTokenSpan[],
-): NativeCjkFlexLayoutUnit => ({
-  key: `${spans[0]?.key || "empty"}:flex-unit`,
-  spans,
-});
-
 /**
- * Builds bounded Yoga flex items for CJK-rich sentences. Highlight and lookup
- * spans stay as real Text views; only prohibited opening/closing punctuation is
- * grouped with a neighboring item so it cannot wrap by itself.
+ * Adds bounded CJK wrap opportunities and binds punctuation in every script.
+ * Latin-only rows also need the same opening/closing punctuation grouping;
+ * highlight/lookup Text hosts, token keys and source offsets stay unchanged.
  */
 export const buildNativeCjkFlexLayoutUnits = (
   spans: NativeSentenceTokenSpan[],
 ): NativeCjkFlexLayoutUnit[] => {
-  if (!spans.some((span) => containsCjk(span.text))) {
-    return spans.map((span) => createUnit([span]));
-  }
-
   return buildNativePunctuationFlexLayoutUnits(
     spans.flatMap(splitSpanForCjkLayout),
   );

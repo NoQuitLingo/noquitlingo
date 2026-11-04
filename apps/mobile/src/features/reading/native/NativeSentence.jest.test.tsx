@@ -16,6 +16,29 @@ const touchEvent = (pageX: number, pageY: number) => ({
 });
 
 describe("NativeSentence", () => {
+  it("keeps source indentation as inert first-line layout during lightweight rendering", () => {
+    render(
+      <NativeSentence
+        text="A clear view."
+        sentenceIndex={0}
+        firstLineIndentEm={2}
+        textAlign="justify"
+        lightweight
+      />,
+    );
+    const indent = screen.getByTestId("native-first-line-indent-0", {
+      includeHiddenElements: true,
+    });
+    expect(indent.props.accessible).toBe(false);
+    expect(indent.props.pointerEvents).toBe("none");
+    expect(flattenStyle(indent.props.style).height).toBe(1);
+    expect(
+      flattenStyle(screen.getByTestId("native-token-row-0").props.style)
+        .justifyContent,
+    ).toBe("flex-start");
+    expect(screen.getByText("clear").props.children).toBe("clear");
+  });
+
   it.each([false, true])(
     "does not flash word backgrounds or change text hosts on press (emphasized: %s)",
     (emphasized) => {

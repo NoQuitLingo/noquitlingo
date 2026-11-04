@@ -2507,6 +2507,7 @@ def _extract_rich_blocks(
                 "list_level": list_level,
                 "list_index": list_index,
                 "semantic_role": _block_semantic_role(tag, name),
+                **resolved_css.block_layout(tag),
                 "white_space": "pre" if preserve_whitespace else "normal",
                 "_dom_order": _first_projected_text_order(
                     tag,
@@ -2566,6 +2567,9 @@ def _extract_rich_blocks(
                 "list_level": list_level,
                 "list_index": list_index,
                 "semantic_role": _block_semantic_role(owner, name),
+                **resolved_css.block_layout(
+                    owner, continuation=run_numbers[identity] > 1
+                ),
                 "white_space": "pre" if name == "pre" else "normal",
                 "_dom_order": dom_order.get(node_identity(nodes[0]), 0),
             }

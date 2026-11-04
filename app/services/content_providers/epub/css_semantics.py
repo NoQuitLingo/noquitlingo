@@ -65,7 +65,11 @@ _SUPPORTED_SEMANTIC_KINDS = frozenset(
         "subscript",
     }
 )
-_INHERITED_PROPERTIES = frozenset({"font-style", "font-weight", "visibility"})
+_SOURCE_LAYOUT_PROPERTIES = frozenset({"text-align", "text-indent"})
+_TEXT_ALIGN_VALUES = frozenset({"start", "end", "left", "right", "center", "justify"})
+_INHERITED_PROPERTIES = (
+    frozenset({"font-style", "font-weight", "visibility"}) | _SOURCE_LAYOUT_PROPERTIES
+)
 _PROPAGATED_PROPERTIES = frozenset({"text-decoration-line"})
 _SUPPORTED_CASCADE_PROPERTIES = frozenset(
     {
@@ -75,6 +79,8 @@ _SUPPORTED_CASCADE_PROPERTIES = frozenset(
         "vertical-align",
         "display",
         "visibility",
+        "text-align",
+        "text-indent",
     }
 )
 _TEXT_DECORATION_PROPERTIES = frozenset(
@@ -182,6 +188,15 @@ _ROOT_FONT_SIZE_PX = 16.0
 
 
 @dataclass(frozen=True)
+class SourceTextLayout:
+    first_line_indent_em: float | None = None
+    text_align: str | None = None
+
+
+_EMPTY_TEXT_LAYOUT = SourceTextLayout()
+
+
+@dataclass(frozen=True)
 class CssSemanticResult:
     """Computed green CSS semantics and bounded diagnostics for one DOM."""
 
@@ -193,6 +208,7 @@ class CssSemanticResult:
     background_images_by_tag: Mapping[int, str] = field(default_factory=dict)
     image_barrier_tag_ids: frozenset[int] = frozenset()
     non_block_flow_div_tag_ids: frozenset[int] = frozenset()
+    text_layout_by_tag: Mapping[int, SourceTextLayout] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -205,6 +221,20 @@ class CssSemanticResult:
             "background_images_by_tag",
             MappingProxyType(dict(self.background_images_by_tag)),
         )
+        object.__setattr__(
+            self, "text_layout_by_tag", MappingProxyType(dict(self.text_layout_by_tag))
+        )
+
+    def block_layout(self, tag: Tag, *, continuation: bool = False) -> dict[str, Any]:
+        layout = self.text_layout_by_tag.get(node_identity(tag), _EMPTY_TEXT_LAYOUT)
+        result: dict[str, Any] = {}
+        if layout.first_line_indent_em is not None:
+            result["first_line_indent_em"] = (
+                0.0 if continuation else layout.first_line_indent_em
+            )
+        if layout.text_align is not None:
+            result["text_align"] = layout.text_align
+        return result
 
     @classmethod
     def empty(cls) -> CssSemanticResult:
@@ -691,6 +721,8 @@ def resolve_css_semantics(
     protected_tag_ids: set[int] = set()
     background_images_by_tag: dict[int, str] = {}
     non_block_flow_div_tag_ids: set[int] = set()
+    text_layout_by_tag: dict[int, SourceTextLayout] = {}
+    layout_values: dict[tuple[float | None, str | None], SourceTextLayout] = {}
     image_css_complete = fixed_layout_images is not None and not any(
         count > 0
         and (
@@ -715,8 +747,25 @@ def resolve_css_semantics(
         parent_semantics: frozenset[str] = frozenset(),
         parent_display_none: bool = False,
         parent_paint_safe: bool = True,
+        parent_text_layout: SourceTextLayout = _EMPTY_TEXT_LAYOUT,
     ) -> None:
         specified = cascaded.get(node_identity(tag), {})
+        layout_key = (
+            _computed_layout_value(
+                specified.get("text-indent"),
+                parent_text_layout.first_line_indent_em,
+                0.0,
+            ),
+            _computed_layout_value(
+                specified.get("text-align"), parent_text_layout.text_align, "start"
+            ),
+        )
+        text_layout = layout_values.get(layout_key)
+        if text_layout is None:
+            text_layout = SourceTextLayout(*layout_key)
+            layout_values[layout_key] = text_layout
+        if text_layout != _EMPTY_TEXT_LAYOUT:
+            text_layout_by_tag[node_identity(tag)] = text_layout
         paint_values = (
             {name: value.value for name, value in specified.items()}
             if fixed_layout_images is not None
@@ -831,6 +880,7 @@ def resolve_css_semantics(
                     parent_semantics=frozen_semantics,
                     parent_display_none=display_none,
                     parent_paint_safe=paint_safe,
+                    parent_text_layout=text_layout,
                 )
 
     walk(root)
@@ -890,6 +940,7 @@ def resolve_css_semantics(
         background_images=background_images_by_tag,
         image_barriers=image_barriers,
         non_block_flow_divs=non_block_flow_div_tag_ids,
+        text_layouts=text_layout_by_tag,
     )
 
 
@@ -904,6 +955,7 @@ def _result_with_dispositions(
     background_images: Mapping[int, str] | None = None,
     image_barriers: Iterable[int] = (),
     non_block_flow_divs: Iterable[int] = (),
+    text_layouts: Mapping[int, SourceTextLayout] | None = None,
 ) -> CssSemanticResult:
     image_barriers = frozenset(image_barriers)
     disposition_rows = []
@@ -936,6 +988,7 @@ def _result_with_dispositions(
         background_images_by_tag=background_images or {},
         image_barrier_tag_ids=frozenset(image_barriers),
         non_block_flow_div_tag_ids=frozenset(non_block_flow_divs),
+        text_layout_by_tag=text_layouts or {},
     )
 
 
@@ -1631,7 +1684,7 @@ def _parse_declarations(
         )
         normalized = (
             ()
-            if _legacy_v8 and property_name == "all"
+            if _legacy_v8 and property_name in (_SOURCE_LAYOUT_PROPERTIES | {"all"})
             else _normalize_supported_declarations(
                 property_name,
                 value,
@@ -1690,7 +1743,19 @@ def _normalize_supported_declarations(
     *,
     important: bool,
 ) -> tuple[_Declaration, ...]:
+    if property_name in _SOURCE_LAYOUT_PROPERTIES:
+        return _source_layout_declarations(property_name, value, important=important)
+    if property_name == "all" and value.strip() in _GLOBAL_VALUES - {"initial"}:
+        return tuple(
+            _Declaration(name, value.strip(), important)
+            for name in sorted(_SOURCE_LAYOUT_PROPERTIES)
+        )
     if "var(" in value or "env(" in value:
+        if property_name == "all":
+            return tuple(
+                _Declaration(name, None, important)
+                for name in sorted(_SOURCE_LAYOUT_PROPERTIES)
+            )
         return ()
     if property_name == "all" and value.strip() == "initial":
         # Expand only the canonical semantic properties. This is not a full
@@ -1736,6 +1801,43 @@ def _normalize_supported_declarations(
         token = value.strip()
         if token in _GLOBAL_VALUES | {"visible", "hidden", "collapse"}:
             return (_Declaration("visibility", token, important),)
+    return ()
+
+
+def _source_layout_declarations(
+    property_name: str, value: str, *, important: bool
+) -> tuple[_Declaration, ...]:
+    token = value.strip()
+    if token in _GLOBAL_VALUES:
+        return (_Declaration(property_name, token, important),)
+    if any(
+        token.startswith(name + "(")
+        for name in ("var", "env", "calc", "min", "max", "clamp")
+    ):
+        return (_Declaration(property_name, None, important),)
+    if property_name == "text-align":
+        if token in _TEXT_ALIGN_VALUES:
+            return (_Declaration(property_name, token, important),)
+        return (
+            (_Declaration(property_name, None, important),)
+            if token == "match-parent"
+            else ()
+        )
+    length = re.fullmatch(
+        r"([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+)?)"
+        r"(r?(?:em|ex|ch|cap|ic|lh)|px|pt|pc|cm|mm|q|in|"
+        r"[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|%)?",
+        token,
+    )
+    if length:
+        number = float(length[1])
+        unit = length[2]
+        if number == 0 or (unit == "em" and 0 <= number <= 4):
+            return (_Declaration(property_name, max(0.0, number), important),)
+        if unit is not None:
+            return (_Declaration(property_name, None, important),)
+    if "hanging" in token.split() or "each-line" in token.split():
+        return (_Declaration(property_name, None, important),)
     return ()
 
 
@@ -1787,7 +1889,16 @@ def _disposition_categories(
 ) -> frozenset[str]:
     token = value.strip()
     categories: set[str] = set()
-    if property_name in {"all", "font", "font-style", "font-weight"} and normalized:
+    if property_name in _SOURCE_LAYOUT_PROPERTIES and normalized:
+        categories.add(
+            "supported"
+            if normalized[0].value is not None
+            and normalized[0].value not in {"revert", "revert-layer"}
+            else "deferred"
+        )
+    elif property_name == "all" and normalized:
+        categories.add("supported" if token == "initial" else "deferred")
+    elif property_name in {"font", "font-style", "font-weight"} and normalized:
         categories.add("supported")
     elif property_name in _TEXT_DECORATION_PROPERTIES:
         decorations = {
@@ -1829,6 +1940,9 @@ def _disposition_categories(
 
 def _is_positive(declaration: _Declaration) -> bool:
     value = declaration.value
+    # Zero and reset/unsupported winning layout declarations participate too.
+    if declaration.property_name in _SOURCE_LAYOUT_PROPERTIES:
+        return True
     if declaration.property_name == "background-image":
         return isinstance(value, BoundBackground)
     if declaration.property_name == "font-style":
@@ -1891,6 +2005,18 @@ def _apply_cascade(
             value=declaration.value,
             priority=priority,
         )
+
+
+def _computed_layout_value(
+    value: _CascadeValue | None, parent: Any, initial: Any
+) -> Any:
+    if value is None or value.value in {"inherit", "unset"}:
+        return parent
+    if value.value == "initial":
+        return initial
+    if value.value in {"revert", "revert-layer"}:
+        return None
+    return value.value
 
 
 def _computed_font_style(value: _CascadeValue | None, parent: str) -> str:

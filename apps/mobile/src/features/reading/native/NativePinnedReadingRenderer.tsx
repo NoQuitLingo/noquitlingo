@@ -1,4 +1,6 @@
 import { useI18n } from "@lumoralingo/i18n/react";
+import { NativeFirstLineIndent } from "./NativeFirstLineIndent";
+import { getNativeSourceTextStyle } from "./sourceTextLayout";
 import React, {
   forwardRef,
   useCallback,
@@ -1231,7 +1233,19 @@ const NativePinnedReadingRendererBase = forwardRef<
       return (
         <View style={themedStyles.header}>
           <Text style={themedStyles.eyebrow}>{t("reading:modeTitle")}</Text>
-          <Text style={themedStyles.title}>{node.title}</Text>
+          <Text
+            style={[
+              themedStyles.title,
+              getNativeSourceTextStyle(node.textAlign),
+            ]}
+          >
+            <NativeFirstLineIndent
+              em={node.firstLineIndentEm}
+              fontSize={32}
+              inline
+            />
+            {node.title}
+          </Text>
           {node.metaLine ? (
             <Text style={themedStyles.meta}>{node.metaLine}</Text>
           ) : null}
@@ -1304,12 +1318,15 @@ const NativePinnedReadingRendererBase = forwardRef<
           <Text
             style={[
               themedStyles.nonSentenceText,
-              node.semanticRole === "blockquote"
-                ? themedStyles.blockquoteText
-                : undefined,
               isPreformatted ? themedStyles.preformattedText : undefined,
+              getNativeSourceTextStyle(node.textAlign),
             ]}
           >
+            <NativeFirstLineIndent
+              em={node.firstLineIndentEm}
+              fontSize={isPreformatted ? 14 : 18}
+              inline
+            />
             {runs.map((run) => (
               <Text
                 key={run.key}
@@ -1361,12 +1378,18 @@ const NativePinnedReadingRendererBase = forwardRef<
     return (
       <View style={themedStyles.heading}>
         <Text
-          style={
+          style={[
             node.kind === "subtitle"
               ? themedStyles.subtitleText
-              : themedStyles.headingText
-          }
+              : themedStyles.headingText,
+            getNativeSourceTextStyle(node.textAlign),
+          ]}
         >
+          <NativeFirstLineIndent
+            em={node.firstLineIndentEm}
+            fontSize={node.kind === "subtitle" ? 18 : 26}
+            inline
+          />
           {buildNativeInlineTextRuns(
             node.text,
             node.inlineSpans,
@@ -1685,11 +1708,8 @@ const styles = createThemedStyles(({ surfaces, colors }) => ({
   },
   blockquote: {
     borderStartColor: colors.border.default,
-    borderStartWidth: 3,
+    borderStartWidth: 2,
     paddingStart: 12,
-  },
-  blockquoteText: {
-    fontStyle: "italic",
   },
   preformatted: {
     backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.06),

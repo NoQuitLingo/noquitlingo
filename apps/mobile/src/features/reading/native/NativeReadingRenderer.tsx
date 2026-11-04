@@ -1,4 +1,6 @@
 import { useI18n } from "@lumoralingo/i18n/react";
+import { NativeFirstLineIndent } from "./NativeFirstLineIndent";
+import { getNativeSourceTextStyle } from "./sourceTextLayout";
 import React, {
   forwardRef,
   useCallback,
@@ -1761,8 +1763,14 @@ const NativeReadingRendererBase = forwardRef<
                 letterSpacing: -0.6,
                 lineHeight: 38,
                 marginBottom: item.metaLine ? 18 : 0,
+                ...getNativeSourceTextStyle(item.textAlign),
               }}
             >
+              <NativeFirstLineIndent
+                em={item.firstLineIndentEm}
+                fontSize={32}
+                inline
+              />
               {item.title}
             </Text>
 
@@ -1873,10 +1881,16 @@ const NativeReadingRendererBase = forwardRef<
                 item.semanticRole === "blockquote"
                   ? colors.border.default
                   : "transparent",
-              borderLeftWidth: item.semanticRole === "blockquote" ? 3 : 0,
+              borderLeftWidth: item.semanticRole === "blockquote" ? 2 : 0,
               marginHorizontal: 20,
               marginVertical: 8,
               paddingHorizontal: isPreformatted ? 12 : 0,
+              paddingStart:
+                item.semanticRole === "blockquote"
+                  ? 12
+                  : isPreformatted
+                    ? 12
+                    : 0,
               paddingVertical: isPreformatted ? 10 : 0,
               backgroundColor: isPreformatted
                 ? rgbaToken(colors.overlay.scrimRgb, 0.06)
@@ -1888,11 +1902,16 @@ const NativeReadingRendererBase = forwardRef<
                 color: colors.text.primary,
                 fontFamily: isPreformatted ? "monospace" : "Merriweather",
                 fontSize: isPreformatted ? 14 : 18,
-                fontStyle:
-                  item.semanticRole === "blockquote" ? "italic" : "normal",
+                fontStyle: "normal",
                 lineHeight: isPreformatted ? 22 : 32,
+                ...getNativeSourceTextStyle(item.textAlign),
               }}
             >
+              <NativeFirstLineIndent
+                em={item.firstLineIndentEm}
+                fontSize={isPreformatted ? 14 : 18}
+                inline
+              />
               {runs.map((run) => (
                 <Text
                   key={run.key}
@@ -1959,8 +1978,14 @@ const NativeReadingRendererBase = forwardRef<
               lineHeight: item.kind === "subtitle" ? 28 : 34,
               fontWeight: item.kind === "subtitle" ? "400" : "700",
               fontStyle: item.kind === "subtitle" ? "italic" : "normal",
+              ...getNativeSourceTextStyle(item.textAlign),
             }}
           >
+            <NativeFirstLineIndent
+              em={item.firstLineIndentEm}
+              fontSize={item.kind === "subtitle" ? 18 : 26}
+              inline
+            />
             {buildNativeInlineTextRuns(
               item.text,
               item.inlineSpans,

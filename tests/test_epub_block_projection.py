@@ -105,6 +105,8 @@ def project(
         },
         {"type": "paragraph", "start_time": {}},
         {"type": "paragraph", "list_level": "bad"},
+        {"type": "paragraph", "first_line_indent_em": -1},
+        {"type": "paragraph", "text_align": "unbounded-css"},
     ],
 )
 def test_facts_only_still_consumes_nested_and_omitted_field_validators(tmp_path, block):
@@ -174,6 +176,8 @@ def test_block_defaults_enums_coercions_and_anchors_match_current_projection(
                 "sentences": ["", "  spaced  ", "Third."],
                 "source_fragment": "frag",
                 "white_space": "pre",
+                "first_line_indent_em": 0.0,
+                "text_align": "justify",
                 "list_kind": "ordered",
                 "list_level": "1",
                 "list_index": True,
@@ -197,6 +201,8 @@ def test_block_defaults_enums_coercions_and_anchors_match_current_projection(
                 "type": "heading",
                 "sentences": ["not flattened"],
                 "level": "+002",
+                "first_line_indent_em": 1.2,
+                "text_align": "center",
                 "inline_spans": [{"kind": "strong", "start": 0, "end": 0}],
             },
             {
@@ -225,6 +231,14 @@ def test_block_defaults_enums_coercions_and_anchors_match_current_projection(
         article, progress=progress, core=core, include=include
     )
     assert blocks == expected["blocks"]
+    assert (blocks[0]["first_line_indent_em"], blocks[0]["text_align"]) == (
+        0.0,
+        "justify",
+    )
+    assert (blocks[1]["first_line_indent_em"], blocks[1]["text_align"]) == (
+        1.2,
+        "center",
+    )
     assert sentences == expected.get("sentences")
     assert facts.sentence_count == expected["sentence_count"] == 3
     assert facts.block_count == 6 and facts.image_count == 2

@@ -39,6 +39,87 @@ def _block(document, text: str):
     return next(block for block in document.blocks if block.text == text)
 
 
+def test_source_layout_preserves_zero_exceptions_alignment_and_text_offsets():
+    document = _parse(
+        "<style>body{text-align:justify}h1{text-align:center}"
+        "p+p{text-indent:2em}p.first{text-indent:0}"
+        "p.tight{text-indent:1.2em!important}</style>"
+        "<h1>I</h1><p class='first'>First sentence.</p>"
+        "<p>Second sentence. Another sentence.</p>"
+        "<p class='tight' style='text-indent:3em'>Third sentence.</p>"
+    )
+    blocks = document.blocks
+    assert [(block.first_line_indent_em, block.text_align) for block in blocks] == [
+        (None, "center"),
+        (0.0, "justify"),
+        (2.0, "justify"),
+        (1.2, "justify"),
+    ]
+    assert [block.text for block in blocks] == [
+        "I",
+        "First sentence.",
+        "Second sentence. Another sentence.",
+        "Third sentence.",
+    ]
+    assert [(span.start, span.end) for span in blocks[2].sentence_spans] == [
+        (0, 16),
+        (17, 34),
+    ]
+    projected = project_rich_blocks(blocks)
+    assert [(block.first_line_indent_em, block.text_align) for block in projected] == [
+        (None, "center"),
+        (0.0, "justify"),
+        (2.0, "justify"),
+        (1.2, "justify"),
+    ]
+
+
+def test_source_layout_resets_and_unsupported_winners_do_not_expose_older_values():
+    document = _parse(
+        "<style>body{text-indent:1em;text-align:center}"
+        "p{text-indent:2em;text-align:right}"
+        ".unsupported{text-indent:20px;text-align:match-parent}"
+        ".variable{text-indent:var(--indent)}.reset{all:initial}"
+        ".inherit{all:unset}.invalid{text-indent:nonsense}</style>"
+        "<p class='unsupported'>Unsupported length.</p>"
+        "<p class='variable'>Unresolved variable.</p>"
+        "<p class='reset'>Explicit initial.</p>"
+        "<p class='inherit'>Inherited reset.</p>"
+        "<p class='invalid'>Invalid declaration.</p>"
+    )
+    assert [
+        (block.first_line_indent_em, block.text_align) for block in document.blocks
+    ] == [
+        (None, None),
+        (None, "right"),
+        (0.0, "start"),
+        (1.0, "center"),
+        (2.0, "right"),
+    ]
+
+
+@pytest.mark.parametrize("unit", ["svmin", "dvmax", "cqw", "rex"])
+def test_source_layout_valid_unsupported_length_units_mask_older_indent(unit):
+    document = _parse(
+        f"<p style='text-indent:2em;text-indent:1{unit}'>Opening text.</p>"
+    )
+    assert document.blocks[0].text == "Opening text."
+    assert document.blocks[0].first_line_indent_em is None
+
+
+def test_partial_paragraph_continuation_does_not_repeat_first_line_indent():
+    document = _parse(
+        "<p style='text-indent:2em;text-align:justify'>Before."
+        "<address>Nested.</address>After.</p>"
+    )
+    assert [(block.text, block.first_line_indent_em) for block in document.blocks] == [
+        ("Before.", 2.0),
+        ("Nested.", 2.0),
+        ("After.", 0.0),
+    ]
+    assert all(block.text_align == "justify" for block in document.blocks)
+
+
 def test_parser_preserves_inline_semantics_hard_breaks_and_sentence_ownership():
     document = _parse(
         '<p id="lead">Acme Inc. announced x<sup>2</sup> and H<sub>2</sub>O.'

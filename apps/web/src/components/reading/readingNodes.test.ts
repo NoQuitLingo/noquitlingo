@@ -8,6 +8,35 @@ import {
 } from "./readingNodes";
 
 describe("normalizeReadingNodes", () => {
+  it("carries source layout without repeating a paragraph indent at virtual seams", () => {
+    const normalized = normalizeReadingNodes([
+      { type: "heading", text: "I", text_align: "center" },
+      {
+        type: "paragraph",
+        text: "One. Two. Three. Four.",
+        sentences: ["One.", "Two.", "Three.", "Four."],
+        first_line_indent_em: 2,
+        text_align: "justify",
+      },
+      { type: "paragraph", sentences: ["Opening."], first_line_indent_em: 0 },
+    ]);
+    expect(normalized.nodes[0]).toMatchObject({
+      text: "I",
+      textAlign: "center",
+    });
+    expect(
+      normalized.nodes.slice(1).map((node) => node.firstLineIndentEm),
+    ).toEqual([2, 0, 0]);
+    expect(normalized.totalSentenceCount).toBe(5);
+    expect(normalized.sentenceToNodeIndex).toEqual({
+      0: 1,
+      1: 1,
+      2: 1,
+      3: 2,
+      4: 3,
+    });
+  });
+
   const blocks: ContentBlock[] = [
     { type: "heading", text: "Chapter 1", level: 2 },
     { type: "paragraph", sentences: ["First.", "Second."] },

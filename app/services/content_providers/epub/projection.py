@@ -117,6 +117,8 @@ def project_rich_block(block: RichBlock) -> ContentBlock:
             inline_spans=inline_spans,
             semantic_role=block.semantic_role or block.kind,
             white_space=block.white_space,
+            first_line_indent_em=block.first_line_indent_em,
+            text_align=block.text_align,
         )
 
     list_kind = ListKind(block.list_kind) if block.list_kind else None
@@ -135,6 +137,8 @@ def project_rich_block(block: RichBlock) -> ContentBlock:
             or (block.kind if block.kind not in {"p", "li"} else None)
         ),
         white_space=block.white_space,
+        first_line_indent_em=block.first_line_indent_em,
+        text_align=block.text_align,
         **_math_image_fields(block),
     )
 

@@ -20,6 +20,7 @@ from app.services.content_providers.epub.artifact import (
 from app.services.content_providers.epub.artifact_codec import (
     EpubArtifactCodecError,
     artifact_envelope,
+    artifact_from_envelope,
     artifact_semantic_payload,
     canonical_json_bytes,
     compute_artifact_key,
@@ -106,6 +107,43 @@ def test_filesystem_artifact_round_trip_is_content_addressed_and_path_independen
     assert loaded.articles[0]["blocks"][0].model_dump(mode="json") == (
         artifact.articles[0]["blocks"][0].model_dump(mode="json")
     )
+    # New absent instructions must not add null keys to historical canonicals.
+    payload = artifact_semantic_payload(artifact)
+    assert all(
+        "first_line_indent_em" not in block and "text_align" not in block
+        for owner in [*payload["documents"], *payload["articles"]]
+        for block in owner["blocks"]
+    )
+
+
+def test_source_layout_survives_canonical_codec_and_article_projection(tmp_path):
+    source = write_epub_fixture(
+        tmp_path / "source-layout.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="chapter",
+                    href="Text/chapter.xhtml",
+                    title="Chapter",
+                    head="<style>h1{text-align:center}p{text-indent:1.2em;text-align:justify}</style>",
+                    body="<h1>Chapter</h1><p>One sentence. A second sentence. A third sentence.</p>",
+                )
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+    artifact = _build(source)
+    loaded = artifact_from_envelope(artifact_envelope(artifact))
+    expected = [(None, "center"), (1.2, "justify")]
+    assert [
+        (block.first_line_indent_em, block.text_align)
+        for block in loaded.documents[0].blocks
+    ] == expected
+    assert [
+        (block.first_line_indent_em, block.text_align)
+        for block in loaded.articles[0]["blocks"]
+    ] == expected
+    assert loaded.artifact_key == artifact.artifact_key
 
 
 def test_artifact_preserves_linked_css_strikethrough_as_inline_semantics(

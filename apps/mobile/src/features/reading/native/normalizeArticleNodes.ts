@@ -1,4 +1,7 @@
-import { getMathImageCompanion } from "@lumoralingo/shared";
+import {
+  getMathImageCompanion,
+  getSourceTextLayout,
+} from "@lumoralingo/shared";
 import type {
   NativeReadingArticle,
   NativeReadingNode,
@@ -86,6 +89,7 @@ export const normalizeArticleNodes = (
             blockId: block.block_id,
             anchorId: block.anchor_id,
             text: block.text,
+            ...getSourceTextLayout(block),
             inlineSpans: block.inline_spans,
             ...(mathImage ? { mathImage } : {}),
             semanticRole: block.semantic_role,
@@ -119,6 +123,7 @@ export const normalizeArticleNodes = (
           blockId: block.block_id,
           anchorId: block.anchor_id,
           sentences: chunkSentences,
+          ...getSourceTextLayout(block, chunkIndex === 0),
           listKind: block.list_kind,
           listLevel: block.list_level,
           listIndex: block.list_index,
@@ -186,6 +191,8 @@ export const normalizeArticleNodes = (
         );
         headingIndex += 1;
         if (duplicateTitleHeading) {
+          const header = nodes.find((node) => node.kind === "article-header");
+          if (header) Object.assign(header, getSourceTextLayout(block));
           return;
         }
       }
@@ -197,6 +204,7 @@ export const normalizeArticleNodes = (
         blockId: block.block_id,
         anchorId: block.anchor_id,
         text: block.text || "",
+        ...getSourceTextLayout(block),
         level: block.level,
         inlineSpans: block.inline_spans,
       });

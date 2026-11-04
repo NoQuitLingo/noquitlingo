@@ -395,7 +395,13 @@ def _project(index, *, bundle_id, progress_unit, blocks, sentences, core):
             span = index.field(block, name)
             if span is not None:
                 inputs[name] = _integer(index, span)
-        for name in ("type", "white_space", "list_kind"):
+        for name in (
+            "type",
+            "white_space",
+            "list_kind",
+            "first_line_indent_em",
+            "text_align",
+        ):
             span = index.field(block, name)
             if span is not None:
                 inputs[name] = _small(index, span)

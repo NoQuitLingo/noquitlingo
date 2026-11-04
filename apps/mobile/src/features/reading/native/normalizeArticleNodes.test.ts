@@ -41,6 +41,37 @@ const makeArticle = (overrides: Record<string, unknown> = {}) =>
   }) as any;
 
 describe("normalizeArticleNodes", () => {
+  it("retains source layout through title suppression and paragraph chunking", () => {
+    const normalized = normalizeArticleNodes(
+      makeArticle({
+        blocks: [
+          { type: "heading", text: "Reading Title", text_align: "center" },
+          {
+            type: "paragraph",
+            sentences: ["One.", "Two.", "Three.", "Four.", "Five."],
+            first_line_indent_em: 2,
+            text_align: "justify",
+          },
+        ],
+      }),
+    );
+    expect(normalized.nodes[0]).toMatchObject({
+      kind: "article-header",
+      textAlign: "center",
+    });
+    expect(
+      normalized.nodes.slice(1).map((node) => node.firstLineIndentEm),
+    ).toEqual([2, 0, 0]);
+    expect(normalized.totalSentenceCount).toBe(5);
+    expect(normalized.sentenceToNodeIndex).toEqual({
+      0: 1,
+      1: 1,
+      2: 2,
+      3: 2,
+      4: 3,
+    });
+  });
+
   it("puts the article title in scrollable content and suppresses duplicate title headings", () => {
     const normalized = normalizeArticleNodes(
       makeArticle({

@@ -386,6 +386,12 @@ class ContentBlock(BaseModel):
     inline_spans: List[ContentInlineSpan] = Field(default_factory=list)
     semantic_role: Optional[str] = None
     white_space: Literal["normal", "pre"] = "normal"
+    first_line_indent_em: Optional[float] = Field(
+        default=None, ge=0, le=4, allow_inf_nan=False
+    )
+    text_align: Optional[
+        Literal["start", "end", "left", "right", "center", "justify"]
+    ] = None
 
     # Optional list presentation for paragraph blocks
     list_kind: Optional[ListKind] = None

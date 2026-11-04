@@ -25,6 +25,13 @@ const styles = createThemedStyles(({ colors }) => ({
   container: {
     paddingHorizontal: 20,
   },
+  quote: {
+    borderStartColor: colors.border.default,
+    borderStartWidth: 2,
+    marginHorizontal: 20,
+    paddingHorizontal: 0,
+    paddingStart: 12,
+  },
   chunkStart: {
     paddingTop: 6,
   },
@@ -277,6 +284,8 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         text={sentence}
         sentenceIndex={sentenceIndex}
         compactSpacing={Boolean(node.listKind)}
+        firstLineIndentEm={offset === 0 ? node.firstLineIndentEm : undefined}
+        textAlign={node.textAlign}
         showHighlights={decorationsFrozen ? false : showHighlights}
         interactiveLookupScope={interactiveLookupScope}
         emphasizedStudyWordSet={emphasizedStudyWordSet}
@@ -311,8 +320,10 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
 
   return (
     <View
+      testID={`${node.nodeId}:paragraph`}
       style={[
         themedStyles.container,
+        node.semanticRole === "blockquote" ? themedStyles.quote : undefined,
         node.listKind ? listLevelStyles[listLevel] : undefined,
         chunkIndex === 0
           ? node.listKind

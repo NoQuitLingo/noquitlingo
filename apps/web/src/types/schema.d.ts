@@ -6589,6 +6589,10 @@ export interface components {
              * @enum {string}
              */
             white_space: "normal" | "pre";
+            /** First Line Indent Em */
+            first_line_indent_em?: number | null;
+            /** Text Align */
+            text_align?: ("start" | "end" | "left" | "right" | "center" | "justify") | null;
             list_kind?: components["schemas"]["ListKind"] | null;
             /** List Level */
             list_level?: number | null;

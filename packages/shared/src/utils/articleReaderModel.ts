@@ -5,6 +5,7 @@ import {
 import { ApiError, type components } from "@lumoralingo/api";
 import { normalizeStudyHighlights } from "./collocationHighlight";
 import { getActionFailureFeedback } from "./actionFailureFeedback";
+import type { SourceTextLayout } from "./sourceTextLayout";
 
 // Types (Mirrored from Mobile/Web)
 export interface ContentInlineSpan {
@@ -19,7 +20,7 @@ export interface ContentSentenceSpan {
   end: number;
 }
 
-export interface ContentBlock {
+export interface ContentBlock extends SourceTextLayout {
   type: "paragraph" | "heading" | "image" | "subtitle" | "horizontal_rule";
   block_id?: string;
   anchor_id?: string;
