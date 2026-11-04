@@ -18,7 +18,7 @@ For cross-platform batch visual acceptance, use the [Visual Automation Verificat
 Theme stories must use the production theme scopes and generated theme outputs. Do not create Storybook-only colors.
 
 - Web has an interactive theme toolbar for exploratory review and explicit Light/Dark story parameters for deterministic captures. `Foundations/Themes` renders the Web/Desktop Neutral palette with real cards, controls, and retained domain accents; `Foundations/Tokens` labels resolve Web-target values rather than unqualified token metadata.
-- Web preview must await an isolated `createI18nRuntime` loader and wrap all stories in the production `I18nProvider`, with `dir` and `lang` on the outer theme scope. Directional Tailwind variants (including closed swipe rails) require an explicit direction ancestor. Do not rely on the normal app bootstrap or render `useI18n` consumers before initialization. A successful static build or PNG capture is not proof of rendering: check semantic content and console/page errors before accepting screenshots.
+- Web preview must await `initializeWebI18n` with an explicit fixture locale and `storage: null` / `document: null`, then wrap all stories in the production `I18nProvider` using that same runtime, with `dir` and `lang` on the outer theme scope. This also initializes imperative error-feedback mappers; a React-only translator can leave their notice body empty even when buttons are localized. Directional Tailwind variants (including closed swipe rails) require an explicit direction ancestor. Do not rely on the normal app bootstrap or render `useI18n` consumers before initialization. A successful static build or PNG capture is not proof of rendering: check semantic content and console/page errors before accepting screenshots.
 - Mobile has no on-device Controls panel, so visually accepted theme states need explicit Light and Dark story IDs. `Foundations/Themes` includes production neutral actions, disabled/loading controls, and interactive collection filters through `ControlsLight` / `ControlsDark`.
 - A scoped theme changes semantic CSS/NativeWind variables and the corresponding generated RN token/style map together.
 - Storybook proves palette, contrast, and reusable component presentation. Persistence, startup paint, system chrome, Electron `nativeTheme`, and native splash behavior require platform tests.
@@ -39,6 +39,23 @@ Current Mobile coverage includes:
 - Components: mobile surfaces/controls, native notice and dialog feedback states, cover overlay action states, Learning Settings controls, podcast artwork/cards, podcast detail episode rows, podcast player controls, unified player panels, unified article list states, and dictionary/inspector modal pieces.
 - Patterns: learning cards, content-upload picker, active/completed/partial/failure cards, unsupported-selection feedback, and Sources-tab indicators, client-cache settings and clear outcomes, source subscription/discovery/shelf states including retained-shelf refresh failures, AI organizer states, native reading loading/recovery states, native reading sentence highlights including CJK/Latin boundaries, native reading renderer, native reading toolbar/page/image chrome, reading lookup/TOC/review sheets, Sentence Study completion loading/ready/failure states, login and saved-account states including expanded scrolling layouts, review hub cards and extracted loading/failure notices, performance skeletons/widgets/retained-data warnings, podcast home/playlists/review states, podcast grouped favorites, podcast subscription import partial/fatal/refresh outcomes, podcast playback recovery dialogs, audiobook library initial/retained-refresh states, visual reading library cards, and nav home loading skeletons.
 
+Additional recovery coverage includes Web dictionary import capability, validation,
+job progress, cancellation, partial success and rebuild states; PDF annotation
+notices and status markers; podcast discovery loading, empty, rejected and busy
+requests; and neutral canceled uploads and insecure-source download feedback on
+both platforms. Mobile also covers comic OCR queued/ready/cancelled outcomes,
+audiobook resolving/playing/filtered-empty states, podcast clip-plan save states,
+and dictionary conversation thinking, streaming and retained-answer failures.
+
+Transient feedback needs a directly selectable story whose state remains visible
+until an explicit interaction. Use the real presentational notice/dialog or the
+existing indefinite lifetime of an actionable toast; do not change production
+timeouts or patch global timers. Provide per-mount local recovery and reset or
+replay controls. Dialogs and sheets must close through their real controls and
+be reachable again after dismissal. Keep busy controls disabled until an explicit
+fixture action supplies a result. These fixtures do not prove API persistence or
+native overlay rendering.
+
 Known intentional gaps:
 
 - Web full `AppTopNav` is still not directly storied because it depends on private Auth context and router state. The extracted tab chrome is covered.
@@ -54,6 +71,14 @@ the production source-aware titles, examples, metadata rows and neutral item cop
 existing loading, error, degraded and limit stories cover the shared states.
 
 ## Audiobook Stories
+
+`Patterns/Web/Audiobook Transcript Picker` and
+`Patterns/Mobile/Audiobook Transcript Picker` use the production picker and shared
+choices model, with Light/Dark entries for selected/default publications, both
+pagination boundaries, empty/loading states, retained rows while saving, load
+failure and save conflict. Retry and selection operate on local data; close and
+reopen replay the selected scenario while retaining a deliberate local choice.
+They do not mount playback or persistence services.
 
 `Prototypes/Audiobook Experience/Web` and
 `Prototypes/Audiobook Experience/Mobile` provide isolated states for the
@@ -184,11 +209,11 @@ pnpm storybook:web:capture -- --include-docs
 pnpm storybook:web:capture -- --limit 3 --output C:\Temp\lumora-storybook
 pnpm storybook:web:capture -- --list-groups
 pnpm storybook:web:capture -- --list-groups --json
-pnpm storybook:web:capture -- --list-stories --group "Patterns/Web/Reading"
+pnpm storybook:web:capture -- --list-stories --group "Patterns/Web/Reading Recovery States"
 pnpm storybook:web:capture -- --list-stories --json --story-prefix patterns-web-reading-
-pnpm storybook:web:capture -- --story-id patterns-web-reading--loading --story-id patterns-web-reading--error
-pnpm storybook:web:capture -- --group "Patterns/Web/Reading"
-pnpm storybook:web:capture -- --group "Patterns/Web/Reading" --group Foundations
+pnpm storybook:web:capture -- --story-id patterns-web-reading-recovery-states--service-failure
+pnpm storybook:web:capture -- --group "Patterns/Web/Reading Recovery States"
+pnpm storybook:web:capture -- --group "Patterns/Web/Reading Recovery States" --group Foundations
 ```
 
 The parser accepts the standalone `--` used by PowerShell/pnpm and Linux shells.
@@ -200,9 +225,10 @@ be empty so artifacts from an earlier run cannot be mistaken for current
 results.
 
 Story groups come from the Storybook entry `title`, not from the source
-filesystem directory. A group such as `Patterns/Web/Reading` includes entries
-whose title is that group or a descendant such as
-`Patterns/Web/Reading/Review`. Use `--list-groups --json` when another script
+filesystem directory. `Patterns/Web` includes titles beneath that slash-delimited
+path, including `Patterns/Web/Reading Recovery States`. A space is not a path
+separator: `Patterns/Web/Reading` does not select `Reading Recovery States`.
+Use `--list-groups --json` when another script
 needs the stable group paths and story/doc counts. Listing does not create a
 screenshot output directory. Use `--list-stories` to print the exact selected
 IDs, title, story name, and entry type before capture; `--story-id` is
@@ -326,18 +352,21 @@ Useful bounded or resumable variants are:
 ```powershell
 pnpm storybook:mobile:capture:catalog -- --limit 3
 pnpm storybook:mobile:capture:catalog -- --device emulator-5554
-pnpm storybook:mobile:capture:catalog -- --group "Patterns/Mobile/Reading"
+pnpm storybook:mobile:capture:catalog -- --group "Patterns/Mobile/Reading Recovery States"
 pnpm storybook:mobile:capture:catalog -- --trees --screen-idle
 pnpm storybook:mobile:capture:catalog -- --output C:\Temp\mobile-catalog
 pnpm storybook:mobile:capture:catalog -- --output C:\Temp\mobile-catalog --resume
 pnpm storybook:mobile:capture:catalog -- --max-recoveries 7
 ```
 
-Resume requires the same absolute output path and the same live Storybook
-ID/title taxonomy. It preserves the original scale/tree artifact contract,
-revalidates canonical files, and returns missing or corrupt artifacts to the
-pending queue. If the index or taxonomy changed, start a new output directory
-rather than mixing evidence sets. A reused external Metro is never restarted or
+Resume requires the same absolute output path and validates the live Storybook
+IDs/titles and taxonomy within the original recorded selection (groups, prefix,
+explicit IDs and limit). Resume flags do not redefine that scope. An added story
+in a full or group selection invalidates resume; unrelated additions outside an
+explicit-ID or bounded selection do not. It preserves the original scale/tree
+artifact contract, revalidates canonical files, and returns missing or corrupt
+artifacts to the pending queue. If the selected index or taxonomy changed, start
+a new output directory rather than mixing evidence sets. A reused external Metro is never restarted or
 stopped; if it fails, restart it explicitly and resume the catalog.
 
 ### Lightweight Automated Preflight And Capture
@@ -393,11 +422,11 @@ pnpm storybook:mobile:capture -- --output C:\Temp\lumora-mobile-storybook
 pnpm storybook:mobile:capture -- --selection-timeout-ms 30000
 pnpm storybook:mobile:capture -- --list-groups
 pnpm storybook:mobile:capture -- --list-groups --json
-pnpm storybook:mobile:capture -- --list-stories --group "Patterns/Mobile/Reading"
+pnpm storybook:mobile:capture -- --list-stories --group "Patterns/Mobile/Reading Recovery States"
 pnpm storybook:mobile:capture -- --list-stories --json --story-prefix patterns-mobile-reading-
-pnpm storybook:mobile:capture -- --story-id patterns-mobile-reading--loading --story-id patterns-mobile-reading--error
-pnpm storybook:mobile:capture -- --group "Patterns/Mobile/Reading"
-pnpm storybook:mobile:capture -- --group "Patterns/Mobile/Reading" --group Foundations
+pnpm storybook:mobile:capture -- --story-id patterns-mobile-reading-recovery-states--loading
+pnpm storybook:mobile:capture -- --group "Patterns/Mobile/Reading Recovery States"
+pnpm storybook:mobile:capture -- --group "Patterns/Mobile/Reading Recovery States" --group Foundations
 ```
 
 The lightweight `storybook:mobile:capture` runner does not boot a device,
