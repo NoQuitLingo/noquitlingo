@@ -3055,6 +3055,85 @@ describe("SettingsScreen saved accounts", () => {
     );
   });
 
+  it.each([
+    ["empty", []],
+    ["populated", [book(1, "Travel", 12, false)]],
+  ] as const)(
+    "waits for the first wordbook result before showing the %s list",
+    async (_state, items) => {
+      settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+        version: 1,
+        activeAccountId: null,
+        migratedLegacy: true,
+        accounts: [],
+        tokensByAccountId: {},
+      });
+      const result = deferred<{ items: readonly WordbookSummary[] }>();
+      settingsMocks.getWordbooks.mockReturnValue(result.promise);
+
+      renderWithProviders(<WordbooksSettingsScreen />);
+
+      expect(
+        screen.queryByText("No wordbooks yet. Import a file to create one."),
+      ).toBeNull();
+      await waitFor(() => {
+        expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(1);
+      });
+      await settleAsyncStateUpdates();
+      expect(
+        screen.getByRole("progressbar", { name: "Loading…" }),
+      ).toBeTruthy();
+      expect(
+        screen.queryByText("No wordbooks yet. Import a file to create one."),
+      ).toBeNull();
+
+      await act(async () => {
+        result.resolve({ items });
+        await result.promise;
+      });
+      expect(
+        await screen.findByText(
+          items.length > 0
+            ? "Travel"
+            : "No wordbooks yet. Import a file to create one.",
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByRole("progressbar")).toBeNull();
+    },
+  );
+
+  it("shows a load failure instead of an empty wordbook list and recovers with refresh", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+    settingsMocks.getWordbooks.mockRejectedValueOnce(new TypeError("offline"));
+
+    renderWithProviders(<WordbooksSettingsScreen />);
+
+    expect(
+      await screen.findByText(
+        "We couldn't load your wordbooks. Try refreshing.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("No wordbooks yet. Import a file to create one."),
+    ).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+
+    fireEvent.press(screen.getByLabelText("Refresh"));
+
+    expect(
+      await screen.findByText("No wordbooks yet. Import a file to create one."),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("We couldn't load your wordbooks. Try refreshing."),
+    ).toBeNull();
+  });
+
   it("imports a picked wordbook with its native URI transport and refreshes the list", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
@@ -3240,10 +3319,18 @@ describe("SettingsScreen saved accounts", () => {
     });
     renderWithProviders(<WordbooksSettingsScreen />);
     expect(await screen.findByText("Travel")).toBeTruthy();
-    settingsMocks.getWordbooks.mockRejectedValueOnce(
-      new TypeError("private/account/token/offline"),
-    );
+    const refresh = deferred<{ items: WordbookSummary[] }>();
+    settingsMocks.getWordbooks.mockReturnValueOnce(refresh.promise);
     fireEvent.press(screen.getByLabelText("Refresh"));
+    expect(screen.getByText("Travel")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(
+      screen.queryByText("No wordbooks yet. Import a file to create one."),
+    ).toBeNull();
+    await act(async () => {
+      refresh.reject(new TypeError("private/account/token/offline"));
+      await refresh.promise.catch(() => undefined);
+    });
     expect(
       await screen.findByText("We couldn't refresh your wordbooks. Try again."),
     ).toBeTruthy();

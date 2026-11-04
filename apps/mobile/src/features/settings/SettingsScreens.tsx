@@ -784,8 +784,11 @@ function SettingsScreen({
   const [passwordError, setPasswordError] = useState<MessageDescriptor | null>(
     null,
   );
-  const { data: wordbookRecords, refresh: refreshWordbookRecords } =
-    useLocalWordbooks();
+  const {
+    data: wordbookRecords,
+    isLoading: wordbooksLoading,
+    refresh: refreshWordbookRecords,
+  } = useLocalWordbooks();
   const wordbooks = wordbookRecords?.items ?? [];
   const [wordbookBusy, setWordbookBusy] = useState(false);
   const [wordbookMessage, setWordbookMessage] =
@@ -1974,7 +1977,17 @@ function SettingsScreen({
             className="rounded-xl border border-border-subtle bg-surface-canvas overflow-hidden"
             style={nativeWindFallbacks.borderSubtle}
           >
-            {wordbooks.length === 0 ? (
+            {wordbooksLoading ? (
+              <View className="px-3 py-3">
+                <ActivityIndicator
+                  accessible
+                  accessibilityLabel={t("common:status.loading")}
+                  accessibilityRole="progressbar"
+                  color={colors.text.muted}
+                  size="small"
+                />
+              </View>
+            ) : wordbookRecords && wordbooks.length === 0 ? (
               <View className="px-3 py-3">
                 <Text className="text-text-muted text-sm">
                   {t("settings:wordbooks.empty")}
