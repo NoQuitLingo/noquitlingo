@@ -13,6 +13,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { Check, MoreHorizontal, Plus, Trash2 } from "lucide-react-native";
 
 import { Chip } from "../../components/ui";
+import { useEventCallback } from "../../hooks/useEventCallback";
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import {
   coverOverlayActionIconSize,
@@ -184,17 +185,34 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
   );
 });
 
-export function LibraryFeedCard({
-  item,
-  onPress,
-  onUnsubscribePress,
-  width,
-}: {
+type LibraryFeedCardProps = {
   item: PodcastFeed;
   onPress: () => void;
   onUnsubscribePress?: () => void;
   width: number;
-}) {
+};
+
+export function LibraryFeedCard(props: LibraryFeedCardProps) {
+  const onPress = useEventCallback(props.onPress);
+  const onUnsubscribe = useEventCallback(() => props.onUnsubscribePress?.());
+  // Rail restoration and subscription refresh can replace the list's callbacks
+  // without changing this card. Keep its artwork/body out of those updates while
+  // dispatching actions through the latest committed handlers.
+  return (
+    <LibraryFeedCardBody
+      {...props}
+      onPress={onPress}
+      onUnsubscribePress={props.onUnsubscribePress && onUnsubscribe}
+    />
+  );
+}
+
+const LibraryFeedCardBody = memo(function LibraryFeedCardBody({
+  item,
+  onPress,
+  onUnsubscribePress,
+  width,
+}: LibraryFeedCardProps) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const { formatter, t } = useI18n();
@@ -298,4 +316,4 @@ export function LibraryFeedCard({
       </TouchableOpacity>
     </View>
   );
-}
+});

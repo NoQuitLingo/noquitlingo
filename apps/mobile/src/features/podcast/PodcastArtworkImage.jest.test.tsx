@@ -5,6 +5,7 @@ import { ReduceMotion, withTiming } from "react-native-reanimated";
 import type { PodcastFeed } from "@lumoralingo/api";
 
 import { motionTokens } from "../../styles/tokens";
+import { CachedCoverImage } from "../../components/CachedCoverImage";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
 import { LibraryFeedCard, PodcastDiscoveryCard } from "./PodcastCards";
 import { PodcastHomeContinueRail } from "./PodcastHomeSurfaces";
@@ -13,11 +14,15 @@ import { PodcastPlaylistCoverStack } from "./PodcastPlaylistCoverStack";
 // Candidate selection is this component's contract; scoped cache behavior is
 // exercised with its real shared view model in CachedCoverImage.test.tsx.
 jest.mock("../../components/CachedCoverImage", () => ({
-  CachedCoverImage: require("expo-image").Image,
+  CachedCoverImage: jest.fn((props) =>
+    require("react").createElement(require("expo-image").Image, props),
+  ),
 }));
 
 jest.mock("lucide-react-native", () => ({
   Headphones: () => null,
+  MoreHorizontal: () => null,
+  Trash2: () => null,
 }));
 jest.mock("../../utils/navHelpers", () => ({
   resolveAssetUrl: (value?: string | null) => value?.trim() || undefined,
@@ -148,6 +153,53 @@ const expectLibraryFade = () => {
 };
 
 describe("Podcast cover reveals", () => {
+  it("keeps unchanged Library artwork out of action-only updates while dispatching the latest actions", () => {
+    const item: PodcastFeed = {
+      id: 7,
+      title: "Learning English",
+      author: "Host",
+      image_url: "https://example.com/cover.jpg",
+      rss_url: "https://example.com/feed.xml",
+      episode_count: 12,
+    };
+    const firstOpen = jest.fn(),
+      nextOpen = jest.fn();
+    const firstRemove = jest.fn(),
+      nextRemove = jest.fn();
+    const view = render(
+      <LibraryFeedCard
+        item={item}
+        width={160}
+        onPress={firstOpen}
+        onUnsubscribePress={firstRemove}
+      />,
+    );
+    const artworkRenders = jest.mocked(CachedCoverImage).mock.calls.length;
+    expect(artworkRenders).toBeGreaterThan(0);
+    view.rerender(
+      <LibraryFeedCard
+        item={item}
+        width={160}
+        onPress={nextOpen}
+        onUnsubscribePress={nextRemove}
+      />,
+    );
+    expect(jest.mocked(CachedCoverImage).mock.calls).toHaveLength(
+      artworkRenders,
+    );
+    fireEvent.press(screen.getByText("Learning English"));
+    fireEvent.press(
+      screen.getByTestId("podcast-library-cover-action-trigger-7"),
+    );
+    fireEvent.press(
+      screen.getByTestId("podcast-library-cover-action-unsubscribe-7"),
+    );
+    expect(nextOpen).toHaveBeenCalledTimes(1);
+    expect(nextRemove).toHaveBeenCalledTimes(1);
+    expect(firstOpen).not.toHaveBeenCalled();
+    expect(firstRemove).not.toHaveBeenCalled();
+  });
+
   it.each(["library", "search"] as const)(
     "reveals %s covers only after native display without delaying metadata",
     (tab) => {

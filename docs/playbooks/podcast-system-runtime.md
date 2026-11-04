@@ -116,6 +116,11 @@ Local-Only progress continues through the Python sidecar.
 - Web feed detail uses `q` for paginated filter consistency.
 - Target source-context contract: normal podcast Continue should open/resume the podcast player directly and restore the active podcast source context; avoid routing through playlist detail only to trigger playback as a side effect.
 
+## Library Rendering
+
+- The mobile subscription grid is two-column, so `FlatList` initial and batch limits count rows, not individual covers. Start with three rows (six cards), add one row per batch, and retain a bounded window without slicing the subscription data. Later feeds must remain reachable by scrolling.
+- Keep `LibraryFeedCardBody` memoized and route changing navigation/unsubscribe closures through the existing committed-event callbacks. Continue Listening restoration and other nonvisual parent updates must not redraw unchanged card artwork; metadata, theme, locale and action availability still update normally. Do not change image admission, cache policy or native-display reveal semantics to mask excessive list work.
+
 ## Download Presentation
 
 - Mobile saved-download and favorite episode rows share the presentation in `PodcastHomeSurfaces.tsx`: 80-point artwork with a corner playback badge, a two-line title, secondary metadata, and unboxed actions below the copy. Downloads retain file size, duration, completion status, and confirmed removal; the screen and Storybook use the same downloaded-row component.

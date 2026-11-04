@@ -1553,9 +1553,12 @@ export function PodcastHomeScreen() {
         <View className="flex-1 px-4 pt-4">
           <FlatList
             key="podcast-library-grid"
-            initialNumToRender={6}
-            maxToRenderPerBatch={4}
-            windowSize={5}
+            // With two columns these limits count rows, not individual covers.
+            // Start with six cards and add one row at a time so offscreen image
+            // mounts don't hold up the visible covers' display callbacks.
+            initialNumToRender={3}
+            maxToRenderPerBatch={1}
+            windowSize={3}
             data={sortedSubscriptions}
             numColumns={2}
             keyExtractor={(item) => item.id.toString()}
