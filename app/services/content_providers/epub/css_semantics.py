@@ -192,6 +192,7 @@ class CssSemanticResult:
     property_dispositions: tuple[CssPropertyDisposition, ...]
     background_images_by_tag: Mapping[int, str] = field(default_factory=dict)
     image_barrier_tag_ids: frozenset[int] = frozenset()
+    non_block_flow_div_tag_ids: frozenset[int] = frozenset()
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -494,8 +495,15 @@ def resolve_css_semantics(
         _SelectorKey, tuple[Any, tuple[int, int, int], tuple[Tag, ...]]
     ] = {}
     barrier_matched_selectors: set[_SelectorKey] = set()
+
+    def has_div_flow_declaration(declarations: tuple[_Declaration, ...]) -> bool:
+        return not _legacy_v8 and any(
+            value.property_name == "display" for value in declarations
+        )
+
     for index, item in enumerate(selectors):
-        positive = any(_is_positive(value) for value in item.declarations)
+        semantic_positive = any(_is_positive(value) for value in item.declarations)
+        positive = semantic_positive or has_div_flow_declaration(item.declarations)
         barrier = item.math_image_barrier and not image_proof_abandoned
         if index in invalid_selector_indexes or not (positive or barrier):
             continue
@@ -562,12 +570,19 @@ def resolve_css_semantics(
             }:
                 dispositions[("unmatched", property_name)] += 1
         for tag in matches:
+            if not semantic_positive and (
+                str(tag.name or "").rsplit(":", 1)[-1].casefold() != "div"
+            ):
+                continue
             _add_potential_tag(potential_tags, tag, item.declarations)
             if len(potential_tags) >= _MAX_MATCHED_TAGS:
                 break
 
     for tag, declarations in chain(presentation_declarations, inline_declarations):
-        if any(_is_positive(declaration) for declaration in declarations):
+        if any(_is_positive(declaration) for declaration in declarations) or (
+            has_div_flow_declaration(declarations)
+            and str(tag.name or "").rsplit(":", 1)[-1].casefold() == "div"
+        ):
             _add_potential_tag(potential_tags, tag, declarations)
         if len(potential_tags) >= _MAX_MATCHED_TAGS:
             break
@@ -605,6 +620,7 @@ def resolve_css_semantics(
         cached = (
             positive_matches.get(selector_key)
             if any(_is_positive(value) for value in item.declarations)
+            or has_div_flow_declaration(item.declarations)
             else cascade_matches.get(selector_key)
         )
         if cached is not None:
@@ -674,6 +690,7 @@ def resolve_css_semantics(
     visibility_hidden_tag_ids: set[int] = set()
     protected_tag_ids: set[int] = set()
     background_images_by_tag: dict[int, str] = {}
+    non_block_flow_div_tag_ids: set[int] = set()
     image_css_complete = fixed_layout_images is not None and not any(
         count > 0
         and (
@@ -740,8 +757,18 @@ def resolve_css_semantics(
             if vertical_align == "sub"
             else parent_vertical_semantic
         )
-        own_display_none = _computed_display_none(specified.get("display"))
+        display_value = specified.get("display")
+        own_display_none = _computed_display_none(display_value)
         display_none = parent_display_none or own_display_none
+        if (
+            str(tag.name or "").rsplit(":", 1)[-1].casefold() == "div"
+            and display_value is not None
+            and display_value.value not in {"block", "flow-root", "list-item"}
+        ):
+            # Only default/ordinary block flow proves a div paragraph boundary.
+            # Keep inline, contents, layout and unresolved global values out of
+            # that admission; this is not a general CSS layout implementation.
+            non_block_flow_div_tag_ids.add(node_identity(tag))
 
         semantics: set[str] = set()
         if font_style in {"italic", "oblique"}:
@@ -862,6 +889,7 @@ def resolve_css_semantics(
         matched_supported_tags=matched_supported_tags,
         background_images=background_images_by_tag,
         image_barriers=image_barriers,
+        non_block_flow_divs=non_block_flow_div_tag_ids,
     )
 
 
@@ -875,6 +903,7 @@ def _result_with_dispositions(
     matched_supported_tags: Mapping[str, set[int]] | None = None,
     background_images: Mapping[int, str] | None = None,
     image_barriers: Iterable[int] = (),
+    non_block_flow_divs: Iterable[int] = (),
 ) -> CssSemanticResult:
     image_barriers = frozenset(image_barriers)
     disposition_rows = []
@@ -906,6 +935,7 @@ def _result_with_dispositions(
         property_dispositions=tuple(disposition_rows),
         background_images_by_tag=background_images or {},
         image_barrier_tag_ids=frozenset(image_barriers),
+        non_block_flow_div_tag_ids=frozenset(non_block_flow_divs),
     )
 
 

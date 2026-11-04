@@ -1881,7 +1881,15 @@ def _inline_content(
         ):
             return
         name = _local_tag_name(node)
-        if skip_nested_blocks and not is_root and name in _BLOCK_TAGS:
+        if (
+            skip_nested_blocks
+            and not is_root
+            and (
+                name in _BLOCK_TAGS
+                if _legacy_v8
+                else _is_block_boundary(node, resolved_css)
+            )
+        ):
             return
         semantics, attributes = tag_details(node)
         start = raw_length
@@ -2135,6 +2143,7 @@ def _orphan_inline_runs(
     claimed: set[int],
     partial_owners: set[int],
     css_semantics: CssSemanticResult,
+    break_owners: set[int],
 ) -> Iterable[tuple[Tag, list[Any]]]:
     """Yield visible inline runs not already owned by a projected block.
 
@@ -2183,7 +2192,7 @@ def _orphan_inline_runs(
         if identity in claimed or name in {"img", "image", "hr"}:
             yield from flush()
             return
-        boundary = name in _BLOCK_TAGS or node is root
+        boundary = _is_block_boundary(node, css_semantics) or node is root
         if boundary:
             yield from flush()
             owner = node
@@ -2196,6 +2205,7 @@ def _orphan_inline_runs(
                     yield from flush()
                 run_owner = owner
                 pending.append(node)
+                meaningful = meaningful or node_identity(owner) in break_owners
             return
         for child in node.children:
             yield from walk(child, owned=owned, owner=owner)
@@ -2204,6 +2214,14 @@ def _orphan_inline_runs(
 
     yield from walk(root, owned=False, owner=root)
     yield from flush()
+
+
+def _is_block_boundary(tag: Tag, css_semantics: CssSemanticResult) -> bool:
+    name = _local_tag_name(tag)
+    return name in _BLOCK_TAGS and (
+        name != "div"
+        or node_identity(tag) not in css_semantics.non_block_flow_div_tag_ids
+    )
 
 
 def _extract_rich_blocks(
@@ -2226,11 +2244,23 @@ def _extract_rich_blocks(
         node_identity(node): index for index, node in enumerate(root.descendants)
     }
     contains_leaf: set[int] = set()
+    contains_native_leaf: set[int] = set()
     disk_tree = isinstance(root, _DiskTag)
     _ancestor_views = ()
     for leaf in iter_tags(root):
-        if _local_tag_name(leaf) not in _LEAF_BLOCK_TAGS or _exclusion_reason(leaf):
+        name = _local_tag_name(leaf)
+        if _exclusion_reason(leaf) or not (
+            name in _LEAF_BLOCK_TAGS
+            or (
+                not _legacy_v8
+                and name == "div"
+                and _is_block_boundary(leaf, resolved_css)
+            )
+        ):
             continue
+        # Div-only books have paragraph containers without any p/headings.
+        # Protect their boundaries from an enclosing fallback owner. Existing
+        # orphan runs retain direct wrapper text around the descendant blocks.
         # This pass is read-only. Retain only its current ancestor path so a
         # weak disk-DOM wrapper need not be SQL/JSON-rebuilt for every check.
         # No whole-tree strong cache, and no extra walk for in-memory trees.
@@ -2246,10 +2276,26 @@ def _extract_rich_blocks(
             if not isinstance(parent, Tag) or parent is root:
                 break
             contains_leaf.add(node_identity(parent))
+            if name in _LEAF_BLOCK_TAGS:
+                contains_native_leaf.add(node_identity(parent))
 
     _ancestor_views = ()
     claimed: set[int] = set()
     partial_owners: set[int] = set()
+    split_div_containers: set[int] = set()
+
+    def retains_split_breaks(owner: Tag, spans: tuple[RichInlineSpan, ...]) -> bool:
+        return (
+            not _legacy_v8
+            and _local_tag_name(owner) == "div"
+            and any(span.kind == "hard_break" for span in spans)
+            and any(
+                node_identity(parent) in split_div_containers
+                for parent in chain((owner,), owner.parents)
+                if isinstance(parent, Tag)
+            )
+        )
+
     for tag in iter_tags(root):
         name = _local_tag_name(tag)
         if name in _IGNORED_TAGS or _exclusion_reason(tag):
@@ -2339,6 +2385,17 @@ def _extract_rich_blocks(
         has_nested_leaf = node_identity(tag) in contains_leaf
         if (
             not _legacy_v8
+            and name == "div"
+            and has_nested_leaf
+            and node_identity(tag) not in contains_native_leaf
+            and _is_block_boundary(tag, resolved_css)
+        ):
+            # These wrappers formerly owned their entire div-only subtree.
+            # Keep their explicit br runs when separating descendant paragraphs,
+            # without changing the unrelated empty-p/old orphan-block policy.
+            split_div_containers.add(node_identity(tag))
+        if (
+            not _legacy_v8
             and has_nested_leaf
             and name in {"address", "dd", "dt", "figcaption", "li", "p", "td", "th"}
         ):
@@ -2346,7 +2403,9 @@ def _extract_rich_blocks(
             # Leave the container unclaimed so the ordered orphan walker emits
             # each inline run in place, with its inherited semantics intact.
             continue
-        is_fallback = name in _BLOCK_TAGS and not has_nested_leaf
+        is_fallback = (
+            name in _BLOCK_TAGS if _legacy_v8 else _is_block_boundary(tag, resolved_css)
+        ) and not has_nested_leaf
         if not is_leaf and not is_fallback:
             continue
         preserve_whitespace = name == "pre"
@@ -2358,7 +2417,7 @@ def _extract_rich_blocks(
             css_semantics=resolved_css,
             _legacy_v8=_legacy_v8,
         )
-        if not text:
+        if not text and not retains_split_breaks(tag, inline_spans):
             continue
         if not has_nested_leaf:
             claimed.add(node_identity(tag))
@@ -2463,7 +2522,11 @@ def _extract_rich_blocks(
         return result
     run_numbers: Counter[int] = Counter()
     for owner, nodes in _orphan_inline_runs(
-        root, claimed=claimed, partial_owners=partial_owners, css_semantics=resolved_css
+        root,
+        claimed=claimed,
+        partial_owners=partial_owners,
+        css_semantics=resolved_css,
+        break_owners=split_div_containers,
     ):
         name = _local_tag_name(owner)
         text, inline_spans = _inline_content(
@@ -2473,7 +2536,7 @@ def _extract_rich_blocks(
             css_semantics=resolved_css,
             content_nodes=nodes,
         )
-        if not text:
+        if not text and not retains_split_breaks(owner, inline_spans):
             continue
         identity = node_identity(owner)
         run_numbers[identity] += 1

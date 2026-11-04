@@ -14,7 +14,7 @@ from app.models.content.content_schemas import ContentBlock
 from app.services.content.core.canonical_json_stream import (
     canonical_json_bytes as canonical_json_bytes,
 )
-from app.services.content_providers.epub.scratch import DiskText
+from app.services.content_providers.epub.scratch import DiskSequence, DiskText
 from app.services.content_providers.epub.rich_content import (
     CssPropertyDisposition,
     ParsedEpubArtifact,
@@ -287,6 +287,42 @@ class _LazyJsonArray:
     values_factory: Callable[[], Iterable[Any]]
 
 
+class _AnchorEncodingCache:
+    """Bounded, pass-local reuse of shared append-only physical anchor arrays."""
+
+    fields = frozenset(
+        {"previous_sentence_anchor_map", "previous_sentence_anchor_pairs"}
+    )
+
+    def __init__(self) -> None:
+        self.values: dict[tuple[Any, int, int], bytes] = {}
+        self.size = 0
+
+    def encoded(self, value: Any) -> bytes | None:
+        if not isinstance(value, DiskSequence) or value.sorted or len(value) > 65536:
+            return None
+        key = (value.store, value.collection, len(value))
+        if key in self.values:
+            return self.values[key]
+        materialized = []
+        for item in value:
+            if item is None or (type(item) is int and -(2**63) <= item < 2**63):
+                materialized.append(item)
+            elif (
+                isinstance(item, (list, tuple))
+                and len(item) == 2
+                and all(type(part) is int and -(2**63) <= part < 2**63 for part in item)
+            ):
+                materialized.append(list(item))
+            else:
+                return None
+        encoded = canonical_json_bytes(materialized)
+        if len(encoded) <= 1024**2 and self.size + len(encoded) <= 4 * 1024**2:
+            self.values[key] = encoded
+            self.size += len(encoded)
+        return encoded
+
+
 def _observed_token(
     encoded: bytes,
     state: _CanonicalStreamState | None,
@@ -307,6 +343,7 @@ def _iter_canonical_json_tokens(
     value: Any,
     *,
     state: _CanonicalStreamState | None = None,
+    _anchor_cache: _AnchorEncodingCache | None = None,
 ) -> Iterator[bytes]:
     if isinstance(value, _CanonicalJsonSegment):
         offset = state.position if state else 0
@@ -320,7 +357,9 @@ def _iter_canonical_json_tokens(
                 )
             )
         digest = hashlib.sha256()
-        for token in _iter_canonical_json_tokens(value.value_factory(), state=state):
+        for token in _iter_canonical_json_tokens(
+            value.value_factory(), state=state, _anchor_cache=_anchor_cache
+        ):
             if state is not None and value.fragment_kind is not None:
                 digest.update(token)
             yield token
@@ -378,10 +417,13 @@ def _iter_canonical_json_tokens(
                 )
             ),
             state=state,
+            _anchor_cache=_anchor_cache,
         )
         return
     if isinstance(value, Enum):
-        yield from _iter_canonical_json_tokens(value.value, state=state)
+        yield from _iter_canonical_json_tokens(
+            value.value, state=state, _anchor_cache=_anchor_cache
+        )
         return
     if value is None or isinstance(value, (bool, int, float, str)):
         yield _observed_token(
@@ -415,13 +457,24 @@ def _iter_canonical_json_tokens(
                 state,
             )
             yield _observed_token(b":", state)
-            yield from _iter_canonical_json_tokens(item, state=state)
+            encoded = (
+                _anchor_cache.encoded(item)
+                if _anchor_cache is not None and key in _anchor_cache.fields
+                else None
+            )
+            if encoded is not None:
+                yield _observed_token(encoded, state)
+            else:
+                yield from _iter_canonical_json_tokens(
+                    item, state=state, _anchor_cache=_anchor_cache
+                )
         yield _observed_token(b"}", state)
         return
     if isinstance(value, Mapping):
         yield from _iter_canonical_json_tokens(
             _LazyJsonObject(lambda: ((str(key), item) for key, item in value.items())),
             state=state,
+            _anchor_cache=_anchor_cache,
         )
         return
     if isinstance(value, _LazyJsonArray):
@@ -435,7 +488,9 @@ def _iter_canonical_json_tokens(
     for index, item in enumerate(values):
         if index:
             yield _observed_token(b",", state)
-        yield from _iter_canonical_json_tokens(item, state=state)
+        yield from _iter_canonical_json_tokens(
+            item, state=state, _anchor_cache=_anchor_cache
+        )
     yield _observed_token(b"]", state)
 
 
@@ -470,7 +525,7 @@ def iter_canonical_json_bytes(
     """Encode canonical JSON without constructing one whole payload byte string."""
 
     return _coalesce_byte_chunks(
-        _iter_canonical_json_tokens(value),
+        _iter_canonical_json_tokens(value, _anchor_cache=_AnchorEncodingCache()),
         chunk_size=chunk_size,
     )
 
@@ -537,6 +592,7 @@ def iter_artifact_semantic_payload_bytes(
         _iter_canonical_json_tokens(
             _artifact_semantic_stream_value(artifact),
             state=_state,
+            _anchor_cache=_AnchorEncodingCache(),
         )
     )
 

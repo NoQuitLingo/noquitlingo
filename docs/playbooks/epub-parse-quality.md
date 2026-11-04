@@ -91,6 +91,22 @@ Check these fields for the target book:
 
 Candidate score alone is not sufficient when a heading fallback extracts only a small index, appendix, or contents page. If a reliable TOC-fragment candidate has strong fragment matching, at least three useful units, and dominant sentence coverage while the nominal winner covers less than half of the available text, prefer the TOC candidate. Keep a real fixture where the complete TOC beats a higher-scoring low-coverage heading fallback, and re-run the corpus A/B before changing these thresholds.
 
+Protect readable content before scoring chapter structure. A converter filename
+(`partNNN` or `index_split_NNN`) alone does not make a single physical document
+front matter when its own ordinary
+paragraphs contain at least three unlinked canonical sentences. Keep explicit
+navigation, front-matter path, preformatted and list exclusions; do not borrow
+prose evidence across a merged document boundary. A cover-only candidate is not
+proof that the narrative was retained. Preserve the original blocks and use the
+existing continuous spine fallback when chapter evidence is weak, with neutral
+reading-passage labels rather than invented chapter numbers or a stray page number.
+
+A heading fallback must not silently drop a meaningful opening prefix, a short
+section, or another eligible prose document. If it cannot form a complete retained
+plan, prefer continuous reading over a partial collection of guessed chapters.
+This does not reject clean, fully retained numbered chapters or corroborated TOC
+plans; retain visible authored headings even when navigation remains weak.
+
 When every normal candidate is empty, a prose document whose title is only a
 converter stem (`partNNN` or `index_split_NNN`) may use its first visible body
 block as a title. Require a short, non-generated, unlinked title and a later

@@ -60,7 +60,11 @@ from app.services.content_providers.epub.rich_content import (
     ParsedEpubArtifact,
     RichDocument,
 )
-from app.services.content_providers.epub.types import EpubPackage, EpubTocItem
+from app.services.content_providers.epub.types import (
+    EpubPackage,
+    EpubTocItem,
+    package_document_path as _package_document_path,
+)
 from app.services.core.source_id import (
     EPUB_INDEX_SCHEMA_VERSION,
     EPUB_UNIT_MODEL_VERSION,
@@ -71,7 +75,7 @@ from app.services.core.source_id import (
 # controls semantic output and must change whenever normalization, provenance,
 # rich-tree, or compatibility projection semantics change.
 EPUB_ARTIFACT_SCHEMA_VERSION = 4
-EPUB_PARSER_SCHEMA_VERSION = 33
+EPUB_PARSER_SCHEMA_VERSION = 42
 
 
 def compute_source_sha256(path: str | Path) -> str:
@@ -675,13 +679,6 @@ def _blocks_sentence_count(blocks: list[ContentBlock]) -> int:
         for block in blocks
         if block.type == BlockType.PARAGRAPH
     )
-
-
-def _package_document_path(package: EpubPackage, normalized_path: str) -> str:
-    prefix = f"{package.opf_dir}/" if package.opf_dir else ""
-    if prefix and normalized_path.startswith(prefix):
-        return normalized_path[len(prefix) :]
-    return normalized_path
 
 
 def _is_html_media_type(media_type: str | None, path: str) -> bool:

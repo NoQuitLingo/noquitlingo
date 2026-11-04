@@ -119,6 +119,11 @@ def test_split_offsets_keep_rejected_prefix_and_nonparagraph_weights(strategy):
         }
         if strategy == "headings":
             units = planner._split_article_by_headings(article)
+            # A heuristic plan must not drop the prefix or a short chapter.
+            # The caller can retain the complete physical passage instead.
+            assert units == []
+            assert list(blocks) == source_blocks
+            return
         else:
             package = EpubPackage(
                 epub_path="unused.epub",
@@ -246,23 +251,7 @@ def test_fragment_continuation_keeps_old_owners_and_exact_physical_blocks(disk_b
                 before["blocks"]
             )
             old_span = before["document_spans"][0]
-            assert (
-                sum(
-                    all(
-                        span.get(key) == old_span.get(key)
-                        for key in (
-                            "document_path",
-                            "physical_start",
-                            "physical_end",
-                            "sentence_anchor_digest",
-                            "logical_start",
-                            "logical_end",
-                        )
-                    )
-                    for span in after["document_spans"]
-                )
-                == 1
-            )
+            assert sum(span == old_span for span in after["document_spans"]) == 1
         assert recovered["metrics"]["document_coverage_ratio"] == 1
         assert recovered["metrics"]["total_sentence_count"] == 9
         assert "toc_continuations_recovered" in recovered["warnings"]
