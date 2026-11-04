@@ -27,7 +27,6 @@ from app.models.content.content_schemas import (
 from app.services.content.core.resource_paths import content_paths
 from app.services.content_providers.base import BaseContentProvider
 from app.services.content_providers.epub.artifact import (
-    build_artifact_fingerprint,
     build_parsed_epub_artifact,
     compute_source_sha256,
     project_artifact_articles,
@@ -740,13 +739,14 @@ class EpubProvider(BaseContentProvider):
             source_sha256 = _compute_source_sha256(filepath)
             source_item_id = _compute_book_id(filepath)
             source_identity_ms = (time.perf_counter() - source_identity_started) * 1000
+            # An active artifact can predate the current parser. The sidecar
+            # binds its original build to exact canonical bytes and source identity.
             access_result = load_access_article(
                 expected_artifact_key,
                 chapter_index,
                 source_path=filepath,
                 expected_source_sha256=source_sha256,
                 expected_source_item_id=source_item_id,
-                expected_build_fingerprint=build_artifact_fingerprint(source_sha256),
             )
         except IndexError:
             raise

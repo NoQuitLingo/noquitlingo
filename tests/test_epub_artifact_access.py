@@ -11,6 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import pytest
 
 from app.services.content_providers import epub_provider as provider_module
+from app.services.content_providers.epub import artifact as artifact_module
 from app.services.content_providers.epub import artifact_access as access_module
 from app.services.content_providers.epub.artifact import (
     build_parsed_epub_artifact,
@@ -315,12 +316,23 @@ def test_access_backfill_reports_unavailable_native_reader(
     assert not _access_path(store, artifact.artifact_key).exists()
 
 
+@pytest.mark.parametrize(
+    "previous_parser", [False, True], ids=["current-parser", "previous-parser"]
+)
 def test_indexed_and_legacy_provider_bundles_are_exactly_equal(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    previous_parser: bool,
 ) -> None:
     source = _write_book(tmp_path / "bundle-equality.epub")
-    artifact = _build(source)
+    with monkeypatch.context() as build_context:
+        if previous_parser:
+            build_context.setattr(
+                artifact_module,
+                "EPUB_PARSER_SCHEMA_VERSION",
+                artifact_module.EPUB_PARSER_SCHEMA_VERSION - 1,
+            )
+        artifact = _build(source)
     store = FilesystemEpubArtifactStore(tmp_path / "artifacts")
     store.save(artifact)
     file_ref = f"local-cache/{source.name}"
