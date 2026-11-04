@@ -1,6 +1,7 @@
 import {
   ActivityIndicator,
   Pressable,
+  useWindowDimensions,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -8,6 +9,7 @@ import {
 } from "react-native";
 import {
   BookOpen,
+  Clock,
   CheckCircle,
   CheckCheck,
   CloudOff,
@@ -23,6 +25,9 @@ import {
   Trash2,
 } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { memo, useCallback } from "react";
+import { FlatList as GestureFlatList } from "react-native-gesture-handler";
+import { useEventCallback } from "../../hooks/useEventCallback";
 import { StateTransition } from "../../components/ui/StateTransition";
 
 import { podcastStylesByTheme } from "../../components/podcast/podcastStyles";
@@ -73,10 +78,10 @@ const styles = createThemedStyles(({ colors, themeId }) => {
       borderColor: colors.border.default,
     },
     continueOverlay: {
-      backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.16),
+      backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.16),
     },
     continueProgressTrack: {
-      backgroundColor: rgbaToken(colors.surface.raisedRgb, 0.82),
+      backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.82),
     },
     emptyIconShell: {
       backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.1),
@@ -188,86 +193,109 @@ const styles = createThemedStyles(({ colors, themeId }) => {
 
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 
-export function PodcastHomeContinueRail({
+export const PodcastHomeContinueRail = memo(function PodcastHomeContinueRail({
   items,
   onPressItem,
 }: {
   items: PodcastHomeContinueItem[];
   onPressItem: (item: PodcastHomeContinueItem) => void;
 }) {
-  const { surfaces } = useMobileTheme();
-  const themedStyles = useThemedStyles(styles);
+  const { colors } = useMobileTheme();
   const { t } = useI18n();
+  const { width } = useWindowDimensions();
+  const onPress = useEventCallback(onPressItem);
+  const renderItem = useCallback(
+    ({ item }: { item: PodcastHomeContinueItem }) => (
+      <PodcastContinueCard item={item} onPressItem={onPress} />
+    ),
+    [onPress],
+  );
   if (items.length === 0) return null;
 
   return (
     <View className="mb-5">
       <View className="mb-2 flex-row items-center">
-        <Text className="text-text-muted text-xs font-bold uppercase">
+        <Clock size={13} color={colors.text.primary} />
+        <Text className="ml-2 text-text-muted text-xs font-bold uppercase">
           {t("podcast:continueListening.title")}
         </Text>
       </View>
-
-      <ScrollView
+      <GestureFlatList
+        testID="podcast-continue-listening-rail"
         horizontal
+        data={items}
+        keyExtractor={continueItemKey}
+        renderItem={renderItem}
+        // Seed about one viewport, but let native layout own exact offsets:
+        // NativeWind rem-based widths are not web's 16px rem geometry.
+        initialNumToRender={Math.max(1, Math.ceil((width - 32) / 140))}
+        maxToRenderPerBatch={1}
+        windowSize={3}
+        // Preserve the rail's ownership at both horizontal edges, without
+        // stealing episode taps before a drag begins.
+        disallowInterruption
+        shouldActivateOnStart={false}
+        nestedScrollEnabled
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={surfaceRailContentStyle}
-      >
-        {items.map((item) => {
-          const progress = clampPercent(item.progressPercent);
-          return (
-            <TouchableOpacity
-              key={item.id}
-              onPress={() => onPressItem(item)}
-              className="mr-3 w-36 overflow-hidden rounded-xl border bg-surface-card"
-              style={surfaces.card}
-              activeOpacity={0.92}
-            >
-              <View className="relative" style={squareAspectStyle}>
-                <PodcastArtworkImage
-                  uris={item.artworkUris}
-                  className="h-full w-full"
-                  revealOnDisplay
-                />
-                <View
-                  className="absolute inset-0"
-                  style={themedStyles.continueOverlay}
-                />
-                <View
-                  className="absolute bottom-0 left-0 right-0 h-1 overflow-hidden"
-                  style={themedStyles.continueProgressTrack}
-                >
-                  <View
-                    className="h-full bg-action-primary-bg"
-                    style={{ width: `${Math.max(3, progress)}%` }}
-                  />
-                </View>
-              </View>
-
-              <View className="p-2.5">
-                <Text
-                  className="text-text-primary text-xs font-semibold"
-                  numberOfLines={2}
-                >
-                  {item.title}
-                </Text>
-                <Text
-                  className="mt-0.5 text-text-muted text-[10px]"
-                  numberOfLines={1}
-                >
-                  {item.feedTitle}
-                </Text>
-                <Text className="mt-1 text-action-primary-bg text-[10px] font-mono uppercase">
-                  {item.remainingLabel}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+      />
     </View>
   );
-}
+});
+
+const PodcastContinueCard = memo(function PodcastContinueCard({
+  item,
+  onPressItem,
+}: {
+  item: PodcastHomeContinueItem;
+  onPressItem: (item: PodcastHomeContinueItem) => void;
+}) {
+  const { surfaces } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
+  const progress = clampPercent(item.progressPercent);
+  return (
+    <TouchableOpacity
+      onPress={() => onPressItem(item)}
+      className="mr-3 w-36 overflow-hidden rounded-xl border bg-surface-card"
+      style={surfaces.card}
+    >
+      <View className="relative" style={squareAspectStyle}>
+        <PodcastArtworkImage
+          uris={item.artworkUris}
+          className="h-full w-full"
+          revealOnDisplay
+        />
+        <View
+          className="absolute inset-0"
+          style={themedStyles.continueOverlay}
+        />
+        <View
+          className="absolute bottom-0 left-0 right-0 h-1 overflow-hidden"
+          style={themedStyles.continueProgressTrack}
+        >
+          <View
+            className="h-full bg-action-primary-bg"
+            style={{ width: `${Math.max(3, progress)}%` }}
+          />
+        </View>
+      </View>
+      <View className="p-2.5">
+        <Text
+          className="text-text-primary text-xs font-semibold"
+          numberOfLines={2}
+        >
+          {item.title}
+        </Text>
+        <Text className="mt-0.5 text-text-muted text-[10px]" numberOfLines={1}>
+          {item.feedTitle}
+        </Text>
+        <Text className="mt-1 text-action-primary-bg text-[10px] font-mono uppercase">
+          {item.remainingLabel}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  );
+});
 
 export function PodcastHomeDownloadedEpisodeRow({
   title,
@@ -824,5 +852,6 @@ const emptyStateConfig = {
   }
 >;
 
+const continueItemKey = (item: PodcastHomeContinueItem) => String(item.id);
 const surfaceRailContentStyle = { paddingEnd: 4 };
 const squareAspectStyle = { aspectRatio: 1 };

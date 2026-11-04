@@ -121,6 +121,8 @@ Local-Only progress continues through the Python sidecar.
 - The mobile subscription grid is two-column, so `FlatList` initial and batch limits count rows, not individual covers. Start with three rows (six cards), add one row per batch, and retain a bounded window without slicing the subscription data. Later feeds must remain reachable by scrolling.
 - Keep `LibraryFeedCardBody` memoized and route changing navigation/unsubscribe closures through the existing committed-event callbacks. Continue Listening restoration and other nonvisual parent updates must not redraw unchanged card artwork; metadata, theme, locale and action availability still update normally. Do not change image admission, cache policy or native-display reveal semantics to mask excessive list work.
 
+- Continue Listening uses the production `PodcastHomeContinueRail` horizontal gesture-handler FlatList, not an eager map. Seed roughly one viewport, add one card per batch, and retain a bounded window without truncating history. Native cell measurements own exact offsets. Memoized cards keep latest committed actions; dragging at either rail edge must stay in Library, while taps still open the selected episode.
+
 ## Download Presentation
 
 - Mobile saved-download and favorite episode rows share the presentation in `PodcastHomeSurfaces.tsx`: 80-point artwork with a corner playback badge, a two-line title, secondary metadata, and unboxed actions below the copy. Downloads retain file size, duration, completion status, and confirmed removal; the screen and Storybook use the same downloaded-row component.

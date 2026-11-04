@@ -29,6 +29,7 @@ import { CoverArtworkSkeleton } from "../../../components/library/CoverArtworkSk
 import { MobileLibraryToolbar } from "../../../components/library/MobileLibraryToolbar";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
+import { useEventCallback } from "../../../hooks/useEventCallback";
 import { resolveSourceListCoverUrl } from "../../sources/sourceCoverUrl";
 import { motionTokens, rgbaToken } from "../../../styles/tokens";
 import {
@@ -167,6 +168,11 @@ export function AudiobookLibraryContent({
     <AudiobookLibraryShell embeddedInLibraryPager={embeddedInLibraryPager}>
       <FlatList
         data={books}
+        // These limits count two-card rows. The adjacent Books pane must not
+        // wait for an entire audiobook shelf to mount or refresh its artwork.
+        initialNumToRender={2}
+        maxToRenderPerBatch={1}
+        windowSize={3}
         numColumns={2}
         keyExtractor={(item) => item.id}
         keyboardShouldPersistTaps="handled"
@@ -327,18 +333,7 @@ function AudiobookLibraryCover({
   );
 }
 
-export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
-  imagePriority,
-  isMenuOpen,
-  isPlaying,
-  isResolving,
-  item,
-  onOpen,
-  onPlay,
-  onRequestUnsubscribe,
-  onRequestRemove,
-  onToggleMenu,
-}: {
+type AudiobookLibraryCardProps = {
   imagePriority?: "high";
   isMenuOpen: boolean;
   isPlaying: boolean;
@@ -349,7 +344,40 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
   onRequestUnsubscribe?: () => void;
   onRequestRemove?: () => void;
   onToggleMenu?: () => void;
-}) {
+};
+
+export function AudiobookLibraryCard(props: AudiobookLibraryCardProps) {
+  const onOpen = useEventCallback(props.onOpen);
+  const onPlay = useEventCallback(props.onPlay);
+  const onRequestUnsubscribe = useEventCallback(() =>
+    props.onRequestUnsubscribe?.(),
+  );
+  const onRequestRemove = useEventCallback(() => props.onRequestRemove?.());
+  const onToggleMenu = useEventCallback(() => props.onToggleMenu?.());
+  return (
+    <AudiobookLibraryCardBody
+      {...props}
+      onOpen={onOpen}
+      onPlay={onPlay}
+      onRequestUnsubscribe={props.onRequestUnsubscribe && onRequestUnsubscribe}
+      onRequestRemove={props.onRequestRemove && onRequestRemove}
+      onToggleMenu={props.onToggleMenu && onToggleMenu}
+    />
+  );
+}
+
+const AudiobookLibraryCardBody = memo(function AudiobookLibraryCardBody({
+  imagePriority,
+  isMenuOpen,
+  isPlaying,
+  isResolving,
+  item,
+  onOpen,
+  onPlay,
+  onRequestUnsubscribe,
+  onRequestRemove,
+  onToggleMenu,
+}: AudiobookLibraryCardProps) {
   const { formatter, t } = useI18n();
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(audiobookLibraryStyles);

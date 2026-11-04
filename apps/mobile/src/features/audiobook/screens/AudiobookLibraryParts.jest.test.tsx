@@ -1,15 +1,17 @@
 import React from "react";
-import { StyleSheet, Text } from "react-native";
+import { FlatList, ScrollView, StyleSheet, Text } from "react-native";
 import {
   act,
   fireEvent,
   render,
   screen,
   within,
+  waitFor,
 } from "@testing-library/react-native";
 import { ReduceMotion, withTiming } from "react-native-reanimated";
 import type { AudiobookLibraryItem } from "@lumoralingo/api";
 import { motionTokens } from "../../../styles/tokens";
+import { CachedCoverImage } from "../../../components/CachedCoverImage";
 
 const mockHaptic = jest.fn();
 jest.mock("../../../lib/mobileHaptics", () => ({
@@ -42,12 +44,14 @@ jest.mock("../../../components/CachedCoverImage", () => {
   const ReactNative =
     jest.requireActual<typeof import("react-native")>("react-native");
   return {
-    CachedCoverImage: ({ source, ...props }: { source: { uri?: string } }) =>
-      ReactRuntime.createElement(ReactNative.View, {
-        ...props,
-        testID: "cached-audiobook-cover",
-        accessibilityHint: source.uri,
-      }),
+    CachedCoverImage: jest.fn(
+      ({ source, ...props }: { source: { uri?: string } }) =>
+        ReactRuntime.createElement(ReactNative.View, {
+          ...props,
+          testID: "cached-audiobook-cover",
+          accessibilityHint: source.uri,
+        }),
+    ),
   };
 });
 
@@ -125,6 +129,82 @@ const card = (item: AudiobookLibraryItem) => (
 const generatedCoverLabel = "Generated cover for Listening Practice, Audio";
 
 describe("AudiobookLibraryContent", () => {
+  it("keeps unchanged artwork out of action updates and dispatches the latest handlers", () => {
+    const firstOpen = jest.fn(),
+      nextOpen = jest.fn();
+    const firstPlay = jest.fn(),
+      nextPlay = jest.fn();
+    const view = render(
+      <AudiobookLibraryCard
+        item={book}
+        isMenuOpen={false}
+        isPlaying={false}
+        isResolving={false}
+        onOpen={firstOpen}
+        onPlay={firstPlay}
+      />,
+    );
+    const renders = jest.mocked(CachedCoverImage).mock.calls.length;
+    expect(renders).toBeGreaterThan(0);
+    view.rerender(
+      <AudiobookLibraryCard
+        item={book}
+        isMenuOpen={false}
+        isPlaying={false}
+        isResolving={false}
+        onOpen={nextOpen}
+        onPlay={nextPlay}
+      />,
+    );
+    expect(jest.mocked(CachedCoverImage).mock.calls).toHaveLength(renders);
+    fireEvent.press(
+      screen.getByRole("button", { name: "Open audiobook Listening Practice" }),
+    );
+    fireEvent.press(
+      screen.getByRole("button", {
+        name: "Play Remote server audiobook Listening Practice",
+      }),
+    );
+    expect(nextOpen).toHaveBeenCalledTimes(1);
+    expect(nextPlay).toHaveBeenCalledTimes(1);
+    expect(firstOpen).not.toHaveBeenCalled();
+    expect(firstPlay).not.toHaveBeenCalled();
+  });
+
+  it("bounds initial audiobook rows without making later books unreachable", async () => {
+    const books = Array.from({ length: 40 }, (_, id) => ({
+      ...book,
+      id: String(id),
+      title: `Bounded audio ${id}`,
+    }));
+    renderLibrary({ books });
+    expect(screen.queryAllByText(/^Bounded audio /)).toHaveLength(4);
+    expect(screen.queryByText("Bounded audio 20")).toBeNull();
+    const list = screen.UNSAFE_getByType(FlatList);
+    const scroll = within(list).UNSAFE_getByType(ScrollView);
+    fireEvent(scroll, "layout", {
+      nativeEvent: { layout: { height: 800, width: 390, x: 0, y: 0 } },
+    });
+    for (let id = 0; id < 4; id += 2) {
+      fireEvent(screen.getByText(`Bounded audio ${id}`), "layout", {
+        nativeEvent: {
+          layout: { height: 200, width: 390, x: 0, y: (id / 2) * 200 },
+        },
+      });
+    }
+    fireEvent(scroll, "contentSizeChange", 390, 4000);
+    fireEvent.scroll(scroll, {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 2000 },
+        contentSize: { width: 390, height: 4000 },
+        layoutMeasurement: { width: 390, height: 800 },
+      },
+    });
+    await waitFor(() =>
+      expect(screen.getByText("Bounded audio 20")).toBeTruthy(),
+    );
+  });
+
   it("uses the shared Library cover-grid skeleton while loading", () => {
     render(<AudiobookLibraryLoadingState embeddedInLibraryPager />);
 

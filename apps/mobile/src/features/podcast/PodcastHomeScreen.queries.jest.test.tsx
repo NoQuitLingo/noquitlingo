@@ -1673,6 +1673,55 @@ it("keeps a long active queue and retained episodes together, then remounts for 
   expect(screen.getByText("Library after downloads")).toBeTruthy();
 });
 
+it("bounds the initial Continue rail while retaining access to its final episode", async () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  mockRecentlyPlayed = Array.from({ length: 10 }, (_, id) => ({
+    episode: {
+      id,
+      title: `Bounded continue ${id}`,
+      position_seconds: 30,
+      duration_seconds: 600,
+    },
+    feed: { id: 7, title: "Test Feed" },
+  }));
+  renderHome();
+  expect(screen.getByText("Bounded continue 0")).toBeTruthy();
+  expect(screen.queryAllByText(/^Bounded continue /).length).toBeLessThan(10);
+  expect(screen.queryByText("Bounded continue 9")).toBeNull();
+  const rail = screen
+    .UNSAFE_getAllByType(GestureScrollView)
+    .find((node) => node.props.testID === "podcast-continue-listening-rail");
+  expect(rail).toBeDefined();
+  fireEvent(rail!, "layout", {
+    nativeEvent: { layout: { height: 300, width: 390, x: 0, y: 0 } },
+  });
+  // Real cell measurements own offsets; the rail cannot assume a web rem.
+  screen.queryAllByText(/^Bounded continue /).forEach((node, index) => {
+    fireEvent(node, "layout", {
+      nativeEvent: {
+        layout: { height: 300, width: 136.5, x: index * 136.5, y: 0 },
+      },
+    });
+  });
+  fireEvent(rail!, "contentSizeChange", 1365, 300);
+  fireEvent.scroll(rail!, {
+    nativeEvent: {
+      contentOffset: { x: 1000, y: 0 },
+      contentSize: { width: 1365, height: 300 },
+      layoutMeasurement: { width: 390, height: 300 },
+    },
+  });
+  await waitFor(() =>
+    expect(screen.getByText("Bounded continue 9")).toBeTruthy(),
+  );
+  fireEvent.press(screen.getByText("Bounded continue 9"));
+  expect(mockRouter.push).toHaveBeenCalledWith({
+    pathname: "/podcast/player",
+    params: { episodeId: "9", sourceType: "library", sourceName: "Library" },
+  });
+});
+
 it("keeps Continue Listening gesture ownership and episode routing", () => {
   mockParams.tab = "library";
   mockSubscriptionsLoaded = true;

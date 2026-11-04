@@ -722,6 +722,13 @@ is insufficient. Choices and RSS content remain scrollable
 on short screens or large text, with Cancel reachable. Subscription returns to
 the refreshed shelf instead of implicitly opening or playing the book.
 
+The two-column Mobile audiobook shelf starts with two rows (four cards), adds
+one row per batch, and uses a bounded render window without truncating books.
+Its adjacent pager may already be mounted while Books is selected. Keep card
+bodies memoized behind latest committed action callbacks so callback-only shelf
+updates do not redraw artwork; metadata, theme, playback and action availability
+still update normally. Later cards and their controls must remain reachable.
+
 Normal listening expands into the Podcast-derived now-playing layout, while the shared
 global `PlayerBarView` remains the single collapsed Podcast/Audiobook bar.
 Chapter lists own per-item/bulk download status, cancel, retry, and removal.

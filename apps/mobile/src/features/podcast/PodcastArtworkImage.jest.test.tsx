@@ -21,6 +21,7 @@ jest.mock("../../components/CachedCoverImage", () => ({
 
 jest.mock("lucide-react-native", () => ({
   Headphones: () => null,
+  Clock: () => null,
   MoreHorizontal: () => null,
   Trash2: () => null,
 }));

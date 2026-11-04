@@ -23,7 +23,6 @@ import {
   View,
 } from "react-native";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
-import { ScrollView as GestureScrollView } from "react-native-gesture-handler";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -84,7 +83,10 @@ import {
 } from "../downloadScope";
 import { confirmPodcastDownloadDeletion } from "../downloadDeletion";
 import { withFeedImageFallback } from "../episodeMetadata";
-import { PodcastArtworkImage } from "../PodcastArtworkImage";
+import {
+  PodcastHomeContinueRail,
+  type PodcastHomeContinueItem,
+} from "../PodcastHomeSurfaces";
 import { PodcastTabPager } from "../PodcastTabPager";
 import {
   PodcastHomeDownloadedPlaybackRow,
@@ -116,7 +118,6 @@ import {
   Heart,
   Library,
   ListMusic,
-  Clock,
   ChevronDown,
   RefreshCw,
   Rss,
@@ -248,12 +249,6 @@ const styles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
     alignItems: "center",
   },
-  recentlyPlayedOverlay: {
-    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.16),
-  },
-  recentlyPlayedProgressTrack: {
-    backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.82),
-  },
   emptyIconSurface: {
     backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
   },
@@ -352,7 +347,7 @@ function PodcastDownloadArtworkRepair({
 }
 
 export function PodcastHomeScreen() {
-  const { surfaces, colors } = useMobileTheme();
+  const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const { formatter, t } = useI18n();
   const router = useRouter();
@@ -572,6 +567,32 @@ export function PodcastHomeScreen() {
   const recentlyPlayed = useMemo(
     () => filterRecentlyPlayedItems(recentlyPlayedData ?? []),
     [recentlyPlayedData],
+  );
+  const continueItems = useMemo<PodcastHomeContinueItem[]>(
+    () =>
+      recentlyPlayed.map(({ episode, feed }) => {
+        const remaining = Math.max(
+          0,
+          (episode.duration_seconds || 0) - (episode.position_seconds || 0),
+        );
+        return {
+          id: episode.id,
+          title: episode.title,
+          feedTitle: feed.title,
+          artworkUris: mergeArtworkImageUrls(
+            resolvePodcastArtworkImageUrls(episode, resolveAssetUrl),
+            resolvePodcastArtworkImageUrls(feed, resolveAssetUrl),
+          ),
+          progressPercent: getRecentlyPlayedProgressPercent(episode),
+          remainingLabel:
+            remaining > 0
+              ? t("podcast:status.remaining", {
+                  time: formatClockTime(remaining),
+                })
+              : t("podcast:status.completed"),
+        };
+      }),
+    [recentlyPlayed, t],
   );
   const libraryLoading = !subscriptionsLoaded && !subscriptionsError;
   // The two reads share one cold-entry placeholder. Once the rail is visible,
@@ -1024,6 +1045,11 @@ export function PodcastHomeScreen() {
       });
     },
     [router, t],
+  );
+
+  const handleContinuePress = useCallback(
+    (item: PodcastHomeContinueItem) => handlePlay(Number(item.id)),
+    [handlePlay],
   );
 
   const handleDeleteDownload = useCallback(async (episodeId: number) => {
@@ -1632,103 +1658,10 @@ export function PodcastHomeScreen() {
                     />
                   </View>
                 ) : null}
-                {recentlyPlayed.length > 0 ? (
-                  <View className="mb-5">
-                    <View className="mb-2 flex-row items-center">
-                      <Clock size={13} color={colors.text.primary} />
-                      <Text className="ml-2 text-text-muted text-xs font-bold uppercase">
-                        {t("podcast:continueListening.title")}
-                      </Text>
-                    </View>
-
-                    <GestureScrollView
-                      testID="podcast-continue-listening-rail"
-                      horizontal
-                      // Own horizontal drags even at an edge, but leave taps
-                      // available to the episode cards until a drag begins.
-                      disallowInterruption
-                      shouldActivateOnStart={false}
-                      nestedScrollEnabled
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={{ paddingEnd: 4 }}
-                    >
-                      {recentlyPlayed.map((item) => {
-                        const position = item.episode.position_seconds || 0;
-                        const duration = item.episode.duration_seconds || 0;
-                        const progress = getRecentlyPlayedProgressPercent(
-                          item.episode,
-                        );
-                        const remaining = Math.max(0, duration - position);
-
-                        return (
-                          <TouchableOpacity
-                            key={`${item.feed.id}-${item.episode.id}`}
-                            onPress={() => handlePlay(item.episode.id)}
-                            className="mr-3 w-36 overflow-hidden rounded-xl border bg-surface-card"
-                            style={surfaces.card}
-                          >
-                            <View
-                              className="relative"
-                              style={{ aspectRatio: 1 }}
-                            >
-                              <PodcastArtworkImage
-                                uris={mergeArtworkImageUrls(
-                                  resolvePodcastArtworkImageUrls(
-                                    item.episode,
-                                    resolveAssetUrl,
-                                  ),
-                                  resolvePodcastArtworkImageUrls(
-                                    item.feed,
-                                    resolveAssetUrl,
-                                  ),
-                                )}
-                                className="h-full w-full"
-                                revealOnDisplay
-                              />
-                              <View
-                                className="absolute inset-0"
-                                style={themedStyles.recentlyPlayedOverlay}
-                              />
-                              <View
-                                className="absolute bottom-0 left-0 right-0 h-1 overflow-hidden"
-                                style={themedStyles.recentlyPlayedProgressTrack}
-                              >
-                                <View
-                                  className="h-full bg-action-primary-bg"
-                                  style={{
-                                    width: `${Math.max(3, progress)}%`,
-                                  }}
-                                />
-                              </View>
-                            </View>
-
-                            <View className="p-2.5">
-                              <Text
-                                className="text-text-primary text-xs font-semibold"
-                                numberOfLines={2}
-                              >
-                                {item.episode.title}
-                              </Text>
-                              <Text
-                                className="mt-0.5 text-text-muted text-[10px]"
-                                numberOfLines={1}
-                              >
-                                {item.feed.title}
-                              </Text>
-                              <Text className="mt-1 text-action-primary-bg text-[10px] font-mono uppercase">
-                                {remaining > 0
-                                  ? t("podcast:status.remaining", {
-                                      time: formatClockTime(remaining),
-                                    })
-                                  : t("podcast:status.completed")}
-                              </Text>
-                            </View>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </GestureScrollView>
-                  </View>
-                ) : null}
+                <PodcastHomeContinueRail
+                  items={continueItems}
+                  onPressItem={handleContinuePress}
+                />
               </>
             }
             ListEmptyComponent={
@@ -1817,18 +1750,17 @@ export function PodcastHomeScreen() {
         handleExportOpml,
         handleImportOpml,
         handleLibraryFeedUnsubscribe,
-        handlePlay,
+        handleContinuePress,
         handleRefreshLibrary,
         importing,
         libraryLoading,
         openFeed,
-        recentlyPlayed,
+        continueItems,
         refetch,
         showLibraryLoadingPlaceholder,
         sortedSubscriptions,
         subscriptions,
         subscriptionsError,
-        surfaces,
         switchTab,
         t,
         themedStyles,
