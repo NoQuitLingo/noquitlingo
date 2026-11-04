@@ -137,7 +137,6 @@ import {
   getMobileLiveCaptionAvailability,
 } from "../../src/features/podcast/mobileLiveCaptionController";
 import { usePodcastIntensiveListeningAction } from "../../src/features/podcast/usePodcastIntensiveListeningAction";
-import { rgbaToken } from "../../src/styles/tokens";
 import {
   addEpisodeToPlaylist,
   createPlaylistWithEpisode,
@@ -552,6 +551,25 @@ function PodcastPlayerScreen() {
     download?.localPath ??
     (hasPlaybackAuthority ? displayEpisode?.audio_url : null) ??
     null;
+  const missingAudioNoticeRef = useRef<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isMissingEpisodeAudio) {
+        if (hasPlaybackAuthority) missingAudioNoticeRef.current = null;
+        return;
+      }
+      const noticeKey = `podcast-missing-audio:${scopeKey}:${id}`;
+      if (missingAudioNoticeRef.current === noticeKey) return;
+      missingAudioNoticeRef.current = noticeKey;
+      showNativeNotice({
+        message: describeMessage("podcast:player.episodeUnavailableMessage"),
+        tone: "warning",
+        placement: "top",
+        dedupeKey: noticeKey,
+      });
+    }, [hasPlaybackAuthority, id, isMissingEpisodeAudio, scopeKey]),
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -1810,18 +1828,6 @@ function PodcastPlayerScreen() {
                   >
                     {t("podcast:player.audioUnavailableTitle")}
                   </Text>
-                  <Text style={themedStyles.entryStateMessage}>
-                    {t("podcast:player.episodeUnavailableMessage")}
-                  </Text>
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    onPress={handleRetryEpisode}
-                    style={themedStyles.entryRetryButton}
-                  >
-                    <Text style={themedStyles.entryRetryText}>
-                      {t("podcast:actions.tryAgain")}
-                    </Text>
-                  </TouchableOpacity>
                 </View>
               ) : null}
               <PodcastPlayerProgress
@@ -1844,6 +1850,7 @@ function PodcastPlayerScreen() {
               <PodcastPlayerPlayButton
                 episodeId={id}
                 onToggle={handlePlaybackToggle}
+                onRetry={isMissingEpisodeAudio ? handleRetryEpisode : undefined}
               />
 
               <PodcastSkipButton
@@ -1948,16 +1955,19 @@ const styles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.text.primary,
   },
   liveCaptionStatusText: {
-    color: rgbaToken(colors.overlay.whiteRgb, 0.7),
+    color: colors.text.inverse,
+    opacity: 0.7,
   },
   liveCaptionContextText: {
-    color: rgbaToken(colors.overlay.whiteRgb, 0.6),
+    color: colors.text.inverse,
+    opacity: 0.7,
   },
   liveCaptionCurrentText: {
     color: colors.text.inverse,
   },
   liveCaptionEpisodeText: {
-    color: rgbaToken(colors.overlay.whiteRgb, 0.5),
+    color: colors.text.inverse,
+    opacity: 0.7,
   },
   primaryActionText: {
     color: colors.text.primary,

@@ -20,6 +20,7 @@ import PodcastPlayerScreen from "../../../app/podcast/player";
 import { audioService } from "../../services/AudioService";
 import { downloadService } from "../../services/DownloadService";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
+import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { mapBackendRouteToMobile } from "../../utils/mobileRouteMapper";
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 import {
@@ -1027,12 +1028,13 @@ describe("PodcastPlayerScreen", () => {
   });
 
   it.each([false, true])(
-    "explains missing audio for reopened offline metadata without granting playback authority (other player: %s)",
+    "shows one notice for missing audio and keeps recovery on Play (other player: %s)",
     async (otherPlayer) => {
       await reopenRetainedMetadata();
       if (otherPlayer) mockPodcastState.currentEpisode = episode;
       const user = setupUser();
-      const { client } = renderPlayer();
+      const view = renderPlayer();
+      const { client } = view;
       await screen.findByText(metadataEpisode.title);
       expect(
         client.getQueryState(["podcast", "scope-a", "episode", 584])
@@ -1041,7 +1043,7 @@ describe("PodcastPlayerScreen", () => {
       expect(screen.getByText("Paused")).toBeTruthy();
       expect(screen.getByText("Audio unavailable")).toBeTruthy();
 
-      await user.press(screen.getByRole("button", { name: "Resume podcast" }));
+      await user.press(screen.getByRole("button", { name: "Retry podcast" }));
       await user.press(
         screen.getByRole("button", { name: "Forward 30 seconds" }),
       );
@@ -1060,11 +1062,23 @@ describe("PodcastPlayerScreen", () => {
       expect(audioService.playEpisode).not.toHaveBeenCalled();
       expect(screen.getByText("Audio unavailable")).toBeTruthy();
       expect(
-        screen.getByText(
+        screen.queryByText(
           "We couldn't load this episode. Your saved place hasn't changed. Check your connection and try again.",
         ),
-      ).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Try Again" })).toBeEnabled();
+      ).toBeNull();
+      expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
+      expect(showNativeNotice).toHaveBeenCalledWith({
+        message: { id: "podcast:player.episodeUnavailableMessage" },
+        tone: "warning",
+        placement: "top",
+        dedupeKey: "podcast-missing-audio:scope-a:584",
+      });
+      view.rerender(
+        <QueryClientProvider client={client}>
+          <PodcastPlayerScreen />
+        </QueryClientProvider>,
+      );
+      expect(showNativeNotice).toHaveBeenCalledTimes(1);
       expect(screen.getByText(metadataEpisode.title)).toBeTruthy();
       expect(screen.getByText("Paused")).toBeTruthy();
       expect(podcastApi.getEpisode).not.toHaveBeenCalled();
@@ -1092,7 +1106,7 @@ describe("PodcastPlayerScreen", () => {
     const user = setupUser();
     const { client } = renderPlayer();
     await screen.findByText(metadataEpisode.title);
-    await user.press(screen.getByRole("button", { name: "Try Again" }));
+    await user.press(screen.getByRole("button", { name: "Retry podcast" }));
     expect(refreshMobileQueryConnectivity).toHaveBeenCalledTimes(1);
     expect(podcastApi.getEpisode).not.toHaveBeenCalled();
     expect(screen.getByText(metadataEpisode.title)).toBeTruthy();
@@ -1115,32 +1129,43 @@ describe("PodcastPlayerScreen", () => {
       client.getQueryState(["podcast", "scope-a", "episode", 584])?.fetchStatus,
     ).toBe("idle");
     expect(screen.queryByText("Audio unavailable")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry podcast" })).toBeNull();
+    expect(showNativeNotice).toHaveBeenCalledTimes(1);
     expect(audioService.resume).not.toHaveBeenCalled();
     expect(downloadService.downloadEpisode).not.toHaveBeenCalled();
     expect(mockOpenIntensiveListening).not.toHaveBeenCalled();
   });
 
-  it("keeps safe actionable recovery and saved metadata after a failed live retry", async () => {
+  it("keeps Play recovery and one notice after a failed live retry", async () => {
     await reopenRetainedMetadata();
-    jest
-      .mocked(podcastApi.getEpisode)
-      .mockRejectedValue(new Error("https://private.example?token=secret"));
+    let failRetry!: (error: Error) => void;
+    jest.mocked(podcastApi.getEpisode).mockReturnValue(
+      new Promise((_resolve, reject) => {
+        failRetry = reject;
+      }),
+    );
     jest
       .mocked(refreshMobileQueryConnectivity)
       .mockImplementation(() => onlineManager.setOnline(true));
     const user = setupUser();
     const { client } = renderPlayer();
     await screen.findByText(metadataEpisode.title);
-    await user.press(screen.getByRole("button", { name: "Try Again" }));
+    await user.press(screen.getByRole("button", { name: "Retry podcast" }));
+    await waitFor(() =>
+      expect(podcastApi.getEpisode).toHaveBeenCalledWith(584),
+    );
+    await act(async () => {
+      failRetry(new Error("https://private.example?token=secret"));
+    });
     await waitFor(() =>
       expect(
         client.getQueryState(["podcast", "scope-a", "episode", 584])?.status,
       ).toBe("error"),
     );
     expect(screen.getByText(metadataEpisode.title)).toBeTruthy();
-    expect(screen.getByText("Audio unavailable")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Try Again" })).toBeEnabled();
+    expect(await screen.findByText("Audio unavailable")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Retry podcast" })).toBeEnabled();
+    expect(showNativeNotice).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/private\.example|secret/)).toBeNull();
     expect(audioService.playEpisode).not.toHaveBeenCalled();
     expect(audioService.resume).not.toHaveBeenCalled();
@@ -1170,7 +1195,10 @@ describe("PodcastPlayerScreen", () => {
       renderPlayer();
       await screen.findByText(metadataEpisode.title);
       expect(screen.queryByText("Audio unavailable")).toBeNull();
-      expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Retry podcast" }),
+      ).toBeNull();
+      expect(showNativeNotice).not.toHaveBeenCalled();
       expect(podcastApi.getEpisode).not.toHaveBeenCalled();
       if (owner === "active") {
         await user.press(
@@ -1206,7 +1234,7 @@ describe("PodcastPlayerScreen", () => {
       const user = setupUser();
       const view = renderPlayer();
       await screen.findByText(metadataEpisode.title);
-      await user.press(screen.getByRole("button", { name: "Try Again" }));
+      await user.press(screen.getByRole("button", { name: "Retry podcast" }));
       await waitFor(() =>
         expect(podcastApi.getEpisode).toHaveBeenCalledWith(584),
       );

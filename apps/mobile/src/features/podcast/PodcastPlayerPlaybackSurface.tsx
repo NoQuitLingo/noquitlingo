@@ -126,9 +126,11 @@ export const PodcastPlayerProgress = memo(function PodcastPlayerProgress({
 export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
   episodeId,
   onToggle,
+  onRetry,
 }: {
   episodeId: number;
   onToggle: (intent: PodcastPlayerToggleIntent) => void;
+  onRetry?: () => void;
 }) {
   const { t } = useI18n();
   const currentEpisodeId = usePodcastStore(
@@ -141,6 +143,10 @@ export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
   const activePlaybackError = isCurrentEpisode ? playbackError : null;
 
   const togglePlay = () => {
+    if (onRetry) {
+      onRetry();
+      return;
+    }
     if (activePlaybackError && !activePlaybackError.recoverable) {
       return;
     }
@@ -159,19 +165,19 @@ export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
   return (
     <PodcastPlayButtonSurface
       onPress={togglePlay}
-      isPlaying={isPlaying}
-      isBuffering={isBuffering}
+      isPlaying={!onRetry && isPlaying}
+      isBuffering={!onRetry && isBuffering}
       disabled={Boolean(
-        activePlaybackError && !activePlaybackError.recoverable,
+        !onRetry && activePlaybackError && !activePlaybackError.recoverable,
       )}
       label={
-        activePlaybackError
-          ? activePlaybackError.recoverable
-            ? t("podcast:player.retryPlayback")
-            : t("podcast:player.unavailable")
-          : isPlaying || isBuffering
-            ? t("podcast:player.pause")
-            : t("podcast:player.resume")
+        onRetry || activePlaybackError?.recoverable
+          ? t("podcast:player.retryPlayback")
+          : activePlaybackError
+            ? t("podcast:player.unavailable")
+            : isPlaying || isBuffering
+              ? t("podcast:player.pause")
+              : t("podcast:player.resume")
       }
     />
   );
