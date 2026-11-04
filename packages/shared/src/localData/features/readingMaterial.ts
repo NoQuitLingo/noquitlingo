@@ -71,9 +71,10 @@ export async function prepareReadingMaterial(
       includeSentences,
       delivery: owner.delivery,
     });
-    // Unlike prefetch(), read() preserves terminal failures for the persisted
-    // preparation state instead of silently turning them into a cache miss.
-    await owner.cache.read(resource, { signal: context.signal });
+    // Preparation needs the actual persistence attempt to settle before checking
+    // retention. Normal read() deliberately publishes before optional writes.
+    // prefetch() also preserves terminal failures for the preparation checkpoint.
+    await owner.cache.prefetch(resource, { signal: context.signal });
     // A settled attempt is not proof of a retained, committed representation.
     const saved = await owner.cache.read(resource, {
       cacheOnly: true,

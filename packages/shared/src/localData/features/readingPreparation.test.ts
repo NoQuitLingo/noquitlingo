@@ -539,6 +539,47 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       );
     });
 
+    it("retains both representations of the full recent neighborhood across preparation sweeps", async () => {
+      const f = await fixture(),
+        run = await f.start();
+      const source = (book: number, chapter: number) =>
+        `epub:neighborhood-${book}:${chapter}`;
+      await f.seed(run.context, [
+        active(source(20, 1)),
+        ...Array.from({ length: 20 }, (_, book) =>
+          entry(source(book, 1), String(book).padStart(4, "0")),
+        ),
+        ...Array.from({ length: 21 }, (_, book) =>
+          directory(
+            `neighborhood-${book}`,
+            Array.from(
+              { length: 4 },
+              (_, chapter) =>
+                [chapter, source(book, chapter)] as [number, string],
+            ),
+            4,
+          ),
+        ).flat(),
+      ]);
+      // One active chapter plus twenty recent roots, each with three neighbors
+      // and independent Reading/Study representations, must fit while under bytes.
+      for (let turn = 0; turn < 168; turn++)
+        expect(await run.recipe.run(run.context)).toBe(true);
+      expect(await run.recipe.run(run.context)).toBe(false);
+      expect(f.request).toHaveBeenCalledTimes(168);
+      expect(
+        await run.owner.cache.usage(undefined, ["reading-core"]),
+      ).toMatchObject({ entries: 168 });
+
+      vi.mocked(Date.now).mockReturnValue(Date.now() + 300_001);
+      for (let turn = 0; turn < 168; turn++)
+        expect(await run.recipe.run(run.context)).toBe(true);
+      expect(await run.recipe.run(run.context)).toBe(false);
+      expect(f.request).toHaveBeenCalledTimes(168);
+      // Two full sweeps perform 336 durable preparation turns. Allow headroom
+      // for the IndexedDB adapter when the full frontend gate runs concurrently.
+    }, 15_000);
+
     it("invalidates a sweep for newly committed units and a changed active root", async () => {
       const f = await fixture(),
         run = await f.start();

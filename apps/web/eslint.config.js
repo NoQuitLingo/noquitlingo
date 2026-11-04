@@ -22,6 +22,8 @@ const prohibitedDecorativeIconImports = [
 
 export default defineConfig([
   globalIgnores([
+    ".local",
+    ".local/**",
     "dist",
     "candidate_ui",
     "candidate_ui/**",

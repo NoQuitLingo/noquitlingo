@@ -268,7 +268,7 @@ at successful validation, not last access.
 | `navigation`         |  1 min |   1 day |  7 days |      80 |  8 MiB |        1 MiB |
 | `podcast-catalog`    |  5 min |   1 day |  7 days |     120 | 12 MiB |        1 MiB |
 | `player-core`        | 1 hour |  7 days | 30 days |      40 | 48 MiB |        4 MiB |
-| `reading-core`       | 1 hour |  7 days | 30 days |      80 | 64 MiB |        4 MiB |
+| `reading-core`       | 1 hour |  7 days | 30 days |     256 | 64 MiB |        4 MiB |
 | `dictionary`         |  1 day |  7 days | 30 days |     300 | 16 MiB |      512 KiB |
 | `statistics`         |  1 min |   1 day |  7 days |      80 |  8 MiB |        1 MiB |
 | `visual-content`     | 1 hour |  7 days | 30 days |     120 | 32 MiB |        2 MiB |
@@ -285,6 +285,13 @@ Keep the existing resource keys, schemas, quotas and invalidation domain so an
 upgrade can restore previously saved Continue entries without an online refill.
 An offline hit never renews validation or the independent authentication lease;
 account changes, denial and authoritative clears still withdraw the projection.
+
+Reading preparation retains both Reading and Study variants for the active
+chapter and up to twenty recent roots, with up to three directory neighbors per
+root. That bounded neighborhood can require 168 entries. Its entry allowance
+also leaves room for Review and on-demand chapters; the 64 MiB domain, 4 MiB
+per-entry and global byte limits still apply. A preparation working set beyond a
+byte limit can still be evicted; checkpoints do not pin content.
 
 The device-wide JSON limit across all saved scopes is 1,200 entries and 192 MiB.
 Per-domain limits are also shared across scopes, so saved accounts cannot multiply

@@ -195,6 +195,47 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       };
     }
 
+    it("waits for a delayed content commit before recording preparation readiness", async () => {
+      const f = await fixture(),
+        context = await f.context();
+      const original = f.contentStorage.commit;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const commit = vi
+        .spyOn(f.contentStorage, "commit")
+        .mockImplementation(async (...args) => {
+          await gate;
+          return original(...args);
+        });
+      const preparation = prepareReadingMaterial(
+        context,
+        f.owner(),
+        sourceId,
+        revision,
+        false,
+      );
+      try {
+        await vi.waitFor(() => expect(commit).toHaveBeenCalledOnce());
+        expect(
+          await context.checkpoint(readingMaterialCheckpoint(sourceId, false)),
+        ).toBeNull();
+      } finally {
+        release();
+      }
+      await expect(preparation).resolves.toEqual({
+        attempted: true,
+        ready: true,
+      });
+      expect(
+        await context.checkpoint(readingMaterialCheckpoint(sourceId, false)),
+      ).toMatchObject({
+        coverage: "complete",
+        cursor: { textReady: true, assetsReady: true, failures: 0 },
+      });
+    });
+
     it("does not automatically retry a deleted chapter after restart, but allows explicit retry", async () => {
       const f = await fixture();
       f.request.mockImplementation(

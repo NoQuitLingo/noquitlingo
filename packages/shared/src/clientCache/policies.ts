@@ -31,7 +31,9 @@ export const CLIENT_CACHE_LIMITS: CacheLimits = Object.freeze({
     navigation: policy(minute, day, 7 * day, 80, 8 * MiB, MiB),
     "podcast-catalog": policy(5 * minute, day, 7 * day, 120, 12 * MiB, MiB),
     "player-core": policy(hour, 7 * day, 30 * day, 40, 48 * MiB, 4 * MiB),
-    "reading-core": policy(hour, 7 * day, 30 * day, 80, 64 * MiB, 4 * MiB),
+    // Active + 20 recent roots, each with three neighbors and two variants,
+    // can require 168 entries before Review/on-demand material. Keep the byte cap.
+    "reading-core": policy(hour, 7 * day, 30 * day, 256, 64 * MiB, 4 * MiB),
     dictionary: policy(day, 7 * day, 30 * day, 300, 16 * MiB, MiB / 2),
     statistics: policy(minute, day, 7 * day, 80, 8 * MiB, MiB),
     "visual-content": policy(hour, 7 * day, 30 * day, 120, 32 * MiB, 2 * MiB),

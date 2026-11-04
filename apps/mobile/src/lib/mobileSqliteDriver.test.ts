@@ -291,6 +291,12 @@ describe("OP SQLite native driver", () => {
         revision: "r1",
         etag,
       });
+      // Refresh retains each domain's even-indexed rows; quotas may vary.
+      const retainedEntries = domains.reduce(
+        (total, domain) =>
+          total + Math.ceil(CLIENT_CACHE_LIMITS.domains[domain].maxEntries / 2),
+        0,
+      );
       // Populate a bounded fixture directly; measure maintenance, not seeding.
       const insert = native.raw.prepare(
         "INSERT INTO cache_entries(scope,key,domain,representation,schema,payload,bytes,validatedAt,accessedAt,retainUntil,etag,retention) VALUES (?,?,?,'test-v1',1,'{}',2,100,100,1000,?,?)",
@@ -362,7 +368,7 @@ describe("OP SQLite native driver", () => {
             .get(),
         ).toEqual(
           mode === "refresh"
-            ? { entries: 260, marked: 260 }
+            ? { entries: retainedEntries, marked: retainedEntries }
             : { entries: 1, marked: 0 },
         );
       } finally {
