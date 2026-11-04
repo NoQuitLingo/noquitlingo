@@ -104,12 +104,67 @@ index admits historical statuses and bounded candidate receipts, not a new
 whole-corpus before/after publication comparison. Do not describe an enrolled
 8,000-source index as an 8,000-book latest-candidate replay.
 
+## Future-only resource pooling
+
+`scripts.benchmarks.review_publication.publish` is an opt-in publication protocol
+for **new** batches. Existing bundles and historical incoming trees are not
+converted. Its spec schema is `epub-review-resource-publication-v1`; each file
+explicitly declares `relative`, `sha256`, `bytes`, and a Boolean `resource` flag.
+The flag must come from the enrolled asset inventory, never an extension guess.
+Media/SVG admission, source and independent Reference provenance, logical names,
+and judgment identity remain the producer/viewer's responsibility.
+
+Use disjoint explicit `control`, `bundle`, and `pool_root` directories on one
+volume. The owner initializes a pool once during serialized bootstrap; only a
+marked pool may be reused. `prepare` creates an exclusively new incoming tree.
+Upload every declared file normally. Call `commit` with `uploaders_stopped=True`
+**only after the complete transport/process tree has closed**, including writable
+handles. Sealing checks complete hashes/sizes and singly linked inputs, then
+makes the new uploads read-only. Permission changes cannot revoke already-open
+writers; this is a cooperative exclusive-publication protocol, not a filesystem
+security sandbox.
+
+At commit, resources converge to create-only SHA-256 objects. Both their retained
+**new incoming replicas** and final logical paths become hardlinks to those
+objects. Pooling only final paths would leave duplicate incoming allocation in
+place. Only new transfer replicas may change inode/mtime before enrollment; no
+captured source or historical file is an interning input. Equal resource bytes
+share storage, not source/role/Reference meaning or feedback.
+
+This reduces retained duplicate payload, **not upload traffic or generation/
+transfer peak space**. The full declared logical-byte reservation, free-space
+floor and per-book/global admission remain required; pool retention is not
+released capacity when staging names disappear. Cross-volume links, unmarked
+roots, reparse paths, corrupt objects and unexpected hardlinks fail closed.
+Failures retain new staging, temporary links and partially published objects;
+never repair/replay them automatically. Shared objects are never overwritten,
+there is no copy fallback or garbage collection, and assembled bundles with a
+root `manifest.json` cannot be extended. Activate the new protocol only through
+fresh source/publication admission; preparing it is not source-job or live-runtime
+permission. If the publisher runs from a copied runtime, bind its wrapper and
+helper hashes to the admitted reviewed sources and revalidate actual runtime
+bytes before **each** invocation. A saved bootstrap-success Boolean is not a
+fresh execution check; drift requires a new named preparation, not an update of
+the consumed snapshot.
+
 ## Focused verification
 
 ```sh
 python -B -X utf8 -m pytest tests/test_epub_review_harness_unit.py \
   -m 'not external and not manual' -o addopts= -q
 ```
+
+For the future resource-publication boundary, run:
+
+```sh
+python -B -X utf8 -m pytest tests/test_review_resource_pool.py \
+  -m 'not external and not manual' -o addopts= -q
+```
+
+Those synthetic tests exercise actual shared file identities, concurrent object
+publication, immutable failure cases, unchanged logical quotas and authenticated
+HTTP reads through the existing read-only server. They do not claim a real-corpus
+storage ratio or certify rendering/font presentation.
 
 For browser acceptance, use the already installed Playwright/browser environment
 against the generated loopback bundle. Check saved sentence differences, exact
