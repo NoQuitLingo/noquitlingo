@@ -5,6 +5,7 @@
     "description": "Không bắt buộc, chỉ áp dụng cho tài khoản và bên nhận dữ liệu này trên bản cài đặt này. Tiến độ học và đồng bộ vẫn hoạt động dù bạn chọn thế nào.",
     "recipient": "Bên nhận: {{recipient}} ({{origin}})",
     "privacyNotice": "Thông báo quyền riêng tư",
+    "privacyNoticeError": "Không thể mở thông báo về quyền riêng tư. Lựa chọn của bạn không thay đổi. Chọn liên kết để thử lại.",
     "retention": "Khi tắt, dữ liệu phân tích chưa gửi tại đây sẽ bị xóa, không bao gồm dữ liệu đã gửi. Xem thông báo quyền riêng tư để biết thời gian lưu giữ và cách xóa. Báo cáo sự cố của Apple và Google tuân theo cài đặt chia sẻ của từng nền tảng.",
     "unavailable": "Phân tích sử dụng chưa được cấu hình cho máy chủ này hoặc không khả dụng ở chế độ Chỉ cục bộ.",
     "storageError": "Phân tích đã tắt tại đây nhưng không thể lưu lựa chọn của bạn. Hãy thử lại trước khi đóng ứng dụng.",

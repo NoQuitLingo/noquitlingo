@@ -22,7 +22,9 @@ function cancelSessionWork() {
 
 export const useAuthStore = create<AuthState>()((set, get) => {
   const current = (epoch: number, scope: string | null) =>
-    generation === epoch && authService.getSessionScope() === scope;
+    generation === epoch &&
+    get().sessionScope === scope &&
+    authService.getSessionScope() === scope;
 
   const acceptsAdmission = (
     epoch: number,
@@ -42,6 +44,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
     user: User | null,
     displayUntil: number | null,
     retainedLocalAccess = false,
+    remoteAdmission: (() => boolean) | null = null,
   ) {
     clearTimeout(expiryTimer);
     expiryTimer = undefined;
@@ -49,6 +52,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
       user,
       displayUntil,
       retainedLocalAccess,
+      remoteAdmission: user && !retainedLocalAccess ? remoteAdmission : null,
       isLoading: false,
       isInitialized: true,
       error: null,
@@ -59,11 +63,47 @@ export const useAuthStore = create<AuthState>()((set, get) => {
       () => {
         if (epoch !== generation) return;
         // Retained admission is separate from the expired online display lease.
+        set({ remoteAdmission: null });
         void restoreRetained(epoch, authService.getSessionScope()).then(() =>
           get().refreshUser(),
         );
       },
       Math.max(0, displayUntil - Date.now()),
+    );
+  }
+
+  function publishVerified(admission: VerifiedUserAdmission) {
+    const previous = get();
+    const epoch = generation;
+    const scope = authService.getSessionScope();
+    let retired = false;
+    const proof: () => boolean = () => {
+      const state = get();
+      // Timers may be suspended on native. Expiry must also close every send,
+      // and a later backwards clock adjustment must not revive a retired proof.
+      retired ||= !(
+        scope !== null &&
+        current(epoch, scope) &&
+        state.remoteAdmission === proof &&
+        state.user?.id === admission.user?.id &&
+        !state.retainedLocalAccess &&
+        (state.displayUntil ?? 0) > Date.now() &&
+        admission.isCurrent()
+      );
+      return !retired;
+    };
+    // A successful same-owner profile refresh is not a new observed visit.
+    const existing =
+      previous.user?.id === admission.user?.id &&
+      previous.sessionScope === scope &&
+      previous.remoteAdmission?.()
+        ? previous.remoteAdmission
+        : null;
+    publish(
+      admission.user,
+      admission.user ? Date.now() + CACHED_SESSION_LEASE_MS : null,
+      false,
+      existing ?? proof,
     );
   }
 
@@ -77,7 +117,12 @@ export const useAuthStore = create<AuthState>()((set, get) => {
   function refresh(): Promise<void> {
     const displayUntil = get().displayUntil;
     if (displayUntil !== null && displayUntil <= Date.now()) {
-      set({ user: null, displayUntil: null, retainedLocalAccess: false });
+      set({
+        user: null,
+        displayUntil: null,
+        retainedLocalAccess: false,
+        remoteAdmission: null,
+      });
     }
     if (refreshFlight) return refreshFlight;
     const epoch = generation;
@@ -94,8 +139,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         }
         const admission = await authService.getCurrentUserWithAdmission();
         if (!acceptsAdmission(epoch, scope, admission)) return;
-        if (admission.user)
-          publish(admission.user, Date.now() + CACHED_SESSION_LEASE_MS);
+        if (admission.user) publishVerified(admission);
         else await restoreRetained(generation, admission.scope);
       } catch {
         if (!current(epoch, scope)) return;
@@ -126,6 +170,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
       user: null,
       displayUntil: null,
       retainedLocalAccess: false,
+      remoteAdmission: null,
       isLoading: true,
       error: null,
     });
@@ -137,16 +182,14 @@ export const useAuthStore = create<AuthState>()((set, get) => {
       const admission = await authService.getCurrentUserWithAdmission();
       if (!acceptsAdmission(epoch, scope, admission))
         throw new AuthRuntimeChangedError();
-      publish(
-        admission.user,
-        admission.user ? Date.now() + CACHED_SESSION_LEASE_MS : null,
-      );
+      publishVerified(admission);
     } catch (error) {
       if (current(epoch, scope)) {
         set({
           user: null,
           displayUntil: null,
           retainedLocalAccess: false,
+          remoteAdmission: null,
           isLoading: false,
           isInitialized: true,
           error: failure,
@@ -161,6 +204,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
     sessionScope: null,
     displayUntil: null,
     retainedLocalAccess: false,
+    remoteAdmission: null,
     isLoading: false,
     isInitialized: false,
     error: null,
@@ -206,6 +250,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         user: null,
         displayUntil: null,
         retainedLocalAccess: false,
+        remoteAdmission: null,
         // Initialization is app-lifetime state. Resetting it during a submitted
         // login would unmount the form and lose its eventual failure feedback.
         isLoading: true,

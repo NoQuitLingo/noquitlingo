@@ -105,6 +105,7 @@ describe("mobile session display admission", () => {
     expect(state()).toMatchObject({
       user,
       displayUntil: until,
+      remoteAdmission: null,
       isInitialized: true,
       isLoading: false,
     });
@@ -187,7 +188,11 @@ describe("mobile session display admission", () => {
         resolve = done;
       }),
     );
+    const proof = state().remoteAdmission!;
+    expect(proof()).toBe(true);
     const logout = state().logout();
+    expect(proof()).toBe(false);
+    expect(state().remoteAdmission).toBeNull();
     expect(state().user).toBeNull();
     bind("backend/account-b");
     const next = { ...user, id: "other-reader" };
@@ -198,6 +203,72 @@ describe("mobile session display admission", () => {
     resolve();
     await logout;
     expect(state().user).toEqual(next);
+  });
+
+  it("preserves a verified proof on refresh but never across expiry or A→B→A", async () => {
+    await state()._initialize();
+    const first = state().remoteAdmission!;
+    expect(first()).toBe(true);
+    await state().refreshUser();
+    expect(state().remoteAdmission).toBe(first);
+
+    // A stale displayed user cannot mint a fresh proof when credentials retire.
+    authService.invalidateRuntime();
+    expect(state().user).toEqual(user);
+    expect(first()).toBe(false);
+    await state().refreshUser();
+    const second = state().remoteAdmission!;
+    expect(second()).toBe(true);
+    bind("backend/account-b");
+    bind("backend/account-a");
+    expect(first()).toBe(false);
+    expect(second()).toBe(false);
+    expect(state().remoteAdmission).toBeNull();
+  });
+
+  it("cannot restore admission while native teardown keeps the old API scope alive", async () => {
+    await state()._initialize();
+    const old = state().remoteAdmission!;
+    // Account switching unbinds the store first, then awaits native cleanup.
+    // The old API scope must stay available for that cleanup, not for admission.
+    state()._bindSession(null);
+    expect(authService.getSessionScope()).toBe("backend/account-a");
+    await state().refreshUser();
+    expect(state().remoteAdmission).toBeNull();
+    expect(state().user).toBeNull();
+    expect(old()).toBe(false);
+    expect(authService.getCurrentUserWithAdmission).toHaveBeenCalledTimes(1);
+  });
+
+  it("expires send-time proof without timer delivery and cannot revive it by rewinding the clock", async () => {
+    await state()._initialize();
+    const proof = state().remoteAdmission!;
+    const before = Date.now();
+    vi.setSystemTime(state().displayUntil!);
+    expect(state().user).toEqual(user);
+    expect(proof()).toBe(false);
+    vi.setSystemTime(before);
+    expect(proof()).toBe(false);
+    await state().refreshUser();
+    expect(state().remoteAdmission).not.toBe(proof);
+    expect(state().remoteAdmission?.()).toBe(true);
+  });
+
+  it("retires remote proof before waiting for local restoration on lease expiry", async () => {
+    await state()._initialize();
+    const proof = state().remoteAdmission!;
+    let resolve!: (value: null) => void;
+    vi.spyOn(authService, "getRetainedCurrentUser").mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    vi.advanceTimersByTime(CACHED_SESSION_LEASE_MS);
+    expect(state().user).toEqual(user);
+    expect(state().remoteAdmission).toBeNull();
+    expect(proof()).toBe(false);
+    resolve(null);
+    await settle();
   });
 
   it("admits a login after its own canonical owner rebind", async () => {
@@ -215,6 +286,7 @@ describe("mobile session display admission", () => {
       user,
       isLoading: false,
     });
+    expect(state().remoteAdmission?.()).toBe(true);
   });
 
   it("rejects the owner handoff after a subsequent account switch and return", async () => {

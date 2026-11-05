@@ -5,6 +5,7 @@
     "description": "É opcional e se aplica apenas a esta conta e ao destinatário dos dados nesta instalação. O progresso de aprendizado e a sincronização funcionam de qualquer forma.",
     "recipient": "Destinatário: {{recipient}} ({{origin}})",
     "privacyNotice": "Aviso de privacidade",
+    "privacyNoticeError": "Não foi possível abrir o aviso de privacidade. Sua escolha não mudou. Selecione o link para tentar novamente.",
     "retention": "Ao desativar, os dados de análise ainda não enviados são apagados daqui, mas os já enviados não. Consulte o aviso de privacidade sobre retenção e exclusão. Os relatórios de falhas da Apple e do Google seguem as configurações de compartilhamento de cada plataforma.",
     "unavailable": "A análise de uso não está configurada para este servidor ou não está disponível no modo Somente local.",
     "storageError": "A análise está desativada aqui, mas não foi possível salvar sua escolha. Tente novamente antes de fechar o app.",

@@ -115,6 +115,7 @@ import { DesignSystemSettingsRow } from "./DesignSystemSettingsRow";
 import { DictionarySourceSettingsSection } from "./DictionarySourceSettingsSection";
 import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
 import { ClientCacheSettingsPanel } from "./ClientCacheSettingsPanel";
+import { UsageAnalyticsPanel } from "./UsageAnalyticsPanel";
 import { DeleteOnlineAccount } from "./DeleteOnlineAccount";
 import { EmailVerificationCard } from "./EmailVerificationCard";
 import {
@@ -1783,6 +1784,7 @@ function SettingsScreen({
           onSwitch={toggleNotifications}
         />
       </UntitledSection>
+      <UsageAnalyticsPanel />
       <ClientCacheSettingsPanel />
     </>
   );

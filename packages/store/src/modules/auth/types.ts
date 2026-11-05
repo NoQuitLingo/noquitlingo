@@ -21,6 +21,8 @@ export interface AuthState {
   displayUntil: number | null;
   /** Local identity permits retained data; it never supplies network authority. */
   retainedLocalAccess: boolean;
+  /** Current verified-response proof for optional remote consumers, never persisted. */
+  remoteAdmission: (() => boolean) | null;
   isLoading: boolean;
   isInitialized: boolean;
   error: string | null;

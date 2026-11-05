@@ -5,6 +5,7 @@
     "description": "Optional, for this account and reporting destination on this installation. Learning progress and sync work either way.",
     "recipient": "Recipient: {{recipient}} ({{origin}})",
     "privacyNotice": "Privacy notice",
+    "privacyNoticeError": "We couldn't open the privacy notice. Your choice is unchanged. Select the link to try again.",
     "retention": "Turning this off deletes unsent analytics here, not data already sent. See the privacy notice for retention and deletion. Apple and Google crash reporting follows platform sharing settings.",
     "unavailable": "Usage analytics is not configured for this server or is unavailable in Local-Only mode.",
     "storageError": "Analytics is off here, but we could not save your choice. Retry before closing the app.",

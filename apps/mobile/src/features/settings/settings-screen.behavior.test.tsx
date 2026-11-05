@@ -2967,7 +2967,7 @@ describe("SettingsScreen saved accounts", () => {
     );
   });
 
-  it("uses neutral active colors for android settings native controls", () => {
+  it("preserves labels and neutral active colors for android settings native controls", () => {
     const originalPlatform = Platform.OS;
     Object.defineProperty(Platform, "OS", {
       configurable: true,
@@ -2977,11 +2977,21 @@ describe("SettingsScreen saved accounts", () => {
     try {
       render(
         <>
-          <ExpoSettingsSwitch value={true} onValueChange={vi.fn()} />
+          <ExpoSettingsSwitch
+            label="Share usage analytics"
+            value={true}
+            onValueChange={vi.fn()}
+          />
           <ExpoSettingsCheckbox value={true} onValueChange={vi.fn()} />
         </>,
       );
 
+      expect(
+        expoUiMockState.composeSwitchProps.at(-1)?.modifiers,
+      ).toContainEqual({
+        type: "semantics",
+        value: { contentDescription: "Share usage analytics" },
+      });
       expect(expoUiMockState.composeSwitchProps.at(-1)?.colors).toEqual(
         expect.objectContaining({
           checkedTrackColor: colorTokensByTheme.light.action.primaryBg,

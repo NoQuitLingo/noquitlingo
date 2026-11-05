@@ -1,12 +1,8 @@
 import {
-  AnalyticsConsent,
-  AnalyticsInvitation,
-  LearningAnalytics,
-  resolveAnalyticsConfiguration,
+  UsageAnalytics,
   type AnalyticsAdmission,
   type AnalyticsConfiguration,
   type AnalyticsStorage,
-  type ResolvedAnalyticsConfiguration,
 } from "@lumoralingo/shared/telemetry";
 
 /** Public configuration is bound to ONE full backend and deployment mode. */
@@ -31,16 +27,9 @@ function readConfiguration(): AnalyticsConfiguration | null {
   };
 }
 
-export class WebUsageAnalytics {
-  readonly consent: AnalyticsConsent;
-  readonly invitation: AnalyticsInvitation;
-  readonly learning: LearningAnalytics;
-  private disclosure: ResolvedAnalyticsConfiguration | null = null;
-
+export class WebUsageAnalytics extends UsageAnalytics {
   constructor(storage: AnalyticsStorage, randomUUID: () => string) {
-    this.consent = new AnalyticsConsent({ storage, randomUUID });
-    this.invitation = new AnalyticsInvitation(storage);
-    this.learning = new LearningAnalytics(this.consent, randomUUID);
+    super({ storage, randomUUID });
   }
 
   async admit(
@@ -55,37 +44,7 @@ export class WebUsageAnalytics {
       configuration
         ? { ...admission, mode: configuration.mode }
         : admission;
-    this.disclosure = resolveAnalyticsConfiguration(
-      configuration,
-      declaredAdmission,
-    );
-    await this.consent.enter(this.disclosure?.context ?? null);
-  }
-
-  leave(): void {
-    this.disclosure = null;
-    this.consent.leave();
-  }
-
-  getDisclosure(): {
-    recipient: string;
-    privacyNotice: string;
-    captureOrigin: string;
-  } | null {
-    if (
-      !this.disclosure ||
-      !this.disclosure.context.isCurrent() ||
-      this.disclosure.context.synthetic
-    )
-      return null;
-    const { recipient, privacyNotice, captureOrigin } = this.disclosure;
-    return { recipient, privacyNotice, captureOrigin };
-  }
-
-  async choose(decision: "granted" | "denied"): Promise<boolean> {
-    // Even a failed Settings decision must not cause a later invitation to nag.
-    this.invitation.suppress();
-    return this.consent.choose(decision);
+    await super.admit(declaredAdmission, configuration);
   }
 }
 

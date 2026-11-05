@@ -424,7 +424,10 @@ export function ExpoSettingsSwitch({
         <ComposeSwitch
           colors={settingsSwitchColors}
           enabled={!disabled}
-          modifiers={testID ? [composeTestID(testID)] : undefined}
+          modifiers={[
+            ...(label ? [composeSemantics({ contentDescription: label })] : []),
+            ...(testID ? [composeTestID(testID)] : []),
+          ]}
           onCheckedChange={onValueChange}
           value={value}
         />

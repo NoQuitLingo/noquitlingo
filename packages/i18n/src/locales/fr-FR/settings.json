@@ -5,6 +5,7 @@
     "description": "Ce choix facultatif ne concerne que ce compte et le destinataire des données sur cette installation. La progression et la synchronisation fonctionnent dans les deux cas.",
     "recipient": "Destinataire : {{recipient}} ({{origin}})",
     "privacyNotice": "Informations sur la confidentialité",
+    "privacyNoticeError": "Impossible d’ouvrir l’avis de confidentialité. Votre choix n’a pas changé. Sélectionnez le lien pour réessayer.",
     "retention": "La désactivation supprime ici les données d’analyse non envoyées, pas celles déjà transmises. Consultez les informations sur la confidentialité pour leur conservation et leur suppression. Les rapports de plantage Apple et Google suivent les réglages de partage de chaque plateforme.",
     "unavailable": "L’analyse d’utilisation n’est pas configurée pour ce serveur ou n’est pas disponible en mode Local uniquement.",
     "storageError": "L’analyse est désactivée ici, mais votre choix n’a pas pu être enregistré. Réessayez avant de fermer l’application.",

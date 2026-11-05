@@ -435,6 +435,36 @@ describe("consent authority and lazy SDK construction", () => {
     });
   });
 
+  it("does not load native transport before grant or activate a delayed transport after logout", async () => {
+    const disk = storage();
+    let resolve!: (transport: typeof fetch) => void;
+    const loadTransport = vi.fn(
+      () =>
+        new Promise<typeof fetch>((done) => {
+          resolve = done;
+        }),
+    );
+    const create = vi.fn(createPostHogAdapter);
+    const consent = new AnalyticsConsent({
+      storage: disk.adapter,
+      randomUUID: () => id(3),
+      loadAdapter: async () => ({ createPostHogAdapter: create }),
+      loadTransport,
+    });
+    await consent.enter(context);
+    expect(loadTransport).not.toHaveBeenCalled();
+    const grant = consent.choose("granted");
+    await Promise.resolve();
+    expect(loadTransport).toHaveBeenCalledTimes(1);
+    consent.leave();
+    const transport = vi.fn<typeof fetch>();
+    resolve(transport);
+    await grant;
+    expect(create).not.toHaveBeenCalled();
+    expect(transport).not.toHaveBeenCalled();
+    expect(consent.snapshot().collecting).toBe(false);
+  });
+
   it("does not restore a stale grant in this runtime when revocation cannot be persisted", async () => {
     const h = owner();
     await h.consent.enter(context);

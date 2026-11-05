@@ -50,7 +50,8 @@ Router:
 `packages/shared/src/telemetry/` is a **separate optional** analytics foundation.
 Web/Electron auth-admission composition is wired through the nonblocking
 `AnalyticsRuntimeHost`, with an installation-scoped Web Settings control.
-Mobile composition/Settings, invitation presentation, milestone producers and
+Mobile uses `startMobileUsageAnalytics` after the ready shell mounts and a
+local Settings control. Invitation presentation, milestone producers and
 platform active-use signals are still pending. It must not replace
 or export the functional pipeline above. No live capture destination is enabled.
 
@@ -65,14 +66,28 @@ or export the functional pipeline above. No live capture destination is enabled.
   retirement subscription closes the optional owner and fences pending imports.
   The send gate checks the proof even before React publishes the next context. Browser storage
   events also retire/reconcile a changed consent grant without polling. Local-Only,
-  unset runtime and synthetic contexts cannot activate collection.
+  unset runtime and synthetic contexts cannot activate collection. Mobile's shared
+  auth store exposes a separate, non-persisted `remoteAdmission` proof after a
+  verified response; its cached/retained display state alone cannot authorize an
+  optional consumer. Store/API bindings must both remain current during native
+  account-switch teardown. The proof enforces absolute lease expiry even when
+  native timers are suspended, closes before local restoration, and cannot revive
+  after an observed expiry. Routine unexpired current-owner refresh preserves it.
 - Web public build inputs are listed in `apps/web/.env.example` under
   `VITE_USAGE_ANALYTICS_*`. Missing/invalid configuration disables the optional
   control. `resolveAnalyticsConfiguration` requires the configured full backend
   base and deployment mode to match current admission; a cloud build's token
   cannot implicitly authorize a different user-selected self-hosted server.
   Browser-only deployments declare their mode in this bound build configuration;
-  Electron always retains its actual runtime-picker mode.
+  Electron always retains its actual runtime-picker mode. Mobile's equivalent
+  `EXPO_PUBLIC_USAGE_ANALYTICS_*` inputs are in `apps/mobile/.env.example`; the
+  explicitly bound configuration declares cloud/self-hosted mode. Other selected
+  backends remain unavailable. Mobile uses local MMKV, not synced preferences,
+  and Expo fetch directly, not the authenticated API client. Both vendor and
+  native transport modules load only after durable consent; admission is checked
+  again after either import. Native transport source supports omitted cookies,
+  denied redirects and cancellation; device
+  verification remains required before activating a destination.
 - Consent is `unset`, `denied` or `granted`; missing/unreadable/incompatible state
   is OFF. It is not part of synced settings. Failed persistence leaves this runtime
   OFF with an error; if all writes/deletes fail, durable withdrawal across process

@@ -55,6 +55,8 @@ export interface AnalyticsConsentOptions {
   randomUUID(): string;
   now?: () => number;
   transport?: typeof fetch;
+  /** Native modules are resolved only after a saved grant, then admission is rechecked. */
+  loadTransport?: () => Promise<typeof fetch>;
   /** Test seam for the lazy module, not a substitute SDK in adapter contract tests. */
   loadAdapter?: () => Promise<{
     createPostHogAdapter(
@@ -300,6 +302,11 @@ export class AnalyticsConsent {
     const record = this.record;
     const epoch = this.epoch;
     if (!admission || record?.decision !== "granted" || this.error) return;
+    const stillCurrent = () =>
+      this.epoch === epoch &&
+      this.admission === admission &&
+      this.record === record &&
+      admission.context.isCurrent();
     const allowed = () => {
       if (
         !this.gate ||
@@ -328,12 +335,11 @@ export class AnalyticsConsent {
       const module = await (
         this.options.loadAdapter ?? (() => import("./posthogAdapter"))
       )();
-      if (
-        this.epoch !== epoch ||
-        this.admission !== admission ||
-        this.record !== record
-      )
-        return;
+      if (!stillCurrent()) return;
+      const transport = this.options.loadTransport
+        ? await this.options.loadTransport()
+        : this.options.transport;
+      if (!stillCurrent()) return;
       this.gate = true;
       this.adapter = module.createPostHogAdapter({
         destination: admission.context.destination,
@@ -345,7 +351,7 @@ export class AnalyticsConsent {
         allowed,
         storage: this.options.storage,
         now: this.now,
-        transport: this.options.transport,
+        transport,
       });
       if (!this.adapter) {
         this.gate = false;

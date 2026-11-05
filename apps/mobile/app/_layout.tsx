@@ -70,6 +70,7 @@ import {
 } from "../src/navigation/authGuard";
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { startMobileQueryLifecycle } from "../src/lib/queryLifecycle";
+import { startMobileUsageAnalytics } from "../src/telemetry/admission";
 import { getMobileClientCache } from "../src/lib/mobileClientCache";
 import { bindClientReadQueryCache } from "@lumoralingo/shared";
 import { bindMobileClientReadDiagnostics } from "../src/features/diagnostics/clientReadDiagnostics";
@@ -505,6 +506,8 @@ const ReadyAppShell = memo(function ReadyAppShell({
   onLayout: () => void;
 }) {
   const { surfaces } = useMobileTheme();
+  // Optional composition starts after the ready shell, never gates its paint.
+  useEffect(() => startMobileUsageAnalytics(), []);
   const requiresVerification = useAuthStore((state) =>
     Boolean(
       state.user?.email_verification_required &&

@@ -5,6 +5,7 @@
     "description": "Opsional, hanya untuk akun dan penerima data ini pada instalasi ini. Progres belajar dan sinkronisasi tetap berfungsi apa pun pilihan Anda.",
     "recipient": "Penerima: {{recipient}} ({{origin}})",
     "privacyNotice": "Pemberitahuan privasi",
+    "privacyNoticeError": "Pemberitahuan privasi tidak dapat dibuka. Pilihan Anda tidak berubah. Pilih tautan untuk mencoba lagi.",
     "retention": "Menonaktifkannya akan menghapus data analitik yang belum dikirim dari sini, bukan data yang sudah dikirim. Lihat pemberitahuan privasi untuk penyimpanan dan penghapusan data. Laporan crash Apple dan Google mengikuti pengaturan berbagi pada platform masing-masing.",
     "unavailable": "Analitik penggunaan belum dikonfigurasi untuk server ini atau tidak tersedia dalam mode Hanya Lokal.",
     "storageError": "Analitik dinonaktifkan di sini, tetapi pilihan Anda tidak dapat disimpan. Coba lagi sebelum menutup aplikasi.",

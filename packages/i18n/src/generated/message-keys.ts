@@ -3623,6 +3623,7 @@ export const MESSAGE_KEYS = [
   "settings:usageAnalytics.invitationTitle",
   "settings:usageAnalytics.label",
   "settings:usageAnalytics.privacyNotice",
+  "settings:usageAnalytics.privacyNoticeError",
   "settings:usageAnalytics.recipient",
   "settings:usageAnalytics.retention",
   "settings:usageAnalytics.sdkError",

@@ -5,6 +5,7 @@
     "description": "Diese freiwillige Auswahl gilt nur für dieses Konto und diesen Datenempfänger in dieser Installation. Lernfortschritt und Synchronisierung funktionieren unabhängig davon.",
     "recipient": "Empfänger: {{recipient}} ({{origin}})",
     "privacyNotice": "Datenschutzhinweise",
+    "privacyNoticeError": "Die Datenschutzhinweise konnten nicht geöffnet werden. Deine Auswahl wurde nicht geändert. Wähle den Link, um es erneut zu versuchen.",
     "retention": "Beim Ausschalten werden hier noch nicht gesendete Analysedaten gelöscht, bereits gesendete jedoch nicht. Informationen zur Aufbewahrung und Löschung findest du in den Datenschutzhinweisen. Absturzberichte von Apple und Google richten sich nach den Freigabeeinstellungen der jeweiligen Plattform.",
     "unavailable": "Die Nutzungsanalyse ist für diesen Server nicht eingerichtet oder im Modus „Nur lokal“ nicht verfügbar.",
     "storageError": "Die Analyse ist hier ausgeschaltet, aber deine Auswahl konnte nicht gespeichert werden. Versuche es erneut, bevor du die App schließt.",
