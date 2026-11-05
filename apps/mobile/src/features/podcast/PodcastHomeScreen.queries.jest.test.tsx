@@ -1634,7 +1634,7 @@ it("keeps scoped task actions and completed episodes in the same native download
   ).toBeNull();
 });
 
-it("keeps active tasks and finished downloads together without a completion badge, then remounts for the library grid", () => {
+it("keeps active tasks and finished downloads together without a completion text badge, then remounts for the library grid", () => {
   mockParams.tab = "downloads";
   mockDownloads.activeDownloads = Object.fromEntries(
     Array.from({ length: 12 }, (_, id) => [
@@ -1668,6 +1668,11 @@ it("keeps active tasks and finished downloads together without a completion badg
   const list = screen.getByTestId("podcast-downloads-list");
   expect(within(list).getByText("Active episode 11")).toBeTruthy();
   expect(within(list).getByText("Retained downloaded episode")).toBeTruthy();
+  expect(
+    within(list).getByRole("button", {
+      name: "Play downloaded episode Retained downloaded episode",
+    }),
+  ).toHaveAccessibilityValue({ text: "Completed" });
   expect(
     within(screen.getByTestId("downloaded-episode-row-99")).queryByText(
       "Completed",

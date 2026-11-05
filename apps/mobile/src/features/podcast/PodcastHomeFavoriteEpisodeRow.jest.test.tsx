@@ -17,6 +17,7 @@ jest.mock("lucide-react-native", () => {
 
   return {
     BookOpen: iconWithTestId("intensive-icon"),
+    Check: iconWithTestId("finished-check"),
     CheckCircle: Icon,
     CheckCheck: iconWithTestId("downloaded-double-check"),
     CloudOff: Icon,
@@ -72,6 +73,58 @@ function renderRow(
 
   return { props, ...render(<PodcastHomeFavoriteEpisodeRow {...props} />) };
 }
+
+describe("PodcastHomeDownloadedEpisodeRow", () => {
+  it("dims finished titles without completion badges or replacing playback controls", () => {
+    const onPress = jest.fn();
+    const row = (isFinished: boolean, isPlaying = false) => (
+      <PodcastHomeDownloadedEpisodeRow
+        title={title}
+        metadata="24 MB • 12m"
+        testID="downloaded-row"
+        isFinished={isFinished}
+        isActive={isPlaying}
+        isPlaying={isPlaying}
+        onPress={onPress}
+      />
+    );
+    const { rerender } = render(row(false));
+    expect(screen.getByText(title)).toHaveStyle({
+      color: colorTokensByTheme.light.text.primary,
+    });
+    expect(screen.queryByTestId("finished-check")).toBeNull();
+
+    rerender(row(true));
+    expect(screen.getByText(title)).toHaveStyle({
+      color: colorTokensByTheme.light.text.secondary,
+    });
+    expect(screen.queryByTestId("finished-check")).toBeNull();
+    expect(screen.queryByText("Completed")).toBeNull();
+    expect(screen.getByText("24 MB • 12m")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: `Play downloaded episode ${title}` }),
+    ).toHaveAccessibilityValue({ text: "Completed" });
+    expect(screen.getByTestId("play-icon")).toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId("downloaded-row-artwork-action"));
+
+    rerender(row(true, true));
+    expect(screen.getByTestId("pause-icon")).toBeOnTheScreen();
+    expect(screen.queryByTestId("play-icon")).toBeNull();
+    expect(screen.getByText(title)).toHaveStyle({
+      color: colorTokensByTheme.light.text.secondary,
+    });
+    fireEvent.press(
+      screen.getByRole("button", { name: `Play downloaded episode ${title}` }),
+    );
+    expect(onPress).toHaveBeenCalledTimes(2);
+
+    rerender(row(false));
+    expect(screen.queryByTestId("finished-check")).toBeNull();
+    expect(screen.getByText(title)).toHaveStyle({
+      color: colorTokensByTheme.light.text.primary,
+    });
+  });
+});
 
 describe("PodcastHomeFavoriteEpisodeRow", () => {
   it("uses a compact cover, bounded copy, and bottom-right actions", () => {

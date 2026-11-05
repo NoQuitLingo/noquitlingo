@@ -2066,6 +2066,7 @@ export function PodcastHomeScreen() {
                 <PodcastHomeDownloadedPlaybackRow
                   episode={item.episode}
                   title={item.episode.title}
+                  isFinished={Boolean(item.episode.is_finished)}
                   metadata={`${formatter.formatFileSize(item.size)} • ${formatter.formatDuration(
                     item.episode.duration_seconds || 0,
                     { maxUnits: 2, unitDisplay: "short" },

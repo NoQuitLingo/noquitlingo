@@ -138,6 +138,9 @@ const styles = createThemedStyles(({ colors, themeId }) => {
     episodeTitleCurrent: {
       color: colors.action.primaryBg,
     },
+    episodeTitleFinished: {
+      color: colors.text.secondary,
+    },
     episodeMetadata: {
       alignItems: "center",
       columnGap: 6,
@@ -294,6 +297,7 @@ export function PodcastHomeDownloadedEpisodeRow({
   isActive = false,
   isPlaying = false,
   isBuffering = false,
+  isFinished = false,
   transcriptStatus,
   isFavorite = false,
   favoriteBusy = false,
@@ -311,6 +315,7 @@ export function PodcastHomeDownloadedEpisodeRow({
   isActive?: boolean;
   isPlaying?: boolean;
   isBuffering?: boolean;
+  isFinished?: boolean;
   transcriptStatus?: string;
   isFavorite?: boolean;
   favoriteBusy?: boolean;
@@ -330,6 +335,7 @@ export function PodcastHomeDownloadedEpisodeRow({
       isCurrent={isActive}
       isPlaying={isPlaying}
       isBuffering={isBuffering}
+      isFinished={isFinished}
       transcriptStatus={transcriptStatus}
       isFavorite={isFavorite}
       favoriteBusy={favoriteBusy}
@@ -416,6 +422,7 @@ function PodcastHomeEpisodeRow({
   isCurrent,
   isPlaying,
   isBuffering,
+  isFinished = false,
   isFavorite,
   favoriteBusy,
   downloadAction,
@@ -436,6 +443,7 @@ function PodcastHomeEpisodeRow({
   isCurrent: boolean;
   isPlaying: boolean;
   isBuffering: boolean;
+  isFinished?: boolean;
   isFavorite: boolean;
   favoriteBusy: boolean;
   downloadAction: "download" | "downloaded" | "delete";
@@ -526,6 +534,9 @@ function PodcastHomeEpisodeRow({
           )}
           accessibilityRole="button"
           accessibilityState={{ busy: isCurrent && isBuffering }}
+          accessibilityValue={
+            isFinished ? { text: t("podcast:status.completed") } : undefined
+          }
           onPress={onPress}
           style={themedStyles.episodeCopyAction}
         >
@@ -534,6 +545,7 @@ function PodcastHomeEpisodeRow({
             style={[
               themedStyles.episodeTitle,
               isCurrent ? themedStyles.episodeTitleCurrent : null,
+              isFinished ? themedStyles.episodeTitleFinished : null,
             ]}
           >
             {title}
