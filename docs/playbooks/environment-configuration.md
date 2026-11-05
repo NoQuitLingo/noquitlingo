@@ -32,6 +32,22 @@ ALLOW_REGISTRATION=true
   user-owned configuration lives at `/opt/lumoralingo/shared/.env`.
 - For dictionary remote mode in local development, also verify the dictionary runtime env described in `docs/playbooks/dictionary-runtime.md`.
 
+## Optional Backend Error Reporting
+
+Backend-only Sentry is **off by default**, including in the self-host template.
+Explicit opt-in requires `SENTRY_ENABLED=true`, a private backend `SENTRY_DSN`
+(HTTPS), `SENTRY_ENVIRONMENT=development|staging|production`, and exact
+`SENTRY_RELEASE`. The current host named `prd` must use `staging`, not `production`.
+No live settings or infrastructure names are inferred or changed by this feature.
+An optional separate `SENTRY_PSEUDONYM_KEY` (at least 32 bytes) enables Sentry-only
+account codes; do not reuse an auth or analytics secret. Local-Only and embedded
+backends remain hard-off regardless of these values. Do not expose these settings
+through client build variables or public config endpoints.
+
+See [Log Bridge — optional backend-only Sentry errors](log-bridge.md#optional-backend-only-sentry-errors)
+for the payload allowlist, disabled SDK features, local checks and separately
+approved live verification. Ordinary logs still use the existing local policy.
+
 ## Public Signup Bot Protection
 
 Enable Turnstile on the hosted service with backend-owned configuration:

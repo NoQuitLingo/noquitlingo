@@ -74,6 +74,66 @@ Search by stable event or error code when the request ID is not yet known:
 lumora compose logs --since 30m app | grep 'COLLOCATION_PROVIDER_OUTPUT_INVALID'
 ```
 
+## Optional backend-only Sentry errors
+
+`app/services/core/backend_sentry.py` is a separate, stricter external boundary.
+It never forwards stdout/log-bridge records. Exception messages, arguments, notes,
+SQL/provider details, source lines, locals, request/response bodies, headers,
+cookies, URLs, IPs, content, audio and activity breadcrumbs are excluded. Reports
+contain bounded exception types and repository-relative code locations, release,
+environment, route templates, HTTP method and generated request IDs only.
+
+The isolated SDK client has no default/automatic integrations or global scope.
+Logging, tracing, profiling, metrics, sessions, trace propagation, attachments and
+SDK client reports are off. `before_send` rebuilds the allowed payload rather than
+trying to redact arbitrary SDK fields. The final transport rejects every non-error
+item (including mixed envelopes); metrics/log callbacks discard before batching.
+SDK 2.73 ignores `enable_metrics=False`, so that option is not a privacy gate.
+`report_exception` at ERROR or higher and
+an ASGI exception boundary share deduplication; expected HTTP 4xx, validation,
+client disconnects and cancellation are not error events. Explicitly expected
+`ApplicationError` outcomes (such as a disabled capability returning 503) stay
+local; unexpected failures with the same HTTP status remain reportable. Bare
+logging calls are not automatically uploaded. Owned background task exits and
+unexpected cache-maintenance failures use the same reporting boundary; local
+content-bearing diagnostic formatting is unchanged.
+
+Reporting defaults off. To opt in on an ordinary development or hosted backend,
+set backend-only `SENTRY_ENABLED=true`, an explicit HTTPS `SENTRY_DSN`,
+`SENTRY_ENVIRONMENT=development|staging|production`, and exact `SENTRY_RELEASE`.
+In self-host deployments, leave `SENTRY_RELEASE` blank to use the immutable
+`RELEASE_VERSION` supplied by the active Compose Release, including after rollback;
+this prevents an operator-maintained label from silently remaining on an old build.
+The environment currently named `prd` is **staging**; no hostname/DEBUG inference
+or infrastructure rename is performed. Use `production` only for the future real
+production deployment. Self-host operators must explicitly configure their own
+destination; no company DSN is shipped in source or images. Invalid/incomplete
+configuration disables reporting without taking down the product.
+
+An optional dedicated `SENTRY_PSEUDONYM_KEY` (at least 32 bytes) derives a stable
+HMAC account code after successful authentication, scoped by environment and
+canonical Sentry host/port/project path. Release changes and DSN key rotation do
+not change that scope. No key means no account field.
+Do not reuse the authentication secret or a future PostHog identity/key. The Sentry
+purpose domain is independent of analytics; no user activity timeline is attached.
+
+Any local database/profile marker, frozen executable, or
+`LUMORALINGO_EMBEDDED_BACKEND=true` forces reporting off even with hosted settings.
+The desktop sidecar writes that marker before importing the app. This is not a
+client diagnostics SDK or a new app consent popup.
+
+Focused offline checks use the real SDK with an in-memory transport, including the
+serialized envelope; they never contact Sentry. Root pytest configuration clears
+inherited reporting settings. In an existing developer environment, use
+`uv sync --locked --inexact` to preserve optional installed tools, and
+`uv run --no-sync pytest tests/test_backend_sentry.py tests/integration/test_backend_sentry_http.py tests/test_observability.py tests/integration/test_observability_http.py tests/test_desktop_sidecar_entrypoints.py -m "not external and not manual"`.
+
+Live staging event ingestion, release labels and symbol/code usefulness require a
+separately approved configuration/deployment and controlled test. There is no
+public debug-error endpoint or automatic startup test event. Missing configuration
+is not proof of working monitoring; transport/quota failures remain local failures
+and must not be represented as zero backend errors in a future digest.
+
 ## Development frontend bridge
 
 `logs/unified.log` exists only to collect bounded frontend diagnostics during development:

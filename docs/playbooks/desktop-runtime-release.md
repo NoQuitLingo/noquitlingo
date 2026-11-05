@@ -44,6 +44,10 @@ clearing are separate operations.
 
 - Desktop backend modes: `LUMORALINGO_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default: `sidecar`).
 - Desktop dictionary modes: `LUMORALINGO_DESKTOP_DICTIONARY_MODE=external|managed|sidecar|off` (packaged default: `sidecar`, dev default: `off`).
+- The backend sidecar sets `LUMORALINGO_EMBEDDED_BACKEND=true` before app imports.
+  Backend Sentry is hard-off in embedded/frozen and Local-Only runtimes even if
+  hosted reporting credentials were inherited. Ordinary managed development
+  servers may opt in explicitly; see [Log Bridge](log-bridge.md#optional-backend-only-sentry-errors).
 - Normal quit must explicitly prevent Electron's default quit until owned
   backend/dictionary process trees and database handles have closed. Electron
   does not await an async `before-quit` listener. An unconfirmed stop keeps the

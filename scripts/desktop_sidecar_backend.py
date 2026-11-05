@@ -9,6 +9,10 @@ def main() -> None:
     # platform. Dispatch them before importing or starting the HTTP application.
     multiprocessing.freeze_support()
 
+    # An embedded backend never inherits app-managed external telemetry from
+    # the launching shell or a user .env, including unfrozen sidecar runs.
+    os.environ["LUMORALINGO_EMBEDDED_BACKEND"] = "true"
+
     if sys.argv[1:] == ["--local-recovery"]:
         import json
         from contextlib import redirect_stdout

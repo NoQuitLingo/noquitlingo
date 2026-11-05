@@ -21,6 +21,11 @@ os.environ["TURNSTILE_SECRET_KEY"] = ""
 # Email-specific tests opt in with an explicitly controlled sender.
 os.environ["AUTH_EMAIL_VERIFICATION_ENABLED"] = "false"
 os.environ["RESEND_API_KEY"] = ""
+# Ordinary tests must not inherit real error-reporting credentials from .env.
+# Sentry tests use an in-memory SDK transport and explicit synthetic settings.
+os.environ["SENTRY_ENABLED"] = "false"
+os.environ["SENTRY_DSN"] = ""
+os.environ["SENTRY_PSEUDONYM_KEY"] = ""
 
 _PROVIDER_CREDENTIAL_ENV_NAMES = (
     "DEEPSEEK_API_KEY",

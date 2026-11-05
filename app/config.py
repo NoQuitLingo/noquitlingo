@@ -70,6 +70,18 @@ class Settings(BaseSettings):
     LOG_FORMAT: str = "console"
     LOG_LEVEL: str = "INFO"
     DEBUG: bool = False
+    # Server error reports are operator opt-in, never client analytics consent.
+    # The environment currently named "prd" is staging; label it explicitly.
+    SENTRY_ENABLED: bool = False
+    SENTRY_DSN: SecretStr = SecretStr("")
+    SENTRY_ENVIRONMENT: str = ""
+    SENTRY_RELEASE: str = ""
+    # The self-host Compose runtime supplies the immutable active Release.
+    RELEASE_VERSION: str = ""
+    SENTRY_PSEUDONYM_KEY: SecretStr = SecretStr("")
+    # Written by the sidecar entrypoint before app/config imports. Local paths,
+    # local profiles and frozen executables also force external reporting off.
+    LUMORALINGO_EMBEDDED_BACKEND: bool = False
     # Temporary, authenticated ingress for internal Preview builds. The legacy
     # alias keeps already-installed self-host environments enabled during rename.
     PREVIEW_DIAGNOSTICS_ENABLED: bool = Field(
@@ -79,6 +91,19 @@ class Settings(BaseSettings):
             "READING_PREVIEW_DIAGNOSTICS_ENABLED",
         ),
     )
+
+    @field_validator("SENTRY_ENABLED", mode="before")
+    @classmethod
+    def validate_sentry_enabled(cls, value):
+        # Optional reporting must fail closed, not stop the product on an empty
+        # or mistyped environment value (including inherited Local-Only config).
+        return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+    @field_validator("LUMORALINGO_EMBEDDED_BACKEND", mode="before")
+    @classmethod
+    def validate_embedded_backend(cls, value):
+        # An unrecognized hard-off marker must never accidentally enable export.
+        return str(value).strip().lower() not in {"", "0", "false", "no", "off"}
 
     @field_validator("LOG_FORMAT", mode="before")
     @classmethod

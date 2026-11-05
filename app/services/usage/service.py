@@ -41,7 +41,7 @@ from app.services.usage.pricing import (
 
 
 def usage_error(
-    code: str, *, feature: str | None = None, reset_at=None
+    code: str, *, feature: str | None = None, reset_at=None, expected: bool = False
 ) -> ApplicationError:
     status = {
         "email_verification_required": 403,
@@ -70,6 +70,7 @@ def usage_error(
         safe_message=messages[code],
         safe_params=params,
         retryable=retryable,
+        expected=expected,
         headers={"Retry-After": "60"} if code == "rate_limited" else None,
     )
     # This new public contract keeps underscore names. The legacy constructor's
@@ -226,7 +227,7 @@ class UsageService:
             or limits is None
             or not limits.profile_ids
         ):
-            raise usage_error("temporarily_unavailable", feature=feature)
+            raise usage_error("temporarily_unavailable", feature=feature, expected=True)
         return limits
 
     async def _eligible(self, db, subject_id: str):

@@ -36,6 +36,10 @@ from app.services.core.log_collector import (
     detect_category,
     log_collector,
 )
+from app.services.core.backend_sentry import (
+    BackendSentryMiddleware,
+    backend_sentry_lifespan,
+)
 from app.services.core.observability import (
     ApplicationError,
     bind_request_context,
@@ -267,11 +271,29 @@ async def _run_cache_sweep_periodically(
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logger.warning("Cache sweep failed: %s", exc)
+            report_exception(logger, "cache.sweep_failed", exc)
+
+
+def _report_background_task_failure(task: asyncio.Task) -> None:
+    if not task.cancelled():
+        exc = task.exception()
+        if exc is not None:
+            report_exception(logger, "background.task_failed", exc)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    async with backend_sentry_lifespan(settings):
+        try:
+            async with _owned_application_lifespan(app):
+                yield
+        except Exception as exc:
+            report_exception(logger, "application.lifecycle_failed", exc)
+            raise
+
+
+@asynccontextmanager
+async def _owned_application_lifespan(app: FastAPI):
     # An outer owner also runs when later startup fails or shutdown is canceled.
     # In particular, SDK clients must outlive canceled native preparation jobs.
     app.state.content_upload_module = None
@@ -490,7 +512,7 @@ async def _application_lifespan(app: FastAPI):
                         approx_mb,
                     )
             except Exception as e:
-                logger.warning("Failed to read context explanation cache status: %s", e)
+                report_exception(logger, "cache.context_status_failed", e)
 
             if not settings.EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED:
                 logger.info(
@@ -585,7 +607,7 @@ async def _application_lifespan(app: FastAPI):
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:
-                    logger.warning("Comic page cache cleanup failed: %s", e)
+                    report_exception(logger, "cache.comic_cleanup_failed", e)
 
                 if comic_page_cache_cleanup_interval <= 0:
                     break
@@ -627,7 +649,7 @@ async def _application_lifespan(app: FastAPI):
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:
-                    logger.warning("Podcast artwork cache cleanup failed: %s", e)
+                    report_exception(logger, "cache.podcast_artwork_cleanup_failed", e)
 
                 if podcast_artwork_cache_cleanup_interval <= 0:
                     break
@@ -671,7 +693,7 @@ async def _application_lifespan(app: FastAPI):
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:
-                    logger.warning("Context explanation cache cleanup failed: %s", e)
+                    report_exception(logger, "cache.context_cleanup_failed", e)
 
                 await asyncio.sleep(interval_seconds)
 
@@ -685,6 +707,9 @@ async def _application_lifespan(app: FastAPI):
         logger.info(
             "Skipping context explanation cache auto-cleanup because the database was unavailable at startup."
         )
+
+    for _task_name, task in background_tasks:
+        task.add_done_callback(_report_background_task_failure)
 
     yield
 
@@ -701,7 +726,9 @@ async def _application_lifespan(app: FastAPI):
         except (asyncio.CancelledError, asyncio.TimeoutError):
             logger.info(f"Background task cancelled during shutdown: {task_name}")
         except Exception as e:
-            logger.warning(f"Background task error during shutdown ({task_name}): {e}")
+            report_exception(
+                logger, "background.shutdown_failed", e, fields={"task": task_name}
+            )
 
     try:
         await log_runtime_census(
@@ -710,7 +737,7 @@ async def _application_lifespan(app: FastAPI):
             reason="shutdown",
         )
     except Exception as exc:
-        logger.warning("Shutdown runtime census failed: %s", exc)
+        report_exception(logger, "runtime.shutdown_census_failed", exc)
 
     if input_listener_started and aui_input_service is not None:
         await aui_input_service.stop_listener()
@@ -1321,6 +1348,7 @@ def create_app() -> FastAPI:
 
     app.add_middleware(UsageContextMiddleware)
     register_request_duration_middleware(app)
+    app.add_middleware(BackendSentryMiddleware)
     include_routers(app)
     register_remote_log_route(app)
     mount_frontend(app)

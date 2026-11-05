@@ -89,6 +89,7 @@ class ApplicationError(HTTPException):
         status_code: int,
         safe_message: str,
         retryable: bool = False,
+        expected: bool = False,
         diagnostic_fields: Mapping[str, Any] | None = None,
         safe_params: Mapping[str, Any] | None = None,
         headers: Mapping[str, str] | None = None,
@@ -98,6 +99,7 @@ class ApplicationError(HTTPException):
         self.status_code = int(status_code)
         self.safe_message = str(safe_message)
         self.retryable = bool(retryable)
+        self.expected = bool(expected)
         self.diagnostic_fields = dict(diagnostic_fields or {})
         self.safe_params = dict(safe_params or {})
         self.headers = {str(key): str(value) for key, value in (headers or {}).items()}
@@ -570,6 +572,13 @@ def report_exception(
             "diagnostic_fields": diagnostic_fields,
         },
     )
+    if level >= logging.ERROR:
+        from app.services.core.backend_sentry import capture_backend_exception
+
+        context = get_request_context()
+        # Deliberately omit the log message, event fields and diagnostics: those
+        # may contain content and are governed by a different local-log policy.
+        capture_backend_exception(exc, scope=context.scope if context else None)
 
 
 _install_log_record_factory()

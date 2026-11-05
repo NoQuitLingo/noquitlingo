@@ -84,6 +84,11 @@ def bind_authenticated_account(account_key: str) -> None:
         if scope.account_key is not None and scope.account_key != str(account_key):
             raise usage_error("operation_conflict")
         scope.account_key = str(account_key)
+    # This binder is called only after HTTP/WebSocket authentication succeeds.
+    # The error reporter stores only a purpose-scoped HMAC, never this raw key.
+    from app.services.core.backend_sentry import bind_sentry_account
+
+    bind_sentry_account(str(account_key))
 
 
 async def durable_cleanup(awaitable):

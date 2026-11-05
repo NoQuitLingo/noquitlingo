@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.db.pragmas import install_sqlite_pragmas
 from app.db.usage_v1 import upgrade_usage_v1
-from app.models.auth.user_orm import User
+from app.models.auth.user_orm import AuthRetryLimit, User
 from app.models.core.managed_storage_orm import ManagedObject
 from app.models.usage.orm import (
     UsageAccount,
@@ -63,6 +63,7 @@ async def ledger(request, tmp_path):
         async with engine.begin() as connection:
             await connection.run_sync(ManagedObject.__table__.create)
             await connection.run_sync(User.__table__.create)
+            await connection.run_sync(AuthRetryLimit.__table__.create)
             # Exercise the frozen migration schema using runtime ORM operations.
             await connection.run_sync(upgrade_usage_v1)
         async with sessions() as db:
@@ -357,8 +358,9 @@ async def test_cancel_before_submission_unverified_and_disabled_make_no_charge(
     admitted = await begin(service, owner="2", key="verified")
     await service.finish(admitted.id)
     service.enabled_features = frozenset()
-    with pytest.raises(ApplicationError):
+    with pytest.raises(ApplicationError) as disabled:
         await begin(service, key="disabled")
+    assert disabled.value.expected is True
     async with sessions() as db:
         assert all(
             bucket.used == bucket.reserved == 0
