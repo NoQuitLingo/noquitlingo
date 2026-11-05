@@ -1,4 +1,20 @@
 {
+  "usageAnalytics": {
+    "title": "Análise de uso",
+    "label": "Compartilhar dados de uso",
+    "description": "É opcional e se aplica apenas a esta conta e ao destinatário dos dados nesta instalação. O progresso de aprendizado e a sincronização funcionam de qualquer forma.",
+    "recipient": "Destinatário: {{recipient}} ({{origin}})",
+    "privacyNotice": "Aviso de privacidade",
+    "retention": "Ao desativar, os dados de análise ainda não enviados são apagados daqui, mas os já enviados não. Consulte o aviso de privacidade sobre retenção e exclusão. Os relatórios de falhas da Apple e do Google seguem as configurações de compartilhamento de cada plataforma.",
+    "unavailable": "A análise de uso não está configurada para este servidor ou não está disponível no modo Somente local.",
+    "storageError": "A análise está desativada aqui, mas não foi possível salvar sua escolha. Tente novamente antes de fechar o app.",
+    "sdkError": "Não foi possível iniciar a análise. O app continua funcionando. Você pode tentar novamente nas Configurações.",
+    "invitationTitle": "Ajude a melhorar o LumoraLingo",
+    "invitationBody": "Você gostaria de compartilhar dados de uso? Isso nos ajuda a entender quais recursos as pessoas usam e a melhorar o app.",
+    "invitationPrivacy": "Não enviaremos o conteúdo que você lê, áudio nem conversas com IA.",
+    "allow": "Permitir análise",
+    "decline": "Não, obrigado"
+  },
   "betaFeatures": {
     "title": "Experimentar recursos beta",
     "description": "Mostra recursos que ainda estão em teste. Esta configuração é sincronizada entre os dispositivos da sua conta. Você pode desativá-la a qualquer momento.",

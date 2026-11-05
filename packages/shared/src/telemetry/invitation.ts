@@ -1,12 +1,9 @@
 import { isRecord, type AnalyticsStorage } from "./contracts";
 
 export const INVITATION_ACTIVE_MS = 3 * 60 * 60 * 1000;
-export const INVITATION_COPY = {
-  title: "Help improve LumoraLingo",
-  body: "Would you like to share usage analytics? This helps us understand which features people use and improve the app.",
-  privacy: "We won't send your reading content, audio, or AI conversations.",
-} as const;
 const KEY = "lumora:analytics:invitation:v1";
+// Never write false/delete: stale activity checkpoints must not undo a decision.
+const OFFERED_KEY = `${KEY}:offered`;
 interface InvitationState {
   version: 1;
   activeMs: number;
@@ -46,6 +43,10 @@ export class AnalyticsInvitation {
         };
         this.savedActiveMs = value.activeMs;
       }
+      const legacyOffered = this.state.offered;
+      this.readOffered();
+      // Preserve legacy decisions before any other owner can overwrite its total.
+      if (legacyOffered && this.available) this.persistOffered();
     } catch {
       this.available = false;
     }
@@ -98,7 +99,13 @@ export class AnalyticsInvitation {
   }
 
   checkpoint(): void {
-    if (!this.available || this.savedActiveMs === this.state.activeMs) return;
+    this.readOffered();
+    if (
+      !this.available ||
+      this.state.offered ||
+      this.savedActiveMs === this.state.activeMs
+    )
+      return;
     this.persist();
   }
 
@@ -110,6 +117,7 @@ export class AnalyticsInvitation {
     allowedContext: boolean;
     hasDecision: boolean;
   }): boolean {
+    this.readOffered();
     if (
       !this.eligible ||
       !state.visible ||
@@ -119,15 +127,36 @@ export class AnalyticsInvitation {
       state.hasDecision
     )
       return false;
-    this.state.offered = true;
-    return this.persist();
+    return this.persistOffered();
   }
 
   /** A Settings choice also retires the installation-wide invitation. */
   suppress(): void {
+    this.readOffered();
     if (!this.available || this.state.offered) return;
+    this.persistOffered();
+  }
+
+  private readOffered(): void {
+    if (!this.available || this.state.offered) return;
+    try {
+      const marker = this.storage.getItem(OFFERED_KEY);
+      if (marker !== null && marker !== "1") throw new Error("invalid marker");
+      if (marker === "1") this.state.offered = true;
+    } catch {
+      this.available = false;
+    }
+  }
+
+  private persistOffered(): boolean {
     this.state.offered = true;
-    this.persist();
+    try {
+      this.storage.setItem(OFFERED_KEY, "1");
+      return true;
+    } catch {
+      this.available = false;
+      return false;
+    }
   }
 
   private persist(): boolean {

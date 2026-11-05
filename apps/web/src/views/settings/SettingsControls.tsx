@@ -90,15 +90,22 @@ interface ToggleProps {
   value: boolean;
   onChange: (next: boolean) => void;
   ariaLabel?: string;
+  disabled?: boolean;
 }
 
-export const Toggle = ({ value, onChange, ariaLabel }: ToggleProps) => (
+export const Toggle = ({
+  value,
+  onChange,
+  ariaLabel,
+  disabled = false,
+}: ToggleProps) => (
   <button
     type="button"
     aria-label={ariaLabel}
+    disabled={disabled}
     onClick={() => onChange(!value)}
     aria-pressed={value}
-    className={`relative inline-flex h-8 w-14 items-center rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${
+    className={`relative inline-flex h-8 w-14 items-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${
       value
         ? "bg-action-primary-bg hover:bg-action-primary-bgHover active:bg-action-primary-bgPressed"
         : "bg-action-secondary-bg border border-border hover:bg-action-secondary-bgHover active:bg-action-secondary-bgPressed"

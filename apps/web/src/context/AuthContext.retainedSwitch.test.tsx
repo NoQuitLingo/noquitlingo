@@ -30,7 +30,10 @@ vi.mock("../api/auth", () => ({
   bindDesktopLocalAuthProfile: async () => {},
   initializeAuthBaseUrlFromStorage: vi.fn(),
   getAccessToken: async () => "unused",
-  getCurrentUser: mocks.getCurrentUser,
+  getCurrentUserWithAdmission: async () => {
+    const isCurrent = authService.captureRuntimeGuard();
+    return { user: await mocks.getCurrentUser(), isCurrent };
+  },
   getCachedCurrentUser: mocks.getCachedCurrentUser,
   login: vi.fn(),
   logout: vi.fn(),

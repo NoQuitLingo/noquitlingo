@@ -1,4 +1,20 @@
 {
+  "usageAnalytics": {
+    "title": "使用情况分析",
+    "label": "分享使用情况分析数据",
+    "description": "此选项为自愿开启，仅适用于本次安装中的当前账号和数据接收方。无论是否开启，学习进度和同步功能均正常工作。",
+    "recipient": "接收方：{{recipient}}（{{origin}}）",
+    "privacyNotice": "隐私声明",
+    "retention": "关闭后会删除此处尚未发送的分析数据，不会删除已发送的数据。保留期限和删除方式请参阅隐私声明。Apple 和 Google 的崩溃报告由平台共享设置控制。",
+    "unavailable": "此服务器尚未配置使用情况分析，或当前为不支持此功能的“仅本地”模式。",
+    "storageError": "此处的分析功能已关闭，但无法保存你的选择。请在关闭应用前重试。",
+    "sdkError": "无法启动分析功能，不影响应用正常使用。你可以在设置中重试。",
+    "invitationTitle": "帮助改进 LumoraLingo",
+    "invitationBody": "你愿意分享使用情况分析数据吗？这有助于我们了解大家使用哪些功能，并改进应用。",
+    "invitationPrivacy": "我们不会发送你阅读的内容、音频或与 AI 的对话。",
+    "allow": "允许分析",
+    "decline": "不用了，谢谢"
+  },
   "betaFeatures": {
     "title": "体验 Beta 功能",
     "description": "显示仍在测试中的功能。此设置会在同一账号的设备间同步，你可以随时关闭。",

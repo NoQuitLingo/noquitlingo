@@ -14,6 +14,7 @@ import { FeatureRoute } from "./components/FeatureRoute";
 import { useFeatureEnabled } from "./hooks/useFeatureEnabled";
 import { resetWebComicOcrRuntime } from "./api/comic";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { AnalyticsRuntimeHost } from "./telemetry/AnalyticsRuntimeHost";
 import {
   DesktopRuntimeProvider,
   useDesktopRuntime,
@@ -669,6 +670,7 @@ function App() {
       <AuthProvider>
         <BrowserRouter>
           <DesktopRuntimeGate>
+            <AnalyticsRuntimeHost />
             <BookFinaleProvider>
               <RuntimeScopedApp />
             </BookFinaleProvider>

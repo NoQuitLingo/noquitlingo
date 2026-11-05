@@ -117,6 +117,7 @@ import { useDictionarySourceSelection } from "./settings/useDictionarySourceSele
 import { WordbookManagerPanel } from "./settings/WordbookManagerPanel";
 import { DictionaryImportPanel } from "./settings/DictionaryImportPanel";
 import { ClientCacheSettingsPanel } from "./settings/ClientCacheSettingsPanel";
+import { UsageAnalyticsPanel } from "./settings/UsageAnalyticsPanel";
 import {
   Select,
   SettingsRow,
@@ -2327,6 +2328,8 @@ const SettingsPage = () => {
                 </SettingsRow>
               </SettingsSection>
             ) : null}
+
+            {showSettingsGroup("preferences") ? <UsageAnalyticsPanel /> : null}
 
             {showSettingsGroup("preferences") ? (
               <div data-settings-section="cache">

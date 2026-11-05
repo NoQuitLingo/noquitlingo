@@ -29,6 +29,7 @@ vi.mock("@lumoralingo/api", () => ({
     getAccessToken: vi.fn(),
     getBaseUrl: vi.fn(),
     getCurrentUser: vi.fn(),
+    getCurrentUserWithAdmission: vi.fn(),
     getCachedCurrentUser: vi.fn(),
     subscribeAccessToken: vi.fn(),
     isTokenExpired: vi.fn(),

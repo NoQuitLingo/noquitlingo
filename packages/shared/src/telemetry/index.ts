@@ -1,5 +1,11 @@
 export { AnalyticsConsent } from "./consent";
-export { AnalyticsInvitation, INVITATION_COPY } from "./invitation";
+export { resolveAnalyticsConfiguration } from "./configuration";
+export type {
+  AnalyticsConfiguration,
+  AnalyticsAdmission,
+  ResolvedAnalyticsConfiguration,
+} from "./configuration";
+export { AnalyticsInvitation } from "./invitation";
 export { LearningAnalytics } from "./learning";
 export type { LearningAttempt } from "./learning";
 export type {

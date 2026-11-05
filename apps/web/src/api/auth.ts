@@ -439,6 +439,8 @@ export const refreshAccessToken =
   authService.refreshAccessToken.bind(authService);
 export const logout = authService.logout.bind(authService);
 export const getCurrentUser = authService.getCurrentUser.bind(authService);
+export const getCurrentUserWithAdmission =
+  authService.getCurrentUserWithAdmission.bind(authService);
 export const getCachedCurrentUser =
   authService.getCachedCurrentUser.bind(authService);
 export const subscribeAccessToken =

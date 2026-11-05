@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import {
   cleanup,
   act,
@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => {
     getCachedCurrentUser: vi.fn(),
     login: vi.fn(),
     logout: vi.fn(),
+    revokeDownloads: vi.fn(async () => {}),
   };
 });
 
@@ -49,7 +50,10 @@ vi.mock("../lib/webClientCache", async () => {
 
 vi.mock("../api/auth", () => ({
   getAuthBaseUrl: () => mocks.authBaseUrl,
-  getCurrentUser: mocks.getCurrentUser,
+  getCurrentUserWithAdmission: async () => {
+    const isCurrent = authService.captureRuntimeGuard();
+    return { user: await mocks.getCurrentUser(), isCurrent };
+  },
   getCachedCurrentUser: mocks.getCachedCurrentUser,
   getAuthSessionScope: () =>
     mocks.localProfileId !== undefined
@@ -89,6 +93,12 @@ vi.mock("./DesktopRuntimeContext", () => ({
   useDesktopRuntime: () => mocks.runtimeState,
 }));
 
+vi.mock("../utils/audiobookDownloads", () => ({
+  restoreAudiobookDownloadOwnerAdmission: async () => false,
+  revokeAudiobookDownloadOwnerAdmission: mocks.revokeDownloads,
+}));
+
+let lastRemoteAdmission: ReturnType<typeof useAuth>["remoteAdmission"];
 function Probe() {
   const {
     loading,
@@ -97,13 +107,20 @@ function Probe() {
     setUser,
     user,
     logout,
+    remoteAdmission,
   } = useAuth();
+  useEffect(() => {
+    lastRemoteAdmission = remoteAdmission;
+  }, [remoteAdmission]);
   return (
     <div>
       <div data-testid="loading">{String(loading)}</div>
       <div data-testid="authenticated">{String(isAuthenticated)}</div>
       <div data-testid="user-id">{String(user?.id || "")}</div>
       <div data-testid="avatar-url">{String(user?.avatar_url || "")}</div>
+      <div data-testid="remote-admitted">
+        {String(remoteAdmission?.isCurrent() ?? false)}
+      </div>
       <button type="button" onClick={() => void logout()}>
         Sign out
       </button>
@@ -147,6 +164,7 @@ describe("AuthProvider desktop runtime gate", () => {
     mocks.getCachedCurrentUser.mockReset().mockResolvedValue(null);
     mocks.login.mockReset();
     mocks.logout.mockReset();
+    mocks.revokeDownloads.mockReset().mockResolvedValue(undefined);
     mocks.runtimeState.isDesktop = true;
     mocks.runtimeState.loading = false;
     mocks.runtimeState.desktopRuntimeMode = "unset";
@@ -223,6 +241,84 @@ describe("AuthProvider desktop runtime gate", () => {
     );
     expect(screen.getByTestId("user-id")).toHaveTextContent("7");
     expect(mocks.getCurrentUser).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("remote-admitted")).toHaveTextContent("true");
+  });
+
+  it("retires verified remote authority before logout's first storage wait", async () => {
+    mocks.runtimeState.desktopRuntimeMode = "cloud";
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 7,
+      email: "ada@example.test",
+    });
+    let finish!: () => void;
+    mocks.revokeDownloads.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderAuthProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("remote-admitted")).toHaveTextContent("true"),
+    );
+    const proof = lastRemoteAdmission!;
+    const retire = vi.fn();
+    proof.subscribeRetirement(retire);
+    let finishProfile!: (value: { id: number; email: string }) => void;
+    mocks.getCurrentUser.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishProfile = resolve;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Revalidate profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(mocks.logout).not.toHaveBeenCalled();
+    expect(proof.isCurrent()).toBe(false);
+    expect(retire).toHaveBeenCalledTimes(1);
+    await act(async () => finishProfile({ id: 7, email: "ada@example.test" }));
+    expect(screen.getByTestId("remote-admitted")).toHaveTextContent("false");
+    expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
+    const calls = mocks.getCurrentUser.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Revalidate profile" }));
+    expect(mocks.getCurrentUser).toHaveBeenCalledTimes(calls);
+    await act(async () => finish());
+  });
+
+  it("keeps remote authority retired while Desktop restores a retained identity", async () => {
+    mocks.runtimeState.desktopRuntimeMode = "cloud";
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 7,
+      email: "ada@example.test",
+    });
+    let finish!: (value: null) => void;
+    const retained = vi
+      .spyOn(authService, "getRetainedCurrentUser")
+      .mockResolvedValue(null);
+    const reason = vi
+      .spyOn(authService, "getTokenClearReason")
+      .mockReturnValue("expired");
+    try {
+      renderAuthProvider();
+      await waitFor(() =>
+        expect(screen.getByTestId("remote-admitted")).toHaveTextContent("true"),
+      );
+      const proof = lastRemoteAdmission!;
+      const retire = vi.fn();
+      proof.subscribeRetirement(retire);
+      retained.mockReturnValue(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      act(() => window.dispatchEvent(new Event("auth:session-expired")));
+      expect(retained).toHaveBeenCalled();
+      expect(screen.getByTestId("user-id")).toHaveTextContent("7");
+      expect(proof.isCurrent()).toBe(false);
+      expect(retire).toHaveBeenCalledTimes(1);
+      await act(async () => finish(null));
+    } finally {
+      retained.mockRestore();
+      reason.mockRestore();
+    }
   });
 
   it("admits a cross-tab login when its tokens arrive after the scope changed", async () => {
@@ -425,6 +521,7 @@ describe("AuthProvider desktop runtime gate", () => {
         "/api/auth/avatars/old-avatar",
       ),
     );
+    const originalAdmission = lastRemoteAdmission;
 
     fireEvent.click(screen.getByRole("button", { name: "Revalidate profile" }));
 
@@ -435,6 +532,7 @@ describe("AuthProvider desktop runtime gate", () => {
     );
     expect(screen.getByTestId("authenticated")).toHaveTextContent("true");
     expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2);
+    expect(lastRemoteAdmission).toBe(originalAdmission);
   });
 
   it("preserves the remote user when profile revalidation fails", async () => {
@@ -515,6 +613,8 @@ describe("AuthProvider desktop runtime gate", () => {
       expect(screen.getByTestId("user-id")).toHaveTextContent("cached-user"),
     );
     expect(screen.getByTestId("loading")).toHaveTextContent("false");
+    expect(screen.getByTestId("authenticated")).toHaveTextContent("true");
+    expect(screen.getByTestId("remote-admitted")).toHaveTextContent("false");
     expect(getWebClientCache().getScope()).toBe(
       JSON.stringify([mocks.authBaseUrl, mocks.activeAccountId]),
     );

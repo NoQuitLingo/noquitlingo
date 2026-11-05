@@ -1,4 +1,20 @@
 {
+  "usageAnalytics": {
+    "title": "Nutzungsanalyse",
+    "label": "Nutzungsdaten teilen",
+    "description": "Diese freiwillige Auswahl gilt nur für dieses Konto und diesen Datenempfänger in dieser Installation. Lernfortschritt und Synchronisierung funktionieren unabhängig davon.",
+    "recipient": "Empfänger: {{recipient}} ({{origin}})",
+    "privacyNotice": "Datenschutzhinweise",
+    "retention": "Beim Ausschalten werden hier noch nicht gesendete Analysedaten gelöscht, bereits gesendete jedoch nicht. Informationen zur Aufbewahrung und Löschung findest du in den Datenschutzhinweisen. Absturzberichte von Apple und Google richten sich nach den Freigabeeinstellungen der jeweiligen Plattform.",
+    "unavailable": "Die Nutzungsanalyse ist für diesen Server nicht eingerichtet oder im Modus „Nur lokal“ nicht verfügbar.",
+    "storageError": "Die Analyse ist hier ausgeschaltet, aber deine Auswahl konnte nicht gespeichert werden. Versuche es erneut, bevor du die App schließt.",
+    "sdkError": "Die Analyse konnte nicht gestartet werden. Die App funktioniert weiterhin. Du kannst es in den Einstellungen erneut versuchen.",
+    "invitationTitle": "Hilf mit, LumoraLingo zu verbessern",
+    "invitationBody": "Möchtest du Nutzungsdaten teilen? So erfahren wir, welche Funktionen genutzt werden, und können die App verbessern.",
+    "invitationPrivacy": "Wir senden keine Leseinhalte, Audiodaten oder KI-Unterhaltungen.",
+    "allow": "Analyse erlauben",
+    "decline": "Nein, danke"
+  },
   "betaFeatures": {
     "title": "Betafunktionen ausprobieren",
     "description": "Zeigt Funktionen an, die noch getestet werden. Diese Einstellung wird zwischen den Geräten deines Kontos synchronisiert. Du kannst sie jederzeit deaktivieren.",

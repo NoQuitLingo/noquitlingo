@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillJson,
@@ -113,7 +115,12 @@ async function mockPerformanceApis(page: Page) {
         url.pathname === "/api/performance/snapshots" &&
         route.request().method() === "POST"
       ) {
-        const { timezone } = route.request().postDataJSON();
+        const { timezone, candidate_event_ids } = route
+          .request()
+          .postDataJSON();
+        // This journey has no pending local learning events. Small candidate
+        // sets are reconciled inline, not by unrelated server receipt pages.
+        expect(candidate_event_ids).toEqual([]);
         requests.push({ endpoint: "snapshot", timezone });
         await fulfillJson(route, {
           snapshot_id: snapshotId,
@@ -140,7 +147,9 @@ async function mockPerformanceApis(page: Page) {
             },
           ],
           feed_rows: 1,
-          receipt_rows: 1,
+          receipt_rows: 0,
+          candidate_event_count: 0,
+          included_event_ids: [],
           windows: [30, 84, 365].map((days) => ({
             days,
             start_inclusive: "2025-06-29",
@@ -181,21 +190,6 @@ async function mockPerformanceApis(page: Page) {
         });
         return true;
       }
-      if (
-        url.pathname === `/api/performance/snapshots/${snapshotId}/receipts` &&
-        route.request().method() === "GET"
-      ) {
-        expect(url.searchParams.get("offset")).toBe("0");
-        expect(url.searchParams.get("limit")).toBe("200");
-        requests.push({ endpoint: "receipts", snapshot_id: snapshotId });
-        await fulfillJson(route, {
-          snapshot_id: snapshotId,
-          event_ids: ["performance:canonical:1"],
-          next_offset: null,
-        });
-        return true;
-      }
-
       if (url.pathname === "/api/sentence-study/profile") {
         requests.push({ endpoint: "sentence-profile" });
         await fulfillJson(route, {
@@ -394,14 +388,7 @@ test("performance dashboard renders KPI data and refreshes when granularity chan
 
   await expect
     .poll(() => requests.map((request) => request.endpoint))
-    .toEqual(
-      expect.arrayContaining([
-        "snapshot",
-        "feeds",
-        "receipts",
-        "sentence-profile",
-      ]),
-    );
+    .toEqual(expect.arrayContaining(["snapshot", "feeds", "sentence-profile"]));
 
   await page.getByRole("button", { name: "Week" }).click();
 
@@ -419,13 +406,85 @@ test("performance dashboard renders KPI data and refreshes when granularity chan
   await expect(page.getByText("Performance Feed")).toBeVisible();
   expect(
     requests
-      .filter((request) => ["feeds", "receipts"].includes(request.endpoint))
+      .filter((request) => request.endpoint === "feeds")
       .every(
         (request) =>
           request.snapshot_id === "00000000-0000-4000-8000-000000000001",
       ),
   ).toBe(true);
 });
+
+for (const viewport of [
+  { width: 1200, height: 900 },
+  { width: 390, height: 844 },
+]) {
+  test(`optional analytics settings stay off without configuration at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+    await mockSettingsApis(page);
+    const pageErrors: string[] = [];
+    const captures: string[] = [];
+    page.on("pageerror", () => pageErrors.push("pageerror"));
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/batch/")
+        captures.push("capture");
+    });
+    await page.goto("/settings");
+    if (viewport.width < 768)
+      await page.getByRole("button", { name: /^Preferences/ }).click();
+    const heading = page.getByRole("heading", {
+      name: "Usage analytics",
+      exact: true,
+    });
+    const panel = page.locator("section").filter({ has: heading });
+    const toggle = panel.getByRole("button", {
+      name: "Share usage analytics",
+      exact: true,
+    });
+    await panel.evaluate((element) =>
+      element.scrollIntoView({ block: "center" }),
+    );
+    await expect(heading).toBeVisible();
+    await expect(toggle).toBeDisabled();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(
+      panel.getByText(/not configured for this server/),
+    ).toBeVisible();
+    expect(
+      await panel.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+    ).toBe(true);
+    const bounds = await panel.boundingBox();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
+    const retention = panel.getByText(
+      /Turning this off deletes unsent analytics/,
+    );
+    expect(
+      await retention.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const visible = document.elementFromPoint(
+          rect.x + rect.width / 2,
+          rect.bottom - 2,
+        );
+        return visible !== null && element.contains(visible);
+      }),
+    ).toBe(true);
+    expect(pageErrors).toEqual([]);
+    expect(captures).toEqual([]);
+    // Opt-in review artifacts live outside the repository; normal CI stays light.
+    const output = process.env.LUMORA_ANALYTICS_CAPTURE_DIR;
+    if (output) {
+      await mkdir(output, { recursive: true });
+      await panel.screenshot({
+        path: path.join(output, `settings-${viewport.width}.png`),
+      });
+    }
+  });
+}
 
 for (const theme of ["light", "dark"] as const) {
   test(`navigation keeps the same hover and pressed background in ${theme} mode`, async ({

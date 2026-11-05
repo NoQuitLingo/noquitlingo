@@ -1,4 +1,20 @@
 {
+  "usageAnalytics": {
+    "title": "Phân tích sử dụng",
+    "label": "Chia sẻ dữ liệu sử dụng",
+    "description": "Không bắt buộc, chỉ áp dụng cho tài khoản và bên nhận dữ liệu này trên bản cài đặt này. Tiến độ học và đồng bộ vẫn hoạt động dù bạn chọn thế nào.",
+    "recipient": "Bên nhận: {{recipient}} ({{origin}})",
+    "privacyNotice": "Thông báo quyền riêng tư",
+    "retention": "Khi tắt, dữ liệu phân tích chưa gửi tại đây sẽ bị xóa, không bao gồm dữ liệu đã gửi. Xem thông báo quyền riêng tư để biết thời gian lưu giữ và cách xóa. Báo cáo sự cố của Apple và Google tuân theo cài đặt chia sẻ của từng nền tảng.",
+    "unavailable": "Phân tích sử dụng chưa được cấu hình cho máy chủ này hoặc không khả dụng ở chế độ Chỉ cục bộ.",
+    "storageError": "Phân tích đã tắt tại đây nhưng không thể lưu lựa chọn của bạn. Hãy thử lại trước khi đóng ứng dụng.",
+    "sdkError": "Không thể bắt đầu phân tích. Ứng dụng vẫn hoạt động. Bạn có thể thử lại trong Cài đặt.",
+    "invitationTitle": "Giúp cải thiện LumoraLingo",
+    "invitationBody": "Bạn có muốn chia sẻ dữ liệu sử dụng không? Dữ liệu này giúp chúng tôi hiểu mọi người sử dụng những tính năng nào và cải thiện ứng dụng.",
+    "invitationPrivacy": "Chúng tôi sẽ không gửi nội dung bạn đọc, âm thanh hoặc cuộc trò chuyện với AI.",
+    "allow": "Cho phép phân tích",
+    "decline": "Không, cảm ơn"
+  },
   "betaFeatures": {
     "title": "Dùng thử tính năng beta",
     "description": "Hiển thị các tính năng đang được thử nghiệm. Cài đặt này được đồng bộ giữa các thiết bị dùng tài khoản của bạn. Bạn có thể tắt bất cứ lúc nào.",

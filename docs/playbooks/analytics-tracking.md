@@ -48,16 +48,31 @@ Router:
 ## Optional PostHog Boundary (Integration In Progress)
 
 `packages/shared/src/telemetry/` is a **separate optional** analytics foundation.
-It is not yet wired to client runtime composition, Settings, invitation UI or
-native active-use signals. It must not replace or export the functional pipeline
-above. No live capture destination is enabled by the shared package.
+Web/Electron auth-admission composition is wired through the nonblocking
+`AnalyticsRuntimeHost`, with an installation-scoped Web Settings control.
+Mobile composition/Settings, invitation presentation, milestone producers and
+platform active-use signals are still pending. It must not replace
+or export the functional pipeline above. No live capture destination is enabled.
 
 - Import through `@lumoralingo/shared/telemetry`, not the general shared barrel.
   Vendor code is dynamically imported only after a durably saved, current grant.
 - `AnalyticsConsent` owns local installation/account/backend/reporting-destination/
   environment/policy consent. Auth/runtime admission must precede `enter`; a cached
-  user is not authority. Call `leave` synchronously at logout or runtime change.
-  Local-Only, unset runtime and synthetic contexts cannot activate collection.
+  user is not authority. Web consumes an auth-owned remote admission published
+  only by a current verified response, not freshly captured generation counters
+  paired with an old React user. Cached/retained publications cannot mint that
+  proof. Retire it synchronously at logout entry, before storage/IPC waits; its
+  retirement subscription closes the optional owner and fences pending imports.
+  The send gate checks the proof even before React publishes the next context. Browser storage
+  events also retire/reconcile a changed consent grant without polling. Local-Only,
+  unset runtime and synthetic contexts cannot activate collection.
+- Web public build inputs are listed in `apps/web/.env.example` under
+  `VITE_USAGE_ANALYTICS_*`. Missing/invalid configuration disables the optional
+  control. `resolveAnalyticsConfiguration` requires the configured full backend
+  base and deployment mode to match current admission; a cloud build's token
+  cannot implicitly authorize a different user-selected self-hosted server.
+  Browser-only deployments declare their mode in this bound build configuration;
+  Electron always retains its actual runtime-picker mode.
 - Consent is `unset`, `denied` or `granted`; missing/unreadable/incompatible state
   is OFF. It is not part of synced settings. Failed persistence leaves this runtime
   OFF with an error; if all writes/deletes fail, durable withdrawal across process
@@ -79,9 +94,12 @@ above. No live capture destination is enabled by the shared package.
 - Current shared pseudonyms are purpose/installation/account/destination scoped,
   not cross-device person profiles. Do not label them all-user or cross-device
   retention. `$geoip_disable` prevents enrichment, not transport-IP visibility.
-- `AnalyticsInvitation` persists only a local active-use total and offered bit.
+- `AnalyticsInvitation` persists only a local active-use total and sticky offered
+  marker, so a stale tab's total checkpoint cannot erase another tab's decision.
   It stops counting at three hours, offers once at a visible natural stopping
-  point without playback, and persists before presentation. Platform owners must
+  point without playback, and persists before presentation. Browser presentation
+  must additionally hold an installation-named Web Lock: storage read/write is
+  not an atomic claim across tabs. Platform owners must
   provide matching measured foreground/audio windows, excluding idle/pause/buffer;
   `max` of their durations conservatively avoids overlap double-counting. A media
   seek/position delta is not elapsed listening. No new timer or JS keepalive is
@@ -94,6 +112,10 @@ above. No live capture destination is enabled by the shared package.
 
 Verification: focused real-SDK payload/lifecycle tests are in
 `posthogAdapter.test.ts`; invitation/definition tests are in `learning.test.ts`.
+Web admission and Settings behavior use colocated behavior tests; the existing
+`critical-insights-settings.spec.ts` owns the actual-route unconfigured/off and
+wide/narrow reachability check. Optional capture artifacts go outside the repo
+through `LUMORA_ANALYTICS_CAPTURE_DIR`.
 An isolated Chromium fixture verified no pre-consent SDK download/traffic and
 allowlisted post-consent transport. A standalone Hermes compile succeeded; it is
 not proof of Metro/native fetch behavior, background playback, an installed app,

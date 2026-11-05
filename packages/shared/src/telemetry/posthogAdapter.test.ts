@@ -32,6 +32,7 @@ const context: AnalyticsContext = {
   backend: "https://service.test/api",
   account: "private-account-123",
   synthetic: false,
+  isCurrent: () => true,
   destination,
   metadata,
 };
@@ -394,6 +395,20 @@ describe("consent authority and lazy SDK construction", () => {
     h.consent.leave();
   });
 
+  it("fences a retired auth runtime before its owner can publish the next React context", async () => {
+    const h = owner();
+    let current = true;
+    await h.consent.enter({ ...context, isCurrent: () => current });
+    await h.consent.choose("granted");
+    expect(h.consent.snapshot()).toBe(h.consent.snapshot());
+    h.consent.capture(milestone);
+    current = false;
+    await h.consent.flush();
+    expect(h.transport).not.toHaveBeenCalled();
+    expect(queued(h.disk.values)).toEqual([]);
+    expect(await h.consent.choose("granted")).toBe(false);
+  });
+
   it("cannot activate a delayed vendor import after revocation", async () => {
     const disk = storage();
     let resolve!: (module: {
@@ -469,6 +484,8 @@ describe("consent authority and lazy SDK construction", () => {
       key,
       JSON.stringify({ ...JSON.parse(raw), decision: "denied" }),
     );
+    await h.consent.synchronizeStoredDecision(key);
+    expect(h.consent.snapshot().decision).toBe("denied");
     await h.consent.flush();
     expect(h.transport).not.toHaveBeenCalled();
     expect(queued(h.disk.values)).toEqual([]);

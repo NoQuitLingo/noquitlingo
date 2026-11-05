@@ -1,4 +1,20 @@
 {
+  "usageAnalytics": {
+    "title": "Analitik penggunaan",
+    "label": "Bagikan data penggunaan",
+    "description": "Opsional, hanya untuk akun dan penerima data ini pada instalasi ini. Progres belajar dan sinkronisasi tetap berfungsi apa pun pilihan Anda.",
+    "recipient": "Penerima: {{recipient}} ({{origin}})",
+    "privacyNotice": "Pemberitahuan privasi",
+    "retention": "Menonaktifkannya akan menghapus data analitik yang belum dikirim dari sini, bukan data yang sudah dikirim. Lihat pemberitahuan privasi untuk penyimpanan dan penghapusan data. Laporan crash Apple dan Google mengikuti pengaturan berbagi pada platform masing-masing.",
+    "unavailable": "Analitik penggunaan belum dikonfigurasi untuk server ini atau tidak tersedia dalam mode Hanya Lokal.",
+    "storageError": "Analitik dinonaktifkan di sini, tetapi pilihan Anda tidak dapat disimpan. Coba lagi sebelum menutup aplikasi.",
+    "sdkError": "Analitik tidak dapat dimulai. Aplikasi tetap berfungsi. Anda dapat mencoba lagi di Pengaturan.",
+    "invitationTitle": "Bantu tingkatkan LumoraLingo",
+    "invitationBody": "Apakah Anda ingin membagikan data penggunaan? Ini membantu kami memahami fitur yang digunakan orang dan meningkatkan aplikasi.",
+    "invitationPrivacy": "Kami tidak akan mengirim konten bacaan, audio, atau percakapan AI Anda.",
+    "allow": "Izinkan analitik",
+    "decline": "Tidak, terima kasih"
+  },
   "betaFeatures": {
     "title": "Coba fitur beta",
     "description": "Tampilkan fitur yang masih diuji. Pengaturan ini disinkronkan di seluruh perangkat pada akun Anda. Anda dapat menonaktifkannya kapan saja.",

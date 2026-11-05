@@ -27,6 +27,8 @@ export interface AnalyticsContext {
   /** Auth-admitted account identifier, or an explicit anonymous identity. Local only. */
   account: string;
   synthetic: boolean;
+  /** Captured auth/runtime generation; remains false after A→B→A or logout. */
+  isCurrent(): boolean;
   destination: AnalyticsDestination;
   metadata: AnalyticsMetadata;
 }
@@ -98,6 +100,7 @@ export class AnalyticsConsent {
   private adapter: AnalyticsAdapter | null = null;
   private error: ConsentSnapshot["error"] = null;
   private persistenceFailed = false;
+  private lastSnapshot: ConsentSnapshot | null = null;
   private readonly listeners = new Set<() => void>();
   private readonly now: () => number;
 
@@ -111,12 +114,23 @@ export class AnalyticsConsent {
   }
 
   snapshot(): ConsentSnapshot {
-    return {
+    const next: ConsentSnapshot = {
       decision: this.record?.decision ?? "unset",
       available: this.admission !== null,
       collecting: this.gate && (this.adapter?.status().active ?? false),
       error: this.error,
     };
+    const previous = this.lastSnapshot;
+    if (
+      previous &&
+      previous.decision === next.decision &&
+      previous.available === next.available &&
+      previous.collecting === next.collecting &&
+      previous.error === next.error
+    )
+      return previous;
+    this.lastSnapshot = next;
+    return next;
   }
 
   private publish(): void {
@@ -155,6 +169,7 @@ export class AnalyticsConsent {
     const destination = normalizeDestination(input.destination);
     if (!destination) return;
     try {
+      if (!input.isCurrent()) return;
       const backend = new URL(input.backend);
       if (
         !["http:", "https:"].includes(backend.protocol) ||
@@ -214,6 +229,19 @@ export class AnalyticsConsent {
     if (this.record?.decision === "granted") await this.activate();
   }
 
+  /** Browser storage events revoke an in-flight owner without polling. */
+  async synchronizeStoredDecision(key: string | null): Promise<void> {
+    const admission = this.admission;
+    if (
+      admission &&
+      (key === null ||
+        key === INSTALLATION_KEY ||
+        key === consentKey(admission.scope))
+    ) {
+      await this.enter(admission.context);
+    }
+  }
+
   /** Grant must be durably saved first. Revocation closes transmission FIRST. */
   async choose(decision: "granted" | "denied"): Promise<boolean> {
     const admission = this.admission;
@@ -222,8 +250,13 @@ export class AnalyticsConsent {
     this.retireAdapter();
     this.error = null;
     this.record = null;
-    if (!admission) {
-      this.publish();
+    try {
+      if (!admission || !admission.context.isCurrent()) {
+        this.leave();
+        return false;
+      }
+    } catch {
+      this.leave();
       return false;
     }
     try {
@@ -276,6 +309,7 @@ export class AnalyticsConsent {
       )
         return false;
       try {
+        if (!admission.context.isCurrent()) return false;
         // Also closes a second browser tab on its very next capture/send. No
         // polling, and no cached authority when persisted consent was revoked.
         const saved = parseRecord(

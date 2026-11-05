@@ -1,4 +1,20 @@
 {
+  "usageAnalytics": {
+    "title": "Usage analytics",
+    "label": "Share usage analytics",
+    "description": "Optional, for this account and reporting destination on this installation. Learning progress and sync work either way.",
+    "recipient": "Recipient: {{recipient}} ({{origin}})",
+    "privacyNotice": "Privacy notice",
+    "retention": "Turning this off deletes unsent analytics here, not data already sent. See the privacy notice for retention and deletion. Apple and Google crash reporting follows platform sharing settings.",
+    "unavailable": "Usage analytics is not configured for this server or is unavailable in Local-Only mode.",
+    "storageError": "Analytics is off here, but we could not save your choice. Retry before closing the app.",
+    "sdkError": "Analytics could not start. Your app still works. You can try again in Settings.",
+    "invitationTitle": "Help improve LumoraLingo",
+    "invitationBody": "Would you like to share usage analytics? This helps us understand which features people use and improve the app.",
+    "invitationPrivacy": "We won't send your reading content, audio, or AI conversations.",
+    "allow": "Allow analytics",
+    "decline": "No thanks"
+  },
   "betaFeatures": {
     "title": "Try Beta features",
     "description": "Show features that are still being tested. This setting syncs across devices on your account. You can turn it off at any time.",

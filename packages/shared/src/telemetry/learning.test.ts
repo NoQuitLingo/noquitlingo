@@ -88,6 +88,49 @@ describe("local invitation total", () => {
     expect(invitation.counting).toBe(false);
   });
 
+  it("keeps a decision sticky across another owner's stale checkpoints and claim", () => {
+    const { disk, values } = storage();
+    const first = new AnalyticsInvitation(disk);
+    const stale = new AnalyticsInvitation(disk);
+    first.suppress();
+    stale.observeInterval({
+      elapsedMs: INVITATION_ACTIVE_MS,
+      foregroundActiveMs: INVITATION_ACTIVE_MS,
+      audioPlayingMs: 0,
+    });
+    expect(
+      stale.claimOffer({
+        visible: true,
+        naturalStop: true,
+        playing: false,
+        allowedContext: true,
+        hasDecision: false,
+      }),
+    ).toBe(false);
+    expect(new AnalyticsInvitation(disk).counting).toBe(false);
+
+    // A legacy stored decision is promoted to the independently sticky marker.
+    values.clear();
+    values.set(
+      "lumora:analytics:invitation:v1",
+      JSON.stringify({
+        version: 1,
+        activeMs: 0,
+        offered: true,
+      }),
+    );
+    new AnalyticsInvitation(disk);
+    values.set(
+      "lumora:analytics:invitation:v1",
+      JSON.stringify({
+        version: 1,
+        activeMs: 0,
+        offered: false,
+      }),
+    );
+    expect(new AnalyticsInvitation(disk).counting).toBe(false);
+  });
+
   it("fails closed on corrupt/unwritable state and retires prompts after a Settings choice", () => {
     const { disk, values } = storage();
     const invitation = new AnalyticsInvitation(disk);
@@ -143,6 +186,7 @@ describe("versioned post-consent learning definition", () => {
       account: "account-123",
       backend: "https://service.test",
       synthetic: false,
+      isCurrent: () => true,
       destination: {
         host: "https://us.i.posthog.com",
         token: `phc_${"t".repeat(32)}`,
