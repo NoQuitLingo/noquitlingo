@@ -1,9 +1,10 @@
 import type { ComponentProps } from "react";
 import { StyleSheet, View, type ColorValue } from "react-native";
-import { AlertCircle, BookOpen } from "lucide-react-native";
+import { AlertCircle } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { MobileTabBarButton } from "../../navigation/MobileTabBarButton";
+import { MobileNavigationIcon } from "../../navigation/MobileNavigationIcon";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { useMobileContentUploadSnapshot } from "./MobileContentUploadProvider";
 
@@ -11,18 +12,28 @@ interface MobileLibraryUploadTabIconViewProps {
   color: ColorValue;
   size: number;
   hasFailures: boolean;
+  active?: boolean;
+  animationKey?: number;
 }
 
 export function MobileLibraryUploadTabIconView({
   color,
   size,
   hasFailures,
+  active = false,
+  animationKey = 0,
 }: MobileLibraryUploadTabIconViewProps) {
   const { colors } = useMobileTheme();
 
   return (
     <View style={styles.shell}>
-      <BookOpen color={color} size={size} />
+      <MobileNavigationIcon
+        icon="library"
+        color={color}
+        size={size}
+        active={active}
+        animationKey={animationKey}
+      />
       {hasFailures ? (
         <View
           accessibilityElementsHidden
@@ -46,10 +57,9 @@ export function MobileLibraryUploadTabIconView({
 export function MobileLibraryUploadTabIcon({
   color,
   size,
-}: {
-  color: ColorValue;
-  size: number;
-}) {
+  active,
+  animationKey,
+}: Omit<MobileLibraryUploadTabIconViewProps, "hasFailures">) {
   const snapshot = useMobileContentUploadSnapshot();
 
   return (
@@ -57,6 +67,8 @@ export function MobileLibraryUploadTabIcon({
       color={color}
       size={size}
       hasFailures={snapshot.failedCount > 0}
+      active={active}
+      animationKey={animationKey}
     />
   );
 }

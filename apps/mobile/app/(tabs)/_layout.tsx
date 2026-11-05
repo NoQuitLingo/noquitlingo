@@ -1,13 +1,8 @@
 import { Tabs } from "expo-router";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  Home,
-  ListChecks,
-  BarChart2,
-  Radio,
-  Settings,
-} from "lucide-react-native";
+import { MobileNavigationIcon } from "../../src/navigation/MobileNavigationIcon";
+import { useTabIconMotion } from "../../src/navigation/useTabIconMotion";
 import {
   FLOATING_TAB_ICON_SIZE,
   createFloatingTabBarOptions,
@@ -24,10 +19,14 @@ export default function TabsLayout() {
   const { t } = useI18n();
   const { colors, surfaces } = useMobileTheme();
   const insets = useSafeAreaInsets();
+  const { onTabFocus, animationKey } = useTabIconMotion();
   const tabBarOptions = createFloatingTabBarOptions(insets.bottom, colors);
 
   return (
     <Tabs
+      screenListeners={({ route }) => ({
+        focus: () => onTabFocus(route.name),
+      })}
       screenOptions={{
         headerShown: false,
         sceneStyle: surfaces.page,
@@ -41,8 +40,14 @@ export default function TabsLayout() {
         options={{
           title: t("navigation:tabs.home"),
           tabBarButtonTestID: "mobile-tab-home",
-          tabBarIcon: ({ color }) => (
-            <Home size={FLOATING_TAB_ICON_SIZE} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <MobileNavigationIcon
+              icon="home"
+              size={FLOATING_TAB_ICON_SIZE}
+              color={color}
+              active={focused}
+              animationKey={animationKey("home")}
+            />
           ),
         }}
       />
@@ -52,10 +57,12 @@ export default function TabsLayout() {
           title: t("navigation:tabs.library"),
           tabBarButton: (props) => <MobileLibraryUploadTabButton {...props} />,
           tabBarButtonTestID: "mobile-tab-library",
-          tabBarIcon: ({ color }) => (
+          tabBarIcon: ({ color, focused }) => (
             <MobileLibraryUploadTabIcon
               size={FLOATING_TAB_ICON_SIZE}
               color={color}
+              active={focused}
+              animationKey={animationKey("library")}
             />
           ),
         }}
@@ -65,8 +72,14 @@ export default function TabsLayout() {
         options={{
           title: t("navigation:tabs.podcast"),
           tabBarButtonTestID: "mobile-tab-podcast",
-          tabBarIcon: ({ color }) => (
-            <Radio size={FLOATING_TAB_ICON_SIZE} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <MobileNavigationIcon
+              icon="podcast"
+              size={FLOATING_TAB_ICON_SIZE}
+              color={color}
+              active={focused}
+              animationKey={animationKey("podcast")}
+            />
           ),
         }}
       />
@@ -75,8 +88,14 @@ export default function TabsLayout() {
         options={{
           title: t("navigation:tabs.review"),
           tabBarButtonTestID: "mobile-tab-review",
-          tabBarIcon: ({ color }) => (
-            <ListChecks size={FLOATING_TAB_ICON_SIZE} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <MobileNavigationIcon
+              icon="review"
+              size={FLOATING_TAB_ICON_SIZE}
+              color={color}
+              active={focused}
+              animationKey={animationKey("review")}
+            />
           ),
         }}
       />
@@ -85,8 +104,14 @@ export default function TabsLayout() {
         options={{
           title: t("navigation:tabs.stats"),
           tabBarButtonTestID: "mobile-tab-stats",
-          tabBarIcon: ({ color }) => (
-            <BarChart2 size={FLOATING_TAB_ICON_SIZE} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <MobileNavigationIcon
+              icon="stats"
+              size={FLOATING_TAB_ICON_SIZE}
+              color={color}
+              active={focused}
+              animationKey={animationKey("stats")}
+            />
           ),
         }}
       />
@@ -95,8 +120,14 @@ export default function TabsLayout() {
         options={{
           title: t("navigation:tabs.settings"),
           tabBarButtonTestID: "mobile-tab-settings",
-          tabBarIcon: ({ color }) => (
-            <Settings size={FLOATING_TAB_ICON_SIZE} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <MobileNavigationIcon
+              icon="settings"
+              size={FLOATING_TAB_ICON_SIZE}
+              color={color}
+              active={focused}
+              animationKey={animationKey("settings")}
+            />
           ),
         }}
       />

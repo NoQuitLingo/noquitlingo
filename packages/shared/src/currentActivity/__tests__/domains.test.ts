@@ -136,24 +136,26 @@ describe("Activity domain capabilities", () => {
 
   it("records Podcast facts only through the typed domain capability", () => {
     const resource = { type: "podcast_episode", id: "episode-1" } as const;
+    // Distinct event times avoid the random-ID tie-breaker within one millisecond.
+    const now = Date.now();
     podcastActivity.playbackRateChanged({
       sourceId: "web:podcast-provider",
       resource,
       rate: 1.5,
-      occurredAt: new Date().toISOString(),
+      occurredAt: new Date(now - 2_000).toISOString(),
     });
     podcastActivity.liveCaptionsActivated({
       sourceId: "web:podcast-provider",
       resource,
       status: "synced",
       source: "prepared",
-      occurredAt: new Date().toISOString(),
+      occurredAt: new Date(now - 1_000).toISOString(),
     });
     podcastActivity.liveCaptionsPaused({
       sourceId: "web:podcast-provider",
       resource,
       source: "prepared",
-      occurredAt: new Date().toISOString(),
+      occurredAt: new Date(now).toISOString(),
     });
     expect(
       getCurrentActivityContext().recent.map((item) => [item.kind, item.type]),

@@ -35,6 +35,8 @@ module.exports = {
       "<rootDir>/../../packages/shared/src/podcastMedia.ts",
     "^@lumoralingo/shared/feedback$":
       "<rootDir>/../../packages/shared/src/utils/actionFailureFeedback.ts",
+    "^@lumoralingo/shared/navigation-icon-motion$":
+      "<rootDir>/../../packages/shared/src/navigationIconMotion.ts",
     "^@lumoralingo/shared/mini-player-bloom$":
       "<rootDir>/../../packages/shared/src/miniPlayerBloom.ts",
     "^@lumoralingo/shared/page-progress$":

@@ -4,7 +4,18 @@ import * as ReactNative from "react-native";
 const View = ReactNative.View;
 
 export const useSharedValue = <T,>(initialValue: T) =>
-  useRef({ value: initialValue }).current;
+  useRef({
+    value: initialValue,
+    get(): T {
+      return this.value;
+    },
+    set(nextValue: T | ((value: T) => T)) {
+      this.value =
+        typeof nextValue === "function"
+          ? (nextValue as (value: T) => T)(this.value)
+          : nextValue;
+    },
+  }).current;
 
 export const useAnimatedStyle = (factory: () => Record<string, unknown>) => ({
   ...factory(),

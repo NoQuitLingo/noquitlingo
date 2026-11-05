@@ -46,6 +46,10 @@
       "types": "./src/utils/actionFailureFeedback.ts",
       "default": "./src/utils/actionFailureFeedback.ts"
     },
+    "./navigation-icon-motion": {
+      "types": "./src/navigationIconMotion.ts",
+      "default": "./src/navigationIconMotion.ts"
+    },
     "./mini-player-bloom": {
       "types": "./src/miniPlayerBloom.ts",
       "default": "./src/miniPlayerBloom.ts"
