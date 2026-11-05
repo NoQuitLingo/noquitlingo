@@ -6,6 +6,10 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./telemetry": {
+      "types": "./src/telemetry/index.ts",
+      "default": "./src/telemetry/index.ts"
+    },
     "./local-dictionaries/presentation": {
       "types": "./src/localDictionaries/presentation/index.ts",
       "default": "./src/localDictionaries/presentation/index.ts"
@@ -107,6 +111,7 @@
     "@lumoralingo/api": "workspace:*",
     "@lumoralingo/i18n": "workspace:*",
     "@noble/hashes": "^2.3.0",
+    "@posthog/core": "1.64.0",
     "@tanstack/react-query": "^5.105.0",
     "axios": "^1.21.0",
     "css-tree": "3.2.1",

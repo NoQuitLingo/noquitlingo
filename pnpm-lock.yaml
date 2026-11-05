@@ -519,6 +519,9 @@ importers:
       "@noble/hashes":
         specifier: ^2.3.0
         version: 2.3.0
+      "@posthog/core":
+        specifier: 1.64.0
+        version: 1.64.0
       "@tanstack/react-query":
         specifier: ^5.105.0
         version: 5.105.0(@types/react@19.2.3)(react@19.2.3)
@@ -4262,6 +4265,18 @@ packages:
       }
     engines: { node: ">=20" }
     hasBin: true
+
+  "@posthog/core@1.64.0":
+    resolution:
+      {
+        integrity: sha512-D284VHRgqw2AilzNOmpI4a2rmKrC+4b1xB1Z+p3edwlA1gGKpHxM0PwfB3Jz+TBxXP1uU3ceJ4dwYinzOkqscg==,
+      }
+
+  "@posthog/types@1.421.0":
+    resolution:
+      {
+        integrity: sha512-KP34CqgRYYyp3wU77OixL0URb2ildKM+QxBOXtQ4YYaa1ARTt3looxkn/w8gwKo6gWZg2VW/DgSoqAW4XeDAPQ==,
+      }
 
   "@radix-ui/primitive@1.1.7":
     resolution:
@@ -17687,6 +17702,12 @@ snapshots:
   "@playwright/test@1.62.1":
     dependencies:
       playwright: 1.62.1
+
+  "@posthog/core@1.64.0":
+    dependencies:
+      "@posthog/types": 1.421.0
+
+  "@posthog/types@1.421.0": {}
 
   "@radix-ui/primitive@1.1.7": {}
 
