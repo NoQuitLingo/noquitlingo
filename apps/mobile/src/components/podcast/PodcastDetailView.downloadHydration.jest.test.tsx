@@ -191,12 +191,52 @@ describe("PodcastDetailView download hydration", () => {
     });
   });
 
-  it("updates an already rendered episode when persisted downloads hydrate", async () => {
+  it("hides completion only in the settled Finished filter and restores it in All", () => {
+    const finishedDetail = {
+      ...detail,
+      episodes: [{ ...episode, is_finished: true }],
+    };
+    const props = {
+      data: finishedDetail as never,
+      onPlayEpisode: jest.fn(),
+      onProgressFilterChange: jest.fn(),
+    };
+    const view = render(<PodcastDetailView {...props} progressFilter="all" />);
+    fireEvent(view.UNSAFE_getByType(ScrollView), "layout", {
+      nativeEvent: {
+        layout: { height: 800, width: 390, x: 0, y: 0 },
+      },
+    });
+    // LegendList's native layout readiness is separate from this copy contract.
+    expect(screen.getByText(/Completed/)).toBeOnTheScreen();
+
+    view.rerender(
+      <PodcastDetailView {...props} progressFilter="finished" isUpdating />,
+    );
+    expect(
+      screen.getByText(/Completed/, { includeHiddenElements: true }),
+    ).toBeTruthy();
+
+    view.rerender(<PodcastDetailView {...props} progressFilter="finished" />);
+    expect(screen.getByText(episode.title)).toBeOnTheScreen();
+    expect(screen.getByText("10 min")).toBeOnTheScreen();
+    expect(screen.queryByText(/Completed/)).toBeNull();
+
+    view.rerender(<PodcastDetailView {...props} progressFilter="all" />);
+    expect(screen.getByText(/Completed/)).toBeOnTheScreen();
+  });
+
+  it("keeps offline status visible in Finished when persisted downloads hydrate", async () => {
     const view = render(
       <PodcastDetailView
-        data={detail as never}
+        data={
+          {
+            ...detail,
+            episodes: [{ ...episode, is_finished: true }],
+          } as never
+        }
         onPlayEpisode={jest.fn()}
-        progressFilter="all"
+        progressFilter="finished"
         onProgressFilterChange={jest.fn()}
       />,
     );

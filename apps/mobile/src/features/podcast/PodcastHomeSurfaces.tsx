@@ -10,7 +10,6 @@ import {
 import {
   BookOpen,
   Clock,
-  CheckCircle,
   CheckCheck,
   CloudOff,
   Download,
@@ -151,16 +150,6 @@ const styles = createThemedStyles(({ colors, themeId }) => {
       color: colors.text.muted,
       flexShrink: 1,
       fontSize: 12,
-      lineHeight: 14,
-    },
-    episodeCompleted: {
-      alignItems: "center",
-      flexDirection: "row",
-      gap: 3,
-    },
-    episodeCompletedText: {
-      color: colors.status.success,
-      fontSize: 11,
       lineHeight: 14,
     },
     downloadStatus: {
@@ -305,7 +294,6 @@ export function PodcastHomeDownloadedEpisodeRow({
   isActive = false,
   isPlaying = false,
   isBuffering = false,
-  isFinished = false,
   transcriptStatus,
   isFavorite = false,
   favoriteBusy = false,
@@ -323,7 +311,6 @@ export function PodcastHomeDownloadedEpisodeRow({
   isActive?: boolean;
   isPlaying?: boolean;
   isBuffering?: boolean;
-  isFinished?: boolean;
   transcriptStatus?: string;
   isFavorite?: boolean;
   favoriteBusy?: boolean;
@@ -343,7 +330,6 @@ export function PodcastHomeDownloadedEpisodeRow({
       isCurrent={isActive}
       isPlaying={isPlaying}
       isBuffering={isBuffering}
-      isFinished={isFinished}
       transcriptStatus={transcriptStatus}
       isFavorite={isFavorite}
       favoriteBusy={favoriteBusy}
@@ -430,7 +416,6 @@ function PodcastHomeEpisodeRow({
   isCurrent,
   isPlaying,
   isBuffering,
-  isFinished = false,
   isFavorite,
   favoriteBusy,
   downloadAction,
@@ -451,7 +436,6 @@ function PodcastHomeEpisodeRow({
   isCurrent: boolean;
   isPlaying: boolean;
   isBuffering: boolean;
-  isFinished?: boolean;
   isFavorite: boolean;
   favoriteBusy: boolean;
   downloadAction: "download" | "downloaded" | "delete";
@@ -554,21 +538,11 @@ function PodcastHomeEpisodeRow({
           >
             {title}
           </Text>
-          {subtitle || isFinished ? (
+          {subtitle ? (
             <View style={themedStyles.episodeMetadata}>
-              {subtitle ? (
-                <Text numberOfLines={1} style={themedStyles.episodeSubtitle}>
-                  {subtitle}
-                </Text>
-              ) : null}
-              {isFinished ? (
-                <View style={themedStyles.episodeCompleted}>
-                  <CheckCircle size={10} color={colors.status.success} />
-                  <Text style={themedStyles.episodeCompletedText}>
-                    {t("podcast:status.completed")}
-                  </Text>
-                </View>
-              ) : null}
+              <Text numberOfLines={1} style={themedStyles.episodeSubtitle}>
+                {subtitle}
+              </Text>
             </View>
           ) : null}
         </Pressable>

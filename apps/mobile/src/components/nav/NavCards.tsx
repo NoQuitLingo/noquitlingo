@@ -74,6 +74,7 @@ export const CoverCard = memo(function CoverCard({
   toneIndex,
   imageAuthToken,
   typeLabel,
+  showTypeLabel = true,
   modeBadge,
   chapterBadge,
   problemLabel,
@@ -90,6 +91,7 @@ export const CoverCard = memo(function CoverCard({
   imageAuthToken?: string | null;
   toneIndex: number;
   typeLabel: string;
+  showTypeLabel?: boolean;
   modeBadge?: string;
   chapterBadge?: string;
   problemLabel?: string;
@@ -153,7 +155,7 @@ export const CoverCard = memo(function CoverCard({
       )}
 
       <View className="absolute inset-x-2 top-2 flex-row items-start justify-between gap-2">
-        {imageSource ? (
+        {imageSource && showTypeLabel ? (
           <View
             className={`rounded-full px-2 py-1 ${pillBorderClass}`}
             style={[

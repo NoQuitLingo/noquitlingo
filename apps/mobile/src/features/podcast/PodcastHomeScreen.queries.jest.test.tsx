@@ -1634,7 +1634,7 @@ it("keeps scoped task actions and completed episodes in the same native download
   ).toBeNull();
 });
 
-it("keeps a long active queue and retained episodes together, then remounts for the library grid", () => {
+it("keeps active tasks and finished downloads together without a completion badge, then remounts for the library grid", () => {
   mockParams.tab = "downloads";
   mockDownloads.activeDownloads = Object.fromEntries(
     Array.from({ length: 12 }, (_, id) => [
@@ -1654,6 +1654,7 @@ it("keeps a long active queue and retained episodes together, then remounts for 
         id: 99,
         title: "Retained downloaded episode",
         duration_seconds: 600,
+        is_finished: true,
       },
       localPath: "file:///retained.mp3",
       downloadedAt: 1,
@@ -1667,6 +1668,11 @@ it("keeps a long active queue and retained episodes together, then remounts for 
   const list = screen.getByTestId("podcast-downloads-list");
   expect(within(list).getByText("Active episode 11")).toBeTruthy();
   expect(within(list).getByText("Retained downloaded episode")).toBeTruthy();
+  expect(
+    within(screen.getByTestId("downloaded-episode-row-99")).queryByText(
+      "Completed",
+    ),
+  ).toBeNull();
   expect(screen.getAllByText("Saving")).toHaveLength(12);
   // Real React Native FlatList enforces its own column invariant: no copied throw.
   expect(() => selectTab("library")).not.toThrow();

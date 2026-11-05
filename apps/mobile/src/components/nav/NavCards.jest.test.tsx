@@ -38,7 +38,7 @@ describe("NavCards under Jest", () => {
     expect(screen.queryByText("AS")).toBeNull();
   });
 
-  it("renders a failed badge when a problem label is provided", () => {
+  it("can hide the type badge without hiding a problem badge", () => {
     render(
       <CoverCard
         title="Dragon Ball Volume 1"
@@ -46,12 +46,14 @@ describe("NavCards under Jest", () => {
         coverGlyph="DB"
         coverImage="https://example.com/dragon-ball.jpg"
         toneIndex={0}
-        typeLabel="EPUB"
+        typeLabel="COMIC"
+        showTypeLabel={false}
         problemLabel="FAILED"
       />,
     );
 
     expect(screen.getByText("FAILED")).toBeTruthy();
+    expect(screen.queryByText("COMIC")).toBeNull();
   });
 
   it("uses the shared generated cover for audio cards without artwork", () => {

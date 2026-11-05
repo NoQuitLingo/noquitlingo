@@ -118,6 +118,7 @@ interface EpisodeDownloadState {
 
 interface PodcastEpisodeRowProps {
   item: PodcastEpisode;
+  showCompletedLabel?: boolean;
   feedImageUrl?: string;
   feedImageSourceUrl?: string;
   transcriptStatus?: string;
@@ -430,6 +431,7 @@ const PodcastEpisodeLiveProgress = memo(function PodcastEpisodeLiveProgress({
 
 export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   item,
+  showCompletedLabel = true,
   feedImageUrl,
   feedImageSourceUrl,
   transcriptStatus,
@@ -498,7 +500,9 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
         : isOffline
           ? t("podcast:feed.episodeState.offline")
           : isFinished
-            ? t("podcast:feed.episodeState.completed")
+            ? showCompletedLabel
+              ? t("podcast:feed.episodeState.completed")
+              : ""
             : effectivePosition > 0
               ? t("podcast:feed.episodeState.progress", {
                   progress: formatter.formatNumber(progressPercent / 100, {
@@ -765,6 +769,7 @@ function areEpisodeRowsEqual(
 ) {
   return (
     prev.item === next.item &&
+    prev.showCompletedLabel === next.showCompletedLabel &&
     prev.feedImageUrl === next.feedImageUrl &&
     prev.feedImageSourceUrl === next.feedImageSourceUrl &&
     prev.transcriptStatus === next.transcriptStatus &&
@@ -829,6 +834,7 @@ export const PodcastDetailView = ({
   } = usePodcastStyles();
   const themedStyles = useThemedStyles(styles);
   const { feed, episodes } = data;
+  const showCompletedLabel = progressFilter !== "finished" || isUpdating;
   const feedArtworkUrl = resolvePodcastArtworkImageUrl(feed, resolveAssetUrl);
   const feedImageSourceUrl = resolvePodcastArtworkSourceUrl(feed);
   const [localSearchInput, setLocalSearchInput] = useState("");
@@ -1140,6 +1146,7 @@ export const PodcastDetailView = ({
     () => ({
       currentEpisodeId,
       isUpdating,
+      showCompletedLabel,
       isCurrentEpisodePlaying: Boolean(isCurrentEpisodePlaying),
       isCurrentEpisodeBuffering: Boolean(isCurrentEpisodeBuffering),
       offlineEpisodeIds,
@@ -1156,6 +1163,7 @@ export const PodcastDetailView = ({
       isCurrentEpisodeBuffering,
       isCurrentEpisodePlaying,
       offlineEpisodeIds,
+      showCompletedLabel,
     ],
   );
 
@@ -1172,6 +1180,7 @@ export const PodcastDetailView = ({
         >
           <PodcastEpisodeRow
             item={item}
+            showCompletedLabel={showCompletedLabel}
             feedImageUrl={feedArtworkUrl}
             feedImageSourceUrl={feedImageSourceUrl}
             transcriptStatus={transcriptStatus?.[item.id]}
@@ -1220,6 +1229,7 @@ export const PodcastDetailView = ({
       onDownloadEpisode,
       onPlayEpisode,
       onToggleFavorite,
+      showCompletedLabel,
       transcriptStatus,
     ],
   );

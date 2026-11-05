@@ -60,6 +60,14 @@ export function HomePreviewCard({
                 imageAuthToken={imageAuthToken}
                 toneIndex={item.toneIndex}
                 typeLabel={item.sourceType.toUpperCase()}
+                showTypeLabel={
+                  !(
+                    (item.collectionId === "podcast" &&
+                      item.sourceType === "podcast") ||
+                    (item.collectionId === "visual-reading" &&
+                      item.sourceType === "comic")
+                  )
+                }
                 problemLabel={
                   item.isProblem
                     ? t("navigation:dashboard.source.failed")

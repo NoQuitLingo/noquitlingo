@@ -14,13 +14,21 @@ jest.mock("../../../lib/useActiveMobilePersistenceScopeKey", () => ({
 jest.mock("../../../components/nav/NavCards", () => ({
   CoverCard: ({
     title,
+    typeLabel,
+    showTypeLabel = true,
     onCoverReady,
   }: {
     title: string;
+    typeLabel: string;
+    showTypeLabel?: boolean;
     onCoverReady?: () => void;
   }) => {
-    const { View } = require("react-native");
-    return <View testID={`cover-${title}`} onDisplay={onCoverReady} />;
+    const { Text, View } = require("react-native");
+    return (
+      <View testID={`cover-${title}`} onDisplay={onCoverReady}>
+        {showTypeLabel ? <Text>{typeLabel}</Text> : null}
+      </View>
+    );
   },
 }));
 jest.mock("react-native-reanimated", () => ({
@@ -64,6 +72,36 @@ beforeEach(() => {
   mockReducedMotion = false;
   mockCompletions = [];
   jest.clearAllMocks();
+});
+
+it("omits only the badges already named by the Podcasts and Comics sections", () => {
+  const previews: Array<
+    [SourceCard["sourceType"], SourceCard["collectionId"]]
+  > = [
+    ["podcast", "podcast"],
+    ["comic", "visual-reading"],
+    ["epub", "reading"],
+    ["pdf", "reading"],
+    ["audiobook", "audiobook"],
+  ];
+  render(
+    <>
+      {previews.map(([sourceType, collectionId]) => (
+        <HomePreviewCard
+          key={sourceType}
+          source={{ ...source(sourceType), sourceType, collectionId }}
+          imageAuthToken={null}
+          onOpenSource={jest.fn()}
+          resolveRenderCoverUri={(uri) => uri ?? null}
+        />
+      ))}
+    </>,
+  );
+  expect(screen.queryByText("PODCAST")).toBeNull();
+  expect(screen.queryByText("COMIC")).toBeNull();
+  expect(screen.getByText("EPUB")).toBeVisible();
+  expect(screen.getByText("PDF")).toBeVisible();
+  expect(screen.getByText("AUDIOBOOK")).toBeVisible();
 });
 
 it("waits for image display, fades both cards, and promotes the same mounted image and action", () => {

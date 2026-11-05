@@ -110,7 +110,6 @@ export const ActiveDownloadRows = {
           title="Completed Offline Listening Drill"
           metadata="24 MB • 12m"
           artworkUris={[localArtworkDataUri]}
-          isFinished
           isFavorite
           transcriptStatus="completed"
           onPress={noop}

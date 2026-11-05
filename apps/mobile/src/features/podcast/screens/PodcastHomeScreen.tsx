@@ -2055,7 +2055,6 @@ export function PodcastHomeScreen() {
             }
             renderItem={({ item }) => {
               const isFavorite = favoriteEpisodeIdSet.has(item.episode.id);
-              const isFinished = !!item.episode.is_finished;
               const coverImageUrls = resolveDownloadedEpisodeCoverImageUrls(
                 item.episode.image_url,
                 downloadCoverImageByEpisodeId[item.episode.id],
@@ -2072,7 +2071,6 @@ export function PodcastHomeScreen() {
                     { maxUnits: 2, unitDisplay: "short" },
                   )}`}
                   artworkUris={coverImageUrls}
-                  isFinished={isFinished}
                   transcriptStatus={
                     transcriptStatus[item.episode.id] ??
                     item.episode.transcript_status
