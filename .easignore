@@ -1,3 +1,6 @@
+# EAS uses this file instead of all .gitignore files (including nested ones).
+# Keep generated outputs and local-only state excluded here too.
+
 # Python-generated files
 __pycache__/
 *.py[oc]
@@ -8,25 +11,26 @@ wheels/
 
 # Virtual environments and local runtime state
 .venv
-.env
+.env*
+!.env.example
+!.env.*.example
 .lumoralingo/
 *.db
 *.log
 logs/
 
 # Large local-only generated artifacts and caches
-/.local/
+.local/
 /tmp/
 /dictionary-artifacts/
 /.pnpm-store/
 /.mindfs/
-/.tmp/
+.tmp/
 
 # Resources (large dictionary files)
 /resources/*
 !/resources/test_data/
-!apps/desktop/resources/
-!apps/desktop/resources/**
+/apps/desktop/resources/
 
 # Dependencies and package manager noise
 node_modules/
@@ -40,7 +44,8 @@ apps/**/pnpm-lock.yaml
 apps/mobile/build-*
 
 # Build and cache outputs
-.git/
+# EAS checks the bare .git path when removing cloned repository metadata.
+.git
 .turbo/
 .expo/
 .pytest_cache/
@@ -52,6 +57,9 @@ apps/mobile/.turbo/
 apps/mobile/archive/
 apps/mobile/dist/
 apps/mobile/web-build/
+# Native dictionary outputs are rebuilt from the retained Rust/module sources.
+/packages/native/mdict-reader/target/
+/apps/mobile/modules/local-dictionaries/android/src/main/jniLibs/
 apps/desktop/out/
 apps/desktop/dist/
 apps/desktop/release/
@@ -59,6 +67,7 @@ apps/web/dist/
 apps/web/dist-ssr/
 apps/web/test-results/
 apps/web/playwright-report/
+apps/web/storybook-static/
 
 # Backend, docs, and tests are not needed for Android EAS builds.
 /app/
@@ -93,10 +102,14 @@ cert.pem
 
 # Local/editor/tooling state
 .idea
+.vscode
 .agents
 .agent
+.pi
 .opencode
 .claude
+.codex
+.gemini
 .jules
 opencode.json
 .ocx/
