@@ -322,6 +322,8 @@ export function PlayerBarView({
             </Animated.View>
           ) : null}
           <Animated.View
+            testID="mini-player-surface"
+            pointerEvents="box-none"
             style={[styles.surface, surfaceLayoutStyle, surfaceStyle]}
           >
             {/* Only the cover casts this shadow. Keep its soft edges outside
@@ -393,7 +395,14 @@ export function PlayerBarView({
                 />
               </Animated.View>
             </Animated.View>
-            <Animated.View style={[styles.clip, clipLayoutStyle, clipStyle]}>
+            {/* This clip stays full-width after its row slides offscreen.
+                Empty chrome must pass touches to the page underneath; only
+                the dedicated dock target owns input while folded. */}
+            <Animated.View
+              testID="mini-player-expanded-content"
+              pointerEvents={dockHitTarget ? "none" : "box-none"}
+              style={[styles.clip, clipLayoutStyle, clipStyle]}
+            >
               <Animated.View
                 style={[
                   styles.row,

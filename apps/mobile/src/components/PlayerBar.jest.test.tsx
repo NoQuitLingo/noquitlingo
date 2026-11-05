@@ -713,35 +713,53 @@ describe("folded progress dial", () => {
         expect(bar.paddingVertical ?? 0).toBe(padding);
         expect(bar.marginBottom ?? 0).toBe(padding ? -padding : 0);
         expect(target).toMatchObject({ top: inset, bottom: inset });
+        // Native hit testing uses these retained containers, not painted
+        // pixels. Blank space beside the dock must reach the screen below.
+        expect(screen.getByTestId("mini-player-surface")).toHaveProp(
+          "pointerEvents",
+          "box-none",
+        );
+        expect(screen.getByTestId("mini-player-expanded-content")).toHaveProp(
+          "pointerEvents",
+          "none",
+        );
       } finally {
         platformOverride.restore();
       }
     },
   );
 
-  it("expands on tap without navigating or changing playback", () => {
+  it("expands on tap without changing playback and restores the expanded controls", () => {
     const onCollapsedChange = jest.fn();
     const onPress = jest.fn();
     const onTogglePlay = jest.fn();
-    render(
-      <PlayerBarView
-        title="Episode under test"
-        edgeDocking
-        collapsed
-        isPlaying={false}
-        isLoading={false}
-        shouldPauseOnToggle={false}
-        onCollapsedChange={onCollapsedChange}
-        onPress={onPress}
-        onTogglePlay={onTogglePlay}
-        onClose={jest.fn()}
-      />,
-    );
+    const props = {
+      title: "Episode under test",
+      edgeDocking: true,
+      isPlaying: false,
+      isLoading: false,
+      shouldPauseOnToggle: false,
+      onCollapsedChange,
+      onPress,
+      onTogglePlay,
+      onClose: jest.fn(),
+    };
+    const view = render(<PlayerBarView {...props} collapsed />);
     fireEvent.press(screen.getByRole("button", { expanded: false }));
     expect(onCollapsedChange).toHaveBeenCalledWith(false);
     expect(onPress).not.toHaveBeenCalled();
     expect(onTogglePlay).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("Resume podcast")).toBeNull();
+
+    view.rerender(<PlayerBarView {...props} collapsed={false} />);
+    expect(screen.getByTestId("mini-player-expanded-content")).toHaveProp(
+      "pointerEvents",
+      "box-none",
+    );
+    fireEvent.press(screen.getByRole("button", { expanded: true }));
+    fireEvent.press(screen.getByLabelText("Resume podcast"));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(onTogglePlay).toHaveBeenCalledTimes(1);
   });
 
   it.each([
