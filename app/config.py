@@ -79,6 +79,12 @@ class Settings(BaseSettings):
     # The self-host Compose runtime supplies the immutable active Release.
     RELEASE_VERSION: str = ""
     SENTRY_PSEUDONYM_KEY: SecretStr = SecretStr("")
+    # Private fleet health: no data export/collection until explicit operator
+    # configuration. The producer count must match the deployed web processes.
+    OPERATIONS_READ_KEY: SecretStr = SecretStr("")
+    OPERATIONS_EXPECTED_PRODUCERS: int = 0
+    OPERATIONS_SYNTHETIC_USER_ID: int = 0
+    OPERATIONS_SYNTHETIC_EMAIL: SecretStr = SecretStr("")
     # Written by the sidecar entrypoint before app/config imports. Local paths,
     # local profiles and frozen executables also force external reporting off.
     LUMORALINGO_EMBEDDED_BACKEND: bool = False
@@ -91,6 +97,20 @@ class Settings(BaseSettings):
             "READING_PREVIEW_DIAGNOSTICS_ENABLED",
         ),
     )
+
+    @field_validator(
+        "OPERATIONS_EXPECTED_PRODUCERS", "OPERATIONS_SYNTHETIC_USER_ID", mode="before"
+    )
+    @classmethod
+    def validate_operations_integer(cls, value, info):
+        try:
+            parsed = int(str(value).strip())
+        except (ValueError, TypeError):
+            return 0
+        maximum = (
+            64 if info.field_name == "OPERATIONS_EXPECTED_PRODUCERS" else 2_147_483_647
+        )
+        return parsed if 0 <= parsed <= maximum else 0
 
     @field_validator("SENTRY_ENABLED", mode="before")
     @classmethod

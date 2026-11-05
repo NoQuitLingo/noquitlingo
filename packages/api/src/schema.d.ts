@@ -437,6 +437,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/operations/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operations Health */
+        get: operations["operations_health_api_operations_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/diagnostics/preview/sessions": {
         parameters: {
             query?: never;
@@ -10026,6 +10043,13 @@ export interface components {
             /** Data */
             data?: string | null;
         };
+        /** LoginHealth */
+        LoginHealth: {
+            /** Attempts */
+            attempts: number;
+            /** Unexpected Failures */
+            unexpected_failures: number;
+        };
         /** NativeListeningCatchupRequest */
         NativeListeningCatchupRequest: {
             /**
@@ -10102,6 +10126,45 @@ export interface components {
             canonical_source_id?: string | null;
             /** Document Revision */
             document_revision?: string | null;
+        };
+        /** OperationsHealth */
+        OperationsHealth: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /**
+             * Generated At
+             * @description UTC Unix milliseconds
+             */
+            generated_at: number;
+            /**
+             * Window Start
+             * @description UTC Unix milliseconds, inclusive
+             */
+            window_start: number;
+            /**
+             * Window End
+             * @description UTC Unix milliseconds, exclusive
+             */
+            window_end: number;
+            /** Complete */
+            complete: boolean;
+            /**
+             * Coverage
+             * @enum {string}
+             */
+            coverage: "complete" | "warming_up" | "producer_gap" | "disabled";
+            /** Expected Producers */
+            expected_producers: number;
+            /** Active Producers */
+            active_producers: number;
+            /** Release */
+            release: string;
+            login: components["schemas"]["LoginHealth"];
+            verification: components["schemas"]["VerificationHealth"];
         };
         /** OriginalImageSelection */
         OriginalImageSelection: {
@@ -13719,6 +13782,29 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** VerificationHealth */
+        VerificationHealth: {
+            /** Send Attempts */
+            send_attempts: number;
+            /** Send Failures */
+            send_failures: number;
+            /** Redemption Attempts */
+            redemption_attempts: number;
+            /** Unexpected Redemption Failures */
+            unexpected_redemption_failures: number;
+            /**
+             * Delivery Observed
+             * @default false
+             * @constant
+             */
+            delivery_observed: false;
+            /**
+             * Queue Present
+             * @default false
+             * @constant
+             */
+            queue_present: false;
+        };
         /** VocabularyContext */
         VocabularyContext: {
             /** Id */
@@ -14925,6 +15011,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+        };
+    };
+    operations_health_api_operations_health_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Operations-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationsHealth"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -36,6 +36,7 @@ from app.models.content.content_publication_orm import (
 )
 from app.models.core.local_sync_orm import DesktopLocalMutation
 from app.models.core.preferences_orm import UserPreference
+from app.models.core.operations_orm import OperationsBucket, OperationsProducer  # noqa: F401
 from app.models.content.content_orm import (
     ContextResource,
     ContextLearningRecord,

@@ -64,6 +64,7 @@ from app.config import settings
 from app.services.core.email_verification import EmailVerification
 from app.services.core.auth_retry import AuthRetry, retry_error
 from app.services.core.observability import ApplicationError
+from app.services.core.operations_health import bind_login_identity
 from app.services.core.registration_challenge import (
     registration_status,
     verify_protected_challenge,
@@ -285,6 +286,7 @@ async def login(
     Login with email and password.
     Returns access token and refresh token.
     """
+    bind_login_identity(user_data.email)
     user = await authenticate_user(
         session_factory,
         user_data.email,
@@ -335,6 +337,7 @@ async def login_for_access_token(
     """
     OAuth2 compatible token endpoint (uses username field for email).
     """
+    bind_login_identity(form_data.username)
     user = await authenticate_user(
         session_factory,
         form_data.username,

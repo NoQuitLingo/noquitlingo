@@ -40,6 +40,10 @@ from app.services.core.backend_sentry import (
     BackendSentryMiddleware,
     backend_sentry_lifespan,
 )
+from app.services.core.operations_health import (
+    OperationsAuthMiddleware,
+    operations_lifespan,
+)
 from app.services.core.observability import (
     ApplicationError,
     bind_request_context,
@@ -285,7 +289,7 @@ def _report_background_task_failure(task: asyncio.Task) -> None:
 async def lifespan(app: FastAPI):
     async with backend_sentry_lifespan(settings):
         try:
-            async with _owned_application_lifespan(app):
+            async with _owned_application_lifespan(app), operations_lifespan(settings):
                 yield
         except Exception as exc:
             report_exception(logger, "application.lifecycle_failed", exc)
@@ -1349,6 +1353,7 @@ def create_app() -> FastAPI:
     app.add_middleware(UsageContextMiddleware)
     register_request_duration_middleware(app)
     app.add_middleware(BackendSentryMiddleware)
+    app.add_middleware(OperationsAuthMiddleware)
     include_routers(app)
     register_remote_log_route(app)
     mount_frontend(app)

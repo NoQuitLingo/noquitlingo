@@ -32,6 +32,7 @@ from app.models.auth.auth_schemas import (
 from app.models.auth.user_orm import User
 from app.services.core.auth_retry import AuthRetry, remaining_seconds, retry_seconds
 from app.services.core.observability import ApplicationError
+from app.services.core.operations_health import observe
 from app.services.core.registration_challenge import verify_protected_challenge
 
 CODE_TTL = timedelta(minutes=10)
@@ -228,6 +229,27 @@ class EmailVerification:
         client_ip=None,
         security_verified=False,
     ):
+        async with observe("verification_send", user_id=user_id) as observation:
+            result = await self._send_owned(
+                user_id,
+                token_version,
+                turnstile_token=turnstile_token,
+                client_ip=client_ip,
+                security_verified=security_verified,
+            )
+            if result.is_verified:
+                observation.ignore()
+            return result
+
+    async def _send_owned(
+        self,
+        user_id,
+        token_version,
+        *,
+        turnstile_token=None,
+        client_ip=None,
+        security_verified=False,
+    ):
         async with open_async_session(self.sessions) as db:
             user = await self._user(db, user_id, token_version)
             if user.is_verified:
@@ -290,12 +312,17 @@ class EmailVerification:
     async def confirm(
         self, user_id: int, token_version: int, code: str
     ) -> EmailVerificationConfirmed:
+        async with observe("verification_confirm", user_id=user_id) as observation:
+            return await self._confirm_owned(user_id, token_version, code, observation)
+
+    async def _confirm_owned(self, user_id, token_version, code, observation):
         invalid = False
         wait = 0
         attempts_left = 0
         async with open_async_session(self.sessions) as db:
             user = await self._user(db, user_id, token_version, lock=True)
             if user.is_verified:
+                observation.ignore()
                 return EmailVerificationConfirmed()
             now = self.clock()
             wait = remaining_seconds(user.email_verification_retry_at, now)

@@ -15,6 +15,7 @@ from app.core.db import (
 from app.db.local_schema import is_desktop_local_sqlite_database
 from app.models.orm import User
 from app.services.core.auth import verify_token
+from app.services.core.operations_health import bind_verified_identity
 
 # OAuth2 scheme for token extraction from Authorization header
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/token", auto_error=False)
@@ -92,6 +93,7 @@ async def get_current_user(
     if token_user_id is None:
         return None
 
+    bind_verified_identity(cast(int, token_user_id))
     async with open_async_session(session_factory) as db:
         result = await db.execute(
             select(

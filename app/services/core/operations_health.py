@@ -1,0 +1,515 @@
+"""Bounded unsampled service outcomes shared across configured backend processes.
+
+This is not product analytics: no account IDs, email, IP, requests, content or
+exception text are persisted. A missing producer or lost write is a coverage gap.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from contextlib import asynccontextmanager
+from contextvars import Context, ContextVar
+from dataclasses import dataclass
+import hmac
+import re
+import sys
+import time
+from typing import Literal
+from uuid import uuid4
+
+from fastapi import HTTPException
+from sqlalchemy import delete, func, select, tuple_, update
+from starlette.requests import ClientDisconnect
+
+from app.core.db import get_async_session_factory, open_async_session
+from app.db.upsert import insert_for_session
+from app.models.core.operations_orm import OperationsBucket, OperationsProducer
+from app.models.core.operations_schemas import (
+    LoginHealth,
+    OperationsHealth,
+    VerificationHealth,
+)
+from app.services.core.observability import ApplicationError
+
+Operation = Literal["login", "verification_send", "verification_confirm"]
+Outcome = Literal["success", "expected", "unexpected", "ignored"]
+_synthetic_request: ContextVar[bool] = ContextVar(
+    "operations_synthetic_request", default=False
+)
+_http_observation: ContextVar[tuple[Operation, Observation] | None] = ContextVar(
+    "operations_http_observation", default=None
+)
+_current: OperationsCounters | None = None
+
+
+def _secret(value) -> str:
+    return (
+        value.get_secret_value()
+        if hasattr(value, "get_secret_value")
+        else str(value or "")
+    )
+
+
+def enabled(config) -> bool:
+    return bool(
+        32 <= len(_secret(getattr(config, "OPERATIONS_READ_KEY", "")).strip()) <= 512
+        and 1 <= getattr(config, "OPERATIONS_EXPECTED_PRODUCERS", 0) <= 64
+        # Hosted runtime uses PostgreSQL. SQLite native connect hooks cannot
+        # reliably cancel/drain within this nonessential caller budget.
+        and str(getattr(config, "DATABASE_URL", "")).startswith(
+            ("postgresql://", "postgresql+asyncpg://")
+        )
+        and not config.LUMORALINGO_LOCAL_DATABASE_PATH.strip()
+        and not config.LUMORALINGO_LOCAL_PROFILE_ID.strip()
+        and not config.LUMORALINGO_EMBEDDED_BACKEND
+        and not getattr(sys, "frozen", False)
+    )
+
+
+@dataclass
+class Observation:
+    outcome: Outcome = "success"
+
+    def ignore(self) -> None:
+        self.outcome = "ignored"
+
+
+class OperationsCounters:
+    def __init__(self, sessions, config, *, clock=time.time):
+        self.sessions = sessions
+        self.config = config
+        self.clock = clock
+        self.id = uuid4().hex
+        self.started = int(clock())
+        self.last_gap = 0
+        self.pending: dict[object, int] = {}
+        self.jobs: set[asyncio.Task] = set()
+        self.closed = False
+        self.last_cleanup = None
+        release = config.RELEASE_VERSION.strip()
+        self.release = (
+            release
+            if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}", release)
+            else "unknown"
+        )
+
+    def synthetic(self, user_id: int | None = None, email: str | None = None) -> bool:
+        expected_id = self.config.OPERATIONS_SYNTHETIC_USER_ID
+        expected_email = (
+            _secret(self.config.OPERATIONS_SYNTHETIC_EMAIL).strip().casefold()
+        )
+        return bool(
+            (expected_id > 0 and user_id == expected_id)
+            or (
+                expected_email
+                and email
+                and hmac.compare_digest(
+                    expected_email.encode(), email.strip().casefold().encode()
+                )
+            )
+        )
+
+    async def _bounded(self, work, timeout):
+        # Driver cancellation can itself wait for a blocked SQL statement. Keep
+        # that cleanup owned and capped, but never make the request wait for it.
+        now = int(self.clock())
+        if len(self.jobs) >= 4:
+            self.last_gap = max(self.last_gap, now)
+            return None
+        task = asyncio.create_task(work(), name="operations_sql", context=Context())
+        self.jobs.add(task)
+
+        def finished(done):
+            self.jobs.discard(done)
+            if not done.cancelled() and done.exception() is not None:
+                self.last_gap = max(self.last_gap, now)
+
+        task.add_done_callback(finished)
+        try:
+            done, _ = await asyncio.wait({task}, timeout=timeout)
+            if done:
+                if task.cancelled():
+                    self.last_gap = max(self.last_gap, now)
+                    return None
+                return task.result()
+            self.last_gap = max(self.last_gap, now)
+            if not task.cancelling():
+                task.cancel()
+            return None
+        except asyncio.CancelledError:
+            self.last_gap = max(self.last_gap, now)
+            if not task.done() and not task.cancelling():
+                task.cancel()
+            raise
+        except Exception:
+            self.last_gap = max(self.last_gap, now)
+            return None
+
+    async def record(
+        self, operation: Operation, outcome: Outcome, *, synthetic=False
+    ) -> None:
+        if self.closed or not enabled(self.config) or synthetic or outcome == "ignored":
+            return
+        await self._bounded(lambda: self._record(operation, outcome), 0.3)
+
+    async def _record(self, operation: Operation, outcome: Outcome) -> None:
+        now = int(self.clock())
+        pending = object()
+        self.pending[pending] = now
+        try:
+            async with asyncio.timeout(0.25):
+                async with open_async_session(self.sessions) as db:
+                    statement = insert_for_session(db, OperationsBucket).values(
+                        minute=now // 60 * 60,
+                        operation=operation,
+                        outcome=outcome,
+                        release=self.release,
+                        count=1,
+                    )
+                    await db.execute(
+                        statement.on_conflict_do_update(
+                            index_elements=[
+                                OperationsBucket.minute,
+                                OperationsBucket.operation,
+                                OperationsBucket.outcome,
+                                OperationsBucket.release,
+                            ],
+                            set_={"count": OperationsBucket.count + 1},
+                        )
+                    )
+                    await db.commit()
+        except asyncio.CancelledError:
+            self.last_gap = max(self.last_gap, now)
+            raise
+        except Exception:
+            # Never turn an observability storage failure into a failed login.
+            # The next producer heartbeat publishes the loss; stale heartbeats
+            # are also gaps. Do not log SQL parameters or the original exception.
+            self.last_gap = max(self.last_gap, now)
+        finally:
+            self.pending.pop(pending, None)
+
+    @asynccontextmanager
+    async def observe(self, operation: Operation, *, user_id: int | None = None):
+        observation = Observation()
+        try:
+            yield observation
+        except (asyncio.CancelledError, ClientDisconnect):
+            observation.ignore()
+            raise
+        except (ApplicationError, HTTPException) as exc:
+            observation.outcome = (
+                "unexpected"
+                if getattr(exc, "infrastructure_failure", False)
+                else "expected"
+                if exc.status_code < 500 or getattr(exc, "expected", False)
+                else "unexpected"
+            )
+            raise
+        except Exception:
+            observation.outcome = "unexpected"
+            raise
+        finally:
+            # A covered HTTP request owns its one final outcome, including
+            # dependency/response failures. Initial signup sends have no such
+            # owner and must still be counted when registration swallows errors.
+            http_observation = _http_observation.get()
+            if http_observation is not None and http_observation[0] == operation:
+                http_observation[1].outcome = observation.outcome
+                if self.synthetic(user_id):
+                    _synthetic_request.set(True)
+            else:
+                # Business SQL/provider scopes have already unwound.
+                await self.record(
+                    operation, observation.outcome, synthetic=self.synthetic(user_id)
+                )
+
+    async def heartbeat(self) -> bool:
+        return bool(await self._bounded(self._heartbeat, 0.6))
+
+    async def _heartbeat(self) -> bool:
+        now = int(self.clock())
+        try:
+            async with asyncio.timeout(0.5):
+                async with open_async_session(self.sessions) as db:
+                    previous = await db.get(OperationsProducer, self.id)
+                    if (previous is None and now - self.started > 60) or (
+                        previous is not None
+                        and (now - previous.last_seen > 60 or now < previous.last_seen)
+                    ):
+                        self.last_gap = max(self.last_gap, now)
+                    statement = insert_for_session(db, OperationsProducer).values(
+                        id=self.id,
+                        started_at=self.started,
+                        last_seen=now,
+                        last_gap=self.last_gap,
+                        settled_until=min([now, *self.pending.values()]),
+                        stopped_at=None,
+                        release=self.release,
+                    )
+                    await db.execute(
+                        statement.on_conflict_do_update(
+                            index_elements=[OperationsProducer.id],
+                            set_={
+                                "last_seen": now,
+                                "last_gap": self.last_gap,
+                                "settled_until": min([now, *self.pending.values()]),
+                                "stopped_at": None,
+                            },
+                        )
+                    )
+                    hour = now // 3600
+                    if self.last_cleanup != hour:
+                        old = (
+                            select(
+                                OperationsBucket.minute,
+                                OperationsBucket.operation,
+                                OperationsBucket.outcome,
+                                OperationsBucket.release,
+                            )
+                            .where(OperationsBucket.minute < now - 7 * 86400)
+                            .limit(1000)
+                        )
+                        await db.execute(
+                            delete(OperationsBucket).where(
+                                tuple_(
+                                    OperationsBucket.minute,
+                                    OperationsBucket.operation,
+                                    OperationsBucket.outcome,
+                                    OperationsBucket.release,
+                                ).in_(old)
+                            )
+                        )
+                        old_producers = (
+                            select(OperationsProducer.id)
+                            .where(OperationsProducer.last_seen < now - 86400)
+                            .limit(100)
+                        )
+                        await db.execute(
+                            delete(OperationsProducer).where(
+                                OperationsProducer.id.in_(old_producers)
+                            )
+                        )
+                    await db.commit()
+                    self.last_cleanup = hour
+            return True
+        except Exception:
+            self.last_gap = max(self.last_gap, now)
+            return False
+
+    async def run(self) -> None:
+        while True:
+            await self.heartbeat()
+            await asyncio.sleep(20)
+
+    async def close(self) -> None:
+        self.closed = True
+        for task in self.jobs:
+            if not task.cancelling():
+                task.cancel()
+        if self.jobs:
+            await asyncio.wait(self.jobs, timeout=0.5)
+        await self._bounded(self._retire, 0.6)
+
+    async def _retire(self) -> None:
+        try:
+            async with asyncio.timeout(0.5):
+                async with open_async_session(self.sessions) as db:
+                    await db.execute(
+                        update(OperationsProducer)
+                        .where(OperationsProducer.id == self.id)
+                        .values(stopped_at=int(self.clock()))
+                    )
+                    await db.commit()
+        except Exception:
+            pass  # Expiry still makes an unretired producer stale.
+
+    async def snapshot(self) -> OperationsHealth:
+        result = await self._bounded(self._snapshot, 1.1)
+        if result is None:
+            raise RuntimeError("Operational coverage unavailable")
+        return result
+
+    async def _snapshot(self) -> OperationsHealth:
+        now = int(self.clock())
+        # One settled minute lets every fresh producer publish a lost-write
+        # marker before a five-minute window can be declared complete.
+        end = now // 60 * 60 - 60
+        start = end - 300
+        async with asyncio.timeout(1):
+            async with open_async_session(self.sessions) as db:
+                # Read coverage before counts: a producer's settled prefix is
+                # published only after earlier counter writes have unwound.
+                producers = (
+                    await db.execute(
+                        select(
+                            OperationsProducer.started_at,
+                            OperationsProducer.last_seen,
+                            OperationsProducer.last_gap,
+                            OperationsProducer.settled_until,
+                        ).where(
+                            OperationsProducer.stopped_at.is_(None),
+                            OperationsProducer.last_seen >= now - 60,
+                        )
+                    )
+                ).all()
+                rows = (
+                    await db.execute(
+                        select(
+                            OperationsBucket.operation,
+                            OperationsBucket.outcome,
+                            func.sum(OperationsBucket.count),
+                        )
+                        .where(
+                            OperationsBucket.minute >= start,
+                            OperationsBucket.minute < end,
+                        )
+                        .group_by(OperationsBucket.operation, OperationsBucket.outcome)
+                    )
+                ).all()
+        counts = {
+            (operation, outcome): int(count) for operation, outcome, count in rows
+        }
+
+        def count(operation, outcome):
+            return counts.get((operation, outcome), 0)
+
+        def attempts(operation):
+            return count(operation, "success") + count(operation, "unexpected")
+
+        coverage = "complete"
+        if not enabled(self.config):
+            coverage = "disabled"
+        elif (
+            len(producers) != self.config.OPERATIONS_EXPECTED_PRODUCERS
+            or any(
+                row.last_seen > now + 30
+                or row.last_gap >= start
+                or row.settled_until < end
+                for row in producers
+            )
+            or self.last_gap >= start
+        ):
+            coverage = "producer_gap"
+        elif any(row.started_at > start for row in producers):
+            coverage = "warming_up"
+        return OperationsHealth(
+            generated_at=now * 1000,
+            window_start=start * 1000,
+            window_end=end * 1000,
+            complete=coverage == "complete",
+            coverage=coverage,
+            expected_producers=self.config.OPERATIONS_EXPECTED_PRODUCERS,
+            active_producers=len(producers),
+            release=self.release,
+            login=LoginHealth(
+                attempts=attempts("login"),
+                unexpected_failures=count("login", "unexpected"),
+            ),
+            verification=VerificationHealth(
+                send_attempts=attempts("verification_send"),
+                send_failures=count("verification_send", "unexpected"),
+                redemption_attempts=attempts("verification_confirm"),
+                unexpected_redemption_failures=count(
+                    "verification_confirm", "unexpected"
+                ),
+            ),
+        )
+
+
+def current() -> OperationsCounters | None:
+    return _current
+
+
+def bind_login_identity(email: str) -> None:
+    if _current is not None:
+        _synthetic_request.set(_current.synthetic(email=email))
+
+
+def bind_verified_identity(user_id: int) -> None:
+    # Called only after JWT signature/type validation, before the account query.
+    if _current is not None and _http_observation.get() is not None:
+        _synthetic_request.set(_current.synthetic(user_id=user_id))
+
+
+@asynccontextmanager
+async def observe(operation: Operation, *, user_id: int):
+    if _current is None:
+        yield Observation()
+    else:
+        async with _current.observe(operation, user_id=user_id) as observation:
+            yield observation
+
+
+@asynccontextmanager
+async def operations_lifespan(config):
+    global _current
+    if not enabled(config):
+        yield
+        return
+    previous = _current
+    collector = OperationsCounters(get_async_session_factory(), config)
+    _current = collector
+    task = asyncio.create_task(collector.run(), name="operations_heartbeat")
+    try:
+        yield
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        await collector.close()
+        _current = previous
+
+
+class OperationsAuthMiddleware:
+    _operations: dict[str, Operation] = {
+        "/api/auth/login": "login",
+        "/api/auth/token": "login",
+        "/api/auth/email-verification/send": "verification_send",
+        "/api/auth/email-verification/confirm": "verification_confirm",
+    }
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        collector = _current
+        operation = self._operations.get(scope.get("path", ""))
+        if (
+            scope["type"] != "http"
+            or scope.get("method") != "POST"
+            or operation is None
+            or collector is None
+        ):
+            await self.app(scope, receive, send)
+            return
+        observation = Observation()
+        marker = _synthetic_request.set(False)
+        owner = _http_observation.set((operation, observation))
+        status = 500
+        cancelled = False
+
+        async def observed_send(message):
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            await send(message)
+
+        try:
+            await self.app(scope, receive, observed_send)
+        except (asyncio.CancelledError, ClientDisconnect):
+            cancelled = True
+            raise
+        finally:
+            synthetic = _synthetic_request.get()
+            _synthetic_request.reset(marker)
+            _http_observation.reset(owner)
+            if not cancelled:
+                outcome = observation.outcome
+                if status >= 500:
+                    outcome = "unexpected"
+                elif status >= 400 and outcome != "unexpected":
+                    outcome = "expected"
+                await collector.record(operation, outcome, synthetic=synthetic)

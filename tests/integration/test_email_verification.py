@@ -3,6 +3,9 @@
 
 import asyncio
 from datetime import timedelta
+from types import SimpleNamespace
+
+import httpx
 
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
@@ -27,6 +30,7 @@ from app.models.core.managed_storage_orm import ManagedObject
 from app.services.core.auth import create_token_pair
 from app.services.core.email_verification import EmailVerification, verification_error
 from app.services.core.observability import ApplicationError
+from app.services.core import operations_health, registration_challenge
 from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="function")]
@@ -76,6 +80,7 @@ async def verification(library_database, mail_config, monkeypatch):
 
     owner = EmailVerification(sessions, sender=sender, clock=lambda: now[0])
     app = FastAPI()
+    app.add_middleware(operations_health.OperationsAuthMiddleware)
     register_exception_handlers(app)
     app.include_router(router)
     from app.api.security.auth_deps import (
@@ -112,6 +117,110 @@ async def verification(library_database, mail_config, monkeypatch):
 
 def auth(tokens, index=0):
     return {"Authorization": f"Bearer {tokens[index]}"}
+
+
+async def test_operational_outcomes_include_initial_delivery_and_exclude_noops(
+    verification, library_database, monkeypatch
+):
+    from app.db.operations_schema import upgrade_operations
+    from app.models.core.operations_orm import OperationsBucket
+
+    owner, sessions, client, tokens, sent, now = verification
+    engine, _ = library_database
+    async with engine.begin() as connection:
+        await connection.run_sync(upgrade_operations)
+    monkeypatch.setattr(
+        settings, "DATABASE_URL", "postgresql+asyncpg://test-only.invalid/operations"
+    )
+    monkeypatch.setattr(settings, "OPERATIONS_READ_KEY", SecretStr("k" * 48))
+    monkeypatch.setattr(settings, "OPERATIONS_EXPECTED_PRODUCERS", 1)
+    monkeypatch.setattr(settings, "OPERATIONS_SYNTHETIC_USER_ID", 0)
+    monkeypatch.setattr(settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "")
+    monkeypatch.setattr(settings, "LUMORALINGO_LOCAL_PROFILE_ID", "")
+    monkeypatch.setattr(settings, "LUMORALINGO_EMBEDDED_BACKEND", False)
+    collector = operations_health.OperationsCounters(
+        sessions, settings, clock=lambda: now[0].timestamp()
+    )
+    monkeypatch.setattr(operations_health, "_current", collector)
+    await owner.send_initial(1, 0)
+    invalid = await client.post(
+        "/api/auth/email-verification/confirm",
+        json={"code": "000000"},
+        headers=auth(tokens),
+    )
+    assert invalid.status_code == 400
+    now[0] += timedelta(seconds=61)
+    for _ in range(2):
+        assert (
+            await client.post(
+                "/api/auth/email-verification/confirm",
+                json={"code": sent[0][1]},
+                headers=auth(tokens),
+            )
+        ).status_code == 200
+    assert (
+        await client.post(
+            "/api/auth/email-verification/send",
+            headers=auth(tokens),
+        )
+    ).status_code == 200
+    assert len(sent) == 1
+
+    async def failed_provider(*_args):
+        raise verification_error("unavailable", 503)
+
+    owner.sender = failed_provider
+    with pytest.raises(ApplicationError) as unavailable:
+        await owner.send_initial(2, 0)
+    assert unavailable.value.status_code == 503
+    # A Siteverify outage keeps the anti-enumeration/backoff HTTP contract,
+    # but is not an ordinary bad-token rejection in private service health.
+    monkeypatch.setattr(settings, "AUTH_TURNSTILE_REQUIRED", True)
+    monkeypatch.setattr(registration_challenge, "_configuration_ready", lambda: True)
+    provider_status = [503]
+    real_client = httpx.AsyncClient
+    transport = httpx.MockTransport(
+        lambda _request: httpx.Response(
+            provider_status[0],
+            json={"success": False, "error-codes": ["invalid-input-response"]},
+        )
+    )
+    monkeypatch.setattr(
+        registration_challenge,
+        "httpx",
+        SimpleNamespace(
+            AsyncClient=lambda **kwargs: real_client(transport=transport, **kwargs),
+            HTTPError=httpx.HTTPError,
+        ),
+    )
+    for status in (503, 200):
+        provider_status[0] = status
+        now[0] += timedelta(seconds=61)
+        response = await client.post(
+            "/api/auth/email-verification/send",
+            headers=auth(tokens, 1),
+            json={"turnstile_token": "owned-test-proof"},
+        )
+        assert response.status_code == 429
+        assert response.json()["error"] == "auth.security.retry"
+        assert "infrastructure_failure" not in response.text
+    async with sessions() as db:
+        rows = (
+            await db.execute(
+                sa.select(
+                    OperationsBucket.operation,
+                    OperationsBucket.outcome,
+                    sa.func.sum(OperationsBucket.count),
+                ).group_by(OperationsBucket.operation, OperationsBucket.outcome)
+            )
+        ).all()
+    assert sorted(rows) == [
+        ("verification_confirm", "expected", 1),
+        ("verification_confirm", "success", 1),
+        ("verification_send", "expected", 1),
+        ("verification_send", "success", 1),
+        ("verification_send", "unexpected", 2),
+    ]
 
 
 async def test_authenticated_send_confirm_and_profile(verification):

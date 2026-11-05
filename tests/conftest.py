@@ -26,6 +26,9 @@ os.environ["RESEND_API_KEY"] = ""
 os.environ["SENTRY_ENABLED"] = "false"
 os.environ["SENTRY_DSN"] = ""
 os.environ["SENTRY_PSEUDONYM_KEY"] = ""
+# Fleet-health tests supply their own isolated database/configuration.
+os.environ["OPERATIONS_READ_KEY"] = ""
+os.environ["OPERATIONS_EXPECTED_PRODUCERS"] = "0"
 
 _PROVIDER_CREDENTIAL_ENV_NAMES = (
     "DEEPSEEK_API_KEY",

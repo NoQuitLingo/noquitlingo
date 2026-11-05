@@ -15,6 +15,14 @@ SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 REGISTRATION_ACTION = "registration"
 
 
+class SecurityCheckFailure(HTTPException):
+    """Preserve the public denial while classifying infrastructure privately."""
+
+    def __init__(self, *, infrastructure_failure=False):
+        super().__init__(403, "Registration security check failed.")
+        self.infrastructure_failure = infrastructure_failure
+
+
 def _configuration_ready() -> bool:
     secret = settings.TURNSTILE_SECRET_KEY.get_secret_value()
     hosts = settings.TURNSTILE_ALLOWED_HOSTNAMES
@@ -75,10 +83,10 @@ async def verify_registration_challenge(
 ) -> None:
     if not settings.AUTH_TURNSTILE_REQUIRED:
         return
-    forbidden = HTTPException(
-        status_code=403, detail="Registration security check failed."
-    )
-    if not _configuration_ready() or not token or len(token) > 2048:
+    forbidden = SecurityCheckFailure()
+    if not _configuration_ready():
+        raise SecurityCheckFailure(infrastructure_failure=True)
+    if not token or len(token) > 2048:
         raise forbidden
     data = {
         "secret": settings.TURNSTILE_SECRET_KEY.get_secret_value(),
@@ -99,11 +107,24 @@ async def verify_registration_challenge(
                 response.raise_for_status()
                 result = response.json()
     except (httpx.HTTPError, ValueError, TimeoutError):
-        raise forbidden from None
+        raise SecurityCheckFailure(infrastructure_failure=True) from None
+    if not isinstance(result, dict) or not isinstance(result.get("success"), bool):
+        raise SecurityCheckFailure(infrastructure_failure=True)
+    if result["success"] is False:
+        codes = result.get("error-codes")
+        expected_codes = {
+            "missing-input-response",
+            "invalid-input-response",
+            "timeout-or-duplicate",
+        }
+        expected = (
+            isinstance(codes, list)
+            and bool(codes)
+            and all(isinstance(code, str) and code in expected_codes for code in codes)
+        )
+        raise SecurityCheckFailure(infrastructure_failure=not expected)
     if (
-        not isinstance(result, dict)
-        or result.get("success") is not True
-        or result.get("action") != REGISTRATION_ACTION
+        result.get("action") != REGISTRATION_ACTION
         or result.get("hostname") not in settings.TURNSTILE_ALLOWED_HOSTNAMES
     ):
         raise forbidden
@@ -118,6 +139,10 @@ async def verify_protected_challenge(token, client_ip, retries) -> None:
     await retries.check("security", client_ip)
     try:
         await verify_registration_challenge(token, client_ip)
-    except HTTPException:
+    except HTTPException as exc:
         seconds = await retries.fail("security", client_ip)
-        raise retry_error("security", seconds) from None
+        raise retry_error(
+            "security",
+            seconds,
+            infrastructure_failure=getattr(exc, "infrastructure_failure", False),
+        ) from None

@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from pydantic import BaseModel
 
 from app.core.db import get_db_health
@@ -16,7 +16,8 @@ class ReadinessResponse(BaseModel):
 
 
 @router.get("/readyz", response_model=ReadinessResponse)
-async def get_readyz() -> ReadinessResponse:
+async def get_readyz(response: Response) -> ReadinessResponse:
+    response.headers["Cache-Control"] = "no-store"
     return ReadinessResponse(
         status="ready",
         timestamp=datetime.now(timezone.utc).isoformat(),

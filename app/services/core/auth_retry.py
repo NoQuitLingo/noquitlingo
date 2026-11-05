@@ -34,10 +34,13 @@ def remaining_seconds(deadline, now) -> int:
     return max(0, math.ceil((deadline - now).total_seconds())) if deadline else 0
 
 
-def retry_error(action: str, seconds: int) -> ApplicationError:
+def retry_error(
+    action: str, seconds: int, *, infrastructure_failure: bool = False
+) -> ApplicationError:
     return ApplicationError(
         code=f"auth.{action}.retry",
         status_code=429,
+        infrastructure_failure=infrastructure_failure,
         safe_message="Please wait before trying again. Your entries have been kept.",
         retryable=True,
         safe_params={"retry_after_seconds": seconds},

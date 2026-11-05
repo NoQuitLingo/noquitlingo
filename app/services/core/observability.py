@@ -90,6 +90,7 @@ class ApplicationError(HTTPException):
         safe_message: str,
         retryable: bool = False,
         expected: bool = False,
+        infrastructure_failure: bool = False,
         diagnostic_fields: Mapping[str, Any] | None = None,
         safe_params: Mapping[str, Any] | None = None,
         headers: Mapping[str, str] | None = None,
@@ -100,6 +101,8 @@ class ApplicationError(HTTPException):
         self.safe_message = str(safe_message)
         self.retryable = bool(retryable)
         self.expected = bool(expected)
+        # Internal operational classification; never part of the HTTP payload.
+        self.infrastructure_failure = bool(infrastructure_failure)
         self.diagnostic_fields = dict(diagnostic_fields or {})
         self.safe_params = dict(safe_params or {})
         self.headers = {str(key): str(value) for key, value in (headers or {}).items()}

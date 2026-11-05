@@ -180,3 +180,51 @@ Use the diagnostic `operation`, `category`, `status`, and stable `code` fields t
 Runtime census, event-loop lag, and cache pressure are backend stdout events.
 Their field definitions and triage flow live in
 `docs/playbooks/runtime-cache-diagnostics.md`.
+
+## Private fleet health (not product analytics)
+
+`app/services/core/operations_health.py` owns low-cardinality, unsampled SQL
+minute counters for login and six-digit verification sends/redemption. It never
+stores identity, content, request data, exception text or a user activity history.
+Expected credential/code rejection, throttling and dedicated synthetics do not
+enter failure-rate denominators. HTTP ownership includes account-dependency and
+response failures without double-counting service observations. Initial signup
+mail is counted even when registration preserves the account on failure;
+already-verified no-ops do not count as attempts. Siteverify infrastructure failures
+remain unexpected internally even when public anti-enumeration/backoff returns 429.
+
+`GET /api/operations/health` requires a separate `X-Lumora-Operations-Key`, not an
+ordinary user token, and is private/no-store. The key must have at least 32 characters;
+`OPERATIONS_EXPECTED_PRODUCERS` must explicitly match every deployed web process.
+Both are disabled by default. Activation requires hosted PostgreSQL; SQLite is
+not an operational exporter because native connection initialization cannot
+reliably cancel within this caller budget. Local-Only/profile/embedded/frozen
+backends force export off even with inherited credentials. Apply the additive operations
+migration before enabling it. The template belongs to runtime 2.1.14 or later.
+
+Every process publishes a bounded 20-second heartbeat. Missing/stale/unexpected
+producer counts, clock gaps, lost writes and warm-up make `complete=false`; missing
+data is never a valid zero-failure rate. Closed five-minute windows have a
+one-minute settling lag so fresh producers can publish lost-write markers. A
+producer also attests a settled prefix that cannot advance past pending counter
+writes, including driver cancellation cleanup. Initial coverage therefore needs
+at least six minutes, with minute-boundary alignment.
+The expected producer count is an operator assertion: update it with topology,
+keep all replicas on the instrumented version/configuration, and never claim that
+one process can discover an unconfigured replica elsewhere. Metrics writes are
+bounded and cannot turn a successful login into a failed one. Counter SQL has a
+250 ms deadline and a 300 ms caller wait; slow driver cancellation stays owned
+within a four-job cap rather than holding the request. Coverage becomes unknown
+on loss or overload. These jobs run without inherited request/identity contexts
+and stop before application resource teardown. Existing auth SQL still closes
+before bcrypt or provider I/O; observations write after business scopes unwind. There is no per-user event queue or sampled trace
+count used as a denominator.
+
+Set `OPERATIONS_SYNTHETIC_USER_ID` and `OPERATIONS_SYNTHETIC_EMAIL` only for the
+owned monitoring account; these are comparison inputs, not persisted metric
+labels. The monitoring Worker exercises ordinary auth/admission and preprocessed
+fixtures. Never globally bypass auth or infer synthetics from an email pattern.
+Counts survive process restarts; a new producer warms up conservatively. Retention
+targets seven days with bounded hourly pruning. Resend acceptance is not inbox
+delivery; delivery/bounce signals and the real-inbox canary require separate setup.
+No mail queue is asserted for the current direct-send implementation.
