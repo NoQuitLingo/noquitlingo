@@ -1580,9 +1580,9 @@ export function PodcastHomeScreen() {
           <FlatList
             key="podcast-library-grid"
             // With two columns these limits count rows, not individual covers.
-            // Start with six cards and add one row at a time so offscreen image
-            // mounts don't hold up the visible covers' display callbacks.
-            initialNumToRender={3}
+            // Seed two rows; native layout and scrolling admit the rest.
+            // A third, offscreen row must not delay the first artwork commit.
+            initialNumToRender={2}
             maxToRenderPerBatch={1}
             windowSize={3}
             data={sortedSubscriptions}

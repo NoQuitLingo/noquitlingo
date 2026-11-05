@@ -1,6 +1,11 @@
 import React from "react";
 import { act, cleanupAsync, render } from "@testing-library/react-native";
 import { SavedTabQueriesWarmup } from "./SavedTabQueriesWarmup";
+import { SavedLibraryEntryWarmup } from "./SavedLibraryEntryWarmup";
+
+jest.mock("./SavedLibraryEntryWarmup", () => ({
+  SavedLibraryEntryWarmup: jest.fn(() => null),
+}));
 
 const mockWarmup = jest.fn();
 const mockReviewWarmup = jest.fn();
@@ -26,6 +31,7 @@ const mockCancel = jest.fn();
 beforeEach(() => {
   mockWarmup.mockClear();
   mockReviewWarmup.mockClear();
+  jest.mocked(SavedLibraryEntryWarmup).mockClear();
   mockCancel.mockClear();
   globalThis.requestIdleCallback = jest.fn((callback) => {
     runIdle = callback;
@@ -44,10 +50,12 @@ it("does no work or rendering until the idle callback and uses saved-data observ
   expect(view.toJSON()).toBeNull();
   expect(mockWarmup).not.toHaveBeenCalled();
   expect(mockReviewWarmup).not.toHaveBeenCalled();
+  expect(SavedLibraryEntryWarmup).not.toHaveBeenCalled();
   await act(async () =>
     runIdle({ didTimeout: false, timeRemaining: () => 10 }),
   );
   expect(view.toJSON()).toBeNull();
+  expect(SavedLibraryEntryWarmup).toHaveBeenCalled();
   expect(mockReviewWarmup).toHaveBeenCalledWith(
     expect.objectContaining({ cache: mockCache, locale: "en-US" }),
   );
@@ -66,4 +74,5 @@ it("cancels unmounted Home's scheduled warmup", async () => {
   expect(mockCancel).toHaveBeenCalledWith(42);
   expect(mockWarmup).not.toHaveBeenCalled();
   expect(mockReviewWarmup).not.toHaveBeenCalled();
+  expect(SavedLibraryEntryWarmup).not.toHaveBeenCalled();
 });

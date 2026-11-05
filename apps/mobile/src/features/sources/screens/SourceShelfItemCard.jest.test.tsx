@@ -7,7 +7,11 @@ import {
   screen,
   within,
 } from "@testing-library/react-native";
-import { ReduceMotion, withTiming } from "react-native-reanimated";
+import {
+  ReduceMotion,
+  useReducedMotion,
+  withTiming,
+} from "react-native-reanimated";
 import type { SourceShelfItem } from "@lumoralingo/api";
 import { motionTokens } from "../../../styles/tokens";
 import { SourceShelfItemCard } from "./SourceShelfItemCard";
@@ -36,6 +40,7 @@ jest.mock("react-native-reanimated", () => ({
   // The stock mock allocates a new value on every render; the native hook keeps
   // one per mount. Preserve that contract when checking animation replay.
   useSharedValue: (value: number) => require("react").useRef({ value }).current,
+  useReducedMotion: jest.fn(() => false),
   withTiming: jest.fn((value) => value),
 }));
 
@@ -75,7 +80,10 @@ const placeholder = () =>
     includeHiddenElements: true,
   });
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.mocked(useReducedMotion).mockReturnValue(false);
+});
 
 it("confines the placeholder to artwork and exposes metadata/actions before native display", () => {
   const onSelectItem = jest.fn();
@@ -103,7 +111,16 @@ it("confines the placeholder to artwork and exposes metadata/actions before nati
     right: 0,
     opacity: 1,
   });
-  expect(image.props.transition).toBe(0);
+  expect(image.props.transition).toBe(motionTokens.duration.standard);
+  // Native paint must not wait for the display callback to retire an overlay.
+  expect(
+    screen.getAllByTestId(
+      /^(source-shelf-cover-placeholder|shelf-native-cover)$/,
+      {
+        includeHiddenElements: true,
+      },
+    ),
+  ).toEqual([placeholder(), image]);
   expect(withTiming).not.toHaveBeenCalled();
   expect(screen.getByText("Book 1")).toBeVisible();
   // The absolute-fill placeholder shares only the image's cover parent, not
@@ -135,6 +152,12 @@ it("confines the placeholder to artwork and exposes metadata/actions before nati
     }),
   );
   expect(screen.getByTestId("shelf-native-cover")).toBe(image);
+});
+
+it("disables the native cover fade for reduced motion", () => {
+  jest.mocked(useReducedMotion).mockReturnValue(true);
+  render(card(book(1)));
+  expect(screen.getByTestId("shelf-native-cover").props.transition).toBe(0);
 });
 
 it.each([false, true])(

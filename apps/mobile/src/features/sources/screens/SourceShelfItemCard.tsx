@@ -13,6 +13,7 @@ import Animated, {
   Easing,
   ReduceMotion,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
@@ -65,9 +66,9 @@ type SourceShelfItemCardProps = {
   onSelectItem: (item: SourceShelfItem) => void;
 };
 
-/** LegendList can reuse the outer card component across source shelves. Keep the
- * readiness state in an identity-keyed child so an old native bitmap is covered
- * before the next item starts loading, without remounting the shelf itself. */
+/** LegendList can reuse the outer card component across source shelves. Remount
+ * the native image and readiness state together when its identity changes, so
+ * the previous bitmap cannot survive while the next item loads. */
 export const SourceShelfItemCard = memo(function SourceShelfItemCard(
   props: SourceShelfItemCardProps,
 ) {
@@ -92,6 +93,7 @@ function SourceShelfItemCardContent({
 }: SourceShelfItemCardProps) {
   const themedStyles = useThemedStyles(styles);
   const { colors } = useMobileTheme();
+  const reducedMotion = useReducedMotion();
   const { formatter, t } = useI18n();
   const coverImageUrl = resolveSourceListCoverUrl(item);
   const coverImageSource = buildSourceCoverImageSource(
@@ -135,9 +137,9 @@ function SourceShelfItemCardContent({
 
   useEffect(() => {
     if (!settled) return;
-    // Fade only the cover placeholder, never gate metadata or slide/scale
-    // the book in the swipe direction. Keep the
-    // sized image mounted throughout, without a second Expo image transition.
+    // Retire the backing skeleton after display/terminal acknowledgment. It
+    // sits behind the image: a busy JS thread must not conceal a bitmap that
+    // native decoding has already presented. Generated covers still fade here.
     placeholderOpacity.value = withTiming(0, {
       duration: motionTokens.duration.standard,
       easing: Easing.out(Easing.cubic),
@@ -220,18 +222,6 @@ function SourceShelfItemCardContent({
                   title={item.title}
                 />
               ) : null}
-              {coverImageSource ? (
-                <CachedCoverImage
-                  source={coverImageSource}
-                  style={StyleSheet.absoluteFill}
-                  contentFit="cover"
-                  recyclingKey={coverImageUrl}
-                  transition={0}
-                  onDisplay={handleDisplay}
-                  onSettled={handleSettled}
-                  onUnavailable={handleUnavailable}
-                />
-              ) : null}
               <Animated.View
                 testID="source-shelf-cover-placeholder"
                 pointerEvents="none"
@@ -241,6 +231,20 @@ function SourceShelfItemCardContent({
               >
                 <SourceShelfSkeletonCover />
               </Animated.View>
+              {coverImageSource ? (
+                <CachedCoverImage
+                  source={coverImageSource}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  recyclingKey={coverImageUrl}
+                  transition={
+                    reducedMotion ? 0 : motionTokens.duration.standard
+                  }
+                  onDisplay={handleDisplay}
+                  onSettled={handleSettled}
+                  onUnavailable={handleUnavailable}
+                />
+              ) : null}
             </View>
             {indexState ? (
               <View

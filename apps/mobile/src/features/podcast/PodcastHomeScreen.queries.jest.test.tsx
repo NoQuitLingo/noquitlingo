@@ -1333,14 +1333,14 @@ it("bounds mounted subscription rows and makes later feeds reachable with the re
   expect(list).toBeDefined();
   expect(screen.getByText("Bounded feed 0")).toBeTruthy();
   expect(screen.queryByText("Bounded feed 100")).toBeNull();
-  // Two-column FlatList limits are rows: only six initial covers, not twelve.
-  expect(screen.queryAllByText(/^Bounded feed /)).toHaveLength(6);
+  // Two-column FlatList seeds four covers; all later rows stay in its data.
+  expect(screen.queryAllByText(/^Bounded feed /)).toHaveLength(4);
   const scroll = within(list!).UNSAFE_getByType(ScrollView);
   expect(scroll).toBeDefined();
   fireEvent(scroll!, "layout", {
     nativeEvent: { layout: { height: 800, width: 390, x: 0, y: 0 } },
   });
-  for (let id = 0; id < 6; id += 2) {
+  for (let id = 0; id < 4; id += 2) {
     fireEvent(screen.getByText(`Bounded feed ${id}`), "layout", {
       nativeEvent: {
         layout: { height: 200, width: 390, x: 0, y: (id / 2) * 200 },

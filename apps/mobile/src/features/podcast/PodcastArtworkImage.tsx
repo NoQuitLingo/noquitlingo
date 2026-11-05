@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { StyleSheet, type StyleProp, type ViewStyle, View } from "react-native";
 import { type ImageProps } from "expo-image";
+import { useReducedMotion } from "react-native-reanimated";
 import { CachedCoverImage } from "../../components/CachedCoverImage";
 import { MobileLibraryCoverPlaceholder } from "../../components/library/MobileLibraryCoverPlaceholder";
 import { Headphones } from "lucide-react-native";
@@ -10,6 +11,7 @@ import {
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
+import { motionTokens } from "../../styles/tokens";
 type PodcastArtworkImageProps = {
   uri?: string | null;
   cacheOnly?: boolean;
@@ -89,6 +91,7 @@ function PodcastArtworkImageContent({
   imageUris: string[];
 }) {
   const { colors } = useMobileTheme();
+  const reducedMotion = useReducedMotion();
   const themedStyles = useThemedStyles(styles);
   const [failedUris, setFailedUris] = useState<string[]>([]);
   const [displayState, setDisplayState] = useState<
@@ -113,6 +116,14 @@ function PodcastArtworkImageContent({
     >
       {showFallback ? (
         <Headphones size={fallbackIconSize} color={colors.text.muted} />
+      ) : null}
+      {/* Native decoding owns the image fade. The backing skeleton must not
+          wait above an already-presented bitmap for JS to acknowledge display. */}
+      {revealOnDisplay ? (
+        <MobileLibraryCoverPlaceholder
+          ready={!imageUri || displayState !== "loading"}
+          testID="podcast-artwork-placeholder"
+        />
       ) : null}
       {imageUri ? (
         <CachedCoverImage
@@ -151,13 +162,13 @@ function PodcastArtworkImageContent({
           source={{ uri: imageUri }}
           style={[themedStyles.imageFill, style]}
           testID={testID}
-          transition={revealOnDisplay ? 0 : undefined}
-        />
-      ) : null}
-      {revealOnDisplay ? (
-        <MobileLibraryCoverPlaceholder
-          ready={!imageUri || displayState !== "loading"}
-          testID="podcast-artwork-placeholder"
+          transition={
+            revealOnDisplay
+              ? reducedMotion
+                ? 0
+                : motionTokens.duration.standard
+              : undefined
+          }
         />
       ) : null}
     </View>

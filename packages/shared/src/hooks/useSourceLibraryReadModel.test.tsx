@@ -9,6 +9,7 @@ const accountB = createCacheScope("https://backend.test", "b");
 import { sourceLibraryStateResource } from "../clientCache/resources/sourceLibrary";
 import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
 import { useSourceLibraryReadModel } from "./useSourceLibraryReadModel";
+import { useLibraryEntryWarmup } from "./useLibraryEntryWarmup";
 import { createHookLocalDataFixture } from "./testing/localDataFixture";
 import { projectedRecord } from "../localData/records";
 import {
@@ -141,6 +142,59 @@ afterEach(async () => {
 });
 
 describe("source library content and short-lived state model", () => {
+  it("restores the exact entry queries locally and retires warmed data with admission", async () => {
+    await warm();
+    request.mockClear();
+    local.runtime.setAvailable(true);
+    const synchronize = vi.spyOn(local.runtime, "synchronize");
+    let saved!: ReturnType<typeof useLibraryEntryWarmup>;
+    function WarmEntry() {
+      saved = useLibraryEntryWarmup({
+        cache,
+        request,
+        locale: "en-US",
+        sourceId,
+        pageSize: 2,
+        queryClient: runtime.client,
+      });
+      return null;
+    }
+    await act(async () => {
+      renderer = create(<WarmEntry />);
+    });
+    await flush();
+    expect(saved.books?.[0]?.title).toBe("Book");
+    expect(saved.feeds).toBeUndefined();
+    expect(saved.recentlyPlayed).toBeUndefined();
+    expect(synchronize).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+
+    local.runtime.setAvailable(false);
+    act(() => {
+      renderer!.update(
+        <>
+          <WarmEntry />
+          <View />
+        </>,
+      );
+    });
+    // The first foreground render already has the saved page, without waiting
+    // for another native query or treating a missing Podcast snapshot as empty.
+    expect(model.data.hasPage).toBe(true);
+    expect(model.data.sources[0]?.items[0]?.title).toBe("Book");
+    // Leave only the warm owner: the foreground state query is deliberately
+    // still allowed to validate a newly selected account over HTTP.
+    act(() => renderer!.update(<WarmEntry />));
+    await flush();
+    request.mockClear();
+    await act(async () => cache.setScope(accountB));
+    await flush();
+    expect(saved.books).toBeUndefined();
+    expect(saved.feeds).toBeUndefined();
+    expect(saved.recentlyPlayed).toBeUndefined();
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("ignores unrelated preparation commits while observing directory publication", async () => {
     await warm();
     local.runtime.setAvailable(false);
@@ -723,60 +777,85 @@ describe("source library content and short-lived state model", () => {
     expect(model.data.hasNextPage).toBe(false);
   });
 
-  it("retains admitted books while the next local window is read and coalesces end-reached callbacks", async () => {
-    const full = library();
-    full.sources[0].item_count = 6;
-    full.sources[0].items = Array.from({ length: 6 }, (_, index) => ({
-      ...full.sources[0].items[0],
-      item_db_id: index + 1,
-      item_id: `book-${index + 1}`,
-      title: `Book ${index + 1}`,
-    }));
-    request.mockImplementation(async () => Response.json(full));
-    await mount();
-    expect(model.data.sources[0].items).toHaveLength(2);
-    const transportCount = request.mock.calls.length;
-    let release!: () => void;
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const read = local.storage.query.bind(local.storage);
-    const observedWindowSizes: number[] = [];
-    vi.spyOn(local.storage, "query").mockImplementation(
-      async (scope, query) => {
-        if (query.collection === "library-items") {
-          observedWindowSizes.push(query.ids?.length ?? 0);
-          await pending;
+  it.each([false, true])(
+    "retains admitted books while the local window grows (idle observer: %s)",
+    async (withWarmup) => {
+      const full = library();
+      full.sources[0].item_count = 6;
+      full.sources[0].items = Array.from({ length: 6 }, (_, index) => ({
+        ...full.sources[0].items[0],
+        item_db_id: index + 1,
+        item_id: `book-${index + 1}`,
+        title: `Book ${index + 1}`,
+      }));
+      request.mockImplementation(async () => Response.json(full));
+      await mount();
+      if (withWarmup) {
+        function WarmEntry() {
+          useLibraryEntryWarmup({
+            cache,
+            request,
+            locale: "en-US",
+            sourceId,
+            pageSize: 2,
+            queryClient: runtime.client,
+          });
+          return null;
         }
-        return read(scope, query);
-      },
-    );
-    try {
-      await act(async () => {
-        await model.actions.loadMore();
-      });
-      await flush();
-      expect(model.data.hasPage).toBe(true);
+        await act(async () => {
+          renderer!.update(
+            <>
+              <View />
+              <WarmEntry />
+            </>,
+          );
+        });
+        await flush();
+      }
       expect(model.data.sources[0].items).toHaveLength(2);
-      expect(renderer!.toJSON()).toBe("Book 1");
-      expect(model.data.isLoading).toBe(false);
-      expect(model.data.isLoadingMore).toBe(true);
-      await act(async () => {
-        await Promise.all(
-          Array.from({ length: 10 }, () => model.actions.loadMore()),
-        );
+      const transportCount = request.mock.calls.length;
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
       });
-      await flush();
-      expect(observedWindowSizes).toEqual([4]);
-      await act(async () => {
+      const read = local.storage.query.bind(local.storage);
+      const observedWindowSizes: number[] = [];
+      vi.spyOn(local.storage, "query").mockImplementation(
+        async (scope, query) => {
+          if (query.collection === "library-items") {
+            observedWindowSizes.push(query.ids?.length ?? 0);
+            await pending;
+          }
+          return read(scope, query);
+        },
+      );
+      try {
+        await act(async () => {
+          await model.actions.loadMore();
+        });
+        await flush();
+        expect(model.data.hasPage).toBe(true);
+        expect(model.data.sources[0].items).toHaveLength(2);
+        expect(renderer!.toJSON()).toBe("Book 1");
+        expect(model.data.isLoading).toBe(false);
+        expect(model.data.isLoadingMore).toBe(true);
+        await act(async () => {
+          await Promise.all(
+            Array.from({ length: 10 }, () => model.actions.loadMore()),
+          );
+        });
+        await flush();
+        expect(observedWindowSizes).toEqual([4]);
+        await act(async () => {
+          release();
+        });
+        await flush();
+        expect(model.data.sources[0].items).toHaveLength(4);
+        expect(model.data.isLoadingMore).toBe(false);
+        expect(request).toHaveBeenCalledTimes(transportCount);
+      } finally {
         release();
-      });
-      await flush();
-      expect(model.data.sources[0].items).toHaveLength(4);
-      expect(model.data.isLoadingMore).toBe(false);
-      expect(request).toHaveBeenCalledTimes(transportCount);
-    } finally {
-      release();
-    }
-  });
+      }
+    },
+  );
 });

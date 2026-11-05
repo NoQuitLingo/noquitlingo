@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
@@ -38,7 +38,19 @@ interface PodcastPlaylistModalProps {
   onSelectPlaylist: (playlistId: string, shouldInclude: boolean) => void;
 }
 
-export function PodcastPlaylistModal({
+export function PodcastPlaylistModal(props: PodcastPlaylistModalProps) {
+  const opened = useRef(props.visible);
+  useLayoutEffect(() => {
+    if (props.visible) opened.current = true;
+  }, [props.visible]);
+  // Do not build the chooser on library entry. After its first presentation,
+  // retain the same body so the frame still owns closing motion and state reset.
+  return props.visible || opened.current ? (
+    <PodcastPlaylistModalContent {...props} />
+  ) : null;
+}
+
+function PodcastPlaylistModalContent({
   visible,
   episodeId,
   playlists,

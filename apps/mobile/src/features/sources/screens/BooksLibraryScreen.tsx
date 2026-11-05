@@ -92,8 +92,10 @@ import {
 import { markStartupPhase } from "../../diagnostics/startupTimeline";
 import { observeLibraryView } from "../../diagnostics/libraryReadTrace";
 
-const LOCAL_LIBRARY_PAGE_SIZE = 36;
-const BOOKS_LIBRARY_SOURCE_ID = "builtin:reading:local";
+import {
+  LOCAL_LIBRARY_PAGE_SIZE,
+  BOOKS_LIBRARY_SOURCE_ID,
+} from "../booksLibraryQuery";
 
 function toLibraryItemActivityResource(
   item: SourceShelfItem,

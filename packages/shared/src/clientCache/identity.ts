@@ -81,12 +81,23 @@ export function createCacheKey(
   return key;
 }
 
-/** Portable to Hermes without relying on TextEncoder being installed globally. */
+/** Count without allocating encoded bytes or requiring a global TextEncoder. */
 export function utf8ByteLength(value: string): number {
+  // Most persisted JSON is ASCII. Native scanning avoids a Hermes string
+  // iterator (and a temporary string) for every character during restoration.
+  if (!/[^\x00-\x7f]/.test(value)) return value.length;
   let bytes = 0;
-  for (const character of value) {
-    const code = character.codePointAt(0)!;
-    bytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x7f) bytes++;
+    else if (code <= 0x7ff) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        index++;
+      } else bytes += 3;
+    } else bytes += 3;
   }
   return bytes;
 }

@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react-native";
 
 import { PodcastPlaylistModal } from "./PodcastPlaylistModal";
+import { usePodcastPlaylistCovers } from "./usePodcastPlaylistCovers";
 
 jest.mock("lucide-react-native", () => ({
   Check: "Check",
@@ -18,9 +19,9 @@ jest.mock("lucide-react-native", () => ({
 }));
 
 jest.mock("./usePodcastPlaylistCovers", () => ({
-  usePodcastPlaylistCovers: () => ({
+  usePodcastPlaylistCovers: jest.fn(() => ({
     test: ["https://media.test/playlist-cover.jpg"],
-  }),
+  })),
 }));
 
 jest.mock("./PodcastArtworkImage", () => {
@@ -67,6 +68,26 @@ const makeProps = (overrides: Partial<ModalProps> = {}): ModalProps => ({
 
 describe("PodcastPlaylistModal under Jest", () => {
   afterEach(() => jest.useRealTimers());
+  it("defers an unopened chooser but retains its body through close and reopen", () => {
+    jest.useFakeTimers();
+    jest.mocked(usePodcastPlaylistCovers).mockClear();
+    const props = makeProps({ visible: false, playlists: [makePlaylist()] });
+    const view = render(<PodcastPlaylistModal {...props} />);
+    expect(usePodcastPlaylistCovers).not.toHaveBeenCalled();
+    view.rerender(<PodcastPlaylistModal {...props} visible />);
+    fireEvent.changeText(screen.getByTestId("playlist-name-input"), "Draft");
+    view.rerender(<PodcastPlaylistModal {...props} />);
+    // The retained body observes the closing state; motion tests separately own
+    // native settling (the Reanimated mock completes that animation instantly).
+    expect(usePodcastPlaylistCovers).toHaveBeenLastCalledWith(
+      props.playlists,
+      "disabled",
+    );
+    view.rerender(<PodcastPlaylistModal {...props} visible />);
+    expect(screen.getByTestId("playlist-name-input").props.value).toBe("");
+    fireEvent.press(screen.getByTestId("playlist-option-commute"));
+    expect(props.onSelectPlaylist).toHaveBeenCalledWith("commute", true);
+  });
   it("guides first-time users to create a playlist and add the episode", () => {
     const onCreatePlaylist = jest.fn();
 

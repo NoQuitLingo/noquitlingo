@@ -58,6 +58,8 @@ jest.mock("react-native-reanimated", () => {
   const reanimatedMock = require("react-native-reanimated/mock");
   return {
     ...reanimatedMock,
+    // The upstream mock omits this native hook; default to normal motion.
+    useReducedMotion: () => false,
     isSharedValue: (value: unknown) =>
       Boolean(value && typeof value === "object" && "value" in value),
     isWorkletFunction: () => false,

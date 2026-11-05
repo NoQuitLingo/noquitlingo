@@ -1,7 +1,11 @@
 import React from "react";
 import { AppState } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { ReduceMotion, withTiming } from "react-native-reanimated";
+import {
+  ReduceMotion,
+  useReducedMotion,
+  withTiming,
+} from "react-native-reanimated";
 import type { PodcastFeed } from "@lumoralingo/api";
 
 import { motionTokens } from "../../styles/tokens";
@@ -31,6 +35,7 @@ jest.mock("../../utils/navHelpers", () => ({
 jest.mock("react-native-reanimated", () => ({
   ...require("react-native-reanimated/mock"),
   useSharedValue: (value: number) => require("react").useRef({ value }).current,
+  useReducedMotion: jest.fn(() => false),
   withTiming: jest.fn((value) => value),
 }));
 
@@ -38,6 +43,7 @@ const originalAppState = AppState.currentState;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(useReducedMotion).mockReturnValue(false);
   AppState.currentState = "active";
 });
 
@@ -202,7 +208,7 @@ describe("Podcast cover reveals", () => {
   });
 
   it.each(["library", "search"] as const)(
-    "reveals %s covers only after native display without delaying metadata",
+    "lets native display reveal %s covers above the pending skeleton",
     (tab) => {
       const feed: PodcastFeed = {
         id: 7,
@@ -231,7 +237,12 @@ describe("Podcast cover reveals", () => {
         opacity: 1,
       });
       expect(placeholder().props.pointerEvents).toBe("none");
-      expect(image.props.transition).toBe(0);
+      expect(image.props.transition).toBe(motionTokens.duration.standard);
+      expect(
+        screen.getAllByTestId(/^podcast-artwork-(placeholder|image)$/, {
+          includeHiddenElements: true,
+        }),
+      ).toEqual([placeholder(), image]);
       expect(withTiming).not.toHaveBeenCalled();
 
       fireEvent(image, "display");
@@ -243,6 +254,14 @@ describe("Podcast cover reveals", () => {
       expectLibraryFade();
     },
   );
+
+  it("disables the native cover fade for reduced motion", () => {
+    jest.mocked(useReducedMotion).mockReturnValue(true);
+    render(<PodcastArtworkImage uri="cover" revealOnDisplay />);
+    expect(screen.getByTestId("podcast-artwork-image").props.transition).toBe(
+      0,
+    );
+  });
 
   it("uses the same reveal for Continue Listening artwork", () => {
     render(

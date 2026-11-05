@@ -7,6 +7,7 @@ import {
   useStatisticsCalendar,
 } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
+import { SavedLibraryEntryWarmup } from "./SavedLibraryEntryWarmup";
 
 function SavedTabQueries() {
   const { locale } = useI18n();
@@ -19,7 +20,7 @@ function SavedTabQueries() {
     calendar,
     locale,
   });
-  return null;
+  return <SavedLibraryEntryWarmup />;
 }
 
 /** Home must have usable data first. Restore saved tab queries in an idle turn,
