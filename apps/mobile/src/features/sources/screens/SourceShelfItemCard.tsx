@@ -5,8 +5,16 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type RefObject,
 } from "react";
-import { AppState, StyleSheet, Text, View } from "react-native";
+import {
+  AppState,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import Animated, {
   cancelAnimation,
@@ -80,21 +88,27 @@ export const SourceShelfItemCard = memo(function SourceShelfItemCard(
   );
 });
 
-function SourceShelfItemCardContent({
-  coverRegistry,
-  artworkHidden = false,
+type SourceShelfCoverArtworkProps = Pick<
+  SourceShelfItemCardProps,
+  "activeSourceType" | "imageAuthToken" | "item" | "artworkHidden"
+> & {
+  artworkRef: RefObject<CoverArtwork | null>;
+  placeholderBaseStyle: StyleProp<ViewStyle>;
+};
+
+/** Image acknowledgments belong to the artwork, not the card's metadata,
+ * status and controls. Keep the registry's live artwork reader in sync without
+ * making each decoded cover rebuild its whole card. */
+function SourceShelfCoverArtwork({
   activeSourceType,
   imageAuthToken,
   item,
-  isMenuOpen = false,
-  onToggleMenu,
-  onRequestRemove,
-  onSelectItem,
-}: SourceShelfItemCardProps) {
-  const themedStyles = useThemedStyles(styles);
-  const { colors } = useMobileTheme();
+  artworkHidden = false,
+  artworkRef,
+  placeholderBaseStyle,
+}: SourceShelfCoverArtworkProps) {
   const reducedMotion = useReducedMotion();
-  const { formatter, t } = useI18n();
+  const { t } = useI18n();
   const coverImageUrl = resolveSourceListCoverUrl(item);
   const coverImageSource = buildSourceCoverImageSource(
     coverImageUrl,
@@ -103,22 +117,7 @@ function SourceShelfItemCardContent({
   );
   const [displayed, setDisplayed] = useState(false);
   const [settled, setSettled] = useState(!coverImageSource);
-  const coverRef = useRef<View>(null);
-  const cardRef = useRef<View>(null);
-  const artworkRef = useRef<CoverArtwork | null>(null);
-  const identity = getBookCoverIdentity(item, activeSourceType);
   artworkRef.current = displayed ? "image" : settled ? "generated" : null;
-  useLayoutEffect(() => {
-    const view = coverRef.current;
-    if (!view || !coverRegistry) return;
-    return coverRegistry.register({
-      itemId: item.item_db_id,
-      identity,
-      view,
-      artwork: () => artworkRef.current,
-      focus: () => focusBookControl(cardRef.current),
-    });
-  }, [coverRegistry, identity, item.item_db_id]);
   const placeholderOpacity = useSharedValue(1);
   const placeholderStyle = useAnimatedStyle(() => ({
     opacity: placeholderOpacity.value,
@@ -164,6 +163,72 @@ function SourceShelfItemCardContent({
         : item.source_format?.trim().toLowerCase() === "pdf"
           ? "pdf"
           : getGeneratedCoverKind(activeSourceType);
+
+  return (
+    <View style={[StyleSheet.absoluteFill, { opacity: artworkHidden ? 0 : 1 }]}>
+      {!coverImageSource || (settled && !displayed) ? (
+        <GeneratedCover
+          maxFontSizeMultiplier={1}
+          glyph={getBookMonogram(item.title)}
+          kind={generatedCoverKind}
+          label={getGeneratedCoverLabel(generatedCoverKind, t)}
+          title={item.title}
+        />
+      ) : null}
+      <Animated.View
+        testID="source-shelf-cover-placeholder"
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[placeholderBaseStyle, placeholderStyle]}
+      >
+        <SourceShelfSkeletonCover />
+      </Animated.View>
+      {coverImageSource ? (
+        <CachedCoverImage
+          source={coverImageSource}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          recyclingKey={coverImageUrl}
+          transition={reducedMotion ? 0 : motionTokens.duration.standard}
+          onDisplay={handleDisplay}
+          onSettled={handleSettled}
+          onUnavailable={handleUnavailable}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function SourceShelfItemCardContent({
+  coverRegistry,
+  artworkHidden = false,
+  activeSourceType,
+  imageAuthToken,
+  item,
+  isMenuOpen = false,
+  onToggleMenu,
+  onRequestRemove,
+  onSelectItem,
+}: SourceShelfItemCardProps) {
+  const themedStyles = useThemedStyles(styles);
+  const { colors } = useMobileTheme();
+  const { formatter, t } = useI18n();
+  const coverRef = useRef<View>(null);
+  const cardRef = useRef<View>(null);
+  const artworkRef = useRef<CoverArtwork | null>(null);
+  const identity = getBookCoverIdentity(item, activeSourceType);
+  useLayoutEffect(() => {
+    const view = coverRef.current;
+    if (!view || !coverRegistry) return;
+    return coverRegistry.register({
+      itemId: item.item_db_id,
+      identity,
+      view,
+      artwork: () => artworkRef.current,
+      focus: () => focusBookControl(cardRef.current),
+    });
+  }, [coverRegistry, identity, item.item_db_id]);
   const indexState = getShelfIndexPresentation(item, { formatter, t });
   const canRemove =
     Boolean(onRequestRemove && onToggleMenu) &&
@@ -207,45 +272,14 @@ function SourceShelfItemCardContent({
               { backgroundColor: colors.surface.subtle },
             ]}
           >
-            <View
-              style={[
-                StyleSheet.absoluteFill,
-                { opacity: artworkHidden ? 0 : 1 },
-              ]}
-            >
-              {!coverImageSource || (settled && !displayed) ? (
-                <GeneratedCover
-                  maxFontSizeMultiplier={1}
-                  glyph={getBookMonogram(item.title)}
-                  kind={generatedCoverKind}
-                  label={getGeneratedCoverLabel(generatedCoverKind, t)}
-                  title={item.title}
-                />
-              ) : null}
-              <Animated.View
-                testID="source-shelf-cover-placeholder"
-                pointerEvents="none"
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                style={[themedStyles.libraryItemPlaceholder, placeholderStyle]}
-              >
-                <SourceShelfSkeletonCover />
-              </Animated.View>
-              {coverImageSource ? (
-                <CachedCoverImage
-                  source={coverImageSource}
-                  style={StyleSheet.absoluteFill}
-                  contentFit="cover"
-                  recyclingKey={coverImageUrl}
-                  transition={
-                    reducedMotion ? 0 : motionTokens.duration.standard
-                  }
-                  onDisplay={handleDisplay}
-                  onSettled={handleSettled}
-                  onUnavailable={handleUnavailable}
-                />
-              ) : null}
-            </View>
+            <SourceShelfCoverArtwork
+              activeSourceType={activeSourceType}
+              imageAuthToken={imageAuthToken}
+              item={item}
+              artworkHidden={artworkHidden}
+              artworkRef={artworkRef}
+              placeholderBaseStyle={themedStyles.libraryItemPlaceholder}
+            />
             {indexState ? (
               <View
                 accessibilityLabel={t("sources:library.index.statusA11y", {

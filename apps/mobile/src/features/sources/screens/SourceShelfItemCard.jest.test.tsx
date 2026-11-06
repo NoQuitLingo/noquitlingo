@@ -15,6 +15,8 @@ import {
 import type { SourceShelfItem } from "@lumoralingo/api";
 import { motionTokens } from "../../../styles/tokens";
 import { SourceShelfItemCard } from "./SourceShelfItemCard";
+import * as shelfHelpers from "./SourcesScreen.helpers";
+import type { MountedBookCover } from "../components/bookCoverAnchor";
 
 jest.mock("../../../components/CachedCoverImage", () => ({
   CachedCoverImage: (props: Record<string, unknown>) => {
@@ -152,6 +154,95 @@ it("confines the placeholder to artwork and exposes metadata/actions before nati
     }),
   );
   expect(screen.getByTestId("shelf-native-cover")).toBe(image);
+});
+
+it("keeps cover readiness updates local while metadata and actions stay current", () => {
+  const formatTime = jest.spyOn(shelfHelpers, "formatShelfItemTime");
+  const onSelectItem = jest.fn();
+  const updatedSelectItem = jest.fn();
+  const item = book(1);
+  try {
+    const { rerender } = render(
+      <SourceShelfItemCard
+        activeSourceType="reading"
+        imageAuthToken={null}
+        item={item}
+        onSelectItem={onSelectItem}
+      />,
+    );
+    expect(formatTime).toHaveBeenCalled();
+    const initialMetadataWork = formatTime.mock.calls.length;
+    const image = screen.getByTestId("shelf-native-cover");
+
+    fireEvent(image, "settled");
+    fireEvent(image, "display");
+    fireEvent(image, "unavailable");
+
+    expect(formatTime).toHaveBeenCalledTimes(initialMetadataWork);
+    expect(screen.getByTestId("shelf-native-cover")).toBe(image);
+    expect(
+      screen.getByLabelText("Generated cover for Book 1, Book"),
+    ).toBeTruthy();
+
+    const updated = { ...item, title: "Updated book" };
+    rerender(
+      <SourceShelfItemCard
+        activeSourceType="reading"
+        imageAuthToken={null}
+        item={updated}
+        onSelectItem={updatedSelectItem}
+      />,
+    );
+    expect(formatTime.mock.calls.length).toBeGreaterThan(initialMetadataWork);
+    fireEvent.press(
+      screen.getByRole("button", { name: "Open Updated book details" }),
+    );
+    expect(updatedSelectItem).toHaveBeenCalledWith(updated);
+    expect(onSelectItem).not.toHaveBeenCalled();
+  } finally {
+    formatTime.mockRestore();
+  }
+});
+
+it("keeps the registered artwork reader live until the card identity retires", () => {
+  const unregister = jest.fn();
+  const register = jest.fn((_cover: MountedBookCover) => unregister);
+  const registry = {
+    register,
+    invalidate: jest.fn(),
+    measure: jest.fn(),
+    restoreFocus: jest.fn(),
+  };
+  const trackedCard = (item: SourceShelfItem) => (
+    <SourceShelfItemCard
+      activeSourceType="reading"
+      imageAuthToken={null}
+      item={item}
+      coverRegistry={registry}
+      onSelectItem={jest.fn()}
+    />
+  );
+  const { rerender, unmount } = render(trackedCard(book(1)));
+  expect(register).toHaveBeenCalledTimes(1);
+  const first = register.mock.calls[0][0];
+  expect(first.artwork()).toBeNull();
+
+  const image = screen.getByTestId("shelf-native-cover");
+  fireEvent(image, "display");
+  expect(first.artwork()).toBe("image");
+  fireEvent(image, "unavailable");
+  expect(first.artwork()).toBe("generated");
+  expect(register).toHaveBeenCalledTimes(1);
+  expect(unregister).not.toHaveBeenCalled();
+
+  rerender(trackedCard(book(2)));
+  expect(unregister).toHaveBeenCalledTimes(1);
+  expect(register).toHaveBeenCalledTimes(2);
+  const next = register.mock.calls[1][0];
+  expect(next.itemId).toBe(2);
+  expect(next.artwork()).toBeNull();
+  unmount();
+  expect(unregister).toHaveBeenCalledTimes(2);
 });
 
 it("disables the native cover fade for reduced motion", () => {
