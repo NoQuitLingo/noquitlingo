@@ -33,6 +33,8 @@ import {
   webAudioOwnership,
   type WebAudioOwnershipLease,
 } from "../services/WebAudioOwnership";
+import { claimAudioWithActivity } from "../telemetry/claimAudioWithActivity";
+import { webUsageActivity } from "../telemetry/invitationActivity";
 
 const CHECKPOINT_INTERVAL_MS = 5_000;
 const CLIP_END_EPSILON_SECONDS = 0.2;
@@ -178,6 +180,16 @@ export function AudiobookPlaybackProvider({
   const selectionRef = useRef<ActiveSelection | null>(null);
   const sourceRef = useRef<ActiveSource | null>(null);
   const ownershipRef = useRef<WebAudioOwnershipLease | null>(null);
+  const learningAttemptRef = useRef<ReturnType<
+    typeof webUsageActivity.beginAttempt
+  > | null>(null);
+  useEffect(
+    () => () => {
+      learningAttemptRef.current?.dispose();
+      learningAttemptRef.current = null;
+    },
+    [],
+  );
   const audioOwner = useSyncExternalStore(
     webAudioOwnership.subscribe,
     webAudioOwnership.getSnapshot,
@@ -294,7 +306,8 @@ export function AudiobookPlaybackProvider({
   }, [checkpoint, patch]);
 
   const claimOwnership = useCallback(() => {
-    const lease = webAudioOwnership.claim({
+    const lease = claimAudioWithActivity({
+      audio: audioRef.current,
       kind: "audiobook-normal",
       ownerId: "audiobook-normal",
       stop: suspendOwnedPlayback,
@@ -420,6 +433,11 @@ export function AudiobookPlaybackProvider({
       }
       const generation = ++commandGenerationRef.current;
       const runtimeIsCurrent = authService.captureRuntimeGuard();
+      learningAttemptRef.current?.dispose();
+      learningAttemptRef.current = webUsageActivity.beginAttempt(
+        "audiobook",
+        authService.captureLocalAdmissionGuard(),
+      );
       const lease = claimOwnership();
       const audio = audioRef.current;
       if (!audio) {
@@ -633,6 +651,8 @@ export function AudiobookPlaybackProvider({
   );
 
   const stop = useCallback(() => {
+    learningAttemptRef.current?.dispose();
+    learningAttemptRef.current = null;
     ++commandGenerationRef.current;
     checkpoint(false);
     ownershipRef.current?.release();

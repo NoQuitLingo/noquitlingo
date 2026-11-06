@@ -131,6 +131,7 @@ vi.mock("../../components/ui/nativeNotice", () => ({
 }));
 
 vi.mock("expo-router", () => ({
+  useIsFocused: () => true,
   useFocusEffect: vi.fn(),
   useRouter: () => ({
     back: comicReaderMocks.back,

@@ -1,8 +1,19 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import { isUsageErrorCode } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  useActiveLearning,
+  useLearningAttempt,
+} from "../telemetry/useActiveLearning";
 
 import {
   buildReviewObservationAnalyticsEvent,
@@ -55,9 +66,14 @@ const ReviewQueue = () => {
   };
   const { currentEpisode } = usePodcast() as { currentEpisode: unknown | null };
 
+  const completeOptionalReviewRef = useRef<
+    ((identity: unknown) => void) | null
+  >(null);
   const onReviewObservation = useCallback(
     (observation: ReviewQueueObservation) => {
       recordReviewObservationActivity(observation, "web:sentence-review");
+      if (observation.type === "session_completed")
+        completeOptionalReviewRef.current?.(observation.reviewSessionId);
 
       const analyticsEvent = buildReviewObservationAnalyticsEvent(
         observation,
@@ -117,6 +133,22 @@ const ReviewQueue = () => {
       addToast(formatMessage(feedback.messageDescriptor), "warning");
     },
   });
+  const completeOptionalReview = useLearningAttempt(
+    "review",
+    reviewSessionId,
+    Boolean(reviewSessionId),
+  );
+  useLayoutEffect(() => {
+    completeOptionalReviewRef.current = completeOptionalReview;
+    return () => {
+      completeOptionalReviewRef.current = null;
+    };
+  }, [completeOptionalReview]);
+  useActiveLearning(
+    !loading && !queueError && Boolean(currentItem),
+    reviewSessionId,
+    "review",
+  );
   const reviewActivityItem = useMemo(
     () =>
       currentItem

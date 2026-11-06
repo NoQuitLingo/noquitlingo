@@ -107,6 +107,36 @@ const waitForImage = async () => {
   return screen.getByTestId("original-image-1").props.source.uri;
 };
 
+it("does not report acquired bytes or dimensions as rendered readiness", async () => {
+  const ready = jest.fn();
+  const mounted = render(
+    <NativeImageBlock node={node} imageUrl={imageUrl} onReadyChange={ready} />,
+  );
+  await waitForImage();
+  expect(ready).toHaveBeenLastCalledWith(false);
+  fireEvent(screen.getByTestId("original-image-1"), "load");
+  expect(ready).toHaveBeenLastCalledWith(true);
+  mounted.unmount();
+  expect(ready).toHaveBeenLastCalledWith(false);
+});
+
+it("rejects a retired image callback after A-to-B-to-A and withdraws readiness on failure", () => {
+  const ready = jest.fn();
+  const image = (url: string) => (
+    <NativeImageBlock node={node} imageUrl={url} onReadyChange={ready} />
+  );
+  const mounted = render(image("https://image.test/a.png"));
+  const oldLoad = screen.getByLabelText(node.alt).props.onLoad;
+  mounted.rerender(image("https://image.test/b.png"));
+  mounted.rerender(image("https://image.test/a.png"));
+  act(() => oldLoad());
+  expect(ready).not.toHaveBeenCalledWith(true);
+  fireEvent(screen.getByLabelText(node.alt), "load");
+  expect(ready).toHaveBeenLastCalledWith(true);
+  fireEvent(screen.getByLabelText(node.alt), "error");
+  expect(ready).toHaveBeenLastCalledWith(false);
+});
+
 it("acquires once, probes the owned URI and keeps its lease through enlarged display without copying it to the route", async () => {
   const mounted = render(view());
   expect(getSize).not.toHaveBeenCalled();

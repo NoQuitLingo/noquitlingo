@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
 } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -51,6 +52,10 @@ import {
 import { useActivitySource } from "../../utils/currentActivity";
 import { getActivityPlatform } from "../../currentActivity/platform";
 import { PdfJsPage } from "./PdfJsPage";
+import {
+  RenderedLearningActivity,
+  useLearningAttempt,
+} from "../../telemetry/useActiveLearning";
 import { normalizePdfPages } from "./pdfReaderState";
 import { usePdfAnnotations } from "./usePdfAnnotations";
 import {
@@ -85,11 +90,53 @@ const PDF_MAX_ZOOM = 1.75;
 const clampPdfZoom = (value: number) =>
   Math.min(Math.max(value, PDF_MIN_ZOOM), PDF_MAX_ZOOM);
 
+function ActivityPdfPage({
+  activityActive,
+  activityIdentity,
+  ...props
+}: ComponentProps<typeof PdfJsPage> & {
+  activityActive: boolean;
+  activityIdentity: unknown;
+}) {
+  const [ready, setReady] = useState<{
+    document: typeof props.pdfDocument;
+    page: number;
+    scale: number;
+  } | null>(null);
+  const rendered =
+    ready?.document === props.pdfDocument &&
+    ready.page === props.pageNumber &&
+    ready.scale === props.scale;
+  return (
+    <>
+      <PdfJsPage
+        {...props}
+        onCanvasRenderSuccess={() => {
+          setReady({
+            document: props.pdfDocument,
+            page: props.pageNumber,
+            scale: props.scale,
+          });
+          props.onCanvasRenderSuccess?.();
+        }}
+        onRenderError={(error) => {
+          setReady(null);
+          props.onRenderError?.(error);
+        }}
+      />
+      {activityActive && rendered ? (
+        <RenderedLearningActivity identity={activityIdentity} />
+      ) : null}
+    </>
+  );
+}
+
 export default function PdfReaderView() {
   const { formatMessage, formatter, t } = useI18n();
   const { itemId } = useParams<{ itemId: string }>();
   const navigate = useNavigate();
   const sourceId = itemId ? `pdf:${itemId}:0` : null;
+  useLearningAttempt("reading", sourceId, Boolean(sourceId));
   const reader = useWebPdfReadModel(sourceId ?? "");
   const bundle: PdfBundle | null = reader.data.manifest ?? null;
   const loadNotice = bundle
@@ -1377,7 +1424,14 @@ export default function PdfReaderView() {
                           data-pdf-page-frame="true"
                           className="relative mx-auto min-w-fit"
                         >
-                          <PdfJsPage
+                          <ActivityPdfPage
+                            activityActive={
+                              scrollPageIndex === pageIndex &&
+                              !pdfLoadError &&
+                              !error &&
+                              !loading
+                            }
+                            activityIdentity={sourceId}
                             pdfDocument={pdfDocument}
                             pageNumber={scrollPageIndex + 1}
                             scale={zoom}
@@ -1506,7 +1560,9 @@ export default function PdfReaderView() {
                     data-pdf-page-frame="true"
                     className="relative mx-auto my-auto min-w-fit"
                   >
-                    <PdfJsPage
+                    <ActivityPdfPage
+                      activityActive={!pdfLoadError && !error && !loading}
+                      activityIdentity={sourceId}
                       pdfDocument={pdfDocument}
                       pageNumber={clampPageIndex(pageIndex, pageCount) + 1}
                       scale={zoom}

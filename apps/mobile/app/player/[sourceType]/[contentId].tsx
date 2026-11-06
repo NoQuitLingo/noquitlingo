@@ -1,4 +1,5 @@
 import { playMobileHaptic } from "../../../src/lib/mobileHaptics";
+import { useActiveLearning } from "../../../src/telemetry/useActiveLearning";
 import {
   type Dispatch,
   type SetStateAction,
@@ -577,6 +578,11 @@ export default function UnifiedPlayerRoute() {
     audiobookTrackIndex,
   });
 
+  const recordActiveLearning = useActiveLearning(
+    !loading && !error && unshiftedSegments.length > 0,
+    playbackSessionKey,
+    normalizedSourceType === "audiobook" ? "audiobook" : "podcast",
+  );
   const alignmentIdentity =
     normalizedSourceType === "podcast" &&
     playbackUrl &&
@@ -2839,7 +2845,11 @@ export default function UnifiedPlayerRoute() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaces.page}
+      onTouchStart={recordActiveLearning}
+    >
       {restrictionError ? (
         <View className="flex-row items-center gap-3 px-3 py-2">
           <Text

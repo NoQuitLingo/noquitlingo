@@ -1,5 +1,6 @@
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useAnalyticsStoppingPoint } from "../../../telemetry/useActiveLearning";
 import {
   memo,
   useCallback,
@@ -184,6 +185,7 @@ export default function NavScreen() {
 function ScopedNavContent({ admitted }: { admitted: boolean }) {
   const focused = useIsFocused();
   const [homeReady, setHomeReady] = useState(false);
+  useAnalyticsStoppingPoint(admitted && homeReady);
   const onHomeReady = useCallback(() => setHomeReady(true), []);
   return (
     <>

@@ -5,6 +5,7 @@ import {
   type LocaleFormatter,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useAnalyticsStoppingPoint } from "../telemetry/useActiveLearning";
 import {
   useCallback,
   useEffect,
@@ -1056,6 +1057,7 @@ export default function SourceLibraryView() {
       reportWebActionFailure(error, { operation: "source_library.remove" });
     },
   });
+  useAnalyticsStoppingPoint(!loading && !shelf.data.failure && !selectedItem);
   useDetailedActivitySource({
     ownerId: "web:source-library",
     domain: "library",

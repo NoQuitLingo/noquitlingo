@@ -1,6 +1,8 @@
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UsageAnalytics } from "@lumoralingo/shared/telemetry";
 import { AnalyticsRuntimeHost } from "./AnalyticsRuntimeHost";
+import { webUsageActivity } from "./invitationActivity";
 
 type Admission = {
   isCurrent(): boolean;
@@ -27,6 +29,7 @@ const h = vi.hoisted(() => ({
     consent: { synchronizeStoredDecision: vi.fn(async () => {}) },
     admit: vi.fn(async (_admission: { isCurrent(): boolean }) => {}),
     leave: vi.fn(),
+    getDisclosure: vi.fn(() => null),
   },
   get: vi.fn(),
 }));
@@ -36,6 +39,11 @@ vi.mock("../context/DesktopRuntimeContext", () => ({
 }));
 vi.mock("../api/auth", () => ({
   getAuthBaseUrl: () => "https://service.test/installation/api",
+  getAuthSessionScope: () => "account-123",
+  captureLocalAdmissionGuard: () => {
+    const generation = h.generation;
+    return () => generation === h.generation;
+  },
   subscribeAuthSessionScope: (listener: () => void) => {
     h.scopeListeners.add(listener);
     return () => h.scopeListeners.delete(listener);
@@ -79,7 +87,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.get.mockReturnValue(h.runtime);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("optional web runtime admission", () => {
   it("does not load an owner for cached, retained-only, unverified or Local-Only identities", async () => {
@@ -165,6 +176,83 @@ describe("optional web runtime admission", () => {
     view.unmount();
     expect(h.scopeListeners.size).toBe(0);
     expect(h.tokenListeners.size).toBe(0);
+  });
+
+  it("keeps local active time through remote expiry but not an account-generation change", async () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    const values = new Map<string, string>();
+    const runtime = new UsageAnalytics({
+      storage: {
+        getItem: (key) => values.get(key) ?? null,
+        setItem: (key, value) => {
+          values.set(key, value);
+        },
+        removeItem: (key) => {
+          values.delete(key);
+        },
+      },
+      randomUUID: () => "00000000-0000-4000-8000-000000000001",
+      loadAdapter: vi.fn(),
+    });
+    h.get.mockReturnValue({
+      consent: runtime.consent,
+      leave: () => runtime.leave(),
+      getDisclosure: () => runtime.getDisclosure(),
+      createActiveUse: (isCurrent: () => boolean) =>
+        runtime.createActiveUse(isCurrent),
+      admit: (admission: Parameters<UsageAnalytics["admit"]>[0]) =>
+        runtime.admit(admission, {
+          mode: "cloud",
+          backend: "https://service.test/installation/api",
+          host: "https://analytics.test",
+          token: `phc_${"t".repeat(32)}`,
+          environment: "staging",
+          release: "test.1",
+          recipient: "Test recipient",
+          privacyNotice: "https://service.test/privacy",
+          syntheticAccountIds: [],
+        }),
+    });
+    h.auth.user = { id: 123 };
+    h.auth.loading = false;
+    h.auth.isAuthenticated = true;
+    const retire = publishVerified();
+    const view = render(<AnalyticsRuntimeHost />);
+    await waitFor(() =>
+      expect(webUsageActivity.stoppingPoint().bound).toBe(true),
+    );
+    const foreground = webUsageActivity.beginForeground(
+      () => h.generation === 0,
+    );
+    foreground.ready();
+    try {
+      now = 10_000;
+      foreground.interact();
+      act(() => retire());
+      h.auth.user = null;
+      h.auth.isAuthenticated = false;
+      view.rerender(<AnalyticsRuntimeHost />);
+      expect(runtime.consent.snapshot().available).toBe(false);
+      expect(webUsageActivity.stoppingPoint().bound).toBe(true);
+      now = 20_000;
+      foreground.interact();
+      act(() => {
+        h.generation++;
+        h.scopeListeners.forEach((listener) => listener());
+      });
+      expect(webUsageActivity.stoppingPoint().bound).toBe(false);
+      now = 30_000;
+      foreground.interact();
+      runtime.invitation.checkpoint();
+      expect(
+        JSON.parse(values.get("lumora:analytics:invitation:v1")!).activeMs,
+      ).toBe(20_000);
+    } finally {
+      foreground.dispose();
+      view.unmount();
+    }
   });
 
   it("fences a pending lazy import when logout retires its admission", async () => {

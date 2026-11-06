@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  localAdmissionGeneration: 0,
   requestHeadersProvider: null as
     null | (() => Promise<Record<string, string>>),
   sharedAuthFetch: vi.fn(async () => new Response("{}")),
@@ -23,6 +24,10 @@ vi.mock("@lumoralingo/api", () => ({
   apiPut: vi.fn(async () => ({ ok: true })),
   authFetch: mocks.sharedAuthFetch,
   authService: {
+    captureLocalAdmissionGuard: () => {
+      const generation = mocks.localAdmissionGeneration;
+      return () => generation === mocks.localAdmissionGeneration;
+    },
     changePassword: vi.fn(),
     checkRegistrationStatus: vi.fn(),
     clearTokens: vi.fn(),

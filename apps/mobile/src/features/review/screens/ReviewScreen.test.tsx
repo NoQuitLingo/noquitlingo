@@ -54,6 +54,7 @@ const reviewScreenMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("expo-router", () => ({
+  useIsFocused: () => true,
   useFocusEffect: vi.fn(),
   useRouter: () => ({
     canGoBack: reviewScreenMocks.canGoBack,
@@ -87,6 +88,8 @@ vi.mock("lucide-react-native", () => {
 });
 
 vi.mock("@lumoralingo/store", () => ({
+  useAuthStore: (select: (state: { sessionScope: null }) => unknown) =>
+    select({ sessionScope: null }),
   useSettingsStore: () => ({
     autoPronounce: false,
     collocationDisplayLevel: "core",

@@ -18,6 +18,10 @@ import { learningContentRevision } from "@lumoralingo/shared/local-data";
 import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
+  useActiveLearning,
+  useLearningAttempt,
+} from "../../src/telemetry/useActiveLearning";
+import {
   useSentenceStudy,
   type LookupOrigin,
   type SentenceStudyReadyContent,
@@ -617,6 +621,15 @@ function ReadyStudyScreen({
     reset: resetSimplify,
   } = useSentenceStudySimplify(captureSessionGuard);
   const studySessionIdRef = useRef(createSentenceStudySessionId());
+  const completeOptionalStudy = useLearningAttempt(
+    "study",
+    studySessionIdRef.current,
+  );
+  const recordActiveLearning = useActiveLearning(
+    view === "STUDYING" && Boolean(currentSentence),
+    studySessionIdRef.current,
+    "study",
+  );
   const unclearEvidence = useRef<string | null>(null);
   const studyObservationSequenceRef = useRef(0);
   const startedStudySessionRef = useRef(false);
@@ -640,6 +653,8 @@ function ReadyStudyScreen({
         observation,
         "mobile:sentence-study",
       );
+      if (detail.type === "session_completed")
+        completeOptionalStudy(observation.studySessionId);
       trackEvent(
         buildSentenceStudyObservationAnalyticsEvent(observation, "mobile"),
       );
@@ -647,6 +662,7 @@ function ReadyStudyScreen({
     [
       article?.title,
       captureSessionGuard,
+      completeOptionalStudy,
       content.core.source_type,
       currentIndex,
       sourceId,
@@ -1151,6 +1167,7 @@ function ReadyStudyScreen({
   return (
     <SafeAreaView
       testID="sentence-study-screen"
+      onTouchStart={recordActiveLearning}
       className="flex-1 bg-surface-canvas"
       style={surfaces.page}
     >

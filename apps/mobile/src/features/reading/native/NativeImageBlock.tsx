@@ -47,6 +47,7 @@ interface NativeImageBlockProps {
   resolveMissingDimensions?: boolean;
   presentation?: "prose" | "page";
   onPressImage?: (imageUrl: string, alt?: string, caption?: string) => void;
+  onReadyChange?: (ready: boolean) => void;
 }
 
 export function NativeImageBlock(props: NativeImageBlockProps) {
@@ -157,10 +158,34 @@ function NativeImageBlockContent({
   resolveMissingDimensions = true,
   presentation = "prose",
   onPressImage,
+  onReadyChange,
   managed = false,
   onError,
 }: NativeImageBlockProps & { managed?: boolean; onError?: () => void }) {
   const themedStyles = useThemedStyles(styles);
+  const readyCallback = React.useRef(onReadyChange);
+  const imageIdentity = React.useMemo(() => ({}), [imageUrl]);
+  const currentImage = React.useRef<object | null>(null);
+  React.useLayoutEffect(() => {
+    readyCallback.current = onReadyChange;
+  }, [onReadyChange]);
+  React.useLayoutEffect(() => {
+    currentImage.current = imageIdentity;
+    readyCallback.current?.(false);
+    return () => {
+      currentImage.current = null;
+      readyCallback.current?.(false);
+    };
+  }, [imageIdentity]);
+  const reportReady = (ready: boolean) => {
+    if (imageUrl && currentImage.current === imageIdentity)
+      readyCallback.current?.(ready);
+  };
+  const handleError = () => {
+    if (currentImage.current !== imageIdentity) return;
+    reportReady(false);
+    onError?.();
+  };
   const metadataDimensions = React.useMemo(
     () => toValidDimensions(node.imageWidth, node.imageHeight),
     [node.imageHeight, node.imageWidth],
@@ -222,18 +247,23 @@ function NativeImageBlockContent({
       >
         {managed ? (
           <ExpoImage
+            key={imageUrl}
             testID={`original-image-${node.blockIndex}`}
             source={imageUrl ? { uri: imageUrl } : null}
             accessibilityLabel={node.alt}
             contentFit="contain"
             cachePolicy="none"
-            onError={onError}
+            onLoad={() => reportReady(true)}
+            onError={handleError}
             style={[themedStyles.image, { aspectRatio }]}
           />
         ) : (
           <Image
+            key={imageUrl}
             source={{ uri: imageUrl }}
             accessibilityLabel={node.alt}
+            onLoad={() => reportReady(true)}
+            onError={handleError}
             style={[themedStyles.image, { aspectRatio }]}
           />
         )}

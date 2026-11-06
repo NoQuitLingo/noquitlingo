@@ -7,7 +7,9 @@ import { bindMobileActiveUse } from "./invitationActivity";
 
 /** App-lived, synchronous retirement; no React render or storage await is a gate. */
 export function startMobileUsageAnalytics(
-  loadRuntime = () => import("./usageAnalytics"),
+  loadRuntime: () => Promise<{
+    getMobileUsageAnalytics(): UsageAnalytics | null;
+  }> = () => import("./usageAnalytics"),
 ): () => void {
   let disposed = false;
   let generation = 0;
@@ -120,6 +122,7 @@ export function startMobileUsageAnalytics(
         activityOwner = runtime;
         unbindActiveUse = bindMobileActiveUse(
           runtime.createActiveUse(localCurrent),
+          runtime.learning,
         );
       })
       .catch(() => {

@@ -104,6 +104,8 @@ function bindAccountTokenStorage(storage: StorageLike) {
 }
 
 export const getAuthSessionScope = () => authService.getSessionScope();
+export const captureLocalAdmissionGuard =
+  authService.captureLocalAdmissionGuard.bind(authService);
 export function subscribeAuthSessionScope(listener: () => void) {
   authScopeListeners.add(listener);
   return () => {

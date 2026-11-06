@@ -28,6 +28,7 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useAnalyticsStoppingPoint } from "../../../telemetry/useActiveLearning";
 import {
   assertReadRefreshSucceeded,
   supportsLibraryCollectionOrganizer,
@@ -236,6 +237,13 @@ export function BooksLibraryScreen({
     isLoading: loading,
     isLoadingMore: loadingMoreShelf,
   } = library.data;
+  useAnalyticsStoppingPoint(
+    activeInLibraryPager &&
+      !loading &&
+      !library.data.failure &&
+      !overlaySession &&
+      menuItemId === null,
+  );
   const refreshLibrary = library.actions.refresh;
   const refreshShelf = library.actions.refreshShelf;
   const [isSourceScreenFocused, setIsSourceScreenFocused] = useState(false);

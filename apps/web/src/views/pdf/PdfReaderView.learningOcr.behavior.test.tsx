@@ -20,6 +20,7 @@ const mediaUrlMocks = vi.hoisted(() => ({
 const sharedMocks = vi.hoisted(() => ({
   handleWordClick: vi.fn(),
   closeInspector: vi.fn(),
+  recordLookupInteraction: vi.fn(),
 }));
 
 const highlightStateMocks = vi.hoisted(() => ({
@@ -111,6 +112,7 @@ vi.mock("../../hooks/useWordExplainer", () => ({
     contextualLookupSession: null,
     conversation: undefined,
     closeInspector: sharedMocks.closeInspector,
+    recordLookupInteraction: sharedMocks.recordLookupInteraction,
     changeExplainStyle: vi.fn(),
     generatedImage: null,
     isGeneratingImage: false,
@@ -182,6 +184,7 @@ describe("PdfReaderView learning highlights and OCR", () => {
     mediaUrlMocks.buildContentAssetUrl.mockClear();
     sharedMocks.handleWordClick.mockClear();
     sharedMocks.closeInspector.mockClear();
+    sharedMocks.recordLookupInteraction.mockClear();
     apiClientMocks.setLexicalMastery.mockReset();
     apiClientMocks.setLexicalMastery.mockResolvedValue({
       canonical_text: "opaque",
@@ -422,6 +425,7 @@ describe("PdfReaderView learning highlights and OCR", () => {
   });
 
   it("marks PDF lookup words as known and removes their highlight", async () => {
+    mockRangeClientRects();
     const user = userEvent.setup();
     highlightStateMocks.studyWordSet = new Set(["opaque"]);
     pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
@@ -473,6 +477,11 @@ describe("PdfReaderView learning highlights and OCR", () => {
     renderReader();
 
     await findPdfTextLayerText("opaque");
+    const highlightedWord = () =>
+      document.querySelector(
+        '[data-pdf-highlight-text="opaque"][data-study-highlight="true"]',
+      );
+    await waitFor(() => expect(highlightedWord()).not.toBeNull());
     await user.click(screen.getByRole("button", { name: "Mark known" }));
 
     await waitFor(() =>
@@ -482,6 +491,7 @@ describe("PdfReaderView learning highlights and OCR", () => {
       }),
     );
     expect(sharedMocks.closeInspector).toHaveBeenCalled();
+    await waitFor(() => expect(highlightedWord()).toBeNull());
   });
 
   it("displays cached OCR before status HTTP settles, then replaces it with no_text", async () => {

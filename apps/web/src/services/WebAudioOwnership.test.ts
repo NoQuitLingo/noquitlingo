@@ -14,9 +14,13 @@ describe("webAudioOwnership", () => {
   it("publishes a replacement before stopping the displaced owner", async () => {
     webAudioOwnership.retireActive();
     let ownerSeenDuringStop: string | null = null;
+    let currentAtCheckpoint = false;
     const first = webAudioOwnership.claim({
       kind: "podcast-normal",
       ownerId: "podcast-normal",
+      beforeRetire: () => {
+        currentAtCheckpoint = first.isCurrent();
+      },
       stop: () => {
         ownerSeenDuringStop = webAudioOwnership.getSnapshot().ownerId;
         first.release();
@@ -30,6 +34,7 @@ describe("webAudioOwnership", () => {
     });
     await Promise.resolve();
 
+    expect(currentAtCheckpoint).toBe(true);
     expect(ownerSeenDuringStop).toBe("audiobook-normal");
     expect(second.isCurrent()).toBe(true);
     expect(webAudioOwnership.getSnapshot().kind).toBe("audiobook-normal");

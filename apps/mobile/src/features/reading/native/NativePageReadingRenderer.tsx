@@ -90,6 +90,10 @@ export interface VisiblePageProgressEvent {
   sourceId: string;
 }
 
+export interface VisiblePageReadinessEvent extends VisiblePageProgressEvent {
+  ready: boolean;
+}
+
 interface NativePageReadingRendererProps {
   nodes: NativeReadingNode[];
   initialPageIndex?: number | null;
@@ -103,6 +107,7 @@ interface NativePageReadingRendererProps {
   onNavigateToSection?: (sourceId: string) => void | Promise<void>;
   onImagePress?: (imageUrl: string, alt?: string, caption?: string) => void;
   onVisiblePageChange?: (event: VisiblePageProgressEvent) => void;
+  onVisiblePageReadyChange?: (event: VisiblePageReadinessEvent) => void;
   onUserScrollBegin?: () => void;
   onScrollPositionChange?: (
     offset: number,
@@ -258,6 +263,7 @@ export const NativePageReadingRenderer = forwardRef<
     onNavigateToSection,
     onImagePress,
     onVisiblePageChange,
+    onVisiblePageReadyChange,
     onUserScrollBegin,
     onScrollPositionChange,
     contentTopInset = 0,
@@ -270,6 +276,7 @@ export const NativePageReadingRenderer = forwardRef<
   const listRef = useRef<LegendListRef>(null);
   const lastVisiblePageKeyRef = useRef<string | null>(null);
   const currentPageKeyRef = useRef<string | null>(null);
+  const readyPageKeys = useRef(new Set<string>());
   const itemOffsetsRef = useRef<Map<number, number>>(new Map());
   const viewableItemsRef = useRef<ViewablePageEntry[]>([]);
   const scrollOffsetRef = useRef(0);
@@ -672,6 +679,23 @@ export const NativePageReadingRenderer = forwardRef<
     imageDeliveryUrls,
   ]);
 
+  const handlePageImageReady = useCallback(
+    (page: SectionImageNode, ready: boolean) => {
+      const key = `${page.sectionSourceId}:${page.sectionDenseIndex}`;
+      if (ready) readyPageKeys.current.add(key);
+      else readyPageKeys.current.delete(key);
+      // Adjacent/preloaded images are not evidence that the visible page rendered.
+      if (key !== lastVisiblePageKeyRef.current) return;
+      onVisiblePageReadyChange?.({
+        pageIndex: page.sectionDenseIndex,
+        pageCount: page.sectionPageCount,
+        sourceId: page.sectionSourceId,
+        ready,
+      });
+    },
+    [onVisiblePageReadyChange],
+  );
+
   const publishDensePageIndex = useCallback(
     (densePageIndex: number, options: { forcePublish?: boolean } = {}) => {
       const page = imagePages[densePageIndex];
@@ -693,6 +717,12 @@ export const NativePageReadingRenderer = forwardRef<
       }
 
       lastVisiblePageKeyRef.current = pageKey;
+      onVisiblePageReadyChange?.({
+        pageIndex: page.sectionDenseIndex,
+        pageCount: page.sectionPageCount,
+        sourceId: page.sectionSourceId,
+        ready: readyPageKeys.current.has(pageKey),
+      });
       onVisiblePageChange?.({
         pageIndex: page.sectionDenseIndex,
         pageCount: page.sectionPageCount,
@@ -700,7 +730,7 @@ export const NativePageReadingRenderer = forwardRef<
       });
       return true;
     },
-    [imagePages, onVisiblePageChange],
+    [imagePages, onVisiblePageChange, onVisiblePageReadyChange],
   );
 
   const getCurrentDensePageIndex = useCallback(
@@ -931,6 +961,7 @@ export const NativePageReadingRenderer = forwardRef<
             presentation="page"
             resolveMissingDimensions={false}
             onPressImage={onImagePress}
+            onReadyChange={(ready) => handlePageImageReady(item, ready)}
           />
           {Boolean(item.flowNodes?.length) && (
             <ReadingWordWiseContext.Provider value={null}>
@@ -1048,6 +1079,7 @@ export const NativePageReadingRenderer = forwardRef<
       colors,
       continuationStatus,
       nextSection,
+      handlePageImageReady,
       onImagePress,
       onNavigateToSection,
       previousSection,

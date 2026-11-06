@@ -13,6 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AudiobookBook } from "@lumoralingo/api";
 
 const mocks = vi.hoisted(() => ({
+  sessionScope: "scope-a",
+  sessionGeneration: 0,
   getTrackMediaAccess: vi.fn(),
   stageProgress: vi.fn(),
   syncProgress: vi.fn(),
@@ -25,7 +27,13 @@ vi.mock("@lumoralingo/api", () => ({
   },
   authService: {
     captureRuntimeGuard: () => () => true,
-    getSessionScope: () => "scope-a",
+    captureLocalAdmissionGuard: () => {
+      const scope = mocks.sessionScope;
+      const generation = mocks.sessionGeneration;
+      return () =>
+        mocks.sessionScope === scope && mocks.sessionGeneration === generation;
+    },
+    getSessionScope: () => mocks.sessionScope,
     subscribeAccessToken: () => () => undefined,
   },
 }));

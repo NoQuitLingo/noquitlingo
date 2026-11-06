@@ -54,6 +54,10 @@ import {
 } from "@lumoralingo/api";
 import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  useActiveLearning,
+  useLearningAttempt,
+} from "../../telemetry/useActiveLearning";
 
 import { useReaderChrome } from "@lumoralingo/shared/reader-chrome";
 import {
@@ -805,6 +809,10 @@ function VisualPageReaderScreen({
   const [resumeApplied, setResumeApplied] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [currentPageImageReady, setCurrentPageImageReady] = useState(false);
+  const recordActiveLearning = useActiveLearning(
+    currentPageImageReady && !loading && !error && !imageError,
+    sourceId,
+  );
   const [imageRetryKey, setImageRetryKey] = useState(0);
   const [assetRetryKey, setAssetRetryKey] = useState(0);
   const [progressRevisionChanged, setProgressRevisionChanged] = useState(false);
@@ -2381,6 +2389,7 @@ function VisualPageReaderScreen({
       className="flex-1"
       style={[surfaces.page, themedStyles.fullscreenRoot]}
       testID="visual-page-reader-root"
+      onTouchStart={recordActiveLearning}
     >
       {controlsVisible ? (
         <View
@@ -2588,6 +2597,7 @@ function VisualPageReaderScreen({
                     }
                     onScrollBeginDrag={() => {
                       programmaticScrollRef.current = null;
+                      recordActiveLearning();
                       recordInteraction();
                     }}
                     onViewableItemsChanged={({ viewableItems }) => {
@@ -2842,6 +2852,7 @@ export function PdfReaderScreen({ itemId }: { itemId: string }) {
     () => getVisualPageReaderConfig(itemId, "pdf"),
     [itemId],
   );
+  useLearningAttempt("reading", config.sourceId, Boolean(itemId));
   const model = useMobilePdfReadModel(config.sourceId);
   return (
     <VisualPageReaderScreen
@@ -2857,6 +2868,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     () => getVisualPageReaderConfig(itemId, "comic"),
     [itemId],
   );
+  useLearningAttempt("reading", config.sourceId, Boolean(itemId));
   const model = useMobileComicReadModel(config.sourceId);
   return (
     <VisualPageReaderScreen

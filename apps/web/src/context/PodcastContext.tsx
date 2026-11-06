@@ -79,6 +79,8 @@ import {
   webAudioOwnership,
   type WebAudioOwnershipLease,
 } from "../services/WebAudioOwnership";
+import { claimAudioWithActivity } from "../telemetry/claimAudioWithActivity";
+import { webUsageActivity } from "../telemetry/invitationActivity";
 
 interface PodcastEpisode {
   id: number;
@@ -520,6 +522,16 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   );
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioOwnershipRef = useRef<WebAudioOwnershipLease | null>(null);
+  const learningAttemptRef = useRef<ReturnType<
+    typeof webUsageActivity.beginAttempt
+  > | null>(null);
+  useEffect(
+    () => () => {
+      learningAttemptRef.current?.dispose();
+      learningAttemptRef.current = null;
+    },
+    [],
+  );
   const audioOwner = useSyncExternalStore(
     webAudioOwnership.subscribe,
     webAudioOwnership.getSnapshot,
@@ -991,7 +1003,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       audioRef.current.preload = "metadata";
 
       audioRef.current.addEventListener("play", () => {
-        audioOwnershipRef.current = webAudioOwnership.claim({
+        audioOwnershipRef.current = claimAudioWithActivity({
+          audio: audioRef.current,
           kind: "podcast-normal",
           ownerId: "podcast-normal",
           stop: () => {
@@ -1706,6 +1719,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         runtimeIsCurrent() &&
         audioSourceRequestId === audioSourceRequestIdRef.current;
 
+      if (!options.preserveRecoveryAttempt && isCurrentRequest()) {
+        learningAttemptRef.current?.dispose();
+        learningAttemptRef.current = webUsageActivity.beginAttempt(
+          "podcast",
+          authService.captureLocalAdmissionGuard(),
+        );
+      }
       const activeAudio = audioRef.current;
       if (activeAudio && !activeAudio.paused) {
         activeAudio.pause();
@@ -2373,6 +2393,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
   // Stop and cleanup
   const stop = useCallback(async () => {
+    learningAttemptRef.current?.dispose();
+    learningAttemptRef.current = null;
     audioSourceRequestIdRef.current += 1;
     audioOwnershipRef.current?.release();
     audioOwnershipRef.current = null;

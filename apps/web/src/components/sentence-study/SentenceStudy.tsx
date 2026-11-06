@@ -10,6 +10,10 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  useActiveLearning,
+  useLearningAttempt,
+} from "../../telemetry/useActiveLearning";
 import React, {
   useState,
   useEffect,
@@ -575,6 +579,12 @@ const ScopedSentenceStudy = () => {
     if (!currentArticle?.blocks?.length) return [];
     return extractSentencesFromBlocks(currentArticle.blocks) as FlatSentence[];
   }, [currentArticle]);
+  const completeOptionalStudy = useLearningAttempt("study", studySessionId);
+  useActiveLearning(
+    view === VIEW_STATES.STUDYING && Boolean(flatSentences[currentIndex]?.text),
+    studySessionId,
+    "study",
+  );
   const publishSentenceStudyObservation = useCallback(
     (detail: SentenceStudyObservationDetail, sentenceIndex = currentIndex) => {
       if (!currentArticle?.id || flatSentences.length === 0) return;
@@ -590,6 +600,8 @@ const ScopedSentenceStudy = () => {
         ...detail,
       } as SentenceStudyObservation;
       recordSentenceStudyObservationActivity(observation, "web:sentence-study");
+      if (detail.type === "session_completed")
+        completeOptionalStudy(observation.studySessionId);
       trackEvent(
         buildSentenceStudyObservationAnalyticsEvent(
           observation,
@@ -597,7 +609,7 @@ const ScopedSentenceStudy = () => {
         ),
       );
     },
-    [currentArticle, currentIndex, flatSentences.length],
+    [currentArticle, currentIndex, flatSentences.length, completeOptionalStudy],
   );
   const sentenceStudyActivityContribution = useMemo(
     () =>

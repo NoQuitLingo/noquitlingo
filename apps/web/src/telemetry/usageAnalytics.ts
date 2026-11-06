@@ -64,6 +64,10 @@ export function getWebUsageAnalytics(): WebUsageAnalytics | null {
   }
 }
 
+export function peekWebUsageAnalytics(): WebUsageAnalytics | null {
+  return runtime;
+}
+
 export function retireWebUsageAnalytics(): void {
   runtime?.leave();
 }

@@ -17,6 +17,7 @@ import {
 } from "@lumoralingo/shared/feature-release";
 import { useBetaFeaturesEnabled } from "../hooks/useFeatureEnabled";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useAnalyticsStoppingPoint } from "../telemetry/useActiveLearning";
 import { subscribeContentUploadBatchCompletions } from "@lumoralingo/api";
 import { HomePreviewCard } from "./navDashboard/HomePreviewCard";
 import "../components/ui/navigationEntrance.css";
@@ -310,6 +311,9 @@ export default function NavDashboard() {
     !sourceSummary && (summary.isLoading || summary.isRefreshing);
   const error = !continued.value && !loading ? continued.error : null;
   const sourcesError = !sourceSummary ? summary.error : null;
+  useAnalyticsStoppingPoint(
+    !loading && !sourceSummaryLoading && !error && !sourcesError,
+  );
   const errorMessage = error
     ? t("navigation:dashboard.errors.homeMessage")
     : null;

@@ -24,6 +24,10 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  RenderedLearningActivity,
+  useLearningAttempt,
+} from "../../telemetry/useActiveLearning";
 
 import {
   ContentActivityBuffer,
@@ -172,6 +176,7 @@ interface ComicScrollPagesProps {
 
 interface ComicScrollPageProps {
   page: ComicPage;
+  activityActive: boolean;
   index: number;
   pageCount: number;
   getPageImageUrl: ComicPageImageUrlResolver;
@@ -520,6 +525,7 @@ function ComicProgressSeekPill({
 
 const ComicScrollPage = memo(function ComicScrollPage({
   page,
+  activityActive,
   index,
   pageCount,
   getPageImageUrl,
@@ -564,6 +570,9 @@ const ComicScrollPage = memo(function ComicScrollPage({
               className="relative w-full overflow-hidden bg-surface-canvas"
               style={{ aspectRatio }}
             >
+              {activityActive && imageReady && !imageFailed ? (
+                <RenderedLearningActivity identity={page.assetPath} />
+              ) : null}
               {!imageReady && !imageFailed ? (
                 <div
                   aria-hidden="true"
@@ -647,6 +656,7 @@ const ComicScrollPages = memo(function ComicScrollPages({
           pageCount={pageCount}
           getPageImageUrl={getPageImageUrl}
           isLoaded={loadedPageIndexes.has(index)}
+          activityActive={index === currentOcrPageIndex}
           measuredShape={measuredPageShapes[page.assetPath]}
           onPageElement={onPageElement}
           onPageMeasure={onPageMeasure}
@@ -664,6 +674,7 @@ const ComicScrollPages = memo(function ComicScrollPages({
 
 export default function ComicReaderView() {
   const { itemId = "" } = useParams();
+  useLearningAttempt("reading", getComicSourceId(itemId), Boolean(itemId));
   const model = useWebComicReadModel(getComicSourceId(itemId));
   return <ComicReaderContent key={model.data.identity} model={model} />;
 }
@@ -2279,6 +2290,9 @@ export function ComicReaderShell({
                 retry,
               }) => (
                 <div className="relative h-full w-full overflow-auto p-3 sm:p-5">
+                  {currentPageImageReady && !imageError && !unavailable ? (
+                    <RenderedLearningActivity identity={sourceId} />
+                  ) : null}
                   {!imageError && !unavailable && !currentPageImageReady ? (
                     <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[radial-gradient(circle_at_center,var(--color-surface-card)_0%,var(--color-surface-canvas)_70%)] px-6 text-center">
                       <div>

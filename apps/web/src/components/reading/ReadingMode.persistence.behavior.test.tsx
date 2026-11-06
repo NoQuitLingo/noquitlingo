@@ -22,6 +22,7 @@ import type ReadingTracker from "../../utils/ReadingTracker";
 import { getWebReadingProgressStorage } from "../../utils/webReadingProgressStorage";
 import { ToastProvider } from "../ui";
 import ReadingMode from "./ReadingMode";
+import { webUsageActivity } from "../../telemetry/invitationActivity";
 
 // This owner never substitutes loadReadingContent, progress storage or tracker work.
 const cacheFixture = vi.hoisted(() => ({
@@ -576,6 +577,32 @@ describe("real cache and progress lifecycle", () => {
     expect(apiAuthMocks.apiPut).not.toHaveBeenCalled();
     expect(contentProgressApi.replayReadingProgress).not.toHaveBeenCalled();
     expect((await bookmark(oldBinding))?.value.anchor?.index).toBe(0);
+  });
+
+  it("does not reuse an earlier reader's activity readiness on an entry-error placeholder", async () => {
+    await seed();
+    open();
+    await ready();
+    await waitFor(() =>
+      expect(webUsageActivity.stoppingPoint().learning).toBe(true),
+    );
+    const failedRead = vi
+      .spyOn(getWebReadingProgressStorage(), "getItem")
+      .mockImplementation(() => {
+        throw new Error("required bookmark storage unavailable");
+      });
+    await userEvent.click(
+      screen.getByRole("button", { name: "Navigate chapter one" }),
+    );
+    await screen.findByRole("button", { name: /try again/i });
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(webUsageActivity.stoppingPoint().learning).toBe(false);
+    failedRead.mockRestore();
+    await userEvent.click(screen.getByRole("button", { name: /try again/i }));
+    await ready();
+    await waitFor(() =>
+      expect(webUsageActivity.stoppingPoint().learning).toBe(true),
+    );
   });
 
   it("offers required local entry-state recovery without publishing a temporary reader", async () => {

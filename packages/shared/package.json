@@ -6,6 +6,10 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./telemetry/activity": {
+      "types": "./src/telemetry/activity.ts",
+      "default": "./src/telemetry/activity.ts"
+    },
     "./telemetry": {
       "types": "./src/telemetry/index.ts",
       "default": "./src/telemetry/index.ts"

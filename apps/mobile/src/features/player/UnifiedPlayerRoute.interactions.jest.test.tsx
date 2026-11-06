@@ -95,6 +95,7 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
   useRouter: () => mockRouter,
   useFocusEffect: () => undefined,
+  useIsFocused: () => true,
 }));
 jest.mock("@lumoralingo/shared", () => ({
   ...jest.requireActual("@lumoralingo/shared"),

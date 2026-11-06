@@ -1,4 +1,8 @@
 import { playMobileHaptic } from "../../src/lib/mobileHaptics";
+import {
+  useActiveLearning,
+  useLearningAttempt,
+} from "../../src/telemetry/useActiveLearning";
 import { ReadingFinale } from "../../src/features/reading/native/ReadingFinale";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
 import { mobileReadingRequest } from "../../src/lib/mobileChapterDelivery";
@@ -184,6 +188,7 @@ import {
   NativePageReadingRenderer,
   type NativePageReadingRendererHandle,
   type VisiblePageProgressEvent,
+  type VisiblePageReadinessEvent,
 } from "../../src/features/reading/native/NativePageReadingRenderer";
 import {
   flushReadingOnBlur,
@@ -406,6 +411,7 @@ function ReadingScreen() {
   const router = useRouter();
   const { retire } = useReadingNavigationFlow();
   const review = review_mode === "content_review" && Boolean(review_item_id);
+  useLearningAttempt("reading", id, Boolean(id));
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
@@ -625,6 +631,9 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const [accessToken, setAccessToken] = useState("");
   const [visibleSentenceIndex, setVisibleSentenceIndex] = useState<
     number | null
+  >(null);
+  const [activityReadyPageSource, setActivityReadyPageSource] = useState<
+    string | null
   >(null);
   const visibleSentenceIndexRef = useRef<number | null>(null);
   const readingReviewContextSequenceRef = useRef(0);
@@ -2030,6 +2039,15 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   }, [errorDescriptor]);
 
   const readerBootstrapReady = isArticleFetchSettled;
+  const recordActiveLearning = useActiveLearning(
+    readerBootstrapReady &&
+      !shouldSuppressAnchorReportForRestore(restorePhase) &&
+      !isWaitingForReviewSessionPosition &&
+      (isPageReader
+        ? activityReadyPageSource === articleSourceId
+        : visibleSentenceIndex !== null),
+    articleSourceId,
+  );
   const lookupCountHint = Math.max(
     lookupItems.length,
     Number(article?.reader_bootstrap?.lookup.count || 0),
@@ -2113,6 +2131,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     (isScrolling: boolean) => {
       if (isScrolling) {
         recordArticleReviewInteraction();
+        recordActiveLearning();
       }
       isReaderScrollingRef.current = isScrolling;
       if (isScrolling && viewableCollocationFlushTimeoutRef.current) {
@@ -2123,7 +2142,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         previous === isScrolling ? previous : isScrolling,
       );
     },
-    [recordArticleReviewInteraction],
+    [recordArticleReviewInteraction, recordActiveLearning],
   );
 
   useEffect(() => {
@@ -2836,6 +2855,13 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     ],
   );
 
+  const handleVisiblePageReadyChange = useCallback(
+    (event: VisiblePageReadinessEvent) => {
+      if (event.sourceId === articleSourceId)
+        setActivityReadyPageSource(event.ready ? event.sourceId : null);
+    },
+    [articleSourceId],
+  );
   const handleVisiblePageChange = useCallback(
     (event: VisiblePageProgressEvent) => {
       recordReadingPreviewDiagnostic("page.visible", {
@@ -2861,7 +2887,12 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         report: trackPageView,
       });
     },
-    [isContentReviewMode, setTrackerContentSource, trackPageView],
+    [
+      articleSourceId,
+      isContentReviewMode,
+      setTrackerContentSource,
+      trackPageView,
+    ],
   );
 
   const recordPronunciationStarted = useCallback(
@@ -3745,7 +3776,10 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     <SafeAreaView
       className="flex-1 bg-surface-canvas"
       style={surfaces.page}
-      onTouchStart={recordArticleReviewInteraction}
+      onTouchStart={() => {
+        recordArticleReviewInteraction();
+        recordActiveLearning();
+      }}
     >
       <Stack.Screen options={{ headerShown: false }} />
 
@@ -3862,8 +3896,12 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
                   onNavigateToSection={handleNavigateToSourceId}
                   onImagePress={handleImagePress}
                   onVisiblePageChange={handleVisiblePageChange}
+                  onVisiblePageReadyChange={handleVisiblePageReadyChange}
                   onScrollPositionChange={chrome.actions.scrollTo}
-                  onUserScrollBegin={claimReaderProgressOwnership}
+                  onUserScrollBegin={() => {
+                    claimReaderProgressOwnership();
+                    recordActiveLearning();
+                  }}
                 />
               ) : shouldUsePinnedReadingRenderer ? (
                 <NativePinnedReadingRenderer

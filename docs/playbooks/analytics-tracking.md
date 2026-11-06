@@ -51,10 +51,12 @@ Router:
 Web/Electron auth-admission composition is wired through the nonblocking
 `AnalyticsRuntimeHost`, with an installation-scoped Web Settings control.
 Mobile uses `startMobileUsageAnalytics` after the ready shell mounts and a
-local Settings control. Mobile actual-audio counters are connected to local
-invitation eligibility; foreground screen producers, invitation presentation and
-optional learning milestones are still pending. This must not replace or export
-the functional pipeline above. No live capture destination is enabled.
+local Settings control. The timer-free activity bridge connects rendered learning
+surfaces, actual audio, stopping-point invitations and optional learning milestones.
+This must not replace or export the functional pipeline above. Native runtime,
+transport and release-overhead qualification are separate gates; source wiring or
+an earlier successful build is not proof of their completion. No live capture
+destination is enabled.
 
 - Import through `@lumoralingo/shared/telemetry`, not the general shared barrel.
   Vendor code is dynamically imported only after a durably saved, current grant.
@@ -115,7 +117,12 @@ the functional pipeline above. No live capture destination is enabled.
   It stops counting at three hours, offers once at a visible natural stopping
   point without playback, and persists before presentation. Browser presentation
   must additionally hold an installation-named Web Lock: storage read/write is
-  not an atomic claim across tabs. Platform owners must
+  not an atomic claim across tabs. The lock is held for the popup's whole lifetime.
+  An offer and its choices remain bound to the captured admission; backgrounding,
+  renewed learning, busy/buffering audio or pending native stop retires presentation.
+  Both platforms disclose the recipient, capture origin and notice URL; Web has a
+  clickable popup link, while the native alert's URL is text and Settings supplies
+  the clickable link. Platform owners must
   provide matching measured foreground/audio windows, excluding idle/pause/buffer;
   `max` of their durations conservatively avoids overlap double-counting. A media
   seek/position delta is not elapsed listening. No new timer or JS keepalive is
@@ -126,11 +133,15 @@ the functional pipeline above. No live capture destination is enabled.
   epoch or invalid-window boundaries. Foreground readiness/interaction grants a
   30-second lease; a delivery gap over 60 seconds drops unobserved foreground
   time. A missing audio read may credit valid foreground only, then rebaseline
-  audio. Stops/decisions cease native reads. Mobile's type-only
-  `invitationActivity` bridge binds after current admission and reuses the root
-  AppState listener, native status transitions, and at most one status-cadence
-  checkpoint per 30 seconds. Initial setup requires verified configured admission,
-  but the minimal local timer then uses a separate local identity fence: ordinary
+  audio. Native reads stop when neither invitation counting nor a consented,
+  unqualified time-based attempt needs them. Invitation suppression must not stop
+  post-consent engagement measurement. The lightweight `invitationActivity` bridge
+  has only type dependencies on the optional runtime. It binds after current
+  admission and reuses the root AppState listener, native status transitions, and
+  at most one status-cadence checkpoint per 30 seconds. Real foreground inputs are
+  coalesced to one checkpoint per second, with no scheduled timer or UI tick.
+  Initial setup requires verified configured admission,
+  but the minimal local clock then uses a separate local identity fence: ordinary
   online-proof expiry/refresh must not erase hours of actual background playback.
   Store/API scope, identity, backend and configuration changes still retire it.
   This fence cannot authorize SDK events, transport, PCM or functional requests;
@@ -142,8 +153,25 @@ the functional pipeline above. No live capture destination is enabled.
 - `LearningAnalytics` owns explicit deduplicated attempts and observed visits.
   Definition v1 qualifies at 60 seconds active reading, 30 seconds actual listening,
   or one completed study/review activity, once per observed visit. Consent changes
-  retire handles; pre-consent activity is never backfilled. Platform callers still
-  need to bind real readiness, elapsed activity and existing visit boundaries.
+  retire handles; pre-consent activity is never backfilled. Entry/request owners
+  start attempts independently of rendered readiness. PDF canvas/native image load,
+  EPUB initial-position readiness and comic image load—not fetched metadata or
+  adjacent preloads—establish reading readiness. Existing actual-playing signals
+  establish listening readiness. Foreground subtitle study can count toward local
+  eligibility and block an invitation, but cannot satisfy listening engagement.
+  Accepted sentence-study/review observations supply completion; a completed screen
+  or restored journal does not. Hook completions are fenced to their captured entry
+  and domain session, not a mutable successor callback. Retained study/review
+  sessions keep their completion owner across blur: refocusing must not upgrade
+  a pre-consent submission into a new consented attempt.
+- An observed visit starts on an existing inactive-to-active focus/foreground
+  transition; there is no new inactivity timer, persistent visit history or SDK
+  automatic session collection. Settle the old interval before opening the visit.
+  Live attempts can span visits with the same attempt ID and a fresh visit ID/time
+  threshold. A previously accepted study/review completion cannot qualify again
+  merely on focus change. This definition intentionally differs from a vendor's
+  timeout-based session. Reports must state their timezone/window and use the first
+  observed post-consent meaningful-learning day, not signup/install day.
 
 Verification: focused real-SDK payload/lifecycle tests are in
 `posthogAdapter.test.ts`; invitation/definition tests are in `learning.test.ts`.
@@ -156,9 +184,12 @@ allowlisted post-consent transport. A standalone Hermes compile succeeded; it is
 not proof of Metro/native fetch behavior, background playback, an installed app,
 release overhead, store acceptance or live PostHog configuration. Preserve these
 remaining integration gates rather than presenting the foundation as complete.
-Elapsed-counter JVM tests and patched Expo Android compilation pass locally;
-Swift compilation/helper tests and suspended-JS device acceptance remain required.
-The new native capability requires a rebuilt binary, not an OTA update.
+Elapsed-counter JVM/Swift helper tests and native compilation do not replace
+suspended-JS playback acceptance. Qualify the exact candidate in a rebuilt Release
+binary, including both foreground and actual background elapsed time, consent
+withdrawal/context changes and native transport behavior. Do not carry an earlier
+snapshot's build evidence forward to later source changes. The native capability
+requires a rebuilt binary, not an OTA update.
 
 ## Current Functional Scope
 

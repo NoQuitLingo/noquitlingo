@@ -303,6 +303,7 @@ vi.mock("@legendapp/list/react-native", async () => {
 vi.mock("expo-router", async () => {
   const React = await import("react");
   return {
+    useIsFocused: () => true,
     useFocusEffect: (callback: () => void | (() => void)) => {
       React.useEffect(() => {
         const cleanup = callback();
@@ -339,6 +340,10 @@ vi.mock("@lumoralingo/api", async (importOriginal) => ({
     setItem: vi.fn(async () => undefined),
   },
   authService: {
+    captureLocalAdmissionGuard: () => {
+      const epoch = sourcesScreenMocks.runtimeEpoch;
+      return () => epoch === sourcesScreenMocks.runtimeEpoch;
+    },
     captureRuntimeGuard: () => {
       const epoch = sourcesScreenMocks.runtimeEpoch;
       return () => epoch === sourcesScreenMocks.runtimeEpoch;

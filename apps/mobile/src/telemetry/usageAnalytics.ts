@@ -6,6 +6,10 @@ import { readMobileAnalyticsConfiguration } from "./configuration";
 
 let runtime: UsageAnalytics | null = null;
 
+export function peekMobileUsageAnalytics(): UsageAnalytics | null {
+  return runtime;
+}
+
 /** Called after paint/admission or from Settings, never a splash prerequisite. */
 export function getMobileUsageAnalytics(): UsageAnalytics | null {
   if (runtime) return runtime;

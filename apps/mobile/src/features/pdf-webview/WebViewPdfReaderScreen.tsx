@@ -76,6 +76,10 @@ import {
   reportMobileActionFailure,
 } from "../../utils/mobileActionFailure";
 import { usePdfReadingActivity } from "./usePdfReadingActivity";
+import {
+  useActiveLearning,
+  useLearningAttempt,
+} from "../../telemetry/useActiveLearning";
 import { usePdfResumePreview } from "./usePdfResumePreview";
 import { PdfResumePreviewOverlay } from "./PdfResumePreviewOverlay";
 import {
@@ -262,6 +266,11 @@ function NativePdfReaderLifetime({
         isPdfReaderSessionAdmitted(session),
       ),
     [cache, runtimeGuard, session],
+  );
+  useLearningAttempt("reading", sourceId, Boolean(sourceId));
+  const recordActiveLearning = useActiveLearning(
+    pageRendered && !error,
+    sourceId,
   );
   const recordReadingInteraction = usePdfReadingActivity({
     sourceId,
@@ -806,6 +815,7 @@ function NativePdfReaderLifetime({
           setPageRendered(true);
           break;
         case "PDF_INTERACTION":
+          recordActiveLearning();
           recordReadingInteraction();
           break;
         case "PDF_CONTENT_CHANGED":
@@ -868,6 +878,7 @@ function NativePdfReaderLifetime({
     [
       openPdfLookup,
       recoverReaderAuthentication,
+      recordActiveLearning,
       recordReadingInteraction,
       sourceId,
       session,

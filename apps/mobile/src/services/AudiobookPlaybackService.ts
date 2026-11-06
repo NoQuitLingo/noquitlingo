@@ -25,6 +25,7 @@ import {
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 import {
   observeMobileActualAudio,
+  mobileUsageActivity,
   type MobileActiveAudio,
 } from "../telemetry/invitationActivity";
 import { readExpoActualPlaying } from "../telemetry/nativePlayingTime";
@@ -119,6 +120,9 @@ class AudiobookPlaybackService {
   private runtimeCurrent: (() => boolean) | null = null;
   private ownershipLease: MobileAudioOwnershipLease | null = null;
   private invitationAudio: MobileActiveAudio | null = null;
+  private learningAttempt: ReturnType<
+    typeof mobileUsageActivity.beginAttempt
+  > | null = null;
   private media3Session: Media3AudioSession | null = null;
   private expoPlayer: AudioPlayer | null = null;
   private expoSubscription: { remove: () => void } | null = null;
@@ -364,6 +368,11 @@ class AudiobookPlaybackService {
     }
 
     this.ownershipLease = lease;
+    this.learningAttempt?.dispose();
+    this.learningAttempt = mobileUsageActivity.beginAttempt(
+      "audiobook",
+      localIdentityCurrent,
+    );
     this.ownerScopeId = persistenceScope.scopeId;
     this.runtimeCurrent = runtimeCurrent;
     this.queue = items;
@@ -449,6 +458,7 @@ class AudiobookPlaybackService {
             this.media3Session === session &&
             lease.isCurrent() &&
             localIdentityCurrent(),
+          "audiobook",
         );
         this.patch({ isNativeQueue: true });
         void this.fillLookahead(generation, lease);
@@ -567,6 +577,8 @@ class AudiobookPlaybackService {
   }
 
   private async stopOwned(_releaseRequested: boolean) {
+    this.learningAttempt?.dispose();
+    this.learningAttempt = null;
     ++this.commandGeneration;
     if (this.expoPlayer) await this.checkpoint();
     await this.teardownPlayers();
@@ -669,6 +681,7 @@ class AudiobookPlaybackService {
           this.expoPlayer === player &&
           lease.isCurrent() &&
           localIdentityCurrent(),
+        "audiobook",
       );
       player.shouldCorrectPitch = true;
       player.setPlaybackRate(playbackRate);
@@ -721,6 +734,7 @@ class AudiobookPlaybackService {
   ) {
     this.invitationAudio?.status(
       status.isLoaded && status.playing && !status.isBuffering,
+      !status.isLoaded || status.playing || status.isBuffering,
     );
     if (!status.isLoaded) return;
     // Media3 clipping exposes a chapter-relative timeline even when the source
@@ -784,6 +798,7 @@ class AudiobookPlaybackService {
     if (!this.isCurrent(generation, lease)) return;
     this.invitationAudio?.status(
       status.isLoaded && status.playing && !status.isBuffering,
+      !status.isLoaded || status.playing || status.isBuffering,
     );
     const indexById = this.queue.findIndex(
       (item) => item.trackId === status.mediaId,

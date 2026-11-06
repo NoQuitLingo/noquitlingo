@@ -146,10 +146,10 @@ import {
   resolveWebActionFailure,
 } from "../../utils/actionFailureReporting";
 import { getLocalAudiobookProgress } from "../../utils/audiobookDownloads";
-import {
-  webAudioOwnership,
-  type WebAudioOwnershipLease,
-} from "../../services/WebAudioOwnership";
+import type { WebAudioOwnershipLease } from "../../services/WebAudioOwnership";
+import { claimAudioWithActivity } from "../../telemetry/claimAudioWithActivity";
+import { webUsageActivity } from "../../telemetry/invitationActivity";
+import { useActiveLearning } from "../../telemetry/useActiveLearning";
 import {
   loadAudiobookProgress,
   resolveAudiobookProgressConflict,
@@ -977,23 +977,51 @@ export default function UnifiedPlayerView() {
 
   const intensivePauseRef = useRef<() => void>(() => undefined);
   const intensiveOwnershipRef = useRef<WebAudioOwnershipLease | null>(null);
-  const claimIntensiveOwnership = useCallback(() => {
-    if (intensiveOwnershipRef.current?.isCurrent()) return;
-    intensiveOwnershipRef.current = webAudioOwnership.claim({
-      kind: "intensive",
-      ownerId: `intensive:${sourceType || "media"}:${activityResourceId || contentId || "unknown"}`,
-      stop: () => intensivePauseRef.current(),
-    });
-  }, [activityResourceId, contentId, sourceType]);
+  const intensiveOwnedAudioRef = useRef<HTMLAudioElement | null>(null);
+  const learningAttemptRef = useRef<ReturnType<
+    typeof webUsageActivity.beginAttempt
+  > | null>(null);
+  const claimIntensiveOwnership = useCallback(
+    (audio: HTMLAudioElement) => {
+      if (
+        intensiveOwnershipRef.current?.isCurrent() &&
+        intensiveOwnedAudioRef.current === audio
+      )
+        return;
+      const feature = sourceType === "audiobook" ? "audiobook" : "podcast";
+      learningAttemptRef.current?.dispose();
+      learningAttemptRef.current = webUsageActivity.beginAttempt(
+        feature,
+        authService.captureLocalAdmissionGuard(),
+      );
+      intensiveOwnedAudioRef.current = audio;
+      intensiveOwnershipRef.current = claimAudioWithActivity({
+        audio,
+        feature,
+        kind: "intensive",
+        ownerId: `intensive:${sourceType || "media"}:${activityResourceId || contentId || "unknown"}`,
+        stop: () => intensivePauseRef.current(),
+      });
+    },
+    [activityResourceId, contentId, sourceType],
+  );
 
   useEffect(
     () => () => {
+      learningAttemptRef.current?.dispose();
+      learningAttemptRef.current = null;
       intensiveOwnershipRef.current?.release({ restoreDisplaced: true });
       intensiveOwnershipRef.current = null;
+      intensiveOwnedAudioRef.current = null;
     },
     [claimIntensiveOwnership],
   );
 
+  useActiveLearning(
+    !loading && !error && subtitleSyncedSegments.length > 0,
+    `${sourceType}:${activityResourceId}`,
+    sourceType === "audiobook" ? "audiobook" : "podcast",
+  );
   const canCapturePodcastAudio =
     sourceType === "podcast" &&
     Boolean(audioUrl) &&

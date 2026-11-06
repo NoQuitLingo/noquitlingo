@@ -126,6 +126,7 @@ describe("useAudioPlayer pending source", () => {
     });
 
     expect(onBeforePlay).toHaveBeenCalledOnce();
+    expect(onBeforePlay).toHaveBeenCalledWith(audio);
     expect(events).toEqual(["handoff", "play"]);
   });
 });

@@ -23,8 +23,15 @@ interface Checkpoint {
  */
 export class ActiveUseClock {
   private visible = false;
-  private foreground: { ready: boolean; activeUntil: number } | null = null;
-  private audio: { read: AudioReader } | null = null;
+  private foreground: {
+    ready: boolean;
+    activeUntil: number;
+    onActive?: (milliseconds: number) => void;
+  } | null = null;
+  private audio: {
+    read: AudioReader;
+    onActive?: (milliseconds: number) => void;
+  } | null = null;
   private lastAtMs: number;
   private foregroundMs = 0;
   private previous: Checkpoint | null = null;
@@ -38,6 +45,7 @@ export class ActiveUseClock {
     >,
     private readonly admitted: () => boolean,
     private readonly now: () => number = () => performance.now(),
+    private readonly isObserved: () => boolean = () => false,
   ) {
     this.lastAtMs = now();
   }
@@ -60,9 +68,9 @@ export class ActiveUseClock {
     this.invitation.checkpoint();
   }
 
-  beginForeground() {
+  beginForeground(onActive?: (milliseconds: number) => void) {
     this.checkpoint();
-    const owner = { ready: false, activeUntil: this.now() + IDLE_MS };
+    const owner = { ready: false, activeUntil: this.now() + IDLE_MS, onActive };
     this.foreground = owner;
     return {
       ready: () => {
@@ -87,9 +95,9 @@ export class ActiveUseClock {
     };
   }
 
-  attachAudio(read: AudioReader) {
+  attachAudio(read: AudioReader, onActive?: (milliseconds: number) => void) {
     this.checkpoint();
-    const owner = { read };
+    const owner = { read, onActive };
     this.generation++;
     this.audio = owner;
     this.previous = null;
@@ -125,13 +133,15 @@ export class ActiveUseClock {
   }
 
   private sample(): void {
-    if (!this.admitted() || !this.invitation.counting) {
+    if (!this.admitted() || (!this.invitation.counting && !this.isObserved())) {
       this.previous = null;
       this.foregroundMs = 0;
       this.lastAtMs = this.now();
       return;
     }
     const generation = this.generation;
+    const foregroundOwner = this.foreground;
+    const audioOwner = this.audio;
     const beforeMs = this.advanceForeground();
     const foregroundBeforeMs = this.foregroundMs;
     let rawAudio: unknown = null;
@@ -192,6 +202,22 @@ export class ActiveUseClock {
       foregroundActiveMs,
       audioPlayingMs,
     });
+    // Independent optional sinks can outlive invitation eligibility. They receive
+    // only this validated window, never the cumulative/local installation total.
+    if (foregroundOwner === this.foreground) {
+      try {
+        foregroundOwner?.onActive?.(foregroundActiveMs);
+      } catch {
+        /* optional */
+      }
+    }
+    if (audioOwner === this.audio) {
+      try {
+        audioOwner?.onActive?.(audioPlayingMs);
+      } catch {
+        /* optional */
+      }
+    }
   }
 
   private advanceForeground(): number {

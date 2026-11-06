@@ -23,6 +23,18 @@ type ActiveOwner = {
 class MobileAudioOwnershipCoordinator {
   private active: ActiveOwner | null = null;
   private nextGeneration = 0;
+  private pendingStops = 0;
+  private uncertainStop = false;
+  private readonly listeners = new Set<() => void>();
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  hasPendingStop(): boolean {
+    return this.pendingStops > 0 || this.uncertainStop;
+  }
 
   async claim(input: {
     kind: MobileAudioOwnerKind;
@@ -40,8 +52,8 @@ class MobileAudioOwnershipCoordinator {
     this.checkpointBeforeRetirement(current);
     this.active = owner;
     if (current && !replacesSameOwner) {
-      await Promise.resolve(current.stop()).catch(() => undefined);
-    }
+      await this.stopRetired(current);
+    } else this.emit();
     return this.leaseFor(owner);
   }
 
@@ -51,7 +63,31 @@ class MobileAudioOwnershipCoordinator {
     this.checkpointBeforeRetirement(current);
     this.active = null;
     ++this.nextGeneration;
-    await Promise.resolve(current.stop()).catch(() => undefined);
+    await this.stopRetired(current);
+  }
+
+  private async stopRetired(owner: ActiveOwner): Promise<void> {
+    this.pendingStops++;
+    this.emit();
+    try {
+      await owner.stop();
+    } catch {
+      // Do not offer a popup if a failed native stop leaves playback uncertain.
+      this.uncertainStop = true;
+    } finally {
+      this.pendingStops--;
+      this.emit();
+    }
+  }
+
+  private emit(): void {
+    for (const listener of this.listeners) {
+      try {
+        listener();
+      } catch {
+        /* Optional observers cannot block playback. */
+      }
+    }
   }
 
   getSnapshot(): {
@@ -87,6 +123,7 @@ class MobileAudioOwnershipCoordinator {
         if (this.active === owner) {
           this.checkpointBeforeRetirement(owner);
           this.active = null;
+          this.emit();
         }
       },
     };

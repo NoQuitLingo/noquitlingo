@@ -8,6 +8,8 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import type { RefObject } from "react";
+import { useActiveLearning } from "../../telemetry/useActiveLearning";
+import { webUsageActivity } from "../../telemetry/invitationActivity";
 import { getWebReadingProgressStorage } from "../../utils/webReadingProgressStorage";
 import {
   message as describeMessage,
@@ -417,6 +419,16 @@ const ScopedReadingMode = () => {
   const [cachedReadingPreview, setCachedReadingPreview] =
     useState<ReadingCore | null>(null);
   const requestedReadingSourceRef = useRef<string | null>(null);
+  const learningAttemptRef = useRef<ReturnType<
+    typeof webUsageActivity.beginAttempt
+  > | null>(null);
+  useEffect(
+    () => () => {
+      learningAttemptRef.current?.dispose();
+      learningAttemptRef.current = null;
+    },
+    [],
+  );
   const readingRequestBusyRef = useRef(false);
   const refreshReadingQueuedRef = useRef(false);
   const refreshReadingRef = useRef<() => void>(() => {});
@@ -449,6 +461,9 @@ const ScopedReadingMode = () => {
   });
   const [selectedArticle, setSelectedArticle] =
     useState<ReadingArticleData | null>(null);
+  const [activityReadyArticle, setActivityReadyArticle] = useState<
+    string | null
+  >(null);
   const terminalBookSection =
     !isContentReviewMode &&
     isFinalBookChapter(
@@ -1426,6 +1441,13 @@ const ScopedReadingMode = () => {
             loadEpoch === articleLoadEpochRef.current,
           );
         if (!scope || !readCurrent()) throw new CacheReadError("obsolete");
+        if (!options.background) {
+          learningAttemptRef.current?.dispose();
+          learningAttemptRef.current = webUsageActivity.beginAttempt(
+            "reading",
+            () => runtimeCurrent() && !isUnmountedRef.current,
+          );
+        }
         const pendingBinding = createReadingProgressBinding(scope, readCurrent);
         const loaded = await loadReadingContent({
           cache,
@@ -3333,6 +3355,7 @@ const ScopedReadingMode = () => {
   const handleReaderInitialPositionReady = useCallback(
     (articleId: string) => {
       if (articleId === selectedArticle?.id) {
+        setActivityReadyArticle(articleId);
         setIsDirectArticlePositionPending(false);
         if (isContentReviewMode) {
           setReviewResumeSentenceIndex(null);
@@ -3349,6 +3372,18 @@ const ScopedReadingMode = () => {
       reviewResumeSentenceIndex !== null);
   const isWaitingForInitialPosition =
     isWaitingForDirectArticlePosition || isWaitingForReviewSessionPosition;
+  // Background loading does not hide an already rendered, usable reader.
+  useActiveLearning(
+    Boolean(
+      selectedArticle &&
+      activityReadyArticle === selectedArticle.id &&
+      !cachedReadingPreview &&
+      !articleLoadFailure &&
+      !finaleActive &&
+      !isWaitingForInitialPosition,
+    ),
+    selectedArticle?.id,
+  );
 
   const tocProgressSourceItemId = useMemo(() => {
     const value =

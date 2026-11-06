@@ -48,6 +48,7 @@ interface ActiveOwner extends WebAudioOwnershipSnapshot {
   kind: WebAudioOwnerKind;
   ownerId: string;
   stop: StopOwner;
+  beforeRetire?: () => void;
 }
 
 const EMPTY_SNAPSHOT: WebAudioOwnershipSnapshot = {
@@ -74,6 +75,7 @@ class WebAudioOwnership {
     kind: WebAudioOwnerKind;
     ownerId: string;
     stop: StopOwner;
+    beforeRetire?: () => void;
   }): WebAudioOwnershipLease {
     const previous = this.active;
     const generation = ++this.generation;
@@ -82,7 +84,9 @@ class WebAudioOwnership {
       kind: input.kind,
       ownerId: input.ownerId,
       stop: input.stop,
+      beforeRetire: input.beforeRetire,
     };
+    this.checkpointBeforeRetirement(previous);
 
     // Publish the replacement first. A late release or asynchronous stop from
     // the displaced owner can therefore never clear the new owner.
@@ -99,6 +103,7 @@ class WebAudioOwnership {
       isCurrent: () => this.active?.generation === generation,
       release: (options) => {
         if (this.active?.generation !== generation) return;
+        this.checkpointBeforeRetirement(this.active);
         if (options?.restoreDisplaced && displaced) {
           this.active = {
             ...displaced,
@@ -119,6 +124,7 @@ class WebAudioOwnership {
   retireActive(): void {
     const previous = this.active;
     if (!previous) return;
+    this.checkpointBeforeRetirement(previous);
     this.active = null;
     ++this.generation;
     this.inactiveSnapshot = {
@@ -127,6 +133,14 @@ class WebAudioOwnership {
     };
     this.emit();
     void Promise.resolve(previous.stop()).catch(() => undefined);
+  }
+
+  private checkpointBeforeRetirement(owner: ActiveOwner | null): void {
+    try {
+      owner?.beforeRetire?.();
+    } catch {
+      /* Optional activity cannot block a handoff. */
+    }
   }
 
   private emit() {

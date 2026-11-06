@@ -31,11 +31,34 @@ export class LearningAnalytics {
     this.unsubscribe = consent.subscribe(() => this.beginVisit());
   }
 
+  /** Sampling interest is independent of the one-time invitation counter. */
+  get needsActiveTime(): boolean {
+    if (!this.consent.snapshot().collecting) return false;
+    for (const state of this.attempts.values()) {
+      if (state.ready && !state.engaged) return true;
+    }
+    return false;
+  }
+
   /** Reuse the platform's existing observed-visit boundary; never run a timer here. */
   beginVisit(): void {
     this.visitId = null;
     this.qualified = false;
     this.attempts.clear();
+  }
+
+  /** A new observed foreground activation, using existing lifecycle events.
+   * Live attempts may span visits. Time thresholds restart; an already accepted
+   * study/review completion cannot qualify again merely by switching focus. */
+  beginObservedVisit(): void {
+    this.visitId = null;
+    this.qualified = false;
+    for (const state of this.attempts.values()) {
+      if (state.handle.feature === "study" || state.handle.feature === "review")
+        continue;
+      state.activeMs = 0;
+      state.engaged = false;
+    }
   }
 
   dispose(): void {
@@ -134,8 +157,13 @@ export class LearningAnalytics {
   }
 
   private emit(state: AttemptState, event: AnalyticsEvent): boolean {
+    try {
+      this.visitId ??= this.randomUUID();
+    } catch {
+      return false;
+    }
     return (
-      this.visitId !== null &&
+      isRandomId(this.visitId) &&
       this.consent.capture({
         event,
         feature: state.handle.feature,

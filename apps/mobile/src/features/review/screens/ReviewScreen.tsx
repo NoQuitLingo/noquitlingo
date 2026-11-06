@@ -1,11 +1,22 @@
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  useActiveLearning,
+  useLearningAttempt,
+} from "../../../telemetry/useActiveLearning";
 import { View, Text, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSettingsStore } from "@lumoralingo/store";
 import { isUsageErrorCode } from "@lumoralingo/api";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useRef, useEffect, useCallback, useMemo, useState } from "react";
+import {
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useMemo,
+  useState,
+} from "react";
 import { TtsPlaybackSession } from "../../../utils/ttsAudio";
 import { mobileRoutes } from "../../../navigation/routes";
 import { DictionaryModal } from "../../../components/DictionaryModal";
@@ -15,6 +26,7 @@ import {
   getActionFailureFeedback,
   useCollocationLoader,
   type LookupOrigin,
+  type ReviewQueueObservation,
 } from "@lumoralingo/shared";
 import { createFocusedSentenceActivityContribution } from "@lumoralingo/shared/current-activity";
 import { useWordExplainer } from "../../../hooks/useWordExplainer";
@@ -33,6 +45,16 @@ export default function ReviewScreen() {
   const { t, locale } = useI18n();
   const router = useRouter();
   const [isScreenFocused, setIsScreenFocused] = useState(false);
+  const completeOptionalReviewRef = useRef<
+    ((identity: unknown) => void) | null
+  >(null);
+  const onOptionalReviewObservation = useCallback(
+    (observation: ReviewQueueObservation) => {
+      if (observation.type === "session_completed")
+        completeOptionalReviewRef.current?.(observation.reviewSessionId);
+    },
+    [],
+  );
   useFocusEffect(
     useCallback(() => {
       setIsScreenFocused(true);
@@ -72,7 +94,26 @@ export default function ReviewScreen() {
     recordReviewInteraction,
     recordAudioPlayed,
     recordSessionExit,
-  } = useMobileReviewQueue({ activityEnabled: isScreenFocused });
+  } = useMobileReviewQueue({
+    activityEnabled: isScreenFocused,
+    onObservation: onOptionalReviewObservation,
+  });
+  const completeOptionalReview = useLearningAttempt(
+    "review",
+    reviewSessionId,
+    Boolean(reviewSessionId),
+  );
+  useLayoutEffect(() => {
+    completeOptionalReviewRef.current = completeOptionalReview;
+    return () => {
+      completeOptionalReviewRef.current = null;
+    };
+  }, [completeOptionalReview]);
+  const recordActiveLearning = useActiveLearning(
+    isScreenFocused && !loading && !queueError && Boolean(currentItem),
+    reviewSessionId,
+    "review",
+  );
 
   const {
     selectedWord,
@@ -326,7 +367,10 @@ export default function ReviewScreen() {
       edges={["top", "left", "right", "bottom"]}
       className="flex-1 bg-surface-canvas"
       style={surfaces.page}
-      onTouchStart={recordReviewInteraction}
+      onTouchStart={() => {
+        recordActiveLearning();
+        recordReviewInteraction();
+      }}
     >
       <SentenceReviewHeader
         currentIndex={currentIndex}

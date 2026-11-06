@@ -61,7 +61,7 @@ export interface UseAudioPlayerOptions {
   autoPlay?: boolean;
 
   /** Called before this player starts or resumes playback. */
-  onBeforePlay?: () => void;
+  onBeforePlay?: (audio: HTMLAudioElement) => void;
 
   /** Called when segment or A-B playback automatically jumps back. */
   onLoopReplay?: (event: AudioLoopReplayEvent) => void;
@@ -613,7 +613,7 @@ export function useAudioPlayer(
       }
       resumePlaybackAfterSourceSwapRef.current = false;
       try {
-        onBeforePlay?.();
+        onBeforePlay?.(audio);
       } catch (playError) {
         reportFailure(getAudioPlayerErrorCode(playError), playError);
         return;
@@ -689,7 +689,7 @@ export function useAudioPlayer(
     if (sourcePending || !audioUrl || !audioRef.current) return;
     try {
       setError(null);
-      onBeforePlay?.();
+      onBeforePlay?.(audioRef.current);
       if (!audioRef.current) return;
       await audioRef.current.play();
     } catch (playError) {

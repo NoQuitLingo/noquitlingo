@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { authService } from "@lumoralingo/api";
 import {
   observeMobileActualAudio,
+  mobileUsageActivity,
   type MobileActiveAudio,
 } from "../../telemetry/invitationActivity";
 import { readExpoActualPlaying } from "../../telemetry/nativePlayingTime";
@@ -92,6 +93,10 @@ export function useInlineExpoAudioPlayer({
   const audioObservationRef = useRef<InlineAudioObservation | null>(null);
   const soundRef = useRef<AudioPlayer | null>(null);
   const invitationAudioRef = useRef<MobileActiveAudio | null>(null);
+  const learningAttemptRef = useRef<ReturnType<
+    typeof mobileUsageActivity.beginAttempt
+  > | null>(null);
+  const observeCurrentAudioRef = useRef<() => void>(() => {});
   const ownershipLeaseRef = useRef<MobileAudioOwnershipLease | null>(null);
   const ownershipIdRef = useRef(`unified-inline:${++nextInlineAudioOwnerId}`);
   const soundStatusSubscriptionRef = useRef<{ remove: () => void } | null>(
@@ -199,6 +204,13 @@ export function useInlineExpoAudioPlayer({
 
   const resumeAudio = useCallback(async () => {
     if (!soundRef.current) return false;
+    if (sourceType && !learningAttemptRef.current) {
+      learningAttemptRef.current = mobileUsageActivity.beginAttempt(
+        sourceType,
+        authService.captureLocalAdmissionGuard(),
+      );
+      observeCurrentAudioRef.current();
+    }
     const previousPlaying = isAudioPlayingRef.current;
     setIsAudioPlaying(true);
     isAudioPlayingRef.current = true;
@@ -233,7 +245,7 @@ export function useInlineExpoAudioPlayer({
       });
       return false;
     }
-  }, []);
+  }, [sourceType]);
 
   const seekAudio = useCallback(
     async (seconds: number, reason: "manual" | "replay" = "manual") => {
@@ -311,6 +323,9 @@ export function useInlineExpoAudioPlayer({
   );
 
   const stopOwnedPlayer = useCallback(async (revoked = false) => {
+    learningAttemptRef.current?.dispose();
+    learningAttemptRef.current = null;
+    observeCurrentAudioRef.current = () => {};
     invitationAudioRef.current?.dispose();
     invitationAudioRef.current = null;
     const sound = soundRef.current;
@@ -435,6 +450,7 @@ export function useInlineExpoAudioPlayer({
             if (cancelled || !lease.isCurrent() || pendingSound) return;
             invitationAudioRef.current?.status(
               status.isLoaded && status.playing && !status.isBuffering,
+              !status.isLoaded || status.playing || status.isBuffering,
             );
             if (!status.isLoaded) {
               if (isUnloadedFailureStatus(status)) {
@@ -573,14 +589,27 @@ export function useInlineExpoAudioPlayer({
         }
         soundRef.current = sound;
         soundStatusSubscriptionRef.current = subscription;
-        invitationAudioRef.current = observeMobileActualAudio(
-          () => readExpoActualPlaying(sound),
-          () =>
-            !cancelled &&
-            soundRef.current === sound &&
-            lease.isCurrent() &&
-            localIdentityCurrent(),
-        );
+        const observe = () => {
+          if (
+            cancelled ||
+            soundRef.current !== sound ||
+            !lease.isCurrent() ||
+            !localIdentityCurrent()
+          )
+            return;
+          invitationAudioRef.current?.dispose();
+          invitationAudioRef.current = observeMobileActualAudio(
+            () => readExpoActualPlaying(sound),
+            () =>
+              !cancelled &&
+              soundRef.current === sound &&
+              lease.isCurrent() &&
+              localIdentityCurrent(),
+            sourceType,
+          );
+        };
+        observeCurrentAudioRef.current = observe;
+        observe();
         pendingSound = null;
         pendingSubscription = null;
         setIsAudioReady(sound.isLoaded);

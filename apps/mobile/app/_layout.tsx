@@ -71,6 +71,7 @@ import {
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { startMobileQueryLifecycle } from "../src/lib/queryLifecycle";
 import { startMobileUsageAnalytics } from "../src/telemetry/admission";
+import { AnalyticsInvitationHost } from "../src/telemetry/AnalyticsInvitationHost";
 import { setMobileActiveUseVisible } from "../src/telemetry/invitationActivity";
 import { getMobileClientCache } from "../src/lib/mobileClientCache";
 import { bindClientReadQueryCache } from "@lumoralingo/shared";
@@ -580,6 +581,7 @@ const ReadyAppShell = memo(function ReadyAppShell({
                   <MobileAudiobookActivityBridge />
                   <PodcastPlaybackErrorAlert />
                   <NativeDialogHost />
+                  <AnalyticsInvitationHost />
                   <MobileGlobalFeedbackHosts />
                   <PlayerBar />
                 </>

@@ -1,5 +1,6 @@
 export { AnalyticsConsent } from "./consent";
 export { UsageAnalytics } from "./usageAnalytics";
+export type { AnalyticsInvitationOffer } from "./usageAnalytics";
 export { resolveAnalyticsConfiguration } from "./configuration";
 export type {
   AnalyticsConfiguration,
