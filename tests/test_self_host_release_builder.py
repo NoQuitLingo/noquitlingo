@@ -170,6 +170,30 @@ def test_self_host_migration_gate_rejects_a_noop_path() -> None:
         validate_path(alembic_revision, alembic_revision)
 
 
+def test_migration_gate_password_stays_out_of_commands_and_failure_output(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    password = "migration-password-sentinel"
+    monkeypatch.setattr(
+        self_host_migration_gate.secrets, "token_urlsafe", lambda _: password
+    )
+
+    def fail_start(command: list[str], **kwargs: object):
+        if command[:2] == ["docker", "run"]:
+            assert kwargs["env"]["POSTGRES_PASSWORD"] == password
+            assert "POSTGRES_PASSWORD" in command
+            assert all(password not in argument for argument in command)
+            raise subprocess.CalledProcessError(1, command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(self_host_migration_gate.subprocess, "run", fail_start)
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        self_host_migration_gate.round_trip("previous", "candidate")
+
+    captured = capsys.readouterr()
+    assert password not in captured.out + captured.err + str(error.value)
+
+
 def test_self_host_migration_gate_removes_its_anonymous_volume(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

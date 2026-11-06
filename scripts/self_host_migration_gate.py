@@ -106,13 +106,16 @@ def round_trip(from_revision: str, to_revision: str) -> None:
                 "-e",
                 "POSTGRES_USER=lumora",
                 "-e",
-                f"POSTGRES_PASSWORD={password}",
+                "POSTGRES_PASSWORD",
                 "-e",
                 "POSTGRES_DB=lumora",
                 "-p",
                 "127.0.0.1::5432",
                 POSTGRES_IMAGE,
             ],
+            # Docker inherits this one value without putting it in the command
+            # printed by run() or a CalledProcessError after startup failure.
+            env={**os.environ, "POSTGRES_PASSWORD": password},
             capture_output=True,
         )
         wait_for_postgres(container)
