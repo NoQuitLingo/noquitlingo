@@ -1,13 +1,27 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
+import { loadConfigFromFile } from "vite";
 
 const run = promisify(execFile);
 const options = {
   timeout: 8000,
   env: { ...process.env, CHOKIDAR_USEPOLLING: "0" },
 };
+
+let serializedWatch;
+beforeAll(async () => {
+  // Resolve the real configuration once, without repeating its plugin loading
+  // in every isolated watcher process. Fail if serialization loses an option.
+  const loaded = await loadConfigFromFile(
+    { command: "serve", mode: "development" },
+    fileURLToPath(new URL("../vite.config.js", import.meta.url)),
+  );
+  const watch = loaded.config.server.watch;
+  serializedWatch = JSON.stringify(watch);
+  expect(JSON.parse(serializedWatch)).toStrictEqual(watch);
+});
 
 // Use a separate Node process: fault injection must not affect Vitest's own
 // Vite watcher, and an unhandled FSWatcher error must fail the child process.
@@ -19,6 +33,8 @@ it.each(["storybook-static", "playwright-report", "coverage"])(
       [
         fileURLToPath(new URL("./fixtures/vite-watch.mjs", import.meta.url)),
         directory,
+        "configured",
+        serializedWatch,
       ],
       options,
     );
@@ -34,6 +50,7 @@ it("reproduces EBUSY without output exclusions", async () => {
         fileURLToPath(new URL("./fixtures/vite-watch.mjs", import.meta.url)),
         "storybook-static",
         "control",
+        serializedWatch,
       ],
       options,
     ),

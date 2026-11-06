@@ -7,6 +7,15 @@ import { createServer, loadConfigFromFile } from "vite";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 
+// execFile includes this bounded phase trace only when the child fails. It
+// distinguishes import/startup, watcher work and teardown without private paths.
+const phase = (name) =>
+  process.stderr.write(
+    `[watch-fixture] ${name} ${Math.round(process.uptime() * 1000)}ms\n`,
+  );
+phase("fixture-start");
+process.once("beforeExit", () => phase("natural-exit"));
+
 const directory = process.argv[2];
 const control = process.argv[3] === "control";
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "lumora-vite-watch-"));
@@ -16,10 +25,16 @@ fs.mkdirSync(path.dirname(output), { recursive: true });
 fs.mkdirSync(path.dirname(source), { recursive: true });
 fs.writeFileSync(output, "<svg />");
 fs.writeFileSync(source, "export default 1;");
-const loaded = await loadConfigFromFile(
-  { command: "serve", mode: "development" },
-  fileURLToPath(new URL("../../vite.config.js", import.meta.url)),
-);
+// The suite passes losslessly serialized real options. Keep the ordinary
+// config-loading path for standalone diagnosis of this fixture.
+const watch = process.argv[4]
+  ? JSON.parse(process.argv[4])
+  : (
+      await loadConfigFromFile(
+        { command: "serve", mode: "development" },
+        fileURLToPath(new URL("../../vite.config.js", import.meta.url)),
+      )
+    ).config.server.watch;
 const originalWatch = fs.watch;
 let sourceWatched = false;
 fs.watch = (file, ...args) => {
@@ -62,7 +77,7 @@ try {
     server: {
       middlewareMode: true,
       watch: {
-        ...(control ? {} : loaded.config.server.watch),
+        ...(control ? {} : watch),
         // Exercise the Node native-watch path on every host, including macOS.
         useFsEvents: false,
       },
@@ -70,6 +85,7 @@ try {
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   await ready;
+  phase("watcher-ready");
   // Vite adds env/config paths while the initial crawl is in flight. The
   // source watch can register before the output watch; the control must reach
   // its injected error, not pass through this fixture before it is attempted.
@@ -98,8 +114,12 @@ try {
   });
   fs.writeFileSync(source, "export default 2;");
   assert.equal(path.resolve((await changed)[0]), source);
+  phase("source-change");
 } finally {
+  phase("close-start");
   await server?.close();
+  phase("close-finished");
   fs.watch = originalWatch;
   fs.rmSync(root, { recursive: true, force: true });
+  phase("cleanup-finished");
 }
