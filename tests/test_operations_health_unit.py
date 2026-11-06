@@ -20,6 +20,18 @@ def configured(**values):
     )
 
 
+@pytest.mark.parametrize("environment", ["", "prd"])
+def test_release_environment_is_not_inferred_from_sentry(environment):
+    collector = operations_health.OperationsCounters(
+        None,
+        configured(
+            SENTRY_ENVIRONMENT="production",
+            OPERATIONS_ENVIRONMENT=environment,
+        ),
+    )
+    assert collector.environment == "unknown"
+
+
 def test_configuration_is_explicit_and_invalid_numbers_disable_safely():
     assert operations_health.enabled(configured())
     for value in ("", "mistyped", -1, 65):

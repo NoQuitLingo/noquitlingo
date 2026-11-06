@@ -220,11 +220,30 @@ and stop before application resource teardown. Existing auth SQL still closes
 before bcrypt or provider I/O; observations write after business scopes unwind. There is no per-user event queue or sampled trace
 count used as a denominator.
 
+The top-level `release` identifies the responding process, not the counted
+population. The additive `release_evidence` v1 block separates the active producer
+releases from per-release login/send/redemption counts for the same settled
+window. It is bounded to 16 releases; overflow, unknown releases or incomplete
+coverage make that evidence incomplete without truncating the legacy fleet
+totals. Quiet windows can have an empty per-release list and still be complete.
+Consumers must reject mixed-release/gapped evidence for release comparisons and
+must not sum overlapping five-minute snapshots into a denominator.
+
+Set `OPERATIONS_ENVIRONMENT=development|staging|production` explicitly and use a
+separate database for each deployment environment; this is an operator assertion,
+not inference from a hostname, DEBUG, Sentry configuration or individual requests.
+Missing/invalid environment labels leave release evidence incomplete. This
+setting does not enable monitoring by itself.
+
 Set `OPERATIONS_SYNTHETIC_USER_ID` and `OPERATIONS_SYNTHETIC_EMAIL` only for the
 owned monitoring account; these are comparison inputs, not persisted metric
 labels. The monitoring Worker exercises ordinary auth/admission and preprocessed
 fixtures. Never globally bypass auth or infer synthetics from an email pattern.
 Counts survive process restarts; a new producer warms up conservatively. Retention
 targets seven days with bounded hourly pruning. Resend acceptance is not inbox
-delivery; delivery/bounce signals and the real-inbox canary require separate setup.
-No mail queue is asserted for the current direct-send implementation.
+delivery. Current-stage email coverage is real send/unexpected-redemption error
+monitoring plus a manual real-email check before staging sign-off and after
+relevant auth/email changes. The owner deferred the automated inbox canary on
+2026-11-06: no special account-reset endpoint, CAPTCHA exception or automated
+inbox access belongs to this stage. Delivery/bounce signals require separate
+provider support. No mail queue is asserted for the current direct-send implementation.

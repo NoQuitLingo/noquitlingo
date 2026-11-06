@@ -25,8 +25,11 @@ from app.core.db import get_async_session_factory, open_async_session
 from app.db.upsert import insert_for_session
 from app.models.core.operations_orm import OperationsBucket, OperationsProducer
 from app.models.core.operations_schemas import (
+    MAX_OPERATION_RELEASES,
     LoginHealth,
     OperationsHealth,
+    OperationsReleaseEvidence,
+    OperationsReleaseHealth,
     VerificationHealth,
 )
 from app.services.core.observability import ApplicationError
@@ -47,6 +50,14 @@ def _secret(value) -> str:
         value.get_secret_value()
         if hasattr(value, "get_secret_value")
         else str(value or "")
+    )
+
+
+def _release_label(value: str) -> str:
+    return (
+        value
+        if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}", value)
+        else "unknown"
     )
 
 
@@ -86,10 +97,11 @@ class OperationsCounters:
         self.jobs: set[asyncio.Task] = set()
         self.closed = False
         self.last_cleanup = None
-        release = config.RELEASE_VERSION.strip()
-        self.release = (
-            release
-            if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}", release)
+        self.release = _release_label(config.RELEASE_VERSION.strip())
+        environment = getattr(config, "OPERATIONS_ENVIRONMENT", "").strip().lower()
+        self.environment = (
+            environment
+            if environment in {"development", "staging", "production"}
             else "unknown"
         )
 
@@ -347,6 +359,7 @@ class OperationsCounters:
                             OperationsProducer.last_seen,
                             OperationsProducer.last_gap,
                             OperationsProducer.settled_until,
+                            OperationsProducer.release,
                         ).where(
                             OperationsProducer.stopped_at.is_(None),
                             OperationsProducer.last_seen >= now - 60,
@@ -367,15 +380,65 @@ class OperationsCounters:
                         .group_by(OperationsBucket.operation, OperationsBucket.outcome)
                     )
                 ).all()
+                # Keep the legacy fleet totals independent of this bounded
+                # breakdown. Excess release cardinality must not undercount them.
+                release_rows = (
+                    await db.execute(
+                        select(
+                            OperationsBucket.operation,
+                            OperationsBucket.outcome,
+                            OperationsBucket.release,
+                            func.sum(OperationsBucket.count),
+                        )
+                        .where(
+                            OperationsBucket.minute >= start,
+                            OperationsBucket.minute < end,
+                        )
+                        .group_by(
+                            OperationsBucket.operation,
+                            OperationsBucket.outcome,
+                            OperationsBucket.release,
+                        )
+                        .order_by(
+                            OperationsBucket.release,
+                            OperationsBucket.operation,
+                            OperationsBucket.outcome,
+                        )
+                        .limit(MAX_OPERATION_RELEASES * 3 * 3 + 1)
+                    )
+                ).all()
         counts = {
             (operation, outcome): int(count) for operation, outcome, count in rows
         }
+        by_release = {}
+        for operation, outcome, release, count in release_rows:
+            values = by_release.setdefault(_release_label(release), {})
+            key = (operation, outcome)
+            values[key] = values.get(key, 0) + int(count)
+        producer_releases = sorted({_release_label(row.release) for row in producers})
+        releases = sorted(by_release)
 
-        def count(operation, outcome):
-            return counts.get((operation, outcome), 0)
+        def summarize(values):
+            def count(operation, outcome):
+                return values.get((operation, outcome), 0)
 
-        def attempts(operation):
-            return count(operation, "success") + count(operation, "unexpected")
+            def attempts(operation):
+                return count(operation, "success") + count(operation, "unexpected")
+
+            return {
+                "login": LoginHealth(
+                    attempts=attempts("login"),
+                    unexpected_failures=count("login", "unexpected"),
+                ),
+                "verification": VerificationHealth(
+                    send_attempts=attempts("verification_send"),
+                    send_failures=count("verification_send", "unexpected"),
+                    redemption_attempts=attempts("verification_confirm"),
+                    unexpected_redemption_failures=count(
+                        "verification_confirm", "unexpected"
+                    ),
+                ),
+            }
 
         coverage = "complete"
         if not enabled(self.config):
@@ -402,18 +465,26 @@ class OperationsCounters:
             expected_producers=self.config.OPERATIONS_EXPECTED_PRODUCERS,
             active_producers=len(producers),
             release=self.release,
-            login=LoginHealth(
-                attempts=attempts("login"),
-                unexpected_failures=count("login", "unexpected"),
-            ),
-            verification=VerificationHealth(
-                send_attempts=attempts("verification_send"),
-                send_failures=count("verification_send", "unexpected"),
-                redemption_attempts=attempts("verification_confirm"),
-                unexpected_redemption_failures=count(
-                    "verification_confirm", "unexpected"
+            environment=self.environment,
+            release_evidence=OperationsReleaseEvidence(
+                complete=(
+                    coverage == "complete"
+                    and self.environment != "unknown"
+                    and len(release_rows) <= MAX_OPERATION_RELEASES * 3 * 3
+                    and len(releases) <= MAX_OPERATION_RELEASES
+                    and len(producer_releases) <= MAX_OPERATION_RELEASES
+                    and "unknown" not in releases
+                    and "unknown" not in producer_releases
                 ),
+                producer_releases=producer_releases[:MAX_OPERATION_RELEASES],
+                by_release=[
+                    OperationsReleaseHealth(
+                        release=release, **summarize(by_release[release])
+                    )
+                    for release in releases[:MAX_OPERATION_RELEASES]
+                ],
             ),
+            **summarize(counts),
         )
 
 

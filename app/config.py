@@ -83,6 +83,8 @@ class Settings(BaseSettings):
     # configuration. The producer count must match the deployed web processes.
     OPERATIONS_READ_KEY: SecretStr = SecretStr("")
     OPERATIONS_EXPECTED_PRODUCERS: int = 0
+    # Explicit deployment/database boundary, independent of optional Sentry.
+    OPERATIONS_ENVIRONMENT: str = ""
     OPERATIONS_SYNTHETIC_USER_ID: int = 0
     OPERATIONS_SYNTHETIC_EMAIL: SecretStr = SecretStr("")
     # Written by the sidecar entrypoint before app/config imports. Local paths,

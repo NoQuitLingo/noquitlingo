@@ -33,6 +33,7 @@ def configuration(**overrides):
             "DATABASE_URL": "postgresql+asyncpg://test-only.invalid/operations",
             "OPERATIONS_READ_KEY": SecretStr("test-only-read-key-" + "x" * 32),
             "OPERATIONS_EXPECTED_PRODUCERS": 1,
+            "OPERATIONS_ENVIRONMENT": "staging",
             "OPERATIONS_SYNTHETIC_USER_ID": 99,
             "OPERATIONS_SYNTHETIC_EMAIL": SecretStr("synthetic@example.com"),
             "LUMORALINGO_LOCAL_DATABASE_PATH": "",
@@ -49,6 +50,16 @@ async def fleet(library_database, monkeypatch):
     engine, sessions = library_database
     async with engine.begin() as connection:
         await connection.run_sync(upgrade_operations)
+    if engine.dialect.name == "sqlite":
+        # These are portable SQL semantics tests, not SQLite startup benchmarks.
+        # Its synchronous connect hooks can exceed the hosted exporter budget;
+        # initialize both concurrent writers without changing any runtime limit.
+        async with engine.connect() as first, engine.connect() as second:
+            await first.execute(text("SELECT 1"))
+            # SQLite begins IMMEDIATE even for SELECT: release its writer lock
+            # before checking the other still-checked-out connection.
+            await first.rollback()
+            await second.execute(text("SELECT 1"))
     now = [BASE]
     config = configuration()
     collector = operations.OperationsCounters(sessions, config, clock=lambda: now[0])
@@ -81,7 +92,7 @@ async def test_shared_counts_are_atomic_and_exclude_expected_and_synthetic_traff
             assert await db.scalar(text("SELECT 1")) == 1
     await advance(now, 360, a, b)
     result = await b.snapshot()
-    assert result.complete
+    assert result.complete, result.model_dump()
     assert result.window_start == BASE * 1000
     assert result.window_end == (BASE + 300) * 1000
     assert result.login.model_dump() == {"attempts": 3, "unexpected_failures": 1}
@@ -105,6 +116,69 @@ async def test_shared_counts_are_atomic_and_exclude_expected_and_synthetic_traff
         ("login", "unexpected", 1),
         ("verification_send", "success", 1),
     ]
+
+
+async def test_release_evidence_describes_counted_population_not_responding_process(
+    fleet,
+):
+    _, sessions, now, config, a = fleet
+    config.OPERATIONS_EXPECTED_PRODUCERS = 2
+    b = operations.OperationsCounters(
+        sessions,
+        configuration(RELEASE_VERSION="next-release", OPERATIONS_EXPECTED_PRODUCERS=2),
+        clock=lambda: now[0],
+    )
+    await asyncio.gather(a.heartbeat(), b.heartbeat())
+    await a.record("login", "success")
+    await b.record("login", "success")
+    await b.record("login", "unexpected")
+    await b.record("verification_confirm", "unexpected")
+    await advance(now, 360, a, b)
+
+    result = await a.snapshot()
+    assert result.release == "test-release"
+    assert result.environment == "staging"
+    assert result.login.model_dump() == {"attempts": 3, "unexpected_failures": 1}
+    evidence = result.release_evidence
+    assert evidence.version == 1 and evidence.complete
+    assert evidence.producer_releases == ["next-release", "test-release"]
+    releases = {row.release: row for row in evidence.by_release}
+    assert releases["test-release"].login.model_dump() == {
+        "attempts": 1,
+        "unexpected_failures": 0,
+    }
+    assert releases["next-release"].login.model_dump() == {
+        "attempts": 2,
+        "unexpected_failures": 1,
+    }
+    assert releases["next-release"].verification.redemption_attempts == 1
+    assert releases["next-release"].verification.unexpected_redemption_failures == 1
+
+
+async def test_release_overflow_is_explicit_without_truncating_fleet_totals(fleet):
+    _, sessions, now, _, collector = fleet
+    await collector.heartbeat()
+    async with sessions() as db:
+        await db.execute(
+            OperationsBucket.__table__.insert(),
+            [
+                {
+                    "minute": BASE,
+                    "operation": "login",
+                    "outcome": "success",
+                    "release": f"release-{index:02d}",
+                    "count": 1,
+                }
+                for index in range(17)
+            ],
+        )
+        await db.commit()
+    await advance(now, 360, collector)
+    result = await collector.snapshot()
+    assert result.complete
+    assert result.login.attempts == 17
+    assert not result.release_evidence.complete
+    assert len(result.release_evidence.by_release) == 16
 
 
 @pytest.mark.parametrize("loss", ["write_error", "cancelled_write", "missing_registry"])
@@ -143,6 +217,7 @@ async def test_missing_producer_and_lost_write_are_cross_process_gaps(
     await a.heartbeat()
     result = await a.snapshot()
     assert result.coverage == "producer_gap"
+    assert not result.release_evidence.complete
     assert result.active_producers == 1
     await a.close()
     replacement = operations.OperationsCounters(sessions, config, clock=lambda: now[0])
@@ -274,6 +349,12 @@ async def test_scoped_health_endpoint_is_closed_and_noncacheable(fleet):
         response = await client.get("/api/operations/health", headers=headers)
         assert response.status_code == 200
         assert response.json()["complete"] is True
+        assert response.json()["release_evidence"] == {
+            "version": 1,
+            "complete": True,
+            "producer_releases": ["test-release"],
+            "by_release": [],
+        }
         assert response.headers["cache-control"] == "private, no-store"
         config.LUMORALINGO_LOCAL_PROFILE_ID = "local-profile"
         assert (

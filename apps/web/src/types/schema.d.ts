@@ -10163,6 +10163,34 @@ export interface components {
             active_producers: number;
             /** Release */
             release: string;
+            /**
+             * Environment
+             * @enum {string}
+             */
+            environment: "development" | "staging" | "production" | "unknown";
+            release_evidence: components["schemas"]["OperationsReleaseEvidence"];
+            login: components["schemas"]["LoginHealth"];
+            verification: components["schemas"]["VerificationHealth"];
+        };
+        /** OperationsReleaseEvidence */
+        OperationsReleaseEvidence: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /** Complete */
+            complete: boolean;
+            /** Producer Releases */
+            producer_releases: string[];
+            /** By Release */
+            by_release: components["schemas"]["OperationsReleaseHealth"][];
+        };
+        /** OperationsReleaseHealth */
+        OperationsReleaseHealth: {
+            /** Release */
+            release: string;
             login: components["schemas"]["LoginHealth"];
             verification: components["schemas"]["VerificationHealth"];
         };
