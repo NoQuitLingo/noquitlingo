@@ -459,10 +459,12 @@ export default function ComicLibraryView() {
               className={libraryPortraitGridClass}
             >
               {Array.from({ length: 10 }, (_, index) => (
-                <div key={index} className="motion-safe:animate-pulse">
-                  <div className="aspect-[2/3] rounded-xl border border-border-default bg-surface-raised" />
-                  <div className="mt-3 h-4 rounded bg-surface-raised" />
-                  <div className="mt-2 h-3 w-2/3 rounded bg-surface-raised" />
+                <div key={index}>
+                  <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-surface-raised">
+                    <CoverRevealPlaceholder />
+                  </div>
+                  <div className="mt-3 h-4 rounded bg-surface-raised motion-safe:animate-pulse" />
+                  <div className="mt-2 h-3 w-2/3 rounded bg-surface-raised motion-safe:animate-pulse" />
                 </div>
               ))}
             </div>

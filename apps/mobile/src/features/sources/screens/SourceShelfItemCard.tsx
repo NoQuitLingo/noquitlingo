@@ -182,7 +182,7 @@ function SourceShelfCoverArtwork({
         importantForAccessibility="no-hide-descendants"
         style={[placeholderBaseStyle, placeholderStyle]}
       >
-        <SourceShelfSkeletonCover />
+        <SourceShelfSkeletonCover animated={!settled && !artworkHidden} />
       </Animated.View>
       {coverImageSource ? (
         <CachedCoverImage

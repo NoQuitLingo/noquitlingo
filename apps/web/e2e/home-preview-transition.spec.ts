@@ -72,7 +72,15 @@ test("failed cold Home artwork retires skeletons without blocking cards or other
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
     return fulfillNavBootstrapRoute(route, url);
   });
+  const summaryLoaded = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/content/source-summary" &&
+      response.ok(),
+  );
   await page.goto("/nav");
+  // Cold Vite/bootstrap work is not part of the cover visibility deadline.
+  // Artwork remains explicitly held until both skeletons are observed.
+  await summaryLoaded;
   const source = page.getByRole("button", { name: "Old book", exact: true });
   const resume = page.getByTestId("continue-items-rail").getByRole("button");
   try {
@@ -150,7 +158,13 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         return fulfillNavBootstrapRoute(route, url);
       },
     );
+    const summaryLoaded = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/content/source-summary" &&
+        response.ok(),
+    );
     await page.goto("/nav");
+    await summaryLoaded;
     const old = page.getByRole("button", { name: "Old book", exact: true });
     await expect(old).toBeEnabled();
     const initialSkeleton = old.locator("[data-cover-loading-skeleton]");

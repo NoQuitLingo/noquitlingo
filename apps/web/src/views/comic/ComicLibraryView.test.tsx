@@ -19,6 +19,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   openFilePicker: vi.fn(),
   uploads: true,
+  loading: false,
   items: [] as {
     id: string;
     title: string;
@@ -42,9 +43,9 @@ vi.mock("@lumoralingo/shared", async (load) => ({
   useComicLibraryReadModel: () => ({
     data: {
       items: mocks.items,
-      hasContent: true,
+      hasContent: !mocks.loading,
       hasState: true,
-      isLoading: false,
+      isLoading: mocks.loading,
       isRefreshing: false,
       failure: null,
     },
@@ -75,6 +76,7 @@ import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 
 beforeEach(() => {
   mocks.uploads = true;
+  mocks.loading = false;
   mocks.openFilePicker.mockReset();
   mocks.items = [];
   mocks.cache = new ClientReadCache(createMemoryCacheStorage());
@@ -99,6 +101,16 @@ function view() {
     </MemoryRouter>,
   );
 }
+it("uses Four Points in cover slots while the comic catalog is loading", () => {
+  mocks.loading = true;
+  view();
+  expect(
+    screen
+      .getByRole("status", { name: /Loading/ })
+      .querySelector(".cover-reveal-points"),
+  ).not.toBeNull();
+});
+
 it("opens the production picker with an explicit Comic destination", () => {
   view();
   fireEvent.click(screen.getByRole("button", { name: "Add files" }));

@@ -54,17 +54,31 @@ jest.mock("react-native-worklets", () => {
     unstable_eventLoopTask: () => noop,
   };
 });
-jest.mock("react-native-reanimated", () => {
-  const reanimatedMock = require("react-native-reanimated/mock");
+// Keep the upstream-mock entry point complete too: component suites spread
+// it when overriding timing, so they must retain the same supported hooks.
+jest.mock("react-native-reanimated/mock", () => {
+  const reanimatedMock = jest.requireActual("react-native-reanimated/mock");
+  const { useRef } = require("react");
   return {
     ...reanimatedMock,
-    // The upstream mock omits this native hook; default to normal motion.
+    Easing: {
+      ...reanimatedMock.Easing,
+      bezierFn: jest.requireActual("react-native-reanimated/src/Easing").Easing
+        .bezierFn,
+    },
+    // The upstream mock omits these native hooks.
+    useFrameCallback: () =>
+      useRef({ setActive: () => undefined, isActive: false, callbackId: 0 })
+        .current,
     useReducedMotion: () => false,
-    isSharedValue: (value: unknown) =>
-      Boolean(value && typeof value === "object" && "value" in value),
-    isWorkletFunction: () => false,
   };
 });
+jest.mock("react-native-reanimated", () => ({
+  ...require("react-native-reanimated/mock"),
+  isSharedValue: (value: unknown) =>
+    Boolean(value && typeof value === "object" && "value" in value),
+  isWorkletFunction: () => false,
+}));
 
 const mockLocalStorageData = new Map<string, string>();
 

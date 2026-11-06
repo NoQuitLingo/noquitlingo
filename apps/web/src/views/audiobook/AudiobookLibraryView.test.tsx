@@ -429,7 +429,11 @@ describe("AudiobookLibraryView card actions", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search audio" }), {
       target: { value: "Later title" },
     });
-    expect(screen.getByRole("status", { name: /Loading/ })).toBeTruthy();
+    expect(
+      screen
+        .getByRole("status", { name: /Loading/ })
+        .querySelector(".cover-reveal-points"),
+    ).not.toBeNull();
     expect(screen.queryByText("No matching audio")).toBeNull();
     expect(
       screen.getByRole("searchbox", { name: "Search audio" }),

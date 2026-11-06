@@ -77,7 +77,7 @@ export function MobileLibraryCoverPlaceholder({
       style={[StyleSheet.absoluteFill, animatedStyle]}
       testID={testID}
     >
-      <CoverArtworkSkeleton />
+      <CoverArtworkSkeleton animated={!ready} />
     </Animated.View>
   );
 }

@@ -6,6 +6,9 @@ import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
 
 vi.mock("react-native", async () => {
   const React = await import("react");
+  const { createReactNativeMock } =
+    await import("../../test/reactNativeTestingMocks");
+  const native = createReactNativeMock(React);
 
   const createHostComponent = (name: string) => {
     const Component = React.forwardRef<any, any>((props, ref) =>
@@ -24,8 +27,10 @@ vi.mock("react-native", async () => {
   };
 
   return {
+    ...native,
     ActivityIndicator: createHostComponent("ActivityIndicator"),
     AppState: {
+      ...native.AppState,
       addEventListener: () => ({ remove: vi.fn() }),
     },
     Image: createHostComponent("ReactNativeImage"),

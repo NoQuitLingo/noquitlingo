@@ -9,6 +9,109 @@
   );
 }
 
+/* Continuously circling Four Points + Soft Hinge for Books. Keep the approved
+   geometry while deriving the surface and ink from the web app's active theme. */
+[data-cover-reveal-variant="book"] {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: linear-gradient(
+    90deg,
+    color-mix(
+        in srgb,
+        var(--color-surface-subtle) 90%,
+        var(--color-surface-mediaCanvas)
+      )
+      0%,
+    color-mix(
+        in srgb,
+        var(--color-surface-subtle) 80%,
+        var(--color-surface-card)
+      )
+      6%,
+    var(--color-surface-subtle) 15%,
+    var(--color-surface-subtle) 100%
+  );
+}
+
+[data-cover-reveal-variant="book"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 9%;
+  width: 1px;
+  background: var(--color-border-subtle);
+  box-shadow: 1px 0 0 var(--color-surface-card);
+}
+
+.cover-reveal-points {
+  position: relative;
+  display: block;
+  width: 31%;
+  max-width: 47px;
+  aspect-ratio: 1;
+  animation: cover-points-orbit 2.8s linear infinite;
+}
+
+.cover-reveal-point {
+  position: absolute;
+  width: 15%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: color-mix(
+    in srgb,
+    var(--color-text-muted) 80%,
+    var(--color-surface-subtle)
+  );
+  opacity: 0.45;
+  animation: cover-point-breathe 2.4s ease-in-out infinite;
+}
+
+.cover-reveal-point:nth-child(1) {
+  left: 24%;
+  top: 24%;
+  animation-delay: 0s;
+}
+
+.cover-reveal-point:nth-child(2) {
+  right: 24%;
+  top: 24%;
+  animation-delay: -0.45s;
+}
+
+.cover-reveal-point:nth-child(3) {
+  right: 24%;
+  bottom: 24%;
+  animation-delay: -0.9s;
+}
+
+.cover-reveal-point:nth-child(4) {
+  left: 24%;
+  bottom: 24%;
+  animation-delay: -1.35s;
+}
+
+@keyframes cover-point-breathe {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+  45% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+}
+
+@keyframes cover-points-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* Reset a replaced/pending image immediately. Fade only after its scoped owner
    reports decoded artwork or terminal unavailability; metadata stays visible. */
 .cover-reveal-boundary > [data-cover-reveal-placeholder] {
@@ -29,8 +132,28 @@
     cubic-bezier(0.33333, 1, 0.66667, 1);
 }
 
+/* Completed covers must not keep invisible loading animations running. */
+.cover-reveal-boundary:not(:has(img[data-client-media-state="loading"]))
+  .cover-reveal-points,
+.cover-reveal-boundary:not(:has(img[data-client-media-state="loading"]))
+  .cover-reveal-point {
+  animation-play-state: paused;
+}
+
+@media (max-width: 540px) {
+  .cover-reveal-points {
+    width: 37%;
+    min-width: 25px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cover-reveal-boundary > [data-cover-reveal-placeholder] {
     --cover-reveal-duration: 0ms;
+  }
+
+  .cover-reveal-points,
+  .cover-reveal-point {
+    animation: none;
   }
 }

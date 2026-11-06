@@ -1,5 +1,7 @@
 import { useRef } from "react";
 import * as ReactNative from "react-native";
+import { Bezier } from "react-native-reanimated/src/Bezier";
+import type { FrameInfo } from "react-native-reanimated";
 
 const View = ReactNative.View;
 
@@ -40,6 +42,18 @@ export const useAnimatedScrollHandler =
 export const useAnimatedReaction = () => undefined;
 
 export const useReducedMotion = () => false;
+
+export const useFrameCallback = (
+  _callback: (frame: FrameInfo) => void,
+  autostart = true,
+) =>
+  useRef({
+    callbackId: 0,
+    isActive: autostart,
+    setActive(active: boolean) {
+      this.isActive = active;
+    },
+  }).current;
 
 // Adapter tests settle animations at an endpoint; native interpolation is not simulated.
 export const interpolateColor = (
@@ -93,6 +107,8 @@ const layoutAnimationBuilder = {
 };
 
 export const Easing = {
+  // Same pure primitive as Easing.bezierFn, without its native type graph.
+  bezierFn: Bezier,
   cubic: (value: number) => value,
   linear: (value: number) => value,
   inOut: <T,>(easing: T) => easing,

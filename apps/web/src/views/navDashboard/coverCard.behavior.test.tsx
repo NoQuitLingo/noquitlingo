@@ -39,6 +39,23 @@ beforeEach(() => {
 });
 
 describe("cover loading and state", () => {
+  it("uses Four Points for library reveals without changing Home card loaders", () => {
+    const view = render(<CoverCard item={book} revealOnLoad />);
+    expect(view.container.querySelectorAll(".cover-reveal-point")).toHaveLength(
+      4,
+    );
+    expect(
+      view.container.querySelector("[data-cover-loading-skeleton]"),
+    ).toBeNull();
+
+    view.rerender(<CoverCard item={book} showLoadingSkeleton />);
+    expect(view.container.querySelector(".cover-reveal-points")).toBeNull();
+    expect(
+      view.container.querySelector(
+        "[data-cover-loading-skeleton] .animate-skeleton-shimmer",
+      ),
+    ).not.toBeNull();
+  });
   it.each(["normal", "high"] as const)(
     "uses the correct %s image priority",
     (priority) => {

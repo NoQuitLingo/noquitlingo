@@ -66,6 +66,7 @@ import {
 import { libraryPortraitGridClass } from "../components/library/libraryHubStyles";
 import "../components/ui/navigationEntrance.css";
 import { BackIconButton } from "../components/ui";
+import { CoverRevealPlaceholder } from "../components/ui/CoverRevealPlaceholder";
 import { useToast } from "../components/ui/Toast";
 import { resolveListCoverImageUrl } from "../utils/coverResource";
 import { sourceLibraryAdapter } from "../utils/sourceLibraryAdapter";
@@ -747,7 +748,7 @@ export function LocalShelfGrid({
             className="group flex h-full flex-col text-start transition-all hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
           >
             <div
-              className={`source-shelf-cover relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-surface-raised shadow-soft transition-all group-hover:shadow-card ${
+              className={`source-shelf-cover cover-reveal-boundary relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-surface-raised shadow-soft transition-all group-hover:shadow-card ${
                 coverImageUrl
                   ? ""
                   : `bg-gradient-to-br ${getShelfBookAccent(item.title)}`
@@ -773,6 +774,7 @@ export function LocalShelfGrid({
                   </div>
                 </div>
               )}
+              {coverImageUrl ? <CoverRevealPlaceholder variant="book" /> : null}
               <div className="source-shelf-cover-decoration absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/25" />
               <span className="source-shelf-cover-decoration absolute bottom-2 start-2 text-base font-bold text-text-inverse/95">
                 {getShelfBookMonogram(item.title)}

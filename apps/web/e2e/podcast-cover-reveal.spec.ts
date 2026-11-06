@@ -98,6 +98,15 @@ for (const scenario of [
       await expect(options).toBeEnabled();
       await expect(resume).toBeEnabled();
       await expect(placeholder).toHaveCSS("opacity", "1");
+      const points = placeholder.locator(".cover-reveal-points");
+      await expect(points.locator(".cover-reveal-point")).toHaveCount(4);
+      await expect(points).toHaveCSS(
+        "animation-name",
+        scenario.reducedMotion === "reduce" ? "none" : "cover-points-orbit",
+      );
+      if (scenario.reducedMotion !== "reduce") {
+        await expect(points).toHaveCSS("animation-play-state", "running");
+      }
       await expect(resume.locator("[data-cover-reveal-placeholder]")).toHaveCSS(
         "opacity",
         "1",
@@ -114,6 +123,14 @@ for (const scenario of [
             .map((animation) => animation.finished.catch(() => undefined)),
         );
       });
+      if (scenario.reducedMotion === "no-preference" && !scenario.unavailable) {
+        await test.info().attach("podcast-cover-loading", {
+          body: await cover.screenshot(),
+          contentType: "image/png",
+        });
+      }
+      // Locator screenshots may scroll into view. Measure the reveal only
+      // after that deliberate viewport change, not across the capture itself.
       const before = await title.boundingBox();
 
       await placeholder.evaluate((element) => {
@@ -129,6 +146,7 @@ for (const scenario of [
         scenario.unavailable ? "unavailable" : "ready",
       );
       await expect(placeholder).toHaveCSS("opacity", "0");
+      await expect(points).toHaveCSS("animation-play-state", "paused");
       await expect(resume.locator("[data-cover-reveal-placeholder]")).toHaveCSS(
         "opacity",
         "0",

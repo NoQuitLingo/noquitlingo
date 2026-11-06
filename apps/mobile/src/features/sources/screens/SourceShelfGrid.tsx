@@ -29,6 +29,7 @@ import { styles } from "./SourcesScreen.styles";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { SourceShelfItemCard } from "./SourceShelfItemCard";
 import { SourceShelfSkeletonRow } from "./SourceShelfSkeleton";
+import { BookCoverAnimationProvider } from "../../../components/library/BookCoverAnimation";
 import {
   getBookCoverIdentity,
   isVisibleCover,
@@ -85,7 +86,15 @@ type SourceShelfGridProps = {
   onSelectItem: (item: SourceShelfItem) => void;
 };
 
-export function SourceShelfGrid({
+export function SourceShelfGrid(props: SourceShelfGridProps) {
+  return (
+    <BookCoverAnimationProvider>
+      <SourceShelfGridContent {...props} />
+    </BookCoverAnimationProvider>
+  );
+}
+
+function SourceShelfGridContent({
   coverRegistryRef,
   hiddenCoverIdentity,
   interactive = true,

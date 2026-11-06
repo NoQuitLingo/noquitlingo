@@ -45,6 +45,7 @@ import {
   libraryPortraitGridClass,
 } from "../../components/library/libraryHubStyles";
 import { ConfirmDialog } from "../../components/ui";
+import { CoverRevealPlaceholder } from "../../components/ui/CoverRevealPlaceholder";
 import { useToast } from "../../components/ui/Toast";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { useOptionalWebContentUploads } from "../../features/content-upload/ContentUploadExperience";
@@ -423,10 +424,12 @@ function AudiobookLibraryContent({
               className={libraryPortraitGridClass}
             >
               {Array.from({ length: 10 }, (_, index) => (
-                <div key={index} className="animate-pulse">
-                  <div className="aspect-[2/3] rounded-xl bg-surface-raised" />
-                  <div className="mt-3 h-4 rounded bg-surface-raised" />
-                  <div className="mt-2 h-3 w-2/3 rounded bg-surface-raised" />
+                <div key={index}>
+                  <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-surface-raised">
+                    <CoverRevealPlaceholder />
+                  </div>
+                  <div className="mt-3 h-4 animate-pulse rounded bg-surface-raised" />
+                  <div className="mt-2 h-3 w-2/3 animate-pulse rounded bg-surface-raised" />
                 </div>
               ))}
             </div>

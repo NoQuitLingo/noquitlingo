@@ -37,6 +37,7 @@ import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { useManualRefresh } from "../../../hooks/useManualRefresh";
 import { mobileRoutes } from "../../../navigation/routes";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
+import { BookCoverAnimationProvider } from "../../../components/library/BookCoverAnimation";
 import { LibraryCollectionFilter } from "../../../components/library/LibraryCollectionFilter";
 import { LibraryEntryRemovalSheet } from "../../../components/library/LibraryEntryRemovalSheet";
 import { useMobileContentUploadActions } from "../../content-upload/MobileContentUploadProvider";
@@ -55,11 +56,23 @@ import { audiobookDownloadsQueryOptions } from "../audiobookOfflineQueries";
 
 const AUDIOBOOK_COLLECTION_SOURCE_ID = "builtin:audiobook:local";
 
-export default function AudiobookTabScreen({
-  embeddedInLibraryPager = false,
-}: {
+type AudiobookTabScreenProps = {
   embeddedInLibraryPager?: boolean;
-} = {}) {
+};
+
+export default function AudiobookTabScreen(
+  props: AudiobookTabScreenProps = {},
+) {
+  return (
+    <BookCoverAnimationProvider>
+      <AudiobookTabContent {...props} />
+    </BookCoverAnimationProvider>
+  );
+}
+
+function AudiobookTabContent({
+  embeddedInLibraryPager = false,
+}: AudiobookTabScreenProps) {
   const router = useRouter();
   const { locale } = useI18n();
   const { chooseFiles } = useMobileContentUploadActions();

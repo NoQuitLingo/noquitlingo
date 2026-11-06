@@ -22,6 +22,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { BookCoverAnimationProvider } from "../../../components/library/BookCoverAnimation";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -335,6 +336,14 @@ function PodcastDownloadArtworkRepair({
 }
 
 export function PodcastHomeScreen() {
+  return (
+    <BookCoverAnimationProvider>
+      <PodcastHomeContent />
+    </BookCoverAnimationProvider>
+  );
+}
+
+function PodcastHomeContent() {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const { formatter, t } = useI18n();

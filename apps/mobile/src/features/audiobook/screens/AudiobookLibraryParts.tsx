@@ -327,7 +327,7 @@ function AudiobookLibraryCover({
         style={[StyleSheet.absoluteFill, placeholderStyle]}
         testID="audiobook-cover-placeholder"
       >
-        <CoverArtworkSkeleton />
+        <CoverArtworkSkeleton animated={loading} />
       </Animated.View>
     </View>
   );

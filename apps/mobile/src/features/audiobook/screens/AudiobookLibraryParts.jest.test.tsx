@@ -211,6 +211,11 @@ describe("AudiobookLibraryContent", () => {
     expect(screen.getAllByTestId("mobile-library-skeleton-row")).toHaveLength(
       2,
     );
+    expect(
+      screen.getAllByTestId("book-cover-points", {
+        includeHiddenElements: true,
+      }),
+    ).toHaveLength(4);
     expect(screen.queryByTestId("mobile-library-toolbar")).toBeNull();
     expect(screen.queryByText(/\d+ items?$/)).toBeNull();
   });

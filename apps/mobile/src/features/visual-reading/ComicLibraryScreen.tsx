@@ -26,6 +26,7 @@ import { Images, RefreshCw } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
+import { BookCoverAnimationProvider } from "../../components/library/BookCoverAnimation";
 import { LibraryCategoryNav } from "../../components/library/LibraryCategoryNav";
 import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
 import { MobileLibraryGridSkeleton } from "../../components/library/MobileLibraryGridSkeleton";
@@ -75,13 +76,25 @@ const getComicItemSourceId = (item: ComicCatalogItemWithProgress) => {
   return itemId ? getComicSourceId(itemId) : "";
 };
 
-export default function ComicLibraryScreen({
-  activeInLibraryPager = true,
-  embeddedInLibraryPager = false,
-}: {
+type ComicLibraryScreenProps = {
   activeInLibraryPager?: boolean;
   embeddedInLibraryPager?: boolean;
-} = {}) {
+};
+
+export default function ComicLibraryScreen(
+  props: ComicLibraryScreenProps = {},
+) {
+  return (
+    <BookCoverAnimationProvider>
+      <ComicLibraryContent {...props} />
+    </BookCoverAnimationProvider>
+  );
+}
+
+function ComicLibraryContent({
+  activeInLibraryPager = true,
+  embeddedInLibraryPager = false,
+}: ComicLibraryScreenProps) {
   const { formatter, locale, t } = useI18n();
 
   const { chooseFiles } = useMobileContentUploadActions();

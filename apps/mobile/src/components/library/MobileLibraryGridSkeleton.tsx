@@ -3,12 +3,17 @@ import { View, type StyleProp, type ViewStyle } from "react-native";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { useThemedStyles } from "../../theme/mobileThemeContext";
 import { CoverArtworkSkeleton } from "./CoverArtworkSkeleton";
+import { BookCoverArtworkSkeleton } from "./BookCoverArtworkSkeleton";
+
+type CoverVariant = "default" | "book";
 
 /** Shared two-column loading geometry for every mobile Library category. */
 export function MobileLibraryCoverSkeleton({
   style,
+  variant = "default",
 }: {
   style?: StyleProp<ViewStyle>;
+  variant?: CoverVariant;
 } = {}) {
   const styles = useThemedStyles(skeletonStyles);
   return (
@@ -17,19 +22,27 @@ export function MobileLibraryCoverSkeleton({
       importantForAccessibility="no-hide-descendants"
       style={[styles.cover, style]}
     >
-      <CoverArtworkSkeleton />
+      {variant === "book" ? (
+        <BookCoverArtworkSkeleton />
+      ) : (
+        <CoverArtworkSkeleton />
+      )}
     </View>
   );
 }
 
-export function MobileLibraryCardSkeleton() {
+export function MobileLibraryCardSkeleton({
+  variant = "default",
+}: {
+  variant?: CoverVariant;
+} = {}) {
   const styles = useThemedStyles(skeletonStyles);
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <MobileLibraryCoverSkeleton />
+      <MobileLibraryCoverSkeleton variant={variant} />
       <View style={styles.metadata}>
         <View style={styles.titleRows}>
           <View style={styles.titleLine} />
@@ -47,10 +60,12 @@ export function MobileLibraryGridSkeletonRow({
   label,
   style,
   testID,
+  variant = "default",
 }: {
   label?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  variant?: CoverVariant;
 }) {
   const styles = useThemedStyles(skeletonStyles);
   return (
@@ -64,7 +79,7 @@ export function MobileLibraryGridSkeletonRow({
     >
       {[0, 1].map((column) => (
         <View key={column} style={styles.cell}>
-          <MobileLibraryCardSkeleton />
+          <MobileLibraryCardSkeleton variant={variant} />
         </View>
       ))}
     </View>
@@ -75,10 +90,12 @@ export function MobileLibraryGridSkeleton({
   label,
   rowCount = 2,
   style,
+  variant = "default",
 }: {
   label: string;
   rowCount?: number;
   style?: StyleProp<ViewStyle>;
+  variant?: CoverVariant;
 }) {
   return (
     <View style={style}>
@@ -87,6 +104,7 @@ export function MobileLibraryGridSkeleton({
           key={row}
           label={row === 0 ? label : undefined}
           testID="mobile-library-skeleton-row"
+          variant={variant}
         />
       ))}
     </View>

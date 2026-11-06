@@ -76,9 +76,13 @@ vi.mock("react-native", async () => {
   const React = await import("react");
   const { createReactNativeMock } =
     await import("../../test/reactNativeTestingMocks");
+  const native = createReactNativeMock(React);
   return {
-    ...createReactNativeMock(React),
-    AccessibilityInfo: { isReduceMotionEnabled: async () => true },
+    ...native,
+    AccessibilityInfo: {
+      ...native.AccessibilityInfo,
+      isReduceMotionEnabled: async () => true,
+    },
   };
 });
 vi.mock("../../lib/mobileClientCache", () => ({
