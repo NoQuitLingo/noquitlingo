@@ -6,6 +6,7 @@ historical authority. Never merge evidence, invent enrollments or replay events.
 
 from collections.abc import Callable
 from dataclasses import dataclass
+import json
 from typing import Any, Protocol
 
 from sqlalchemy import select
@@ -21,6 +22,7 @@ from app.models.orm import (
     ReadingReviewSession,
     ReadingReviewSessionSignal,
 )
+from app.services.core.source_id import parse_strict_source_id
 
 
 class ExactReadingAlias(Protocol):
@@ -74,12 +76,16 @@ async def plan_reading_review_locators(
     if target_total <= 0:
         raise ReadingReviewLocatorMigrationError("reading_target_has_no_sentences")
     old_source_id = item.unit_source_id
+    current_source = parse_strict_source_id(old_source_id)
+    historical_sources: set[str] = set()
 
-    def position(index: int) -> int:
+    def position(index: int, *, source_id: str | None = None) -> int:
         if not isinstance(index, int) or isinstance(index, bool) or index < 0:
             raise ReadingReviewLocatorMigrationError("invalid_reading_locator")
         try:
-            resolved = resolve_exact(old_source_id, index)
+            resolved = resolve_exact(
+                old_source_id if source_id is None else source_id, index
+            )
         except (KeyError, TypeError, ValueError) as exc:
             raise ReadingReviewLocatorMigrationError(
                 "invalid_reading_locator_alias"
@@ -108,6 +114,42 @@ async def plan_reading_review_locators(
                 "invalid_reading_evidence_identity"
             ) from exc
 
+    def matches_source_key(stored_key: str, row) -> bool:
+        if stored_key == key(old_source_id, row.sentence_index, row):
+            return True
+        # Earlier reindexing moved the Item without moving its dependent keys.
+        # Canonical reconstruction checks every key component, not just its source.
+        try:
+            payload = json.loads(stored_key.partition(":")[2])
+        except (TypeError, ValueError):
+            return False
+        if not isinstance(payload, list) or len(payload) != 4:
+            return False
+        historical_source_id = payload[0]
+        if not isinstance(historical_source_id, str):
+            return False
+        historical_source = parse_strict_source_id(historical_source_id)
+        if (
+            current_source is None
+            or historical_source is None
+            or current_source.source_type != "epub"
+            or historical_source.source_type != "epub"
+            or current_source.item_id != historical_source.item_id
+            or (historical_source.unit_model_version or 1)
+            >= (current_source.unit_model_version or 1)
+            or stored_key != key(historical_source_id, row.sentence_index, row)
+        ):
+            return False
+        try:
+            if position(row.sentence_index, source_id=historical_source_id) != position(
+                row.sentence_index
+            ):
+                return False
+        except ReadingReviewLocatorMigrationError:
+            return False
+        historical_sources.add(historical_source_id)
+        return True
+
     evidence_rows = (
         await db.scalars(
             select(ReadingReviewEvidence)
@@ -129,7 +171,7 @@ async def plan_reading_review_locators(
     evidence_by_id = {}
     destination_keys = set()
     for row in evidence_rows:
-        if row.evidence_key != key(old_source_id, row.sentence_index, row):
+        if not matches_source_key(row.evidence_key, row):
             raise ReadingReviewLocatorMigrationError("reading_evidence_source_mismatch")
         index = position(row.sentence_index)
         destination_key = key(target_source_id, index, row)
@@ -165,15 +207,16 @@ async def plan_reading_review_locators(
         if not isinstance(progress, dict):
             raise ReadingReviewLocatorMigrationError("invalid_reading_progress")
         if progress.get("sentence_index") is not None:
-            progress_updates.append(
-                (
-                    row,
-                    {
-                        **progress,
-                        "sentence_index": position(progress["sentence_index"]),
-                    },
-                )
-            )
+            index = position(progress["sentence_index"])
+            for historical_source_id in historical_sources:
+                if (
+                    position(progress["sentence_index"], source_id=historical_source_id)
+                    != index
+                ):
+                    raise ReadingReviewLocatorMigrationError(
+                        "reading_progress_source_mismatch"
+                    )
+            progress_updates.append((row, {**progress, "sentence_index": index}))
 
     signals = (
         (
@@ -207,7 +250,7 @@ async def plan_reading_review_locators(
         owner = evidence_by_id.get(row.evidence_id)
         if (
             owner is None
-            or row.signal_key != key(old_source_id, row.sentence_index, row)
+            or not matches_source_key(row.signal_key, row)
             or row.signal_key != owner[0].evidence_key
         ):
             raise ReadingReviewLocatorMigrationError("reading_signal_owner_mismatch")

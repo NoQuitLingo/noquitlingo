@@ -11,7 +11,10 @@ from app.models.orm import (
     ContentProgress,
     ContentProgressCursor,
     LibraryEntry,
+    ReadingReviewEvidence,
     ReadingReviewItem,
+    ReadingReviewSession,
+    ReadingReviewSessionSignal,
     ContentSource,
     DesktopLocalMutation,
     SentenceReviewItem,
@@ -29,6 +32,7 @@ from app.services.content.reading.epub_unit_migration import (
 )
 from app.services.content_providers.epub.document_parser import parse_epub_document
 from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION
+from app.services.learning.reading_review_service import build_reading_evidence_key
 from tests.review_test_factory import reading_review_item, sentence_review_item
 
 
@@ -988,6 +992,158 @@ async def test_epub_reindex_keeps_sentence_and_reading_reviews_visible(
     assert report.migration_run_id == sentence_success.migration_run_id
     assert report.unresolved_count == 0
     assert report.unresolved_items == []
+
+
+def _historical_reading_aliases():
+    sources = (
+        "epub:book@u7:0",
+        "epub:book@u21:4",
+        f"epub:book@u{EPUB_UNIT_MODEL_VERSION}:2",
+    )
+    units = [
+        _unit(source, index, document_path="Text/a.xhtml", start=0, end=5)
+        for index, source in enumerate(sources)
+    ]
+    aliases = merge_epub_unit_alias_payload(
+        build_epub_unit_alias_payload(units[:1], units[1:2]),
+        build_epub_unit_alias_payload(units[1:2], units[2:]),
+    )
+    return (*sources, aliases)
+
+
+def _reading_evidence(item, source, *, index=2, query="example"):
+    now = datetime(2026, 7, 13, tzinfo=UTC)
+    return ReadingReviewEvidence(
+        review_item=item,
+        evidence_key=build_reading_evidence_key(
+            unit_source_id=source, sentence_index=index, query=query, query_type="word"
+        ),
+        sentence_index=index,
+        sentence_text="Retained sentence.",
+        query_type="word",
+        normalized_query=query,
+        occurrence_count=3,
+        first_observed_at=now,
+        last_observed_at=now,
+    )
+
+
+@pytest.mark.asyncio
+async def test_reading_migration_reconciles_proven_historical_keys_without_replaying_history(
+    db_session,
+):
+    historical, current, target, aliases = _historical_reading_aliases()
+    item = reading_review_item(unit_source_id=current, title="Retained chapter")
+    legacy = _reading_evidence(item, historical)
+    canonical = _reading_evidence(item, current, index=3, query="current")
+    active = ReadingReviewSession(
+        review_item=item,
+        status="unfinished",
+        progress_state={"sentence_index": 3, "scroll_top": 42},
+    )
+    completed = ReadingReviewSession(
+        review_item=item,
+        status="completed",
+        progress_state={"sentence_index": 4},
+        completed_response={"rating": "Hard", "retained": True},
+    )
+    db_session.add_all([item, legacy, canonical, active, completed])
+    await db_session.flush()
+    signals = [
+        ReadingReviewSessionSignal(
+            session=session,
+            evidence_id=legacy.id,
+            signal_key=legacy.evidence_key,
+            sentence_index=2,
+            sentence_text="Retained sentence.",
+            query_type="word",
+            normalized_query="example",
+            observed_at=datetime(2026, 7, 13, tzinfo=UTC),
+        )
+        for session in (active, completed)
+    ]
+    db_session.add_all(signals)
+    await db_session.flush()
+    identities = (
+        item.id,
+        item.schedule_id,
+        legacy.id,
+        canonical.id,
+        active.id,
+        completed.id,
+    )
+    due_at = item.schedule.due_at
+    historical_key = legacy.evidence_key
+
+    stats = await migrate_epub_unit_references_or_raise(db_session, aliases)
+    await db_session.flush()
+
+    assert stats.migrated_reading_review_items == 1
+    assert item.unit_source_id == target
+    assert (
+        item.id,
+        item.schedule_id,
+        legacy.id,
+        canonical.id,
+        active.id,
+        completed.id,
+    ) == identities
+    assert item.schedule.due_at == due_at
+    assert legacy.evidence_key == f'reading-evidence-v1:["{target}",2,"word","example"]'
+    assert (
+        canonical.evidence_key == f'reading-evidence-v1:["{target}",3,"word","current"]'
+    )
+    assert (legacy.sentence_text, legacy.occurrence_count) == ("Retained sentence.", 3)
+    assert active.progress_state == {"sentence_index": 3, "scroll_top": 42}
+    assert signals[0].signal_key == legacy.evidence_key
+    assert signals[1].signal_key == historical_key
+    assert completed.progress_state == {"sentence_index": 4}
+    assert completed.completed_response == {"rating": "Hard", "retained": True}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "problem",
+    ["unrelated_source", "unproved", "shifted_key", "collision", "unproved_progress"],
+)
+async def test_reading_historical_keys_still_fail_closed_without_complete_proof(
+    db_session, problem
+):
+    historical, current, _, aliases = _historical_reading_aliases()
+    item = reading_review_item(unit_source_id=current, title="Retained chapter")
+    source = historical
+    if problem == "unrelated_source":
+        source = "epub:another-book@u7:0"
+        aliases["aliases"][source] = aliases["aliases"][historical]
+    if problem == "unproved":
+        aliases["aliases"][historical]["segments"][0]["mapping_mode"] = "proportional"
+    evidence = _reading_evidence(
+        item, source, index=1 if problem == "shifted_key" else 2
+    )
+    evidence.sentence_index = 2
+    db_session.add_all([item, evidence])
+    if problem == "collision":
+        db_session.add(_reading_evidence(item, current))
+    if problem == "unproved_progress":
+        aliases["aliases"][historical]["segments"][0]["old_end"] = 3
+        db_session.add(
+            ReadingReviewSession(
+                review_item=item,
+                status="unfinished",
+                progress_state={"sentence_index": 4},
+            )
+        )
+    await db_session.flush()
+    old_key = evidence.evidence_key
+
+    with pytest.raises(
+        EpubReviewReferenceMigrationError, match="unmapped_reading_review_items=1"
+    ):
+        await migrate_epub_unit_references_or_raise(db_session, aliases)
+
+    assert item.unit_source_id == current
+    assert evidence.evidence_key == old_key
+    assert evidence.sentence_index == 2
 
 
 @pytest.mark.asyncio

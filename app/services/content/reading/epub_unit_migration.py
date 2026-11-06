@@ -44,8 +44,9 @@ EPUB_UNIT_ALIAS_DETAIL_KEY = "epub_unit_aliases"
 # Version 5 migrates live Reading Review evidence/session coordinates and keys
 # with exact-only ownership, preserving completed history and deduplication.
 # Version 6 also admits complete one-to-many physical partitions certified by
-# the producer against the actual full-document sentence stream.
-EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 6
+# the producer against the actual full-document sentence stream. Version 7
+# reconciles historical Reading Review key sources only with exact alias proof.
+EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 7
 # Retained aliases may traverse every older generation, including unversioned
 # v1 ids. Keep a finite budget that does not strand a valid chain at v10+.
 _EPUB_UNIT_ALIAS_MAX_HOPS = max(8, EPUB_UNIT_MODEL_VERSION)
