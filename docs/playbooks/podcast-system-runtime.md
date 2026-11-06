@@ -373,6 +373,43 @@ uv run pytest tests/test_podcast_nginx_slice_cache_e2e.py -m manual -v
 pnpm --filter @lumoralingo/mobile typecheck
 ```
 
+## Optional local elapsed-playback measurement
+
+- Media3 exposes `getActualPlayingSnapshot()` independently of PCM statistics,
+  progress snapshots and functional activity ledgers. It reads one process-local
+  counter, starts no service, performs no storage access, and creates no timer.
+  The scalar is synchronized independently of the player; its fresh getter does
+  not wait for the main-looper queue or call ExoPlayer while holding the lock.
+- `start` returns an ephemeral measurement epoch/source-generation receipt. A
+  consumer must bind to that receipt, not the first queued status event. Older
+  native binaries have no measurement capability; do not infer elapsed listening
+  from media position or play intent as a fallback.
+- Actual `isPlaying` transitions accrue monotonic real elapsed time, excluding
+  pause, buffering, suppression and errors. Rate changes do not multiply it.
+  Recovery retains the counter, while a new start creates a new epoch. Player
+  identity fences stale recovery callbacks. Stop/service teardown closes the
+  interval but retains one final in-memory snapshot for reconciliation.
+- The pinned `expo-audio` patch exposes the same optional scalars in fresh
+  `AudioPlayer.currentStatus.actualPlayingSnapshot`. Do not use the hook's cached
+  event snapshot as a foreground reconciliation read. Android measures native
+  `isPlaying`, not its buffering-time exported play intent; iOS observes native
+  time-control/rate/readiness with a sleep-inclusive monotonic clock. Native
+  source replacement retains a player's epoch, with teardown/release fencing.
+  Rebuild the client; JavaScript/OTA cannot provide this capability to old binaries.
+- These scalars contain no account/content identity and are not persisted or sent
+  by the native module. Only a current app-owned reader may use matched deltas;
+  a new epoch is baseline-only. They are not proof of audible output or attention.
+  Device tests with suspended JS remain necessary before qualifying background
+  invitation timing. No invitation or optional event is enabled by this native
+  capability alone. The Mobile invitation bridge initially binds under verified
+  configured admission, then preserves only its local scalar baseline through
+  ordinary credential expiry using the separate local identity/owner fence. SDK
+  and functional network authority do not inherit that fence. It checkpoints
+  before audio-owner retirement and app-state
+  reconciliation, and drops context-crossing intervals. Live CC's Android fallback
+  transfers this reader to its audible Media3 replacement, then rebaselines Expo
+  on restoration. Reuse status transitions/cadence; do not add a JS keepalive.
+
 ## Podcast Live CC
 
 - Podcast Intensive Listening uses one transcript-backed flow on Web and Mobile. Do not expose separate Focus/Intensive modes: enter in `Mask` and keep one action-labelled visibility toggle in the same header row as episode identity and Session Tools. While masked it displays `Show`; while visible it displays `Mask`.

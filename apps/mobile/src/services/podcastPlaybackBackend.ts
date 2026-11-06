@@ -4,6 +4,11 @@ import {
   type AudioStatus,
 } from "expo-audio";
 import type { PodcastEpisode } from "@lumoralingo/api";
+import {
+  parseActualPlayingSnapshot,
+  type ActualPlayingSnapshot,
+} from "@lumoralingo/shared/telemetry";
+import { readExpoActualPlaying } from "../telemetry/nativePlayingTime";
 import type {
   AudioBackendCapabilities,
   AudioBackendId,
@@ -48,6 +53,7 @@ const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
 const PODCAST_REPLAY_END_EPSILON_SECONDS = 3;
 
 export type PodcastPlaybackStatus = {
+  actualPlayingSnapshot?: ActualPlayingSnapshot | null;
   backendId: PodcastPlaybackBackendId;
   currentTime: number;
   didJustFinish: boolean;
@@ -95,6 +101,8 @@ export type PodcastPlaybackHandle = {
     queue: PodcastPlaybackQueueItem[],
   ) => Promise<Media3AppendQueueResult>;
   capabilities: PodcastPlaybackBackendCapabilities;
+  /** Fresh elapsed scalars; optional for legacy/test backends. */
+  getActualPlayingSnapshot?: () => ActualPlayingSnapshot | null;
   getDurationSeconds: () => number;
   getExpoAudioPlayer?: () => AudioPlayer | null;
   getMedia3Session?: () => Media3AudioSession | null;
@@ -220,8 +228,13 @@ function getQueuedEpisodeStartPositionSeconds(episode: PodcastEpisode) {
 export function normalizeExpoAudioPlaybackStatus(
   status: AudioStatus,
 ): PodcastPlaybackStatus {
+  const actualPlayingSnapshot = parseActualPlayingSnapshot(
+    (status as AudioStatus & { actualPlayingSnapshot?: unknown })
+      .actualPlayingSnapshot,
+  );
   if (!status.isLoaded) {
     return {
+      ...(actualPlayingSnapshot ? { actualPlayingSnapshot } : {}),
       backendId: "expo-audio",
       currentTime: 0,
       didJustFinish: false,
@@ -238,6 +251,7 @@ export function normalizeExpoAudioPlaybackStatus(
   const currentTime = positiveFiniteSeconds(status.currentTime);
   const duration = positiveFiniteSeconds(status.duration);
   return {
+    ...(actualPlayingSnapshot ? { actualPlayingSnapshot } : {}),
     backendId: "expo-audio",
     currentTime,
     didJustFinish: Boolean(status.didJustFinish),
@@ -255,7 +269,11 @@ export function normalizeMedia3PlaybackStatus(
 ): PodcastPlaybackStatus {
   const currentTime = positiveFiniteSeconds(status.currentTime);
   const duration = positiveFiniteSeconds(status.duration);
+  const actualPlayingSnapshot = parseActualPlayingSnapshot(
+    status.actualPlayingSnapshot,
+  );
   return {
+    ...(actualPlayingSnapshot ? { actualPlayingSnapshot } : {}),
     backendId: "media3",
     currentTime,
     didJustFinish: Boolean(status.didJustFinish),
@@ -328,6 +346,8 @@ export class ExpoAudioPodcastBackend {
     let removed = false;
     return {
       capabilities: this.capabilities,
+      getActualPlayingSnapshot: () =>
+        removed ? null : readExpoActualPlaying(player),
       getDurationSeconds: () => getPlayerDurationSeconds(player),
       getExpoAudioPlayer: () => player,
       getPositionSeconds: () => getPlayerPositionSeconds(player),
@@ -425,6 +445,7 @@ export class Media3PodcastBackend {
           })),
         ),
       capabilities: this.capabilities,
+      getActualPlayingSnapshot: () => session.getActualPlayingSnapshot(),
       getDurationSeconds: () => durationSeconds,
       getMedia3Session: () => session,
       getPositionSeconds: () => positionSeconds,

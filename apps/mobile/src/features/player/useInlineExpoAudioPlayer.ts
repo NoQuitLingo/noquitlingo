@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { authService } from "@lumoralingo/api";
+import {
+  observeMobileActualAudio,
+  type MobileActiveAudio,
+} from "../../telemetry/invitationActivity";
+import { readExpoActualPlaying } from "../../telemetry/nativePlayingTime";
 import type { PodcastAlignmentWindow } from "@lumoralingo/shared";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import {
@@ -85,6 +91,7 @@ export function useInlineExpoAudioPlayer({
   const podcastPlaybackUrl = sourceType === "podcast" ? playbackUrl : null;
   const audioObservationRef = useRef<InlineAudioObservation | null>(null);
   const soundRef = useRef<AudioPlayer | null>(null);
+  const invitationAudioRef = useRef<MobileActiveAudio | null>(null);
   const ownershipLeaseRef = useRef<MobileAudioOwnershipLease | null>(null);
   const ownershipIdRef = useRef(`unified-inline:${++nextInlineAudioOwnerId}`);
   const soundStatusSubscriptionRef = useRef<{ remove: () => void } | null>(
@@ -304,6 +311,8 @@ export function useInlineExpoAudioPlayer({
   );
 
   const stopOwnedPlayer = useCallback(async (revoked = false) => {
+    invitationAudioRef.current?.dispose();
+    invitationAudioRef.current = null;
     const sound = soundRef.current;
     soundRef.current = null;
     soundStatusSubscriptionRef.current?.remove();
@@ -368,6 +377,7 @@ export function useInlineExpoAudioPlayer({
         : initialPositionRef.current;
 
     const setupAudio = async () => {
+      const localIdentityCurrent = authService.captureLocalAdmissionGuard();
       if (!sourceType || !contentId || !playbackUrl || !sessionKey) {
         setIsAudioReady(false);
         setIsAudioBuffering(false);
@@ -378,6 +388,7 @@ export function useInlineExpoAudioPlayer({
       const lease = await mobileAudioOwnership.claim({
         kind: "unified-intensive",
         ownerId: ownershipIdRef.current,
+        beforeRetire: () => invitationAudioRef.current?.dispose(),
         stop: () => stopOwnedPlayer(true),
       });
       if (cancelled || !lease.isCurrent()) {
@@ -422,6 +433,9 @@ export function useInlineExpoAudioPlayer({
           "playbackStatusUpdate",
           (status: AudioStatus) => {
             if (cancelled || !lease.isCurrent() || pendingSound) return;
+            invitationAudioRef.current?.status(
+              status.isLoaded && status.playing && !status.isBuffering,
+            );
             if (!status.isLoaded) {
               if (isUnloadedFailureStatus(status)) {
                 if (!audioFailureReportedRef.current) {
@@ -559,6 +573,14 @@ export function useInlineExpoAudioPlayer({
         }
         soundRef.current = sound;
         soundStatusSubscriptionRef.current = subscription;
+        invitationAudioRef.current = observeMobileActualAudio(
+          () => readExpoActualPlaying(sound),
+          () =>
+            !cancelled &&
+            soundRef.current === sound &&
+            lease.isCurrent() &&
+            localIdentityCurrent(),
+        );
         pendingSound = null;
         pendingSubscription = null;
         setIsAudioReady(sound.isLoaded);
@@ -604,6 +626,8 @@ export function useInlineExpoAudioPlayer({
     void setupAudio();
 
     return () => {
+      invitationAudioRef.current?.dispose();
+      invitationAudioRef.current = null;
       cancelled = true;
       ownershipLeaseRef.current?.release();
       ownershipLeaseRef.current = null;

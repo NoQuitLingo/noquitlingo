@@ -71,6 +71,7 @@ import {
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { startMobileQueryLifecycle } from "../src/lib/queryLifecycle";
 import { startMobileUsageAnalytics } from "../src/telemetry/admission";
+import { setMobileActiveUseVisible } from "../src/telemetry/invitationActivity";
 import { getMobileClientCache } from "../src/lib/mobileClientCache";
 import { bindClientReadQueryCache } from "@lumoralingo/shared";
 import { bindMobileClientReadDiagnostics } from "../src/features/diagnostics/clientReadDiagnostics";
@@ -343,8 +344,11 @@ function RootContent() {
     });
     initAnalyticsTracker();
 
-    // Sync podcast progress when app goes to background
+    // Reconcile native elapsed playback before foreground resumes or functional
+    // progress reconciliation yields. Reuse this listener; never keep JS awake.
+    setMobileActiveUseVisible(AppState.currentState === "active");
     const subscription = AppState.addEventListener("change", (nextAppState) => {
+      setMobileActiveUseVisible(nextAppState === "active");
       if (nextAppState.match(/inactive|background/)) {
         void audioService.checkpoint().catch((error) => {
           reportMobileActionFailure(error, {
@@ -363,6 +367,7 @@ function RootContent() {
 
     return () => {
       subscription.remove();
+      setMobileActiveUseVisible(false);
       stopQueryLifecycle();
     };
   }, [initializeAuth]);

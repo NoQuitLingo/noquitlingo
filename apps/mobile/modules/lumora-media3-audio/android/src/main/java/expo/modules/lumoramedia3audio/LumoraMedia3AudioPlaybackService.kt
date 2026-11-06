@@ -63,6 +63,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
   private var mediaSession: MediaSession? = null
   private var nativeRunId = ""
   private var player: ExoPlayer? = null
+  private var actualPlayingTime: Media3ActualPlayingTime? = null
   private var currentSyncScopeId: String? = null
   private var currentReplayRunId: String? = null
   private var currentStartedFromFinished = false
@@ -254,6 +255,8 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     }
 
     val committedSession = checkNotNull(activeSession)
+    actualPlayingTime = request.actualPlayingTime
+    actualPlayingTime?.bind(activePlayer)
     player = activePlayer
     listener = activeListener
     mediaSession = committedSession
@@ -270,6 +273,11 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       cancelStartupGuard()
       if (reuseExistingSession && previousPlayer != null && previousSession != null) {
         runCatching { previousSession.setPlayer(previousPlayer) }
+      }
+      actualPlayingTime?.unbind(activePlayer)
+      previousPlayer?.let {
+        actualPlayingTime?.bind(it)
+        actualPlayingTime?.setPlaying(it, it.isPlaying)
       }
       player = previousPlayer
       listener = previousListener
@@ -821,6 +829,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     }
 
     override fun onIsPlayingChanged(isPlayingNow: Boolean) {
+      actualPlayingTime?.setPlaying(player, isPlayingNow && terminalPlaybackState == null)
       if (
         isPlayingNow &&
         this@LumoraMedia3AudioPlaybackService.player === player &&
@@ -1043,6 +1052,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     }
 
     override fun onPlayerError(error: PlaybackException) {
+      actualPlayingTime?.setPlaying(player, false)
       val isActivePlayer = this@LumoraMedia3AudioPlaybackService.player === player
       if (isActivePlayer) cancelStartupGuard()
       val classification = Media3PlaybackErrorClassifier.classify(error)
@@ -1728,7 +1738,8 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         "syncScopeId" to currentSyncScopeId,
         "sourceGeneration" to sourceGeneration,
         "currentTime" to (positionMs.toDouble() / 1000.0),
-        "didJustFinish" to (playbackState == Player.STATE_ENDED)
+        "didJustFinish" to (playbackState == Player.STATE_ENDED),
+        "actualPlayingSnapshot" to actualPlayingTime?.snapshot(),
       )
     )
   }
@@ -1742,6 +1753,8 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     val activeSession = mediaSession
     val activeTap = tap
     val stoppedSourceGeneration = sourceGeneration
+    actualPlayingTime?.unbind(activePlayer)
+    actualPlayingTime = null
     recordProgressSnapshot("release", activePlayer, durable = true)
     cancelStartupGuard()
 

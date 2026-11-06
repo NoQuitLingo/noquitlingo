@@ -11,6 +11,10 @@ import {
 } from "@lumoralingo/shared/telemetry";
 import { readMobileAnalyticsConfiguration } from "./configuration";
 import { startMobileUsageAnalytics } from "./admission";
+import {
+  observeMobileActualAudio,
+  setMobileActiveUseVisible,
+} from "./invitationActivity";
 
 vi.mock("./configuration", () => ({
   readMobileAnalyticsConfiguration: vi.fn(),
@@ -172,6 +176,64 @@ it("aborts native transport and purges only optional work synchronously on crede
   );
   expect(h.values.get("functional-progress")).toBe("kept");
   await flushing;
+});
+
+it("keeps local background eligibility across online expiry and refresh, never across identity suspension", async () => {
+  const h = harness();
+  let identityCurrent = true;
+  let elapsed = 0;
+  vi.spyOn(authService, "getSessionScope").mockReturnValue("scope-a");
+  vi.spyOn(authService, "captureLocalAdmissionGuard").mockReturnValue(
+    () => identityCurrent,
+  );
+  useAuthStore.setState({ sessionScope: "scope-a" });
+  publish();
+  stop = startMobileUsageAnalytics(h.load);
+  await settle();
+  const read = vi.fn(() => ({
+    epoch: "native-a",
+    sampledAtMs: 20_000 + elapsed,
+    actualPlayingMs: elapsed,
+  }));
+  const audio = observeMobileActualAudio(read, () => identityCurrent);
+  try {
+    // JS slept while native playback continued past the short online lease.
+    useAuthStore.setState({
+      displayUntil: Date.now() - 1,
+      retainedLocalAccess: true,
+      remoteAdmission: null,
+    });
+    tokenChanged(null);
+    elapsed = 60 * 60 * 1000;
+    setMobileActiveUseVisible(true);
+    expect(h.owner.getDisclosure()).toBeNull();
+    expect(h.owner.consent.snapshot().available).toBe(false);
+    publish(); // Same local identity, renewed remote proof, no new audio baseline.
+    await settle();
+    elapsed += 60 * 60 * 1000;
+    audio.checkpoint();
+    const saved = () =>
+      JSON.parse(h.values.get("lumora:analytics:invitation:v1")!);
+    expect(saved()).toEqual({
+      version: 1,
+      activeMs: 7_200_000,
+      offered: false,
+    });
+    useAuthStore.getState()._bindSession("scope-b"); // Store suspended before API rebind.
+    const readsBeforeRetirement = read.mock.calls.length;
+    identityCurrent = false;
+    elapsed += 60 * 60 * 1000;
+    audio.checkpoint();
+    expect(read).toHaveBeenCalledTimes(readsBeforeRetirement);
+    expect(saved().activeMs).toBe(7_200_000);
+    expect(h.transport).not.toHaveBeenCalled();
+    expect([...h.values.keys()].some((key) => key.includes(":queue:"))).toBe(
+      false,
+    );
+  } finally {
+    audio.dispose();
+    setMobileActiveUseVisible(false);
+  }
 });
 
 it("does not admit a cloud destination for a different selected server or a synthetic account", async () => {

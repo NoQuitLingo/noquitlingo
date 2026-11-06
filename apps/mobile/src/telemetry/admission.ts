@@ -3,6 +3,7 @@ import { authService } from "@lumoralingo/api";
 import { useAuthStore } from "@lumoralingo/store";
 import type { UsageAnalytics } from "@lumoralingo/shared/telemetry";
 import { readMobileAnalyticsConfiguration } from "./configuration";
+import { bindMobileActiveUse } from "./invitationActivity";
 
 /** App-lived, synchronous retirement; no React render or storage await is a gate. */
 export function startMobileUsageAnalytics(
@@ -12,16 +13,29 @@ export function startMobileUsageAnalytics(
   let generation = 0;
   let proof: (() => boolean) | null = null;
   let owner: UsageAnalytics | null = null;
+  let unbindActiveUse: (() => void) | null = null;
+  let activityCurrent: (() => boolean) | null = null;
+  let activityOwner: UsageAnalytics | null = null;
+  const retireActivity = () => {
+    activityCurrent = null;
+    activityOwner = null;
+    unbindActiveUse?.();
+    unbindActiveUse = null;
+  };
   const retire = () => {
     generation++;
     proof = null;
     owner?.leave();
+    // A short online/profile lease is not a bound on actual background listening.
+    // This local-only counter has no SDK queue or network authority.
+    if (!activityCurrent?.()) retireActivity();
   };
   const synchronize = () => {
     const state = useAuthStore.getState();
     const next = state.remoteAdmission;
     const platform = Platform.OS;
     const configuration = readMobileAnalyticsConfiguration();
+    if (activityCurrent && !activityCurrent()) retireActivity();
     if (
       disposed ||
       !configuration ||
@@ -80,6 +94,32 @@ export function startMobileUsageAnalytics(
             isCurrent,
           },
           configuration,
+        );
+        if (!isCurrent() || !runtime.getDisclosure()) return;
+        if (activityCurrent?.() && activityOwner === runtime) return;
+        retireActivity();
+        const scope = authService.getSessionScope();
+        const localIdentityCurrent = authService.captureLocalAdmissionGuard();
+        const configurationKey = JSON.stringify(configuration);
+        const localCurrent = () => {
+          const selected = useAuthStore.getState();
+          return (
+            !disposed &&
+            localIdentityCurrent() &&
+            scope !== null &&
+            selected.sessionScope === scope &&
+            authService.getSessionScope() === scope &&
+            String(selected.user?.id) === account &&
+            authService.getBaseUrl() === backend &&
+            JSON.stringify(readMobileAnalyticsConfiguration()) ===
+              configurationKey
+          );
+        };
+        if (!localCurrent()) return;
+        activityCurrent = localCurrent;
+        activityOwner = runtime;
+        unbindActiveUse = bindMobileActiveUse(
+          runtime.createActiveUse(localCurrent),
         );
       })
       .catch(() => {

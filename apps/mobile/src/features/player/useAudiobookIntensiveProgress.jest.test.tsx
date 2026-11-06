@@ -25,6 +25,10 @@ jest.mock("@lumoralingo/api", () => ({
       const runtime = mockRuntime;
       return () => runtime === mockRuntime;
     },
+    captureLocalAdmissionGuard: () => {
+      const runtime = mockRuntime;
+      return () => runtime === mockRuntime;
+    },
   },
 }));
 jest.mock("@lumoralingo/shared", () => ({

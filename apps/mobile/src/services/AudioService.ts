@@ -43,6 +43,10 @@ import { mobileStorageAsync } from "../lib/mmkvStorage";
 import { showNativeNotice } from "../components/ui/nativeNotice";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 import {
+  observeMobileActualAudio,
+  type MobileActiveAudio,
+} from "../telemetry/invitationActivity";
+import {
   mobileAudioOwnership,
   type MobileAudioOwnershipLease,
 } from "./MobileAudioOwnership";
@@ -259,6 +263,7 @@ class AudioService {
   private media3TapLiveCaptionPlayer: AudioPlayer | null = null;
   private media3TapLiveCaptionPositionSeconds: number | null = null;
   private playbackHandle: PodcastPlaybackHandle | null = null;
+  private invitationAudio: MobileActiveAudio | null = null;
   private playbackContext: PodcastPlaybackContext = { mode: "single" };
   private lockScreenControlsUnavailable = false;
   private appStateSubscription: { remove: () => void } | null = null;
@@ -429,6 +434,7 @@ class AudioService {
   ): Promise<MobileLiveCaptionSampleSubscription | null> {
     const runtimeCurrent = authService.captureRuntimeGuard();
     const cacheOwnerScope = authService.getSessionScope();
+    const localIdentityCurrent = authService.captureLocalAdmissionGuard();
     if (!isMedia3AudioAvailable()) {
       return null;
     }
@@ -436,6 +442,27 @@ class AudioService {
     const store = usePodcastStore.getState();
     const wasPlaying = store.isPlaying;
     const startPositionSeconds = this.getPlayerPositionSeconds(player);
+    const lease = this.audioOwnershipLease;
+    const expoHandle = this.playbackHandle;
+    const ownsPlayer = () =>
+      localIdentityCurrent() &&
+      player === this.player &&
+      lease?.isCurrent() === true;
+    const restoreInvitationMeasurement = () => {
+      if (
+        ownsPlayer() &&
+        !this.media3TapLiveCaptionControls &&
+        expoHandle &&
+        this.playbackHandle === expoHandle
+      ) {
+        this.observeInvitationAudio(expoHandle, ownsPlayer);
+      }
+    };
+    if (ownsPlayer()) {
+      this.invitationAudio?.dispose();
+      this.invitationAudio = null;
+    }
+    let tapMeasurement: MobileActiveAudio | null = null;
     await this.media3TapLiveCaptionControls?.remove();
     if (!runtimeCurrent()) return null;
     this.media3TapLiveCaptionControls = null;
@@ -462,6 +489,10 @@ class AudioService {
         uri,
       },
       {
+        onStatus: (status) =>
+          tapMeasurement?.status(
+            status.isLoaded && status.playing && !status.isBuffering,
+          ),
         onChunk: (chunk) => {
           const chunkPositionSeconds = Math.max(0, chunk.mediaEndTime);
           this.media3TapLiveCaptionPositionSeconds = chunkPositionSeconds;
@@ -506,6 +537,7 @@ class AudioService {
     }
     if (!tapSession) {
       this.clearMedia3TapLiveCaptionState(tapSession);
+      restoreInvitationMeasurement();
       if (wasPlaying) {
         try {
           player.play();
@@ -520,6 +552,13 @@ class AudioService {
     }
 
     this.media3TapLiveCaptionControls = tapSession;
+    if (ownsPlayer()) {
+      tapMeasurement = observeMobileActualAudio(
+        () => tapSession.getActualPlayingSnapshot(),
+        () => ownsPlayer() && this.media3TapLiveCaptionControls === tapSession,
+      );
+      this.invitationAudio = tapMeasurement;
+    }
     let removed = false;
     return {
       pause: () => {
@@ -530,12 +569,16 @@ class AudioService {
       },
       remove: async () => {
         if (removed) return;
+        tapMeasurement?.dispose();
+        if (this.invitationAudio === tapMeasurement)
+          this.invitationAudio = null;
         removed = true;
         const restorePositionSeconds = this.media3TapLiveCaptionPositionSeconds;
         const shouldResumeExpoPlayer = usePodcastStore.getState().isPlaying;
         await tapSession.remove();
         if (!runtimeCurrent()) return;
         this.clearMedia3TapLiveCaptionState(tapSession);
+        restoreInvitationMeasurement();
         this.restoreExpoPlaybackAfterMedia3Tap(
           player,
           restorePositionSeconds,
@@ -736,6 +779,7 @@ class AudioService {
     const ownershipLease = await mobileAudioOwnership.claim({
       kind: "podcast-normal",
       ownerId: "podcast-normal",
+      beforeRetire: () => this.invitationAudio?.dispose(),
       stop: async () => {
         await this.unload();
         usePodcastStore.getState().reset();
@@ -1150,6 +1194,8 @@ class AudioService {
   }): Promise<boolean> {
     let player: AudioPlayer | null = null;
     const backend = new ExpoAudioPodcastBackend(Platform.OS);
+    const localIdentityCurrent = authService.captureLocalAdmissionGuard();
+    const lease = this.audioOwnershipLease;
 
     try {
       const handle = await backend.start({
@@ -1192,6 +1238,10 @@ class AudioService {
       }
 
       this.playbackHandle = handle;
+      this.observeInvitationAudio(
+        handle,
+        () => localIdentityCurrent() && lease?.isCurrent() === true,
+      );
       return true;
     } catch (error) {
       if (player && player === this.player) {
@@ -1238,6 +1288,7 @@ class AudioService {
 
     const initialQueueContext = this.playbackContext;
     const playbackLease = this.audioOwnershipLease;
+    const localIdentityCurrent = authService.captureLocalAdmissionGuard();
     const isCurrent = () =>
       playbackRuntimeCurrent() &&
       playbackLease?.isCurrent() === true &&
@@ -1367,6 +1418,10 @@ class AudioService {
     }
 
     this.playbackHandle = handle;
+    this.observeInvitationAudio(
+      handle,
+      () => localIdentityCurrent() && playbackLease?.isCurrent() === true,
+    );
     this.media3PlaybackSession = session;
     this.media3PendingSeek = null;
     this.media3StatusUpdateSequence += 1;
@@ -2163,7 +2218,20 @@ class AudioService {
     }
   }
 
+  private observeInvitationAudio(
+    handle: PodcastPlaybackHandle,
+    isCurrent: () => boolean,
+  ) {
+    this.invitationAudio?.dispose();
+    this.invitationAudio = observeMobileActualAudio(
+      () => handle.getActualPlayingSnapshot?.() ?? null,
+      () => this.playbackHandle === handle && isCurrent(),
+    );
+  }
+
   async unload() {
+    this.invitationAudio?.dispose();
+    this.invitationAudio = null;
     const ownershipLease = this.audioOwnershipLease;
     this.audioOwnershipLease = null;
     ownershipLease?.release();
@@ -2246,6 +2314,7 @@ class AudioService {
   }
 
   async checkpoint() {
+    this.invitationAudio?.checkpoint();
     await this.reconcileMedia3NativeProgressSnapshots();
 
     if (this.media3PlaybackSession && this.isLoaded) {
@@ -2301,6 +2370,9 @@ class AudioService {
     if (player && player === this.media3TapLiveCaptionPlayer) {
       return;
     }
+    this.invitationAudio?.status(
+      status.isLoaded && status.playing && !status.isBuffering,
+    );
 
     if (player) {
       this.updateResumeProbe(status, player);
@@ -2469,6 +2541,9 @@ class AudioService {
       void this.reconcileMedia3NativeProgressSnapshots();
       return;
     }
+    this.invitationAudio?.status(
+      status.isLoaded && status.playing && !status.isBuffering,
+    );
     const statusUpdateSequence = ++this.media3StatusUpdateSequence;
     if (typeof status.sourceGeneration === "number") {
       this.media3PlaybackSourceGeneration = status.sourceGeneration;
@@ -4412,6 +4487,8 @@ class AudioService {
         ? this.playbackHandle
         : null;
     if (player === this.player) {
+      this.invitationAudio?.dispose();
+      this.invitationAudio = null;
       this.playbackSubscription?.remove();
       this.playbackSubscription = null;
       this.clearInitialPlaybackProbe();

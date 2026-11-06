@@ -6,6 +6,7 @@ import {
   type ResolvedAnalyticsConfiguration,
 } from "./configuration";
 import { AnalyticsInvitation } from "./invitation";
+import { ActiveUseClock } from "./activeUse";
 import { LearningAnalytics } from "./learning";
 
 /** One optional owner; platform composition supplies storage, transport and proof. */
@@ -19,6 +20,13 @@ export class UsageAnalytics {
     this.consent = new AnalyticsConsent(options);
     this.invitation = new AnalyticsInvitation(options.storage);
     this.learning = new LearningAnalytics(this.consent, options.randomUUID);
+  }
+
+  /** Local eligibility is not optional event collection. Its installation-local
+   * owner survives ordinary credential expiry, but not an account/backend handoff.
+   * Platforms provide that separate identity fence; it cannot authorize sends. */
+  createActiveUse(isCurrent: () => boolean): ActiveUseClock {
+    return new ActiveUseClock(this.invitation, isCurrent);
   }
 
   async admit(

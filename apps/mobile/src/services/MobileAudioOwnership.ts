@@ -12,6 +12,7 @@ type ActiveOwner = {
   kind: MobileAudioOwnerKind;
   ownerId: string;
   stop: () => void | Promise<void>;
+  beforeRetire?: () => void;
 };
 
 /**
@@ -27,6 +28,7 @@ class MobileAudioOwnershipCoordinator {
     kind: MobileAudioOwnerKind;
     ownerId: string;
     stop: () => void | Promise<void>;
+    beforeRetire?: () => void;
   }): Promise<MobileAudioOwnershipLease> {
     const current = this.active;
     const replacesSameOwner =
@@ -35,6 +37,7 @@ class MobileAudioOwnershipCoordinator {
       ...input,
       generation: ++this.nextGeneration,
     };
+    this.checkpointBeforeRetirement(current);
     this.active = owner;
     if (current && !replacesSameOwner) {
       await Promise.resolve(current.stop()).catch(() => undefined);
@@ -45,6 +48,7 @@ class MobileAudioOwnershipCoordinator {
   async stopActive(): Promise<void> {
     const current = this.active;
     if (!current) return;
+    this.checkpointBeforeRetirement(current);
     this.active = null;
     ++this.nextGeneration;
     await Promise.resolve(current.stop()).catch(() => undefined);
@@ -65,12 +69,25 @@ class MobileAudioOwnershipCoordinator {
       : null;
   }
 
+  private checkpointBeforeRetirement(owner: ActiveOwner | null): void {
+    // A synchronous local measurement still sees the old lease as current.
+    // Publication must nevertheless precede asynchronous native teardown.
+    try {
+      owner?.beforeRetire?.();
+    } catch {
+      /* Optional work cannot stop a handoff. */
+    }
+  }
+
   private leaseFor(owner: ActiveOwner): MobileAudioOwnershipLease {
     return {
       generation: owner.generation,
       isCurrent: () => this.active === owner,
       release: () => {
-        if (this.active === owner) this.active = null;
+        if (this.active === owner) {
+          this.checkpointBeforeRetirement(owner);
+          this.active = null;
+        }
       },
     };
   }

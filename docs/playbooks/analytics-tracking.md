@@ -51,9 +51,10 @@ Router:
 Web/Electron auth-admission composition is wired through the nonblocking
 `AnalyticsRuntimeHost`, with an installation-scoped Web Settings control.
 Mobile uses `startMobileUsageAnalytics` after the ready shell mounts and a
-local Settings control. Invitation presentation, milestone producers and
-platform active-use signals are still pending. It must not replace
-or export the functional pipeline above. No live capture destination is enabled.
+local Settings control. Mobile actual-audio counters are connected to local
+invitation eligibility; foreground screen producers, invitation presentation and
+optional learning milestones are still pending. This must not replace or export
+the functional pipeline above. No live capture destination is enabled.
 
 - Import through `@lumoralingo/shared/telemetry`, not the general shared barrel.
   Vendor code is dynamically imported only after a durably saved, current grant.
@@ -119,6 +120,25 @@ or export the functional pipeline above. No live capture destination is enabled.
   `max` of their durations conservatively avoids overlap double-counting. A media
   seek/position delta is not elapsed listening. No new timer or JS keepalive is
   authorized by this primitive.
+- `ActiveUseClock` owns ephemeral matching windows, not event history. It brackets
+  fresh native reads with foreground samples, excludes read latency, handles
+  integer-native/fractional-JS resolution conservatively, and resets on context,
+  epoch or invalid-window boundaries. Foreground readiness/interaction grants a
+  30-second lease; a delivery gap over 60 seconds drops unobserved foreground
+  time. A missing audio read may credit valid foreground only, then rebaseline
+  audio. Stops/decisions cease native reads. Mobile's type-only
+  `invitationActivity` bridge binds after current admission and reuses the root
+  AppState listener, native status transitions, and at most one status-cadence
+  checkpoint per 30 seconds. Initial setup requires verified configured admission,
+  but the minimal local timer then uses a separate local identity fence: ordinary
+  online-proof expiry/refresh must not erase hours of actual background playback.
+  Store/API scope, identity, backend and configuration changes still retire it.
+  This fence cannot authorize SDK events, transport, PCM or functional requests;
+  remote retirement closes those optional gates as before.
+  Snapshot-before-retirement keeps old-player time
+  separate from its successor. Podcast, Audiobook, Intensive Listening and the
+  Android Live CC fallback player each use the actual current native owner;
+  position, captions, PCM and functional activity records are never inputs.
 - `LearningAnalytics` owns explicit deduplicated attempts and observed visits.
   Definition v1 qualifies at 60 seconds active reading, 30 seconds actual listening,
   or one completed study/review activity, once per observed visit. Consent changes
@@ -136,6 +156,9 @@ allowlisted post-consent transport. A standalone Hermes compile succeeded; it is
 not proof of Metro/native fetch behavior, background playback, an installed app,
 release overhead, store acceptance or live PostHog configuration. Preserve these
 remaining integration gates rather than presenting the foundation as complete.
+Elapsed-counter JVM tests and patched Expo Android compilation pass locally;
+Swift compilation/helper tests and suspended-JS device acceptance remain required.
+The new native capability requires a rebuilt binary, not an OTA update.
 
 ## Current Functional Scope
 

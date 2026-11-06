@@ -1,16 +1,59 @@
 diff --git a/android/build.gradle b/android/build.gradle
-index f465e68db548adeff856a5dd3d01162dbd2bf3d9..7cd1cdc7bdc773b619f3a9955c8fcd5abc0821f1 100644
+index f465e68db548adeff856a5dd3d01162dbd2bf3d9..2d29caa5b7e8fecedd7d0a29e829118426e70ab0 100644
 --- a/android/build.gradle
 +++ b/android/build.gradle
-@@ -29,4 +29,5 @@ dependencies {
+@@ -26,7 +26,8 @@ dependencies {
+   implementation 'androidx.appcompat:appcompat:1.7.1'
+   implementation 'androidx.core:core-ktx:1.15.0'
+
 -  def androidxMedia3Version = "1.9.0"
 +  // Compile the PCM sink against the same API packaged by lumora-media3-audio.
 +  def androidxMedia3Version = "1.11.1"
    implementation "androidx.media3:media3-session:$androidxMedia3Version"
    implementation "androidx.media3:media3-ui:$androidxMedia3Version"
    implementation "androidx.media3:media3-exoplayer:$androidxMedia3Version"
+diff --git a/android/src/main/java/expo/modules/audio/ActualPlayingTime.kt b/android/src/main/java/expo/modules/audio/ActualPlayingTime.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..add4ae46dff0903079c79f36e1500bdb8e13cb98
+--- /dev/null
++++ b/android/src/main/java/expo/modules/audio/ActualPlayingTime.kt
+@@ -0,0 +1,34 @@
++package expo.modules.audio
++
++import android.os.SystemClock
++import java.util.UUID
++
++/** Main-looper scalar only. No timer, positions, PCM, history or persistence. */
++internal class ActualPlayingTime {
++  private val epoch = UUID.randomUUID().toString()
++  private var sampledAtMs = SystemClock.elapsedRealtime()
++  private var actualPlayingMs = 0L
++  private var playing = false
++  private var retired = false
++
++  fun setPlaying(playing: Boolean) {
++    advance()
++    this.playing = playing && !retired
++  }
++
++  fun retire() {
++    setPlaying(false)
++    retired = true
++  }
++
++  fun snapshot(): Map<String, Any> {
++    advance()
++    return mapOf("epoch" to epoch, "sampledAtMs" to sampledAtMs, "actualPlayingMs" to actualPlayingMs)
++  }
++
++  private fun advance() {
++    val now = SystemClock.elapsedRealtime()
++    if (playing) actualPlayingMs += (now - sampledAtMs).coerceAtLeast(0)
++    sampledAtMs = now
++  }
++}
 diff --git a/android/src/main/java/expo/modules/audio/AudioModule.kt b/android/src/main/java/expo/modules/audio/AudioModule.kt
-index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..b3b34eed0fd37f0f769574d00ae1cdb99e3ddd04 100644
+index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..cb5d5773965442adf7f4462a258c246951f98a0c 100644
 --- a/android/src/main/java/expo/modules/audio/AudioModule.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioModule.kt
 @@ -6,6 +6,7 @@ import android.content.Context
@@ -38,7 +81,7 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..b3b34eed0fd37f0f769574d00ae1cdb9
 +      shouldUseVoiceCommunicationAndroid = mode.shouldUseVoiceCommunicationAndroid
 +      updateAudioRouting()
        allowsBackgroundRecording = mode.allowsBackgroundRecording
- 
+
        recorders.values.forEach { recorder ->
 @@ -326,8 +330,8 @@ class AudioModule : Module() {
            }
@@ -50,10 +93,10 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..b3b34eed0fd37f0f769574d00ae1cdb9
 +        updateAudioRouting()
        }
      }
- 
+
 @@ -351,7 +355,7 @@ class AudioModule : Module() {
      }
- 
+
      Class(AudioPlayer::class) {
 -      Constructor { source: AudioSource?, updateInterval: Double, keepAudioSessionActive: Boolean, preferredForwardBufferDuration: Double ->
 +      Constructor { source: AudioSource?, updateInterval: Double, keepAudioSessionActive: Boolean, preferredForwardBufferDuration: Double, enableRecentAudio: Boolean? ->
@@ -73,7 +116,7 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..b3b34eed0fd37f0f769574d00ae1cdb9
 @@ -531,7 +536,25 @@ class AudioModule : Module() {
          }
        }
- 
+
 +      Property("recentAudioEpoch") { player -> player.recentAudio?.epoch()?.toDouble() ?: -1.0 }
 +
 +      AsyncFunction("snapshotRecentAudio") { player: AudioPlayer, seconds: Int ->
@@ -95,7 +138,7 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..b3b34eed0fd37f0f769574d00ae1cdb9
 +        player.recentAudio?.reset(seekTime * 1e6)
          player.seekTo(seekTime)
        }.runOnQueue(Queues.MAIN)
- 
+
 @@ -668,7 +691,8 @@ class AudioModule : Module() {
              appContext,
              sources,
@@ -108,7 +151,7 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..b3b34eed0fd37f0f769574d00ae1cdb9
            playlist.setMediaItemCreator { source ->
 @@ -915,9 +939,57 @@ class AudioModule : Module() {
    }
- 
+
    @Suppress("DEPRECATION")
 -  private fun updatePlaySoundThroughEarpiece(playThroughEarpiece: Boolean) {
 -    audioManager.mode = if (playThroughEarpiece) AudioManager.MODE_IN_COMMUNICATION else AudioManager.MODE_NORMAL
@@ -165,10 +208,10 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..b3b34eed0fd37f0f769574d00ae1cdb9
 +
 +    audioManager.isSpeakerphoneOn = !shouldRouteThroughEarpiece
    }
- 
+
    private fun retrieveStreamType(uri: Uri): Int = Util.inferContentType(uri)
 diff --git a/android/src/main/java/expo/modules/audio/AudioPlayer.kt b/android/src/main/java/expo/modules/audio/AudioPlayer.kt
-index c76a9fd2a53743a691782e0f67d0d71401df58f6..fd0c04b9c5c0c415ebac8423fd7a492043b47f0d 100644
+index c76a9fd2a53743a691782e0f67d0d71401df58f6..d53537a0ad42683adf788c201642589b9a9dc88d 100644
 --- a/android/src/main/java/expo/modules/audio/AudioPlayer.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioPlayer.kt
 @@ -32,9 +32,11 @@ class AudioPlayer(
@@ -186,26 +229,36 @@ index c76a9fd2a53743a691782e0f67d0d71401df58f6..fd0c04b9c5c0c415ebac8423fd7a4920
      .setSeekForwardIncrementMs(SEEK_JUMP_INTERVAL_MS)
 @@ -91,6 +93,7 @@ class AudioPlayer(
    }
- 
+
    fun setMediaSource(source: MediaSource) {
 +    recentAudio?.reset(0.0)
      previousPlaybackState = Player.STATE_IDLE
      ref.setMediaSource(source)
      ref.prepare()
-@@ -277,6 +280,7 @@ class AudioPlayer(
+@@ -215,7 +218,8 @@ class AudioPlayer(
+       "isBuffering" to isBuffering,
+       "isLive" to isLive,
+       "currentOffsetFromLive" to currentOffsetFromLive,
+-      "error" to null
++      "error" to null,
++      "actualPlayingSnapshot" to actualPlayingSnapshot()
+     )
    }
- 
+
+@@ -277,6 +281,7 @@ class AudioPlayer(
+   }
+
    override fun releasePlayer() {
 +    recentAudio?.reset(Double.NaN)
      mediaSession.release()
      if (isActiveForLockScreen) {
        serviceConnection.playbackServiceBinder?.service?.unregisterPlayer()
 diff --git a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
-index f3536d571535db7d6af57f568fce0d7c0b3fb674..cdbee4ac66489e4c9c7e01070cf034b700fbd2c1 100644
+index f3536d571535db7d6af57f568fce0d7c0b3fb674..fb225760fe6d6f3239b30d8969ca142be7ddbbeb 100644
 --- a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
 @@ -2,6 +2,7 @@ package expo.modules.audio
- 
+
  import android.content.Context
  import androidx.media3.common.AudioAttributes
 +import androidx.media3.common.C
@@ -215,7 +268,7 @@ index f3536d571535db7d6af57f568fce0d7c0b3fb674..cdbee4ac66489e4c9c7e01070cf034b7
 @@ -14,17 +15,28 @@ import expo.modules.kotlin.AppContext
  private const val PLAYLIST_STATUS_UPDATE = "playlistStatusUpdate"
  private const val TRACK_CHANGED = "trackChanged"
- 
+
 +private fun createAudioAttributes(useVoiceCommunication: Boolean): AudioAttributes =
 +  if (useVoiceCommunication) {
 +    AudioAttributes.Builder()
@@ -244,7 +297,7 @@ index f3536d571535db7d6af57f568fce0d7c0b3fb674..cdbee4ac66489e4c9c7e01070cf034b7
      .build(),
    appContext = appContext,
 diff --git a/android/src/main/java/expo/modules/audio/AudioRecords.kt b/android/src/main/java/expo/modules/audio/AudioRecords.kt
-index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..6748b88d942806dcabda11b6b3066357d15de847 100644
+index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..bb1cc97469eb0f8fbd5dc1aa91a33e242b4aff7b 100644
 --- a/android/src/main/java/expo/modules/audio/AudioRecords.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioRecords.kt
 @@ -25,6 +25,7 @@ enum class LoopMode(val value: String) : Enumerable {
@@ -256,11 +309,11 @@ index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..6748b88d942806dcabda11b6b3066357
    @Field val allowsBackgroundRecording: Boolean = false,
    @Field val playsInSilentMode: Boolean = true
 diff --git a/android/src/main/java/expo/modules/audio/AudioStream.kt b/android/src/main/java/expo/modules/audio/AudioStream.kt
-index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..5488ece8333907b9c36ead1e004820e61a589139 100644
+index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..1bcd60b1cfc6dc4832d07aaf3dc33f1c54cafff5 100644
 --- a/android/src/main/java/expo/modules/audio/AudioStream.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioStream.kt
 @@ -138,24 +138,31 @@ class AudioStream(
- 
+
    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
    private fun createAudioRecord(config: ResolvedAudioConfig): AudioRecord {
 -    val recorder = AudioRecord(
@@ -295,7 +348,7 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..5488ece8333907b9c36ead1e004820e6
 +      }
 +      recorder.release()
      }
- 
+
 -    return recorder
 +    throw AudioStreamInitializationException(
 +      "Failed to initialize AudioRecord. " +
@@ -303,11 +356,58 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..5488ece8333907b9c36ead1e004820e6
 +        "If the permission is already granted, another app or AudioRecorder may be holding the microphone."
 +    )
    }
- 
+
    private fun startCaptureLoop(recorder: AudioRecord, config: ResolvedAudioConfig) {
+diff --git a/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt b/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt
+index 149e9075c8630b14a69318aa6c37d9ff82b23f05..dac2bf895096bf878698b0954519256684d1aa4b 100644
+--- a/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt
++++ b/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt
+@@ -48,6 +48,9 @@ abstract class BaseAudioPlayer(
+   protected var intendedPlayingState = false
+   private var playing = false
+   private var updateJob: Job? = null
++  private val actualPlayingTime = ActualPlayingTime()
++
++  protected fun actualPlayingSnapshot(): Map<String, Any> = actualPlayingTime.snapshot()
+
+   protected fun startUpdating() {
+     updateJob?.cancel()
+@@ -77,6 +80,8 @@ abstract class BaseAudioPlayer(
+   protected fun installPlayerListeners() {
+     val listener = object : Player.Listener {
+       override fun onIsPlayingChanged(isPlaying: Boolean) {
++        // Buffering preserves exported play intent, but never elapsed listening.
++        actualPlayingTime.setPlaying(isPlaying)
+         playing = isPlaying
+         onPlaybackStateChange?.invoke(isPlaying)
+
+@@ -97,6 +102,7 @@ abstract class BaseAudioPlayer(
+       }
+
+       override fun onPlaybackStateChanged(playbackState: Int) {
++        actualPlayingTime.setPlaying(ref.isPlaying)
+         val justFinished = playbackState == Player.STATE_ENDED &&
+           previousPlaybackState != Player.STATE_ENDED
+         previousPlaybackState = playbackState
+@@ -122,6 +128,7 @@ abstract class BaseAudioPlayer(
+       }
+
+       override fun onPlayerError(error: PlaybackException) {
++        actualPlayingTime.setPlaying(false)
+         this@BaseAudioPlayer.onPlayerError(error)
+       }
+     }
+@@ -160,6 +167,7 @@ abstract class BaseAudioPlayer(
+   }
+
+   protected open fun releasePlayer() {
++    actualPlayingTime.retire()
+     playerListener?.let { ref.removeListener(it) }
+     playerScope.cancel()
+     ref.release()
 diff --git a/android/src/main/java/expo/modules/audio/RecentAudioRenderersFactory.kt b/android/src/main/java/expo/modules/audio/RecentAudioRenderersFactory.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..5c447a9b134f02647d11e7fd6dbe556174786c9b
+index 0000000000000000000000000000000000000000..0a1401dafb9672803d87a4cdb9fae44934f8d73d
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/RecentAudioRenderersFactory.kt
 @@ -0,0 +1,65 @@
@@ -378,7 +478,7 @@ index 0000000000000000000000000000000000000000..5c447a9b134f02647d11e7fd6dbe5561
 +}
 diff --git a/android/src/main/java/expo/modules/audio/RecentPcmRing.java b/android/src/main/java/expo/modules/audio/RecentPcmRing.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..992b297a3814e3b0ae534c65396cb1625bc4ce23
+index 0000000000000000000000000000000000000000..40087388f2672802aadd75a804993346446fa387
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/RecentPcmRing.java
 @@ -0,0 +1,110 @@
@@ -493,7 +593,7 @@ index 0000000000000000000000000000000000000000..992b297a3814e3b0ae534c65396cb162
 +  }
 +}
 diff --git a/build/Audio.types.d.ts b/build/Audio.types.d.ts
-index 25604783649fe9b64f6655172f08471a5efcbf45..2c8cfdf7d91450ec3479d642737f3e74809f94c3 100644
+index 25604783649fe9b64f6655172f08471a5efcbf45..cb7385d3939cd45592d2a7cef7b2d85f98d65f3a 100644
 --- a/build/Audio.types.d.ts
 +++ b/build/Audio.types.d.ts
 @@ -39,6 +39,8 @@ export type AudioSource = string | number | null | {
@@ -505,7 +605,20 @@ index 25604783649fe9b64f6655172f08471a5efcbf45..2c8cfdf7d91450ec3479d642737f3e74
      /**
       * How often (in milliseconds) to emit playback status updates. Defaults to 500ms.
       *
-@@ -565,6 +567,14 @@ export type AudioMode = {
+@@ -187,6 +189,12 @@ export type PitchCorrectionQuality = 'low' | 'medium' | 'high';
+  * Used by `useAudioPlayerStatus()` to provide real-time status updates.
+  */
+ export type AudioStatus = {
++    /** Lumora: fresh native real-time scalars, unavailable in older binaries. */
++    actualPlayingSnapshot?: {
++        epoch: string;
++        sampledAtMs: number;
++        actualPlayingMs: number;
++    } | null;
+     /** Unique identifier for the player instance. */
+     id: string;
+     /** Current playback position in seconds. */
+@@ -565,6 +573,14 @@ export type AudioMode = {
       * @default false
       */
      shouldRouteThroughEarpiece: boolean;
@@ -521,7 +634,7 @@ index 25604783649fe9b64f6655172f08471a5efcbf45..2c8cfdf7d91450ec3479d642737f3e74
       * Whether audio recording should continue when the app moves to the background.
       *
 diff --git a/build/AudioModule.types.d.ts b/build/AudioModule.types.d.ts
-index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..e4c5c2b45fb9471af14340deb474e170735e832e 100644
+index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..afb76664245466c21e39ca5785566bdd95d467e4 100644
 --- a/build/AudioModule.types.d.ts
 +++ b/build/AudioModule.types.d.ts
 @@ -26,7 +26,15 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
@@ -542,7 +655,7 @@ index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..e4c5c2b45fb9471af14340deb474e170
       * Unique identifier for the player object.
       */
 diff --git a/build/ExpoAudio.js b/build/ExpoAudio.js
-index 977ef78d69ddfa720f7897ee8f6392be9f33d988..b6e58d233c82ed6a141bff8b052e5d3c91ab6189 100644
+index 977ef78d69ddfa720f7897ee8f6392be9f33d988..0554ead85ebcc2837cf9bb0d30222b684d4e9d7b 100644
 --- a/build/ExpoAudio.js
 +++ b/build/ExpoAudio.js
 @@ -68,18 +68,19 @@ if (!Platform.isTV || Platform.OS !== 'ios') {
@@ -588,7 +701,7 @@ index 977ef78d69ddfa720f7897ee8f6392be9f33d988..b6e58d233c82ed6a141bff8b052e5d3c
              allowsBackgroundRecording: mode.allowsBackgroundRecording,
              playsInSilentMode: mode.playsInSilentMode,
 diff --git a/expo-module.config.json b/expo-module.config.json
-index 0e90deb3fedae8f08474e550164ada1dc0b7b084..9a131dd948d2eb5adf3cf9b759829a0e8fed15a1 100644
+index 0e90deb3fedae8f08474e550164ada1dc0b7b084..3eab223feef37f0f0b9e5c2e4b209c1e27b07c03 100644
 --- a/expo-module.config.json
 +++ b/expo-module.config.json
 @@ -4,12 +4,6 @@
@@ -605,12 +718,111 @@ index 0e90deb3fedae8f08474e550164ada1dc0b7b084..9a131dd948d2eb5adf3cf9b759829a0e
 +    "modules": ["expo.modules.audio.AudioModule"]
    }
  }
+diff --git a/ios/ActualPlayingTime.swift b/ios/ActualPlayingTime.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..bb2054de3a35242cb8e96b30843275564f514605
+--- /dev/null
++++ b/ios/ActualPlayingTime.swift
+@@ -0,0 +1,93 @@
++import Foundation
++import Darwin
++
++// Process-local actual-playing time. No timers, PCM, media positions or storage.
++// A lock also protects synchronous status reads from KVO/lifecycle callbacks.
++final class ActualPlayingTime {
++  private let lock = NSLock()
++  private let epoch = UUID().uuidString
++  private let clock: () -> Double
++  private var owner: ObjectIdentifier?
++  private var playing = false
++  private var retired = false
++  private var valid = true
++  private var sampledAtMs: Double
++  private var actualPlayingMs = 0.0
++
++  private static let timebase: mach_timebase_info_data_t = {
++    var info = mach_timebase_info_data_t()
++    mach_timebase_info(&info)
++    return info
++  }()
++
++  private static func monotonicMs() -> Double {
++    let scale = timebase
++    return Double(mach_continuous_time()) * Double(scale.numer) / Double(scale.denom) / 1_000_000
++  }
++
++  convenience init() {
++    self.init(clock: ActualPlayingTime.monotonicMs)
++  }
++
++  init(clock: @escaping () -> Double) {
++    self.clock = clock
++    sampledAtMs = clock()
++  }
++
++  func bind(_ owner: AnyObject) {
++    lock.lock()
++    defer { lock.unlock() }
++    guard !retired else { return }
++    advance()
++    self.owner = ObjectIdentifier(owner)
++    playing = false
++  }
++
++  // Read the live native flags only after acquiring the lock. An old KVO callback
++  // that resumes after a newer pause must not reopen a stale playing interval.
++  // The closure only reads flags; never perform player mutations inside it.
++  func update(_ owner: AnyObject, isPlaying: () -> Bool) {
++    lock.lock()
++    defer { lock.unlock() }
++    guard !retired, self.owner == ObjectIdentifier(owner) else { return }
++    advance()
++    playing = valid && isPlaying()
++  }
++
++  func unbind(_ owner: AnyObject) {
++    lock.lock()
++    defer { lock.unlock() }
++    guard self.owner == ObjectIdentifier(owner) else { return }
++    advance()
++    playing = false
++    self.owner = nil
++  }
++
++  func retire() {
++    lock.lock()
++    defer { lock.unlock() }
++    advance()
++    playing = false
++    owner = nil
++    retired = true
++  }
++
++  func snapshot() -> [String: Any]? {
++    lock.lock()
++    defer { lock.unlock() }
++    advance()
++    guard valid else { return nil }
++    return ["epoch": epoch, "sampledAtMs": sampledAtMs, "actualPlayingMs": actualPlayingMs]
++  }
++
++  private func advance() {
++    let now = clock()
++    guard now.isFinite, now >= 0, now >= sampledAtMs else {
++      valid = false
++      playing = false
++      return
++    }
++    if playing && valid { actualPlayingMs += now - sampledAtMs }
++    sampledAtMs = now
++  }
++}
 diff --git a/ios/AudioModule.swift b/ios/AudioModule.swift
-index d26560627c2dfa97370440ad28304617f3f9f0f7..faa92421bc7e407863cdaf103a31d754b8a51be2 100644
+index d26560627c2dfa97370440ad28304617f3f9f0f7..fbf9eb78090b23696dd5f219759d17e32e02a0e7 100644
 --- a/ios/AudioModule.swift
 +++ b/ios/AudioModule.swift
 @@ -119,7 +119,7 @@ public class AudioModule: Module {
- 
+
      // swiftlint:disable:next closure_body_length
      Class(AudioPlayer.self) {
 -      Constructor { (source: AudioSource?, updateInterval: Double, keepAudioSessionActive: Bool, preferredForwardBufferDuration: Double) -> AudioPlayer in
@@ -629,7 +841,7 @@ index d26560627c2dfa97370440ad28304617f3f9f0f7..faa92421bc7e407863cdaf103a31d754
 @@ -252,6 +253,21 @@ public class AudioModule: Module {
          self.registry.remove(player)
        }
- 
+
 +      Property("recentAudioEpoch") { player in
 +        player.recentAudio?.epoch ?? -1
 +      }
@@ -649,7 +861,7 @@ index d26560627c2dfa97370440ad28304617f3f9f0f7..faa92421bc7e407863cdaf103a31d754
          if player.samplingEnabled != enabled {
            player.setSamplingEnabled(enabled: enabled)
 diff --git a/ios/AudioPlayer.swift b/ios/AudioPlayer.swift
-index 074294321e872bb53c0b2d41044dac3c612f14f0..aeb897fe05c327261162e09be7943aef50020844 100644
+index 074294321e872bb53c0b2d41044dac3c612f14f0..06acc6c3a20e62b7b0750f7787add1de24c47081 100644
 --- a/ios/AudioPlayer.swift
 +++ b/ios/AudioPlayer.swift
 @@ -23,6 +23,12 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
@@ -663,11 +875,19 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..aeb897fe05c327261162e09be7943aef
 +    recentAudio?.install()
 +  }
    var keepAudioSessionActive = false
- 
+
    var isLooping = false {
-@@ -114,6 +120,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -42,6 +48,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
- 
+
+   private var source: AudioSource?
++  private let actualPlayingTime = ActualPlayingTime()
+
+   // MARK: Observers
+   private var timeToken: Any?
+@@ -114,6 +121,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+
    func setSamplingEnabled(enabled: Bool) {
 +    // The alignment tap owns this item's audio mix. Intensive playback does
 +    // not also run Live CC; do not replace its tap with a JS sample stream.
@@ -675,15 +895,47 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..aeb897fe05c327261162e09be7943aef
      if samplingEnabled == enabled {
        return
      }
-@@ -177,6 +186,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -150,7 +160,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+       "isBuffering": isBuffering,
+       "isLive": isLive,
+       "currentOffsetFromLive": currentOffsetFromLive,
+-      "error": nil
++      "error": nil,
++      "actualPlayingSnapshot": actualPlayingTime.snapshot()
+     ]
    }
- 
+
+@@ -177,6 +188,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+
    func seekTo(seconds: Double, toleranceMillisBefore: Double? = nil, toleranceMillisAfter: Double? = nil) async {
 +    recentAudio?.reset(at: seconds)
      let time = CMTime(seconds: seconds, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
      let toleranceBefore = toleranceMillisBefore.map {
        CMTime(seconds: $0 / 1000.0, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
-@@ -204,6 +214,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -198,12 +210,29 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+
+   private func setupPublisher() {
++    let observedPlayer = ref
++    actualPlayingTime.bind(observedPlayer)
++    Publishers.CombineLatest3(
++      observedPlayer.publisher(for: \.timeControlStatus),
++      observedPlayer.publisher(for: \.rate),
++      observedPlayer.publisher(for: \.currentItem?.status)
++    )
++      .sink { [weak self, weak observedPlayer] _ in
++        guard let self, let observedPlayer else { return }
++        self.actualPlayingTime.update(observedPlayer) {
++          observedPlayer.timeControlStatus == .playing &&
++            observedPlayer.rate > 0 && observedPlayer.currentItem?.status == .readyToPlay
++        }
++      }
++      .store(in: &cancellables)
++
+     ref.publisher(for: \.currentItem?.status)
+       .sink { [weak self] status in
+         guard let self, let status else {
            return
          }
          if status == .readyToPlay {
@@ -691,7 +943,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..aeb897fe05c327261162e09be7943aef
            self.updateStatus(with: [
              "isLoaded": true
            ])
-@@ -228,6 +239,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -228,6 +257,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
          guard let self else {
            return
          }
@@ -700,43 +952,87 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..aeb897fe05c327261162e09be7943aef
          if self.isLooping {
            self.enqueueNextLoopItem()
            self.addPlaybackEndNotification()
-@@ -308,9 +321,11 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -286,6 +317,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
- 
+
+   func handleMediaServicesReset() {
++    actualPlayingTime.unbind(ref)
+     guard let source else {
+       updateStatus(with: ["mediaServicesDidReset": true])
+       return
+@@ -308,9 +340,11 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+
    private func replacePlayer(with source: AudioSource, restoreSampling: Bool) {
 +    let restoreRecentAudio = recentAudio != nil
      teardownPlayer()
- 
+
      ref = AudioUtils.createAVPlayer(from: source)
 +    if restoreRecentAudio { enableRecentAudio() }
      setupPublisher()
- 
+
      if restoreSampling {
-@@ -319,6 +334,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -319,6 +353,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
- 
+
    private func teardownPlayer() {
++    actualPlayingTime.unbind(ref)
 +    recentAudio?.invalidate()
 +    recentAudio = nil
      removeQueuedLoopItems()
      if samplingEnabled {
        uninstallTap()
-@@ -513,6 +530,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
- 
+@@ -405,6 +442,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+
+   private func replacePlayerItem(with item: AVPlayerItem?) {
++    // A source-less media-services reset deliberately detaches measurement.
++    // Installing a usable item restores it, including the preloaded-item path.
++    actualPlayingTime.bind(ref)
+     if let queuePlayer = ref as? AVQueuePlayer {
+       queuePlayer.removeAllItems()
+       if let item {
+@@ -460,6 +500,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+       }
+
+       if !self.isLooping {
++        // Native time-control/rate KVO closes measurement. This potentially late
++        // item notification must never stop the replacement player's counter.
+         let currentTime = finishedItem.duration.seconds
+         self.updateStatus(with: [
+           "playing": false,
+@@ -496,6 +538,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+
+   func pause() {
++    actualPlayingTime.update(ref) { false }
+     ref.pause()
+   }
+
+@@ -504,6 +547,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+
+   public override func sharedObjectWillRelease() {
++    actualPlayingTime.retire()
+     ref.currentItem?.cancelPendingSeeks()
+     owningRegistry?.remove(self)
+
+@@ -513,6 +557,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+
      teardownPlayer()
- 
+
 +    recentAudio?.invalidate()
 +    recentAudio = nil
      audioProcessor?.invalidate()
      audioProcessor = nil
    }
 diff --git a/ios/AudioStream.swift b/ios/AudioStream.swift
-index f938eff05ed5f2f21692fc686e36877b120281fa..29c17f5232f3d81d4b50f3463c9c889a609ea6ba 100644
+index f938eff05ed5f2f21692fc686e36877b120281fa..7fce708fd88b1c0beb3037b0065a235ebb3acb20 100644
 --- a/ios/AudioStream.swift
 +++ b/ios/AudioStream.swift
 @@ -30,13 +30,35 @@ class AudioStream: SharedObject {
      guard !isStreaming else { return }
- 
+
      let session = AVAudioSession.sharedInstance()
 -    try session.setCategory(.record, mode: .measurement)
 +    if session.category == .playAndRecord {
@@ -754,7 +1050,7 @@ index f938eff05ed5f2f21692fc686e36877b120281fa..29c17f5232f3d81d4b50f3463c9c889a
 +    }
      try session.setPreferredSampleRate(requestedSampleRate)
      try session.setActive(true)
- 
+
      let engine = AVAudioEngine()
      let inputNode = engine.inputNode
      let hardwareFormat = inputNode.outputFormat(forBus: 0)
@@ -768,29 +1064,37 @@ index f938eff05ed5f2f21692fc686e36877b120281fa..29c17f5232f3d81d4b50f3463c9c889a
 +    else {
 +      throw AudioStreamException("Microphone input is unavailable on this device.")
 +    }
- 
+
      let targetSampleRate = requestedSampleRate
      let targetChannels = AVAudioChannelCount(requestedChannels)
 diff --git a/ios/MediaController.swift b/ios/MediaController.swift
-index e977f577cd2e16b194b56537ad76b423f40d2496..ef53480dba6c4be61ba5b603ea4f0789072cd2c5 100644
+index e977f577cd2e16b194b56537ad76b423f40d2496..f49d463ed12c35f25b52708b92fd5882a758986c 100644
 --- a/ios/MediaController.swift
 +++ b/ios/MediaController.swift
-@@ -74,2 +74,6 @@ class MediaController {
+@@ -72,6 +72,10 @@ class MediaController {
+     }
+
      nowPlayingInfoCenter.nowPlayingInfo = nowPlayingInfo
 +#if targetEnvironment(simulator)
 +    // Some iOS simulators do not infer playback state from the active audio session.
 +    nowPlayingInfoCenter.playbackState = player.isPlaying ? .playing : .paused
 +#endif
    }
-@@ -189,2 +193,5 @@ class MediaController {
+
+   private func applyPlaybackInfo(_ info: inout [String: Any], for player: AudioPlayer) {
+@@ -187,6 +191,9 @@ class MediaController {
+
+   private func clearNowPlayingInfoOnMain() {
      nowPlayingInfoCenter.nowPlayingInfo = nil
 +#if targetEnvironment(simulator)
 +    nowPlayingInfoCenter.playbackState = .stopped
 +#endif
      activePlayer = nil
+     isLiveStream = false
+     resetArtworkState()
 diff --git a/ios/RecentAudioTap.h b/ios/RecentAudioTap.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..2812d0513d9a9d7d2337856f1f58404be4e76c31
+index 0000000000000000000000000000000000000000..94173a39518e093b5a8fd96162a673887ccc599e
 --- /dev/null
 +++ b/ios/RecentAudioTap.h
 @@ -0,0 +1,13 @@
@@ -809,7 +1113,7 @@ index 0000000000000000000000000000000000000000..2812d0513d9a9d7d2337856f1f58404b
 +NS_ASSUME_NONNULL_END
 diff --git a/ios/RecentAudioTap.m b/ios/RecentAudioTap.m
 new file mode 100644
-index 0000000000000000000000000000000000000000..7c922a4b3a7da4389dd61079ac7bf8c49c6c7fb8
+index 0000000000000000000000000000000000000000..3a07fac9714111806b6a9a8673557b3e8328d210
 --- /dev/null
 +++ b/ios/RecentAudioTap.m
 @@ -0,0 +1,198 @@
@@ -1011,8 +1315,57 @@ index 0000000000000000000000000000000000000000..7c922a4b3a7da4389dd61079ac7bf8c4
 +  return @{ @"pcmBase64": [output base64EncodedStringWithOptions:0], @"mediaStartSeconds": @(first), @"mediaEndSeconds": @(last), @"epoch": @(epoch) };
 +}
 +@end
+diff --git a/ios/Tests/ActualPlayingTimeTests.swift b/ios/Tests/ActualPlayingTimeTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..c888c7aa57467ae75daadcb7d6003b49a97697a5
+--- /dev/null
++++ b/ios/Tests/ActualPlayingTimeTests.swift
+@@ -0,0 +1,43 @@
++import XCTest
++@testable import ExpoAudio
++
++final class ActualPlayingTimeTests: XCTestCase {
++  func testSuspendedJSAndRetiredPlayerDoNotNeedPolling() {
++    var now = 1_000.0
++    let counter = ActualPlayingTime(clock: { now })
++    let first = NSObject()
++    let replacement = NSObject()
++    counter.bind(first)
++    counter.update(first) { true }
++    now += 3_600_000 // No JS, status reads or interval timer for an hour.
++    counter.update(first) { false }
++    now += 30_000 // Buffering/pause contributes nothing.
++    counter.bind(replacement)
++    counter.update(first) { true }
++    now += 1_000
++    counter.update(replacement) { true }
++    counter.unbind(first)
++    now += 2_000
++    XCTAssertEqual(counter.snapshot()?["actualPlayingMs"] as? Double, 3_602_000)
++    let epoch = counter.snapshot()?["epoch"] as? String
++    counter.retire()
++    counter.bind(replacement)
++    counter.update(replacement) { true }
++    now += 30_000
++    XCTAssertEqual(counter.snapshot()?["actualPlayingMs"] as? Double, 3_602_000)
++    XCTAssertEqual(counter.snapshot()?["epoch"] as? String, epoch)
++  }
++
++  func testClockRegressionStaysUnavailable() {
++    var now = 100.0
++    let counter = ActualPlayingTime(clock: { now })
++    let player = NSObject()
++    counter.bind(player)
++    counter.update(player) { true }
++    now = 50
++    XCTAssertNil(counter.snapshot())
++    now = 200
++    counter.update(player) { true }
++    XCTAssertNil(counter.snapshot())
++  }
++}
 diff --git a/src/Audio.types.ts b/src/Audio.types.ts
-index 906753fa4fcab4323c391bc71c77e7c9f39b7379..e61b1c22a2ddafa6fe79ec70115ec3b74f2fdcc3 100644
+index 906753fa4fcab4323c391bc71c77e7c9f39b7379..c7e94f3c26c6e35ecd79f32049ebc36e5cd3512e 100644
 --- a/src/Audio.types.ts
 +++ b/src/Audio.types.ts
 @@ -47,6 +47,8 @@ export type AudioSource =
@@ -1024,7 +1377,20 @@ index 906753fa4fcab4323c391bc71c77e7c9f39b7379..e61b1c22a2ddafa6fe79ec70115ec3b7
    /**
     * How often (in milliseconds) to emit playback status updates. Defaults to 500ms.
     *
-@@ -598,6 +600,14 @@ export type AudioMode = {
+@@ -200,6 +202,12 @@ export type PitchCorrectionQuality = 'low' | 'medium' | 'high';
+  * Used by `useAudioPlayerStatus()` to provide real-time status updates.
+  */
+ export type AudioStatus = {
++  /** Lumora: fresh native real-time scalars, unavailable in older binaries. */
++  actualPlayingSnapshot?: {
++    epoch: string;
++    sampledAtMs: number;
++    actualPlayingMs: number;
++  } | null;
+   /** Unique identifier for the player instance. */
+   id: string;
+   /** Current playback position in seconds. */
+@@ -598,6 +606,14 @@ export type AudioMode = {
     * @default false
     */
    shouldRouteThroughEarpiece: boolean;
@@ -1040,7 +1406,7 @@ index 906753fa4fcab4323c391bc71c77e7c9f39b7379..e61b1c22a2ddafa6fe79ec70115ec3b7
     * Whether audio recording should continue when the app moves to the background.
     *
 diff --git a/src/AudioModule.types.ts b/src/AudioModule.types.ts
-index 7e7537173d067fecef767a03dc0f1860c8aca7ac..2852ce0ae05a41513351d62bd71d6f9998a1303c 100644
+index 7e7537173d067fecef767a03dc0f1860c8aca7ac..07f1ca584f39294584cde0f2d3a2141e0988a9be 100644
 --- a/src/AudioModule.types.ts
 +++ b/src/AudioModule.types.ts
 @@ -48,8 +48,17 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
@@ -1059,11 +1425,11 @@ index 7e7537173d067fecef767a03dc0f1860c8aca7ac..2852ce0ae05a41513351d62bd71d6f99
 +    epoch: number;
 +  } | null>;
 +
- 
+
    /**
     * Unique identifier for the player object.
 diff --git a/src/ExpoAudio.ts b/src/ExpoAudio.ts
-index af5998e20da101e74084baaf07f2ab1aa1ae0a00..5ca5a84d5a8edefa644cd8add7d63fff4d6a5bc3 100644
+index af5998e20da101e74084baaf07f2ab1aa1ae0a00..7690d96916425e3d723ea4ab7e16e3d1ab6a03ae 100644
 --- a/src/ExpoAudio.ts
 +++ b/src/ExpoAudio.ts
 @@ -101,6 +101,7 @@ export function useAudioPlayer(
@@ -1072,7 +1438,7 @@ index af5998e20da101e74084baaf07f2ab1aa1ae0a00..5ca5a84d5a8edefa644cd8add7d63fff
      preferredForwardBufferDuration = 0,
 +    enableRecentAudio = false,
    } = options;
- 
+
    // If downloadFirst is true, we don't need to resolve the source, because it will be resolved in the useEffect below.
 @@ -116,13 +117,15 @@ export function useAudioPlayer(
          initialSource,
@@ -1090,7 +1456,7 @@ index af5998e20da101e74084baaf07f2ab1aa1ae0a00..5ca5a84d5a8edefa644cd8add7d63fff
 +      enableRecentAudio,
      ]
    );
- 
+
 @@ -407,13 +410,15 @@ export function createAudioPlayer(
      downloadFirst = false,
      keepAudioSessionActive = false,
@@ -1106,7 +1472,7 @@ index af5998e20da101e74084baaf07f2ab1aa1ae0a00..5ca5a84d5a8edefa644cd8add7d63fff
 +    preferredForwardBufferDuration,
 +    enableRecentAudio
    );
- 
+
    if (downloadFirst && source) {
 @@ -496,6 +501,8 @@ export async function setAudioModeAsync(mode: Partial<AudioMode>): Promise<void>
        : {

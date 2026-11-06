@@ -1,6 +1,10 @@
 import { requireOptionalNativeModule } from "expo-modules-core";
 import { Platform } from "react-native";
 import { authService } from "@lumoralingo/api";
+import {
+  parseActualPlayingSnapshot,
+  type ActualPlayingSnapshot,
+} from "@lumoralingo/shared/telemetry";
 import type { PodcastPlaybackErrorCategory } from "@lumoralingo/store";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import type {
@@ -96,6 +100,7 @@ export type Media3AudioSession = {
     lastSeq: number,
   ) => Promise<Media3PlaybackLedgerEvent[]>;
   getStats: () => Media3AudioStats | null;
+  getActualPlayingSnapshot: () => ActualPlayingSnapshot | null;
   pause: () => void;
   remove: () => Promise<void>;
   resume: () => void;
@@ -376,18 +381,29 @@ export async function startMedia3Audio(
       ? authService.getSessionScope()
       : options.cacheOwnerScope;
   const runtimeCurrent = authService.captureRuntimeGuard();
+  const localIdentityCurrent = authService.captureLocalAdmissionGuard();
   if (ownerScope !== authService.getSessionScope()) return null;
   bindMedia3PlaybackCacheOwner(ownerScope);
   const ownerGeneration = nativeCacheOwnerGeneration;
   if (ownerGeneration === null) return null;
   const sessionSequence = ++nativeSessionSequence;
   let removed = false;
-  const isCurrent = () =>
+  const ownsSession = () =>
     !removed &&
     sessionSequence === nativeSessionSequence &&
     ownerGeneration === nativeCacheOwnerGeneration &&
-    ownerScope === authService.getSessionScope() &&
-    runtimeCurrent();
+    ownerScope === authService.getSessionScope();
+  const isCurrent = () => ownsSession() && runtimeCurrent();
+  // A process-local scalar is not HTTP/PCM/functional-ledger authority. Keep
+  // screen-off elapsed time across credential expiry, not identity retirement.
+  const canReadMeasurement = () => ownsSession() && localIdentityCurrent();
+
+  let measurementEpoch: string | null = null;
+  const readSnapshot = (value: unknown): ActualPlayingSnapshot | null => {
+    if (!canReadMeasurement() || measurementEpoch === null) return null;
+    const snapshot = parseActualPlayingSnapshot(value);
+    return snapshot?.epoch === measurementEpoch ? snapshot : null;
+  };
 
   const chunkSubscription = nativeModule.addListener(
     PCM_CHUNK_EVENT,
@@ -401,16 +417,30 @@ export async function startMedia3Audio(
   const statusSubscription = nativeModule.addListener(
     PLAYBACK_STATUS_EVENT,
     (event) => {
-      if (isCurrent()) listeners.onStatus?.(event as Media3PcmPlaybackStatus);
+      if (!isCurrent()) return;
+      const status = event as Media3PcmPlaybackStatus;
+      listeners.onStatus?.({
+        ...status,
+        actualPlayingSnapshot: readSnapshot(status.actualPlayingSnapshot),
+      });
     },
   );
 
   try {
-    await nativeModule.start({
+    const receipt = await nativeModule.start({
       ...options,
       cacheOwnerScope: ownerScope,
       cacheOwnerGeneration: ownerGeneration,
     });
+    if (
+      receipt &&
+      typeof receipt.epoch === "string" &&
+      /^[A-Za-z0-9_-]{1,64}$/.test(receipt.epoch) &&
+      Number.isSafeInteger(receipt.sourceGeneration) &&
+      receipt.sourceGeneration > 0
+    ) {
+      measurementEpoch = receipt.epoch;
+    }
     if (!isCurrent()) {
       chunkSubscription.remove();
       probeSubscription.remove();
@@ -450,6 +480,15 @@ export async function startMedia3Audio(
       return nativeModule.getPlaybackLedgerEventsSince(Math.max(0, lastSeq));
     },
     getStats: () => (isCurrent() ? (nativeModule.getStats?.() ?? null) : null),
+    getActualPlayingSnapshot: () => {
+      if (!canReadMeasurement() || measurementEpoch === null) return null;
+      try {
+        return readSnapshot(nativeModule.getActualPlayingSnapshot?.());
+      } catch {
+        // Unsupported/blocked native reads must not affect playback.
+        return null;
+      }
+    },
     appendQueue: async (queue: Media3AudioQueueItem[]) => {
       if (!isCurrent() || !nativeModule.appendQueue) {
         return { appended: false, reason: "service_missing" };

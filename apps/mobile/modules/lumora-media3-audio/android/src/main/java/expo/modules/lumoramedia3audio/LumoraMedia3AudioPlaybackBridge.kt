@@ -3,6 +3,8 @@ package expo.modules.lumoramedia3audio
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
+import java.util.UUID
 
 internal class Media3CallbackRegistry<T> {
   @Volatile private var callback: T? = null
@@ -25,6 +27,7 @@ internal object LumoraMedia3AudioPlaybackBridge {
   private var currentService: LumoraMedia3AudioPlaybackService? = null
   private var nextSourceGeneration = 0
   private var pendingRequest: Media3AudioPlaybackRequest? = null
+  @Volatile private var actualPlayingTime: Media3ActualPlayingTime? = null
   private val cacheOwner = Media3CacheOwnerLease()
 
   fun bindCacheOwner(context: Context, scope: String?): Int {
@@ -38,15 +41,26 @@ internal object LumoraMedia3AudioPlaybackBridge {
     context: Context,
     request: Media3AudioPlaybackRequest,
     callbacks: Media3AudioPlaybackCallbacks
-  ) {
+  ): Map<String, Any> {
     require(cacheOwner.matches(request.cacheOwnerScope, request.cacheOwnerGeneration)) {
       "Media3 playback owner changed."
     }
+    actualPlayingTime?.retire()
+    val measurement = Media3ActualPlayingTime(UUID.randomUUID().toString(), SystemClock::elapsedRealtime)
+    val generation = ++nextSourceGeneration
+    actualPlayingTime = measurement
     callbackRegistry.attach(callbacks)
-    pendingRequest = request.copy(sourceGeneration = ++nextSourceGeneration)
-    ensureServiceStarted(context, request.isPlaying)
-    currentService?.setCallbacks(callbacks)
-    currentService?.consumePendingRequest()
+    pendingRequest = request.copy(sourceGeneration = generation, actualPlayingTime = measurement)
+    try {
+      ensureServiceStarted(context, request.isPlaying)
+      currentService?.setCallbacks(callbacks)
+      currentService?.consumePendingRequest()
+    } catch (error: Throwable) {
+      pendingRequest = null
+      measurement.retire()
+      throw error
+    }
+    return mapOf("epoch" to measurement.epoch, "sourceGeneration" to generation)
   }
 
   fun attachService(service: LumoraMedia3AudioPlaybackService) {
@@ -120,9 +134,13 @@ internal object LumoraMedia3AudioPlaybackBridge {
   }
   fun getStats(): Map<String, Any> = currentService?.snapshotStats() ?: emptyStats()
 
+  // No service startup, disk reads or functional-ledger acknowledgment.
+  fun getActualPlayingSnapshot(): Map<String, Any>? = actualPlayingTime?.snapshot()
+
   fun stop(context: Context) {
     callbackRegistry.detach()
     pendingRequest = null
+    actualPlayingTime?.retire()
     currentService?.stopFromBridge()
     currentService = null
     context.stopService(Intent(context, LumoraMedia3AudioPlaybackService::class.java))

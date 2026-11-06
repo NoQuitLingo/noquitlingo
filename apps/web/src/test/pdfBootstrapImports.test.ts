@@ -10,6 +10,18 @@ const sourceRoot = path.join(root, "src");
 /** Development ESM evaluates all runtime barrel exports; production tree shaking
  * alone cannot protect the native WebView's development startup graph. */
 function runtimeImports(entries: string[]) {
+  const compilerOptions: ts.CompilerOptions = {
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    module: ts.ModuleKind.ESNext,
+    allowJs: true,
+  };
+  // A traversal shares resolution policy. Reuse TypeScript's package/path cache
+  // instead of repeating filesystem probes for every import in the same graph.
+  const resolutionCache = ts.createModuleResolutionCache(
+    sourceRoot,
+    (file) => (ts.sys.useCaseSensitiveFileNames ? file : file.toLowerCase()),
+    compilerOptions,
+  );
   const seen = new Set<string>();
   const visit = (filename: string) => {
     filename = realpathSync(filename).replaceAll("\\", "/");
@@ -45,12 +57,9 @@ function runtimeImports(entries: string[]) {
       const resolved = ts.resolveModuleName(
         specifier.text,
         filename,
-        {
-          moduleResolution: ts.ModuleResolutionKind.Bundler,
-          module: ts.ModuleKind.ESNext,
-          allowJs: true,
-        },
+        compilerOptions,
         ts.sys,
+        resolutionCache,
       ).resolvedModule?.resolvedFileName;
       if (
         resolved &&

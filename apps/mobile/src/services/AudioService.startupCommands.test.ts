@@ -88,6 +88,7 @@ vi.mock("@lumoralingo/api", () => ({
   authService: {
     getSessionScope: vi.fn(() => '["https://api.example.com","account-a"]'),
     captureRuntimeGuard: vi.fn(() => () => true),
+    captureLocalAdmissionGuard: vi.fn(() => () => true),
     authFetch: vi.fn(),
     getAccessToken: vi.fn(() => Promise.resolve(null)),
     getBaseUrl: vi.fn(() => "https://api.example.com"),

@@ -50,8 +50,10 @@ function createMockPlayer(overrides: Record<string, any> = {}) {
   const subscription = { remove: vi.fn() };
   return {
     addListener: vi.fn(
-      (_eventName: string, _listener: (status: Record<string, unknown>) => void) =>
-        subscription,
+      (
+        _eventName: string,
+        _listener: (status: Record<string, unknown>) => void,
+      ) => subscription,
     ),
     clearLockScreenControls: vi.fn(),
     currentStatus: {
@@ -77,6 +79,11 @@ function createMedia3Session() {
   return {
     appendQueue: vi.fn(),
     getStats: vi.fn(() => null),
+    getActualPlayingSnapshot: vi.fn(() => ({
+      epoch: "run-a",
+      sampledAtMs: 5_000,
+      actualPlayingMs: 2_000,
+    })),
     pause: vi.fn(),
     remove: vi.fn(),
     resume: vi.fn(),
@@ -170,6 +177,34 @@ describe("podcast playback backend capabilities", () => {
 });
 
 describe("ExpoAudioPodcastBackend", () => {
+  it("reads native elapsed time afresh without reusing buffered status or media position", async () => {
+    const player = createMockPlayer();
+    let snapshot = {
+      epoch: "run-a",
+      sampledAtMs: 5_000,
+      actualPlayingMs: 2_000,
+    };
+    Object.defineProperty(player, "currentStatus", {
+      get: () => ({ actualPlayingSnapshot: snapshot, isLoaded: true }),
+    });
+    createAudioPlayerMock.mockReturnValue(player);
+    const onStatus = vi.fn();
+    const handle = await new ExpoAudioPodcastBackend().start({
+      episode: createMockEpisode(),
+      onStatus,
+      playbackRate: 2,
+      startPositionSeconds: 0,
+      uri: "https://cdn.example.test/episode.mp3",
+    });
+    const statusListener = player.addListener.mock.calls[0]![1];
+    statusListener({ isLoaded: false, actualPlayingSnapshot: snapshot });
+    expect(onStatus.mock.lastCall?.[0].actualPlayingSnapshot).toEqual(snapshot);
+    snapshot = { ...snapshot, sampledAtMs: 65_000, actualPlayingMs: 32_000 };
+    expect(handle.getActualPlayingSnapshot?.()).toEqual(snapshot);
+    handle.remove();
+    expect(handle.getActualPlayingSnapshot?.()).toBeNull();
+  });
+
   it("starts expo-audio playback and normalizes status events", async () => {
     const player = createMockPlayer();
     createAudioPlayerMock.mockReturnValue(player);
@@ -231,6 +266,23 @@ describe("ExpoAudioPodcastBackend", () => {
 });
 
 describe("Media3PodcastBackend", () => {
+  it("uses the receipt-fenced native session reader", async () => {
+    const session = createMedia3Session();
+    startMedia3AudioMock.mockResolvedValue(session);
+    const handle = await new Media3PodcastBackend().start({
+      episode: createMockEpisode(),
+      onStatus: vi.fn(),
+      playbackRate: 1,
+      startPositionSeconds: 0,
+      uri: "https://cdn.example.test/episode.mp3",
+    });
+    expect(handle?.getActualPlayingSnapshot?.()).toEqual({
+      epoch: "run-a",
+      sampledAtMs: 5_000,
+      actualPlayingMs: 2_000,
+    });
+  });
+
   it("starts Media3 playback and normalizes status events", async () => {
     const session = createMedia3Session();
     startMedia3AudioMock.mockResolvedValue(session);
@@ -284,7 +336,10 @@ describe("Media3PodcastBackend", () => {
       sourceGeneration: 4,
     });
 
-    expect(onEvent).toHaveBeenCalledWith({ timestampMs: 1, type: "cache_enabled" });
+    expect(onEvent).toHaveBeenCalledWith({
+      timestampMs: 1,
+      type: "cache_enabled",
+    });
     expect(onStatus).toHaveBeenCalledWith({
       backendId: "media3",
       currentTime: 14.5,
@@ -323,7 +378,10 @@ describe("Media3PodcastBackend", () => {
 
   it("appends Media3 queue items without restarting playback", async () => {
     const session = createMedia3Session();
-    session.appendQueue.mockResolvedValue({ appended: true, mediaItemCount: 3 });
+    session.appendQueue.mockResolvedValue({
+      appended: true,
+      mediaItemCount: 3,
+    });
     startMedia3AudioMock.mockResolvedValue(session);
     const backend = new Media3PodcastBackend();
 

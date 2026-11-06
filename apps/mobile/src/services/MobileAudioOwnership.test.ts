@@ -5,10 +5,16 @@ import { mobileAudioOwnership } from "./MobileAudioOwnership";
 describe("MobileAudioOwnershipCoordinator", () => {
   it("stops the prior owner and fences its late release", async () => {
     await mobileAudioOwnership.stopActive();
-    const stopPodcast = vi.fn();
+    const currentDuringHandoff: boolean[] = [];
+    const stopPodcast = vi.fn(() => {
+      currentDuringHandoff.push(podcast.isCurrent());
+    });
     const podcast = await mobileAudioOwnership.claim({
       kind: "podcast-normal",
       ownerId: "podcast:42",
+      beforeRetire: () => {
+        currentDuringHandoff.push(podcast.isCurrent());
+      },
       stop: stopPodcast,
     });
     const audiobook = await mobileAudioOwnership.claim({
@@ -18,8 +24,10 @@ describe("MobileAudioOwnershipCoordinator", () => {
     });
 
     expect(stopPodcast).toHaveBeenCalledOnce();
+    expect(currentDuringHandoff).toEqual([true, false]);
     expect(podcast.isCurrent()).toBe(false);
     podcast.release();
+    expect(currentDuringHandoff).toEqual([true, false]);
     expect(audiobook.isCurrent()).toBe(true);
     expect(mobileAudioOwnership.getSnapshot()).toMatchObject({
       kind: "audiobook-normal",
@@ -45,6 +53,22 @@ describe("MobileAudioOwnershipCoordinator", () => {
     expect(older.isCurrent()).toBe(false);
     older.release();
     expect(newer.isCurrent()).toBe(true);
+  });
+
+  it("keeps optional measurement failure out of playback retirement", async () => {
+    await mobileAudioOwnership.stopActive();
+    const stop = vi.fn();
+    const lease = await mobileAudioOwnership.claim({
+      kind: "podcast-normal",
+      ownerId: "podcast-normal",
+      stop,
+      beforeRetire: () => {
+        throw new Error("optional measurement failed");
+      },
+    });
+    await mobileAudioOwnership.stopActive();
+    expect(lease.isCurrent()).toBe(false);
+    expect(stop).toHaveBeenCalledOnce();
   });
 
   it("revokes active playback at an account handoff", async () => {

@@ -1,16 +1,23 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 const webRoot = fileURLToPath(new URL("../../", import.meta.url));
 const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url));
+const jsxFixturePath = `${webRoot}/src/lint-contract-fixture.jsx`;
+// Start outside Web to exercise ESLint 10's file-relative config discovery.
+const eslint = new ESLint({ cwd: repositoryRoot });
+
+beforeAll(async () => {
+  // Load the real parser/plugins as fixture setup, not in the first rule case's
+  // assertion budget. Every case still lints its own source with the real rules.
+  await eslint.calculateConfigForFile(jsxFixturePath);
+});
 
 async function lintJsx(source: string) {
-  // Start outside Web to exercise ESLint 10's file-relative config discovery.
-  const eslint = new ESLint({ cwd: repositoryRoot });
   const [result] = await eslint.lintText(source, {
-    filePath: `${webRoot}/src/lint-contract-fixture.jsx`,
+    filePath: jsxFixturePath,
   });
   return result;
 }

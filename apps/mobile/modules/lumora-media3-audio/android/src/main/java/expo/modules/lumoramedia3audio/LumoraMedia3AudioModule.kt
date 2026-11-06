@@ -170,6 +170,12 @@ class LumoraMedia3AudioModule : Module() {
       }
     }
 
+    Function("getActualPlayingSnapshot") {
+      // Only synchronized process-local scalars, never AV/ExoPlayer state. An
+      // optional checkpoint must not block JS on the main-looper work queue.
+      LumoraMedia3AudioPlaybackBridge.getActualPlayingSnapshot()
+    }
+
     AsyncFunction("getPlaybackLedgerEventsSince") { lastSeq: Double ->
       Media3PlaybackLedger.getSince(
         resolveContext().applicationContext,
@@ -381,7 +387,8 @@ internal data class Media3AudioPlaybackRequest(
   val cacheOwnerGeneration: Int = 0,
   val queue: List<Media3AudioQueueItem> = emptyList(),
   val suppliedQueueCount: Int = 0,
-  val sourceGeneration: Int = 0
+  val sourceGeneration: Int = 0,
+  val actualPlayingTime: Media3ActualPlayingTime? = null,
 )
 
 internal data class Media3CurrentMetadataUpdate(

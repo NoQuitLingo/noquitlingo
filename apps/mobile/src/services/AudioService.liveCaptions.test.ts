@@ -20,6 +20,11 @@ import {
   refreshActiveNativePodcastSyncScopeId,
 } from "../lib/persistenceScope";
 import { mobileMMKV } from "../lib/mmkvStorage";
+import { ActiveUseClock } from "@lumoralingo/shared/telemetry";
+import {
+  bindMobileActiveUse,
+  observeMobileActualAudio,
+} from "../telemetry/invitationActivity";
 
 const appStateListeners = vi.hoisted(() => new Set<(state: string) => void>());
 
@@ -88,6 +93,7 @@ vi.mock("@lumoralingo/api", () => ({
   authService: {
     getSessionScope: vi.fn(() => '["https://api.example.com","account-a"]'),
     captureRuntimeGuard: vi.fn(() => () => true),
+    captureLocalAdmissionGuard: vi.fn(() => () => true),
     authFetch: vi.fn(),
     getAccessToken: vi.fn(() => Promise.resolve(null)),
     getBaseUrl: vi.fn(() => "https://api.example.com"),
@@ -274,6 +280,80 @@ describe("AudioService Live captions", () => {
     await expect(startPromise).resolves.not.toBeNull();
     expect(startMedia3Audio).toHaveBeenCalledOnce();
     expect(settled).toBe(true);
+  });
+
+  it("measures the audible Live CC replacement, then baselines the restored Expo player", async () => {
+    (Platform as any).OS = "android";
+    vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+    let now = 100_000;
+    let expoPlayed = 0;
+    let tapPlayed = 0;
+    const observeInterval = vi.fn();
+    const clock = new ActiveUseClock(
+      { counting: true, observeInterval, checkpoint() {} },
+      () => true,
+      () => now,
+    );
+    const unbind = bindMobileActiveUse(clock);
+    const expoHandle = {
+      getActualPlayingSnapshot: () => ({
+        epoch: "expo",
+        sampledAtMs: now,
+        actualPlayingMs: expoPlayed,
+      }),
+    };
+    const tap = {
+      getActualPlayingSnapshot: () => ({
+        epoch: "tap",
+        sampledAtMs: now,
+        actualPlayingMs: tapPlayed,
+      }),
+      getStats: () => null,
+      pause() {},
+      resume() {},
+      remove: vi.fn(),
+      seek() {},
+      setPlaybackRate() {},
+    };
+    vi.mocked(startMedia3Audio).mockResolvedValue(tap as any);
+    (audioService as any).audioOwnershipLease = { isCurrent: () => true };
+    (audioService as any).playbackHandle = expoHandle;
+    (audioService as any).invitationAudio = observeMobileActualAudio(
+      expoHandle.getActualPlayingSnapshot,
+      () => true,
+    );
+    try {
+      now += 1_000;
+      expoPlayed += 1_000;
+      clock.checkpoint();
+      const subscription = await audioService.startLiveCaptionSampleStream(
+        vi.fn(),
+        "https://cdn.example.test/podcast.mp3",
+      );
+      expect(subscription).not.toBeNull();
+      subscription?.resume?.();
+      now += 5_000;
+      tapPlayed += 5_000; // Expo remains paused and its counter stays flat.
+      clock.checkpoint();
+      subscription?.pause?.();
+      await subscription?.remove();
+      player.play();
+      now += 2_000;
+      expoPlayed += 2_000;
+      clock.checkpoint();
+      expect(
+        observeInterval.mock.calls.reduce(
+          (total, [window]) => total + window.audioPlayingMs,
+          0,
+        ),
+      ).toBe(8_000);
+      expect(tap.remove).toHaveBeenCalledOnce();
+    } finally {
+      (audioService as any).invitationAudio?.dispose();
+      (audioService as any).invitationAudio = null;
+      (audioService as any).audioOwnershipLease = null;
+      unbind();
+    }
   });
 
   it("does not request Android recording permission for the current Live CC path", async () => {

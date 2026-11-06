@@ -136,7 +136,19 @@ export type LumoraMedia3AudiobookProgressAckResult =
     error?: string;
   };
 
+export type LumoraMedia3ActualPlayingSnapshot = {
+  epoch: string;
+  sampledAtMs: number;
+  actualPlayingMs: number;
+};
+
+export type LumoraMedia3StartReceipt = {
+  epoch: string;
+  sourceGeneration: number;
+};
+
 export type LumoraMedia3AudioPlaybackStatusEvent = {
+  actualPlayingSnapshot?: LumoraMedia3ActualPlayingSnapshot | null;
   currentTime: number;
   didJustFinish: boolean;
   duration: number;
@@ -323,6 +335,7 @@ export type LumoraMedia3AudioNativeModuleContract = {
     lastSeq: number,
   ) => Promise<LumoraMedia3PlaybackLedgerEvent[]>;
   getStats: () => LumoraMedia3AudioStats;
+  getActualPlayingSnapshot: () => LumoraMedia3ActualPlayingSnapshot | null;
   exportPodcastClip: (
     options: LumoraPodcastClipExportOptions,
   ) => Promise<LumoraPodcastClipExportResult>;
@@ -335,7 +348,10 @@ export type LumoraMedia3AudioNativeModuleContract = {
   updateCurrentMetadata: (
     metadata: LumoraMedia3CurrentMetadata,
   ) => Promise<LumoraMedia3CurrentMetadataUpdateResult>;
-  start: (options: LumoraMedia3AudioStartOptions) => Promise<void>;
+  /** Older installed binaries return void and cannot provide timing receipts. */
+  start: (
+    options: LumoraMedia3AudioStartOptions,
+  ) => Promise<LumoraMedia3StartReceipt | void>;
   stop: () => Promise<void>;
 };
 

@@ -71,6 +71,7 @@ vi.mock("@lumoralingo/api", () => ({
   audiobookApi: { getTrackMediaAccess: mocks.getTrackMediaAccess },
   authService: {
     captureRuntimeGuard: () => () => mocks.runtimeCurrent,
+    captureLocalAdmissionGuard: () => () => mocks.runtimeCurrent,
     getSessionScope: () => "verified-account-scope",
   },
 }));

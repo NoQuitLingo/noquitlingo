@@ -23,6 +23,11 @@ import {
   type Media3PcmPlaybackStatus,
 } from "../features/podcast/media3Audio";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
+import {
+  observeMobileActualAudio,
+  type MobileActiveAudio,
+} from "../telemetry/invitationActivity";
+import { readExpoActualPlaying } from "../telemetry/nativePlayingTime";
 import { audiobookProgressService } from "./AudiobookProgressService";
 import {
   mobileAudioOwnership,
@@ -113,6 +118,7 @@ class AudiobookPlaybackService {
   private ownerScopeId: string | null = null;
   private runtimeCurrent: (() => boolean) | null = null;
   private ownershipLease: MobileAudioOwnershipLease | null = null;
+  private invitationAudio: MobileActiveAudio | null = null;
   private media3Session: Media3AudioSession | null = null;
   private expoPlayer: AudioPlayer | null = null;
   private expoSubscription: { remove: () => void } | null = null;
@@ -324,6 +330,7 @@ class AudiobookPlaybackService {
 
     const generation = ++this.commandGeneration;
     const runtimeCurrent = authService.captureRuntimeGuard();
+    const localIdentityCurrent = authService.captureLocalAdmissionGuard();
     const [persistenceScope] = await Promise.all([
       getActiveMobilePersistenceScope(),
       audiobookProgressService.reconcileNativeSnapshots(runtimeCurrent),
@@ -334,6 +341,7 @@ class AudiobookPlaybackService {
     const lease = await mobileAudioOwnership.claim({
       kind: "audiobook-normal",
       ownerId: "audiobook-normal",
+      beforeRetire: () => this.invitationAudio?.dispose(),
       stop: () => this.stopOwned(false),
     });
     if (
@@ -435,6 +443,13 @@ class AudiobookPlaybackService {
       }
       if (session) {
         this.media3Session = session;
+        this.invitationAudio = observeMobileActualAudio(
+          () => session.getActualPlayingSnapshot(),
+          () =>
+            this.media3Session === session &&
+            lease.isCurrent() &&
+            localIdentityCurrent(),
+        );
         this.patch({ isNativeQueue: true });
         void this.fillLookahead(generation, lease);
         return;
@@ -533,6 +548,7 @@ class AudiobookPlaybackService {
   }
 
   async checkpoint() {
+    this.invitationAudio?.checkpoint();
     if (this.media3Session) {
       await audiobookProgressService.reconcileNativeSnapshots();
       return;
@@ -566,6 +582,8 @@ class AudiobookPlaybackService {
   }
 
   private async teardownPlayers() {
+    this.invitationAudio?.dispose();
+    this.invitationAudio = null;
     this.stopIosCheckpointTimer();
     this.expoSubscription?.remove();
     this.expoSubscription = null;
@@ -600,6 +618,8 @@ class AudiobookPlaybackService {
   ) {
     const item = this.queue[index];
     if (!item || !this.isCurrent(generation, lease)) return;
+    this.invitationAudio?.dispose();
+    this.invitationAudio = null;
     this.expoSubscription?.remove();
     this.expoSubscription = null;
     const oldPlayer = this.expoPlayer;
@@ -642,6 +662,14 @@ class AudiobookPlaybackService {
       );
       this.expoPlayer = player;
       this.expoSubscription = subscription;
+      const localIdentityCurrent = authService.captureLocalAdmissionGuard();
+      this.invitationAudio = observeMobileActualAudio(
+        () => readExpoActualPlaying(player),
+        () =>
+          this.expoPlayer === player &&
+          lease.isCurrent() &&
+          localIdentityCurrent(),
+      );
       player.shouldCorrectPitch = true;
       player.setPlaybackRate(playbackRate);
       const absoluteStart =
@@ -691,6 +719,9 @@ class AudiobookPlaybackService {
     generation: number,
     lease: MobileAudioOwnershipLease,
   ) {
+    this.invitationAudio?.status(
+      status.isLoaded && status.playing && !status.isBuffering,
+    );
     if (!status.isLoaded) return;
     // Media3 clipping exposes a chapter-relative timeline even when the source
     // is one shared file. Expo Audio uses the absolute source timeline and is
@@ -751,6 +782,9 @@ class AudiobookPlaybackService {
     lease: MobileAudioOwnershipLease,
   ) {
     if (!this.isCurrent(generation, lease)) return;
+    this.invitationAudio?.status(
+      status.isLoaded && status.playing && !status.isBuffering,
+    );
     const indexById = this.queue.findIndex(
       (item) => item.trackId === status.mediaId,
     );
