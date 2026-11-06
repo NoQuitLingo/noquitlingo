@@ -190,7 +190,7 @@ function SourceShelfCoverArtwork({
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           recyclingKey={coverImageUrl}
-          transition={reducedMotion ? 0 : motionTokens.duration.standard}
+          transition={0}
           onDisplay={handleDisplay}
           onSettled={handleSettled}
           onUnavailable={handleUnavailable}

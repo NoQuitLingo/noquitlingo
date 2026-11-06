@@ -237,7 +237,7 @@ describe("Podcast cover reveals", () => {
         opacity: 1,
       });
       expect(placeholder().props.pointerEvents).toBe("none");
-      expect(image.props.transition).toBe(motionTokens.duration.standard);
+      expect(image.props.transition).toBe(0);
       expect(
         screen.getAllByTestId(/^podcast-artwork-(placeholder|image)$/, {
           includeHiddenElements: true,

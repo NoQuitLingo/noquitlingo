@@ -113,7 +113,7 @@ it("confines the placeholder to artwork and exposes metadata/actions before nati
     right: 0,
     opacity: 1,
   });
-  expect(image.props.transition).toBe(motionTokens.duration.standard);
+  expect(image.props.transition).toBe(0);
   // Native paint must not wait for the display callback to retire an overlay.
   expect(
     screen.getAllByTestId(

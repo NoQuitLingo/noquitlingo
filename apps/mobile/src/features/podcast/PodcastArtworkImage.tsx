@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { StyleSheet, type StyleProp, type ViewStyle, View } from "react-native";
 import { type ImageProps } from "expo-image";
-import { useReducedMotion } from "react-native-reanimated";
 import { CachedCoverImage } from "../../components/CachedCoverImage";
 import { MobileLibraryCoverPlaceholder } from "../../components/library/MobileLibraryCoverPlaceholder";
 import { Headphones } from "lucide-react-native";
@@ -11,7 +10,6 @@ import {
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
-import { motionTokens } from "../../styles/tokens";
 type PodcastArtworkImageProps = {
   uri?: string | null;
   cacheOnly?: boolean;
@@ -91,7 +89,6 @@ function PodcastArtworkImageContent({
   imageUris: string[];
 }) {
   const { colors } = useMobileTheme();
-  const reducedMotion = useReducedMotion();
   const themedStyles = useThemedStyles(styles);
   const [failedUris, setFailedUris] = useState<string[]>([]);
   const [displayState, setDisplayState] = useState<
@@ -162,13 +159,7 @@ function PodcastArtworkImageContent({
           source={{ uri: imageUri }}
           style={[themedStyles.imageFill, style]}
           testID={testID}
-          transition={
-            revealOnDisplay
-              ? reducedMotion
-                ? 0
-                : motionTokens.duration.standard
-              : undefined
-          }
+          transition={revealOnDisplay ? 0 : undefined}
         />
       ) : null}
     </View>
