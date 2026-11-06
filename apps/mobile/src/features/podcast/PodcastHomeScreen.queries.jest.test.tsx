@@ -1765,6 +1765,72 @@ it("keeps Continue Listening gesture ownership and episode routing", () => {
   expect(mockRouter.setParams).not.toHaveBeenCalled();
 });
 
+it("reuses matching feed artwork in Continue without replacing distinct episode artwork", async () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  const feed = {
+    id: 7,
+    title: "Test Feed",
+    image_url: "https://media.test/shared.jpg",
+    artwork: {
+      thumbnail_url: "/api/podcast/feed/7/artwork?variant=thumb",
+      image_url: "https://media.test/shared.jpg",
+    },
+  };
+  const recent = [
+    {
+      episode: {
+        id: 42,
+        title: "Shared artwork episode",
+        duration_seconds: 600,
+        position_seconds: 30,
+        image_url: "https://media.test/shared.jpg",
+        artwork: {
+          thumbnail_url: "/api/podcast/episode/42/artwork?variant=thumb",
+          image_url: "https://media.test/shared.jpg",
+        },
+      },
+      feed,
+    },
+    {
+      episode: {
+        id: 43,
+        title: "Distinct artwork episode",
+        duration_seconds: 600,
+        position_seconds: 30,
+        image_url: "https://media.test/distinct.jpg",
+        artwork: {
+          thumbnail_url: "/api/podcast/episode/43/artwork?variant=thumb",
+          image_url: "https://media.test/distinct.jpg",
+        },
+      },
+      feed,
+    },
+  ];
+  mockRecentlyPlayed = recent;
+  renderHome();
+  await screen.findByText("Distinct artwork episode");
+  expect(mockArtworkRender).toHaveBeenCalledWith(
+    expect.objectContaining({
+      uris: [
+        "/api/podcast/feed/7/artwork?variant=thumb",
+        "https://media.test/shared.jpg",
+        "/api/podcast/episode/42/artwork?variant=thumb",
+      ],
+    }),
+  );
+  expect(mockArtworkRender).toHaveBeenCalledWith(
+    expect.objectContaining({
+      uris: [
+        "/api/podcast/episode/43/artwork?variant=thumb",
+        "https://media.test/distinct.jpg",
+        "/api/podcast/feed/7/artwork?variant=thumb",
+        "https://media.test/shared.jpg",
+      ],
+    }),
+  );
+});
+
 it("keeps the saved Continue Listening rail mounted while paging through Search", async () => {
   mockParams.tab = "library";
   mockSubscriptionsLoaded = true;

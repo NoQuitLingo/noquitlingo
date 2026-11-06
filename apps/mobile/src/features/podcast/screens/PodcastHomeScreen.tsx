@@ -176,18 +176,6 @@ import {
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 
-const mergeArtworkImageUrls = (...urlGroups: readonly string[][]) => {
-  const urls: string[] = [];
-  for (const group of urlGroups) {
-    for (const url of group) {
-      if (url && !urls.includes(url)) {
-        urls.push(url);
-      }
-    }
-  }
-  return urls;
-};
-
 const styles = createThemedStyles(({ colors }) => ({
   neutralBorder: {
     backgroundColor: colors.surface.card,
@@ -579,9 +567,10 @@ export function PodcastHomeScreen() {
           id: episode.id,
           title: episode.title,
           feedTitle: feed.title,
-          artworkUris: mergeArtworkImageUrls(
-            resolvePodcastArtworkImageUrls(episode, resolveAssetUrl),
-            resolvePodcastArtworkImageUrls(feed, resolveAssetUrl),
+          artworkUris: resolvePodcastEpisodeArtworkImageUrls(
+            episode,
+            feed,
+            resolveAssetUrl,
           ),
           progressPercent: getRecentlyPlayedProgressPercent(episode),
           remainingLabel:
