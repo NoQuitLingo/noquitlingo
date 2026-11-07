@@ -54,6 +54,23 @@ checks and related tests, with conservative full-package fallbacks for
 shared/configuration/deletion changes. Assess its coverage against the changed
 behavior; add only the checks needed to close gaps or satisfy a required gate.
 
+## Recover Interrupted Verification
+
+An interrupted agent or launcher is not necessarily an interrupted command. Before
+rerunning, inspect the exact command's saved exit result, stdout/stderr, source
+identity and any still-running owned process. Reuse completed evidence only when
+it covers the current inputs; missing receipts remain unverified. After an
+interrupted commit, inspect HEAD, the index and the hook log before retrying so a
+completed commit is not duplicated. Keep failed and partial attempts separately.
+
+When a broader gate fails after focused checks pass, diagnose that failure rather
+than bypassing the gate. Distinguish a product defect from a fixture or environment
+problem. A delayed-read test must still hold the read path the product actually
+uses after an optimization; preserve assertions before and after releasing it.
+For simulated restarts, verify both timer cleanup and virtual-clock continuity so
+queue expiry does not depend on the real execution date. Run the affected tests,
+then complete the required gate without weakening expectations.
+
 ## Live Runtime And UI Checks
 
 When verifying against a running backend, use its **actual configured origin**.
@@ -80,6 +97,24 @@ For performance changes, compare the same user journey, readiness signal, and
 cache profile before and after. Keep remote measurements diagnostic unless a
 controlled regression budget exists; see
 [Application Performance Benchmarking](application-performance-benchmarking.md).
+
+## Manual Testing Handoff
+
+Leaving an app open for the user is different from a completed experiment's
+restoration. Do so only when explicitly requested. Verify the installed artifact
+against the current application sources, open the intended isolated package or
+profile, and confirm the visible starting screen. Record what was left running,
+what remains to restore, and the recovery procedure. Preserve unrelated apps,
+services and routing; do not silently switch the user's normal installation.
+
+If temporary installation or launch changes require restoration, retain only the
+necessary allowlisted private backups until it is complete; expose neither their
+contents nor credentials in the report. Keep the experiment's restored-state
+receipt unchanged and record the later manual handoff separately. Before reusing
+an artifact after source or history changes, recheck the relevant build inputs;
+documentation-only changes need no rebuild. Save the new check separately rather
+than rewriting an old receipt. Report the last verified state rather than assuming
+the user has kept it unchanged during manual testing.
 
 ## Release Delta And Cross-Client State
 
@@ -110,8 +145,19 @@ Before each commit or handoff, including a session that ends without a commit,
 review the whole session trajectory: decisions, failed approaches, surprising
 boundaries, and verification. Distill only **verified, reusable** rules,
 patterns, or short SOPs that would help the next task in the same domain. The
-audit is required; a new note is not. Do not write a chronological recap,
-progress log, unverified hypothesis, or duplicate of maintained guidance.
+audit is required; a new note is not. Keep the three outputs distinct:
+
+- **Case report:** the problem, evidence, attempted fixes, negative results,
+  verification and limits belong in Git-ignored `docs/reports/`; link to raw
+  evidence instead of embedding logs or sensitive data.
+- **Local insight:** reusable but provisional lessons belong in the indexed
+  self-evolution notes, not a chronological progress log.
+- **Playbook:** approved durable procedures belong with their maintained owner.
+  Link to that owner and reconcile superseded local guidance instead of copying
+  the same rule across all three layers.
+
+Keep unresolved hypotheses labelled in the case report rather than promoting
+them into operating rules.
 
 - If the finding is new, add it to a domain Markdown file under the Git-ignored
   `docs/local/self-evolution/` directory and add searchable domain keywords and

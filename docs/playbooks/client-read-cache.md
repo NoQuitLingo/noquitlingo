@@ -219,6 +219,13 @@ audiobook catalog and full remote mirror projection enrich the displayed summary
 without blocking it or persisting the merged device view; Query keys include the
 captured admission epoch and terminal remote withdrawal suppresses enrichment.
 
+Retained-screen visibility and data observation are separate ownership decisions.
+Publish image inactivity before freezing a hidden subtree so its image leases and
+queued work can retire, while preserving admitted data and scroll state. Use actual
+visibility, including a visible player-return surface, rather than focus alone.
+Deferring a hidden view's automatic synchronization must preserve local committed-data
+observation, explicit refresh and the existing preparation coordinator.
+
 An explicitly selected Books page restores alongside directory/state reads.
 Matching page metadata can render before the directory, but collection controls
 remain pending until the directory is known. Never silently substitute a different
@@ -511,6 +518,29 @@ Desktop renderer/main timestamps may differ slightly. IPC accepts at most five
 seconds of positive skew, clamps validation to main-process time, and preserves
 the original lifetime. Do not weaken future-timestamp validation in the indexes.
 
+### Atomic Media Reads And Cancellation
+
+A media-index fast path must return the entry (or proven absence) and its effective
+scope/resource generation from the same database snapshot. The SQLite healthy-hit
+path uses `UPDATE … RETURNING` to touch recency without explicit BEGIN/COMMIT trips;
+validate the original access timestamp and returned entry rather than repairing malformed
+fields into an apparent hit. An existing-scope miss proves absence and reads its
+fence together. Invalid candidates or a missing scope require fresh transactional
+validation/repair; reuse no earlier fence.
+
+Standalone statements and transactions must share the driver's serialization
+owner, including on Desktop. Transaction callbacks use the private connection,
+not a public queued method that would wait on itself. Verify rollback isolation
+with real SQLite; a faster mock or fewer statements does not prove this contract.
+
+Check cancellation inside the serialized file/index queue before index access,
+between index and file access, and after an uncancellable file open. Release a
+late file lease and reject the obsolete result; keep physical queue ownership
+until the admitted work settles. A check only in the caller's queue leaves obsolete
+reads able to delay current visible demand. The implementation and focused guards
+live in `clientCache/media/{sqliteMediaIndex,fileMediaStorage}.ts`,
+`mediaReadCacheConcurrency.test.ts` and Desktop's `cache-database.test.mjs`.
+
 ## Mutation And Invalidation
 
 Call the shared mutation invalidation map only after the authoritative mutation
@@ -648,8 +678,10 @@ them from the denominator. Preserve authentication/business data during setup.
 
 ## Verification
 
-Run the smallest focused tests while editing, then the full gates for every
-touched platform:
+Choose change-scoped coverage using
+[Post-Change Verification](post-change-verification.md). Widen to package or
+cross-client gates for shared impact or uncertain coverage; the commands below are
+available gates, not a mandatory sequence for every edit:
 
 ```bash
 pnpm --filter @lumoralingo/shared test
@@ -665,6 +697,9 @@ tests, reopen/integrity checks, corruption/clear recovery, and the relevant nati
 or packaged artifact. Browser unit tests are not evidence for Electron-main or
 OP-SQLite behavior.
 
-Performance claims need cold, warm, restart, stale-refresh, and temporary-outage
-profiles with a user-visible readiness signal. Keep per-run reports, package
-hashes, screenshots, and device transcripts in `.local/` or `docs/local/`.
+Scope performance claims to the measured cold, warm, restart, stale-refresh or
+temporary-outage profiles with a user-visible readiness signal; broader claims
+need matching coverage. Follow
+[Application Performance Benchmarking](application-performance-benchmarking.md).
+Keep case reports in Git-ignored `docs/reports/` and raw evidence in the authorized
+local artifact location, separate from reusable self-evolution notes.
