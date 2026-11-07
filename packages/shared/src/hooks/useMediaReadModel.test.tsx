@@ -114,6 +114,105 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+it("takes over pending local preparation without another hash or cache read", async () => {
+  let finish!: () => void;
+  const gate = new Promise<void>((resolve) => (finish = resolve));
+  const prepared = image("blob:prepared");
+  const preparing = cache.warm.prepare("cover", async (signal) => {
+    await gate;
+    if (!signal.aborted)
+      cache.warm.remember("cover", resource.key, prepared).file!.release();
+  });
+  await act(async () => {
+    renderer = create(<View warmKey="cover" />);
+  });
+  expect(factory).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+  await act(async () => {
+    finish();
+    await preparing;
+  });
+  expect(model.data).toMatchObject({ uri: "blob:prepared", status: "ready" });
+  expect(factory).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+  await act(async () => renderer!.unmount());
+  renderer = undefined;
+  cache.warm.clear();
+  expect(prepared.file!.release).toHaveBeenCalledOnce();
+});
+
+it.each(["miss", "failure"])(
+  "continues ordinary acquisition after preparation %s",
+  async (outcome) => {
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => (finish = resolve));
+    const preparing = cache.warm.prepare("cover", async () => {
+      await gate;
+      if (outcome === "failure") throw new Error("Optional local failure");
+    });
+    read.mockResolvedValue(image("blob:ordinary"));
+    await act(async () => {
+      renderer = create(<View warmKey="cover" />);
+    });
+    expect(read).not.toHaveBeenCalled();
+    await act(async () => {
+      finish();
+      await preparing;
+    });
+    expect(factory).toHaveBeenCalledOnce();
+    expect(read).toHaveBeenCalledOnce();
+    expect(read).toHaveBeenCalledWith(
+      resource,
+      expect.objectContaining({ cacheOnly: false }),
+    );
+    expect(model.data.uri).toBe("blob:ordinary");
+  },
+);
+
+it("does not resume an unmounted consumer when preparation finishes", async () => {
+  let finish!: () => void;
+  const preparing = cache.warm.prepare(
+    "cover",
+    () => new Promise<void>((resolve) => (finish = resolve)),
+  );
+  await act(async () => {
+    renderer = create(<View warmKey="cover" />);
+  });
+  await act(async () => renderer!.unmount());
+  renderer = undefined;
+  await act(async () => {
+    finish();
+    await preparing;
+  });
+  expect(factory).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("does not delay explicit validation behind optional preparation", async () => {
+  const preparing = cache.warm.prepare(
+    "cover",
+    () => new Promise<void>(() => undefined),
+  );
+  read.mockResolvedValue(image("blob:validated"));
+  await act(async () => {
+    renderer = create(<View warmKey="cover" />);
+  });
+  expect(read).not.toHaveBeenCalled();
+  await act(async () => {
+    await model.actions.retry();
+  });
+  expect(read).toHaveBeenCalledWith(
+    resource,
+    expect.objectContaining({ force: true }),
+  );
+  expect(model.data.uri).toBe("blob:validated");
+  await act(async () => {
+    cache.warm.clear();
+    await preparing;
+  });
+  expect(read).toHaveBeenCalledOnce();
+});
+
 it.each([false, true])(
   "settles a null file without a fallback as unavailable (cacheOnly=%s)",
   async (cacheOnly) => {

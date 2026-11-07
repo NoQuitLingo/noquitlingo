@@ -62,21 +62,69 @@ it("retains only a bounded warm lease, with no network or mounted-view pin", asy
   expect(release).toHaveBeenCalledOnce();
 });
 
-it.each(["abort", "retire"])(
+it("finishes the admitted restoration after Home blur without admitting another item", async () => {
+  let finish!: (value: MediaResource) => void;
+  createResource.mockImplementationOnce(
+    () => new Promise((resolve) => (finish = resolve)),
+  );
+  const controller = new AbortController();
+  const preparing = restoreMobileCoverLease(uri, controller.signal);
+  await Promise.resolve();
+  expect(cache.warm.pending(descriptor)).toBeDefined();
+  controller.abort();
+  await restoreMobileCoverLease(
+    "https://backend.test/next.jpg",
+    controller.signal,
+  );
+  finish(resource);
+  await preparing;
+  expect(createResource).toHaveBeenCalledOnce();
+  expect(read).toHaveBeenCalledOnce();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(cache.warm.peek(descriptor)?.result.file?.uri).toBe(
+    "file:///cover.image",
+  );
+  cache.warm.clear();
+  expect(release).toHaveBeenCalledOnce();
+});
+
+it.each(["retire", "denied"])(
   "stops before disk acquisition when hashing outlives %s",
   async (reason) => {
-    const controller = new AbortController();
     createResource.mockImplementationOnce(async () => {
-      if (reason === "abort") controller.abort();
-      else {
+      if (reason === "retire") {
         cache.setScope(null);
         cache.setScope("account");
-      }
+      } else cache.acceptInvalidation("account", "forbidden", resource.key);
       return resource;
     });
-    await restoreMobileCoverLease(uri, controller.signal);
+    await restoreMobileCoverLease(uri, new AbortController().signal);
     expect(read).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
     expect(cache.warm.peek(descriptor)).toBeUndefined();
   },
 );
+
+it("does not start late disk work after the preparation budget expires", async () => {
+  vi.useFakeTimers();
+  try {
+    let finish!: (value: MediaResource) => void;
+    createResource.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    const preparing = restoreMobileCoverLease(
+      uri,
+      new AbortController().signal,
+    );
+    await vi.advanceTimersByTimeAsync(2_000);
+    await preparing;
+    finish(resource);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(read).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(cache.warm.peek(descriptor)).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});

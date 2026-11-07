@@ -168,6 +168,17 @@ export function useMediaReadModel(options: {
         Date.now() < held.current.updatedAt + freshMs
       )
         return;
+      // Join a bounded local preparation before duplicating its hash/read.
+      // Navigation retires this view, not the cache-owned preparation; account
+      // and access invalidation still retire both owners through the cache.
+      const preparing =
+        !force && admission.current && warmKey && !cache.warm?.peek(warmKey)
+          ? cache.warm?.pending(warmKey)
+          : undefined;
+      if (preparing) {
+        await preparing;
+        if (!current()) return;
+      }
       const snapshot = warmKey ? cache.warm?.peek(warmKey) : undefined;
       const restored =
         snapshot && warmKey ? cache.warm.acquire(warmKey) : undefined;

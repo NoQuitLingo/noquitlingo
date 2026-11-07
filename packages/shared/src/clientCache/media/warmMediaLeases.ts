@@ -1,3 +1,5 @@
+import { runWithRequestDeadline } from "@lumoralingo/api";
+import { CACHE_STORAGE_DEADLINE_MS } from "../storageDeadline";
 import type { MediaReadResult } from "./mediaReadCache";
 
 const MAX_ENTRIES = 64;
@@ -19,11 +21,49 @@ export class WarmMediaLeases {
   private entries = new Map<string, Entry>();
   private bytes = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private restoration:
+    | {
+        descriptor: string;
+        controller: AbortController;
+        promise: Promise<void>;
+      }
+    | undefined;
 
   constructor(
     private displayMs: number,
     private now: () => number = Date.now,
   ) {}
+
+  /** One bounded local preparation can survive navigation. Work must observe
+   * the owned signal before publishing; callers never transfer a view lease. */
+  prepare(
+    descriptor: string,
+    work: (signal: AbortSignal) => Promise<void>,
+  ): Promise<void> {
+    if (this.restoration) return this.pending(descriptor) ?? Promise.resolve();
+    const controller = new AbortController();
+    // Register before invoking work so synchronous retirement also cancels it.
+    const promise = Promise.resolve()
+      .then(() =>
+        runWithRequestDeadline(
+          work,
+          CACHE_STORAGE_DEADLINE_MS,
+          controller.signal,
+        ),
+      )
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.restoration?.promise === promise) this.restoration = undefined;
+      });
+    this.restoration = { descriptor, controller, promise };
+    return promise;
+  }
+
+  pending(descriptor: string): Promise<void> | undefined {
+    return this.restoration?.descriptor === descriptor
+      ? this.restoration.promise
+      : undefined;
+  }
 
   peek(descriptor: string): Entry | undefined {
     const entry = this.entries.get(descriptor);
@@ -114,6 +154,10 @@ export class WarmMediaLeases {
   }
 
   clear(key?: string) {
+    // Hashing may still be pending, so conservatively retire preparation even
+    // for a key-specific invalidation. Already-completed other leases survive.
+    this.restoration?.controller.abort();
+    this.restoration = undefined;
     for (const [descriptor, entry] of this.entries)
       if (!key || entry.key === key) this.remove(descriptor);
   }

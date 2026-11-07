@@ -1,5 +1,5 @@
 import React from "react";
-import { render, waitFor } from "@testing-library/react-native";
+import { act, render, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SavedLibraryEntryWarmup } from "./SavedLibraryEntryWarmup";
 import { restoreMobileCoverLease } from "../../lib/mobileCoverWarmup";
@@ -33,7 +33,8 @@ jest.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
 jest.mock("../../lib/mobileCoverWarmup", () => ({
   restoreMobileCoverLease: jest.fn(async () => undefined),
 }));
-jest.mock("expo-router", () => ({ useIsFocused: () => true }));
+let mockFocused = true;
+jest.mock("expo-router", () => ({ useIsFocused: () => mockFocused }));
 jest.mock("../../utils/navHelpers", () => ({
   resolveAssetUrl: (uri?: string | null) => uri ?? undefined,
 }));
@@ -41,6 +42,40 @@ jest.mock("../../utils/podcastFeedAccess", () => ({
   ...jest.requireActual("../../utils/podcastFeedAccess"),
   getPodcastFeedAccessCounts: jest.fn(async () => ({ "7": 5, "3": 1 })),
 }));
+
+beforeEach(() => {
+  mockFocused = true;
+  jest.mocked(restoreMobileCoverLease).mockReset().mockResolvedValue(undefined);
+});
+
+it("stops admitting further covers when Home blurs during a restoration", async () => {
+  let finish!: () => void;
+  const gate = new Promise<void>((resolve) => (finish = resolve));
+  jest.mocked(restoreMobileCoverLease).mockReturnValue(gate);
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const content = () => (
+    <QueryClientProvider client={client}>
+      <SavedLibraryEntryWarmup />
+    </QueryClientProvider>
+  );
+  const view = render(content());
+  try {
+    await waitFor(() => expect(restoreMobileCoverLease).toHaveBeenCalled());
+    mockFocused = false;
+    view.rerender(content());
+    await act(async () => finish());
+    const calls = jest.mocked(restoreMobileCoverLease).mock.calls;
+    expect(calls.every(([uri]) => uri === "https://covers.test/book-0")).toBe(
+      true,
+    );
+    expect(calls.every(([, signal]) => signal.aborted)).toBe(true);
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});
 
 it("restores only bounded entry artwork, in saved feed order, without native images or online fallback", async () => {
   const client = new QueryClient({

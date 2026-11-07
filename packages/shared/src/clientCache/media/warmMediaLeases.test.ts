@@ -89,6 +89,38 @@ it("bounds entries and bytes without revoking a mounted image on eviction", () =
   expect(large.file!.release).toHaveBeenCalledOnce();
 });
 
+it("shares one in-flight preparation without admitting another descriptor", async () => {
+  let finish!: () => void;
+  const work = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+  const first = warm.prepare("cover", work);
+  expect(warm.prepare("cover", work)).toBe(first);
+  expect(warm.pending("cover")).toBe(first);
+  const unrelated = vi.fn(async () => undefined);
+  await warm.prepare("another", unrelated);
+  expect(unrelated).not.toHaveBeenCalled();
+  expect(warm.pending("another")).toBeUndefined();
+  expect(work).toHaveBeenCalledOnce();
+  finish();
+  await first;
+  expect(warm.pending("cover")).toBeUndefined();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("bounds a stalled preparation without extending its lifetime for joiners", async () => {
+  let signal!: AbortSignal;
+  const pending = warm.prepare("cover", (owned) => {
+    signal = owned;
+    return new Promise<void>(() => undefined);
+  });
+  await vi.advanceTimersByTimeAsync(1_500);
+  expect(warm.pending("cover")).toBe(pending);
+  await vi.advanceTimersByTimeAsync(500);
+  await pending;
+  expect(signal.aborted).toBe(true);
+  expect(warm.pending("cover")).toBeUndefined();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 it.each(["scope", "clear", "peer", "denied", "revision", "dispose"])(
   "the actual cache retires detached warm covers on %s",
   async (event) => {
@@ -101,6 +133,12 @@ it.each(["scope", "clear", "peer", "denied", "revision", "dispose"])(
     cache.acceptInvalidation("bob");
     cache.acceptInvalidation("alice", undefined, "b");
     expect(cache.warm.peek("cover")).toBeDefined();
+    let signal!: AbortSignal;
+    const pending = cache.warm.prepare("preparing", (owned) => {
+      signal = owned;
+      return new Promise<void>(() => undefined);
+    });
+    await Promise.resolve();
     if (event === "scope") {
       cache.setScope("bob");
       cache.setScope("alice");
@@ -113,6 +151,10 @@ it.each(["scope", "clear", "peer", "denied", "revision", "dispose"])(
     else cache.dispose();
     expect(cache.warm.peek("cover")).toBeUndefined();
     expect(input.file!.release).toHaveBeenCalledOnce();
+    expect(signal.aborted).toBe(true);
+    expect(cache.warm.pending("preparing")).toBeUndefined();
+    await pending;
     cache.dispose();
+    expect(vi.getTimerCount()).toBe(0);
   },
 );

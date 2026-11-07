@@ -69,8 +69,8 @@ export function SavedLibraryEntryWarmup() {
   useEffect(() => {
     if (!focused) return;
     const controller = new AbortController();
-    // Yield between files and stop when the user leaves Home. Foreground image
-    // reads take over without competing with a background viewport sweep.
+    // Stop admitting new files on blur. The cache owns the current bounded
+    // restoration so a foreground cover can join it without starting a sweep.
     void (async () => {
       for (const uri of uris) {
         if (controller.signal.aborted) return;

@@ -387,6 +387,15 @@ Web reveals already-decoded images before paint, while lazy admission still boun
 cold requests. Viewport admission is not media identity: enabling a lazy warm
 cover must not release its mounted lease, clear its URI, or restart decoding.
 Warm-tier eviction must not hide a mounted cover during a later shelf-page render.
+Mobile entry preparation may own one in-progress, disk-only restoration per media
+cache, bounded to two seconds including hashing. Leaving Home stops admission of
+further items, but lets that current restoration finish. A matching foreground
+descriptor can await it and acquire the completed warm lease before starting its
+own hashing/read; a miss resumes the ordinary path. Forced validation does not
+wait for preparation. Scope retirement or an owned invalidation cancels the
+restoration; before its resource key is known, key invalidation conservatively
+retires it too. This handoff does not merge cache-only and network flights, retain
+a hidden view lease, change freshness, or start network work in the background.
 Shared file media publication compares validated response bytes with the existing
 file for that exact scope/key. Every file adapter must provide a bounded content
 matcher. An unchanged `200` renews metadata but retains the opaque file ID; a

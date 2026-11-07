@@ -7,22 +7,25 @@ import { createMobileImageResource } from "./mobileImageResource";
  * mounted image, an idle preview must not hold a view lease after tier eviction. */
 export async function restoreMobileCoverLease(
   uri: string,
-  signal: AbortSignal,
+  admissionSignal: AbortSignal,
 ) {
   const cache = getMobileMediaCache();
   const admission = cache.getAdmission();
   const backend = authService.getBaseUrl();
   const descriptor = createMediaDescriptor(uri, backend);
-  const current = () => !signal.aborted && cache.getAdmission() === admission;
   if (
     !admission.scope ||
     !descriptor ||
-    !current() ||
+    admissionSignal.aborted ||
     cache.warm.peek(descriptor)
   ) {
     return;
   }
-  try {
+  // Home owns admission of the next item, not cancellation of a restoration
+  // a foreground cover may now need. The scoped tier owns its finite lifetime.
+  await cache.warm.prepare(descriptor, async (signal) => {
+    const current = () => !signal.aborted && cache.getAdmission() === admission;
+    if (!current()) return;
     const resource = await createMobileImageResource(uri, backend);
     if (!resource || !current()) return;
     let result = await cache.read(resource, { signal, cacheOnly: true });
@@ -34,7 +37,5 @@ export async function restoreMobileCoverLease(
       // lease. Release that consumer immediately; only the bounded tier remains.
       result.file?.release();
     }
-  } catch {
-    // No network fallback or user-facing error for optional idle restoration.
-  }
+  });
 }
