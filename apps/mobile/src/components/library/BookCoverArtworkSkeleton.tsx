@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import {
   AccessibilityInfo,
   AppState,
@@ -37,8 +37,25 @@ export function BookCoverArtworkSkeleton({
   );
 }
 
+/** Frequent cached-cover reveals need an indicator, not per-card worklets. */
+export function StaticBookCoverArtworkSkeleton() {
+  const theme = useThemedValue(skeletonThemes);
+  return (
+    <BookCoverSurface>
+      <View testID="book-cover-points" style={styles.points}>
+        {pointPositions.map((position, index) => (
+          <View
+            key={index}
+            testID="book-cover-point"
+            style={[styles.point, theme.styles.point, position]}
+          />
+        ))}
+      </View>
+    </BookCoverSurface>
+  );
+}
+
 function BookCoverArtwork({ animated }: { animated: boolean }) {
-  const gradientId = useId();
   const theme = useThemedValue(skeletonThemes);
   const initiallyReduced = useReducedMotion();
   const [reduced, setReduced] = useState(initiallyReduced);
@@ -89,6 +106,32 @@ function BookCoverArtwork({ animated }: { animated: boolean }) {
   }));
 
   return (
+    <BookCoverSurface>
+      <Animated.View
+        testID="book-cover-points"
+        entering={Platform.OS === "ios" ? enterOrbit : undefined}
+        style={[styles.points, orbitStyle]}
+      >
+        {pointPositions.map((position, index) => (
+          <BookCoverPoint
+            key={index}
+            index={index}
+            elapsed={elapsed}
+            readElapsed={readElapsed}
+            reduced={reduced}
+            color={theme.styles.point.backgroundColor}
+            position={position}
+          />
+        ))}
+      </Animated.View>
+    </BookCoverSurface>
+  );
+}
+
+function BookCoverSurface({ children }: { children: ReactNode }) {
+  const gradientId = useId();
+  const theme = useThemedValue(skeletonThemes);
+  return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
@@ -116,23 +159,7 @@ function BookCoverArtwork({ animated }: { animated: boolean }) {
       </Svg>
       <View style={theme.styles.seam} />
       <View style={theme.styles.seamHighlight} />
-      <Animated.View
-        testID="book-cover-points"
-        entering={Platform.OS === "ios" ? enterOrbit : undefined}
-        style={[styles.points, orbitStyle]}
-      >
-        {pointPositions.map((position, index) => (
-          <BookCoverPoint
-            key={index}
-            index={index}
-            elapsed={elapsed}
-            readElapsed={readElapsed}
-            reduced={reduced}
-            color={theme.styles.point.backgroundColor}
-            position={position}
-          />
-        ))}
-      </Animated.View>
+      {children}
     </View>
   );
 }

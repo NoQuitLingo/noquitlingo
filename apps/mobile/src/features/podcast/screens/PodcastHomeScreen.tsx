@@ -763,8 +763,8 @@ function PodcastHomeContent() {
 
   useFocusEffect(
     useCallback(() => {
-      void loadPlaylists();
-    }, [loadPlaylists]),
+      if (playlistsActive) void loadPlaylists();
+    }, [loadPlaylists, playlistsActive]),
   );
 
   useFocusEffect(

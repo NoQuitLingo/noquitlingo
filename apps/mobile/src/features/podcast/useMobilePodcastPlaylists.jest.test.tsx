@@ -190,6 +190,19 @@ it("leaves playlist network preparation to the coordinator, not tab or picker en
   await screen.findByText("Learning mix");
   expect(apiGet).toHaveBeenCalledTimes(1);
 });
+it("observes hidden saved playlists online without refreshing until the tab is active", async () => {
+  await prepare();
+  await restart();
+  fixture.runtime.setAvailable(true);
+  jest.mocked(apiGet).mockClear();
+  const view = mount(false);
+  await screen.findByText("Learning mix");
+  expect(apiGet).not.toHaveBeenCalled();
+  await view.rerenderAsync(<View enabled />);
+  await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(1));
+  expect(screen.getByText("Learning mix")).toBeTruthy();
+});
+
 it.each([false, true])(
   "restores a hidden playlist before tab entry (offline=%s) without starting a network read",
   async (offline) => {

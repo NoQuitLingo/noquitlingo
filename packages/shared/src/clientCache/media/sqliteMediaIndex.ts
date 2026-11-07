@@ -74,8 +74,56 @@ export async function createSqliteMediaIndex(
     await tx.run("PRAGMA user_version = 3");
   });
   return {
-    read: (scope, key, now) =>
-      db.transaction(async (tx) => {
+    read: async (scope, key, now) => {
+      // One atomic statement returns the row and its fence while touching LRU.
+      // The driver's owner queue keeps it outside other callers' transactions;
+      // SQLite supplies the implicit transaction, without BEGIN/COMMIT trips.
+      // Do not sanitize a corrupt access timestamp before validating the row.
+      if (Number.isSafeInteger(now) && now >= 0) {
+        const hit = (
+          await db.all<MediaEntry & { cacheGeneration: number }>(
+            `UPDATE media_entries SET accessedAt = ?
+             WHERE scope = ? AND key = ?
+               AND typeof(accessedAt) = 'integer'
+               AND accessedAt BETWEEN 0 AND 9007199254740991
+               AND validatedAt <= ?
+               AND (retention IS NOT NULL OR retainUntil > ?)
+               AND EXISTS (SELECT 1 FROM media_scopes WHERE scope = media_entries.scope)
+             RETURNING ${columns},
+               MAX((SELECT generation FROM media_scopes WHERE scope = ?),
+                   COALESCE((SELECT generation FROM media_resource_generations WHERE scope = ? AND key = ?), 0)) AS cacheGeneration`,
+            [now, scope, key, now, now, scope, scope, key],
+          )
+        )[0];
+        if (hit) {
+          const { cacheGeneration, ...row } = hit;
+          const value = restoreRetention(row);
+          if (
+            value &&
+            isMediaEntry(value, limits) &&
+            value.validatedAt <= now &&
+            (hasRevisionRetention(value) || value.retainUntil > now)
+          )
+            return { generation: cacheGeneration, entry: value };
+        } else {
+          // An existing scope with no entry needs no repair. Read absence and
+          // its current fence together, without a BEGIN/COMMIT roundtrip. A
+          // concurrent insertion or missing scope still takes the repair path.
+          const empty = (
+            await db.all<{ cacheGeneration: number }>(
+              `SELECT MAX(generation, COALESCE((SELECT generation
+                 FROM media_resource_generations WHERE scope = ? AND key = ?), 0)) AS cacheGeneration
+               FROM media_scopes WHERE scope = ?
+                 AND NOT EXISTS (SELECT 1 FROM media_entries WHERE scope = ? AND key = ?)`,
+              [scope, key, scope, scope, key],
+            )
+          )[0];
+          if (empty) return { generation: empty.cacheGeneration, entry: null };
+        }
+      }
+      // An invalid candidate or missing scope needs a fresh transactional read
+      // and repair; never reuse a fence obtained before that transaction began.
+      return db.transaction(async (tx) => {
         const row = (
           await tx.all<MediaEntry>(
             `SELECT ${columns} FROM media_entries WHERE scope = ? AND key = ?`,
@@ -104,7 +152,8 @@ export async function createSqliteMediaIndex(
           generation: await generation(tx, scope, key),
           entry: entry ? { ...entry, accessedAt: now } : null,
         };
-      }),
+      });
+    },
     commit: (entry, expected, now) =>
       db.transaction(async (tx) => {
         if (expected !== (await generation(tx, entry.scope, entry.key)))

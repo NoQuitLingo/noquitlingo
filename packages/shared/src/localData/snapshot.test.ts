@@ -8,6 +8,7 @@ import { navigationSummaryResource } from "../clientCache/resources/navigation";
 import { createIndexedDbLocalDataStorage } from "./indexedDbStorage";
 import { LocalDataRuntime, readLocalResource } from "./runtime";
 import { snapshotLocalResource } from "./snapshot";
+import { projectedRecord } from "./records";
 import { createLocalSqliteFixture } from "./testing/sqliteFixture";
 
 const cleanup: Array<() => void> = [];
@@ -107,6 +108,59 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
         read: () => readLocalResource(runtime, resource, { localOnly: true }),
       };
     }
+
+    it("reads the payload and its admission marker from one coherent query", async () => {
+      const f = await fixture();
+      await f.synchronize();
+      const context = await f.runtime().context();
+      const query = context.query.bind(context);
+      const read = vi
+        .spyOn(context, "query")
+        .mockImplementationOnce(async (input) => {
+          const result = await query(input);
+          await context.commit({
+            origin: "remote",
+            upserts: [
+              projectedRecord(
+                "resource-snapshots",
+                f.resource.id,
+                summary("Denied replacement"),
+              ),
+              projectedRecord(
+                "resource-snapshots",
+                `${f.resource.id}:admission`,
+                { restricted: true },
+              ),
+            ],
+          });
+          return result;
+        });
+      const snapshot = await f.resource.read(context);
+      expect(snapshot.data?.collections.reading.previews[0].title).toBe(
+        "Saved shelf",
+      );
+      expect(read).toHaveBeenCalledOnce();
+      await expect(f.resource.read(context)).rejects.toMatchObject({
+        code: "restricted",
+      });
+    });
+
+    it("does not let an unreadable payload mask a saved restriction", async () => {
+      const f = await fixture();
+      await f.synchronize();
+      f.request.mockResolvedValue(Response.json({}, { status: 403 }));
+      await expect(f.synchronize(true)).rejects.toBeDefined();
+      const context = await f.runtime().context();
+      const query = context.query.bind(context);
+      vi.spyOn(context, "query").mockImplementation((input) => {
+        if (input.ids?.includes(f.resource.id))
+          return Promise.reject(new SyntaxError("Unreadable saved payload"));
+        return query(input);
+      });
+      await expect(f.resource.read(context)).rejects.toMatchObject({
+        code: "restricted",
+      });
+    });
 
     it.each([403, 404, 410])(
       "persists a confirmed %s restriction without deleting history, and retries explicitly",

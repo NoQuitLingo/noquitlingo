@@ -7,13 +7,18 @@ import {
   LOCAL_DATA_LIMITS,
   LocalDataError,
   type LocalChange,
+  type LocalCheckpoint,
   type LocalCollection,
+  type LocalPage,
+  type LocalQuery,
   type LocalDataStorage,
   type LocalOperation,
   type LocalRecord,
 } from "./contracts";
 import {
   localBatch,
+  localCheckpointIdPageQuery,
+  localCheckpointIds,
   localInteger,
   localQuery,
   localScope,
@@ -65,6 +70,65 @@ function decode(row: StoredRecord): LocalRecord {
     value: JSON.parse(row.payload),
     pendingOperation: row.pending,
   };
+}
+async function queryPage(
+  database: CacheSqlConnection,
+  input: string,
+  queryInput: LocalQuery,
+): Promise<LocalPage> {
+  const scope = localScope(input),
+    query = localQuery(queryInput);
+  if (query.ids?.length === 0) return { records: [], next: null };
+  const conditions = ["scope = ?", "collection = ?"];
+  const values: CacheSqlValue[] = [scope, query.collection];
+  if (query.parent !== undefined) {
+    conditions.push("parent = ?");
+    values.push(query.parent);
+  }
+  if (query.ids) {
+    conditions.push(`id IN (${query.ids.map(() => "?").join(",")})`);
+    values.push(...query.ids);
+  }
+  if (query.search) {
+    conditions.push("instr(search, ?) > 0");
+    values.push(query.search);
+  }
+  if (query.after) {
+    conditions.push("(order_key, id_key) > (?, ?)");
+    values.push(
+      localOrderKey(query.after.order),
+      localOrderKey(query.after.id),
+    );
+  }
+  values.push(query.limit + 1);
+  // ID batches must seek the composite primary key, not scan an ordering
+  // index across the entire collection looking for an extra sentinel row.
+  // Keep normal ordered pages on their existing planner-selected indexes.
+  const index = query.ids ? " INDEXED BY sqlite_autoindex_local_records_1" : "";
+  const rows = await database.all<StoredRecord>(
+    `SELECT * FROM local_records${index} WHERE ${conditions.join(" AND ")} ORDER BY order_key, id_key LIMIT ?`,
+    values,
+  );
+  const records = rows.slice(0, query.limit).map(decode);
+  const last = records.at(-1);
+  return {
+    records,
+    next:
+      rows.length > query.limit && last
+        ? { order: last.order, id: last.id }
+        : null,
+  };
+}
+async function readCheckpoint(
+  database: CacheSqlConnection,
+  input: string,
+  id: string,
+): Promise<LocalCheckpoint | null> {
+  const [row] = await database.all<{ payload: string }>(
+    "SELECT payload FROM local_checkpoints WHERE scope = ? AND id = ?",
+    [localScope(input), localString(id)],
+  );
+  return row ? (JSON.parse(row.payload) as LocalCheckpoint) : null;
 }
 async function scopeState(tx: CacheSqlConnection, scope: string) {
   return (
@@ -178,58 +242,30 @@ export async function createSqliteLocalDataStorage(
     async generation(input) {
       return (await scopeState(database, localScope(input))).generation;
     },
-    async query(input, queryInput) {
-      const scope = localScope(input),
-        query = localQuery(queryInput);
-      if (query.ids?.length === 0) return { records: [], next: null };
-      const conditions = ["scope = ?", "collection = ?"];
-      const values: CacheSqlValue[] = [scope, query.collection];
-      if (query.parent !== undefined) {
-        conditions.push("parent = ?");
-        values.push(query.parent);
-      }
-      if (query.ids) {
-        conditions.push(`id IN (${query.ids.map(() => "?").join(",")})`);
-        values.push(...query.ids);
-      }
-      if (query.search) {
-        conditions.push("instr(search, ?) > 0");
-        values.push(query.search);
-      }
-      if (query.after) {
-        conditions.push("(order_key, id_key) > (?, ?)");
-        values.push(
-          localOrderKey(query.after.order),
-          localOrderKey(query.after.id),
-        );
-      }
-      values.push(query.limit + 1);
-      // ID batches must seek the composite primary key, not scan an ordering
-      // index across the entire collection looking for an extra sentinel row.
-      // Keep normal ordered pages on their existing planner-selected indexes.
-      const index = query.ids
-        ? " INDEXED BY sqlite_autoindex_local_records_1"
-        : "";
-      const rows = await database.all<StoredRecord>(
-        `SELECT * FROM local_records${index} WHERE ${conditions.join(" AND ")} ORDER BY order_key, id_key LIMIT ?`,
-        values,
-      );
-      const records = rows.slice(0, query.limit).map(decode);
-      const last = records.at(-1);
-      return {
-        records,
-        next:
-          rows.length > query.limit && last
-            ? { order: last.order, id: last.id }
-            : null,
+    query: (input, queryInput) => queryPage(database, input, queryInput),
+    checkpoint: (input, id) => readCheckpoint(database, input, id),
+    async checkpointIdPage(input, queryInput, signal) {
+      const scope = localScope(input);
+      const query = localCheckpointIdPageQuery(queryInput);
+      const check = () => {
+        if (signal?.aborted) throw new LocalDataError("retired");
       };
-    },
-    async checkpoint(input, id) {
-      const [row] = await database.all<{ payload: string }>(
-        "SELECT payload FROM local_checkpoints WHERE scope = ? AND id = ?",
-        [localScope(input), localString(id)],
-      );
-      return row ? JSON.parse(row.payload) : null;
+      check();
+      return database.transaction(async (tx) => {
+        check();
+        const checkpoint = await readCheckpoint(tx, scope, query.checkpointId);
+        check();
+        if (!checkpoint) return { checkpoint, records: [] };
+        const ids = localCheckpointIds(checkpoint).slice(0, query.limit);
+        // Use the private connection: public queued methods would deadlock.
+        const page = await queryPage(tx, scope, {
+          collection: query.collection,
+          ids,
+          limit: query.limit,
+        });
+        check();
+        return { checkpoint, records: page.records };
+      }, signal);
     },
     async apply(input, version, batchInput) {
       const scope = localScope(input),

@@ -9,7 +9,10 @@ import {
   getBookCoverPulse,
   getBookCoverRotation,
 } from "./BookCoverAnimation";
-import { BookCoverArtworkSkeleton } from "./BookCoverArtworkSkeleton";
+import {
+  BookCoverArtworkSkeleton,
+  StaticBookCoverArtworkSkeleton,
+} from "./BookCoverArtworkSkeleton";
 import { MobileLibraryCoverPlaceholder } from "./MobileLibraryCoverPlaceholder";
 import { MobileLibraryGridSkeleton } from "./MobileLibraryGridSkeleton";
 import { SourceShelfSkeletonRow } from "../../features/sources/screens/SourceShelfSkeleton";
@@ -78,6 +81,15 @@ const points = () =>
   screen.getAllByTestId("book-cover-points", { includeHiddenElements: true });
 const dots = () =>
   screen.getAllByTestId("book-cover-point", { includeHiddenElements: true });
+
+it("renders the static four-point indicator without allocating animation state", () => {
+  render(<StaticBookCoverArtworkSkeleton />);
+  expect(points()).toHaveLength(1);
+  expect(dots()).toHaveLength(4);
+  expect(Reanimated.useSharedValue).not.toHaveBeenCalled();
+  expect(Reanimated.useFrameCallback).not.toHaveBeenCalled();
+  dots().forEach((dot) => expect(dot).toHaveStyle({ opacity: 0.45 }));
+});
 
 it("preserves the 2.8-second linear orbit and staggered 2.4-second breathing", () => {
   expect([0, 350, 700, 1400, 2100, 2800].map(getBookCoverRotation)).toEqual([

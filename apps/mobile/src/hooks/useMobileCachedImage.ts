@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import { authService } from "@lumoralingo/api";
 import { useMediaReadModel } from "@lumoralingo/shared";
@@ -24,12 +24,25 @@ export function useMobileCachedImage(
   const backend = authService.getBaseUrl();
   const cache =
     kind === "pages" ? getMobilePageImageCache() : getMobileMediaCache();
-  const managedCover =
-    kind === "covers" && isManagedCoverDeliveryUrl(uri, backend);
-  const managedOriginal =
-    kind === "pages" && isManagedOriginalImageDeliveryUrl(uri, backend);
-  // Even malformed/foreign delivery attempts must never reach a native URL sink.
-  const managedImage = managedCover || isOriginalImageDeliveryCandidate(uri);
+  // Lease/status updates do not change these lexical URL decisions. Keep
+  // admission and resource ownership live, outside this per-view memo.
+  const { managedCover, managedOriginal, managedImage, warmKey } =
+    useMemo(() => {
+      const managedCover =
+        kind === "covers" && isManagedCoverDeliveryUrl(uri, backend);
+      const managedOriginal =
+        kind === "pages" && isManagedOriginalImageDeliveryUrl(uri, backend);
+      return {
+        managedCover,
+        managedOriginal,
+        // Invalid/foreign original delivery attempts must not reach a native URL sink.
+        managedImage: managedCover || isOriginalImageDeliveryCandidate(uri),
+        warmKey:
+          kind === "covers"
+            ? createMediaDescriptor(uri, backend, version)
+            : null,
+      };
+    }, [uri, backend, version, kind]);
   const [displayEpoch, setDisplayEpoch] = useState(0);
   useLayoutEffect(
     () =>
@@ -49,8 +62,7 @@ export function useMobileCachedImage(
     identity: JSON.stringify([kind, uri, backend, version ?? null]),
     fallbackUri: allowOnlineFallback && !managedImage ? uri : null,
     cacheOnly,
-    warmKey:
-      kind === "covers" ? createMediaDescriptor(uri, backend, version) : null,
+    warmKey,
     resource: () => createMobileImageResource(uri, backend, kind, version),
   });
   const actions = useRef(model.actions);

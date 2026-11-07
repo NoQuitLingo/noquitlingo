@@ -500,7 +500,12 @@ export class MediaReadCache {
       this.operation(
         () => {
           check();
-          return this.storage.read(scope, resource.key, this.now());
+          return this.storage.read(
+            scope,
+            resource.key,
+            this.now(),
+            flight.controller.signal,
+          );
         },
         (snapshot) => snapshot.file?.release(),
         flight.controller.signal,

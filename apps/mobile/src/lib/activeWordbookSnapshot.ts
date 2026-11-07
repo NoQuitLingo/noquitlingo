@@ -1,5 +1,6 @@
 import { buildEffectiveHighlightSets } from "@lumoralingo/shared";
 import {
+  canChangeHighlightSnapshot,
   getLocalDataRuntime,
   highlightsLocalResource,
   type LocalDataRuntime,
@@ -75,7 +76,6 @@ async function restore(
  * durable highlights. A → B → A retires observations even if scope strings match. */
 export function bindActiveWordbookSnapshot(runtime: LocalDataRuntime) {
   let admission = runtime.getAdmission();
-  const resource = highlightsLocalResource();
   let flight: { dirty: boolean } | undefined;
   const reread = () => {
     if (flight) {
@@ -86,13 +86,17 @@ export function bindActiveWordbookSnapshot(runtime: LocalDataRuntime) {
     const owner = { dirty: false };
     flight = owner;
     void (async () => {
-      do {
-        owner.dirty = false;
-        await restore(runtime, () => flight === owner).catch(() => undefined);
-      } while (flight === owner && owner.dirty);
-    })().finally(() => {
-      if (flight === owner) flight = undefined;
-    });
+      try {
+        do {
+          owner.dirty = false;
+          await restore(runtime, () => flight === owner).catch(() => undefined);
+        } while (flight === owner && owner.dirty);
+      } finally {
+        // End ownership in the same turn as the final dirty check. A separate
+        // Promise.finally leaves a gap where a publication can lose its reread.
+        if (flight === owner) flight = undefined;
+      }
+    })();
   };
   const unsubscribe = runtime.subscribe((event) => {
     const current = runtime.getAdmission();
@@ -111,12 +115,7 @@ export function bindActiveWordbookSnapshot(runtime: LocalDataRuntime) {
     if (
       event?.kind === "commit" &&
       event.scope === admission?.scope &&
-      (event.collections.some(
-        (collection) =>
-          collection === "vocabulary" || collection === "wordbooks",
-      ) ||
-        event.checkpoints?.includes(resource.id) ||
-        (!event.collections.length && event.checkpoints === undefined))
+      canChangeHighlightSnapshot(event)
     )
       reread();
   });

@@ -19,6 +19,7 @@ import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
 import {
   LocalDataError,
   type LocalBatch,
+  type LocalChange,
   type LocalCursor,
   type LocalReadContext,
   type LocalRecord,
@@ -342,6 +343,53 @@ async function removePages(
     });
   }
 }
+/** Conservative commit relevance for imperative readers without learned active
+ * book dependencies. Callers still own scope/admission checks. Private pages
+ * become visible only through publication; unknown identities remain relevant. */
+export function canChangeHighlightSnapshot(change: LocalChange): boolean {
+  if (
+    change.checkpoints?.some((id) => {
+      if (id === "wordbooks:entries:cursor") return false;
+      const pending = /^wordbook:pending:[1-9]\d*:([^:]+)$/.exec(id);
+      if (pending && validLifetime(pending[1])) return false;
+      return (
+        id.startsWith("vocabulary:") ||
+        id.startsWith("wordbook:") ||
+        id.startsWith("wordbooks:")
+      );
+    })
+  )
+    return true;
+  if (change.records === undefined) {
+    if (
+      change.collections.some(
+        (collection) =>
+          collection === "vocabulary" || collection === "wordbooks",
+      )
+    )
+      return true;
+  } else if (
+    change.records.some(({ collection, id }) => {
+      if (collection === "vocabulary")
+        return !/^highlights:.+:(wordbook|unfamiliar|mastered):(words|phrases):\d+$/.test(
+          id,
+        );
+      if (collection === "wordbooks") {
+        // A run ID is opaque and can itself contain colons.
+        const page = /^wordbook:[1-9]\d*:([^:]+):.+:\d+$/.exec(id);
+        return !page || !validLifetime(page[1]);
+      }
+      return false;
+    })
+  )
+    return true;
+  return (
+    change.collections.length === 0 &&
+    !change.records?.length &&
+    !change.checkpoints?.length
+  );
+}
+
 export function highlightsLocalResource(): LocalResource<HighlightStateResponse> {
   const checkpoints = [highlightsId, booksId];
   return {

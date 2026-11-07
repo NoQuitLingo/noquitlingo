@@ -4,6 +4,7 @@ import type { CacheResource } from "../clientCache/types";
 import {
   LocalDataError,
   type LocalCollection,
+  type LocalRecord,
   type LocalResource,
 } from "./contracts";
 import { projectedRecord, readRecord } from "./records";
@@ -25,9 +26,29 @@ export function snapshotLocalResource<T>(
     checkpoints: [],
     recordIds: { [collection]: [id, admissionId] },
     async read(context) {
-      if (await readRecord(context, collection, admissionId))
+      let records: LocalRecord[];
+      try {
+        // Read the payload and its display authority from one storage snapshot,
+        // without re-entering the native queue between the two records.
+        ({ records } = await context.query({
+          collection,
+          ids: [id, admissionId],
+          limit: 2,
+        }));
+      } catch (error) {
+        // A payload decode failure must not hide an authoritative restriction.
+        // If even the marker is unreadable, preserve the original read error.
+        const admission = await readRecord(
+          context,
+          collection,
+          admissionId,
+        ).catch(() => undefined);
+        if (admission) throw new LocalDataError("restricted");
+        throw error;
+      }
+      if (records.some((record) => record.id === admissionId))
         throw new LocalDataError("restricted");
-      const row = await readRecord(context, collection, id);
+      const row = records.find((record) => record.id === id);
       if (
         !row ||
         !resource.validate(row.value) ||

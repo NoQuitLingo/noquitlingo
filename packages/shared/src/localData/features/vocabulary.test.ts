@@ -13,8 +13,10 @@ import { LocalDataRuntime } from "../runtime";
 import { createCacheScope } from "../../clientCache/identity";
 import { canonicalizeLexicalText } from "../../utils/lexicalIdentity";
 import { projectedRecord } from "../records";
-import type { LocalCommand } from "../contracts";
+import type { LocalBatch, LocalChange, LocalCommand } from "../contracts";
+import { localBatchChanges } from "../changes";
 import {
+  canChangeHighlightSnapshot,
   highlightsLocalResource,
   registerVocabulary,
   wordbooksLocalResource,
@@ -361,5 +363,156 @@ describe("local vocabulary", () => {
     ["\ufeffword", "\ufeffword"],
   ])("uses server lexical identity for %s", (input, expected) => {
     expect(canonicalizeLexicalText(input)).toBe(expected);
+  });
+});
+
+describe("imperative highlight commit relevance", () => {
+  const highlightPage = projectedRecord(
+    "vocabulary",
+    "highlights:process:7:mastered:words:0",
+    {},
+  );
+  const bookPage = projectedRecord(
+    "wordbooks",
+    `wordbook:1:${lifetime}:process:7:0`,
+    {},
+  );
+  const change = (batch: Omit<LocalBatch, "origin">): LocalChange => ({
+    kind: "commit",
+    scope: "account-a",
+    generation: 1,
+    collections: [
+      ...new Set(
+        [...(batch.upserts ?? []), ...(batch.removals ?? [])].map(
+          (row) => row.collection,
+        ),
+      ),
+    ],
+    ...localBatchChanges({ origin: "remote", ...batch }),
+  });
+  const checkpoint = (id: string) => ({
+    id,
+    recipe: 1,
+    cursor: null,
+    snapshot: null,
+    coverage: "complete" as const,
+    synchronizedAt: 0,
+  });
+
+  it.each<[string, LocalChange, boolean]>([
+    [
+      "highlight publication",
+      change({ checkpoint: checkpoint("vocabulary:highlights") }),
+      true,
+    ],
+    [
+      "book list publication",
+      change({ checkpoint: checkpoint("vocabulary:wordbooks") }),
+      true,
+    ],
+    [
+      "unlearned active-book publication",
+      change({ checkpoint: checkpoint(`wordbook:active:2:${lifetime}`) }),
+      true,
+    ],
+    [
+      "publication with private and foreign rows",
+      change({
+        upserts: [
+          highlightPage,
+          projectedRecord("podcast-feeds", "feed:1", {}),
+        ],
+        checkpoint: checkpoint(`wordbook:active:1:${lifetime}`),
+      }),
+      true,
+    ],
+    ["private highlight staging", change({ upserts: [highlightPage] }), false],
+    [
+      "private wordbook staging",
+      change({
+        upserts: [bookPage],
+        checkpoint: checkpoint(`wordbook:pending:1:${lifetime}`),
+      }),
+      false,
+    ],
+    [
+      "private page cleanup",
+      change({ removals: [highlightPage, bookPage] }),
+      false,
+    ],
+    [
+      "entry scheduling",
+      change({ checkpoint: checkpoint("wordbooks:entries:cursor") }),
+      false,
+    ],
+    [
+      "book metadata mixed with private pages",
+      change({
+        upserts: [bookPage, projectedRecord("wordbooks", "book:1", {})],
+      }),
+      true,
+    ],
+    [
+      "mastery mixed with private pages",
+      change({
+        upserts: [
+          highlightPage,
+          projectedRecord("vocabulary", "mastery:word", {}),
+        ],
+      }),
+      true,
+    ],
+    [
+      "unknown vocabulary record",
+      change({ upserts: [projectedRecord("vocabulary", "future:1", {})] }),
+      true,
+    ],
+    [
+      "unknown wordbook record",
+      change({
+        upserts: [projectedRecord("wordbooks", "wordbook:unrecognized", {})],
+      }),
+      true,
+    ],
+    [
+      "unknown owned checkpoint",
+      change({ checkpoint: checkpoint("vocabulary:future") }),
+      true,
+    ],
+    [
+      "unrecognized pending form",
+      change({
+        checkpoint: checkpoint(`wordbook:pending:1:${lifetime}:future`),
+      }),
+      true,
+    ],
+    [
+      "unknown receipt effects",
+      change({
+        upserts: [highlightPage],
+        receipt: { id: "operation", sequence: 1 },
+      }),
+      true,
+    ],
+    [
+      "legacy relevant collection",
+      { ...change({}), collections: ["wordbooks"], records: undefined },
+      true,
+    ],
+    [
+      "unscoped legacy notification",
+      { ...change({}), records: undefined },
+      true,
+    ],
+    [
+      "unrelated explicit changes",
+      change({
+        upserts: [projectedRecord("podcast-feeds", "feed:1", {})],
+        checkpoint: checkpoint("podcast:feeds"),
+      }),
+      false,
+    ],
+  ])("classifies %s", (_label, event, expected) => {
+    expect(canChangeHighlightSnapshot(event)).toBe(expected);
   });
 });

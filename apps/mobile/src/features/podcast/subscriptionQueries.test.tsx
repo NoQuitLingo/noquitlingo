@@ -172,11 +172,13 @@ describe("mobile podcast domain cache consumers", () => {
     const restoration = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const query = business.storage.query.bind(business.storage);
-    vi.spyOn(business.storage, "query").mockImplementation(
-      async (scope, options) => {
+    const checkpointIdPage = business.storage.checkpointIdPage!.bind(
+      business.storage,
+    );
+    vi.spyOn(business.storage, "checkpointIdPage").mockImplementation(
+      async (scope, options, signal) => {
         await restoration;
-        return query(scope, options);
+        return checkpointIdPage(scope, options, signal);
       },
     );
     mocks.request.mockRejectedValue(new TypeError("offline"));

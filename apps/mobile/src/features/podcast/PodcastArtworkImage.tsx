@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { StyleSheet, type StyleProp, type ViewStyle, View } from "react-native";
 import { type ImageProps } from "expo-image";
 import { CachedCoverImage } from "../../components/CachedCoverImage";
-import { MobileLibraryCoverPlaceholder } from "../../components/library/MobileLibraryCoverPlaceholder";
+import { StaticBookCoverArtworkSkeleton } from "../../components/library/BookCoverArtworkSkeleton";
 import { Headphones } from "lucide-react-native";
 
 import {
@@ -33,6 +33,10 @@ const styles = createThemedStyles(({ colors }) => ({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.surface.raised,
+  },
+  placeholder: {
+    ...StyleSheet.absoluteFill,
+    opacity: 1,
   },
   imageFill: {
     ...StyleSheet.absoluteFill,
@@ -114,13 +118,18 @@ function PodcastArtworkImageContent({
       {showFallback ? (
         <Headphones size={fallbackIconSize} color={colors.text.muted} />
       ) : null}
-      {/* Native decoding owns the image fade. The backing skeleton must not
-          wait above an already-presented bitmap for JS to acknowledge display. */}
-      {revealOnDisplay ? (
-        <MobileLibraryCoverPlaceholder
-          ready={!imageUri || displayState !== "loading"}
+      {/* A static loading indicator keeps frequent cached-cover reveals from
+          competing with image work. It stays below the native bitmap. */}
+      {revealOnDisplay && imageUri && displayState === "loading" ? (
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          pointerEvents="none"
+          style={themedStyles.placeholder}
           testID="podcast-artwork-placeholder"
-        />
+        >
+          <StaticBookCoverArtworkSkeleton />
+        </View>
       ) : null}
       {imageUri ? (
         <CachedCoverImage

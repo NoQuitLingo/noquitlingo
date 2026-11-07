@@ -1,3 +1,4 @@
+import { CacheReadError } from "../errors";
 import type {
   MediaFiles,
   MediaIndex,
@@ -37,12 +38,23 @@ export function createFileMediaStorage(
     }
   };
   return {
-    read: (scope, key, now) =>
+    read: (scope, key, now, signal) =>
       serial(async () => {
+        const check = () => {
+          if (signal?.aborted) throw new CacheReadError("obsolete");
+        };
+        // The caller's admission queue is not this file/index queue. A retired
+        // screen can already have several reads waiting here; skip their I/O.
+        check();
         const snapshot = await index.read(scope, key, now);
+        check();
         const file = snapshot.entry
           ? await files.open(snapshot.entry.fileId)
           : null;
+        if (signal?.aborted) {
+          file?.release();
+          check();
+        }
         if (file && file.bytes !== snapshot.entry!.bytes) {
           file.release();
           return { generation: snapshot.generation, entry: null, file: null };

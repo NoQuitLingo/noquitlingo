@@ -1,14 +1,9 @@
 import React from "react";
 import { AppState } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import {
-  ReduceMotion,
-  useReducedMotion,
-  withTiming,
-} from "react-native-reanimated";
+import { useReducedMotion, withTiming } from "react-native-reanimated";
 import type { PodcastFeed } from "@lumoralingo/api";
 
-import { motionTokens } from "../../styles/tokens";
 import { CachedCoverImage } from "../../components/CachedCoverImage";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
 import { LibraryFeedCard, PodcastDiscoveryCard } from "./PodcastCards";
@@ -147,16 +142,13 @@ const placeholder = () =>
     includeHiddenElements: true,
   });
 
-const expectLibraryFade = () => {
-  expect(withTiming).toHaveBeenCalledTimes(1);
-  expect(withTiming).toHaveBeenCalledWith(
-    0,
-    expect.objectContaining({
-      duration: motionTokens.duration.standard,
-      reduceMotion: ReduceMotion.System,
+const expectStaticReveal = () => {
+  expect(withTiming).not.toHaveBeenCalled();
+  expect(
+    screen.queryByTestId("podcast-artwork-placeholder", {
+      includeHiddenElements: true,
     }),
-    expect.any(Function),
-  );
+  ).toBeNull();
 };
 
 describe("Podcast cover reveals", () => {
@@ -246,12 +238,12 @@ describe("Podcast cover reveals", () => {
       expect(withTiming).not.toHaveBeenCalled();
 
       fireEvent(image, "display");
-      expectLibraryFade();
+      expectStaticReveal();
       expect(screen.getByTestId("podcast-artwork-image")).toBe(image);
 
       view.rerender(card({ ...feed, author: "Updated Host" }));
       expect(screen.getByText("Updated Host")).toBeVisible();
-      expectLibraryFade();
+      expectStaticReveal();
     },
   );
 
@@ -282,7 +274,7 @@ describe("Podcast cover reveals", () => {
     expect(screen.getByText("Continue episode")).toBeVisible();
     expect(withTiming).not.toHaveBeenCalled();
     fireEvent(screen.getByTestId("podcast-artwork-image"), "display");
-    expectLibraryFade();
+    expectStaticReveal();
   });
 
   it.each([false, true])(
@@ -307,7 +299,7 @@ describe("Podcast cover reveals", () => {
       } else {
         expect(placeholder()).toHaveStyle({ opacity: 1 });
         fireEvent(image, "display");
-        expectLibraryFade();
+        expectStaticReveal();
       }
     },
   );
@@ -327,7 +319,7 @@ describe("Podcast cover reveals", () => {
     act(() => onDisplay());
     expect(withTiming).not.toHaveBeenCalled();
     fireEvent(screen.getByTestId("podcast-artwork-image"), "display");
-    expectLibraryFade();
+    expectStaticReveal();
   });
 
   it.each(["missing", "unavailable"])(
@@ -346,7 +338,7 @@ describe("Podcast cover reveals", () => {
         expect(getRenderedImageUri()).toBe("managed-cover");
       }
       expect(screen.getByTestId("podcast-artwork-fallback")).toBeTruthy();
-      expectLibraryFade();
+      expectStaticReveal();
     },
   );
 
@@ -355,7 +347,7 @@ describe("Podcast cover reveals", () => {
     const oldDisplay = screen.getByTestId("podcast-artwork-image").props
       .onDisplay;
     fireEvent(screen.getByTestId("podcast-artwork-image"), "display");
-    expectLibraryFade();
+    expectStaticReveal();
     jest.mocked(withTiming).mockClear();
 
     view.rerender(<PodcastArtworkImage uri="new" revealOnDisplay />);
@@ -363,6 +355,6 @@ describe("Podcast cover reveals", () => {
     act(() => oldDisplay());
     expect(withTiming).not.toHaveBeenCalled();
     fireEvent(screen.getByTestId("podcast-artwork-image"), "display");
-    expectLibraryFade();
+    expectStaticReveal();
   });
 });

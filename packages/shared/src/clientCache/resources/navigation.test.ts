@@ -4,6 +4,7 @@ import { createCacheKey } from "../identity";
 import { createMemoryCacheStorage } from "../memoryStorage";
 import { CLIENT_CACHE_LIMITS, getCacheDisplayMs } from "../policies";
 import {
+  cacheSafeResourceUrl,
   navigationContinueResource,
   navigationSummaryResource,
   projectNavigationContinue,
@@ -76,6 +77,84 @@ async function restartWithRetainedContinue(age: number) {
   cache.setScope(scope);
   return { cache, storage, request, resource, key, scope, validatedAt, now };
 }
+
+describe("resource URL validation", () => {
+  it.each([
+    ["HTTPS://cdn.test/image?revision=1", "HTTPS://cdn.test/image?revision=1"],
+    ["/api/image?revision=1", "/api/image?revision=1"],
+    ["https:cover.png", "https:cover.png"],
+    [" \thttps://cdn.test/image ", " \thttps://cdn.test/image "],
+    ["//cdn.test/image", null],
+    ["https://person:password@cdn.test/image", null],
+    ["https://cdn.test/image?%74oken=secret", null],
+    ["data:image/png;base64,example", null],
+  ])("preserves the URL policy for %s", (input, expected) => {
+    expect(cacheSafeResourceUrl(input)).toBe(expected);
+  });
+
+  it("preserves empty and non-string input behavior", () => {
+    expect(cacheSafeResourceUrl(null)).toBeNull();
+    expect(cacheSafeResourceUrl(undefined)).toBeNull();
+    expect(cacheSafeResourceUrl("")).toBeNull();
+    expect(() => cacheSafeResourceUrl({})).toThrow();
+  });
+
+  it("reuses only successful bounded strings and evicts old verdicts", () => {
+    const OriginalURL = URL;
+    let parses = 0;
+    class CountingURL extends OriginalURL {
+      constructor(input: string | URL, base?: string | URL) {
+        super(input, base);
+        parses++;
+      }
+    }
+    vi.stubGlobal("URL", CountingURL);
+    try {
+      const good = "https://memo.test/cover?revision=1";
+      expect(cacheSafeResourceUrl(good)).toBe(good);
+      expect(cacheSafeResourceUrl(good)).toBe(good);
+      expect(parses).toBe(1);
+      const rejected = "https://memo.test/cover?signature=secret";
+      expect(cacheSafeResourceUrl(rejected)).toBeNull();
+      expect(cacheSafeResourceUrl(rejected)).toBeNull();
+      expect(parses).toBe(3);
+      const long = `https://memo.test/${"x".repeat(2048)}`;
+      expect(cacheSafeResourceUrl(long)).toBe(long);
+      expect(cacheSafeResourceUrl(long)).toBe(long);
+      expect(parses).toBe(5);
+      for (let index = 0; index < 512; index++)
+        cacheSafeResourceUrl(`https://memo.test/cover/${index}`);
+      const afterFill = parses;
+      cacheSafeResourceUrl("https://memo.test/cover/511");
+      expect(parses).toBe(afterFill);
+      expect(cacheSafeResourceUrl(good)).toBe(good);
+      expect(parses).toBe(afterFill + 1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("does not reuse a verdict across URL implementation changes", () => {
+    const OriginalURL = URL;
+    const good = "https://parser-change.test/cover";
+    expect(cacheSafeResourceUrl(good)).toBe(good);
+    class RejectingURL extends OriginalURL {
+      constructor(input: string | URL, base?: string | URL) {
+        super(input, base);
+        this.username = "blocked";
+      }
+    }
+    vi.stubGlobal("URL", RejectingURL);
+    try {
+      expect(cacheSafeResourceUrl(good)).toBeNull();
+      vi.stubGlobal("URL", undefined);
+      expect(cacheSafeResourceUrl(good)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(cacheSafeResourceUrl(good)).toBe(good);
+  });
+});
 
 describe("navigation read resources", () => {
   it("projects only display fields, keeps stable versioned thumbnail URLs, and strips signed URLs/error details", () => {

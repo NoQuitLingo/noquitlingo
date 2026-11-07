@@ -24,6 +24,7 @@ import {
 } from "../contracts";
 import {
   projectedRecord,
+  readCheckpointRecords,
   readLocalWindow,
   readRecord,
   readRecords,
@@ -227,7 +228,14 @@ export function podcastSubscriptionsLocalResource(
           (feedIds === undefined || feedIds.has(row.id)),
       ),
     async read(context) {
-      const checkpoint = await context.checkpoint(subscriptionCheckpoint);
+      // A failed compound read must not leave dependencies narrowed to an old
+      // membership. Keep subsequent record notifications conservative.
+      feedIds = undefined;
+      const { checkpoint, records } = await readCheckpointRecords(
+        context,
+        subscriptionCheckpoint,
+        "podcast-feeds",
+      );
       if (!checkpoint) {
         feedIds = new Set();
         return { complete: false };
@@ -235,7 +243,7 @@ export function podcastSubscriptionsLocalResource(
       const ids = (checkpoint.cursor as { ids: string[] }).ids;
       feedIds = new Set(ids);
       const rows = new Map(
-        (await readRecords(context, "podcast-feeds", ids)).map((row) => [
+        records.map((row) => [
           row.id,
           row.value as unknown as CachedPodcastFeed,
         ]),

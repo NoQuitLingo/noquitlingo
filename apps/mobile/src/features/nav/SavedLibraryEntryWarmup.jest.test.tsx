@@ -54,7 +54,7 @@ it("restores only bounded entry artwork, in saved feed order, without native ima
   try {
     await waitFor(() =>
       expect(restoreMobileCoverLease).toHaveBeenCalledWith(
-        "https://covers.test/feed-3",
+        "https://covers.test/feed-1",
         expect.any(AbortSignal),
       ),
     );
@@ -66,12 +66,14 @@ it("restores only bounded entry artwork, in saved feed order, without native ima
     expect(uris.filter((uri) => uri.includes("/feed-"))).toEqual([
       "https://covers.test/feed-7",
       "https://covers.test/feed-3",
+      "https://covers.test/feed-0",
+      "https://covers.test/feed-1",
     ]);
     const recent = uris.filter((uri) => uri.includes("/recent-"));
     expect(recent.length).toBeGreaterThan(0);
     expect(recent.length).toBeLessThanOrEqual(6);
     expect(recent).not.toContain("https://covers.test/recent-0");
-    expect(uris.length).toBeLessThanOrEqual(12);
+    expect(uris.length).toBeLessThanOrEqual(14);
     for (const [, signal] of calls) expect(signal).toBeInstanceOf(AbortSignal);
     expect(view.toJSON()).toBeNull();
   } finally {

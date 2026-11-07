@@ -101,8 +101,18 @@ export async function createMobileMediaFiles(
     },
     async open(id) {
       const uri = path(id);
-      const info = await FileSystem.getInfoAsync(uri);
-      if (!info.exists || info.isDirectory || !("size" in info)) return null;
+      let info: { exists: boolean; isDirectory?: boolean; size?: number };
+      try {
+        // SDK 57 exposes synchronous metadata for this owned local file. No
+        // image bytes are read, and a cache hit avoids another bridge turn.
+        info = new File(uri).info();
+      } catch {
+        // File.info rejects directories. Preserve the legacy miss/error
+        // boundary for those and for native metadata failures.
+        info = await FileSystem.getInfoAsync(uri);
+      }
+      if (!info.exists || info.isDirectory || typeof info.size !== "number")
+        return null;
       return { uri, bytes: info.size, release() {} };
     },
     async remove(id) {

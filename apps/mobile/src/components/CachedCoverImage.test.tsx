@@ -282,6 +282,60 @@ it("displays a scoped local file before refresh and never forwards credentials t
   expect(release).toHaveBeenCalledOnce();
 });
 
+it.each([false, true])(
+  "reuses unchanged image inputs when the final lease has transient=%s",
+  async (transient) => {
+    const descriptor = vi.spyOn(
+      await import("@lumoralingo/shared/client-cache"),
+      "createMediaDescriptor",
+    );
+    let finish!: (result: MediaReadResult) => void;
+    fixture.read.mockImplementation((_resource, options) => {
+      options?.onCached?.(cached());
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    render(<CachedCoverImage testID="cover" source={publicArtworkUri} />);
+    await waitFor(() =>
+      expect(screen.getByTestId("cover").props.source?.uri).toMatch(/^file:/),
+    );
+    const before = screen.getByTestId("cover").props;
+    const classifications = descriptor.mock.calls.length;
+    expect(classifications).toBeGreaterThan(0);
+    await act(async () => {
+      finish({ ...cached(), ...(transient ? { transient: true } : {}) });
+    });
+    const after = screen.getByTestId("cover").props;
+    expect(descriptor).toHaveBeenCalledTimes(classifications);
+    expect(after.onDisplay).toBe(before.onDisplay);
+    expect(after.onError).toBe(before.onError);
+    if (transient) {
+      expect(after.source.cacheKey).toBeUndefined();
+      expect(after.cachePolicy).toBe("none");
+    } else {
+      expect(after.source).toBe(before.source);
+      expect(after.cachePolicy).toBe("memory");
+    }
+  },
+);
+
+it("does not reuse the previous version's warm descriptor", async () => {
+  fixture.read.mockResolvedValueOnce(cached());
+  const view = render(
+    <CachedCoverImage testID="cover" source={publicArtworkUri} version={1} />,
+  );
+  await waitFor(() =>
+    expect(screen.getByTestId("cover").props.source?.uri).toMatch(/^file:/),
+  );
+  fixture.read.mockImplementation(neverRead);
+  view.rerender(
+    <CachedCoverImage testID="cover" source={publicArtworkUri} version={2} />,
+  );
+  expect(screen.getByTestId("cover").props.source).toBeNull();
+  await waitFor(() => expect(fixture.read).toHaveBeenCalledTimes(2));
+});
+
 it("keeps a remote fallback painted after long background/screen-off resume, but still withdraws on denial", async () => {
   // Storage/network failure may leave the native online fallback as the only
   // usable cover. Foreground refresh must not publish a null source first.

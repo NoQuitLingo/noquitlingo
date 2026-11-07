@@ -30,10 +30,17 @@ function open() {
       return database.prepare(sql).all(...args) as T[];
     },
   };
+  const serial = <T>(work: () => Promise<T>) => {
+    const operation = tail.then(work);
+    tail = operation.catch(() => undefined);
+    return operation;
+  };
   const driver: CacheSqlDatabase = {
-    ...connection,
+    run: (sql, args) => serial(() => connection.run(sql, args)),
+    all: <T>(sql: string, args?: readonly (string | number | null)[]) =>
+      serial(() => connection.all<T>(sql, args)),
     transaction<T>(work: Parameters<CacheSqlDatabase["transaction"]>[0]) {
-      const operation = tail.then(async () => {
+      return serial(async () => {
         database.exec("BEGIN IMMEDIATE");
         try {
           const result = await work(connection);
@@ -44,8 +51,6 @@ function open() {
           throw error;
         }
       });
-      tail = operation.catch(() => undefined);
-      return operation;
     },
   };
   return { database, driver };
@@ -168,6 +173,70 @@ it("persists media validators and durable clear generations, rejecting late writ
   expect(database.prepare("PRAGMA integrity_check").get()).toEqual({
     integrity_check: "ok",
   });
+});
+
+it("reads a healthy entry and its resource fence in one standalone statement", async () => {
+  const { driver } = open();
+  const index = await createSqliteMediaIndex(driver);
+  await index.invalidate("account-a", key(1));
+  await index.commit(entry(), 1, 100);
+  const transaction = vi.spyOn(driver, "transaction");
+  const statement = vi.spyOn(driver, "all");
+  expect(await index.read("account-a", key(1), 200)).toEqual({
+    generation: 1,
+    entry: { ...entry(), accessedAt: 200, lastModified: null },
+  });
+  expect(statement).toHaveBeenCalledOnce();
+  expect(transaction).not.toHaveBeenCalled();
+});
+
+it("reads an absent entry and its current resource fence without an explicit transaction", async () => {
+  const { driver } = open();
+  const index = await createSqliteMediaIndex(driver);
+  await index.invalidate("account-a", key(1));
+  const transaction = vi.spyOn(driver, "transaction");
+  const statement = vi.spyOn(driver, "all");
+  expect(await index.read("account-a", key(1), 200)).toEqual({
+    generation: 1,
+    entry: null,
+  });
+  expect(statement).toHaveBeenCalledTimes(2);
+  expect(transaction).not.toHaveBeenCalled();
+});
+
+it("does not publish an old miss when an entry and new fence arrive between statements", async () => {
+  const { driver } = open();
+  const index = await createSqliteMediaIndex(driver);
+  await index.read("account-a", key(2), 100);
+  const all = driver.all.bind(driver);
+  vi.spyOn(driver, "all").mockImplementationOnce(
+    async <T>(sql: string, args?: readonly (string | number | null)[]) => {
+      const rows = await all<T>(sql, args);
+      await index.invalidate("account-a", key(1));
+      await index.commit(entry({ etag: '"new"' }), 1, 100);
+      return rows;
+    },
+  );
+  expect(await index.read("account-a", key(1), 200)).toEqual({
+    generation: 1,
+    entry: {
+      ...entry({ etag: '"new"' }),
+      accessedAt: 200,
+      lastModified: null,
+    },
+  });
+});
+
+it("does not turn a corrupt access timestamp into a healthy hit", async () => {
+  const { driver, database } = open();
+  const index = await createSqliteMediaIndex(driver);
+  await index.commit(entry(), 0, 100);
+  database.exec("UPDATE media_entries SET accessedAt = -1");
+  expect(await index.read("account-a", key(1), 200)).toEqual({
+    generation: 0,
+    entry: null,
+  });
+  expect(await index.usage()).toEqual({ entries: 0, bytes: 0 });
 });
 
 it("refuses business/JSON databases and rebuilds only its own cache schema", async () => {

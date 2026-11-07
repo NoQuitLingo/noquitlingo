@@ -4,12 +4,13 @@ import type { NavigationRequest } from "../clientCache/resources/navigation";
 import {
   LOCAL_DATA_LIMITS,
   normalizeLocalSearch,
+  type LocalCheckpoint,
   type LocalCollection,
   type LocalCursor,
   type LocalReadContext,
   type LocalRecord,
 } from "./contracts";
-import { localValue } from "./validation";
+import { localCheckpointIds, localValue } from "./validation";
 
 /** Call only after a domain allowlist projection. Undefined optional fields are
  * omitted exactly as on the wire; no arbitrary HTTP payload may use this seam. */
@@ -64,6 +65,31 @@ export async function readRecords(
     );
   }
   return rows;
+}
+/** Keep the first bounded membership page in one storage snapshot when the
+ * adapter supports it. Remainders use that same checkpoint's IDs, not a new one. */
+export async function readCheckpointRecords(
+  context: LocalReadContext,
+  checkpointId: string,
+  collection: LocalCollection,
+) {
+  let checkpoint: LocalCheckpoint | null;
+  let records: LocalRecord[] = [];
+  let offset = 0;
+  if (context.checkpointIdPage) {
+    ({ checkpoint, records } = await context.checkpointIdPage({
+      checkpointId,
+      collection,
+      limit: LOCAL_DATA_LIMITS.page,
+    }));
+    offset = LOCAL_DATA_LIMITS.page;
+  } else {
+    checkpoint = await context.checkpoint(checkpointId);
+  }
+  if (!checkpoint) return { checkpoint, records };
+  const ids = localCheckpointIds(checkpoint);
+  const remaining = await readRecords(context, collection, ids.slice(offset));
+  return { checkpoint, records: [...records, ...remaining] };
 }
 export async function readLocalWindow(
   context: LocalReadContext,

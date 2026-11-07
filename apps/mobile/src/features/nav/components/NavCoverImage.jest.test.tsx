@@ -2,6 +2,7 @@ import React from "react";
 import { act, render, screen } from "@testing-library/react-native";
 import { authService } from "@lumoralingo/api";
 import { NavCoverAuthBoundary } from "./NavCoverAuthBoundary";
+import { ScreenContentActivityContext } from "../../../navigation/ScreenContentActivityContext";
 import { CoverCard } from "../../../components/nav/NavCards";
 
 let mockScope: string | null = "account-a";
@@ -90,6 +91,29 @@ it("updates only the image leaf, keeping the URL and dashboard body stable", asy
     mockListener?.(null);
   });
   expect(source()).toEqual({ uri });
+});
+
+it("retires the image owner while its retained screen is inactive, then restores it", async () => {
+  const tree = (active: boolean) => (
+    <ScreenContentActivityContext.Provider value={active}>
+      <NavCoverAuthBoundary>
+        <Body />
+      </NavCoverAuthBoundary>
+    </ScreenContentActivityContext.Provider>
+  );
+  const view = render(tree(true));
+  await act(async () => {});
+  expect(source().uri).toBe(uri);
+  view.rerender(tree(false));
+  expect(screen.queryByTestId("cover-source")).toBeNull();
+  await act(async () => {
+    mockListener?.("renewed-while-hidden");
+  });
+  view.rerender(tree(true));
+  expect(source()).toEqual({
+    uri,
+    headers: { Authorization: "Bearer renewed-while-hidden" },
+  });
 });
 
 it("does not send backend credentials to publisher artwork", async () => {

@@ -62,6 +62,54 @@ function barrier() {
   return { promise, release };
 }
 
+it("fences compound checkpoint reads before and after an A-to-B-to-A admission", async () => {
+  const { storage, runtime, context: oldContext } = await fixture("sqlite");
+  await oldContext.commit({
+    origin: "remote",
+    upserts: [projectedRecord("podcast-feeds", "1", { id: 1 })],
+    checkpoint: {
+      id: "membership",
+      recipe: 1,
+      cursor: { ids: ["1"] },
+      coverage: "complete",
+      snapshot: null,
+      synchronizedAt: 1,
+    },
+  });
+  const original = storage.checkpointIdPage!.bind(storage);
+  const entered = barrier(),
+    completion = barrier();
+  const reads = vi
+    .spyOn(storage, "checkpointIdPage")
+    .mockImplementationOnce(async (scope, query, signal) => {
+      const page = await original(scope, query, signal);
+      entered.release();
+      await completion.promise;
+      return page;
+    });
+  const query = {
+    checkpointId: "membership",
+    collection: "podcast-feeds" as const,
+    limit: 1,
+  };
+  const pending = oldContext.checkpointIdPage!(query);
+  const rejected = expect(pending).rejects.toMatchObject({ code: "retired" });
+  await entered.promise;
+  expect(reads).toHaveBeenCalledWith(scopeA, query, oldContext.signal);
+  runtime.setScope(scopeB);
+  await runtime.context();
+  runtime.setScope(scopeA);
+  const current = await runtime.context();
+  completion.release();
+  await rejected;
+  reads.mockClear();
+  await expect(oldContext.checkpointIdPage!(query)).rejects.toMatchObject({
+    code: "retired",
+  });
+  expect(reads).not.toHaveBeenCalled();
+  expect((await current.checkpointIdPage!(query)).records).toHaveLength(1);
+});
+
 describe.each(["sqlite", "indexeddb"] as const)(
   "runtime display search on real %s storage",
   (adapter) => {

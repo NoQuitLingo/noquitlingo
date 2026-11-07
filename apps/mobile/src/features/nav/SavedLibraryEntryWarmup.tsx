@@ -50,7 +50,8 @@ export function SavedLibraryEntryWarmup() {
       .map((item) => resolveSourceListCoverUrl(item));
     const feeds = counts.data
       ? sortPodcastFeedsByAccessCount(saved.feeds ?? [], counts.data)
-          .slice(0, 2)
+          // Include the next grid row even when only part of its artwork is visible.
+          .slice(0, 4)
           .map((feed) => resolvePodcastArtworkImageUrl(feed, resolveAssetUrl))
       : [];
     const visibleContinue = Math.max(1, Math.ceil((width - 32) / 140));

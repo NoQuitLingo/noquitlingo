@@ -2,10 +2,10 @@ import { useCallback, useMemo, type SetStateAction } from "react";
 import { usePodcastPlaylistsReadModel } from "@lumoralingo/shared";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 
-/** Both visible and neighboring surfaces observe committed business records.
- * The application coordinator owns refresh/preparation and connectivity. */
-export function useMobilePodcastPlaylists(_enabled = true) {
-  const local = usePodcastPlaylistsReadModel();
+/** Neighboring surfaces still observe committed records. Only a visible tab or
+ * picker requests its own refresh; background preparation has another owner. */
+export function useMobilePodcastPlaylists(synchronize = true) {
+  const local = usePodcastPlaylistsReadModel(synchronize);
   const playlists = useMemo(
     () =>
       (local.data ?? []).map((item): PodcastPlaylist => ({

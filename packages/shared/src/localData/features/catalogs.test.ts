@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { createSqliteLocalDataStorage } from "../sqliteStorage";
 import type { LocalReadContext } from "../contracts";
@@ -7,17 +7,19 @@ import { createCacheScope } from "../../clientCache/identity";
 import {
   ingestPodcastRecords,
   podcastFeedLocalResource,
+  podcastSubscriptionsLocalResource,
   synchronizePodcastFeed,
 } from "./podcast";
 import { libraryPageLocalResource, synchronizeLibraryPage } from "./library";
 import { projectSourceShelfItem } from "../../clientCache/resources/sourceLibrary";
 import { projectSourceOpenTarget } from "../../utils/sourceOpenTarget";
+import { projectedRecord } from "../records";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
   databases.splice(0).forEach((database) => database.close());
 });
-async function context(): Promise<LocalReadContext> {
+async function context(compound = false): Promise<LocalReadContext> {
   const database = new DatabaseSync(":memory:");
   databases.push(database);
   const sql: CacheSqlConnection = {
@@ -49,6 +51,15 @@ async function context(): Promise<LocalReadContext> {
     signal: new AbortController().signal,
     query: (query) => storage.query(scope, query),
     checkpoint: (id) => storage.checkpoint(scope, id),
+    ...(compound
+      ? {
+          checkpointIdPage: (
+            query: Parameters<
+              NonNullable<LocalReadContext["checkpointIdPage"]>
+            >[0],
+          ) => storage.checkpointIdPage!(scope, query),
+        }
+      : {}),
     commit: (batch) => storage.apply(scope, generation, batch),
   };
 }
@@ -63,6 +74,89 @@ const episode = (id: number) => ({
 });
 
 describe("retained catalog journeys", () => {
+  it.each([false, true])(
+    "preserves subscription membership across bounded reads (compound %s)",
+    async (compound) => {
+      const ctx = await context(compound);
+      const resource = podcastSubscriptionsLocalResource(async () => {
+        throw new Error("offline");
+      });
+      expect(await resource.read(ctx)).toEqual({ complete: false });
+      const checkpoint = {
+        id: "podcast:subscriptions",
+        recipe: 1,
+        cursor: { ids: [] as string[] },
+        coverage: "complete" as const,
+        snapshot: null,
+        synchronizedAt: 1,
+      };
+      await ctx.commit({ origin: "remote", checkpoint });
+      expect(await resource.read(ctx)).toEqual({ data: [], complete: true });
+      const numbers = Array.from({ length: 205 }, (_, i) => i + 1);
+      const rows = numbers.map((id) =>
+        projectedRecord("podcast-feeds", String(id), {
+          id,
+          title: `Feed ${id}`,
+        }),
+      );
+      for (let offset = 0; offset < rows.length; offset += 200)
+        await ctx.commit({
+          origin: "remote",
+          upserts: rows.slice(offset, offset + 200),
+        });
+      const ordered = [...numbers].reverse();
+      await ctx.commit({
+        origin: "remote",
+        checkpoint: { ...checkpoint, cursor: { ids: ordered.map(String) } },
+      });
+      let value = await resource.read(ctx);
+      expect(value.data?.map((feed) => feed.id)).toEqual(ordered);
+      expect(value.complete).toBe(true);
+      await ctx.commit({
+        origin: "remote",
+        checkpoint: {
+          ...checkpoint,
+          cursor: { ids: ["missing", "2", "1", "2"] },
+        },
+      });
+      value = await resource.read(ctx);
+      expect(value.data?.map((feed) => feed.id)).toEqual([2, 1, 2]);
+      expect(value.complete).toBe(false);
+    },
+  );
+  it("does not hide a failed compound read behind fallback or stale membership dependencies", async () => {
+    const ctx = await context(true);
+    await ctx.commit({
+      origin: "remote",
+      upserts: [projectedRecord("podcast-feeds", "1", { id: 1, title: "One" })],
+      checkpoint: {
+        id: "podcast:subscriptions",
+        recipe: 1,
+        cursor: { ids: ["1"] },
+        coverage: "complete",
+        snapshot: null,
+        synchronizedAt: 1,
+      },
+    });
+    const resource = podcastSubscriptionsLocalResource(async () => {
+      throw new Error("offline");
+    });
+    await resource.read(ctx);
+    const change = {
+      scope: ctx.scope,
+      generation: 1,
+      kind: "commit" as const,
+      collections: ["podcast-feeds" as const],
+      records: [{ collection: "podcast-feeds" as const, id: "2" }],
+    };
+    expect(resource.shouldReread?.(change)).toBe(false);
+    const failure = new Error("storage failure");
+    ctx.checkpointIdPage = vi.fn().mockRejectedValue(failure);
+    const fallback = vi.spyOn(ctx, "checkpoint");
+    await expect(resource.read(ctx)).rejects.toBe(failure);
+    expect(fallback).not.toHaveBeenCalled();
+    expect(resource.shouldReread?.(change)).toBe(true);
+  });
   it("opens all five acquired pages while head synchronization fails offline", async () => {
     const ctx = await context();
     const request = async (url: string) => {

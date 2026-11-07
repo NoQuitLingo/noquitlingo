@@ -5,6 +5,8 @@ import {
   LocalDataError,
   normalizeLocalSearch,
   type LocalBatch,
+  type LocalCheckpoint,
+  type LocalCheckpointIdPageQuery,
   type LocalCollection,
   type LocalQuery,
   type LocalRecord,
@@ -136,6 +138,23 @@ export function localQuery(value: unknown): LocalQuery {
     };
   }
   return result;
+}
+/** Only declared ID-membership checkpoints use the compound read seam. */
+export function localCheckpointIds(checkpoint: LocalCheckpoint): string[] {
+  const ids = object(checkpoint.cursor).ids;
+  if (!Array.isArray(ids) || ids.length > 20_000) invalid();
+  return (ids as unknown[]).map((id) => localString(id));
+}
+export function localCheckpointIdPageQuery(
+  value: unknown,
+): LocalCheckpointIdPageQuery {
+  const input = object(value);
+  const query = localQuery(input);
+  return {
+    checkpointId: localString(input.checkpointId),
+    collection: query.collection,
+    limit: query.limit,
+  };
 }
 export function localBatch(value: unknown): LocalBatch {
   const input = object(value);

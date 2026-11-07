@@ -38,7 +38,11 @@ export function usePodcastFavoritesReadModel(
     synchronize,
   });
 }
-export function usePodcastPlaylistsReadModel() {
+export function usePodcastPlaylistsReadModel(synchronize = true) {
   const resource = useMemo(podcastPlaylistsLocalResource, []);
-  return useLocalDataResource({ runtime: requiredRuntime(), resource });
+  return useLocalDataResource({
+    runtime: requiredRuntime(),
+    resource,
+    synchronize,
+  });
 }

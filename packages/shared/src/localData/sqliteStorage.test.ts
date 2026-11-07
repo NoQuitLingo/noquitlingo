@@ -7,6 +7,7 @@ import type {
   CacheSqlDatabase,
 } from "../clientCache/sqliteStorage";
 import type { LocalRecord } from "./contracts";
+import { createLocalSqliteFixture } from "./testing/sqliteFixture";
 
 const databases: DatabaseSync[] = [];
 function open() {
@@ -57,6 +58,156 @@ afterEach(() => {
 });
 
 describe("durable local record contract", () => {
+  it("reads bounded checkpoint ID positions without filling missing rows or crossing scopes", async () => {
+    const { db, driver, storage: opening } = open();
+    const storage = await opening;
+    const generation = await storage.admit(scope);
+    const checkpoint = {
+      id: "test:membership",
+      recipe: 1,
+      cursor: { ids: ["missing", "b", "a"] },
+      coverage: "complete" as const,
+      snapshot: "one",
+      synchronizedAt: 1,
+    };
+    await storage.apply(scope, generation, {
+      origin: "remote",
+      upserts: [record("a"), record("b")],
+      checkpoint,
+    });
+    const other = createCacheScope("https://example.test", "saved-account-b");
+    await storage.apply(other, await storage.admit(other), {
+      origin: "remote",
+      upserts: [record("missing", "foreign")],
+      checkpoint,
+    });
+    const queuedRead = vi.spyOn(driver, "all");
+    const transaction = vi.spyOn(driver, "transaction");
+    const query = {
+      checkpointId: checkpoint.id,
+      collection: "notes" as const,
+      limit: 2,
+    };
+    const page = await storage.checkpointIdPage!(scope, query);
+    expect(page.checkpoint).toEqual(checkpoint);
+    expect(page.records.map((row) => row.id)).toEqual(["b"]);
+    expect(queuedRead).not.toHaveBeenCalled();
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(
+      await storage.checkpointIdPage!(scope, {
+        ...query,
+        checkpointId: "absent",
+      }),
+    ).toEqual({ checkpoint: null, records: [] });
+    for (const limit of [0, 201]) {
+      await expect(
+        storage.checkpointIdPage!(scope, { ...query, limit }),
+      ).rejects.toMatchObject({ code: "invalid-data" });
+    }
+    db.prepare(
+      "UPDATE local_checkpoints SET payload = ? WHERE scope = ? AND id = ?",
+    ).run(
+      JSON.stringify({ ...checkpoint, cursor: { ids: [42] } }),
+      scope,
+      checkpoint.id,
+    );
+    await expect(storage.checkpointIdPage!(scope, query)).rejects.toMatchObject(
+      { code: "invalid-data" },
+    );
+  });
+  it("keeps a queued replacement outside the checkpoint and first-record snapshot", async () => {
+    const fixture = await createLocalSqliteFixture();
+    try {
+      const storage = fixture.storage;
+      const generation = await storage.admit(scope);
+      const checkpoint = {
+        id: "test:membership",
+        recipe: 1,
+        cursor: { ids: ["a"] },
+        coverage: "complete" as const,
+        snapshot: "old",
+        synchronizedAt: 1,
+      };
+      await storage.apply(scope, generation, {
+        origin: "remote",
+        upserts: [record("a", "old")],
+        checkpoint,
+      });
+      const query = {
+        checkpointId: checkpoint.id,
+        collection: "notes" as const,
+        limit: 1,
+      };
+      const first = storage.checkpointIdPage!(scope, query);
+      const replacement = storage.apply(scope, generation, {
+        origin: "remote",
+        upserts: [record("a", "new")],
+        checkpoint: { ...checkpoint, snapshot: "new" },
+      });
+      expect(await first).toMatchObject({
+        checkpoint: { snapshot: "old" },
+        records: [{ value: { text: "old" } }],
+      });
+      await replacement;
+      expect(await storage.checkpointIdPage!(scope, query)).toMatchObject({
+        checkpoint: { snapshot: "new" },
+        records: [{ value: { text: "new" } }],
+      });
+    } finally {
+      fixture.close();
+    }
+  });
+  it("does not start the record SELECT after compound-read cancellation", async () => {
+    const { connection, driver, storage: opening } = open();
+    const storage = await opening;
+    const generation = await storage.admit(scope);
+    await storage.apply(scope, generation, {
+      origin: "remote",
+      upserts: [record("a")],
+      checkpoint: {
+        id: "test:membership",
+        recipe: 1,
+        cursor: { ids: ["a"] },
+        coverage: "complete",
+        snapshot: null,
+        synchronizedAt: 1,
+      },
+    });
+    const query = {
+      checkpointId: "test:membership",
+      collection: "notes" as const,
+      limit: 1,
+    };
+    const alreadyAborted = new AbortController();
+    alreadyAborted.abort();
+    const transactions = vi.spyOn(driver, "transaction");
+    await expect(
+      storage.checkpointIdPage!(scope, query, alreadyAborted.signal),
+    ).rejects.toMatchObject({ code: "retired" });
+    expect(transactions).not.toHaveBeenCalled();
+    const controller = new AbortController();
+    const all = connection.all.bind(connection);
+    const statements = vi
+      .spyOn(connection, "all")
+      .mockImplementation(
+        async <T>(
+          sql: string,
+          values?: Parameters<CacheSqlConnection["all"]>[1],
+        ) => {
+          const rows = await all<T>(sql, values);
+          controller.abort();
+          return rows;
+        },
+      );
+    await expect(
+      storage.checkpointIdPage!(scope, query, controller.signal),
+    ).rejects.toMatchObject({ code: "retired" });
+    expect(statements).toHaveBeenCalledTimes(1);
+    statements.mockRestore();
+    expect(
+      (await storage.checkpointIdPage!(scope, query)).records,
+    ).toHaveLength(1);
+  });
   it("normalizes v2 inclusion ordering without changing saved work or the active checkpoint", async () => {
     const { db, driver, storage: opening } = open();
     const storage = await opening;

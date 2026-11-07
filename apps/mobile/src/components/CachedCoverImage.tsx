@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { Image, type ImageProps, type ImageSource } from "expo-image";
 import { useMobileCachedImage } from "../hooks/useMobileCachedImage";
 import {
@@ -83,36 +89,44 @@ export function CachedCoverImageView({
   }, [uri, materialIdentity, onMaterialArtwork]);
   const display = useRef({ identity, uri });
   display.current = { identity, uri };
+  // expo-image is pure: a lease/status-only update need not update its native
+  // source or handlers. URI, credentials and cache eligibility still invalidate.
+  const nativeSource = useMemo(
+    () =>
+      uri
+        ? {
+            ...source,
+            uri,
+            headers: uri === source.uri ? source.headers : undefined,
+            cacheKey: transient ? undefined : JSON.stringify([identity, uri]),
+          }
+        : null,
+    [source, uri, identity, transient],
+  );
+  const handleDisplay = useCallback(() => {
+    if (
+      !uri ||
+      display.current.identity !== identity ||
+      display.current.uri !== uri
+    )
+      return;
+    onDisplay?.();
+    onSettled?.();
+  }, [uri, identity, onDisplay, onSettled]);
+  const { failed } = model.actions;
+  const handleError = useCallback(() => {
+    failed();
+  }, [failed]);
   return (
     <Image
       {...props}
-      source={
-        uri
-          ? {
-              ...source,
-              uri,
-              headers: uri === source.uri ? source.headers : undefined,
-              cacheKey: transient ? undefined : JSON.stringify([identity, uri]),
-            }
-          : null
-      }
+      source={nativeSource}
       // The scoped owner handles disk and network exactly once. Display-only
       // response bytes must not enter a second native cache.
       cachePolicy={transient || model.managedCover ? "none" : "memory"}
       recyclingKey={identity}
-      onDisplay={() => {
-        if (
-          !uri ||
-          display.current.identity !== identity ||
-          display.current.uri !== uri
-        )
-          return;
-        onDisplay?.();
-        onSettled?.();
-      }}
-      onError={() => {
-        model.actions.failed();
-      }}
+      onDisplay={handleDisplay}
+      onError={handleError}
     />
   );
 }

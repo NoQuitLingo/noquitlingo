@@ -17,6 +17,8 @@ const fixture = vi.hoisted(() => ({
   read: vi.fn(),
   move: vi.fn(),
   remove: vi.fn(),
+  info: vi.fn(),
+  legacyInfo: vi.fn(),
   sequence: 1,
 }));
 const root = "file:///documents/client-content/client-media/files/";
@@ -27,6 +29,9 @@ vi.mock("expo-file-system", () => ({
   FileMode: { WriteOnly: 1, ReadOnly: 2 },
   File: class {
     constructor(private uri: string) {}
+    info() {
+      return fixture.info(this.uri);
+    }
     create() {
       if (fixture.files.has(this.uri)) throw new Error("Exists");
       fixture.files.set(this.uri, new Uint8Array());
@@ -68,14 +73,7 @@ vi.mock("expo-file-system/legacy", () => ({
     [...fixture.files.keys()]
       .filter((key) => key.startsWith(directory))
       .map((key) => key.slice(directory.length)),
-  getInfoAsync: async (uri: string) =>
-    fixture.files.has(uri)
-      ? {
-          exists: true,
-          isDirectory: false,
-          size: fixture.files.get(uri)!.length,
-        }
-      : { exists: false },
+  getInfoAsync: (uri: string) => fixture.legacyInfo(uri),
 }));
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
 beforeEach(() => {
@@ -84,6 +82,15 @@ beforeEach(() => {
   fixture.write.mockReset();
   fixture.read.mockReset();
   fixture.close.mockClear();
+  const info = (uri: string) =>
+    fixture.files.has(uri)
+      ? { exists: true, size: fixture.files.get(uri)!.length }
+      : { exists: false };
+  fixture.info.mockReset().mockImplementation(info);
+  fixture.legacyInfo.mockReset().mockImplementation(async (uri: string) => ({
+    ...info(uri),
+    isDirectory: false,
+  }));
   fixture.move
     .mockReset()
     .mockImplementation(async ({ from, to }: { from: string; to: string }) => {
@@ -112,6 +119,24 @@ it("writes complete native bytes, closes the handle and atomically publishes the
   expect(await files.list()).toEqual([id]);
   await files.remove(id);
   expect(await files.open(id)).toBeNull();
+  expect(fixture.legacyInfo).not.toHaveBeenCalled();
+});
+
+it("preserves legacy directory misses and metadata errors when the synchronous API rejects", async () => {
+  const files = await createMobileMediaFiles();
+  const id = `${"f".repeat(32)}.image`;
+  fixture.info.mockImplementation(() => {
+    throw new Error("native metadata rejected");
+  });
+  fixture.legacyInfo.mockResolvedValueOnce({
+    exists: true,
+    isDirectory: true,
+    size: 0,
+  });
+  expect(await files.open(id)).toBeNull();
+  const denied = new Error("native read unavailable");
+  fixture.legacyInfo.mockRejectedValueOnce(denied);
+  await expect(files.open(id)).rejects.toBe(denied);
 });
 
 it("never reaches native file APIs for unowned paths and never removes explicit downloads", async () => {

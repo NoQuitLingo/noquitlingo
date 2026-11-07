@@ -9,6 +9,7 @@ import {
   normalizeLocalSearch,
   type LocalBatch,
   type LocalChange,
+  type LocalCheckpointIdPageQuery,
   type LocalCommand,
   type LocalDataStorage,
   type LocalReadContext,
@@ -258,6 +259,20 @@ export class LocalDataRuntime {
         check();
         return result;
       },
+      ...(storage.checkpointIdPage
+        ? {
+            checkpointIdPage: async (query: LocalCheckpointIdPageQuery) => {
+              check();
+              const result = await storage.checkpointIdPage!(
+                admission.scope,
+                query,
+                signal,
+              );
+              check();
+              return result;
+            },
+          }
+        : {}),
       commit: async (batch) => {
         check();
         const result = await storage.apply(

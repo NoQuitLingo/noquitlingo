@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { MediaReadCache } from "./mediaReadCache";
 import { createFileMediaStorage } from "./fileMediaStorage";
-import type { MediaEntry, MediaFiles, MediaIndex } from "./types";
+import type { MediaEntry, MediaFile, MediaFiles, MediaIndex } from "./types";
 
 afterEach(() => vi.useRealTimers());
 const key = (id: number) => id.toString(16).padStart(64, "0");
@@ -113,6 +113,7 @@ function harness() {
     cache,
     storage,
     index,
+    files,
     read,
     commit,
     entries,
@@ -126,6 +127,30 @@ function harness() {
     },
   };
 }
+
+it("releases a file opened after its read consumer was cancelled", async () => {
+  const h = harness();
+  (
+    await h.cache.read({ key: key(0), fetch: async () => response() })
+  ).file?.release();
+  const entered = deferred<void>();
+  const file = deferred<MediaFile>();
+  h.files.open = async () => {
+    entered.resolve();
+    return file.promise;
+  };
+  const controller = new AbortController();
+  const pending = expect(
+    h.storage.read("alice", key(0), Date.now(), controller.signal),
+  ).rejects.toMatchObject({ code: "obsolete" });
+  await entered.promise;
+  controller.abort();
+  const release = vi.fn();
+  file.resolve({ uri: "file:late", bytes: bytes.length, release });
+  await pending;
+  expect(release).toHaveBeenCalledOnce();
+  h.cache.dispose();
+});
 
 it("recovers cached covers after a late successful write without clearing files", async () => {
   vi.useFakeTimers();
@@ -939,6 +964,11 @@ it("removes queued reads and a queued write on account ABA before native work ca
   await vi.advanceTimersByTimeAsync(0);
   expect(h.read).toHaveBeenCalledTimes(9);
   expect(h.commit).not.toHaveBeenCalled();
+  // Seven calls had already entered file storage's own queue. Cancelling the
+  // outer admission alone must not let those old reads reach the native index.
+  expect(
+    vi.mocked(h.index.read).mock.calls.map(([, resourceKey]) => resourceKey),
+  ).toEqual([key(0), key(1)]);
   const current = await h.cache.read({
     key: key(40),
     fetch: async () => response(),

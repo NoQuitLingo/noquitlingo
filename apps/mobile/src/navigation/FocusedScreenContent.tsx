@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useIsFocused, usePathname } from "expo-router";
 import { Freeze } from "react-freeze";
+import { ScreenContentActivityContext } from "./ScreenContentActivityContext";
 
 /** Keep account/security owners above this boundary and key it by admission epoch. */
 export function FocusedScreenContent({ children }: { children: ReactNode }) {
@@ -18,18 +19,19 @@ export function FocusedScreenContent({ children }: { children: ReactNode }) {
   const keepReturnVisible =
     lastFocusedPath.current !== null &&
     (pathname === lastFocusedPath.current || isPlayer);
-  const [frozen, setFrozen] = useState(!focused);
+  const active = focused || keepReturnVisible;
+  const [frozen, setFrozen] = useState(!active);
 
   useEffect(() => {
-    // Like native screens' delayed freeze, allow blur callbacks and their final
-    // visibility update to commit before pausing retained view subscriptions.
-    const timer = setTimeout(() => setFrozen(!focused), 0);
+    // Defer from actual visibility, not focus alone: the global route may move
+    // after blur. Consumers must see inactive once before the subtree freezes.
+    const timer = setTimeout(() => setFrozen(!active), 0);
     return () => clearTimeout(timer);
-  }, [focused]);
+  }, [active]);
 
   return (
-    <Freeze freeze={!focused && frozen && !keepReturnVisible}>
-      {children}
-    </Freeze>
+    <ScreenContentActivityContext.Provider value={active}>
+      <Freeze freeze={!active && frozen}>{children}</Freeze>
+    </ScreenContentActivityContext.Provider>
   );
 }

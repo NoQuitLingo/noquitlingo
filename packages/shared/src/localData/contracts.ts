@@ -70,6 +70,15 @@ export interface LocalCheckpoint {
   snapshot: string | null;
   synchronizedAt: number;
 }
+export interface LocalCheckpointIdPageQuery {
+  checkpointId: string;
+  collection: LocalCollection;
+  limit: number;
+}
+export interface LocalCheckpointIdPage {
+  checkpoint: LocalCheckpoint | null;
+  records: LocalRecord[];
+}
 export interface LocalOperation {
   id: string;
   command: string;
@@ -124,6 +133,13 @@ export interface LocalDataStorage {
   generation(scope: string): Promise<number>;
   query(scope: string, query: LocalQuery): Promise<LocalPage>;
   checkpoint(scope: string, id: string): Promise<LocalCheckpoint | null>;
+  /** One storage snapshot of a checkpoint and its first limit cursor.ids
+   * positions (not first limit existing rows). Optional bounded read fast path. */
+  checkpointIdPage?(
+    scope: string,
+    query: LocalCheckpointIdPageQuery,
+    signal?: AbortSignal,
+  ): Promise<LocalCheckpointIdPage>;
   apply(
     scope: string,
     generation: number,
@@ -158,6 +174,9 @@ export interface LocalReadContext {
   refreshRequested?: boolean;
   query(query: LocalQuery): Promise<LocalPage>;
   checkpoint(id: string): Promise<LocalCheckpoint | null>;
+  checkpointIdPage?(
+    query: LocalCheckpointIdPageQuery,
+  ): Promise<LocalCheckpointIdPage>;
   commit(batch: LocalBatch): Promise<LocalCommit>;
 }
 export interface LocalResource<T> {

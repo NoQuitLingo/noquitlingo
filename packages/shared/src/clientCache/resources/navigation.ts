@@ -113,12 +113,31 @@ function optionalNumbers(
       to[key] = from[key] === null ? null : number(from[key]);
 }
 
+const MAX_URL_MEMO_ENTRIES = 512;
+const MAX_URL_MEMO_LENGTH = 2048;
+// A bounded lexical verdict memo, not content or authentication admission.
+// Only already-admitted raw strings are retained; never persist or log them.
+const admittedResourceUrls = new Set<string>();
+let resourceUrlParser: typeof URL | undefined;
+
 /** Stable public/backend resource URLs only; credentials/signatures never enter JSON storage. */
 export function cacheSafeResourceUrl(value: unknown): string | null {
   if (value === null || value === undefined || value === "") return null;
   const raw = string(value);
   try {
-    const url = new URL(raw, "https://cache-resource.invalid");
+    const Parser = URL;
+    if (resourceUrlParser !== Parser) {
+      admittedResourceUrls.clear();
+      resourceUrlParser = Parser;
+    }
+    const memoizable = raw.length <= MAX_URL_MEMO_LENGTH;
+    if (memoizable && admittedResourceUrls.has(raw)) return raw;
+    // The mobile URL implementation eagerly parses a supplied base even for
+    // absolute URLs. Ambiguous scheme forms and relative URLs still need it.
+    const url = new Parser(
+      raw,
+      /^https?:\/\//i.test(raw) ? undefined : "https://cache-resource.invalid",
+    );
     if (
       !/^https?:$/.test(url.protocol) ||
       url.username ||
@@ -133,6 +152,13 @@ export function cacheSafeResourceUrl(value: unknown): string | null {
         )
       )
         return null;
+    }
+    if (memoizable) {
+      if (admittedResourceUrls.size >= MAX_URL_MEMO_ENTRIES) {
+        const oldest = admittedResourceUrls.values().next().value;
+        if (oldest !== undefined) admittedResourceUrls.delete(oldest);
+      }
+      admittedResourceUrls.add(raw);
     }
     return raw;
   } catch {

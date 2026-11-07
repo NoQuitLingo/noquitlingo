@@ -1,5 +1,6 @@
 import { createContext, useContext, type ComponentProps } from "react";
 import { CachedCoverImage } from "../../../components/CachedCoverImage";
+import { ScreenContentActivityContext } from "../../../navigation/ScreenContentActivityContext";
 import { buildSourceCoverImageSource } from "../../sources/sourceCoverImage";
 import {
   markStartupPhase,
@@ -17,6 +18,10 @@ type Props = Omit<ComponentProps<typeof CachedCoverImage>, "source"> & {
 
 export function NavCoverImage({ source, ...props }: Props) {
   const token = useContext(NavCoverAuthContext);
+  const active = useContext(ScreenContentActivityContext);
+  // Freezing React renders does not release an image's pending cache/fetch
+  // lease. Retire that leaf before freeze; keep the dashboard state itself.
+  if (!active) return null;
   return (
     <CachedCoverImage
       {...props}

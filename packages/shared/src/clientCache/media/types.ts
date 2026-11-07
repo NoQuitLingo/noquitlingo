@@ -92,6 +92,8 @@ export interface MediaStorage {
     scope: string,
     key: string,
     now: number,
+    /** Stop queued/next-stage work; already running native I/O still owns completion. */
+    signal?: AbortSignal,
   ): Promise<{
     generation: number;
     entry: MediaEntry | null;

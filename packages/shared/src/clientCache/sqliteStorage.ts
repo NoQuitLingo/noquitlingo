@@ -18,6 +18,8 @@ export interface CacheSqlConnection {
   all<T>(sql: string, values?: readonly CacheSqlValue[]): Promise<T[]>;
 }
 
+/** Standalone statements share the transaction owner's queue, never an
+ * unrelated caller's uncommitted transaction. */
 export interface CacheSqlDatabase extends CacheSqlConnection {
   /** Exclusive, serialized, short write transaction; rollback on any failure. */
   transaction<T>(

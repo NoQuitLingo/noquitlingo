@@ -4,10 +4,11 @@ import { DatabaseSync } from "node:sqlite";
 import type {
   CacheSqlConnection,
   CacheSqlDatabase,
+  CacheSqlValue,
 } from "@lumoralingo/shared/client-cache";
 
-/** One private connection and serialized short transaction queue per rebuildable
- * database. The schema initializer must verify its application_id before use. */
+/** One private connection and serialized statement/transaction queue per
+ * rebuildable database. The initializer must verify its application_id. */
 export async function createDesktopCacheDatabase<T>(
   databasePath: string,
   initialize: (driver: CacheSqlDatabase) => Promise<T>,
@@ -24,11 +25,18 @@ export async function createDesktopCacheDatabase<T>(
       return database.prepare(sql).all(...values) as T[];
     },
   };
+  const serial = <T>(work: () => Promise<T>): Promise<T> => {
+    if (closing) return Promise.reject(new Error("Client cache is closed"));
+    const task = tail.then(work);
+    tail = task.catch(() => undefined);
+    return task;
+  };
   const driver: CacheSqlDatabase = {
-    ...connection,
+    run: (sql, values) => serial(() => connection.run(sql, values)),
+    all: <T>(sql: string, values?: readonly CacheSqlValue[]) =>
+      serial(() => connection.all<T>(sql, values)),
     transaction<T>(work: (tx: CacheSqlConnection) => Promise<T>): Promise<T> {
-      if (closing) return Promise.reject(new Error("Client cache is closed"));
-      const task = tail.then(async () => {
+      return serial(async () => {
         database.exec("BEGIN IMMEDIATE");
         try {
           const result = await work(connection);
@@ -39,8 +47,6 @@ export async function createDesktopCacheDatabase<T>(
           throw error;
         }
       });
-      tail = task.catch(() => undefined);
-      return task;
     },
   };
   try {
