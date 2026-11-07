@@ -35,6 +35,7 @@ const mockReviewHub = {
   setLastReviewMode: jest.fn(),
   syncImageAuthToken: jest.fn(),
   flushClips: jest.fn(),
+  focused: true,
   scopeKey: null as string | null,
   push: jest.fn(),
 };
@@ -89,7 +90,9 @@ jest.mock("expo-router", () => {
   const { useEffect } = jest.requireActual<typeof import("react")>("react");
   return {
     useFocusEffect: (callback: () => void | (() => void)) => {
-      useEffect(callback, [callback]);
+      useEffect(() => {
+        if (mockReviewHub.focused) return callback();
+      }, [callback, mockReviewHub.focused]);
     },
     useLocalSearchParams: () => ({ tab: "reading" }),
     useRouter: () => ({ push: mockReviewHub.push }),
@@ -160,6 +163,7 @@ describe("ReviewHubScreen protected covers", () => {
     mockReviewQueries = createClientReadQueryClient(mockReviewCache);
     local = await createConsumerLocalDataFixture(mockReviewCache);
     mockReviewHub.imageAuthToken = null;
+    mockReviewHub.focused = true;
     mockReviewHub.scopeKey = null;
     mockReviewHub.push.mockReset();
     mockReviewHub.flushClips.mockReset();
@@ -208,14 +212,41 @@ describe("ReviewHubScreen protected covers", () => {
     jest.restoreAllMocks();
   });
 
-  const renderScreen = () =>
-    render(
-      <SafeAreaProvider initialMetrics={initialMetrics}>
-        <QueryClientProvider client={mockReviewQueries.client}>
-          <ReviewHubScreen />
-        </QueryClientProvider>
-      </SafeAreaProvider>,
+  const reviewScreen = () => (
+    <SafeAreaProvider initialMetrics={initialMetrics}>
+      <QueryClientProvider client={mockReviewQueries.client}>
+        <ReviewHubScreen />
+      </QueryClientProvider>
+    </SafeAreaProvider>
+  );
+  const renderScreen = () => render(reviewScreen());
+
+  it("retains the loaded cover across tab blur and a pending focus refresh", async () => {
+    const view = renderScreen();
+    await screen.findByText("Continue article review");
+    const cover = screen.getByTestId("review-cover-stage-reading");
+    const readingReply = await mockReviewHub.getReadingQueue();
+    let finishRefresh!: (value: typeof readingReply) => void;
+    mockReviewHub.getReadingQueue.mockReturnValue(
+      new Promise((resolve) => {
+        finishRefresh = resolve;
+      }),
     );
+
+    mockReviewHub.focused = false;
+    view.rerender(reviewScreen());
+    expect(screen.queryByTestId("review-cover-stage-reading")).toBe(cover);
+    expect(screen.queryByTestId("review-loading-cover")).toBeNull();
+
+    mockReviewHub.focused = true;
+    view.rerender(reviewScreen());
+    expect(screen.queryByTestId("review-cover-stage-reading")).toBe(cover);
+    expect(screen.queryByTestId("review-loading-cover")).toBeNull();
+
+    await act(async () => finishRefresh({ ...readingReply, due_count: 2 }));
+    await screen.findByText("2 due");
+    expect(screen.getByTestId("review-cover-stage-reading")).toBe(cover);
+  });
 
   it("keeps a healthy Article layout quiet when another queue fails, with one notice on explicit refresh", async () => {
     mockReviewHub.getPodcastInventory.mockRejectedValue(

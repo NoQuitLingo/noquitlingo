@@ -39,6 +39,7 @@ let stopMutations: () => void;
 let model: ReturnType<typeof useReviewHubReadModel>;
 let request: ReturnType<typeof vi.fn<NavigationRequest>>;
 let enabled: boolean;
+let active: boolean;
 let readingId: number;
 let pending: number;
 const seed = (path: string) => {
@@ -103,6 +104,7 @@ function Harness() {
     locale: "en-US",
     queryClient: queries.client,
     enabled,
+    active,
   });
   return <span>{model.data.reading?.items[0]?.title}</span>;
 }
@@ -136,6 +138,7 @@ beforeEach(async () => {
   local = await createHookLocalDataFixture(cache);
   stopMutations = bindClientCacheMutations(cache);
   enabled = true;
+  active = true;
   readingId = 11;
   pending = 0;
   request = vi.fn(async (path) => Response.json(seed(path)));
@@ -152,6 +155,38 @@ afterEach(async () => {
 });
 
 describe("review landing-page cache", () => {
+  it("keeps retained previews while inactive without polling live inventory", async () => {
+    pending = 1;
+    await mount();
+    const reading = model.data.reading;
+    expect(reading?.items[0]?.title).toBe("Saved reading");
+
+    await act(async () => {
+      active = false;
+      renderer?.update(<Harness />);
+    });
+    await flush();
+    request.mockClear();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8_000);
+    });
+    await flush();
+    expect(model.data.reading).toEqual(reading);
+    expect(model.data.loading).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+
+    await act(async () => {
+      active = true;
+      renderer?.update(<Harness />);
+    });
+    await flush();
+    expect(model.data.reading).toEqual(reading);
+    expect(request).toHaveBeenCalledWith(
+      "/api/podcast-review/inventory",
+      expect.any(Object),
+    );
+  });
+
   it("stores only three canonical previews, never schedules, assets, targets or sync status", async () => {
     await mount();
     expect(request).toHaveBeenCalledTimes(4);

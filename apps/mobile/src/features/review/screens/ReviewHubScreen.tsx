@@ -308,7 +308,7 @@ export default function ReviewHubScreen() {
     cache: getMobileClientCache(),
     request: authFetch,
     locale,
-    enabled: focused,
+    active: focused,
   });
   const data = useMemo<ReviewHubData>(
     () => ({

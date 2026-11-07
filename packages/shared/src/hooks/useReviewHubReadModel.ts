@@ -78,9 +78,12 @@ export function useReviewHubReadModel({
   locale,
   queryClient,
   enabled = true,
+  active = true,
   podcastEnabled = true,
 }: ReviewHubRuntime & {
   enabled?: boolean;
+  /** Pause automatic remote work without withdrawing retained local previews. */
+  active?: boolean;
   podcastEnabled?: boolean;
 }) {
   const client = useQueryClient(queryClient);
@@ -93,18 +96,21 @@ export function useReviewHubReadModel({
     resources.sentence,
     enabled,
     client,
+    { synchronize: active },
   );
   const reading = useLocalResourceModel(
     cache,
     resources.reading,
     enabled,
     client,
+    { synchronize: active },
   );
   const podcast = useLocalResourceModel(
     cache,
     resources.podcast,
     enabled && podcastEnabled,
     client,
+    { synchronize: active },
   );
   const deniedRef = useRef<string | null>(null);
   const [deniedOwner, setDeniedOwner] = useState<string | null>(null);
@@ -113,7 +119,11 @@ export function useReviewHubReadModel({
       queryKey: ["review-hub-live-sync", scope, epoch],
       meta: clientReadQueryMeta(scope, "review-preview"),
       enabled: Boolean(
-        enabled && podcastEnabled && scope && deniedOwner !== ownerKey,
+        enabled &&
+        active &&
+        podcastEnabled &&
+        scope &&
+        deniedOwner !== ownerKey,
       ),
       retry: false,
       staleTime: 0,
@@ -170,14 +180,19 @@ export function useReviewHubReadModel({
         deniedRef.current = ownerKey;
         setDeniedOwner(ownerKey);
         void client.cancelQueries(filters, { revert: false });
-      } else if (deniedRef.current !== ownerKey && enabled && podcastEnabled) {
+      } else if (
+        deniedRef.current !== ownerKey &&
+        enabled &&
+        active &&
+        podcastEnabled
+      ) {
         if (change.mode === "refresh") {
           void client.cancelQueries(filters, { revert: false });
           void client.invalidateQueries(filters);
         } else void client.resetQueries(filters);
       }
     });
-  }, [cache, client, scope, epoch, ownerKey, enabled, podcastEnabled]);
+  }, [cache, client, scope, epoch, ownerKey, enabled, active, podcastEnabled]);
   const previousSync = useRef<{ scope: string | null; key: string } | null>(
     null,
   );
@@ -185,6 +200,9 @@ export function useReviewHubReadModel({
   const revalidatePodcast = podcast.actions.revalidate;
   useEffect(() => {
     if (
+      !enabled ||
+      !active ||
+      !podcastEnabled ||
       !scope ||
       cache.getAdmission() !== admission ||
       !live.data ||
@@ -210,6 +228,9 @@ export function useReviewHubReadModel({
     ownerKey,
     admission,
     revalidatePodcast,
+    enabled,
+    active,
+    podcastEnabled,
   ]);
   const refreshSentence = sentence.actions.refresh,
     refreshReading = reading.actions.refresh,
