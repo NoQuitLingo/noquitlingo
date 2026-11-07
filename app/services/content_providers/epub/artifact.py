@@ -628,6 +628,7 @@ def _document_article(
     previous_pairs = scratch.sequence(pairs) if scratch else list(pairs)
     mapped = (new_index for _old_index, new_index in previous_pairs)
     previous_map = scratch.sequence(mapped) if scratch else list(mapped)
+    anchor_digest = sentence_anchor_digest(blocks)
     span = {
         "document_path": document.document_path,
         "spine_index": document.spine_index,
@@ -636,7 +637,7 @@ def _document_article(
         "logical_start": 0,
         "logical_end": sentence_count,
         "sentence_count": sentence_count,
-        "sentence_anchor_digest": sentence_anchor_digest(blocks),
+        "sentence_anchor_digest": anchor_digest,
         "previous_unit_model_version": document.previous_unit_model_version,
         "previous_sentence_count": document.previous_sentence_count,
         "previous_sentence_anchor_map": previous_map,
@@ -650,7 +651,7 @@ def _document_article(
         "blocks": blocks,
         "is_toc": _is_toc_document(document, title),
         "block_sentence_count": sentence_count,
-        "sentence_anchor_digest": sentence_anchor_digest(blocks),
+        "sentence_anchor_digest": anchor_digest,
         "previous_unit_model_version": document.previous_unit_model_version,
         "previous_sentence_anchor_map": previous_map,
         "previous_sentence_anchor_pairs": previous_pairs,

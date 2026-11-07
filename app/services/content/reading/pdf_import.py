@@ -38,6 +38,7 @@ from app.models.content.content_publication_schemas import (
 from app.services.content.core.content_publications import ContentPublicationError
 from app.services.content.index.content_index_repository import upsert_source_item_unit
 from app.services.content.index.managed_build_policy import record_managed_build_policy
+from app.services.content.reading.pdf_import_summary import PdfImportSummary
 from app.services.content.reading.reading_content_indexer import PDF_UNIT_MODEL_VERSION
 from app.services.content_providers.epub.artifact_codec import canonical_json_bytes
 from app.services.content_providers.pdf.delivery_manifest import PdfDeliveryManifest
@@ -57,15 +58,6 @@ class PdfImportError(ValueError):
     def __init__(self, code="content.invalid_candidate"):
         self.code = code
         super().__init__(code)
-
-
-@dataclass(frozen=True)
-class PdfImportSummary:
-    revision: str
-    item_id: str
-    page_count: int
-    manifest_sha256: str
-    manifest_size: int
 
 
 @dataclass(frozen=True)

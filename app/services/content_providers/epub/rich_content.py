@@ -14,6 +14,8 @@ EPUB_RICH_DOCUMENT_SCHEMA_VERSION = 6
 
 def has_authored_spacing(value: str) -> bool:
     """Distinguish non-ASCII spacing content from collapsible HTML layout."""
+    if type(value) is str and value.isascii():
+        return False
     return any(not char.isascii() and char.isspace() for char in value)
 
 

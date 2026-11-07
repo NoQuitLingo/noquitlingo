@@ -5300,6 +5300,7 @@ class _LogicalUnitPlanner:
             image_count=image_count,
             fixed_layout=for_merge and article.get("content_profile") == "fixed_layout",
         )
+        anchor_digest = self._sentence_anchor_digest(segment_blocks)
         document_spans = [
             {
                 **dict(span),
@@ -5307,7 +5308,7 @@ class _LogicalUnitPlanner:
                 "physical_end": sentence_start + sentence_count,
                 "logical_start": 0,
                 "logical_end": sentence_count,
-                "sentence_anchor_digest": self._sentence_anchor_digest(segment_blocks),
+                "sentence_anchor_digest": anchor_digest,
             }
             for span in article.get("document_spans") or []
             if isinstance(span, dict)
@@ -5331,7 +5332,7 @@ class _LogicalUnitPlanner:
                 ],
                 "is_toc": False,
                 "block_sentence_count": sentence_count,
-                "sentence_anchor_digest": self._sentence_anchor_digest(segment_blocks),
+                "sentence_anchor_digest": anchor_digest,
                 "previous_unit_model_version": int(
                     article.get("previous_unit_model_version") or 0
                 ),

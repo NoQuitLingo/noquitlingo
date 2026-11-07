@@ -19,10 +19,7 @@ from app.services.content.reading.epub_import_builder import (
     EpubImportSummary,
     build_epub_import_candidate,
 )
-from app.services.content.reading.pdf_import import (
-    PdfImportSummary,
-    build_pdf_import_candidate,
-)
+from app.services.content.reading.pdf_import_summary import PdfImportSummary
 from app.services.content.upload.validation import validate_upload_file
 from app.services.core.managed_storage import FileIdentity, StorageError, fingerprint
 
@@ -44,6 +41,30 @@ class ReadingPreparationError(ValueError):
     def __init__(self, code: str, *, retryable: bool = False):
         self.code, self.retryable = code, retryable
         super().__init__(code)
+
+
+def build_pdf_import_candidate(
+    source: Path,
+    output_dir: Path,
+    *,
+    item_id: str,
+    filename: str,
+    title: str,
+    cover_path: Path | None = None,
+) -> PdfImportSummary:
+    """Keep the PDF entry point available without loading it for EPUB jobs."""
+    from app.services.content.reading.pdf_import import (
+        build_pdf_import_candidate as build_candidate,
+    )
+
+    return build_candidate(
+        source,
+        output_dir,
+        item_id=item_id,
+        filename=filename,
+        title=title,
+        cover_path=cover_path,
+    )
 
 
 def prepare_reading_generation(*args, **kwargs) -> ReadingPreparation:
