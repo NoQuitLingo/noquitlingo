@@ -439,21 +439,39 @@ export function libraryPageLocalResource(
             (itemIds === undefined || itemIds.has(row.id))),
       ),
     async read(context) {
-      const source = await readRecord(
-        context,
-        "library-sources",
-        options.sourceId,
-      );
-      const marker = await context.checkpoint(id);
-      const members = await readLocalWindow(
-        context,
-        {
-          collection: "library-memberships",
-          parent: id,
-          search: options.search,
-        },
-        options.limit,
-      );
+      // Keep ordinary entry windows on one storage snapshot. Larger accumulated
+      // windows and adapters without the fast path retain the paged reader.
+      const snapshot =
+        context.libraryPageSnapshot &&
+        options.limit > 0 &&
+        options.limit <= LOCAL_DATA_LIMITS.page
+          ? await context.libraryPageSnapshot({
+              sourceId: options.sourceId,
+              collectionId: id,
+              limit: options.limit,
+              search: options.search,
+            })
+          : undefined;
+      const source = snapshot
+        ? snapshot.source
+        : await readRecord(context, "library-sources", options.sourceId);
+      const marker = snapshot
+        ? snapshot.checkpoint
+        : await context.checkpoint(id);
+      const members = snapshot
+        ? {
+            records: snapshot.members.records,
+            hasMore: snapshot.members.next !== null,
+          }
+        : await readLocalWindow(
+            context,
+            {
+              collection: "library-memberships",
+              parent: id,
+              search: options.search,
+            },
+            options.limit,
+          );
       if (!source && !marker && !members.records.length) {
         // Only the complete account directory can attest an absent source.
         // A missing page alone remains unknown, not an empty library.
@@ -488,24 +506,27 @@ export function libraryPageLocalResource(
       )
         return { complete: false };
       const removed = new Set(
-        (
-          await readRecords(
-            context,
-            "library-memberships",
-            members.records.map(
-              (row) => `removed:${(row.value as { itemId: string }).itemId}`,
-            ),
-          )
+        (snapshot
+          ? []
+          : await readRecords(
+              context,
+              "library-memberships",
+              members.records.map(
+                (row) => `removed:${(row.value as { itemId: string }).itemId}`,
+              ),
+            )
         ).map((row) => row.id.slice(8)),
       );
-      const ids = members.records
-        .map((row) => (row.value as { itemId: string }).itemId)
-        .filter((id) => !removed.has(id));
+      const ids = snapshot
+        ? snapshot.itemIds
+        : members.records
+            .map((row) => (row.value as { itemId: string }).itemId)
+            .filter((id) => !removed.has(id));
       const rows = new Map(
-        (await readRecords(context, "library-items", ids)).map((row) => [
-          row.id,
-          row.value,
-        ]),
+        (snapshot
+          ? snapshot.items
+          : await readRecords(context, "library-items", ids)
+        ).map((row) => [row.id, row.value]),
       );
       // Item-only changes affect this window; new membership is observed above.
       itemIds = new Set(ids);

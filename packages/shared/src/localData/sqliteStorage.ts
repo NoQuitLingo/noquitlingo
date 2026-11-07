@@ -267,6 +267,62 @@ export async function createSqliteLocalDataStorage(
         return { checkpoint, records: page.records };
       }, signal);
     },
+    async libraryPageSnapshot(input, query, signal) {
+      const scope = localScope(input);
+      const sourceId = localString(query.sourceId);
+      const collectionId = localString(query.collectionId);
+      const window = localQuery({
+        collection: "library-memberships",
+        parent: collectionId,
+        search: query.search,
+        limit: query.limit,
+      });
+      const check = () => {
+        if (signal?.aborted) throw new LocalDataError("retired");
+      };
+      check();
+      // All dependent reads keep one queue lease. Re-entering public reads here
+      // would deadlock, and would let background batches split the snapshot.
+      return database.transaction(async (tx) => {
+        check();
+        const source =
+          (
+            await queryPage(tx, scope, {
+              collection: "library-sources",
+              ids: [sourceId],
+              limit: 1,
+            })
+          ).records[0] ?? null;
+        check();
+        const checkpoint = await readCheckpoint(tx, scope, collectionId);
+        check();
+        const members = await queryPage(tx, scope, window);
+        check();
+        const ids = members.records.map(
+          (row) => (row.value as { itemId: string }).itemId,
+        );
+        const removed = new Set(
+          (
+            await queryPage(tx, scope, {
+              collection: "library-memberships",
+              ids: ids.map((id) => `removed:${id}`),
+              limit: window.limit,
+            })
+          ).records.map((row) => row.id.slice(8)),
+        );
+        check();
+        const itemIds = ids.filter((id) => !removed.has(id));
+        const items = (
+          await queryPage(tx, scope, {
+            collection: "library-items",
+            ids: itemIds,
+            limit: window.limit,
+          })
+        ).records;
+        check();
+        return { source, checkpoint, members, itemIds, items };
+      }, signal);
+    },
     async apply(input, version, batchInput) {
       const scope = localScope(input),
         expected = localInteger(version),

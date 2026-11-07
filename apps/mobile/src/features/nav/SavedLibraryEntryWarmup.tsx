@@ -23,7 +23,7 @@ import {
   LOCAL_LIBRARY_PAGE_SIZE,
 } from "../sources/booksLibraryQuery";
 
-/** Mounted by Home's existing post-paint idle boundary, never during auth. */
+/** Local-only restoration after Home's account admission, never during auth. */
 export function SavedLibraryEntryWarmup() {
   const { locale } = useI18n();
   const focused = useIsFocused();

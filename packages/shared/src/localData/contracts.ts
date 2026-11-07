@@ -79,6 +79,19 @@ export interface LocalCheckpointIdPage {
   checkpoint: LocalCheckpoint | null;
   records: LocalRecord[];
 }
+export interface LocalLibraryPageQuery {
+  sourceId: string;
+  collectionId: string;
+  limit: number;
+  search?: string;
+}
+export interface LocalLibraryPageSnapshot {
+  source: LocalRecord | null;
+  checkpoint: LocalCheckpoint | null;
+  members: LocalPage;
+  itemIds: string[];
+  items: LocalRecord[];
+}
 export interface LocalOperation {
   id: string;
   command: string;
@@ -140,6 +153,13 @@ export interface LocalDataStorage {
     query: LocalCheckpointIdPageQuery,
     signal?: AbortSignal,
   ): Promise<LocalCheckpointIdPage>;
+  /** One bounded Library window. Limit membership positions before removing
+   * tombstones/missing items; never fill holes from later positions. */
+  libraryPageSnapshot?(
+    scope: string,
+    query: LocalLibraryPageQuery,
+    signal?: AbortSignal,
+  ): Promise<LocalLibraryPageSnapshot>;
   apply(
     scope: string,
     generation: number,
@@ -177,6 +197,9 @@ export interface LocalReadContext {
   checkpointIdPage?(
     query: LocalCheckpointIdPageQuery,
   ): Promise<LocalCheckpointIdPage>;
+  libraryPageSnapshot?(
+    query: LocalLibraryPageQuery,
+  ): Promise<LocalLibraryPageSnapshot>;
   commit(batch: LocalBatch): Promise<LocalCommit>;
 }
 export interface LocalResource<T> {

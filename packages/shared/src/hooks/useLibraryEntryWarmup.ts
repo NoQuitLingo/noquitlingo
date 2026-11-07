@@ -13,8 +13,8 @@ import { snapshotLocalResource } from "../localData/snapshot";
 import { useLocalDataResource } from "./useLocalDataResource";
 
 /** Restore the existing entry queries, not another preview or acquisition owner.
- * Call only after the active screen's usable paint. Misses stay missing, commits
- * remain observable, and foreground models still own their normal validation. */
+ * Call only after account admission; the caller controls scheduling. Misses stay
+ * missing, commits remain observable, and foreground models own validation. */
 export function useLibraryEntryWarmup({
   cache,
   request,

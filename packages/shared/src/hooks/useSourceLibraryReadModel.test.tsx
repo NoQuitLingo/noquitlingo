@@ -202,6 +202,7 @@ describe("source library content and short-lived state model", () => {
     const context = await local.runtime.context();
     const query = vi.spyOn(local.storage, "query");
     const checkpoint = vi.spyOn(local.storage, "checkpoint");
+    const snapshot = vi.spyOn(local.storage, "libraryPageSnapshot");
 
     await act(async () => {
       await context.commit({
@@ -243,6 +244,7 @@ describe("source library content and short-lived state model", () => {
     await flush();
     expect(query).not.toHaveBeenCalled();
     expect(checkpoint).not.toHaveBeenCalled();
+    expect(snapshot).not.toHaveBeenCalled();
     expect(model.data.sources[0].items[0].title).toBe("Book");
     expect(model.data.failure).toBeNull();
 
@@ -488,11 +490,11 @@ describe("source library content and short-lived state model", () => {
     const restoration = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const query = local.storage.query.bind(local.storage);
-    vi.spyOn(local.storage, "query").mockImplementation(
-      async (scope, options) => {
-        if (options.collection === "library-memberships") await restoration;
-        return query(scope, options);
+    const read = local.storage.libraryPageSnapshot!.bind(local.storage);
+    vi.spyOn(local.storage, "libraryPageSnapshot").mockImplementation(
+      async (scope, options, signal) => {
+        await restoration;
+        return read(scope, options, signal);
       },
     );
     request.mockRejectedValue(new TypeError("offline"));
@@ -818,15 +820,13 @@ describe("source library content and short-lived state model", () => {
       const pending = new Promise<void>((resolve) => {
         release = resolve;
       });
-      const read = local.storage.query.bind(local.storage);
+      const read = local.storage.libraryPageSnapshot!.bind(local.storage);
       const observedWindowSizes: number[] = [];
-      vi.spyOn(local.storage, "query").mockImplementation(
-        async (scope, query) => {
-          if (query.collection === "library-items") {
-            observedWindowSizes.push(query.ids?.length ?? 0);
-            await pending;
-          }
-          return read(scope, query);
+      vi.spyOn(local.storage, "libraryPageSnapshot").mockImplementation(
+        async (scope, query, signal) => {
+          observedWindowSizes.push(query.limit);
+          await pending;
+          return read(scope, query, signal);
         },
       );
       try {

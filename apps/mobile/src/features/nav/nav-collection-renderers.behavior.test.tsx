@@ -12,7 +12,8 @@ const mocks = vi.hoisted(() => ({
   refetchQueries: vi.fn(),
   startAudiobookListening: vi.fn(),
   playMobileHaptic: vi.fn(),
-  admission: { scope: "account-a", epoch: 1 },
+  admission: { scope: "account-a" as string | null, epoch: 1 },
+  homeDataMissing: false,
   focused: true,
   warmSavedTabs: vi.fn(),
 }));
@@ -55,15 +56,15 @@ vi.mock("@lumoralingo/shared", async (original) => ({
   useNavigationReadModel: () => ({
     data: {
       continued: {
-        value: { items: [] },
+        value: mocks.homeDataMissing ? undefined : { items: [] },
         error: null,
-        isLoading: false,
+        isLoading: mocks.homeDataMissing,
         isRefreshing: false,
       },
       summary: {
-        value: sourceSummary,
+        value: mocks.homeDataMissing ? undefined : sourceSummary,
         error: null,
-        isLoading: false,
+        isLoading: mocks.homeDataMissing,
         isRefreshing: false,
       },
     },
@@ -78,8 +79,8 @@ vi.mock("@lumoralingo/shared", async (original) => ({
 
 // Navigation behavior supplies display-only data, not the durable Stats owner.
 vi.mock("./SavedTabQueriesWarmup", () => ({
-  SavedTabQueriesWarmup: () => {
-    mocks.warmSavedTabs();
+  SavedTabQueriesWarmup: (props: { secondaryReady: boolean }) => {
+    mocks.warmSavedTabs(props);
     return null;
   },
 }));
@@ -244,9 +245,20 @@ describe("mobile Home Library routing", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.focused = true;
+    mocks.homeDataMissing = false;
     mocks.admission = { scope: "account-a", epoch: 1 };
     vi.spyOn(useSettingsStore.persist, "hasHydrated").mockReturnValue(true);
     useSettingsStore.setState({ betaFeaturesEnabled: true });
+  });
+
+  it("admits Library warming before Home data but retires it with the account", () => {
+    mocks.homeDataMissing = true;
+    const view = renderWithProviders(<NavScreen />);
+    expect(mocks.warmSavedTabs).toHaveBeenCalledWith({ secondaryReady: false });
+    mocks.warmSavedTabs.mockClear();
+    mocks.admission = { scope: null, epoch: 2 };
+    view.rerender(<NavScreen />);
+    expect(mocks.warmSavedTabs).not.toHaveBeenCalled();
   });
 
   it("keeps scoped saved-query warm-up live without rendering hidden Home cards", () => {

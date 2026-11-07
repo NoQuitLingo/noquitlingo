@@ -12,6 +12,7 @@ import {
   type LocalCheckpointIdPageQuery,
   type LocalCommand,
   type LocalDataStorage,
+  type LocalLibraryPageQuery,
   type LocalReadContext,
   type LocalResource,
   type PreparationRecipe,
@@ -266,6 +267,25 @@ export class LocalDataRuntime {
               const result = await storage.checkpointIdPage!(
                 admission.scope,
                 query,
+                signal,
+              );
+              check();
+              return result;
+            },
+          }
+        : {}),
+      ...(storage.libraryPageSnapshot
+        ? {
+            libraryPageSnapshot: async (query: LocalLibraryPageQuery) => {
+              check();
+              const result = await storage.libraryPageSnapshot!(
+                admission.scope,
+                {
+                  ...query,
+                  ...(query.search !== undefined
+                    ? { search: normalizeLocalSearch(query.search) }
+                    : {}),
+                },
                 signal,
               );
               check();

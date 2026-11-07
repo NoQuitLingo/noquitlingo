@@ -189,9 +189,12 @@ function ScopedNavContent({ admitted }: { admitted: boolean }) {
   const onHomeReady = useCallback(() => setHomeReady(true), []);
   return (
     <>
-      {/* Preserve the non-visual saved-query owner while hidden. When Home is
-          visible, it still gets the first usable paint before this idle work. */}
-      {admitted && (homeReady || !focused) ? <SavedTabQueriesWarmup /> : null}
+      {/* Start the bounded local Library restore at admission, so a quick tab
+          switch does not miss its opportunity. Secondary warmups still wait
+          for usable Home data; retain these non-visual owners while hidden. */}
+      {admitted ? (
+        <SavedTabQueriesWarmup secondaryReady={homeReady || !focused} />
+      ) : null}
       <FocusedScreenContent>
         <NavDashboard onHomeReady={onHomeReady} />
       </FocusedScreenContent>

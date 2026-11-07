@@ -110,6 +110,57 @@ it("fences compound checkpoint reads before and after an A-to-B-to-A admission",
   expect((await current.checkpointIdPage!(query)).records).toHaveLength(1);
 });
 
+it("normalizes and fences Library snapshots across A-to-B-to-A admission", async () => {
+  const { storage, runtime, context: oldContext } = await fixture("sqlite");
+  await oldContext.commit({
+    origin: "remote",
+    upserts: [projectedRecord("library-sources", "source", { title: "saved" })],
+  });
+  const original = storage.libraryPageSnapshot!.bind(storage);
+  const entered = barrier(),
+    completion = barrier();
+  const reads = vi
+    .spyOn(storage, "libraryPageSnapshot")
+    .mockImplementationOnce(async (scope, query, signal) => {
+      const result = await original(scope, query, signal);
+      entered.release();
+      await completion.promise;
+      return result;
+    });
+  const query = Object.freeze({
+    sourceId: "source",
+    collectionId: "shelf",
+    limit: 1,
+    search: "　ＴｗＯ　",
+  });
+  const pending = oldContext.libraryPageSnapshot!(query);
+  const rejected = expect(pending).rejects.toMatchObject({ code: "retired" });
+  await entered.promise;
+  try {
+    expect(reads).toHaveBeenCalledWith(
+      scopeA,
+      { ...query, search: "two" },
+      oldContext.signal,
+    );
+    expect(query.search).toBe("　ＴｗＯ　");
+    runtime.setScope(scopeB);
+    await runtime.context();
+    runtime.setScope(scopeA);
+    const current = await runtime.context();
+    reads.mockClear();
+    await expect(oldContext.libraryPageSnapshot!(query)).rejects.toMatchObject({
+      code: "retired",
+    });
+    expect(reads).not.toHaveBeenCalled();
+    expect((await current.libraryPageSnapshot!(query)).source?.id).toBe(
+      "source",
+    );
+  } finally {
+    completion.release();
+    await rejected;
+  }
+});
+
 describe.each(["sqlite", "indexeddb"] as const)(
   "runtime display search on real %s storage",
   (adapter) => {

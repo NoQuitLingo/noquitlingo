@@ -1561,20 +1561,18 @@ describe("BooksLibraryScreen", () => {
     "removes a search failure after %s recovers the shelf",
     async (recovery) => {
       await renderSourcesScreen();
-      const query = business.storage.query.bind(business.storage);
+      const snapshot = business.storage.libraryPageSnapshot!.bind(
+        business.storage,
+      );
       let failSearch = true;
       const fault = vi
-        .spyOn(business.storage, "query")
-        .mockImplementation(async (scope, options) => {
-          if (
-            failSearch &&
-            options.collection === "library-memberships" &&
-            options.search === "book"
-          ) {
+        .spyOn(business.storage, "libraryPageSnapshot")
+        .mockImplementation(async (scope, options, signal) => {
+          if (failSearch && options.search === "book") {
             failSearch = false;
             throw new Error("Search read failed");
           }
-          return query(scope, options);
+          return snapshot(scope, options, signal);
         });
       try {
         fireEvent.changeText(screen.getByLabelText("Search books"), "book");
@@ -2734,6 +2732,15 @@ describe("BooksLibraryScreen", () => {
       async (scope, options) => {
         if (options.collection === "library-sources") await restoration;
         return query(scope, options);
+      },
+    );
+    const snapshot = business.storage.libraryPageSnapshot!.bind(
+      business.storage,
+    );
+    vi.spyOn(business.storage, "libraryPageSnapshot").mockImplementation(
+      async (...args) => {
+        await restoration;
+        return snapshot(...args);
       },
     );
     cacheFixture.request.mockRejectedValue(

@@ -1131,18 +1131,16 @@ describe("SourceLibraryView", () => {
         ?.items,
     ).toHaveLength(55);
     business.runtime.setAvailable(false);
-    const query = business.storage.query.bind(business.storage);
-    const searchReads = vi
-      .spyOn(business.storage, "query")
-      .mockImplementation((scope, options) => query(scope, options));
+    const searchReads = vi.spyOn(business.storage, "libraryPageSnapshot");
     await user.type(search, "101");
     await waitFor(() =>
       expect(searchReads).toHaveBeenCalledWith(
         cacheFixture.cache.getScope(),
         expect.objectContaining({
-          collection: "library-memberships",
+          sourceId: source.source_id,
           search: "101",
         }),
+        expect.anything(),
       ),
     );
     expect(

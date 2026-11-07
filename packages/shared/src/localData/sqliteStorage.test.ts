@@ -58,6 +58,178 @@ afterEach(() => {
 });
 
 describe("durable local record contract", () => {
+  it("reads one bounded Library snapshot without filling removed or missing positions", async () => {
+    const { driver, storage: opening } = open();
+    const storage = await opening;
+    const generation = await storage.admit(scope);
+    const member = (id: string, order: number): LocalRecord => ({
+      ...record(`member:${id}`),
+      collection: "library-memberships",
+      parent: "shelf",
+      order: String(order),
+      value: { itemId: id },
+    });
+    const item = (id: string): LocalRecord => ({
+      ...record(id),
+      collection: "library-items",
+    });
+    const checkpoint = {
+      id: "shelf",
+      recipe: 1,
+      cursor: { total: 4 },
+      coverage: "complete" as const,
+      snapshot: "old",
+      synchronizedAt: 1,
+    };
+    await storage.apply(scope, generation, {
+      origin: "remote",
+      upserts: [
+        { ...record("source"), collection: "library-sources" },
+        ...["gone", "missing", "kept", "later"].map(member),
+        item("kept"),
+        item("later"),
+        {
+          ...record("removed:gone"),
+          collection: "library-memberships",
+          parent: "removed",
+        },
+      ],
+      checkpoint,
+    });
+    const other = createCacheScope("https://example.test", "saved-account-b");
+    await storage.apply(other, await storage.admit(other), {
+      origin: "remote",
+      upserts: [item("missing")],
+    });
+    const queued = vi.spyOn(driver, "all");
+    const transactions = vi.spyOn(driver, "transaction");
+    const query = { sourceId: "source", collectionId: "shelf", limit: 3 };
+    const page = await storage.libraryPageSnapshot!(scope, query);
+    expect(page.source?.id).toBe("source");
+    expect(page.checkpoint).toEqual(checkpoint);
+    expect(page.members.records.map((row) => row.id)).toEqual([
+      "member:gone",
+      "member:missing",
+      "member:kept",
+    ]);
+    expect(page.members.next).toEqual({ order: "2", id: "member:kept" });
+    expect(page.itemIds).toEqual(["missing", "kept"]);
+    expect(page.items.map((row) => row.id)).toEqual(["kept"]);
+    expect(queued).not.toHaveBeenCalled();
+    expect(transactions).toHaveBeenCalledTimes(1);
+    for (const limit of [0, 201])
+      await expect(
+        storage.libraryPageSnapshot!(scope, { ...query, limit }),
+      ).rejects.toMatchObject({ code: "invalid-data" });
+  });
+
+  it("keeps a queued Library replacement outside source, checkpoint, membership and item reads", async () => {
+    const fixture = await createLocalSqliteFixture();
+    try {
+      const storage = fixture.storage;
+      const generation = await storage.admit(scope);
+      const source = (text: string): LocalRecord => ({
+        ...record("source", text),
+        collection: "library-sources",
+      });
+      const item = (text: string): LocalRecord => ({
+        ...record("a", text),
+        collection: "library-items",
+      });
+      const checkpoint = {
+        id: "shelf",
+        recipe: 1,
+        cursor: { total: 1 },
+        coverage: "complete" as const,
+        snapshot: "old",
+        synchronizedAt: 1,
+      };
+      await storage.apply(scope, generation, {
+        origin: "remote",
+        checkpoint,
+        upserts: [
+          source("old"),
+          item("old"),
+          {
+            ...record("member"),
+            collection: "library-memberships",
+            parent: "shelf",
+            value: { itemId: "a" },
+          },
+        ],
+      });
+      const query = { sourceId: "source", collectionId: "shelf", limit: 1 };
+      const first = storage.libraryPageSnapshot!(scope, query);
+      const replacement = storage.apply(scope, generation, {
+        origin: "remote",
+        checkpoint: { ...checkpoint, snapshot: "new" },
+        upserts: [
+          source("new"),
+          item("new"),
+          {
+            ...record("removed:a"),
+            collection: "library-memberships",
+            parent: "removed",
+          },
+        ],
+      });
+      expect(await first).toMatchObject({
+        source: { value: { text: "old" } },
+        checkpoint: { snapshot: "old" },
+        itemIds: ["a"],
+        items: [{ value: { text: "old" } }],
+      });
+      await replacement;
+      expect(await storage.libraryPageSnapshot!(scope, query)).toMatchObject({
+        source: { value: { text: "new" } },
+        checkpoint: { snapshot: "new" },
+        itemIds: [],
+        items: [],
+      });
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("stops a retired Library snapshot before admission or the next dependent query", async () => {
+    const { connection, driver, storage: opening } = open();
+    const storage = await opening;
+    const query = { sourceId: "absent", collectionId: "shelf", limit: 1 };
+    const before = new AbortController();
+    before.abort();
+    const transactions = vi.spyOn(driver, "transaction");
+    await expect(
+      storage.libraryPageSnapshot!(scope, query, before.signal),
+    ).rejects.toMatchObject({ code: "retired" });
+    expect(transactions).not.toHaveBeenCalled();
+    const during = new AbortController();
+    const all = connection.all.bind(connection);
+    const reads = vi
+      .spyOn(connection, "all")
+      .mockImplementation(
+        async <T>(
+          sql: string,
+          values?: Parameters<CacheSqlConnection["all"]>[1],
+        ) => {
+          const rows = await all<T>(sql, values);
+          during.abort();
+          return rows;
+        },
+      );
+    await expect(
+      storage.libraryPageSnapshot!(scope, query, during.signal),
+    ).rejects.toMatchObject({ code: "retired" });
+    expect(reads).toHaveBeenCalledTimes(1);
+    reads.mockRestore();
+    expect(await storage.libraryPageSnapshot!(scope, query)).toEqual({
+      source: null,
+      checkpoint: null,
+      members: { records: [], next: null },
+      itemIds: [],
+      items: [],
+    });
+  });
+
   it("reads bounded checkpoint ID positions without filling missing rows or crossing scopes", async () => {
     const { db, driver, storage: opening } = open();
     const storage = await opening;

@@ -20,20 +20,40 @@ function SavedTabQueries() {
     calendar,
     locale,
   });
-  return <SavedLibraryEntryWarmup />;
+  return null;
 }
 
-/** Home must have usable data first. Restore saved tab queries in an idle turn,
- * not inside auth/navigation or the Home first-paint database queue. No UI mounts. */
-export const SavedTabQueriesWarmup = memo(function SavedTabQueriesWarmup() {
+/** Library uses the admitted startup window for local-only reads. Review/Stats
+ * still wait for Home's usable data and an idle turn; no native UI is mounted. */
+export const SavedTabQueriesWarmup = memo(function SavedTabQueriesWarmup({
+  secondaryReady = true,
+}: {
+  secondaryReady?: boolean;
+}) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    if (!secondaryReady || ready) return;
+    let current = true;
+    const admit = () => {
+      if (current) setReady(true);
+    };
     if (typeof requestIdleCallback === "function") {
-      const handle = requestIdleCallback(() => setReady(true));
-      return () => cancelIdleCallback(handle);
+      const handle = requestIdleCallback(admit);
+      return () => {
+        current = false;
+        cancelIdleCallback(handle);
+      };
     }
-    const handle = setTimeout(() => setReady(true), 0);
-    return () => clearTimeout(handle);
-  }, []);
-  return ready ? <SavedTabQueries /> : null;
+    const handle = setTimeout(admit, 0);
+    return () => {
+      current = false;
+      clearTimeout(handle);
+    };
+  }, [secondaryReady, ready]);
+  return (
+    <>
+      <SavedLibraryEntryWarmup />
+      {ready ? <SavedTabQueries /> : null}
+    </>
+  );
 });

@@ -45,12 +45,17 @@ afterEach(async () => {
   globalThis.cancelIdleCallback = originalCancel;
 });
 
-it("does no work or rendering until the idle callback and uses saved-data observers", async () => {
-  const view = render(<SavedTabQueriesWarmup />);
+it("starts Library locally before Home is ready and defers secondary observers to idle", async () => {
+  const view = render(<SavedTabQueriesWarmup secondaryReady={false} />);
   expect(view.toJSON()).toBeNull();
   expect(mockWarmup).not.toHaveBeenCalled();
   expect(mockReviewWarmup).not.toHaveBeenCalled();
-  expect(SavedLibraryEntryWarmup).not.toHaveBeenCalled();
+  expect(SavedLibraryEntryWarmup).toHaveBeenCalled();
+  expect(globalThis.requestIdleCallback).not.toHaveBeenCalled();
+  await act(async () =>
+    view.rerender(<SavedTabQueriesWarmup secondaryReady />),
+  );
+  expect(mockWarmup).not.toHaveBeenCalled();
   await act(async () =>
     runIdle({ didTimeout: false, timeRemaining: () => 10 }),
   );
@@ -74,5 +79,31 @@ it("cancels unmounted Home's scheduled warmup", async () => {
   expect(mockCancel).toHaveBeenCalledWith(42);
   expect(mockWarmup).not.toHaveBeenCalled();
   expect(mockReviewWarmup).not.toHaveBeenCalled();
-  expect(SavedLibraryEntryWarmup).not.toHaveBeenCalled();
+  expect(SavedLibraryEntryWarmup).toHaveBeenCalled();
+});
+
+it("cancels a closed secondary gate without discarding the Library owner", async () => {
+  const view = render(<SavedTabQueriesWarmup secondaryReady />);
+  const cancelled = runIdle;
+  await act(async () =>
+    view.rerender(<SavedTabQueriesWarmup secondaryReady={false} />),
+  );
+  await act(async () =>
+    cancelled({ didTimeout: false, timeRemaining: () => 10 }),
+  );
+  expect(mockWarmup).not.toHaveBeenCalled();
+  expect(mockCancel).toHaveBeenCalledWith(42);
+  expect(SavedLibraryEntryWarmup).toHaveBeenCalled();
+  await act(async () =>
+    view.rerender(<SavedTabQueriesWarmup secondaryReady />),
+  );
+  await act(async () =>
+    runIdle({ didTimeout: false, timeRemaining: () => 10 }),
+  );
+  expect(mockWarmup).toHaveBeenCalled();
+  mockWarmup.mockClear();
+  await act(async () =>
+    view.rerender(<SavedTabQueriesWarmup secondaryReady={false} />),
+  );
+  expect(mockWarmup).toHaveBeenCalled();
 });

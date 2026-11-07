@@ -148,6 +148,42 @@ describe("committed library continuation", () => {
     },
   );
 
+  it("retains the paged reader for large windows and adapters without snapshots", async () => {
+    const run = await (await fixture()).start();
+    const request = transport([3], 3);
+    await synchronizeLibraryPage(run.context, request, {
+      sourceId,
+      locale: "en-US",
+    });
+    const snapshot = vi.spyOn(run.context, "libraryPageSnapshot");
+    for (const [context, limit] of [
+      [run.context, 201],
+      [{ ...run.context, libraryPageSnapshot: undefined }, 3],
+    ] as const) {
+      const saved = await libraryPageLocalResource(request, {
+        sourceId,
+        locale: "en-US",
+        limit,
+      }).read(context);
+      expect(saved.complete).toBe(true);
+      expect(saved.data?.source?.items.map((row) => row.item_db_id)).toEqual([
+        1, 2, 3,
+      ]);
+    }
+    expect(snapshot).not.toHaveBeenCalled();
+    const failure = new Error("storage unavailable");
+    snapshot.mockRejectedValueOnce(failure);
+    const query = vi.spyOn(run.context, "query");
+    await expect(
+      libraryPageLocalResource(request, {
+        sourceId,
+        locale: "en-US",
+        limit: 3,
+      }).read(run.context),
+    ).rejects.toBe(failure);
+    expect(query).not.toHaveBeenCalled();
+  });
+
   it("keeps zero-match local search usable within an acquired partial catalog", async () => {
     const run = await (await fixture()).start();
     const request = transport([2], 5);
