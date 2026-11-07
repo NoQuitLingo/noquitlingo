@@ -228,7 +228,10 @@ describe("actual pinned PostHog Core adapter", () => {
     );
     expect(h.client.status().dropped).toBeGreaterThanOrEqual(30);
     // Simulate process death without calling discard: disk survives, timers do not.
+    // Clearing fake timers resets their clock, but restarting must not age the queue.
+    const restartTime = Date.now();
     vi.clearAllTimers();
+    vi.setSystemTime(restartTime);
     const restoredTransport = vi.fn<typeof fetch>(
       async () => new Response(null, { status: 204 }),
     );
