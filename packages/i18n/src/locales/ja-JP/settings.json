@@ -14,7 +14,15 @@
     "invitationBody": "利用状況の分析データを共有しますか？利用されている機能を把握し、アプリを改善するために役立ちます。",
     "invitationPrivacy": "読んでいる内容、音声、AI との会話は送信しません。",
     "allow": "分析を許可",
-    "decline": "今はしない"
+    "decline": "今はしない",
+    "invitationSettings": "設定でいつでもオフにできます。",
+    "dataAction": "データを見る",
+    "dataTitle": "利用イベントの例",
+    "dataDescription": "表示される値は例であり、あなたのデータではありません。IDは仮名化またはランダム生成されたもので、書籍ID、メールアドレス、パスワードではありません。",
+    "dataLabel": "データの例",
+    "allowShort": "許可",
+    "declineShort": "今はしない",
+    "dataDone": "完了"
   },
   "betaFeatures": {
     "title": "ベータ機能を試す",

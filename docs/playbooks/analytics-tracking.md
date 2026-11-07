@@ -121,8 +121,16 @@ destination is enabled.
   An offer and its choices remain bound to the captured admission; backgrounding,
   renewed learning, busy/buffering audio or pending native stop retires presentation.
   Both platforms disclose the recipient, capture origin and notice URL; Web has a
-  clickable popup link, while the native alert's URL is text and Settings supplies
-  the clickable link. Platform owners must
+  clickable popup link and native Settings supplies the clickable link. iOS uses
+  the shared native-dialog queue with a system alert and an optional native data
+  sheet, not a styled React Native modal. The short alert omits recipient details;
+  “See data” opens the sheet with recipient/notice text and an expandable synthetic
+  event. It does not resolve consent or release the queue slot; “Done” returns to
+  the alert. Background/account/admission withdrawal also retires open details.
+  Other native platforms retain their existing prompt. `dataExample.ts` contains
+  only dummy values and no SDK, runtime identity or storage access; the real-adapter
+  test compares its fields and fixed flags against the serialized event. Show the
+  event only, never the `api_key`/`batch`/`sent_at` delivery envelope. Platform owners must
   provide matching measured foreground/audio windows, excluding idle/pause/buffer;
   `max` of their durations conservatively avoids overlap double-counting. A media
   seek/position delta is not elapsed listening. No new timer or JS keepalive is

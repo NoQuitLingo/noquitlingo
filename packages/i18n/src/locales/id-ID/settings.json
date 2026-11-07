@@ -14,7 +14,15 @@
     "invitationBody": "Apakah Anda ingin membagikan data penggunaan? Ini membantu kami memahami fitur yang digunakan orang dan meningkatkan aplikasi.",
     "invitationPrivacy": "Kami tidak akan mengirim konten bacaan, audio, atau percakapan AI Anda.",
     "allow": "Izinkan analitik",
-    "decline": "Tidak, terima kasih"
+    "decline": "Tidak, terima kasih",
+    "invitationSettings": "Anda dapat menonaktifkannya kapan saja di Pengaturan.",
+    "dataAction": "Lihat data",
+    "dataTitle": "Contoh peristiwa penggunaan",
+    "dataDescription": "Ini nilai contoh, bukan data Anda. Pengenal bersifat pseudonim atau acak, bukan pengenal buku, alamat email, atau kata sandi.",
+    "dataLabel": "Data contoh",
+    "allowShort": "Izinkan",
+    "declineShort": "Nanti saja",
+    "dataDone": "Selesai"
   },
   "betaFeatures": {
     "title": "Coba fitur beta",

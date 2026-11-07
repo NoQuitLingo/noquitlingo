@@ -14,7 +14,15 @@
     "invitationBody": "Souhaitez-vous partager des données d’utilisation ? Cela nous aide à comprendre quelles fonctionnalités sont utilisées et à améliorer l’application.",
     "invitationPrivacy": "Nous n’enverrons ni vos contenus de lecture, ni vos fichiers audio, ni vos conversations avec l’IA.",
     "allow": "Autoriser l’analyse",
-    "decline": "Non merci"
+    "decline": "Non merci",
+    "invitationSettings": "Vous pouvez désactiver cette option à tout moment dans les réglages.",
+    "dataAction": "Voir les données",
+    "dataTitle": "Exemple d’événement d’utilisation",
+    "dataDescription": "Ces valeurs sont des exemples, pas vos données. Les identifiants sont pseudonymes ou aléatoires, et non des identifiants de livres, adresses e-mail ou mots de passe.",
+    "dataLabel": "Données d’exemple",
+    "allowShort": "Autoriser",
+    "declineShort": "Pas maintenant",
+    "dataDone": "Terminé"
   },
   "betaFeatures": {
     "title": "Essayer les fonctionnalités bêta",

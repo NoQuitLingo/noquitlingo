@@ -14,7 +14,15 @@
     "invitationBody": "사용 분석 데이터를 공유하시겠어요? 사람들이 사용하는 기능을 파악하고 앱을 개선하는 데 도움이 됩니다.",
     "invitationPrivacy": "읽는 콘텐츠, 오디오 또는 AI와의 대화는 전송하지 않습니다.",
     "allow": "분석 허용",
-    "decline": "괜찮습니다"
+    "decline": "괜찮습니다",
+    "invitationSettings": "설정에서 언제든지 끌 수 있습니다.",
+    "dataAction": "데이터 보기",
+    "dataTitle": "사용 이벤트 예시",
+    "dataDescription": "표시된 값은 예시이며 내 데이터가 아닙니다. ID는 가명 또는 무작위로 생성되며 도서 ID, 이메일 주소나 비밀번호가 아닙니다.",
+    "dataLabel": "데이터 예시",
+    "allowShort": "허용",
+    "declineShort": "나중에",
+    "dataDone": "완료"
   },
   "betaFeatures": {
     "title": "베타 기능 사용",

@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { Platform } from "react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
-import type {
-  AnalyticsInvitationOffer,
-  UsageAnalytics,
+import {
+  getUsageAnalyticsDataExample,
+  type AnalyticsInvitationOffer,
+  type UsageAnalytics,
 } from "@lumoralingo/shared/telemetry";
 import {
   confirmNativeDialog,
@@ -74,19 +76,66 @@ export function AnalyticsInvitationHost() {
           if (!offer) return;
           const controller = new AbortController();
           active = { offer, controller };
+          const nativeDetails = Platform.OS === "ios";
+          const recipient = translate.current(
+            "settings:usageAnalytics.recipient",
+            {
+              recipient: offer.recipient,
+              origin: offer.captureOrigin,
+            },
+          );
           const allowed = await confirmNativeDialog({
             title: translate.current("settings:usageAnalytics.invitationTitle"),
             message: [
               translate.current("settings:usageAnalytics.invitationBody"),
               translate.current("settings:usageAnalytics.invitationPrivacy"),
-              translate.current("settings:usageAnalytics.recipient", {
-                recipient: offer.recipient,
-                origin: offer.captureOrigin,
-              }),
-              `${translate.current("settings:usageAnalytics.privacyNotice")}: ${offer.privacyNotice}`,
+              ...(nativeDetails
+                ? [
+                    translate.current(
+                      "settings:usageAnalytics.invitationSettings",
+                    ),
+                  ]
+                : [
+                    recipient,
+                    `${translate.current("settings:usageAnalytics.privacyNotice")}: ${offer.privacyNotice}`,
+                  ]),
             ].join("\n\n"),
-            confirmLabel: translate.current("settings:usageAnalytics.allow"),
-            cancelLabel: translate.current("settings:usageAnalytics.decline"),
+            confirmLabel: translate.current(
+              nativeDetails
+                ? "settings:usageAnalytics.allowShort"
+                : "settings:usageAnalytics.allow",
+            ),
+            cancelLabel: translate.current(
+              nativeDetails
+                ? "settings:usageAnalytics.declineShort"
+                : "settings:usageAnalytics.decline",
+            ),
+            iosDetails: nativeDetails
+              ? {
+                  actionLabel: translate.current(
+                    "settings:usageAnalytics.dataAction",
+                  ),
+                  title: translate.current("settings:usageAnalytics.dataTitle"),
+                  description: [
+                    translate.current(
+                      "settings:usageAnalytics.dataDescription",
+                    ),
+                    recipient,
+                    `${translate.current("settings:usageAnalytics.privacyNotice")}: ${offer.privacyNotice}`,
+                  ].join("\n\n"),
+                  contentLabel: translate.current(
+                    "settings:usageAnalytics.dataLabel",
+                  ),
+                  content: JSON.stringify(
+                    getUsageAnalyticsDataExample(),
+                    null,
+                    2,
+                  ),
+                  closeLabel: translate.current(
+                    "settings:usageAnalytics.dataDone",
+                  ),
+                }
+              : undefined,
             dedupeKey: "usage-analytics-invitation",
             signal: controller.signal,
           });

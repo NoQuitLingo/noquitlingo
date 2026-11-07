@@ -14,7 +14,15 @@
     "invitationBody": "¿Quieres compartir datos de uso? Esto nos ayuda a entender qué funciones usa la gente y a mejorar la app.",
     "invitationPrivacy": "No enviaremos el contenido que lees, audio ni conversaciones con IA.",
     "allow": "Permitir análisis",
-    "decline": "No, gracias"
+    "decline": "No, gracias",
+    "invitationSettings": "Puedes desactivarlo en cualquier momento en Configuración.",
+    "dataAction": "Ver datos",
+    "dataTitle": "Ejemplo de evento de uso",
+    "dataDescription": "Son valores de ejemplo, no tus datos. Los identificadores son seudónimos o aleatorios; no son identificadores de libros, correos ni contraseñas.",
+    "dataLabel": "Datos de ejemplo",
+    "allowShort": "Permitir",
+    "declineShort": "Ahora no",
+    "dataDone": "Listo"
   },
   "betaFeatures": {
     "title": "Probar funciones beta",

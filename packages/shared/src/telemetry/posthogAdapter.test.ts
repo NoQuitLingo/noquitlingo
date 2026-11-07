@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnalyticsConsent, type AnalyticsContext } from "./consent";
+import { getUsageAnalyticsDataExample } from "./dataExample";
 import {
   ANALYTICS_LIMITS,
   type AnalyticsStorage,
@@ -118,6 +119,21 @@ describe("actual pinned PostHog Core adapter", () => {
     });
     const body = JSON.parse(request!.body as string);
     expect(Object.keys(body).sort()).toEqual(["api_key", "batch", "sent_at"]);
+    const example = getUsageAnalyticsDataExample();
+    expect(Object.keys(example)).toEqual(Object.keys(body.batch[0]));
+    expect(Object.keys(example.properties)).toEqual(
+      Object.keys(body.batch[0].properties),
+    );
+    for (const key of [
+      "definition_version",
+      "$geoip_disable",
+      "$process_person_profile",
+      "$lib",
+      "$lib_version",
+    ] as const) {
+      expect(example.properties[key]).toEqual(body.batch[0].properties[key]);
+    }
+    expect(JSON.stringify(example)).not.toContain("api_key");
     expect(body.batch).toEqual([
       {
         distinct_id: `ph1_${"b".repeat(64)}`,

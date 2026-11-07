@@ -1,5 +1,5 @@
 import React from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import {
   act,
   cleanup,
@@ -20,16 +20,42 @@ jest.mock("./usageAnalytics", () => ({
   peekMobileUsageAnalytics: () => mockRuntime,
 }));
 jest.mock("../components/ui/NativeDialogRenderer", () => {
+  const React = jest.requireActual("react");
   const { Pressable, Text, View } = jest.requireActual("react-native");
   return {
-    NativeDialogRenderer: ({ request, visible, onResolve }: any) =>
-      visible ? (
+    NativeDialogRenderer: ({ request, visible, onResolve }: any) => {
+      const [details, showDetails] = React.useState(false);
+      if (!visible) return null;
+      if (details && request.iosDetails) {
+        return (
+          <View>
+            <Text>{request.iosDetails.title}</Text>
+            <Text>{request.iosDetails.description}</Text>
+            <Text>{request.iosDetails.content}</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => showDetails(false)}
+            >
+              <Text>{request.iosDetails.closeLabel}</Text>
+            </Pressable>
+          </View>
+        );
+      }
+      return (
         <View accessibilityRole="alert">
           <Text>{request.title}</Text>
           <Text>{request.message}</Text>
           <Pressable accessibilityRole="button" onPress={() => onResolve(true)}>
             <Text>{request.confirmLabel}</Text>
           </Pressable>
+          {request.iosDetails ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => showDetails(true)}
+            >
+              <Text>{request.iosDetails.actionLabel}</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             onPress={() => onResolve(false)}
@@ -37,7 +63,8 @@ jest.mock("../components/ui/NativeDialogRenderer", () => {
             <Text>{request.cancelLabel}</Text>
           </Pressable>
         </View>
-      ) : null,
+      );
+    },
   };
 });
 const releases: Array<() => void> = [];
@@ -46,6 +73,7 @@ const originalAppState = Object.getOwnPropertyDescriptor(
   "currentState",
 );
 beforeEach(() => {
+  jest.replaceProperty(Platform, "OS", "ios");
   Object.defineProperty(AppState, "currentState", {
     configurable: true,
     value: "active",
@@ -63,6 +91,7 @@ afterEach(() => {
   resetNativeDialogsForTests();
   if (originalAppState)
     Object.defineProperty(AppState, "currentState", originalAppState);
+  jest.restoreAllMocks();
 });
 
 async function setup() {
@@ -148,17 +177,43 @@ it("waits for a visible safe stop without playback and activates only after Allo
     ),
   ).toBeTruthy();
   expect(
+    screen.getByText(/You can turn this off anytime in Settings\./),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Recipient:/)).toBeNull();
+  fireEvent.press(screen.getByRole("button", { name: "See data" }));
+  expect(
     screen.getByText(/Recipient: Test recipient \(https:\/\/analytics.test\)/),
   ).toBeTruthy();
-  expect(
-    screen.getByText(/Privacy notice: https:\/\/service.test\/privacy/),
-  ).toBeTruthy();
+  const example = JSON.parse(
+    screen.getByText(/"event": "reading_opened"/).props.children,
+  );
+  expect(example).toEqual(expect.objectContaining({ event: "reading_opened" }));
+  expect(example).not.toHaveProperty("api_key");
+  expect(example).not.toHaveProperty("batch");
+  expect(h.runtime.consent.snapshot().decision).toBe("unset");
   expect(h.loadAdapter).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByRole("button", { name: "Allow analytics" }));
+  fireEvent.press(screen.getByRole("button", { name: "Done" }));
+  fireEvent.press(screen.getByRole("button", { name: "Allow" }));
   await waitFor(() =>
     expect(h.runtime.consent.snapshot().collecting).toBe(true),
   );
   expect(h.loadAdapter).toHaveBeenCalledTimes(1);
+});
+
+it("preserves the existing Android disclosure and actions", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  const h = await setup();
+  act(() => {
+    releases.push(mobileUsageActivity.beginStoppingPoint(() => true));
+  });
+  await screen.findByText("Help improve LumoraLingo");
+  expect(screen.getByText(/Recipient: Test recipient/)).toBeTruthy();
+  expect(
+    screen.getByText(/Privacy notice: https:\/\/service.test\/privacy/),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Allow analytics" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "See data" })).toBeNull();
+  expect(h.loadAdapter).not.toHaveBeenCalled();
 });
 
 it("waits for native teardown and offers on the final ownership release without another gesture", async () => {
@@ -204,6 +259,8 @@ it.each(["background", "account change"])(
       releases.push(mobileUsageActivity.beginStoppingPoint(() => true));
     });
     await screen.findByText("Help improve LumoraLingo");
+    fireEvent.press(screen.getByRole("button", { name: "See data" }));
+    await screen.findByText("Example usage event");
     await act(async () => {
       if (reason === "background") mobileUsageActivity.setVisible(false);
       else
@@ -212,9 +269,10 @@ it.each(["background", "account change"])(
           h.configuration,
         );
     });
-    await waitFor(() =>
-      expect(screen.queryByText("Help improve LumoraLingo")).toBeNull(),
-    );
+    await waitFor(() => {
+      expect(screen.queryByText("Help improve LumoraLingo")).toBeNull();
+      expect(screen.queryByText("Example usage event")).toBeNull();
+    });
     act(() => mobileUsageActivity.setVisible(true));
     expect(h.runtime.consent.snapshot().decision).toBe("unset");
     expect(h.loadAdapter).not.toHaveBeenCalled();

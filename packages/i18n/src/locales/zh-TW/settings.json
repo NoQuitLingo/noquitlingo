@@ -14,7 +14,15 @@
     "invitationBody": "你願意分享使用情況分析資料嗎？這有助於我們瞭解大家使用哪些功能，並改善應用程式。",
     "invitationPrivacy": "我們不會傳送你閱讀的內容、音訊或與 AI 的對話。",
     "allow": "允許分析",
-    "decline": "不用了，謝謝"
+    "decline": "不用了，謝謝",
+    "invitationSettings": "你可以隨時在設定中關閉此功能。",
+    "dataAction": "查看資料",
+    "dataTitle": "使用情況事件範例",
+    "dataDescription": "以下是範例值，並非你的資料。識別碼為化名或隨機產生，並非書籍識別碼、電子郵件地址或密碼。",
+    "dataLabel": "範例資料",
+    "allowShort": "允許",
+    "declineShort": "暫不",
+    "dataDone": "完成"
   },
   "betaFeatures": {
     "title": "體驗 Beta 功能",

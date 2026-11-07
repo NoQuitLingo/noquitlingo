@@ -49,6 +49,13 @@ export function NativeDialogHost() {
               ? formatMessage(request.cancelLabel)
               : (request.cancelLabel ?? t("common:actions.cancel"))
             : undefined,
+        iosDetails: request.iosDetails
+          ? {
+              ...request.iosDetails,
+              closeLabel:
+                request.iosDetails.closeLabel ?? t("common:actions.close"),
+            }
+          : undefined,
       }}
       visible={appState === "active"}
       onResolve={(confirmed) => resolveNativeDialog(request.id, confirmed)}

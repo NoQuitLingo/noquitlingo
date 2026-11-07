@@ -15,6 +15,12 @@ jest.mock("./NativeDialogRenderer", () => {
       visible ? (
         <View accessibilityRole="alert">
           <Text>{request.title}</Text>
+          {request.iosDetails ? (
+            <>
+              <Text>{request.iosDetails.content}</Text>
+              <Text>{request.iosDetails.closeLabel}</Text>
+            </>
+          ) : null}
           <Pressable onPress={() => onResolve(true)}>
             <Text>{request.confirmLabel}</Text>
           </Pressable>
@@ -83,6 +89,24 @@ describe("NativeDialogHost", () => {
     });
 
     expect(screen.getByText("OK")).toBeTruthy();
+  });
+
+  it("forwards read-only details with a localized default close action", () => {
+    render(<NativeDialogHost />);
+    act(() => {
+      void confirmNativeDialog({
+        title: "Read before deciding",
+        iosDetails: {
+          actionLabel: "See data",
+          title: "Example event",
+          description: "Example values",
+          contentLabel: "Data",
+          content: '{"event":"reading_opened"}',
+        },
+      });
+    });
+    expect(screen.getByText('{"event":"reading_opened"}')).toBeTruthy();
+    expect(screen.getByText("Close")).toBeTruthy();
   });
 
   it("waits for foreground before presenting a queued dialog", () => {

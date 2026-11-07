@@ -2,6 +2,7 @@ export { AnalyticsConsent } from "./consent";
 export { UsageAnalytics } from "./usageAnalytics";
 export type { AnalyticsInvitationOffer } from "./usageAnalytics";
 export { resolveAnalyticsConfiguration } from "./configuration";
+export { getUsageAnalyticsDataExample } from "./dataExample";
 export type {
   AnalyticsConfiguration,
   AnalyticsAdmission,

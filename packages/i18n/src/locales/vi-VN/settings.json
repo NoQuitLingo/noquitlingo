@@ -14,7 +14,15 @@
     "invitationBody": "Bạn có muốn chia sẻ dữ liệu sử dụng không? Dữ liệu này giúp chúng tôi hiểu mọi người sử dụng những tính năng nào và cải thiện ứng dụng.",
     "invitationPrivacy": "Chúng tôi sẽ không gửi nội dung bạn đọc, âm thanh hoặc cuộc trò chuyện với AI.",
     "allow": "Cho phép phân tích",
-    "decline": "Không, cảm ơn"
+    "decline": "Không, cảm ơn",
+    "invitationSettings": "Bạn có thể tắt tính năng này bất kỳ lúc nào trong Cài đặt.",
+    "dataAction": "Xem dữ liệu",
+    "dataTitle": "Ví dụ về sự kiện sử dụng",
+    "dataDescription": "Đây là các giá trị minh họa, không phải dữ liệu của bạn. Mã định danh được đặt bí danh hoặc tạo ngẫu nhiên, không phải mã sách, địa chỉ email hay mật khẩu.",
+    "dataLabel": "Dữ liệu minh họa",
+    "allowShort": "Cho phép",
+    "declineShort": "Để sau",
+    "dataDone": "Xong"
   },
   "betaFeatures": {
     "title": "Dùng thử tính năng beta",

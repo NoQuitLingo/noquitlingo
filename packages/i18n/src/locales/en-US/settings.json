@@ -14,7 +14,15 @@
     "invitationBody": "Would you like to share usage analytics? This helps us understand which features people use and improve the app.",
     "invitationPrivacy": "We won't send your reading content, audio, or AI conversations.",
     "allow": "Allow analytics",
-    "decline": "No thanks"
+    "decline": "No thanks",
+    "invitationSettings": "You can turn this off anytime in Settings.",
+    "dataAction": "See data",
+    "dataTitle": "Example usage event",
+    "dataDescription": "Real event format, dummy values—not your data. IDs are pseudonymous or random, not book IDs, email addresses or passwords.",
+    "dataLabel": "Example data",
+    "allowShort": "Allow",
+    "declineShort": "Not now",
+    "dataDone": "Done"
   },
   "betaFeatures": {
     "title": "Try Beta features",

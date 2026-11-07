@@ -13,9 +13,20 @@ interface NativeDialogBaseOptions {
 
 export interface NativeAlertOptions extends NativeDialogBaseOptions {}
 
+export interface NativeDialogDetails {
+  actionLabel: string;
+  title: string;
+  description: string;
+  contentLabel: string;
+  content: string;
+  closeLabel?: string;
+}
+
 export interface NativeConfirmOptions extends NativeDialogBaseOptions {
   cancelLabel?: NativeDialogText;
   role?: NativeDialogRole;
+  /** Optional native iOS details sheet; other platforms keep their usual prompt. */
+  iosDetails?: NativeDialogDetails;
 }
 
 export interface NativeDialogRequest {
@@ -27,6 +38,7 @@ export interface NativeDialogRequest {
   cancelLabel?: NativeDialogText;
   role: NativeDialogRole;
   dedupeKey?: string;
+  iosDetails?: NativeDialogDetails;
 }
 
 interface PendingNativeDialog {
@@ -92,6 +104,10 @@ const enqueueDialog = (
   const promise = new Promise<boolean>((promiseResolve) => {
     resolve = promiseResolve;
   });
+  const iosDetails =
+    kind === "confirm"
+      ? (options as NativeConfirmOptions).iosDetails
+      : undefined;
   const request: NativeDialogRequest = {
     id: nextDialogId,
     kind,
@@ -107,6 +123,7 @@ const enqueueDialog = (
         ? ((options as NativeConfirmOptions).role ?? "default")
         : "default",
     dedupeKey: options.dedupeKey,
+    ...(iosDetails ? { iosDetails: { ...iosDetails } } : {}),
   };
   nextDialogId += 1;
 
