@@ -151,6 +151,83 @@ const event = (id: string, delivered = false) =>
   });
 
 describe("statistics snapshot publication", () => {
+  it("rebuilds an outdated acquisition without losing the published report or local activity", async () => {
+    const ctx = await context();
+    const first = snapshot();
+    vi.mocked(apiPost).mockResolvedValue(first);
+    await finish(ctx);
+    const abandonedId = "00000000-0000-4000-8000-000000000002";
+    const pendingActivity = event("event:pending");
+    const outdated = {
+      id: "statistics:pending:UTC",
+      recipe: 1,
+      cursor: { id: abandonedId },
+      coverage: "partial" as const,
+      snapshot: abandonedId,
+      synchronizedAt: Date.parse(asOf),
+    };
+    await ctx.commit({
+      origin: "local",
+      upserts: [
+        pendingActivity,
+        projectedRecord(
+          "resource-snapshots",
+          `statistics:metadata:${abandonedId}`,
+          { obsolete: true },
+          { parent: "statistics", order: asOf },
+        ),
+      ],
+      checkpoint: outdated,
+    });
+
+    vi.mocked(apiPost).mockRejectedValue(new ApiError(503, "unavailable"));
+    await expect(synchronizeStatistics(ctx, "UTC")).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(await ctx.checkpoint("statistics:pending:UTC")).toEqual(outdated);
+
+    const next = snapshot("00000000-0000-4000-8000-000000000003");
+    vi.mocked(apiPost).mockResolvedValue({
+      ...next,
+      candidate_event_count: 1,
+      daily: [projectDailyActivity({ date: "2026-10-04", youtube: 566 })],
+      windows: next.windows.map((window) => ({
+        ...window,
+        totals: {
+          ...window.totals,
+          study_time: {
+            total_seconds: 566,
+            total_minutes: 9,
+            breakdown: { youtube: 566 },
+          },
+        },
+      })),
+    });
+    await synchronizeStatistics(ctx, "UTC"); // Reserve fresh staging metadata.
+    expect((await ctx.checkpoint("statistics:active:UTC"))?.snapshot).toBe(
+      first.snapshot_id,
+    );
+    expect(await ctx.checkpoint("statistics:pending:UTC")).toMatchObject({
+      recipe: 2,
+      snapshot: next.snapshot_id,
+      coverage: "partial",
+    });
+    expect(
+      (await resource().read(ctx)).data?.totals.study_time.total_seconds,
+    ).toBe(1);
+    await finish(ctx);
+
+    const result = await resource().read(ctx);
+    expect(result.data?.detail.daily[0]).toMatchObject({
+      youtube: 566,
+      reading: 1,
+      total: 567,
+    });
+    expect(
+      (await readRecord(ctx, "activity-events", pendingActivity.id))?.value,
+    ).toEqual(pendingActivity.value);
+  });
+
   it("resumes cleanup past a full protected/young page and drains children before metadata", async () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse(asOf) + 20 * 60_000);
     const ctx = await context();

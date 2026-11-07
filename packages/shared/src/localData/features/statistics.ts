@@ -247,6 +247,8 @@ const activeId = (zone: string) => `statistics:active:${zone}`;
 const pendingId = (zone: string) => `statistics:pending:${zone}`;
 const metaId = (id: string) => `statistics:metadata:${id}`;
 const refreshId = "statistics:refresh-request";
+// Bump when staged snapshot metadata or its resume cursor changes incompatibly.
+const STATISTICS_ACQUISITION_VERSION = 2;
 export const STATISTICS_FOCUS_REFRESH_MS = 5 * 60_000;
 const STATISTICS_BACKGROUND_REFRESH_MS = 30 * 60_000;
 
@@ -447,10 +449,11 @@ export async function synchronizeStatistics(
   };
   const pending = await context.checkpoint(pendingId(zone));
   let id = (pending?.cursor as { id?: string } | undefined)?.id;
-  let snapshot = id
-    ? ((await readRecord(context, "resource-snapshots", metaId(id)))
-        ?.value as unknown as AcquisitionSnapshot | undefined)
-    : undefined;
+  let snapshot =
+    id && pending?.recipe === STATISTICS_ACQUISITION_VERSION
+      ? ((await readRecord(context, "resource-snapshots", metaId(id)))
+          ?.value as unknown as AcquisitionSnapshot | undefined)
+      : undefined;
   let carriedAfter = (
     pending?.cursor as { carriedAfter?: LocalCursor } | undefined
   )?.carriedAfter;
@@ -493,7 +496,7 @@ export async function synchronizeStatistics(
       ],
       checkpoint: {
         id: pendingId(zone),
-        recipe: 1,
+        recipe: STATISTICS_ACQUISITION_VERSION,
         cursor: { id, dailyOffset, offset, receipts, carried },
         coverage: "partial",
         snapshot: id,
@@ -538,7 +541,7 @@ export async function synchronizeStatistics(
   ];
   const checkpoint = () => ({
     id: pendingId(zone),
-    recipe: 1,
+    recipe: STATISTICS_ACQUISITION_VERSION,
     cursor: {
       id: id!,
       dailyOffset,
