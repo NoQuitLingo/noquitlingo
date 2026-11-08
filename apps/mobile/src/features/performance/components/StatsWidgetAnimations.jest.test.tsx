@@ -204,8 +204,9 @@ afterEach(async () => {
   jest.useRealTimers();
 });
 
-it("mounts visible podcast channels one by one in rank order and replays retained rows on return", () => {
+it("mounts podcast channels in rank order without replaying on scroll, and replays on period return", () => {
   jest.useFakeTimers();
+  const listener = jest.spyOn(AppState, "addEventListener");
   const channels = [
     {
       feed_id: 30,
@@ -287,6 +288,18 @@ it("mounts visible podcast channels one by one in rank order and replays retaine
   view.rerender(ranking());
   reactToVisibility();
   expect(mockWithDelay).toHaveBeenCalledTimes(4);
+  mockChartBounds.pageY = 800;
+  reactToVisibility();
+  mockChartBounds.pageY = 120;
+  reactToVisibility();
+  expect(mockWithDelay).toHaveBeenCalledTimes(4);
+  const onChange = listener.mock.calls.find(
+    ([event]) => event === "change",
+  )![1] as (state: AppStateStatus) => void;
+  act(() => onChange("active"));
+  reactToVisibility();
+  expect(mockWithDelay).toHaveBeenCalledTimes(4);
+
   view.rerender(ranking(false));
   reactToVisibility();
   view.rerender(ranking());
@@ -301,6 +314,43 @@ it("mounts visible podcast channels one by one in rank order and replays retaine
     .forEach((delay, index) =>
       expect(delay).toBeGreaterThan(replayDelays[index]),
     );
+});
+
+it("keeps an in-flight podcast entrance intact offscreen without restarting on return", () => {
+  jest.useFakeTimers();
+  mockWithTiming.mockReturnValue(0.5);
+  render(
+    <StatsPodcastRanking
+      channels={[
+        {
+          feed_id: 10,
+          title: "First channel",
+          total_seconds: 600,
+          total_minutes: 10,
+        },
+      ]}
+      ready
+      active
+      viewportRef={mockViewportRef}
+      scrollPosition={mockScrollPosition}
+    />,
+  );
+  fireEvent(screen.getByTestId("stats-podcast-ranking-reveal"), "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 200 } },
+  });
+  reactToVisibility();
+  act(() => jest.advanceTimersByTime(0));
+  reactToVisibility();
+  const row = screen.getByText("First channel");
+  expect(animatedStyle("podcast-ranking-entrance-10").opacity).toBe(0.5);
+
+  mockChartBounds.pageY = 800;
+  reactToVisibility();
+  expect(animatedStyle("podcast-ranking-entrance-10").opacity).toBe(0.5);
+  mockChartBounds.pageY = 120;
+  reactToVisibility();
+  expect(screen.getByText("First channel")).toBe(row);
+  expect(mockWithDelay).toHaveBeenCalledTimes(1);
 });
 
 it("counts loaded metrics to their actual values without accepting stale animation frames", () => {

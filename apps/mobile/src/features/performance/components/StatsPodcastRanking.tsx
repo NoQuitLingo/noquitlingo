@@ -38,28 +38,32 @@ const RankedEntrance = memo(function RankedEntrance({
   rank,
   feedId,
   entrance,
+  active,
   children,
 }: {
   rank: number;
   feedId: number;
   entrance: StatsWidgetAppearance;
+  active: boolean;
   children: ReactNode;
 }) {
   const { visible, appearance } = entrance;
   const progress = useSharedValue(0);
-  const lastAppearance = useSharedValue(-1);
+  const startedAppearance = useSharedValue(-1);
   const hasEntered = useSharedValue(false);
   useAnimatedReaction(
-    () => ({ visible: visible.value, appearance: appearance.value }),
+    () => ({ active, visible: visible.value, appearance: appearance.value }),
     (input) => {
-      if (!input.visible) {
+      if (!input.active) {
         cancelAnimation(progress);
         progress.value = 0;
-        lastAppearance.value = -1;
+        startedAppearance.value = -1;
         return;
       }
-      if (lastAppearance.value === input.appearance) return;
-      lastAppearance.value = input.appearance;
+      // Scrolling only gates the first start. Finish offscreen and re-arm
+      // only when the period or screen deactivates, like the Stats charts.
+      if (!input.visible || startedAppearance.value >= 0) return;
+      startedAppearance.value = input.appearance;
       cancelAnimation(progress);
       progress.value = 0;
       // Initial mounting is already staggered by the owner. Retained rows
@@ -76,7 +80,15 @@ const RankedEntrance = memo(function RankedEntrance({
         ReduceMotion.System,
       );
     },
-    [appearance, hasEntered, lastAppearance, progress, rank, visible],
+    [
+      active,
+      appearance,
+      hasEntered,
+      progress,
+      rank,
+      startedAppearance,
+      visible,
+    ],
   );
   useEffect(() => () => cancelAnimation(progress), [progress]);
   const animatedStyle = useAnimatedStyle(() => ({
@@ -98,12 +110,15 @@ const RankedEntrance = memo(function RankedEntrance({
 
 export function StatsPodcastRanking({
   channels,
+  active,
   ...viewport
 }: StatsWidgetViewport & {
   channels: PodcastChannelEntry[];
 }) {
-  const { ref, onLayout, visible, appearance } =
-    useStatsWidgetVisibility(viewport);
+  const { ref, onLayout, visible, appearance } = useStatsWidgetVisibility({
+    ...viewport,
+    active,
+  });
   const entrance = useMemo(
     () => ({ visible, appearance }),
     [visible, appearance],
@@ -131,7 +146,12 @@ export function StatsPodcastRanking({
   const renderRow = useCallback(
     (row: ReactNode, rank: number, feedId: number) =>
       rank <= mountedRows ? (
-        <RankedEntrance rank={rank} feedId={feedId} entrance={entrance}>
+        <RankedEntrance
+          rank={rank}
+          feedId={feedId}
+          entrance={entrance}
+          active={active}
+        >
           {row}
         </RankedEntrance>
       ) : (
@@ -140,7 +160,7 @@ export function StatsPodcastRanking({
           style={{ minHeight: PODCAST_RANKING_ROW_MIN_HEIGHT }}
         />
       ),
-    [entrance, mountedRows],
+    [active, entrance, mountedRows],
   );
   return (
     <View
