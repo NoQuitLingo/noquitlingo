@@ -202,6 +202,8 @@
     "listeningVoice": "Es wird zugehört… Tippen Sie nach dem Sprechen auf Beenden.",
     "finishingTranscription": "Transkription wird abgeschlossen…",
     "voiceError": "Spracheingabe fehlgeschlagen. Versuchen Sie es erneut.",
+    "voiceNoSpeech": "Keine Sprache erkannt. Tippe auf das Mikrofon und versuche es erneut.",
+    "voicePermissionDenied": "Erlaube in den Geräteeinstellungen den Zugriff auf Mikrofon und Spracherkennung und versuche es erneut.",
     "answering": "Antwort wird erstellt…",
     "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
   },

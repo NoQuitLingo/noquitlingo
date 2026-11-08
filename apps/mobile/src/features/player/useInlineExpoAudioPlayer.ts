@@ -403,6 +403,10 @@ export function useInlineExpoAudioPlayer({
       const lease = await mobileAudioOwnership.claim({
         kind: "unified-intensive",
         ownerId: ownershipIdRef.current,
+        pause: async () => {
+          if (soundRef.current && !(await pauseAudio()))
+            throw new Error("Could not pause audio");
+        },
         beforeRetire: () => invitationAudioRef.current?.dispose(),
         stop: () => stopOwnedPlayer(true),
       });

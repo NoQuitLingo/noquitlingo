@@ -202,6 +202,8 @@
     "listeningVoice": "सुना जा रहा है… पूरा होने पर रोकें।",
     "finishingTranscription": "ट्रांसक्रिप्शन पूरा हो रहा है…",
     "voiceError": "आवाज़ इनपुट विफल रहा। फिर कोशिश करें।",
+    "voiceNoSpeech": "आवाज़ नहीं मिली। माइक्रोफ़ोन पर टैप करके फिर से कोशिश करें।",
+    "voicePermissionDenied": "डिवाइस की सेटिंग में माइक्रोफ़ोन और वाक् पहचान की अनुमति दें, फिर से कोशिश करें।",
     "answering": "उत्तर दिया जा रहा है…",
     "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
   },

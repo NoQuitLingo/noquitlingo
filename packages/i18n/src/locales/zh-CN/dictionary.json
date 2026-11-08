@@ -192,6 +192,8 @@
     "listeningVoice": "正在聆听…说完后点按停止。",
     "finishingTranscription": "正在完成转写…",
     "voiceError": "语音输入失败，请重试。",
+    "voiceNoSpeech": "未检测到语音。请点击麦克风后重试。",
+    "voicePermissionDenied": "请在设备设置中允许麦克风和语音识别，然后重试。",
     "answering": "正在回答…",
     "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
   },

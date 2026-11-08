@@ -1354,6 +1354,8 @@ export const MESSAGE_KEYS = [
   "dictionary:conversation.stopVoice",
   "dictionary:conversation.thinking",
   "dictionary:conversation.voiceError",
+  "dictionary:conversation.voiceNoSpeech",
+  "dictionary:conversation.voicePermissionDenied",
   "dictionary:embeddedContentTitle",
   "dictionary:entry.collocationFallback",
   "dictionary:entry.frequency",

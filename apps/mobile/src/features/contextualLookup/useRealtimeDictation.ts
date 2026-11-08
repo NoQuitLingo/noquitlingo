@@ -76,6 +76,7 @@ const waitForAppActive = () => {
   });
 };
 
+/** Product default: stream microphone PCM to the authenticated caption backend. */
 export function useRealtimeDictation({
   disabled = false,
   maxChars,
@@ -216,7 +217,10 @@ export function useRealtimeDictation({
   const capture = useMemo<RealtimeDictationCaptureAdapter>(
     () => ({
       available: Platform.OS !== "web",
-      prepare: () => permissionGate.prepare(),
+      prepare: async () => {
+        await permissionGate.prepare();
+        await waitForAppActive();
+      },
       start: startCapture,
       stop: stopCapture,
     }),
@@ -305,7 +309,10 @@ export function useRealtimeDictation({
     const subscription = AppState.addEventListener(
       "change",
       (state: AppStateStatus) => {
-        const shouldCancel = permissionGate.shouldCancelForAppState(state);
+        // Permission/system UI may briefly make iOS inactive without backgrounding it.
+        const shouldCancel =
+          state === "background" &&
+          permissionGate.shouldCancelForAppState(state);
         recordDiagnostic("dictation.app_state", {
           dimensions: { app_state: state },
           measurements: { cancellation_required: shouldCancel },

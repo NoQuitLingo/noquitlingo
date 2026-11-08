@@ -80,6 +80,7 @@ export * from "./theme";
 export * from "./language/learningLanguage";
 export * from "./language/explanationLanguage";
 export * from "./contextualLookup";
+export { composeDictationDraft } from "./contextualLookup/dictation";
 export * from "./voice/realtimeCaption";
 export * from "./voice/realtimeCaptionTranscript";
 

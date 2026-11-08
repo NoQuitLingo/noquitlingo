@@ -62,6 +62,7 @@ import {
   DictionaryConversationSection,
 } from "./DictionaryConversationSection";
 import { SimpleMarkdown } from "./SimpleMarkdown";
+import { NativeNoticeHost } from "./ui/NativeNoticeHost";
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { getDictionaryModalResetToken } from "./dictionaryModalState";
 import { useDictionaryTabs } from "./useDictionaryTabs";
@@ -1891,6 +1892,8 @@ function DictionaryModalContent({
           <View style={{ height: Math.max(insets.bottom, 12) }} />
         )}
       </Reanimated.View>
+      {/* App-root notices are behind this native Modal's presentation layer. */}
+      <NativeNoticeHost />
     </KeyboardAvoidingView>
   );
 }

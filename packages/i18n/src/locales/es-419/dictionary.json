@@ -212,6 +212,8 @@
     "listeningVoice": "Escuchando… Toca detener cuando termines.",
     "finishingTranscription": "Finalizando transcripción…",
     "voiceError": "Falló la entrada de voz. Inténtalo de nuevo.",
+    "voiceNoSpeech": "No se detectó voz. Toca el micrófono e inténtalo de nuevo.",
+    "voicePermissionDenied": "Permite el acceso al micrófono y al reconocimiento de voz en la configuración del dispositivo e inténtalo de nuevo.",
     "answering": "Respondiendo…",
     "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
   },

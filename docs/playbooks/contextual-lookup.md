@@ -73,15 +73,30 @@ The compact composer starts at one text line while retaining multiline input and
 
 ### Voice dictation
 
-The contextual composer may expose a microphone immediately before the rightmost Send action. It is capability-gated: clients first require a usable local microphone API and an authenticated `GET /api/voice/captions/capability` response with `enabled=true`. A disabled or incomplete backend profile renders no dead microphone control.
+The product composer exposes a microphone immediately before the rightmost Send action when local capture is supported and the authenticated `GET /api/voice/captions/capability` response permits it. **Web and Mobile both use the caption backend.** A disabled or incomplete backend profile renders no dead microphone control; it never selects native recognition as a fallback.
 
-- Tap starts dictation; tap Stop ends input. Provider endpointing may end a dictation turn conservatively.
-- Dictation uses the provider-neutral authenticated WebSocket at `/api/voice/captions/ws` in `dictation` mode. Clients send binary PCM16 little-endian, 16 kHz, mono frames; provider/model/key/URL never enter product requests or client settings.
-- `transcript.partial` is the complete current hypothesis for one `segment_id`. A higher `revision` replaces the previous text for that segment; it is never blindly appended. `transcript.final` freezes the segment.
-- Text already typed before recording is preserved as the draft prefix. The spoken suffix is replaced as hypotheses change, capped by the existing 1,000-character limit.
+- Mobile's active adapter is `apps/mobile/src/features/contextualLookup/useRealtimeDictation.ts`. It uses `expo-audio` capture and the shared dictation view model. Web capture uses `AudioWorklet`.
+- Both send PCM16 little-endian, 16 kHz, mono frames over the authenticated, provider-neutral `/api/voice/captions/ws` WebSocket in `dictation` mode. The session-start message uses `language: "auto"`; actual language support depends on the configured backend provider/model. Provider/model/key/URL never enter product requests or client settings. Do not add `expo-av`, MediaRecorder/Base64 uploads, or vendor protocols to this composer.
+- Tap starts dictation; tap Stop ends input. Provider endpointing may also end a turn.
+- Mobile voice progress stays in the microphone/Stop control, with no voice status or error text beneath the input. Action failures use a dismissible notice hosted inside the dictionary's native Modal layer.
+- `transcript.partial` is the complete current hypothesis for one `segment_id`; only a higher `revision` replaces that segment and `transcript.final` freezes it. Do not blindly append partial results.
+- Text already typed before recording is preserved as the draft prefix. The resulting draft is capped by the existing 1,000-character limit.
 - Recording locks direct editing and Send. Completion only returns editable text to the composer; it never submits a follow-up automatically.
-- Session-key changes, modal close, unmount, mobile backgrounding, permission failure, or transport failure stop capture and invalidate stale callbacks.
-- Web capture uses `AudioWorklet`; Mobile uses `expo-audio` `useAudioStream`. Do not add `expo-av`, MediaRecorder/Base64 uploads, or vendor protocols to this composer.
+- Session-key changes, modal close, unmount, mobile backgrounding, permission failure, or transport failure stop capture and invalidate stale callbacks. Mobile waits for the foreground after permission; a transient iOS `inactive` transition is not backgrounding.
+- Keep capture and transport diagnostics privacy-safe: states, timings and counts only, never audio, transcripts, question text or raw provider errors.
+
+#### Retained native adapter (not enabled)
+
+`apps/mobile/src/features/contextualLookup/useNativeDictation.ts` retains the alternative native iOS/Android capability for future work. It is not imported by the product composer or the backend adapter. Its `expo-speech-recognition` dependency is excluded from iOS and Android autolinking, and its permission plugin is not registered in the normal app configuration.
+
+The adapter uses the library's documented public API and unmodified native code. It accepts an explicit `speechLocale` (`en-US` by default), preserves editable drafts and explicit Send, and keeps a bounded iOS continuous session. It stops pronunciation and pauses the current playback owner without unloading it or resetting progress; it does not auto-resume playback. A native `no-speech` event after useful partial results retains that text without a failure notice. OS recognition may use its own network service; this is not a strict-offline guarantee.
+
+Future activation must be explicit:
+
+1. Remove the autolinking exclusion for the intended platforms.
+2. Register the library's config plugin with appropriate microphone and speech-recognition permission explanations.
+3. Deliberately wire the native adapter into the intended experience and decide its speech-language behavior; do not turn it into an automatic backend fallback.
+4. Rebuild/install the native binaries and qualify capture, interruptions, language handling and cleanup on real devices.
 
 The caption transport is separate from the contextual follow-up SSE protocol below. Dictation produces input text; only the ordinary explicit Submit action creates a contextual lookup turn.
 

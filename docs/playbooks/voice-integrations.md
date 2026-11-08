@@ -272,8 +272,10 @@ time with concurrency one. Store machine-specific reports and samples under
 
 ## Realtime Captions
 
-`app/services/voice/realtime_caption/` serves Contextual Lookup `dictation` and
-Podcast Live CC `continuous` modes.
+`app/services/voice/realtime_caption/` serves Web and Mobile Contextual Lookup
+`dictation` and Podcast Live CC `continuous` modes. A separate native Mobile
+adapter is retained but not enabled in the product or normal native builds;
+see [Contextual Lookup](contextual-lookup.md#voice-dictation).
 
 - `GET /api/voice/captions/capability` returns only `enabled`,
   `mode=streaming`, and `max_seconds`.

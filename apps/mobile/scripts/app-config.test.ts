@@ -11,6 +11,18 @@ const withExpoAudioPlayback = require("../plugins/with-expo-audio-playback.js");
 
 afterEach(() => vi.unstubAllEnvs());
 
+describe("dormant native lookup dictation", () => {
+  it("keeps the native recognition plugin and module out of normal builds", () => {
+    const plugins = appConfig().plugins.map((entry: string | unknown[]) =>
+      Array.isArray(entry) ? entry[0] : entry,
+    );
+    const { autolinking } = require("../package.json").expo;
+    expect(plugins).not.toContain("expo-speech-recognition");
+    expect(autolinking.ios.exclude).toContain("expo-speech-recognition");
+    expect(autolinking.android.exclude).toContain("expo-speech-recognition");
+  });
+});
+
 describe("public podcast audio transport policy", () => {
   it("requires HTTPS while retaining local networking and unrelated ATS exceptions", async () => {
     const modified = withExpoAudioPlayback(appConfig());

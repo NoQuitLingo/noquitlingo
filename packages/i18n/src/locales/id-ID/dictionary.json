@@ -192,6 +192,8 @@
     "listeningVoice": "Mendengarkan… Ketuk berhenti setelah selesai.",
     "finishingTranscription": "Menyelesaikan transkripsi…",
     "voiceError": "Input suara gagal. Coba lagi.",
+    "voiceNoSpeech": "Ucapan tidak terdeteksi. Ketuk mikrofon lalu coba lagi.",
+    "voicePermissionDenied": "Izinkan akses mikrofon dan pengenalan ucapan di pengaturan perangkat, lalu coba lagi.",
     "answering": "Menjawab…",
     "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
   },

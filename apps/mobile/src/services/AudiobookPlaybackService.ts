@@ -345,6 +345,7 @@ class AudiobookPlaybackService {
     const lease = await mobileAudioOwnership.claim({
       kind: "audiobook-normal",
       ownerId: "audiobook-normal",
+      pause: () => this.pause(),
       beforeRetire: () => this.invitationAudio?.dispose(),
       stop: () => this.stopOwned(false),
     });

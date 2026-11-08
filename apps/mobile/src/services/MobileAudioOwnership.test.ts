@@ -71,6 +71,25 @@ describe("MobileAudioOwnershipCoordinator", () => {
     expect(stop).toHaveBeenCalledOnce();
   });
 
+  it("pauses for dictation without unloading or retiring playback", async () => {
+    await mobileAudioOwnership.stopActive();
+    const pause = vi.fn();
+    const stop = vi.fn();
+    const lease = await mobileAudioOwnership.claim({
+      kind: "podcast-normal",
+      ownerId: "podcast:dictation",
+      pause,
+      stop,
+    });
+
+    await mobileAudioOwnership.pauseActive();
+
+    expect(pause).toHaveBeenCalledOnce();
+    expect(stop).not.toHaveBeenCalled();
+    expect(lease.isCurrent()).toBe(true);
+    lease.release();
+  });
+
   it("revokes active playback at an account handoff", async () => {
     await mobileAudioOwnership.stopActive();
     const stop = vi.fn();

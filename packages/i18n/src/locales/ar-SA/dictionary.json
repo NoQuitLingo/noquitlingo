@@ -242,6 +242,8 @@
     "listeningVoice": "جارٍ الاستماع… انقر على «إيقاف» عند الانتهاء.",
     "finishingTranscription": "جارٍ إنهاء النسخ…",
     "voiceError": "فشل الإدخال الصوتي. حاول مرة أخرى.",
+    "voiceNoSpeech": "لم يتم رصد كلام. اضغط على الميكروفون وحاول مجددًا.",
+    "voicePermissionDenied": "اسمح بالوصول إلى الميكروفون والتعرف على الكلام في إعدادات الجهاز، ثم حاول مجددًا.",
     "answering": "جارٍ الإجابة…",
     "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
   },

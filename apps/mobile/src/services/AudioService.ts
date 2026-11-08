@@ -785,6 +785,7 @@ class AudioService {
     const ownershipLease = await mobileAudioOwnership.claim({
       kind: "podcast-normal",
       ownerId: "podcast-normal",
+      pause: () => this.pause(),
       beforeRetire: () => this.invitationAudio?.dispose(),
       stop: async () => {
         await this.unload();

@@ -202,6 +202,8 @@
     "listeningVoice": "듣는 중… 끝나면 중지를 탭하세요.",
     "finishingTranscription": "받아쓰기 마무리 중…",
     "voiceError": "음성 입력에 실패했습니다. 다시 시도하세요.",
+    "voiceNoSpeech": "음성이 감지되지 않았습니다. 마이크를 누르고 다시 시도하세요.",
+    "voicePermissionDenied": "기기 설정에서 마이크와 음성 인식을 허용한 후 다시 시도하세요.",
     "answering": "답변 중…",
     "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
   },

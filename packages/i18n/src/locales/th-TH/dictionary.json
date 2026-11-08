@@ -192,6 +192,8 @@
     "listeningVoice": "กำลังฟัง… แตะหยุดเมื่อพูดเสร็จ",
     "finishingTranscription": "กำลังถอดเสียงให้เสร็จ…",
     "voiceError": "การป้อนข้อมูลด้วยเสียงล้มเหลว โปรดลองอีกครั้ง",
+    "voiceNoSpeech": "ตรวจไม่พบเสียงพูด แตะไมโครโฟนแล้วลองอีกครั้ง",
+    "voicePermissionDenied": "อนุญาตให้ใช้ไมโครโฟนและการรู้จำเสียงพูดในการตั้งค่าอุปกรณ์ แล้วลองอีกครั้ง",
     "answering": "กำลังตอบ…",
     "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
   },

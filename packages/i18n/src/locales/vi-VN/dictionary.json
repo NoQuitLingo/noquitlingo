@@ -192,6 +192,8 @@
     "listeningVoice": "Đang nghe… Chạm dừng khi nói xong.",
     "finishingTranscription": "Đang hoàn tất phiên âm…",
     "voiceError": "Nhập bằng giọng nói thất bại. Hãy thử lại.",
+    "voiceNoSpeech": "Không phát hiện giọng nói. Nhấn micrô rồi thử lại.",
+    "voicePermissionDenied": "Cho phép truy cập micrô và nhận dạng giọng nói trong phần cài đặt thiết bị, rồi thử lại.",
     "answering": "Đang trả lời…",
     "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
   },

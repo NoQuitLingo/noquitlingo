@@ -1,10 +1,14 @@
 import React from "react";
-import { fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
 import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
 import { Pressable, StyleSheet } from "react-native";
 import { cssInterop } from "nativewind";
 
 import { DictionaryConversationComposer } from "./DictionaryConversationSection";
+import {
+  getActiveNativeNotice,
+  resetNativeNoticesForTests,
+} from "./ui/nativeNotice";
 
 const mockDictation = {
   available: true,
@@ -16,8 +20,16 @@ const mockDictation = {
   stop: jest.fn(async () => undefined),
 };
 
+let mockChangeDictation: (text: string) => void;
 jest.mock("../features/contextualLookup/useRealtimeDictation", () => ({
-  useRealtimeDictation: () => mockDictation,
+  useRealtimeDictation: ({
+    onChange,
+  }: {
+    onChange: (text: string) => void;
+  }) => {
+    mockChangeDictation = onChange;
+    return mockDictation;
+  },
 }));
 
 jest.mock("lucide-react-native", () => ({
@@ -50,6 +62,7 @@ describe("DictionaryConversationComposer dictation", () => {
   });
 
   beforeEach(() => {
+    resetNativeNoticesForTests();
     mockDictation.available = true;
     mockDictation.canStart = true;
     mockDictation.error = null;
@@ -57,6 +70,7 @@ describe("DictionaryConversationComposer dictation", () => {
     mockDictation.phase = "idle";
     mockDictation.start.mockClear();
     mockDictation.stop.mockClear();
+    jest.mocked(conversation.actions.submit).mockClear();
   });
 
   it("shows capability-gated voice input beside send", () => {
@@ -101,11 +115,61 @@ describe("DictionaryConversationComposer dictation", () => {
       false,
     );
     expect(screen.getByLabelText("Send follow-up question")).toBeDisabled();
+    expect(screen.queryByText("Listening… Tap stop when finished.")).toBeNull();
+    expect(getActiveNativeNotice()).toBeNull();
     fireEvent.press(screen.getByLabelText("Stop voice input"));
     expect(mockDictation.stop).toHaveBeenCalledTimes(1);
   });
 
-  it("hides voice input when the server has no configured profile", () => {
+  it("leaves dictated text editable and submits only after an explicit Send", () => {
+    const screen = render(
+      <DictionaryConversationComposer
+        conversation={conversation}
+        sessionKey="lookup-1"
+      />,
+    );
+    fireEvent.press(screen.getByLabelText("Start voice input"));
+    act(() => mockChangeDictation("Why is this phrase used here?"));
+
+    const input = screen.getByLabelText("Ask a follow-up question");
+    expect(input).toHaveDisplayValue("Why is this phrase used here?");
+    expect(input).toHaveProp("editable", true);
+    expect(conversation.actions.submit).not.toHaveBeenCalled();
+    fireEvent.changeText(input, "Could you give another example?");
+    fireEvent.press(screen.getByLabelText("Send follow-up question"));
+    expect(conversation.actions.submit).toHaveBeenCalledWith(
+      "Could you give another example?",
+    );
+    expect(input).toHaveDisplayValue("");
+  });
+
+  it("shows a dictation failure as a notice, not small text below the input", () => {
+    const props = { conversation, sessionKey: "lookup-1" };
+    const screen = render(<DictionaryConversationComposer {...props} />);
+    fireEvent.changeText(
+      screen.getByLabelText("Ask a follow-up question"),
+      "Keep this question",
+    );
+    mockDictation.phase = "error";
+    mockDictation.error = "Voice input is temporarily unavailable. Try again.";
+    screen.rerender(
+      <DictionaryConversationComposer
+        {...props}
+        conversation={{ ...conversation }}
+      />,
+    );
+
+    expect(screen.queryByText(mockDictation.error)).toBeNull();
+    expect(getActiveNativeNotice()).toMatchObject({
+      message: mockDictation.error,
+      tone: "warning",
+    });
+    expect(
+      screen.getByLabelText("Ask a follow-up question"),
+    ).toHaveDisplayValue("Keep this question");
+  });
+
+  it("hides voice input when the backend capability is unavailable", () => {
     mockDictation.available = false;
     const screen = render(
       <DictionaryConversationComposer

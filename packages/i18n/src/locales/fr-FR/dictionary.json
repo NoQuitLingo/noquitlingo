@@ -212,6 +212,8 @@
     "listeningVoice": "Écoute… Touchez Arrêter lorsque vous avez terminé.",
     "finishingTranscription": "Finalisation de la transcription…",
     "voiceError": "La saisie vocale a échoué. Réessayez.",
+    "voiceNoSpeech": "Aucune parole détectée. Touchez le microphone et réessayez.",
+    "voicePermissionDenied": "Autorisez le microphone et la reconnaissance vocale dans les réglages de l’appareil, puis réessayez.",
     "answering": "Réponse…",
     "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
   },

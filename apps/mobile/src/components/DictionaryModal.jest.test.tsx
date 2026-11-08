@@ -1,6 +1,7 @@
 import React from "react";
 import {
   AccessibilityInfo,
+  AppState,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -40,6 +41,10 @@ import {
 import { SimpleMarkdown } from "./SimpleMarkdown";
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
+import {
+  resetNativeNoticesForTests,
+  showNativeNotice,
+} from "./ui/nativeNotice";
 import { createMobileExplanationStore } from "../contextualLookup/mobileExplanationStore";
 import { colorTokensByTheme } from "../styles/tokens";
 
@@ -143,6 +148,44 @@ const contextualModalProps = {
   onMarkAsKnown: jest.fn(),
   currentSentenceContext: "She remained tenacious during practice.",
 };
+
+describe("DictionaryModal feedback layer", () => {
+  it("keeps notices visible inside the native modal layer", async () => {
+    resetNativeNoticesForTests();
+    const originalAppState = Object.getOwnPropertyDescriptor(
+      AppState,
+      "currentState",
+    );
+    Object.defineProperty(AppState, "currentState", {
+      configurable: true,
+      value: "active",
+    });
+    try {
+      render(
+        <DictionaryModal
+          {...contextualModalProps}
+          conversation={makeConversation()}
+          contextualLookupSessionKey="test-lookup-notice"
+        />,
+      );
+      await act(async () => {
+        showNativeNotice({
+          message: "No speech detected. Tap the microphone and try again.",
+          tone: "warning",
+        });
+      });
+      expect(
+        within(screen.UNSAFE_getByType(Modal)).getByText(
+          "No speech detected. Tap the microphone and try again.",
+        ),
+      ).toBeOnTheScreen();
+    } finally {
+      act(() => resetNativeNoticesForTests());
+      if (originalAppState)
+        Object.defineProperty(AppState, "currentState", originalAppState);
+    }
+  });
+});
 
 describe("DictionaryModal lookup recovery", () => {
   it("shows loading rather than a failure while unavailable definitions are pending", () => {

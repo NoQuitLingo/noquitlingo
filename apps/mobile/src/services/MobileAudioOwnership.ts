@@ -12,6 +12,7 @@ type ActiveOwner = {
   kind: MobileAudioOwnerKind;
   ownerId: string;
   stop: () => void | Promise<void>;
+  pause?: () => void | Promise<void>;
   beforeRetire?: () => void;
 };
 
@@ -40,6 +41,7 @@ class MobileAudioOwnershipCoordinator {
     kind: MobileAudioOwnerKind;
     ownerId: string;
     stop: () => void | Promise<void>;
+    pause?: () => void | Promise<void>;
     beforeRetire?: () => void;
   }): Promise<MobileAudioOwnershipLease> {
     const current = this.active;
@@ -55,6 +57,11 @@ class MobileAudioOwnershipCoordinator {
       await this.stopRetired(current);
     } else this.emit();
     return this.leaseFor(owner);
+  }
+
+  /** Pause for microphone input without retiring the player or its progress. */
+  async pauseActive(): Promise<void> {
+    await this.active?.pause?.();
   }
 
   async stopActive(): Promise<void> {

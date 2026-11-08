@@ -192,6 +192,8 @@
     "listeningVoice": "正在聆聽…說完後點按停止。",
     "finishingTranscription": "正在完成轉錄…",
     "voiceError": "語音輸入失敗，請重試。",
+    "voiceNoSpeech": "未偵測到語音。請點選麥克風後重試。",
+    "voicePermissionDenied": "請在裝置設定中允許麥克風和語音辨識，然後重試。",
     "answering": "正在回答…",
     "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
   },

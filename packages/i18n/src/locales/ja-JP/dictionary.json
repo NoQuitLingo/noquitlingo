@@ -192,6 +192,8 @@
     "listeningVoice": "聞き取り中… 終わったら停止をタップしてください。",
     "finishingTranscription": "文字起こしを完了中…",
     "voiceError": "音声入力に失敗しました。もう一度お試しください。",
+    "voiceNoSpeech": "音声が検出されませんでした。マイクをタップしてもう一度お試しください。",
+    "voicePermissionDenied": "端末の設定でマイクと音声認識を許可してから、もう一度お試しください。",
     "answering": "回答中…",
     "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
   },

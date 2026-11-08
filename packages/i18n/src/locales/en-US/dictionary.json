@@ -202,6 +202,8 @@
     "listeningVoice": "Listening… Tap stop when finished.",
     "finishingTranscription": "Finishing transcription…",
     "voiceError": "Voice input failed. Try again.",
+    "voiceNoSpeech": "No speech detected. Tap the microphone and try again.",
+    "voicePermissionDenied": "Allow microphone and speech recognition in device settings, then try again.",
     "answering": "Answering…",
     "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
   },

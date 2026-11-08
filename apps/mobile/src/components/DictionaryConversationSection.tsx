@@ -21,6 +21,7 @@ import { isUsageErrorCode } from "@lumoralingo/api";
 
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
+import { showNativeNotice } from "./ui/nativeNotice";
 import { StyledPressable } from "./ui/StyledPressable";
 import { useRealtimeDictation } from "../features/contextualLookup/useRealtimeDictation";
 import { rgbaToken } from "../styles/tokens";
@@ -156,7 +157,6 @@ const styles = createThemedStyles(({ colors }) => ({
     justifyContent: "space-between",
   },
   metaText: { color: colors.text.muted, fontSize: 10 },
-  metaError: { color: colors.status.errorFg },
 }));
 
 interface ConversationProps {
@@ -363,13 +363,20 @@ export const DictionaryConversationComposer = memo(
       value: question,
     });
 
+    useEffect(() => {
+      if (!dictation.error) return;
+      showNativeNotice({
+        message: dictation.error,
+        tone: "warning",
+        dedupeKey: "lookup-dictation-error",
+      });
+    }, [dictation.error]);
+
     const normalized = question.trim();
     const canSend =
       conversation.data.canSubmit && Boolean(normalized) && !dictation.isActive;
     const showComposerMeta = Boolean(
       conversation.data.status === "streaming" ||
-      dictation.isActive ||
-      dictation.error ||
       question.length >= COUNT_HINT_CHARS,
     );
     const submit = () => {
@@ -464,22 +471,11 @@ export const DictionaryConversationComposer = memo(
           <View style={themedStyles.composerMeta}>
             <Text
               accessibilityLiveRegion="polite"
-              style={[
-                themedStyles.metaText,
-                dictation.error ? themedStyles.metaError : undefined,
-              ]}
+              style={themedStyles.metaText}
             >
-              {dictation.phase === "connecting"
-                ? t("dictionary:conversation.connectingVoice")
-                : dictation.phase === "listening"
-                  ? t("dictionary:conversation.listeningVoice")
-                  : dictation.phase === "finalizing"
-                    ? t("dictionary:conversation.finishingTranscription")
-                    : dictation.error
-                      ? dictation.error
-                      : conversation.data.status === "streaming"
-                        ? t("dictionary:conversation.answering")
-                        : null}
+              {conversation.data.status === "streaming"
+                ? t("dictionary:conversation.answering")
+                : null}
             </Text>
             {question.length >= COUNT_HINT_CHARS ? (
               <Text style={themedStyles.metaText}>
