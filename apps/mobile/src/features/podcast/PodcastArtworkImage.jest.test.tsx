@@ -1,7 +1,11 @@
 import React from "react";
 import { AppState } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { useReducedMotion, withTiming } from "react-native-reanimated";
+import {
+  useFrameCallback,
+  useReducedMotion,
+  withTiming,
+} from "react-native-reanimated";
 import type { PodcastFeed } from "@lumoralingo/api";
 
 import { CachedCoverImage } from "../../components/CachedCoverImage";
@@ -30,6 +34,14 @@ jest.mock("../../utils/navHelpers", () => ({
 jest.mock("react-native-reanimated", () => ({
   ...require("react-native-reanimated/mock"),
   useSharedValue: (value: number) => require("react").useRef({ value }).current,
+  useFrameCallback: jest.fn(
+    () =>
+      require("react").useRef({
+        setActive: jest.fn(),
+        isActive: false,
+        callbackId: 1,
+      }).current,
+  ),
   useReducedMotion: jest.fn(() => false),
   withTiming: jest.fn((value) => value),
 }));
@@ -142,6 +154,7 @@ const placeholder = () =>
     includeHiddenElements: true,
   });
 
+// The bitmap reveal is immediate even while the pending indicator animates.
 const expectStaticReveal = () => {
   expect(withTiming).not.toHaveBeenCalled();
   expect(
@@ -152,6 +165,21 @@ const expectStaticReveal = () => {
 };
 
 describe("Podcast cover reveals", () => {
+  it("animates the four-point placeholder until native artwork display", () => {
+    render(<PodcastArtworkImage uri="cover" revealOnDisplay />);
+    expect(
+      screen.getAllByTestId("book-cover-point", {
+        includeHiddenElements: true,
+      }),
+    ).toHaveLength(4);
+    const { setActive } = jest.mocked(useFrameCallback).mock.results[0].value;
+    expect(setActive).toHaveBeenLastCalledWith(true);
+
+    fireEvent(screen.getByTestId("podcast-artwork-image"), "display");
+    expectStaticReveal();
+    expect(setActive).toHaveBeenLastCalledWith(false);
+  });
+
   it("keeps unchanged Library artwork out of action-only updates while dispatching the latest actions", () => {
     const item: PodcastFeed = {
       id: 7,

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { StyleSheet, type StyleProp, type ViewStyle, View } from "react-native";
 import { type ImageProps } from "expo-image";
 import { CachedCoverImage } from "../../components/CachedCoverImage";
-import { StaticBookCoverArtworkSkeleton } from "../../components/library/BookCoverArtworkSkeleton";
+import { BookCoverArtworkSkeleton } from "../../components/library/BookCoverArtworkSkeleton";
 import { Headphones } from "lucide-react-native";
 
 import {
@@ -118,8 +118,8 @@ function PodcastArtworkImageContent({
       {showFallback ? (
         <Headphones size={fallbackIconSize} color={colors.text.muted} />
       ) : null}
-      {/* A static loading indicator keeps frequent cached-cover reveals from
-          competing with image work. It stays below the native bitmap. */}
+      {/* Keep the animated Four Points loader below the native bitmap so
+          artwork can reveal without waiting for a JS animation or fade. */}
       {revealOnDisplay && imageUri && displayState === "loading" ? (
         <View
           accessibilityElementsHidden
@@ -128,7 +128,7 @@ function PodcastArtworkImageContent({
           style={themedStyles.placeholder}
           testID="podcast-artwork-placeholder"
         >
-          <StaticBookCoverArtworkSkeleton />
+          <BookCoverArtworkSkeleton />
         </View>
       ) : null}
       {imageUri ? (

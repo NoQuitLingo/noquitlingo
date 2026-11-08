@@ -484,7 +484,8 @@ describe("PlayerBar podcast loading state under Jest", () => {
   it("clears the full tab bar including the system inset by 12 points", () => {
     mockSegments.splice(0, mockSegments.length, "(tabs)", "nav");
     render(<PlayerBar />);
-    expect(screen.getByTestId("mini-player")).toHaveStyle({ bottom: 90 });
+    // 24-point safe area + 62-point tab bar + 12-point clearance.
+    expect(screen.getByTestId("mini-player")).toHaveStyle({ bottom: 98 });
   });
 
   it("clears the system inset on routes without bottom tabs", () => {
