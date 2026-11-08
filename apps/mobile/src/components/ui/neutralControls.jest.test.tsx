@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { cssInterop, StyleSheet as NativeWindStyleSheet } from "nativewind";
 import {
   fireEvent,
@@ -410,17 +410,21 @@ it.each(["column", "row"] as const)(
           flexDirection,
           justifyContent: flexDirection === "column" ? "flex-start" : "center",
           padding: 5,
+          borderRadius: 0,
         }}
         android_ripple={{ color: "red" }}
       >
         <Text>Library</Text>
       </MobileTabBarButton>
     );
-    expect(
-      MobileTabBarButton(element.props).props.android_ripple,
-    ).toBeUndefined();
-    render(element);
+    const platform = jest.replaceProperty(Platform, "OS", "android");
+    try {
+      render(element);
+    } finally {
+      platform.restore();
+    }
     const tab = screen.getByRole("button", { name: "Library" });
+    expect(tab.props.nativeBackgroundAndroid).toBeUndefined();
     fireEvent(tab, "responderGrant", touch());
     expect(tab).toBeSelected();
     expect(tab).toHaveStyle({
@@ -430,6 +434,7 @@ it.each(["column", "row"] as const)(
     expect(StyleSheet.flatten(tab.props.style).paddingVertical).toBe(
       flexDirection === "column" ? 0 : undefined,
     );
+    expect(StyleSheet.flatten(tab.props.style).borderRadius).toBe(0);
     expect(StyleSheet.flatten(tab.props.style).opacity).toBeUndefined();
     fireEvent(tab, "responderRelease", touch());
     expect(onPress).toHaveBeenCalledTimes(1);

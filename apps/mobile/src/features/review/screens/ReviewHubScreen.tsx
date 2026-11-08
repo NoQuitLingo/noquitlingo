@@ -21,6 +21,7 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -1207,7 +1208,11 @@ const reviewHubStyles = createThemedStyles(({ colors }) => ({
   },
   coverStage: {
     aspectRatio: REVIEW_COVER_ASPECT_RATIO,
-    width: REVIEW_COVER_WIDTH,
+    // Compact Android viewports should not let the fixed cover dominate the page.
+    // Keep the existing iPhone size and reserve the same frame while loading.
+    width: Platform.OS === "android" ? ("60%" as const) : REVIEW_COVER_WIDTH,
+    minWidth: Platform.OS === "android" ? 200 : undefined,
+    maxWidth: REVIEW_COVER_WIDTH,
   },
   coverVisualFrame: {
     backgroundColor: colors.surface.inverse,

@@ -12,6 +12,7 @@ import {
 } from "react";
 import {
   ActivityIndicator,
+  Platform,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -29,7 +30,7 @@ import {
   useStablePreviewSources,
   type ReadRefreshOutcome,
 } from "@lumoralingo/shared";
-import { Download, ListMusic, Search } from "lucide-react-native";
+import { Download, ListMusic, Search, Settings } from "lucide-react-native";
 
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { SavedTabQueriesWarmup } from "../SavedTabQueriesWarmup";
@@ -750,6 +751,22 @@ const NavDashboard = memo(function NavDashboard({
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
+        <View className="mb-2 mt-3 flex-row items-center gap-3">
+          <Text className="flex-1 text-text-primary text-2xl leading-8 font-bold tracking-tight">
+            {t("navigation:dashboard.home.continueTitle")}
+          </Text>
+          {Platform.OS !== "web" ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={t("navigation:tabs.settings")}
+              className="shrink-0 p-3 -me-3"
+              testID="mobile-home-settings"
+              onPress={() => router.push(mobileRoutes.tabSettings() as never)}
+            >
+              <Settings size={22} color={colors.text.primary} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
         {dashboardStatus}
 
         {!sourceSummary && !isOnline && !error && !homeSourcesError ? (
@@ -768,12 +785,6 @@ const NavDashboard = memo(function NavDashboard({
         {!loading && !error ? (
           <>
             <View>
-              <View className="mb-2 mt-3">
-                <Text className="text-text-primary text-2xl font-bold tracking-tight">
-                  {t("navigation:dashboard.home.continueTitle")}
-                </Text>
-              </View>
-
               {continueError ? (
                 <View testID="mobile-home-continue-error">
                   <Text className="text-text-muted text-xs mt-1 leading-5">

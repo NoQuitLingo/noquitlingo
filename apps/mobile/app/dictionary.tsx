@@ -8,13 +8,18 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useState } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useWordExplainer } from "../../src/hooks/useWordExplainer";
-import { DictionaryResultView } from "../../src/components/DictionaryResultView";
+import { useWordExplainer } from "../src/hooks/useWordExplainer";
+import { DictionaryResultView } from "../src/components/DictionaryResultView";
 import { Search, X } from "lucide-react-native";
 
-import { useMobileTheme } from "../../src/theme/mobileThemeContext";
+import { useMobileTheme } from "../src/theme/mobileThemeContext";
+import { useRouter } from "expo-router";
+import { BackChevronIcon } from "../src/components/ui/DirectionalIcons";
+import { mobileRoutes } from "../src/navigation/routes";
+
 export default function DictionaryScreen() {
   const { t } = useI18n();
+  const router = useRouter();
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const [query, setQuery] = useState("");
   const {
@@ -43,9 +48,22 @@ export default function DictionaryScreen() {
         className="p-4 border-b border-border-default"
         style={nativeWindFallbacks.borderBottomDefault}
       >
-        <Text className="text-2xl font-bold font-serif text-text-primary mb-4">
-          {t("dictionary:result.title")}
-        </Text>
+        <View className="flex-row items-center mb-4 gap-3">
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={t("common:actions.back")}
+            className="p-2 -ms-2"
+            onPress={() => {
+              if (router.canGoBack()) router.back();
+              else router.replace(mobileRoutes.tabHome() as never);
+            }}
+          >
+            <BackChevronIcon size={24} color={colors.text.primary} />
+          </TouchableOpacity>
+          <Text className="text-2xl font-bold font-serif text-text-primary">
+            {t("dictionary:result.title")}
+          </Text>
+        </View>
         <View
           className="flex-row items-center bg-surface-card border border-border-default rounded-xl px-3 py-2"
           style={nativeWindFallbacks.borderDefault}

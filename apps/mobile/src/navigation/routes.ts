@@ -27,7 +27,7 @@ export const tabNavigatorRoutes = Object.freeze({
   home: "/(tabs)/nav",
   library: "/(tabs)/library",
   review: "/(tabs)",
-  settings: "/(tabs)/settings",
+  settings: "/settings/home",
   stats: "/(tabs)/stats",
 });
 

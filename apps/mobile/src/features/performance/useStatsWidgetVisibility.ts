@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo } from "react";
 import {
   AppState,
+  Platform,
   type LayoutChangeEvent,
   type ScrollView,
   type View,
@@ -14,7 +15,7 @@ import {
   type AnimatedRef,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { FLOATING_TAB_BAR_HEIGHT } from "../../navigation/tabBarStyle";
+import { getFloatingTabBarInset } from "../../navigation/tabBarStyle";
 import type { StatsScrollContinuity } from "./useStatsScrollContinuity";
 
 export interface StatsWidgetViewport {
@@ -32,7 +33,9 @@ export function useStatsWidgetVisibility({
   scrollPosition,
 }: StatsWidgetViewport) {
   const { bottom } = useSafeAreaInsets();
-  const bottomOcclusion = FLOATING_TAB_BAR_HEIGHT + Math.max(0, bottom);
+  // Android NativeTabs already shrinks the content viewport above its bar.
+  const bottomOcclusion =
+    Platform.OS === "android" ? 0 : getFloatingTabBarInset(bottom);
   const ref = useAnimatedRef<View>();
   const geometry = useSharedValue({ width: 0, revision: 0 });
   const visible = useSharedValue(false);

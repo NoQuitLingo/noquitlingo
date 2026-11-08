@@ -69,6 +69,7 @@
     "debug:mobile:cdp": "node ./scripts/mobile-cdp-collect.mjs"
   },
   "dependencies": {
+    "@bottom-tabs/react-navigation": "1.5.0",
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo-google-fonts/jetbrains-mono": "^0.4.1",
     "@expo-google-fonts/merriweather": "^0.4.2",
@@ -85,13 +86,16 @@
     "@shopify/react-native-skia": "2.6.2",
     "buffer": "^6.0.3",
     "expo": "~57.0.31",
+    "expo-android-glass-view": "1.0.2",
     "expo-audio": "~57.0.5",
+    "expo-blur": "~57.0.3",
     "expo-constants": "~57.0.22",
     "expo-crypto": "~57.0.4",
     "expo-dev-client": "~57.0.20",
     "expo-device": "~57.0.2",
     "expo-document-picker": "~57.0.3",
     "expo-file-system": "~57.0.7",
+    "expo-glass-effect": "~57.0.5",
     "expo-haptics": "~57.0.3",
     "expo-image": "~57.0.5",
     "expo-image-picker": "~57.0.20",
@@ -113,6 +117,7 @@
     "react-freeze": "1.0.4",
     "react-native": "0.86.3",
     "react-native-audio-api": "0.13.3",
+    "react-native-bottom-tabs": "1.5.0",
     "react-native-fast-confetti": "2.0.2",
     "react-native-gesture-handler": "~2.32.0",
     "react-native-mmkv": "^4.3.2",
@@ -131,6 +136,12 @@
   "private": true,
   "expo": {
     "autolinking": {
+      "ios": {
+        "exclude": [
+          "react-native-bottom-tabs",
+          "expo-android-glass-view"
+        ]
+      },
       "android": {
         "buildFromSource": [
           "expo-file-system"

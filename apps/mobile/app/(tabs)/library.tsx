@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
+import { Platform } from "react-native";
 import { MobileTabScreen } from "../../src/navigation/MobileTabScreen";
 import { BookOpen, Headphones, Images } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -143,6 +144,7 @@ export default function LibraryTabRoute() {
       <MobileNavBackdrop />
       <MobileTopTabPager
         activeTab={activeCategory}
+        mountAdjacentPages={Platform.OS !== "android"}
         navigationRequest={navigationRequest}
         onTabChange={handleCategoryChange}
         renderPage={renderPage}

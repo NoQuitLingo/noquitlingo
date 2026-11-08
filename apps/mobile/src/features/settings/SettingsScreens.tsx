@@ -11,7 +11,9 @@ import {
   InteractionManager,
 } from "react-native";
 
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MobileTabScreen } from "../../navigation/MobileTabScreen";
+import { getFloatingTabBarInset } from "../../navigation/tabBarStyle";
 import { FocusedScreenContent } from "../../navigation/FocusedScreenContent";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
@@ -622,11 +624,19 @@ const WordbookRow = memo(function WordbookRow({
 
 function SettingsScreen({
   screen = "index",
+  backToPrevious = false,
 }: {
   screen?: SettingsRouteScreen;
+  backToPrevious?: boolean;
 }) {
   const { formatMessage, formatter, t } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
+  const { bottom } = useSafeAreaInsets();
+  const tabBarInset = backToPrevious
+    ? Math.max(0, bottom)
+    : screen === "index"
+      ? getFloatingTabBarInset(bottom)
+      : 0;
   const themedStyles = useThemedStyles(styles);
   const { logout, user, sessionScope, changePassword, isLoading, refreshUser } =
     useAuthStore();
@@ -1428,7 +1438,7 @@ function SettingsScreen({
 
   const renderHeader = (
     title: string | null,
-    showBack = screen !== "index",
+    showBack = backToPrevious || screen !== "index",
   ) => (
     <View className={title ? "mb-8" : "mb-2"}>
       {showBack ? (
@@ -1436,7 +1446,10 @@ function SettingsScreen({
           accessibilityLabel={t("common:actions.back")}
           accessibilityRole="button"
           className="self-start mb-4 p-2 -ms-2"
-          onPress={() => router.back()}
+          onPress={() => {
+            if (router.canGoBack()) router.back();
+            else router.replace(mobileRoutes.tabHome() as never);
+          }}
         >
           <BackChevronIcon color={colors.text.primary} size={24} />
         </TouchableOpacity>
@@ -2198,7 +2211,16 @@ function SettingsScreen({
 
   return (
     <MobileTabScreen testID={`settings-screen-${screen}`}>
-      <ScrollView ref={settingsScrollViewRef} className="flex-1 px-6 pt-6">
+      <ScrollView
+        ref={settingsScrollViewRef}
+        className="flex-1 px-6 pt-6"
+        contentContainerStyle={
+          tabBarInset ? { paddingBottom: tabBarInset + 16 } : undefined
+        }
+        scrollIndicatorInsets={
+          tabBarInset ? { bottom: tabBarInset } : undefined
+        }
+      >
         {renderScreenContent()}
       </ScrollView>
 
@@ -2262,12 +2284,16 @@ function SettingsScreen({
   );
 }
 
-export default function SettingsIndexScreen() {
+export default function SettingsIndexScreen({
+  backToPrevious = false,
+}: {
+  backToPrevious?: boolean;
+} = {}) {
   // Scope withdrawal must unmount stale views even while the tab is frozen.
   const admission = useCacheAdmission(getMobileClientCache());
   return (
     <FocusedScreenContent key={admission.epoch}>
-      <SettingsScreen screen="index" />
+      <SettingsScreen screen="index" backToPrevious={backToPrevious} />
     </FocusedScreenContent>
   );
 }

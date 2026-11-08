@@ -3,10 +3,25 @@ import {
   markStartupPhase,
   STARTUP_TIMELINE_ENABLED,
 } from "../features/diagnostics/startupTimeline";
+import { useFloatingTabSelectionTarget } from "./FloatingTabSelection";
+import {
+  markTabNavigationTrace,
+  startTabNavigationTrace,
+} from "./tabNavigationTrace";
 
 // Selection is the feedback: do not dim the whole tab or flash an Android ripple
 // before the destination's selected colors appear.
-export function MobileTabBarButton(props: PressableProps) {
+type MobileTabBarButtonProps = PressableProps & {
+  isNavigationFocused?: () => boolean;
+};
+
+export function MobileTabBarButton({
+  isNavigationFocused,
+  ...props
+}: MobileTabBarButtonProps) {
+  const target = useFloatingTabSelectionTarget(
+    props["aria-selected"] ?? props.accessibilityState?.selected ?? false,
+  );
   const style = props.style;
   const isVertical =
     typeof style !== "function" &&
@@ -15,16 +30,25 @@ export function MobileTabBarButton(props: PressableProps) {
   return (
     <Pressable
       {...props}
+      ref={target.ref}
       style={isVertical ? [style, styles.vertical] : style}
+      onLayout={(event) => {
+        markTabNavigationTrace("button-layout");
+        props.onLayout?.(event);
+        target.onLayout?.();
+      }}
       android_ripple={undefined}
-      onPress={
-        STARTUP_TIMELINE_ENABLED && props.testID === "mobile-tab-home"
-          ? (event) => {
-              markStartupPhase("home-navigation-press", false);
-              props.onPress?.(event);
-            }
-          : props.onPress
-      }
+      onPress={(event) => {
+        startTabNavigationTrace(props.testID);
+        if (STARTUP_TIMELINE_ENABLED && props.testID === "mobile-tab-home") {
+          markStartupPhase("home-navigation-press", false);
+        }
+        props.onPress?.(event);
+        markTabNavigationTrace("navigation-returned");
+        // Read the navigator after dispatch: canceled presses must not select.
+        // Start cached motion now, without waiting for the page render/effects.
+        if (isNavigationFocused?.()) target.select();
+      }}
     />
   );
 }

@@ -1,5 +1,6 @@
 import { useCallback, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react-native";
+import { Platform } from "react-native";
 
 import { MobileTopTabPager } from "../../components/ui/MobileTopTabPager";
 import type { PodcastTopTab } from "./podcastHomeHelpers";
@@ -35,6 +36,7 @@ export function PodcastTabPager({
   return (
     <MobileTopTabPager
       activeTab={activeTab}
+      mountAdjacentPages={Platform.OS !== "android"}
       navigationRequest={navigationRequest}
       onTabChange={handleTabChange}
       renderPage={renderPodcastPage}

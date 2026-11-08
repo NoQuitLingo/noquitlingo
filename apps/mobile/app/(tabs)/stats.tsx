@@ -1,4 +1,10 @@
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import Animated from "react-native-reanimated";
 import { MobileTabScreen } from "../../src/navigation/MobileTabScreen";
 import { MobileTopTabPager } from "../../src/components/ui/MobileTopTabPager";
@@ -407,7 +413,8 @@ export default function StatsScreen() {
       <MobileTopTabPager
         tabs={tabs}
         activeTab={granularity}
-        mountAllPages
+        mountAllPages={Platform.OS !== "android"}
+        mountAdjacentPages={Platform.OS !== "android"}
         onTabChange={(key) => setGranularity(key as PerformanceGranularity)}
         renderPage={renderPage}
         onTouchesDown={onTouchesDown}

@@ -1,61 +1,76 @@
 import { describe, expect, it } from "vitest";
-import { createFloatingTabBarOptions } from "./tabBarStyle";
+import {
+  createFloatingTabBarOptions,
+  getFloatingTabBarInset,
+  getPlayerBarBottomOffset,
+} from "./tabBarStyle";
 import { colorTokensByTheme } from "../styles/tokens";
 
 describe("createFloatingTabBarOptions", () => {
-  it.each(["light", "dark"] as const)(
-    "uses %s theme colors with bottom safe-area ownership",
-    (theme) => {
+  it.each([
+    ["light", "rgba(23, 23, 23, 0.76)", "rgba(17, 24, 39, 0.06)"],
+    ["dark", "rgba(229, 229, 229, 0.76)", "rgba(5, 5, 5, 0.06)"],
+  ] as const)(
+    "uses readable %s selection colors over a separate material backdrop",
+    (theme, inactiveTint, shadowColor) => {
       const tokens = colorTokensByTheme[theme];
       const options = createFloatingTabBarOptions(34, tokens);
-      expect(options.safeAreaInsets).toEqual({ bottom: 0 });
       expect(options.tabBarStyle).toMatchObject({
         position: "absolute",
-        left: 0,
-        right: 0,
-        bottom: 0,
-        height: 88,
-        paddingTop: 6,
-        paddingBottom: 34,
-        backgroundColor: tokens.surface.canvas,
+        start: 12,
+        end: 12,
+        backgroundColor: "transparent",
+        borderTopWidth: 0,
+        borderRadius: 31,
+        alignItems: "stretch",
       });
-      expect(options.tabBarIconStyle).toMatchObject({ height: 20 });
-      expect(options.tabBarActiveBackgroundColor).toBe(tokens.action.primaryBg);
-      expect(options.tabBarActiveTintColor).toBe(tokens.action.primaryFg);
-      expect(options.tabBarInactiveTintColor).toBe(tokens.text.muted);
+      expect(options.tabBarStyle.overflow).not.toBe("hidden");
+      // Selection is painted once in the backdrop, never on individual buttons.
+      expect(options.tabBarItemStyle.overflow).not.toBe("hidden");
+      expect(options.tabBarLabelPosition).toBe("below-icon");
+      expect(options.tabBarActiveBackgroundColor).toBe("transparent");
+      expect(options.tabBarActiveTintColor).toBe(tokens.text.primary);
+      expect(options.tabBarInactiveTintColor).toBe(inactiveTint);
+      expect(options.tabBarStyle.boxShadow).toEqual([
+        { offsetX: 0, offsetY: 2, blurRadius: 12, color: shadowColor },
+      ]);
     },
   );
 
   it.each([
-    [-8, 54, 0],
-    [0, 54, 0],
-    [24, 78, 24],
+    [-8, 8, 70],
+    [0, 8, 70],
+    [24, 24, 86],
+    [34, 34, 96],
   ])(
-    "keeps compact rounded buttons flush with a %i-point bottom inset",
-    (inset, height, paddingBottom) => {
+    "keeps a %i-point system inset outside the capsule and its touch targets",
+    (inset, bottom, occlusion) => {
       const options = createFloatingTabBarOptions(
         inset,
         colorTokensByTheme.light,
       );
-      expect(options.tabBarStyle).toMatchObject({ height, paddingBottom });
-      expect(options.tabBarItemStyle).toMatchObject({
-        height: 47,
-        paddingBottom: 0,
-        borderRadius: 12,
+      expect(options.safeAreaInsets).toEqual({ bottom });
+      expect(options.tabBarStyle).toMatchObject({
+        bottom,
+        height: 62,
+        paddingHorizontal: 5,
+        paddingTop: 6,
+        paddingBottom: 6,
       });
-      expect(options.tabBarItemStyle).not.toHaveProperty(
-        "borderBottomLeftRadius",
-      );
-      expect(options.tabBarItemStyle).not.toHaveProperty(
-        "borderBottomRightRadius",
-      );
-      expect(
-        Number(options.tabBarStyle.paddingTop) +
-          Number(options.tabBarStyle.borderTopWidth) +
-          Number(options.tabBarItemStyle.height) +
-          paddingBottom,
-      ).toBe(height);
-      expect(options.safeAreaInsets).toEqual({ bottom: 0 });
+      expect(options.tabBarItemStyle).toMatchObject({
+        height: 50,
+        paddingBottom: 0,
+        marginHorizontal: 1,
+      });
+      expect(getFloatingTabBarInset(inset)).toBe(occlusion);
+      // The player and viewport calculations share the visible bar's top edge.
+      expect(getPlayerBarBottomOffset(inset, true)).toBe(occlusion + 12);
     },
   );
+
+  it("preserves player clearance on screens without tabs", () => {
+    expect(getPlayerBarBottomOffset(34, false)).toBe(58);
+    expect(getPlayerBarBottomOffset(0, false)).toBe(24);
+    expect(getPlayerBarBottomOffset(-8, false)).toBe(24);
+  });
 });

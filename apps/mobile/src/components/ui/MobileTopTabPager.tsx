@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   memo,
   useCallback,
@@ -30,6 +31,7 @@ import Animated, {
   useSharedValue,
   type SharedValue,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import type { LucideIcon } from "lucide-react-native";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { useMobileTopTabMotion } from "./useMobileTopTabMotion";
@@ -207,6 +209,7 @@ export function MobileTopTabPager({
   tabs,
   activeTab,
   mountAllPages = false,
+  mountAdjacentPages = true,
   navigationRequest,
   onTabChange,
   renderPage,
@@ -216,12 +219,15 @@ export function MobileTopTabPager({
   tabs: readonly Tab[];
   activeTab: string;
   mountAllPages?: boolean;
+  /** Otherwise create bodies only when selected or actually exposed by a swipe. */
+  mountAdjacentPages?: boolean;
   navigationRequest?: { tab: string };
   onTabChange: (tab: string) => void;
   renderPage: (tab: string) => ReactNode;
   testIDPrefix: string;
   onTouchesDown?: Parameters<PanGesture["onTouchesDown"]>[0];
 }) {
+  const { t } = useI18n();
   const { colors } = useMobileTheme();
   const [reducedMotion, setReducedMotion] = useState(false);
   useEffect(() => {
@@ -255,11 +261,38 @@ export function MobileTopTabPager({
     Record<string, { x: number; width: number }>
   >({});
   const mountedTabs = useRef(new Set<string>());
+  const [, setMountVersion] = useState(0);
+  const live = useRef(false);
+  useLayoutEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
   physicalTabs.forEach((tab, index) => {
-    if (mountAllPages || Math.abs(index - selectedIndex) <= 1) {
+    if (
+      mountAllPages ||
+      index === selectedIndex ||
+      (mountAdjacentPages && Math.abs(index - selectedIndex) <= 1)
+    ) {
       mountedTabs.current.add(tab.key);
     }
   });
+  const mountVisiblePages = useCallback(
+    (first: number, last: number) => {
+      if (!live.current) return;
+      let changed = false;
+      for (const index of [first, last]) {
+        const key = physicalTabs[index]?.key;
+        if (key && !mountedTabs.current.has(key)) {
+          mountedTabs.current.add(key);
+          changed = true;
+        }
+      }
+      if (changed) setMountVersion((version) => version + 1);
+    },
+    [physicalTabs],
+  );
   const tabBar = useAnimatedRef<ScrollView>();
   const lastNavigationRequest = useRef(navigationRequest);
   const reportedTab = useRef(activeTab);
@@ -285,6 +318,27 @@ export function MobileTopTabPager({
       onTouchesDown,
       gestureTestID: `${testIDPrefix}-page-swipe`,
     });
+
+  const pageCount = physicalTabs.length;
+  // User-driven motion may expose a page before the settled selection reaches
+  // React. Mount it at that point, not on app startup or after the spring ends.
+  // Notify only when the exposed page interval changes, not on every frame.
+  useAnimatedReaction(
+    () => {
+      if (mountAllPages || mountAdjacentPages || pageCount === 0) return -1;
+      const page = Math.max(0, Math.min(pageCount - 1, position.value));
+      return Math.floor(page) * pageCount + Math.ceil(page);
+    },
+    (range, previous) => {
+      if (range >= 0 && range !== previous) {
+        scheduleOnRN(
+          mountVisiblePages,
+          Math.floor(range / pageCount),
+          range % pageCount,
+        );
+      }
+    },
+  );
 
   const tabKeys = physicalTabs.map((tab) => tab.key).join("|");
   const previousTabKeys = useRef(tabKeys);
@@ -468,6 +522,17 @@ export function MobileTopTabPager({
               >
                 {mountedTabs.current.has(tab.key) ? (
                   <PageBody tab={tab.key} renderPage={renderPage} />
+                ) : !mountAllPages && !mountAdjacentPages ? (
+                  <View
+                    style={styles.pendingPage}
+                    testID={`${testIDPrefix}-pending-${tab.key}`}
+                    accessibilityRole="progressbar"
+                    accessibilityLabel={t("common:status.loading")}
+                  >
+                    <Text style={{ color: colors.text.muted }}>
+                      {t("common:status.loading")}
+                    </Text>
+                  </View>
                 ) : null}
               </View>
             ))}
@@ -480,6 +545,7 @@ export function MobileTopTabPager({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  pendingPage: { flex: 1, alignItems: "center", justifyContent: "center" },
   tabBar: { direction: "ltr", marginHorizontal: 16, overflow: "hidden" },
   tabScroll: { flexGrow: 0 },
   tabContent: { flexDirection: "row", direction: "ltr" },

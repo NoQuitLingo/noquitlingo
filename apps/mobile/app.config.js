@@ -43,6 +43,11 @@ module.exports = () => {
         process.env.LUMORALINGO_LINKED_DICTIONARIES_ENABLED === undefined ||
         process.env.LUMORALINGO_LINKED_DICTIONARIES_ENABLED === "1",
     },
-    plugins: [...base.plugins, "./plugins/with-linked-dictionaries"],
+    plugins: [
+      ...base.plugins,
+      "./plugins/with-linked-dictionaries",
+      "./plugins/with-native-tab-icons",
+      "react-native-bottom-tabs",
+    ],
   };
 };
