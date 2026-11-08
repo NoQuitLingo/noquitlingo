@@ -207,6 +207,8 @@ describe("isolated linked dictionary acceptance identity", () => {
     expect(config.plugins).toEqual([
       ...base.plugins,
       "./plugins/with-linked-dictionaries",
+      "./plugins/with-native-tab-icons",
+      "react-native-bottom-tabs",
     ]);
   });
 });
