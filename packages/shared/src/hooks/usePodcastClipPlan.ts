@@ -123,6 +123,7 @@ export function usePodcastClipPlan({
 
     try {
       const value = await pending.promise;
+      if (requestId !== requestIdRef.current) return null;
       let resolvedPlan = value;
       if (value.status === "confirmed" && value.selected_count > 0) {
         try {
@@ -135,7 +136,17 @@ export function usePodcastClipPlan({
               (candidate) => candidate.candidate_key,
             ),
           });
-          await onConfirmedRef.current?.(result);
+          if (requestId !== requestIdRef.current) return null;
+          // Reload only resumes unfinished audio preparation. Ready Clips are
+          // already saved; replaying the completion callback reannounces them.
+          if (
+            result.clips.some(
+              (clip) =>
+                clip.status !== "ready_new" && clip.status !== "scheduled",
+            )
+          ) {
+            await onConfirmedRef.current?.(result);
+          }
           resolvedPlan = result.plan;
         } catch (recoveryError) {
           if (requestId === requestIdRef.current) setError(recoveryError);

@@ -56,16 +56,19 @@ function plan(coverage: number, revision: number, episodeId = 7) {
 
 function Harness({
   episodeId = 7,
+  audioDurationSeconds,
   onConfirmed,
   onValue,
 }: {
   episodeId?: number;
+  audioDurationSeconds?: number;
   onConfirmed?: UsePodcastClipPlanOptions["onConfirmed"];
   onValue: (value: UsePodcastClipPlanResult) => void;
 }) {
   onValue(
     usePodcastClipPlan({
       episodeId,
+      audioDurationSeconds,
       initialCoverage: 1,
       onConfirmed,
     }),
@@ -171,7 +174,7 @@ describe("usePodcastClipPlan", () => {
     expect(onConfirmed).toHaveBeenCalledWith(result);
   });
 
-  it("resumes local materialization for a confirmed Plan after reload", async () => {
+  it("resumes local materialization once for a confirmed Plan after a StrictMode reload", async () => {
     const confirmedPlan = {
       ...plan(1, 3),
       status: "confirmed" as const,
@@ -208,9 +211,15 @@ describe("usePodcastClipPlan", () => {
     apiMocks.confirmPlan.mockResolvedValue(result);
 
     await act(async () => {
-      create(<RecoveryHarness onConfirmed={onConfirmed} />);
+      create(
+        <React.StrictMode>
+          <RecoveryHarness onConfirmed={onConfirmed} />
+        </React.StrictMode>,
+      );
     });
 
+    expect(onConfirmed).toHaveBeenCalledTimes(1);
+    expect(apiMocks.confirmPlan).toHaveBeenCalledTimes(1);
     expect(apiMocks.confirmPlan).toHaveBeenCalledWith(11, {
       coverage: 1,
       planRevision: 3,
@@ -218,5 +227,48 @@ describe("usePodcastClipPlan", () => {
       selectedCandidateKeys: ["candidate:1"],
     });
     expect(onConfirmed).toHaveBeenCalledWith(result);
+  });
+
+  it("does not reannounce ready Clips after reload or audio metadata discovery", async () => {
+    const confirmedPlan = {
+      ...plan(1, 3),
+      status: "confirmed" as const,
+      confirmed_at: "2026-08-29T00:01:00Z",
+    };
+    const onConfirmed = vi.fn();
+    apiMocks.createPlan.mockResolvedValue(confirmedPlan);
+    apiMocks.confirmPlan.mockResolvedValue({
+      plan: confirmedPlan,
+      clips: Array.from({ length: 37 }, (_, index) => ({
+        id: index + 1,
+        status: "ready_new",
+      })),
+    });
+    let renderer!: ReturnType<typeof create>;
+    let controller!: UsePodcastClipPlanResult;
+    const onValue = (value: UsePodcastClipPlanResult) => (controller = value);
+
+    await act(async () => {
+      renderer = create(
+        <Harness
+          audioDurationSeconds={0}
+          onConfirmed={onConfirmed}
+          onValue={onValue}
+        />,
+      );
+    });
+    await act(async () => {
+      renderer.update(
+        <Harness
+          audioDurationSeconds={1800}
+          onConfirmed={onConfirmed}
+          onValue={onValue}
+        />,
+      );
+    });
+
+    expect(onConfirmed).not.toHaveBeenCalled();
+    expect(controller.data.saveState).toBe("saved");
+    expect(controller.data.loading).toBe(false);
   });
 });
