@@ -436,7 +436,7 @@ export function ExpoSettingsSwitch({
   }
 
   return (
-    <Host matchContents style={switchHostStyle}>
+    <Host ignoreSafeArea="all" matchContents style={switchHostStyle}>
       <ExpoSwitch
         disabled={disabled}
         label={label}
@@ -545,6 +545,7 @@ export function ExpoSettingsPicker<T extends PickerValue>({
   if (Platform.OS === "ios") {
     return (
       <Host
+        ignoreSafeArea="all"
         matchContents={{ vertical: true }}
         style={[pickerHostStyle, pickerStyle]}
       >
@@ -709,7 +710,7 @@ export function ExpoSettingsCheckbox({
   }
 
   return (
-    <Host matchContents style={iosCheckboxHostStyle}>
+    <Host ignoreSafeArea="all" matchContents style={iosCheckboxHostStyle}>
       <ExpoCheckbox
         disabled={disabled}
         modifiers={[

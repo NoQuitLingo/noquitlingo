@@ -38,6 +38,7 @@ jest.mock("lucide-react-native", () => ({
   Download: () => null,
   ListMusic: () => null,
   Search: () => null,
+  Settings: () => null,
 }));
 jest.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mockCache,

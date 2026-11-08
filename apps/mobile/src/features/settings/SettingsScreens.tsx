@@ -901,6 +901,7 @@ function SettingsScreen({
       <View style={containerStyle}>
         <ProtectedAvatarImage
           avatarUrl={user?.avatar_url}
+          size={containerStyle.width}
           style={themedStyles.avatarImage}
           testID="settings-profile-picture"
           fallback={

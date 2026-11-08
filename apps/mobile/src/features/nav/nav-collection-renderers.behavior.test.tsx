@@ -179,6 +179,7 @@ vi.mock("lucide-react-native", () => ({
   ListMusic: () => null,
   Radio: () => null,
   Search: () => null,
+  Settings: () => null,
   Subtitles: () => null,
   Target: () => null,
 }));

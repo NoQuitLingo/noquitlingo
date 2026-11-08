@@ -55,6 +55,8 @@ const settingsMocks = vi.hoisted(() => ({
   listSpeechProviders: vi.fn(),
   isTokenExpired: vi.fn(),
   refreshAccessToken: vi.fn(),
+  avatarFetch: vi.fn(),
+  avatarDecode: vi.fn(),
   getInfoAsync: vi.fn(),
   user: { email: "reader@test.com", avatar_url: null as string | null },
   logout: vi.fn(),
@@ -103,6 +105,16 @@ const settingsMocks = vi.hoisted(() => ({
   showNativeNotice: vi.fn(),
 }));
 
+vi.mock("expo/fetch", () => ({ fetch: settingsMocks.avatarFetch }));
+vi.mock("@shopify/react-native-skia", () => ({
+  Canvas: "SkiaCanvas",
+  Image: "SkiaImage",
+  Skia: {
+    Data: { fromBytes: (bytes: Uint8Array) => bytes },
+    Image: { MakeImageFromEncoded: settingsMocks.avatarDecode },
+  },
+}));
+
 // The cache panel has real cache-owner/confirmation coverage in its Jest suite.
 // Settings composition below uses actual file-backed SQL business records.
 vi.mock("./ClientCacheSettingsPanel", () => ({
@@ -129,6 +141,7 @@ vi.mock("../../components/ui/nativeNotice", () => ({
 
 const expoUiMockState = vi.hoisted(() => ({
   hostStyles: [] as unknown[],
+  hostSafeAreaModes: [] as Array<string | undefined>,
   pickerStyles: [] as unknown[],
   pickerItemStyles: [] as unknown[],
   swiftUIMenuProps: [] as {
@@ -287,12 +300,15 @@ vi.mock("@expo/ui", async () => {
 
   const Host = ({
     children,
+    ignoreSafeArea,
     style,
   }: {
     children?: React.ReactNode;
+    ignoreSafeArea?: string;
     style?: unknown;
   }) => {
     expoUiMockState.hostStyles.push(style);
+    expoUiMockState.hostSafeAreaModes.push(ignoreSafeArea);
     return <View>{children}</View>;
   };
   const Switch = ({
@@ -1187,6 +1203,17 @@ describe("SettingsScreen saved accounts", () => {
     });
     settingsMocks.isTokenExpired.mockReset().mockResolvedValue(false);
     settingsMocks.refreshAccessToken.mockReset().mockResolvedValue(undefined);
+    settingsMocks.avatarFetch.mockReset().mockImplementation(
+      async () =>
+        new Response(new Uint8Array([1, 2, 3]), {
+          headers: { "content-type": "image/webp", "content-length": "3" },
+        }),
+    );
+    settingsMocks.avatarDecode.mockReset().mockImplementation(() => ({
+      width: () => 512,
+      height: () => 512,
+      dispose: vi.fn(),
+    }));
     settingsMocks.getInfoAsync
       .mockReset()
       .mockResolvedValue({ exists: true, size: 1024 });
@@ -1200,6 +1227,7 @@ describe("SettingsScreen saved accounts", () => {
     settingsMocks.showNativeAlert.mockResolvedValue(undefined);
     vi.stubGlobal("FormData", ExpoLikeFormData);
     expoUiMockState.hostStyles = [];
+    expoUiMockState.hostSafeAreaModes = [];
     expoUiMockState.pickerStyles = [];
     expoUiMockState.pickerItemStyles = [];
     expoUiMockState.swiftUIPickerProps = [];
@@ -1326,21 +1354,31 @@ describe("SettingsScreen saved accounts", () => {
     );
   });
 
-  it.each([<SettingsScreen />, <AccountSettingsScreen />])(
+  it.each([
+    { element: <SettingsScreen />, size: 48 },
+    { element: <AccountSettingsScreen />, size: 80 },
+  ])(
     "renders the Settings and Account avatars through the admitted private leaf",
-    async (element) => {
+    async ({ element, size }) => {
       settingsMocks.user.avatar_url = managedAvatarPath;
       renderWithProviders(element);
       const image = await screen.findByTestId("settings-profile-picture");
-      expect(image.props.source).toEqual({
-        uri: `https://backend.test${managedAvatarPath}`,
-        headers: { Authorization: "Bearer avatar-token" },
+      expect(settingsMocks.avatarFetch).toHaveBeenCalledWith(
+        `https://backend.test${managedAvatarPath}`,
+        expect.objectContaining({
+          headers: {
+            Authorization: "Bearer avatar-token",
+            Accept: "image/webp",
+            "Cache-Control": "no-store",
+          },
+          credentials: "omit",
+          redirect: "error",
+        }),
+      );
+      expect(StyleSheet.flatten(image.props.style)).toMatchObject({
+        width: size,
+        height: size,
       });
-      expect(image.props.cachePolicy).toBe("none");
-      // The native source can be ready while its bytes are still loading. Keep
-      // the visible initials rather than showing the avatar's empty dark shell.
-      expect(screen.getByText("R")).toBeTruthy();
-      fireEvent(image, "display");
       expect(screen.queryByText("R")).toBeNull();
       await act(async () => switchAvatarAccount(null));
       expect(screen.queryByTestId("settings-profile-picture")).toBeNull();
@@ -1351,7 +1389,8 @@ describe("SettingsScreen saved accounts", () => {
   it("keeps the stored avatar intact across Account entry, return, and a fresh screen mount", async () => {
     settingsMocks.user.avatar_url = managedAvatarPath;
     const view = renderWithProviders(<SettingsScreen />);
-    fireEvent(await screen.findByTestId("settings-profile-picture"), "display");
+    const initial = await screen.findByTestId("settings-profile-picture");
+    const pixels = initial.findByType("SkiaImage" as never).props.image;
 
     fireEvent.press(screen.getByTestId("settings-category-account"));
     expect(settingsMocks.push).toHaveBeenCalledWith("/settings/account");
@@ -1362,15 +1401,12 @@ describe("SettingsScreen saved accounts", () => {
       <SettingsScreen key="reopened" />,
     ]) {
       view.rerender(element);
-      const image = await screen.findByTestId("settings-profile-picture");
-      expect(image.props.source.uri).toBe(
-        `https://backend.test${managedAvatarPath}`,
-      );
-      expect(screen.getByText("R")).toBeTruthy();
-      fireEvent(image, "display");
+      const image = screen.getByTestId("settings-profile-picture");
+      expect(image.findByType("SkiaImage" as never).props.image).toBe(pixels);
       expect(screen.queryByText("R")).toBeNull();
     }
 
+    expect(settingsMocks.avatarFetch).toHaveBeenCalledTimes(1);
     expect(settingsMocks.user.avatar_url).toBe(managedAvatarPath);
     expect(settingsMocks.uploadAvatar).not.toHaveBeenCalled();
     expect(
@@ -2778,6 +2814,22 @@ describe("SettingsScreen saved accounts", () => {
     fireEvent.press(screen.getAllByText("1.25x")[0]);
 
     expect(settingsMocks.setTtsRate).toHaveBeenCalledWith(1.25);
+  });
+
+  it("lets the RN screen own safe areas for inline iOS controls", () => {
+    render(
+      <>
+        <ExpoSettingsPicker
+          onValueChange={settingsMocks.setTtsRate}
+          options={[{ label: "1x", value: 1 }]}
+          value={1}
+        />
+        <ExpoSettingsSwitch onValueChange={() => {}} value={false} />
+        <ExpoSettingsCheckbox onValueChange={() => {}} value={false} />
+      </>,
+    );
+
+    expect(expoUiMockState.hostSafeAreaModes).toEqual(["all", "all", "all"]);
   });
 
   it("uses a themed iOS menu with typed numeric selection", () => {
