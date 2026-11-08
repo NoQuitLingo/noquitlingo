@@ -16,8 +16,8 @@ from urllib.parse import unquote
 
 from bs4 import BeautifulSoup
 
-from app.models.content.content_schemas import BlockType, ContentBlock
-from app.services.content.core.content_catalog_service import (
+from app.content_contracts.content_schemas import BlockType, ContentBlock
+from app.services.content.core.epub_article_projection import (
     get_article_progress_unit,
     should_include_article_unit,
 )
@@ -197,6 +197,44 @@ def is_generated_file_stem(stem: str) -> bool:
             normalized,
         )
     )
+
+
+class _BlockSummary:
+    def __init__(self, *, first_nonempty_preview=False):
+        self.sentence_count = 0
+        self.image_count = 0
+        self.raw_images = []
+        self.preview = None
+        self._preview_seen = False
+        self._first_nonempty_preview = first_nonempty_preview
+        self.digest = hashlib.sha256()
+
+    def observe(self, block):
+        if block.type == BlockType.IMAGE:
+            self.image_count += 1
+            if block.image_path:
+                self.raw_images.append(
+                    {
+                        "path": block.image_path,
+                        "alt": block.alt or "",
+                        "caption": block.caption,
+                    }
+                )
+        if block.type != BlockType.PARAGRAPH:
+            return
+        sentences = block.sentences or []
+        self.sentence_count += len(sentences)
+        if not self._preview_seen and sentences:
+            if self._first_nonempty_preview:
+                self.preview = next((value for value in sentences if value), None)
+                self._preview_seen = self.preview is not None
+            else:
+                self.preview = sentences[0]
+                self._preview_seen = True
+        for sentence in sentences:
+            encoded = sentence_anchor_text(str(sentence)).encode("utf-8")
+            self.digest.update(len(encoded).to_bytes(8, "big"))
+            self.digest.update(encoded)
 
 
 def sentence_anchor_digest(blocks: List[ContentBlock]) -> str:
@@ -4506,6 +4544,19 @@ class _LogicalUnitPlanner:
     def _join_text(self, parts: Iterable[str]):
         return self._scratch.joined_text(parts) if self._scratch else " ".join(parts)
 
+    def _summarize_blocks(self, blocks):
+        summary = _BlockSummary()
+
+        def text_parts():
+            for block in blocks:
+                summary.observe(block)
+                part = str(block.text or "").strip()
+                if part:
+                    yield part
+
+        full_text = self._join_text(text_parts())
+        return full_text, summary
+
     def _copy_anchors(self, article, field):
         values = article.get(field) or []
         return values if self._scratch else list(values)
@@ -4524,13 +4575,11 @@ class _LogicalUnitPlanner:
         sentence_offset = 0
         for article in source_articles:
             article_blocks = self._article_blocks(article)
+            sentence_count = 0
             for block in article_blocks:
                 blocks.append(block)
-            sentence_count = sum(
-                len(block.sentences or [])
-                for block in article_blocks
-                if block.type == BlockType.PARAGRAPH
-            )
+                if block.type == BlockType.PARAGRAPH:
+                    sentence_count += len(block.sentences or [])
             document_spans.append(
                 {
                     "document_path": article.get("document_path"),
@@ -4557,11 +4606,8 @@ class _LogicalUnitPlanner:
 
         first = source_articles[0]
         document_path = str(first.get("document_path") or "")
-        raw_images = [
-            {"path": block.image_path, "alt": block.alt or "", "caption": block.caption}
-            for block in blocks
-            if block.type == BlockType.IMAGE and block.image_path
-        ]
+        full_text, summary = self._summarize_blocks(blocks)
+        raw_images = summary.raw_images
         content_profile = self._classify_content_profile(
             sentence_count=sentence_offset,
             image_count=len(raw_images),
@@ -4573,11 +4619,7 @@ class _LogicalUnitPlanner:
         return {
             **first,
             "title": toc_item.title,
-            "full_text": self._join_text(
-                str(block.text or "").strip()
-                for block in blocks
-                if str(block.text or "").strip()
-            ),
+            "full_text": full_text,
             "blocks": blocks,
             "raw_images": raw_images,
             # Positive body evidence cannot undo explicit navigation status.
@@ -4585,20 +4627,13 @@ class _LogicalUnitPlanner:
             if toc_item.title.strip().lower() == "content"
             else False,
             "block_sentence_count": sentence_offset,
-            "sentence_anchor_digest": self._sentence_anchor_digest(blocks),
+            "sentence_anchor_digest": summary.digest.hexdigest(),
             "previous_unit_model_version": int(
                 first.get("previous_unit_model_version") or 0
             ),
             "previous_sentence_anchor_map": [],
             "previous_sentence_anchor_pairs": [],
-            "preview_sentence": next(
-                (
-                    block.sentences[0]
-                    for block in blocks
-                    if block.type == BlockType.PARAGRAPH and block.sentences
-                ),
-                None,
-            ),
+            "preview_sentence": summary.preview,
             "content_profile": content_profile,
             "progress_unit": get_article_progress_unit(content_profile),
             "href": f"{document_path}#{fragment}" if fragment else document_path,
@@ -5279,28 +5314,15 @@ class _LogicalUnitPlanner:
         if sentence_count < 3 and not for_merge:
             return None
 
-        image_count = sum(
-            1 for block in segment_blocks if block.type == BlockType.IMAGE
-        )
-        full_text = self._join_text(
-            str(block.text or "").strip()
-            for block in segment_blocks
-            if str(block.text or "").strip()
-        )
-        preview_sentence = next(
-            (
-                block.sentences[0]
-                for block in segment_blocks
-                if block.type == BlockType.PARAGRAPH and block.sentences
-            ),
-            None,
-        )
+        full_text, summary = self._summarize_blocks(segment_blocks)
+        image_count = summary.image_count
+        preview_sentence = summary.preview
         content_profile = self._classify_content_profile(
             sentence_count=sentence_count,
             image_count=image_count,
             fixed_layout=for_merge and article.get("content_profile") == "fixed_layout",
         )
-        anchor_digest = self._sentence_anchor_digest(segment_blocks)
+        anchor_digest = summary.digest.hexdigest()
         document_spans = [
             {
                 **dict(span),
@@ -5321,15 +5343,7 @@ class _LogicalUnitPlanner:
                 "title": title,
                 "full_text": full_text,
                 "blocks": segment_blocks,
-                "raw_images": [
-                    {
-                        "path": block.image_path,
-                        "alt": block.alt or "",
-                        "caption": block.caption,
-                    }
-                    for block in segment_blocks
-                    if block.type == BlockType.IMAGE and block.image_path
-                ],
+                "raw_images": summary.raw_images,
                 "is_toc": False,
                 "block_sentence_count": sentence_count,
                 "sentence_anchor_digest": anchor_digest,

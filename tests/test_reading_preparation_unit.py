@@ -22,6 +22,10 @@ from app.services.content.upload.reading_preparation import ReadingPreparation
 from app.services.content.reading.epub_import_builder import EpubImportSummary
 from app.services.content.reading.pdf_import_summary import PdfImportSummary
 
+# Preparation workers need pure contracts, not the API/ORM or AWS client stack.
+assert "app.models.orm" not in sys.modules
+assert "fastapi" not in sys.modules
+assert "boto3" not in sys.modules
 assert "app.services.content.reading.pdf_import" not in sys.modules
 assert get_type_hints(ReadingPreparation)["summary"] == (
     EpubImportSummary | PdfImportSummary | None

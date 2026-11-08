@@ -1757,47 +1757,104 @@ def _normalize_body_unicode(raw: str) -> str:
 
 
 def _normalize_current_body_text(raw: str) -> str:
-    return _normalize_raw_with_map(_normalize_body_unicode(raw))[0]
+    return _text_without_map(_normalize_body_unicode(raw), preserve=False)
+
+
+_TEXT_ONLY_SPACE_RE = re.compile(r"[\t-\r\x1c-\x1f ]+")
+_TEXT_ONLY_LEGACY_SPACE_RE = re.compile(r"\s+")
+
+
+def _text_without_map(raw: str, *, preserve: bool, _legacy_v8: bool = False) -> str:
+    # Preserve the scalar transform's order: a soft hyphen between CR and LF
+    # must not turn two original line breaks into one CRLF pair.
+    if preserve:
+        text = raw.replace("\r\n", "\n").replace("\r", "\n").replace("\u00ad", "")
+        return text.replace("\u00a0", " ") if _legacy_v8 else text
+    text = raw.replace("\u00ad", "")
+    pattern = _TEXT_ONLY_LEGACY_SPACE_RE if _legacy_v8 else _TEXT_ONLY_SPACE_RE
+    return pattern.sub(" ", text).strip(" ")
 
 
 def _text_with_map(
     raw: str, *, preserve: bool, _legacy_v8: bool = False
 ) -> tuple[str, Sequence[int]]:
-    # A legal XHTML entry fits in uint32 offsets. Python int/string lists cost
-    # tens of bytes per character and can OOM on one otherwise simple paragraph.
+    # Keep the existing compact uint32 map. Temporary bulk buffers are capped
+    # at 64K entries, even for a single giant paragraph or whitespace run.
     boundaries = array("I", [0]) * (len(raw) + 1)
     output = io.StringIO()
     length = 0
     last = ""
-    for index, char in enumerate(raw):
-        boundaries[index] = length
-        if char == "\u00ad":
-            boundaries[index + 1] = length
+    chunk_size = 65536
+
+    def fill(begin, end, value):
+        for start in range(begin, end, chunk_size):
+            stop = min(end, start + chunk_size)
+            boundaries[start:stop] = array("I", [value]) * (stop - start)
+
+    def plain(begin, end):
+        nonlocal length, last
+        for start in range(begin, end, chunk_size):
+            stop = min(end, start + chunk_size)
+            output.write(raw[start:stop])
+            count = stop - start
+            boundaries[start + 1 : stop + 1] = array(
+                "I", range(length + 1, length + count + 1)
+            )
+            length += count
+        if begin < end:
+            last = raw[end - 1]
+
+    if preserve:
+        pattern = r"[\r\u00ad\u00a0]+" if _legacy_v8 else r"[\r\u00ad]+"
+    else:
+        pattern = r"[\s\u00ad]+" if _legacy_v8 else r"[\t\n\v\f\r\x1c-\x1f \u00ad]+"
+    previous = 0
+    for match in re.finditer(pattern, raw):
+        begin, end = match.span()
+        # A single interior ASCII space already has identity text/offsets.
+        # Leave it in the pending plain run rather than allocating per word.
+        if (
+            not preserve
+            and end - begin == 1
+            and raw[begin] == " "
+            and begin > 0
+            and end < len(raw)
+        ):
             continue
-        # Non-ASCII spaces are authored content, not collapsible HTML layout.
-        # Preserve every codepoint and its boundary-map advance. Frozen v8
-        # replay retains the previous replacement/collapse policy.
-        if _legacy_v8 and char == "\u00a0":
-            char = " "
-        if preserve and char == "\r":
-            if index + 1 < len(raw) and raw[index + 1] == "\n":
+        plain(previous, begin)
+        if preserve:
+            # CRLF decisions consult the original adjacent codepoint. A soft
+            # hyphen between CR and LF must not join them into one newline.
+            for index in range(begin, end):
+                char = raw[index]
+                if char == "\u00ad" or (
+                    char == "\r" and index + 1 < len(raw) and raw[index + 1] == "\n"
+                ):
+                    boundaries[index + 1] = length
+                    continue
+                char = "\n" if char == "\r" else " " if char == "\u00a0" else char
+                output.write(char)
+                length += 1
+                last = char
                 boundaries[index + 1] = length
-                continue
-            char = "\n"
-        elif not preserve and char.isspace() and (_legacy_v8 or char.isascii()):
-            char = " " if length and last != " " else ""
-        if char:
-            output.write(char)
-            length += 1
-            last = char
-        boundaries[index + 1] = length
+        else:
+            first_space = re.compile(r"[^\u00ad]").search(raw, begin, end)
+            if first_space is not None and length and last != " ":
+                first = first_space.start()
+                fill(begin + 1, first + 1, length)
+                output.write(" ")
+                length += 1
+                last = " "
+                fill(first + 1, end + 1, length)
+            else:
+                fill(begin + 1, end + 1, length)
+        previous = end
+    plain(previous, len(raw))
     text = output.getvalue()
     if not preserve:
         text = text.rstrip() if _legacy_v8 else text.rstrip(" ")
-        for index in range(len(boundaries) - 1, -1, -1):
-            if boundaries[index] <= len(text):
-                break
-            boundaries[index] = len(text)
+        if len(text) < length:
+            fill(bisect_right(boundaries, len(text)), len(boundaries), len(text))
     return text, boundaries
 
 
@@ -1810,6 +1867,7 @@ def _inline_content(
     css_semantics: CssSemanticResult | None = None,
     content_nodes: Iterable[Any] | None = None,
     _legacy_v8: bool = False,
+    _text_only: bool = False,
 ) -> tuple[str, tuple[RichInlineSpan, ...]]:
     resolved_css = css_semantics or CssSemanticResult.empty()
     # The concrete CSS result is immutable during this read-only walk.
@@ -1822,6 +1880,8 @@ def _inline_content(
     raw_spans: list[tuple[str, int, int, dict[str, str]]] = []
 
     def tag_details(node: Tag) -> tuple[list[str], dict[str, str]]:
+        if _text_only:
+            return [], {}
         semantics = [
             kind for kind in (_INLINE_SEMANTICS.get(_local_tag_name(node)),) if kind
         ]
@@ -1847,7 +1907,7 @@ def _inline_content(
         start = raw_length
         raw_parts.append(normalized)
         raw_length += len(normalized)
-        for semantic in semantic_kinds:
+        for semantic in () if _text_only else semantic_kinds:
             raw_spans.append((semantic, start, raw_length, {}))
 
     def walk(
@@ -1908,6 +1968,9 @@ def _inline_content(
             raw_spans.append((semantic, start, end, attributes))
 
     def walk_with_ancestors(node: Any, *, is_root: bool = False) -> None:
+        if _text_only:
+            walk(node, is_root=is_root)
+            return
         inherited: list[tuple[str, dict[str, str]]] = []
         parent = node.parent
         while isinstance(parent, Tag):
@@ -1929,6 +1992,10 @@ def _inline_content(
             walk_with_ancestors(node)
     raw = "".join(raw_parts)
     raw_parts.clear()
+    if _text_only or not raw_spans:
+        return _text_without_map(
+            raw, preserve=preserve_whitespace, _legacy_v8=_legacy_v8
+        ), ()
     text, boundaries = (
         _preserve_raw_with_map(raw, _legacy_v8=_legacy_v8)
         if preserve_whitespace
@@ -2416,6 +2483,7 @@ def _extract_rich_blocks(
             preserve_whitespace=preserve_whitespace,
             css_semantics=resolved_css,
             _legacy_v8=_legacy_v8,
+            _text_only=_sentence_stream_only,
         )
         if not text and not retains_split_breaks(tag, inline_spans):
             continue

@@ -2,7 +2,7 @@
 
 import re
 
-from app.models.content.content_schemas import BlockType
+from app.content_contracts.content_schemas import BlockType
 from app.services.content_providers.epub.document_parser import (
     normalize_text,
     split_sentence_spans,

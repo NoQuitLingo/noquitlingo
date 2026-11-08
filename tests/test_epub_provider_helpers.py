@@ -605,8 +605,9 @@ def test_weak_toc_uses_heading_fallback_instead_of_filename_titles(tmp_path):
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
     provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    # Keep the weak label in the NCX, not as a body prefix that splitting
+    # would have to discard. Incomplete heading plans have separate coverage.
     body = """
-    <h1>开始</h1>
     <p>Chapter 1</p>
     <p>Holden starts the story with a direct voice. The opening gives readers a clear scene. The chapter has enough prose to stand alone.</p>
     <p>Chapter 2</p>
@@ -927,12 +928,12 @@ def test_degraded_numeric_sequence_keeps_prose_content_profile():
     labels = ["1", "2", "3", "4", "5", "5", "7"]
     articles = [
         {
-            "title": f"index_split_{index:03d}.html",
+            "title": label,
             "blocks": provider._extract_structured_blocks(
                 BeautifulSoup(
                     f"""
                     <html><body>
-                      <p>{label}</p>
+                      <h1>{label}</h1>
                       <p>This chapter has enough prose. It has another sentence. It has a final sentence.</p>
                     </body></html>
                     """,
@@ -942,11 +943,16 @@ def test_degraded_numeric_sequence_keeps_prose_content_profile():
             "block_sentence_count": 3,
             "content_profile": "prose",
         }
-        for index, label in enumerate(labels)
+        for label in labels
     ]
 
     logical_articles = provider._build_logical_articles(articles, None)
 
+    assert [article["title"] for article in logical_articles] == labels
+    assert (
+        logical_articles[0]["parse_report"]["metrics"]["numeric_sequence_anomaly_count"]
+        == 2
+    )
     assert logical_articles[0]["parse_quality_status"] == "degraded"
     assert {article["content_profile"] for article in logical_articles} == {"prose"}
 
@@ -992,7 +998,8 @@ def test_unreliable_spine_fallback_marks_parse_quality_degraded(tmp_path):
     articles = provider.get_articles("collapsed-spine.epub")
 
     assert len(articles) == 1
-    assert articles[0]["title"] == "Chapter 1"
+    assert articles[0]["title"] == "Reading passage 1"
+    assert articles[0]["block_sentence_count"] == 80
     assert articles[0]["parse_quality_status"] == "degraded"
     assert "filename_titles" in articles[0]["parse_report"]["warnings"]
     assert "collapsed_units" in articles[0]["parse_report"]["warnings"]

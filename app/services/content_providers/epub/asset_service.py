@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import posixpath
+from contextlib import contextmanager
 import re
 from pathlib import Path
 from urllib.parse import unquote
@@ -22,16 +23,55 @@ def resolve_document_href(document_base_path: str, href: str) -> str:
     return _validate_relative_path(joined, "resource href")
 
 
-def read_resource_bytes(epub_path: str | Path, resource_path: str) -> bytes:
-    safe_resource_path = _validate_relative_path(
+def _resource_member_path(resource_path: str) -> str:
+    return _validate_relative_path(
         _decode_epub_path(resource_path, "resource path"),
         "resource path",
     )
-    with ZipFile(epub_path) as zf:
-        try:
-            return zf.read(safe_resource_path)
-        except KeyError as exc:
-            raise FileNotFoundError(safe_resource_path) from exc
+
+
+def _read_resource_member(archive, safe_resource_path):
+    try:
+        return archive.read(safe_resource_path)
+    except KeyError as exc:
+        raise FileNotFoundError(safe_resource_path) from exc
+
+
+def read_resource_bytes(epub_path: str | Path, resource_path: str) -> bytes:
+    safe_resource_path = _resource_member_path(resource_path)
+    with ZipFile(epub_path) as archive:
+        return _read_resource_member(archive, safe_resource_path)
+
+
+@contextmanager
+def scoped_resource_reader(epub_path: str | Path, read_resource):
+    # Preserve injected readers and provider test seams exactly as before.
+    if read_resource is not read_resource_bytes:
+        yield read_resource
+        return
+    archive = None
+    closed = False
+
+    def read_scoped(source_path, resource_path):
+        nonlocal archive
+        if closed:
+            raise ValueError("EPUB resource reader is closed")
+        if Path(source_path) != Path(epub_path):
+            return read_resource_bytes(source_path, resource_path)
+        safe_resource_path = _resource_member_path(resource_path)
+        if archive is None:
+            archive = ZipFile(epub_path)
+        return _read_resource_member(archive, safe_resource_path)
+
+    try:
+        yield read_scoped
+    finally:
+        closed = True
+        if archive is not None:
+            try:
+                archive.close()
+            finally:
+                archive = None  # release directory entries before planning/hashing
 
 
 def select_cover_resource(package: EpubPackage):

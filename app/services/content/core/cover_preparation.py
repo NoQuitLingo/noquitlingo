@@ -14,7 +14,7 @@ from pathlib import Path
 import stat
 import warnings
 
-from app.models.content.cover_variant_schemas import (
+from app.content_contracts.cover_variant_schemas import (
     COVER_SOURCE_MAX_BYTES,
     COVER_SOURCE_NAME,
     COVER_VARIANT_MAX_BYTES,
@@ -23,7 +23,7 @@ from app.models.content.cover_variant_schemas import (
     PreparedCoverSource,
     PreparedCoverVariants,
 )
-from app.models.content.content_publication_schemas import (
+from app.content_contracts.content_publication_schemas import (
     ContentResourceSpec,
     WholeObjectDelivery,
 )

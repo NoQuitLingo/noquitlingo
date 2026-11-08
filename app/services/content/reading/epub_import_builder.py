@@ -17,7 +17,7 @@ import shutil
 from types import SimpleNamespace
 from zipfile import ZipFile
 
-from app.models.content.cover_variant_schemas import PreparedCoverVariants
+from app.content_contracts.cover_variant_schemas import PreparedCoverVariants
 from app.services.content.core.cover_preparation import (
     build_cover_variants,
     prepare_cover_source,

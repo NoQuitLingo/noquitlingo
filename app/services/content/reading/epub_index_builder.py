@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from app.services.content.core.content_catalog_service import (
+from app.services.content.core.epub_article_projection import (
     EPUB_UNIT_INDEX_METADATA_FIELDS,
     EPUB_UNIT_METADATA_FIELDS,
     _build_valid_epub_articles,

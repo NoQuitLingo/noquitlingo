@@ -10,7 +10,7 @@ from io import BytesIO
 from collections.abc import Callable, Sequence
 from typing import Any, Mapping
 
-from app.models.content.content_schemas import BlockType, ContentBlock
+from app.content_contracts.content_schemas import BlockType, ContentBlock
 from app.services.content.core.zip_members import (
     ZipMemberArchive,
     ZipMemberError,
@@ -27,13 +27,16 @@ from app.services.content_providers.epub.package_reader import (
     MAX_EPUB_EXPANDED_BYTES,
     MAX_EPUB_COMPRESSION_RATIO,
 )
-from app.services.content.core.content_catalog_service import get_article_progress_unit
+from app.services.content.core.epub_article_projection import get_article_progress_unit
 from app.services.content_providers.epub.artifact_codec import (
     build_artifact_fingerprint as _build_artifact_fingerprint,
     compute_artifact_key,
     _json_value,
 )
-from app.services.content_providers.epub.asset_service import read_resource_bytes
+from app.services.content_providers.epub.asset_service import (
+    read_resource_bytes,
+    scoped_resource_reader,
+)
 from app.services.content_providers.epub.document_parser import (
     failed_document,
     parse_epub_document,
@@ -41,17 +44,16 @@ from app.services.content_providers.epub.document_parser import (
 from app.services.content_providers.epub.document_spool import EpubDocumentSpool
 from app.services.content_providers.epub.fixed_layout_images import FixedLayoutImages
 from app.services.content_providers.epub.logical_units import (
+    _BlockSummary,
     classify_content_profile,
     is_generated_title,
     is_generated_file_stem,
     is_filename_like_title,
     plan_logical_units,
-    sentence_anchor_digest,
     toc_path_aliases,
 )
 from app.services.content_providers.epub.projection import (
     project_rich_block,
-    project_rich_blocks,
 )
 from app.services.content_providers.epub.scratch import EpubScratch
 from app.services.content_providers.epub.disk_dom import EPUB_DISK_DOM_THRESHOLD_BYTES
@@ -143,11 +145,14 @@ def build_parsed_epub_artifact(
             else checksum[:16]
         )
     build_fingerprint = build_artifact_fingerprint(checksum)
-    documents = _parse_documents(
-        package,
-        read_resource=read_resource or read_resource_bytes,
-        spill_documents=spill_documents,
-    )
+    with scoped_resource_reader(
+        package.epub_path, read_resource or read_resource_bytes
+    ) as reader:
+        documents = _parse_documents(
+            package,
+            read_resource=reader,
+            spill_documents=spill_documents,
+        )
     scratch = documents.scratch if isinstance(documents, EpubDocumentSpool) else None
     toc_titles = _build_toc_title_map(package)
     document_toc_titles = _build_toc_title_map(package, document_only=True)
@@ -571,16 +576,21 @@ def _document_article(
     document_toc_titles: dict[str, str] | None = None,
     scratch: EpubScratch | None = None,
 ) -> dict[str, Any]:
+    summary = _BlockSummary(first_nonempty_preview=True)
+
+    def projected_blocks():
+        for rich_block in document.blocks:
+            block = project_rich_block(rich_block)
+            summary.observe(block)
+            yield block
+
     blocks = (
-        scratch.sequence(project_rich_block(block) for block in document.blocks)
-        if scratch
-        else project_rich_blocks(document.blocks)
+        scratch.sequence(projected_blocks()) if scratch else list(projected_blocks())
     )
-    sentence_count = _blocks_sentence_count(blocks)
-    image_blocks = [block for block in blocks if block.type == BlockType.IMAGE]
+    sentence_count = summary.sentence_count
     content_profile = classify_content_profile(
         sentence_count=sentence_count,
-        image_count=len(image_blocks),
+        image_count=summary.image_count,
         fixed_layout=(package.layout or "").strip().lower() == "pre-paginated",
     )
     title = (
@@ -602,25 +612,8 @@ def _document_article(
             physical_title if descriptive_title and is_generated_title(title) else title
         )
     title = " ".join(str(title).split()) or document.document_path
-    raw_images = [
-        {
-            "path": block.image_path,
-            "alt": block.alt or "",
-            "caption": block.caption,
-        }
-        for block in image_blocks
-        if block.image_path
-    ]
-    preview_sentence = next(
-        (
-            sentence
-            for block in blocks
-            if block.type == BlockType.PARAGRAPH
-            for sentence in block.sentences
-            if sentence
-        ),
-        None,
-    )
+    raw_images = summary.raw_images
+    preview_sentence = summary.preview
     pairs = (
         [old_index, new_index]
         for old_index, new_index in document.previous_sentence_anchor_pairs
@@ -628,7 +621,7 @@ def _document_article(
     previous_pairs = scratch.sequence(pairs) if scratch else list(pairs)
     mapped = (new_index for _old_index, new_index in previous_pairs)
     previous_map = scratch.sequence(mapped) if scratch else list(mapped)
-    anchor_digest = sentence_anchor_digest(blocks)
+    anchor_digest = summary.digest.hexdigest()
     span = {
         "document_path": document.document_path,
         "spine_index": document.spine_index,

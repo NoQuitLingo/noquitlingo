@@ -18,8 +18,6 @@ from typing import TYPE_CHECKING, Any, Callable, Literal
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-import boto3
-from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import SecretStr
 
@@ -279,6 +277,10 @@ class S3ObjectStore:
         self._lifecycle_lock = Lock()
         self._active_streams = 0
         self._closed = False
+        if client is None:
+            import boto3
+            from botocore.config import Config
+
         try:
             self._client = (
                 client

@@ -16,6 +16,7 @@ from app.models.orm import (
     SourceItemUnit,
 )
 from app.services.content_providers.comic import provider as comic_provider
+from app.services.core.source_id import build_epub_source_id
 from tests.helpers.session_factories import borrowed_session_factory
 
 
@@ -755,7 +756,16 @@ async def test_get_content_catalog_and_units_supports_comic(db_session):
 @pytest.mark.asyncio
 async def test_get_comic_catalog_includes_progress_and_missing_file_history(db_session):
     updated_at = datetime(2026, 5, 5, 9, 30)
+    revision = "sha256:" + "a" * 64
     comic = await _seed_indexed_comic(db_session)
+    # Available cards admit progress only for the current item/unit revision.
+    comic.detail_json = {**comic.detail_json, "document_revision": revision}
+    unit = (
+        await db_session.scalars(
+            select(SourceItemUnit).where(SourceItemUnit.source_item_id == comic.id)
+        )
+    ).one()
+    unit.detail_json = {**unit.detail_json, "document_revision": revision}
     # A missing file retains indexed identity and membership, not just history.
     missing_item = SourceItem(
         source_db_id=comic.source_db_id,
@@ -782,6 +792,7 @@ async def test_get_comic_catalog_includes_progress_and_missing_file_history(db_s
                 user_id="u1",
                 source_type="comic",
                 source_id="comic:comic-id:0",
+                document_revision=revision,
                 anchor_kind="page",
                 anchor_index=1,
                 is_completed=False,
@@ -1536,7 +1547,7 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
 
     study_rows = [
         SimpleNamespace(
-            source_id="epub:book-1@u8:1",
+            source_id=build_epub_source_id("book-1", 1),
             studied_count=2,
             clear_count=1,
             unclear_count=1,
@@ -1544,7 +1555,7 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
             last_studied_at=datetime(2026, 1, 2, 9, 0, 0),
         ),
         SimpleNamespace(
-            source_id="epub:book-1@u8:3",
+            source_id=build_epub_source_id("book-1", 3),
             studied_count=6,
             clear_count=6,
             unclear_count=0,
@@ -1554,13 +1565,13 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
     ]
     progress_rows = [
         SimpleNamespace(
-            source_id="epub:book-1@u8:2",
+            source_id=build_epub_source_id("book-1", 2),
             anchor_kind="sentence",
             anchor_index=3,
             last_activity_at=datetime(2026, 1, 4, 9, 0, 0),
         ),
         SimpleNamespace(
-            source_id="epub:book-1@u8:3",
+            source_id=build_epub_source_id("book-1", 3),
             anchor_kind="sentence",
             anchor_index=1,
             last_activity_at=datetime(2026, 1, 5, 9, 0, 0),

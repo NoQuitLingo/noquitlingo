@@ -1665,6 +1665,28 @@ def _parse_declarations(
     _legacy_v8: bool = False,
     fixed_layout: bool = False,
 ) -> tuple[tuple[_Declaration, ...], tuple[tuple[str, str, int], ...]]:
+    # Both policy modes are part of the key. Stylesheet AST token lists are
+    # mutable and deliberately bypass this small per-process string cache.
+    if type(content) is str and len(content) <= 2048:
+        return _cached_inline_declarations(content, _legacy_v8, fixed_layout)
+    return _parse_declarations_uncached(
+        content, _legacy_v8=_legacy_v8, fixed_layout=fixed_layout
+    )
+
+
+@lru_cache(maxsize=128)
+def _cached_inline_declarations(content: str, legacy: bool, fixed: bool):
+    # Declarations, their normalized values, and disposition counts are immutable.
+    # Callers still account for dispositions separately for every source node.
+    return _parse_declarations_uncached(content, _legacy_v8=legacy, fixed_layout=fixed)
+
+
+def _parse_declarations_uncached(
+    content: Any,
+    *,
+    _legacy_v8: bool = False,
+    fixed_layout: bool = False,
+) -> tuple[tuple[_Declaration, ...], tuple[tuple[str, str, int], ...]]:
     parsed = tinycss2.parse_declaration_list(
         content,
         skip_comments=True,

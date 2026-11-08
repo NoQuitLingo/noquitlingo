@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from functools import lru_cache
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, fields
 from enum import Enum
@@ -10,7 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from app.models.content.content_schemas import ContentBlock
+from app.content_contracts.content_schemas import ContentBlock
 from app.services.content.core.canonical_json_stream import (
     canonical_json_bytes as canonical_json_bytes,
 )
@@ -349,6 +350,34 @@ def _observed_token(
     )
 
 
+def _scalar_json_token(value):
+    if value is None:
+        return b"null"
+    if type(value) is bool:
+        return b"true" if value else b"false"
+    if type(value) is int:
+        return str(value).encode("utf-8")
+    if type(value) is str:
+        return json.encoder.encode_basestring(value).encode("utf-8")
+    return json.dumps(
+        value, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+
+
+@lru_cache(maxsize=256)
+def _short_key_json_token(value: str) -> bytes:
+    return _scalar_json_token(value)
+
+
+def _key_json_token(value) -> bytes:
+    text = str(value)
+    return (
+        _short_key_json_token(text)
+        if type(text) is str and len(text) <= 128
+        else _scalar_json_token(text)
+    )
+
+
 def _iter_canonical_json_tokens(
     value: Any,
     *,
@@ -437,12 +466,7 @@ def _iter_canonical_json_tokens(
         return
     if value is None or isinstance(value, (bool, int, float, str)):
         yield _observed_token(
-            json.dumps(
-                value,
-                ensure_ascii=False,
-                separators=(",", ":"),
-                allow_nan=False,
-            ).encode("utf-8"),
+            _scalar_json_token(value),
             state,
         )
         return
@@ -456,12 +480,7 @@ def _iter_canonical_json_tokens(
             if index:
                 yield _observed_token(b",", state)
             yield _observed_token(
-                json.dumps(
-                    str(key),
-                    ensure_ascii=False,
-                    separators=(",", ":"),
-                    allow_nan=False,
-                ).encode("utf-8"),
+                _key_json_token(key),
                 state,
             )
             yield _observed_token(b":", state)

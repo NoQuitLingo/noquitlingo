@@ -11,12 +11,12 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.models.content.content_publication_schemas import SHA256, ZipMemberDelivery
-from app.models.content.cover_variant_schemas import (
+from app.content_contracts.content_publication_schemas import SHA256, ZipMemberDelivery
+from app.content_contracts.cover_variant_schemas import (
     PreparedCoverSource,
     PreparedCoverVariants,
 )
-from app.models.content.epub_core_context_schemas import (
+from app.content_contracts.epub_core_context_schemas import (
     ARTICLE_DESCRIPTOR_FIELDS as ARTICLE_DESCRIPTOR_FIELDS,
     validate_article_descriptors,
 )

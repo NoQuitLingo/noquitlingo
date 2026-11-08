@@ -18,7 +18,7 @@ import struct
 import zlib
 from zipfile import BadZipFile, ZipFile
 
-from app.models.content.content_publication_schemas import ZipMemberDelivery
+from app.content_contracts.content_publication_schemas import ZipMemberDelivery
 
 _CHUNK = 64 * 1024
 _LOCAL = struct.Struct("<4s5H3I2H")

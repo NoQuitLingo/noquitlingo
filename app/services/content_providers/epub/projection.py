@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.models.content.content_schemas import (
+from app.content_contracts.content_schemas import (
     BlockType,
     ContentBlock,
     ContentInlineSpan,
