@@ -8,7 +8,7 @@ import { USE_ANDROID_GLASS_TABS } from "./androidTabTrial";
 export const FLOATING_TAB_BAR_HEIGHT = 56;
 export const FLOATING_TAB_BAR_RADIUS = FLOATING_TAB_BAR_HEIGHT / 2;
 export const FLOATING_TAB_BAR_INNER_INSET = 6;
-export const FLOATING_TAB_ICON_SIZE = USE_ANDROID_GLASS_TABS ? 26 : 20;
+export const FLOATING_TAB_ICON_SIZE = USE_ANDROID_GLASS_TABS ? 24 : 20;
 
 function getFloatingTabBarBottom(bottomInset: number) {
   return Math.max(8, bottomInset);
