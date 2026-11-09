@@ -84,6 +84,20 @@ async def test_podcast_review_api_first_answer_workflow(client, db_session):
     assert confirmed.status_code == 200
     assert confirmed.json()["plan"]["status"] == "confirmed"
     assert confirmed.json()["clips"][0]["status"] == "awaiting_upload"
+    assert plan.json()["candidates"][0]["minimum_coverage"] == 0
+
+    # An empty next draft still exposes unfinished audio from the saved batch.
+    next_plan = await client.post(
+        f"/api/podcast-review/episodes/{episode.id}/plans",
+        json={"session_key": "session:router", "coverage": 1},
+    )
+    assert next_plan.status_code == 200
+    assert next_plan.json()["status"] == "draft"
+    assert next_plan.json()["candidate_count"] == 0
+    assert next_plan.json()["selected_count"] == 0
+    assert [clip["id"] for clip in next_plan.json()["pending_clips"]] == [
+        confirmed.json()["clips"][0]["id"]
+    ]
 
     # This externally transacted fixture owns the learning workflow only.
     # Real upload failures, persistence and private byte reads run with independent
@@ -129,3 +143,10 @@ async def test_podcast_review_api_first_answer_workflow(client, db_session):
     assert answer.status_code == 200
     assert answer.json()["rating"] == "Hard"
     assert answer.json()["session"]["status"] == "completed"
+    refreshed = await client.post(
+        f"/api/podcast-review/episodes/{episode.id}/plans",
+        json={"session_key": "session:router", "coverage": 3},
+    )
+    assert refreshed.status_code == 200
+    assert refreshed.json()["pending_clips"] == []
+    assert refreshed.json()["candidates"] == []

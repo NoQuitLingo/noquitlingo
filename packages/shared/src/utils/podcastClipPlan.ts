@@ -33,10 +33,12 @@ export function getPodcastClipPlanSnapshot({
   totalCandidates,
   manualClipCount,
   coverage,
+  candidates,
 }: {
   totalCandidates: number;
   manualClipCount: number;
   coverage: PodcastClipCoverage;
+  candidates?: ReadonlyArray<{ minimum_coverage?: number | null }>;
 }): PodcastClipPlanSnapshot {
   const safeTotal = Math.max(0, Math.floor(totalCandidates));
   const safeManualClipCount = Math.min(
@@ -46,10 +48,13 @@ export function getPodcastClipPlanSnapshot({
   const step = PODCAST_CLIP_COVERAGE_STEPS[coverage];
   const proportionalCount =
     safeTotal === 0 ? 0 : Math.max(1, Math.round(safeTotal * step.ratio));
-  const clipCount = Math.min(
-    safeTotal,
-    Math.max(safeManualClipCount, proportionalCount),
-  );
+  const clipCount =
+    candidates &&
+    candidates.every((candidate) => candidate.minimum_coverage != null)
+      ? candidates.filter(
+          (candidate) => (candidate.minimum_coverage ?? 0) <= coverage,
+        ).length
+      : Math.min(safeTotal, Math.max(safeManualClipCount, proportionalCount));
 
   return {
     coverage,

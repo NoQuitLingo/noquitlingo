@@ -28,10 +28,10 @@ from app.models.learning.review_scheduling_orm import ReviewSchedule
 from app.services.learning.podcast_review_planner import (
     ALGORITHM_VERSION,
     ClipCandidate,
+    assign_cumulative_coverage,
     build_clip_candidates,
     candidate_from_dict,
     select_clip_candidates,
-    selected_candidate_count,
 )
 from app.services.learning.review_scheduling_service import (
     accept_rating_on_locked_schedule,
@@ -474,6 +474,21 @@ async def build_plan(
         evidence=evidence_values,
         episode_duration=effective_audio_duration_seconds,
     )
+    # Keep the highest-ranked representative of duplicate windows before
+    # assigning coverage. Long ASR segments can produce overlapping 30-second
+    # candidates that cannot merge without exceeding the duration limit.
+    distinct_candidates: list[ClipCandidate] = []
+    for candidate in candidates:
+        if not any(
+            _overlaps_existing_clip(
+                candidate,
+                start_seconds=previous.start_seconds,
+                end_seconds=previous.end_seconds,
+            )
+            for previous in distinct_candidates
+        ):
+            distinct_candidates.append(candidate)
+    candidates = assign_cumulative_coverage(distinct_candidates)
     existing_windows = list(
         (
             await db.execute(
@@ -499,30 +514,6 @@ async def build_plan(
             for start_seconds, end_seconds in existing_windows
         )
     ]
-    confirmed_plans = list(
-        (
-            await db.scalars(
-                select(PodcastClipPlan).where(
-                    PodcastClipPlan.user_id == user_id,
-                    PodcastClipPlan.episode_id == episode_id,
-                    PodcastClipPlan.session_key == session_key,
-                    PodcastClipPlan.status == "confirmed",
-                )
-            )
-        ).all()
-    )
-    considered_candidate_keys = {
-        str(value.get("candidate_key"))
-        for confirmed_plan in confirmed_plans
-        for value in (confirmed_plan.candidate_snapshot or [])
-        if value.get("candidate_key")
-    }
-    candidates = [
-        candidate
-        for candidate in candidates
-        if candidate.is_manual
-        or candidate.candidate_key not in considered_candidate_keys
-    ]
     draft = await db.scalar(
         select(PodcastClipPlan).where(
             PodcastClipPlan.user_id == user_id,
@@ -531,30 +522,8 @@ async def build_plan(
             PodcastClipPlan.status == "draft",
         )
     )
-    if not candidates:
-        latest_confirmed = await db.scalar(
-            select(PodcastClipPlan)
-            .where(
-                PodcastClipPlan.user_id == user_id,
-                PodcastClipPlan.episode_id == episode_id,
-                PodcastClipPlan.session_key == session_key,
-                PodcastClipPlan.status == "confirmed",
-            )
-            .order_by(
-                PodcastClipPlan.confirmed_at.desc(),
-                PodcastClipPlan.id.desc(),
-            )
-            .limit(1)
-        )
-        if latest_confirmed is not None:
-            return latest_confirmed
-    manual_count = sum(candidate.is_manual for candidate in candidates)
     snapshot = [candidate.to_dict() for candidate in candidates]
-    selected_count = selected_candidate_count(
-        total_candidates=len(candidates),
-        manual_count=manual_count,
-        coverage=coverage,
-    )
+    selected_count = len(select_clip_candidates(candidates, coverage=coverage))
     if draft is not None:
         changed = (
             draft.coverage != coverage
@@ -604,11 +573,25 @@ async def confirm_plan(
     idempotency_key: str,
     selected_candidate_keys: Iterable[str],
 ) -> tuple[PodcastClipPlan, list[PodcastReviewClip]]:
-    statement = with_for_update_if_supported(
-        select(PodcastClipPlan).where(
+    episode_id = await db.scalar(
+        select(PodcastClipPlan.episode_id).where(
             PodcastClipPlan.id == plan_id,
             PodcastClipPlan.user_id == user_id,
-        ),
+        )
+    )
+    if episode_id is None:
+        raise PodcastReviewNotFoundError("Podcast Clip Plan not found")
+    # Match build_plan's lock order. Re-read the Plan after the episode lock:
+    # another device may have confirmed it while this request was waiting.
+    await db.execute(
+        with_for_update_if_supported(
+            select(PodcastEpisode.id).where(PodcastEpisode.id == episode_id), db
+        )
+    )
+    statement = with_for_update_if_supported(
+        select(PodcastClipPlan)
+        .where(PodcastClipPlan.id == plan_id, PodcastClipPlan.user_id == user_id)
+        .execution_options(populate_existing=True),
         db,
     )
     plan = (await db.execute(statement)).scalar_one_or_none()
@@ -652,15 +635,6 @@ async def confirm_plan(
             "Podcast Clip Plan changed; reopen it before confirming"
         )
 
-    # Different devices can create different draft plans for the same Episode.
-    # Serialize their short confirmation sections so the user-level Clip key
-    # remains idempotent instead of surfacing a unique-constraint race.
-    await db.execute(
-        with_for_update_if_supported(
-            select(PodcastEpisode.id).where(PodcastEpisode.id == plan.episode_id),
-            db,
-        )
-    )
     candidates_by_key = {candidate.candidate_key: candidate for candidate in candidates}
     unknown_keys = [key for key in requested_keys if key not in candidates_by_key]
     if unknown_keys:
@@ -688,15 +662,41 @@ async def confirm_plan(
         for candidate in candidates
         if candidate.candidate_key in selected_key_set
     ]
+    existing_clips = list(
+        (
+            await db.scalars(
+                select(PodcastReviewClip)
+                .where(
+                    PodcastReviewClip.user_id == user_id,
+                    PodcastReviewClip.episode_id == plan.episode_id,
+                )
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+    )
+    existing_by_key = {clip.clip_key: clip for clip in existing_clips}
+    windows = [(clip.start_seconds, clip.end_seconds) for clip in existing_clips]
+    # Validate the whole selection before adding rows. Exact keys can safely
+    # reuse the existing Clip, including its audio and review history. A changed
+    # key with the same window needs a refresh so confirmation retries keep a
+    # stable Clip identity rather than pointing at a nonexistent new key.
+    for candidate in selected:
+        key = _clip_key(episode_id=plan.episode_id, candidate=candidate)
+        if key in existing_by_key:
+            continue
+        if any(
+            _overlaps_existing_clip(candidate, start_seconds=start, end_seconds=end)
+            for start, end in windows
+        ):
+            raise PodcastReviewConflictError(
+                "Podcast Clips changed; refresh the plan before confirming"
+            )
+        windows.append((candidate.start_seconds, candidate.end_seconds))
+
     created: list[PodcastReviewClip] = []
     for candidate in selected:
         key = _clip_key(episode_id=plan.episode_id, candidate=candidate)
-        existing = await db.scalar(
-            select(PodcastReviewClip).where(
-                PodcastReviewClip.user_id == user_id,
-                PodcastReviewClip.clip_key == key,
-            )
-        )
+        existing = existing_by_key.get(key)
         if existing is not None:
             created.append(existing)
             continue

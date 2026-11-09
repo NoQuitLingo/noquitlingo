@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 import math
 from typing import Any, Iterable, Mapping
 
 
-ALGORITHM_VERSION = "podcast-clip-plan-v3-semantic-window"
+ALGORITHM_VERSION = "podcast-clip-plan-v4-cumulative-coverage"
 MIN_SEMANTIC_WINDOW_SECONDS = 5.0
 SHORT_CONTEXT_FRAGMENT_SECONDS = 3.0
 TARGET_SEMANTIC_WINDOW_SECONDS = 12.0
@@ -60,6 +60,7 @@ class ClipCandidate:
     reasons: tuple[str, ...]
     score: float
     is_manual: bool
+    minimum_coverage: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -72,6 +73,7 @@ class ClipCandidate:
             "reasons": list(self.reasons),
             "score": self.score,
             "is_manual": self.is_manual,
+            "minimum_coverage": self.minimum_coverage,
         }
 
 
@@ -829,6 +831,12 @@ def selected_candidate_count(
 def select_clip_candidates(
     candidates: list[ClipCandidate], *, coverage: int
 ) -> list[ClipCandidate]:
+    if all(item.minimum_coverage is not None for item in candidates):
+        return [
+            item
+            for item in candidates
+            if item.is_manual or item.minimum_coverage <= coverage
+        ]
     manual = [item for item in candidates if item.is_manual]
     automatic = [item for item in candidates if not item.is_manual]
     count = selected_candidate_count(
@@ -837,6 +845,18 @@ def select_clip_candidates(
         coverage=coverage,
     )
     return [*manual, *automatic[: max(0, count - len(manual))]]
+
+
+def assign_cumulative_coverage(candidates: list[ClipCandidate]) -> list[ClipCandidate]:
+    """Freeze coverage on the full pool before subtracting saved Clip windows."""
+    minimum_coverage: dict[str, int] = {}
+    for coverage in range(len(CLIP_COVERAGE_STEPS)):
+        for candidate in select_clip_candidates(candidates, coverage=coverage):
+            minimum_coverage.setdefault(candidate.candidate_key, coverage)
+    return [
+        replace(candidate, minimum_coverage=minimum_coverage[candidate.candidate_key])
+        for candidate in candidates
+    ]
 
 
 def candidate_from_dict(value: Mapping[str, Any]) -> ClipCandidate:
@@ -854,4 +874,9 @@ def candidate_from_dict(value: Mapping[str, Any]) -> ClipCandidate:
         reasons=tuple(str(item) for item in value.get("reasons") or []),
         score=float(value.get("score") or 0),
         is_manual=bool(value.get("is_manual")),
+        minimum_coverage=(
+            int(value["minimum_coverage"])
+            if value.get("minimum_coverage") is not None
+            else None
+        ),
     )

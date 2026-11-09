@@ -56,123 +56,191 @@ export function usePodcastClipPlan({
   const [saveState, setSaveState] = useState<PodcastClipPlanSaveState>("idle");
   const [error, setError] = useState<unknown>(null);
   const requestIdRef = useRef(0);
-  const savingRef = useRef(false);
+  const savingRequestRef = useRef<number | null>(null);
+  const recoveriesRef = useRef(new Map<number, Promise<void>>());
+  const audioDurationRef = useRef(audioDurationSeconds);
+  audioDurationRef.current = audioDurationSeconds;
   const identityRef = useRef<string | null>(null);
   const coverageRef = useRef<PodcastClipCoverage>(initialCoverage);
   const inFlightRef = useRef<{
     key: string;
     promise: Promise<PodcastClipPlanResponse>;
   } | null>(null);
+  const planRef = useRef(plan);
+  planRef.current = plan;
   const onSavedRef = useRef(onSaved);
   const onConfirmedRef = useRef(onConfirmed);
   onSavedRef.current = onSaved;
   onConfirmedRef.current = onConfirmed;
 
-  const load = useCallback(async () => {
-    const requestId = ++requestIdRef.current;
-    if (
-      !enabled ||
-      episodeId == null ||
-      episodeId === "" ||
-      sessionKey == null
-    ) {
-      identityRef.current = null;
-      coverageRef.current = initialCoverage;
-      setPlan(null);
-      setCoverage(initialCoverage);
-      setLoading(false);
-      setSaveState("idle");
-      setError(null);
-      return null;
-    }
-
-    const key = `${episodeId}:${sessionKey}`;
-    const identityChanged = identityRef.current !== key;
-    const requestedCoverage = identityChanged
-      ? initialCoverage
-      : coverageRef.current;
-    identityRef.current = key;
-    if (identityChanged) {
-      coverageRef.current = initialCoverage;
-      setCoverage(initialCoverage);
-    }
-    setPlan(null);
-    setLoading(true);
-    setSaveState("idle");
-    setError(null);
-    let pending = inFlightRef.current;
-    if (!pending || pending.key !== key) {
-      const promise = podcastReviewApi.createPlan(episodeId, {
-        session_key: sessionKey,
-        coverage: requestedCoverage,
-        audio_duration_seconds:
-          audioDurationSeconds != null && audioDurationSeconds > 0
-            ? audioDurationSeconds
-            : undefined,
-        observations: [],
-      });
-      pending = { key, promise };
-      inFlightRef.current = pending;
-      const clearInFlight = () => {
-        if (inFlightRef.current?.promise === promise) {
-          inFlightRef.current = null;
-        }
-      };
-      void promise.then(clearInFlight, clearInFlight);
-    }
-
-    try {
-      const value = await pending.promise;
-      if (requestId !== requestIdRef.current) return null;
-      let resolvedPlan = value;
-      if (value.status === "confirmed" && value.selected_count > 0) {
-        try {
-          const selected = selectedCandidates(value, value.selected_count);
-          const result = await podcastReviewApi.confirmPlan(value.id, {
-            coverage: value.coverage,
-            planRevision: value.revision,
-            idempotencyKey: confirmationKey(value),
-            selectedCandidateKeys: selected.map(
-              (candidate) => candidate.candidate_key,
-            ),
-          });
-          if (requestId !== requestIdRef.current) return null;
-          // Reload only resumes unfinished audio preparation. Ready Clips are
-          // already saved; replaying the completion callback reannounces them.
-          if (
-            result.clips.some(
-              (clip) =>
-                clip.status !== "ready_new" && clip.status !== "scheduled",
-            )
-          ) {
-            await onConfirmedRef.current?.(result);
+  const preparePendingClips = useCallback(
+    async (result: PodcastClipPlanConfirmResponse) => {
+      const pendingClips = result.clips.filter(
+        (clip) => clip.status !== "ready_new" && clip.status !== "scheduled",
+      );
+      const freshClips = pendingClips.filter(
+        (clip) => !recoveriesRef.current.has(clip.id),
+      );
+      const pending = pendingClips.flatMap(
+        (clip) => recoveriesRef.current.get(clip.id) ?? [],
+      );
+      if (freshClips.length) {
+        const onConfirmed = onConfirmedRef.current;
+        const promise = Promise.resolve().then(() =>
+          onConfirmed?.({ ...result, clips: freshClips }),
+        );
+        for (const clip of freshClips)
+          recoveriesRef.current.set(clip.id, promise);
+        const clearRecovery = () => {
+          for (const clip of freshClips) {
+            if (recoveriesRef.current.get(clip.id) === promise)
+              recoveriesRef.current.delete(clip.id);
           }
-          resolvedPlan = result.plan;
-        } catch (recoveryError) {
-          if (requestId === requestIdRef.current) setError(recoveryError);
+        };
+        void promise.then(clearRecovery, clearRecovery);
+        pending.push(promise);
+      }
+      await Promise.all(pending);
+    },
+    [],
+  );
+
+  const load = useCallback(
+    async ({
+      recoverPending = true,
+      retainPlan = false,
+    }: { recoverPending?: boolean; retainPlan?: boolean } = {}) => {
+      const key = `${episodeId}:${sessionKey}`;
+      if (
+        enabled &&
+        savingRequestRef.current === requestIdRef.current &&
+        !retainPlan &&
+        identityRef.current === key
+      ) {
+        return planRef.current;
+      }
+      const requestId = ++requestIdRef.current;
+      if (
+        !enabled ||
+        episodeId == null ||
+        episodeId === "" ||
+        sessionKey == null
+      ) {
+        identityRef.current = null;
+        coverageRef.current = initialCoverage;
+        setPlan(null);
+        setCoverage(initialCoverage);
+        setLoading(false);
+        setSaveState("idle");
+        setError(null);
+        return null;
+      }
+
+      const identityChanged = identityRef.current !== key;
+      const requestedCoverage = identityChanged
+        ? initialCoverage
+        : coverageRef.current;
+      identityRef.current = key;
+      if (identityChanged) {
+        coverageRef.current = initialCoverage;
+        setCoverage(initialCoverage);
+      }
+      if (!retainPlan) {
+        setPlan(null);
+        setSaveState("idle");
+        setError(null);
+      }
+      setLoading(true);
+      let pending = inFlightRef.current;
+      if (!pending || pending.key !== key) {
+        const promise = podcastReviewApi.createPlan(episodeId, {
+          session_key: sessionKey,
+          coverage: requestedCoverage,
+          audio_duration_seconds:
+            audioDurationRef.current != null && audioDurationRef.current > 0
+              ? audioDurationRef.current
+              : undefined,
+          observations: [],
+        });
+        pending = { key, promise };
+        inFlightRef.current = pending;
+        const clearInFlight = () => {
+          if (inFlightRef.current?.promise === promise) {
+            inFlightRef.current = null;
+          }
+        };
+        void promise.then(clearInFlight, clearInFlight);
+      }
+
+      try {
+        const value = await pending.promise;
+        if (requestId !== requestIdRef.current) return null;
+        let resolvedPlan = value;
+        if (
+          recoverPending &&
+          value.status === "confirmed" &&
+          value.selected_count > 0
+        ) {
+          try {
+            const selected = selectedCandidates(value, value.selected_count);
+            const result = await podcastReviewApi.confirmPlan(value.id, {
+              coverage: value.coverage,
+              planRevision: value.revision,
+              idempotencyKey: confirmationKey(value),
+              selectedCandidateKeys: selected.map(
+                (candidate) => candidate.candidate_key,
+              ),
+            });
+            if (requestId !== requestIdRef.current) return null;
+            // Reload only resumes unfinished audio preparation. Ready Clips are
+            // already saved; replaying the completion callback reannounces them.
+            await preparePendingClips(result);
+            resolvedPlan = result.plan;
+          } catch (recoveryError) {
+            if (requestId === requestIdRef.current) setError(recoveryError);
+          }
         }
+        if (
+          recoverPending &&
+          value.status === "draft" &&
+          value.pending_clips?.length
+        ) {
+          try {
+            await preparePendingClips({
+              plan: value,
+              clips: value.pending_clips,
+            });
+          } catch (recoveryError) {
+            if (requestId === requestIdRef.current) setError(recoveryError);
+          }
+        }
+        if (requestId === requestIdRef.current) {
+          setPlan(resolvedPlan);
+          coverageRef.current = resolvedPlan.coverage as PodcastClipCoverage;
+          setCoverage(coverageRef.current);
+          setSaveState(resolvedPlan.status === "confirmed" ? "saved" : "idle");
+        }
+        return resolvedPlan;
+      } catch (loadError) {
+        if (requestId === requestIdRef.current) setError(loadError);
+        return null;
+      } finally {
+        if (requestId === requestIdRef.current) setLoading(false);
       }
-      if (requestId === requestIdRef.current) {
-        setPlan(resolvedPlan);
-        coverageRef.current = resolvedPlan.coverage as PodcastClipCoverage;
-        setCoverage(coverageRef.current);
-        setSaveState(resolvedPlan.status === "confirmed" ? "saved" : "idle");
-      }
-      return resolvedPlan;
-    } catch (loadError) {
-      if (requestId === requestIdRef.current) setError(loadError);
-      return null;
-    } finally {
-      if (requestId === requestIdRef.current) setLoading(false);
-    }
-  }, [audioDurationSeconds, enabled, episodeId, initialCoverage, sessionKey]);
+    },
+    [enabled, episodeId, initialCoverage, preparePendingClips, sessionKey],
+  );
+
+  useEffect(
+    () => () => {
+      requestIdRef.current += 1;
+    },
+    [],
+  );
 
   useEffect(() => {
     void load();
-    return () => {
-      requestIdRef.current += 1;
-    };
-  }, [load]);
+  }, [audioDurationSeconds, load]);
 
   const snapshot = useMemo(
     () =>
@@ -181,15 +249,21 @@ export function usePodcastClipPlan({
             totalCandidates: plan.candidate_count,
             manualClipCount: plan.manual_count,
             coverage,
+            candidates: plan.candidates,
           })
         : null,
     [coverage, plan],
   );
 
-  const updateCoverage = useCallback((value: PodcastClipCoverage) => {
-    coverageRef.current = value;
-    setCoverage(value);
-  }, []);
+  const updateCoverage = useCallback(
+    (value: PodcastClipCoverage) => {
+      if (savingRequestRef.current === requestIdRef.current) return;
+      coverageRef.current = value;
+      setCoverage(value);
+      if (planRef.current?.status === "confirmed") void load();
+    },
+    [load],
+  );
 
   const save = useCallback(async () => {
     if (
@@ -197,12 +271,12 @@ export function usePodcastClipPlan({
       !snapshot ||
       snapshot.clipCount === 0 ||
       saveState !== "idle" ||
-      savingRef.current
+      savingRequestRef.current === requestIdRef.current
     ) {
       return null;
     }
     const requestId = requestIdRef.current;
-    savingRef.current = true;
+    savingRequestRef.current = requestId;
     setSaveState("saving");
     setError(null);
     try {
@@ -221,6 +295,14 @@ export function usePodcastClipPlan({
         if (requestId === requestIdRef.current) {
           setSaveState("idle");
           setError(confirmationError);
+          if (
+            typeof confirmationError === "object" &&
+            confirmationError !== null &&
+            "status" in confirmationError &&
+            confirmationError.status === 409
+          ) {
+            await load({ retainPlan: true });
+          }
         }
         return null;
       }
@@ -237,16 +319,26 @@ export function usePodcastClipPlan({
           setError(savedCallbackError);
         }
       }
-      try {
-        await onConfirmedRef.current?.(result);
-      } catch (materializationError) {
-        if (requestId === requestIdRef.current) setError(materializationError);
+      if (requestId === requestIdRef.current) {
+        try {
+          await preparePendingClips(result);
+        } catch (materializationError) {
+          if (requestId === requestIdRef.current)
+            setError(materializationError);
+        }
+        if (requestId === requestIdRef.current) {
+          // Keep the durable saved result if refreshing fails. On success the
+          // next draft allows higher coverage; defer unfinished-media retries
+          // until the next explicit load instead of immediately trying twice.
+          await load({ recoverPending: false, retainPlan: true });
+        }
       }
       return result.plan;
     } finally {
-      savingRef.current = false;
+      if (savingRequestRef.current === requestId)
+        savingRequestRef.current = null;
     }
-  }, [coverage, plan, saveState, snapshot]);
+  }, [coverage, load, plan, preparePendingClips, saveState, snapshot]);
 
   return {
     data: {

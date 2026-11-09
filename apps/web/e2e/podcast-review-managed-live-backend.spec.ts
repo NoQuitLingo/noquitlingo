@@ -10,6 +10,7 @@ import {
 } from "@playwright/test";
 import type {
   PodcastClipPlanConfirmResponse,
+  PodcastClipReceipt,
   PodcastClipPlanRequest,
   PodcastClipPlanResponse,
   PodcastReviewAnswerResponse,
@@ -19,6 +20,7 @@ import type {
   PodcastReviewSessionResponse,
 } from "@lumoralingo/api";
 import { seedPodcastOfflineFixture } from "./helpers/podcastOfflineFixture";
+import { readCommittedBusinessRows } from "./helpers/interactionLocalData";
 
 // This one handshake is supplied by the isolated Python runner, not an ambient
 // account/provider configuration. No API/media routes or media methods are mocked.
@@ -115,6 +117,16 @@ function matches(response: Response, pathname: string, method: string) {
   );
 }
 
+function matchesClipEvidence(
+  response: Response,
+  command: "clip.start" | "clip.answer",
+) {
+  return (
+    matches(response, `${prefix}/local/evidence`, "POST") &&
+    response.request().postDataJSON()?.command?.type === command
+  );
+}
+
 function inventoryCounts(value: PodcastReviewInventoryResponse) {
   return {
     due: value.due_count,
@@ -146,7 +158,7 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
     bytes: number;
     conditional: boolean;
     range: boolean;
-    privateNoStore: boolean;
+    privateDelivery: boolean;
   }> = [];
   const counts: Record<string, number> = {};
   const checks: Record<string, boolean> = {};
@@ -189,10 +201,14 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
       if (response.request().method() === "PUT") uploads.push(response);
     } else if (pathname.startsWith(`${prefix}/assets/`)) endpoint = "asset";
     else if (pathname === `${prefix}/inventory`) endpoint = "inventory";
-    else if (pathname === `${prefix}/sessions`) {
+    else if (matchesClipEvidence(response, "clip.start")) {
       endpoint = "session";
-      if (response.request().method() === "POST") sessionStarts++;
-    } else if (
+      sessionStarts++;
+    } else if (matchesClipEvidence(response, "clip.answer"))
+      endpoint = "answer";
+    else if (pathname.startsWith(`${prefix}/local/prepare/`))
+      endpoint = "prepare";
+    else if (
       /^\/api\/podcast-review\/sessions\/\d+\/items\/\d+\/answer$/.test(
         pathname,
       )
@@ -398,6 +414,19 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
     await expect(
       page.getByText("1 Clip ready to review.", { exact: true }).first(),
     ).toBeVisible();
+    // Confirmation refreshes to an empty draft while coverage remains usable.
+    const saveNoMore = page
+      .getByRole("button", { name: "Save 0 clips", exact: true })
+      .first();
+    await expect(saveNoMore).toBeDisabled();
+    const coverage = page
+      .getByRole("slider", { name: "Coverage", exact: true })
+      .first();
+    await expect(coverage).toBeEnabled();
+    await coverage.focus();
+    await coverage.press("End");
+    await expect(coverage).toHaveValue("3");
+    await expect(saveNoMore).toBeDisabled();
     completed.push(phase);
 
     phase = "private-managed-http";
@@ -425,11 +454,19 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
         bytes: body.length,
         conditional: Boolean(extra["If-None-Match"]),
         range: Boolean(extra.Range),
-        privateNoStore: metadata["cache-control"] === "private, no-store",
+        privateDelivery:
+          metadata["cache-control"]?.startsWith("private,") === true,
       });
       expect(response.status(), `${label}: ${method}`).toBe(expected);
       expect(metadata.location).toBeUndefined();
-      if ([200, 206, 304, 416].includes(expected)) {
+      if ([200, 206, 304].includes(expected)) {
+        expect(metadata["cache-control"]).toBe("private, max-age=0");
+        expect(metadata["x-lumora-local-retention"]).toBe("v1");
+        expect(metadata["x-lumora-content-key"]).toBe(
+          `podcast-review-audio/${clip.asset_id}/v1`,
+        );
+        expect(metadata["x-lumora-content-revision"]).toBe(clip.asset_sha256);
+      } else if (expected === 416) {
         expect(metadata["cache-control"]).toBe("private, no-store");
       }
       if ([200, 206].includes(expected)) {
@@ -560,19 +597,27 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
     const startNew = availability.getByRole("button", { name: /^1 New$/ });
     await expect(startNew).toBeEnabled();
     const sessionResponse = page.waitForResponse((response) =>
-      matches(response, `${prefix}/sessions`, "POST"),
+      matchesClipEvidence(response, "clip.start"),
     );
     await startNew.click();
     const started = await sessionResponse;
     expect(started.status()).toBe(200);
-    const session = (await started.json()) as PodcastReviewSessionResponse;
+    const startReceipt = (await started.json()) as PodcastClipReceipt;
+    expect(startReceipt.command_type).toBe("clip.start");
+    const sessionId = Number(startReceipt.result.session_id);
+    expect(sessionId).toBeGreaterThan(0);
+    const session = await getJson<PodcastReviewSessionResponse>(
+      request,
+      `${prefix}/sessions/${sessionId}`,
+      alice.headers,
+    );
     expect(session.total_count).toBe(1);
     expect(session.items[0].clip.id).toBe(clip.id);
     await expect(page).toHaveURL(/\/review\/podcast-clips\?queue=new/);
     await expect(
       page.getByRole("heading", { name: fixture.title, exact: true }),
     ).toBeVisible();
-    const audio = page.locator('audio[src*="/api/podcast-review/assets/"]');
+    const audio = page.locator('audio[src^="blob:"]');
     await expect(audio).toHaveCount(1);
     await page.getByRole("button", { name: "Play clip", exact: true }).click();
     await expect
@@ -613,22 +658,17 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
       page.getByRole("paragraph").filter({ hasText: clip.transcript }),
     ).toBeVisible();
     const answerResponse = page.waitForResponse((response) =>
-      matches(
-        response,
-        `${prefix}/sessions/${session.id}/items/${session.items[0].id}/answer`,
-        "POST",
-      ),
-    );
-    // The hook publishes the completed session before its inventory refresh
-    // finishes. Consume that real response/body before destroying this document;
-    // otherwise the reload waiter can mistake it for the new document's read.
-    const answeredInventoryResponse = page.waitForResponse((response) =>
-      matches(response, `${prefix}/inventory`, "GET"),
+      matchesClipEvidence(response, "clip.answer"),
     );
     await page.getByRole("button", { name: "Understood", exact: true }).click();
     const answered = await answerResponse;
     expect(answered.status(), "Real first-answer scheduling").toBe(200);
-    const answer = (await answered.json()) as PodcastReviewAnswerResponse;
+    const answerReceipt = (await answered.json()) as PodcastClipReceipt;
+    expect(answerReceipt.command_type).toBe("clip.answer");
+    const answer = answerReceipt.result as Omit<
+      PodcastReviewAnswerResponse,
+      "session"
+    >;
     expect(answer.answer_id).toBeGreaterThan(0);
     expect(answer.review_item_id).toBeGreaterThan(0);
     expect(answer.transition_id).toBeGreaterThan(0);
@@ -636,36 +676,44 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
     expect(Date.parse(answer.next_due_at)).toBeGreaterThan(
       Date.parse(answer.answered_at),
     );
-    expect(answer.session.status).toBe("completed");
-    expect(answer.session.current_position).toBe(1);
-    expect(answer.session.items[0].status).toBe("answered");
-    expect(answer.session.items[0].clip.status).toBe("scheduled");
-    const refreshedInventoryResponse = await answeredInventoryResponse;
-    expect(refreshedInventoryResponse.status()).toBe(200);
-    const scheduledInventory =
-      (await refreshedInventoryResponse.json()) as PodcastReviewInventoryResponse;
+    const scheduledInventory = await getJson<PodcastReviewInventoryResponse>(
+      request,
+      `${prefix}/inventory`,
+      alice.headers,
+    );
     expect(inventoryCounts(scheduledInventory)).toEqual({
       due: 0,
       new: 0,
       pending: 0,
       failed: 0,
     });
-    expect(scheduledInventory.next_due_at).toBe(answer.next_due_at);
+    const expectedDueAt = answer.next_due_at.replace(/\+00:00$/, "Z");
+    expect(scheduledInventory.next_due_at).toBe(expectedDueAt);
     await expect(
       page.getByRole("heading", { name: "Review complete", exact: true }),
     ).toBeVisible();
     completed.push(phase);
 
+    // Wait for the real local journal acknowledgment before destroying the
+    // document; the receipt has committed scheduling on the server already.
+    await expect
+      .poll(async () =>
+        (await readCommittedBusinessRows(page, "review-sessions")).some(
+          (row) =>
+            row.value.head === null &&
+            (row.value.session as { status?: string } | undefined)?.status ===
+              "completed",
+        ),
+      )
+      .toBe(true);
     phase = "authoritative-reload";
     const startsBeforeReload = sessionStarts;
-    const reloadedInventory = page.waitForResponse((response) =>
-      matches(response, `${prefix}/inventory`, "GET"),
-    );
     await page.reload();
-    const inventoryResponse = await reloadedInventory;
-    expect(inventoryResponse.status()).toBe(200);
-    const afterReload =
-      (await inventoryResponse.json()) as PodcastReviewInventoryResponse;
+    const afterReload = await getJson<PodcastReviewInventoryResponse>(
+      request,
+      `${prefix}/inventory`,
+      alice.headers,
+    );
     expect(inventoryCounts(afterReload)).toEqual({
       due: 0,
       new: 0,
@@ -673,7 +721,7 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
       failed: 0,
     });
     expect(afterReload.first_new_clip).toBeNull();
-    expect(afterReload.next_due_at).toBe(answer.next_due_at);
+    expect(afterReload.next_due_at).toBe(expectedDueAt);
     await expect(
       page.getByRole("heading", { name: "Review complete", exact: true }),
     ).toBeVisible();

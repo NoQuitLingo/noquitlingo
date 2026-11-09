@@ -64,7 +64,7 @@ from app.services.learning.managed_podcast_review_assets import (
 from app.services.learning.podcast_review_planner import (
     CLIP_COVERAGE_STEPS,
     candidate_from_dict,
-    selected_candidate_count,
+    select_clip_candidates,
 )
 from app.services.learning.podcast_review_service import (
     PodcastReviewConflictError,
@@ -116,10 +116,10 @@ def _evidence_response(row: PodcastReviewEvidence) -> PodcastReviewEvidenceRespo
 def _plan_response(plan: PodcastClipPlan) -> PodcastClipPlanResponse:
     candidates = [candidate_from_dict(value) for value in plan.candidate_snapshot]
     manual_count = sum(candidate.is_manual for candidate in candidates)
-    selected_count = selected_candidate_count(
-        total_candidates=len(candidates),
-        manual_count=manual_count,
-        coverage=plan.coverage,
+    selected_count = (
+        plan.selected_count
+        if plan.status == "confirmed"
+        else len(select_clip_candidates(candidates, coverage=plan.coverage))
     )
     return PodcastClipPlanResponse(
         id=plan.id,
@@ -131,9 +131,7 @@ def _plan_response(plan: PodcastClipPlan) -> PodcastClipPlanResponse:
         coverage=plan.coverage,
         coverage_label=CLIP_COVERAGE_STEPS[plan.coverage][0],
         candidate_count=len(candidates),
-        selected_count=plan.selected_count
-        if plan.status == "confirmed"
-        else selected_count,
+        selected_count=selected_count,
         manual_count=manual_count,
         estimated_minutes=(
             0 if selected_count == 0 else max(1, math.floor(selected_count * 0.6 + 0.5))
@@ -230,7 +228,33 @@ async def create_podcast_clip_plan(
         )
         await db.commit()
         await db.refresh(plan)
-        return _plan_response(plan)
+        response = _plan_response(plan)
+        # A new draft must not hide audio preparation left unfinished by any
+        # earlier batch or another device. Ready/scheduled Clips need no replay.
+        pending_clips = list(
+            (
+                await db.scalars(
+                    select(PodcastReviewClip)
+                    .options(selectinload(PodcastReviewClip.asset))
+                    .where(
+                        PodcastReviewClip.user_id == user_id,
+                        PodcastReviewClip.episode_id == episode_id,
+                        PodcastReviewClip.status.in_(
+                            ("awaiting_upload", "upload_failed")
+                        ),
+                    )
+                    .order_by(PodcastReviewClip.id)
+                )
+            ).all()
+        )
+        if pending_clips:
+            labels = await _episode_labels(db, {episode_id})
+            title, source_title = labels.get(episode_id, ("Podcast Clip", None))
+            response.pending_clips = [
+                _clip_response(clip, title=title, source_title=source_title)
+                for clip in pending_clips
+            ]
+        return response
     except (PodcastReviewNotFoundError, PodcastReviewConflictError) as exc:
         await db.rollback()
         raise _translate_error(exc) from exc

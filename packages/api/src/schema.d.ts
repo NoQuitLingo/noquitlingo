@@ -10540,6 +10540,8 @@ export interface components {
             score: number;
             /** Is Manual */
             is_manual: boolean;
+            /** Minimum Coverage */
+            minimum_coverage?: number | null;
         };
         /** PodcastClipLocalAnswer */
         PodcastClipLocalAnswer: {
@@ -10680,6 +10682,8 @@ export interface components {
             algorithm_version: string;
             /** Candidates */
             candidates: components["schemas"]["PodcastClipCandidateResponse"][];
+            /** Pending Clips */
+            pending_clips?: components["schemas"]["PodcastReviewClipResponse"][];
             /**
              * Created At
              * Format: date-time

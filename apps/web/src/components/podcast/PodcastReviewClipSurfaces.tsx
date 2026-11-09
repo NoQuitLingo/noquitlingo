@@ -265,6 +265,7 @@ export function PodcastClipPlan({
   onCoverageChange,
   saveState = "idle",
   onSave,
+  snapshot: planSnapshot,
 }: {
   totalCandidates: number;
   manualClipCount: number;
@@ -272,15 +273,18 @@ export function PodcastClipPlan({
   onCoverageChange: (coverage: PodcastClipCoverage) => void;
   saveState?: PodcastClipPlanSaveState;
   onSave: (snapshot: PodcastClipPlanSnapshot) => void;
+  snapshot?: PodcastClipPlanSnapshot;
 }) {
   const rangeId = useId();
   const { formatter, t } = useI18n();
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const snapshot = getPodcastClipPlanSnapshot({
-    totalCandidates,
-    manualClipCount,
-    coverage,
-  });
+  const snapshot =
+    planSnapshot ??
+    getPodcastClipPlanSnapshot({
+      totalCandidates,
+      manualClipCount,
+      coverage,
+    });
   const automaticSelectionCount = Math.max(
     0,
     snapshot.clipCount - snapshot.manualClipCount,
@@ -348,7 +352,7 @@ export function PodcastClipPlan({
           max={3}
           step={1}
           value={coverage}
-          disabled={saveState !== "idle"}
+          disabled={saveState === "saving"}
           onChange={(event) =>
             onCoverageChange(
               Number(event.currentTarget.value) as PodcastClipCoverage,
@@ -510,6 +514,7 @@ export function PodcastClipPlanControllerView({
         onCoverageChange={actions.setCoverage}
         saveState={data.saveState}
         onSave={() => void actions.save()}
+        snapshot={data.snapshot ?? undefined}
       />
       <PodcastClipMaterializationStatus progress={materializationProgress} />
       {errorMessage ? (

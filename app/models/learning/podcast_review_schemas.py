@@ -64,6 +64,7 @@ class PodcastClipCandidateResponse(BaseModel):
     reasons: list[str]
     score: float
     is_manual: bool
+    minimum_coverage: int | None = Field(default=None, ge=0, le=3)
 
 
 class PodcastClipPlanResponse(BaseModel):
@@ -81,6 +82,7 @@ class PodcastClipPlanResponse(BaseModel):
     estimated_minutes: int
     algorithm_version: str
     candidates: list[PodcastClipCandidateResponse]
+    pending_clips: list[PodcastReviewClipResponse] = Field(default_factory=list)
     created_at: datetime
     confirmed_at: datetime | None = None
 
