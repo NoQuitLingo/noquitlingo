@@ -16,7 +16,7 @@
   },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise for all collocations",
-    "includeUnhighlightedCollocationsDescription": "Also show tips for unhighlighted detected collocations. Off: highlighted words and phrases only.",
+    "includeUnhighlightedCollocationsDescription": "Also show tips for unhighlighted detected collocations.",
     "annotationLabel": "{{term}}: {{meaning}}",
     "toggle": "Show WordWise hints",
     "description": "Show short English meanings for highlighted words and phrases while reading.",

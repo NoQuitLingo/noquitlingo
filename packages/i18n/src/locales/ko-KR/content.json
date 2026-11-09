@@ -232,7 +232,6 @@
     "lastReadAt": "최근 읽음: {{date}}",
     "untitled": "제목 없는 만화",
     "defaultFormat": "만화",
-    "formatDescription": "{{format}} 만화",
     "swipeHint": "책을 왼쪽으로 스와이프하여 빠른 작업",
     "states": {
       "continue": "계속",

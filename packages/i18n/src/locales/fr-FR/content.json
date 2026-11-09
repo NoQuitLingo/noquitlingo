@@ -234,7 +234,6 @@
     "lastReadAt": "Dernière lecture le {{date}}",
     "untitled": "Bande dessinée sans titre",
     "defaultFormat": "Bande dessinée",
-    "formatDescription": "Bande dessinée {{format}}",
     "swipeHint": "Balayez un livre vers la gauche pour afficher les actions rapides",
     "states": {
       "continue": "Continuer",

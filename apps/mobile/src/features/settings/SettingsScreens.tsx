@@ -1815,9 +1815,6 @@ function SettingsScreen({
           }))}
           onPickerChange={setLookupPronunciationSource}
         />
-        <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
-          {t("settings:lookupPronunciation.sourceDescription")}
-        </Text>
         {lookupPronunciationSource === "server" && (
           <>
             {speechProviders.status === "ready" &&
@@ -1876,9 +1873,6 @@ function SettingsScreen({
                 {t("settings:lookupPronunciation.providerUnavailable")}
               </Text>
             )}
-            <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
-              {t("settings:lookupPronunciation.providerDescription")}
-            </Text>
           </>
         )}
         <Item
@@ -1920,6 +1914,11 @@ function SettingsScreen({
           segmentedOptions={collocationDisplayLevelOptions}
           onSegmentedChange={setCollocationDisplayLevel}
         />
+        <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
+          {t(
+            `settings:learning.levelHelp.${collocationDisplayLevel || "core"}`,
+          )}
+        </Text>
         <Item
           icon={MessagesSquare}
           label={t("settings:learning.lookupLimit")}
@@ -1948,9 +1947,6 @@ function SettingsScreen({
           switchValue={unclearMarkRevealContextOnFinalReplay}
           onSwitch={setUnclearMarkRevealContextOnFinalReplay}
         />
-        <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
-          {t("settings:learning.levelHelp")}
-        </Text>
       </UntitledSection>
     </>
   );

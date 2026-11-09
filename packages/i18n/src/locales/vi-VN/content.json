@@ -230,7 +230,6 @@
     "lastReadAt": "Đọc lần cuối {{date}}",
     "untitled": "Truyện tranh không có tiêu đề",
     "defaultFormat": "Truyện tranh",
-    "formatDescription": "Truyện tranh {{format}}",
     "swipeHint": "Vuốt sách sang trái để xem thao tác nhanh",
     "states": {
       "continue": "Tiếp tục",

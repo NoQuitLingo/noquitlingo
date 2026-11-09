@@ -103,11 +103,9 @@
   },
   "lookupPronunciation": {
     "sourceTitle": "Pronúncia das consultas",
-    "sourceDescription": "Escolha como pronunciar as palavras e expressões consultadas. A configuração é sincronizada entre seus dispositivos.",
     "client": "Neste dispositivo",
     "server": "No servidor",
     "providerTitle": "Provedor de voz do servidor",
-    "providerDescription": "Provedores de voz disponíveis neste servidor. Sua escolha é sincronizada entre dispositivos; as credenciais ficam no servidor.",
     "chooseProvider": "Escolha um provedor",
     "providersLoadFailed": "Não foi possível carregar os provedores de voz deste servidor. Tente novamente.",
     "noProviders": "Não há provedores de voz disponíveis neste servidor.",
@@ -116,13 +114,17 @@
   },
   "learning": {
     "sectionTitle": "Aprendizagem e player intensivo",
-    "markerPrefetch": "Pré-carregar explicação no modo Marcador",
+    "markerPrefetch": "Preparar explicações ao marcar",
     "collocationLevel": "Nível de exibição das colocações",
     "lookupLimit": "Limite de perguntas adicionais",
     "podcastShortcutMode": "Modo de atalhos de podcast",
     "replayAfterMark": "Repetir depois de marcar",
     "revealContext": "Revelar contexto na repetição final",
-    "levelHelp": "Básico mostra apenas as colocações difíceis, Essencial acrescenta expressões médias e Completo mostra todas. O nível se aplica a todos os modos de aprendizagem e é sincronizado com a Web.",
+    "levelHelp": {
+      "basic": "Mostra apenas colocações difíceis.",
+      "core": "Mostra colocações de dificuldade média e alta.",
+      "full": "Mostra todas as colocações detectadas."
+    },
     "collocation": {
       "basic": "Básico",
       "core": "Essencial",
@@ -272,8 +274,7 @@
       "autoPronounceDescription": "Reproduza automaticamente o áudio da pronúncia ao clicar em palavras no Modo de leitura ou no Estudo de frases."
     },
     "learning": {
-      "markerPrefetchDescription": "No modo Marcador da Leitura, pré-carregue a explicação contextual da etapa 1 para palavras e colocações marcadas, fazendo a consulta abrir mais rápido.",
-      "collocationDescription": "Escolha quantas colocações detectadas aparecem na Leitura, no Estudo de frases, na Escuta intensiva de podcasts, em Audiolivros e na Revisão. Básico mostra apenas expressões difíceis, Essencial acrescenta as médias e Completo mostra todas. Sincronizado entre Web e Celular.",
+      "markerPrefetchDescription": "Prepara explicações com IA para palavras e expressões marcadas durante a leitura, para abri-las mais rápido.",
       "lookupDescription": "Número máximo de perguntas adicionais disponíveis em cada consulta contextual do dicionário. Sincronizado entre Web e Celular.",
       "shortcutTitle": "Modo de atalhos intensivos",
       "shortcutDescription": "Escolha o comportamento do teclado na escuta intensiva de podcasts. Padrão usa teclas comuns; Vim habilita movimento com j/k e fluxo de salto rápido.",
@@ -525,7 +526,7 @@
     "uiTitle": "Idioma do aplicativo",
     "uiDescription": "Escolha o idioma usado nos menus, controles e mensagens.",
     "explanationTitle": "Idioma das explicações",
-    "explanationDescription": "Escolha o idioma de apoio usado na etapa mais aprofundada da assistência de aprendizagem.",
+    "explanationDescription": "Idioma das explicações detalhadas.",
     "options": {
       "system": "Seguir o sistema",
       "enUS": "English (United States)",

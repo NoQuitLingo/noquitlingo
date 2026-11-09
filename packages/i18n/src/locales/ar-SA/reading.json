@@ -16,7 +16,7 @@
   },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise لجميع المتلازمات اللفظية",
-    "includeUnhighlightedCollocationsDescription": "عرض تلميحات أيضًا للمتلازمات اللفظية المكتشفة غير المميزة. عند الإيقاف، تظهر فقط للكلمات والعبارات المميزة.",
+    "includeUnhighlightedCollocationsDescription": "عرض تلميحات أيضًا للمتلازمات اللفظية المكتشفة غير المميزة.",
     "annotationLabel": "{{term}}: {{meaning}}",
     "toggle": "إظهار تلميحات WordWise",
     "description": "اعرض معاني إنجليزية قصيرة للكلمات والعبارات المظللة أثناء القراءة.",

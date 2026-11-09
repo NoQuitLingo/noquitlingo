@@ -230,7 +230,6 @@
     "lastReadAt": "อ่านล่าสุด {{date}}",
     "untitled": "การ์ตูนไม่มีชื่อ",
     "defaultFormat": "การ์ตูน",
-    "formatDescription": "การ์ตูน {{format}}",
     "swipeHint": "ปัดหนังสือไปทางซ้ายเพื่อดูการดำเนินการด่วน",
     "states": {
       "continue": "อ่านต่อ",

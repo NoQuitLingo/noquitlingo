@@ -591,10 +591,13 @@ describe("SettingsPage Storybook opener", () => {
     expect(appAndUi.getByText("Auto-Pronunciation")).toBeInTheDocument();
     const learning = sectionNamed("Learning");
     expect(
-      learning.getByText("Marker Mode Prefetch Explanation"),
+      learning.getByText("Prepare explanations when marking"),
     ).toBeInTheDocument();
     expect(learning.getByText("Collocation Display Level")).toBeInTheDocument();
     expect(learning.getByRole("button", { name: "Core" })).toBeInTheDocument();
+    expect(
+      learning.getByText("Show medium and difficult collocations."),
+    ).toBeInTheDocument();
     expect(learning.getByText("Lookup Follow-up Limit")).toBeInTheDocument();
     expect(learning.getByText("10 questions")).toBeInTheDocument();
     expect(learning.getByText("Shared Wordbooks")).toBeInTheDocument();

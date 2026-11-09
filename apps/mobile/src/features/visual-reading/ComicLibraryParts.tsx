@@ -254,9 +254,6 @@ export function ComicLibraryCard({
         <Text numberOfLines={2} style={styles.title}>
           {title}
         </Text>
-        <Text numberOfLines={1} style={styles.detail}>
-          {t("content:comic.formatDescription", { format: formatLabel })}
-        </Text>
       </View>
     </View>
   );
@@ -300,15 +297,8 @@ const comicCardStyles = createThemedStyles(({ colors, shadows }) => ({
   coverPressed: {
     opacity: 0.84,
   },
-  detail: {
-    color: colors.text.muted,
-    fontSize: 11,
-    height: 16,
-    lineHeight: 16,
-    marginTop: 4,
-  },
   metadata: {
-    height: 64,
+    height: 38,
     marginTop: 10,
     overflow: "hidden",
     paddingHorizontal: 2,

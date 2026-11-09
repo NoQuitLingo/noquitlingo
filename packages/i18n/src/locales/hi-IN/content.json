@@ -232,7 +232,6 @@
     "lastReadAt": "पिछली बार {{date}} को पढ़ा",
     "untitled": "बिना शीर्षक की कॉमिक",
     "defaultFormat": "कॉमिक",
-    "formatDescription": "{{format}} कॉमिक",
     "swipeHint": "त्वरित कार्रवाइयों के लिए पुस्तक पर बाएँ स्वाइप करें",
     "states": {
       "continue": "जारी रखें",

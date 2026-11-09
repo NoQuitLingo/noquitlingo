@@ -103,11 +103,9 @@
   },
   "lookupPronunciation": {
     "sourceTitle": "Lookup pronunciation",
-    "sourceDescription": "Choose how lookup words and phrases are spoken. Synced across your devices.",
     "client": "On this device",
     "server": "On the server",
     "providerTitle": "Server speech provider",
-    "providerDescription": "Providers available on this server. Your choice syncs across devices; credentials stay on the server.",
     "chooseProvider": "Choose a provider",
     "providersLoadFailed": "Couldn't load this server's speech providers. Try again.",
     "noProviders": "No speech providers are available on this server.",
@@ -116,13 +114,17 @@
   },
   "learning": {
     "sectionTitle": "Learning & Intensive Player",
-    "markerPrefetch": "Marker Mode Prefetch Explanation",
+    "markerPrefetch": "Prepare explanations when marking",
     "collocationLevel": "Collocation Display Level",
     "lookupLimit": "Lookup Follow-up Limit",
     "podcastShortcutMode": "Podcast Shortcut Mode",
     "replayAfterMark": "Replay After Mark",
     "revealContext": "Reveal Context On Final Replay",
-    "levelHelp": "Basic shows difficult collocations only, Core adds medium phrases, and Full shows all phrases. The level applies across every learning mode and syncs with Web.",
+    "levelHelp": {
+      "basic": "Show difficult collocations only.",
+      "core": "Show medium and difficult collocations.",
+      "full": "Show all detected collocations."
+    },
     "collocation": {
       "basic": "Basic",
       "core": "Core",
@@ -263,8 +265,7 @@
       "autoPronounceDescription": "Automatically play audio pronunciation when clicking words in Reading Mode or Sentence Study."
     },
     "learning": {
-      "markerPrefetchDescription": "In Reading Marker Mode, prefetch stage-1 context explanation for marked words and collocations so click-to-learn opens faster.",
-      "collocationDescription": "Choose how many detected collocations appear across Reading, Sentence Study, Podcast Intensive Listening, Audiobook, and Review. Basic shows difficult phrases only, Core adds medium phrases, and Full shows all phrases. Synced across Web and Mobile.",
+      "markerPrefetchDescription": "Prepare AI explanations for words and phrases marked while reading, so they open faster.",
       "lookupDescription": "Maximum follow-up questions available in each contextual dictionary lookup. Synced across Web and Mobile.",
       "shortcutTitle": "Intensive Shortcut Mode",
       "shortcutDescription": "Choose keyboard behavior for podcast intensive listening. Standard uses common keys; Vim enables j/k movement and quick-jump flow.",
@@ -510,7 +511,7 @@
     "uiTitle": "App language",
     "uiDescription": "Choose the language used by menus, controls, and messages.",
     "explanationTitle": "Explanation language",
-    "explanationDescription": "Choose the support language used by the deepest learning assistance stage.",
+    "explanationDescription": "Language for detailed explanations.",
     "options": {
       "system": "Follow system",
       "enUS": "English (United States)",

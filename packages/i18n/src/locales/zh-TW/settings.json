@@ -103,11 +103,9 @@
   },
   "lookupPronunciation": {
     "sourceTitle": "查詞發音",
-    "sourceDescription": "選擇查詞時單字和詞組的發音方式，此設定會在裝置間同步。",
     "client": "在此裝置上",
     "server": "在伺服器上",
     "providerTitle": "伺服器語音供應商",
-    "providerDescription": "此伺服器提供的語音服務。所選服務會在裝置間同步，憑證僅儲存在伺服器上。",
     "chooseProvider": "請選擇語音服務",
     "providersLoadFailed": "無法載入此伺服器的語音服務，請重試。",
     "noProviders": "此伺服器沒有可用的語音服務。",
@@ -116,13 +114,17 @@
   },
   "learning": {
     "sectionTitle": "學習與精聽播放器",
-    "markerPrefetch": "標記模式預取講解",
+    "markerPrefetch": "標記時提前產生解釋",
     "collocationLevel": "搭配詞顯示級別",
     "lookupLimit": "查詢追問上限",
     "podcastShortcutMode": "Podcast快捷鍵模式",
     "replayAfterMark": "標記後重播",
     "revealContext": "最後一次重播時顯示語境",
-    "levelHelp": "“基礎”只顯示較難搭配，“核心”會增加中等難度短語，“完整”則顯示全部短語。此級別適用於所有學習模式，並與 Web 端同步。",
+    "levelHelp": {
+      "basic": "只顯示較難的搭配。",
+      "core": "顯示中等及較難的搭配。",
+      "full": "顯示所有已識別的搭配。"
+    },
     "collocation": {
       "basic": "基礎",
       "core": "核心",
@@ -254,8 +256,7 @@
       "autoPronounceDescription": "在閱讀模式或句子學習中按一下單字時自動播放發音。"
     },
     "learning": {
-      "markerPrefetchDescription": "在閱讀標記模式中，提前獲取已標記單字和搭配的第一階段語境講解，讓之後的按一下學習更快開啟。",
-      "collocationDescription": "選擇閱讀、句子學習、Podcast精聽、有聲書和複習中顯示多少條已識別搭配。“基礎”只顯示較難短語，“核心”增加中等難度短語，“完整”顯示全部短語。此設定會在 Web 端和行動版之間同步。",
+      "markerPrefetchDescription": "在閱讀中提前準備標記詞語的 AI 解釋，減少之後查看時的等待。",
       "lookupDescription": "設定每次語境字典查詢可進行的追問次數上限。此設定會在 Web 端和行動版之間同步。",
       "shortcutTitle": "精聽快捷鍵模式",
       "shortcutDescription": "選擇Podcast精聽的鍵盤操作方式。“標準”使用常用按鍵；“Vim”支援 j/k 移動和快速跳轉。",
@@ -495,7 +496,7 @@
     "uiTitle": "介面語言",
     "uiDescription": "選擇菜單、控件和提示資訊所使用的語言。",
     "explanationTitle": "輔助講解語言",
-    "explanationDescription": "選擇最深入學習輔助階段所使用的講解語言。",
+    "explanationDescription": "詳細解釋使用的語言。",
     "options": {
       "system": "跟隨系統",
       "enUS": "English (United States)",

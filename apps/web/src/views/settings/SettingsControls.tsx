@@ -32,7 +32,7 @@ export const SettingsSection = ({
 
 interface SettingsRowProps {
   title: string;
-  description: string;
+  description?: string;
   children: ReactNode;
   layout?: "stacked" | "inline";
   contentMode?: "split" | "full";
@@ -54,18 +54,22 @@ export const SettingsRow = ({
           </h3>
           <div className="shrink-0">{children}</div>
         </div>
-        <p className="mt-1.5 text-sm font-light leading-relaxed text-text-muted break-words">
-          {description}
-        </p>
+        {description && (
+          <p className="mt-1.5 text-sm font-light leading-relaxed text-text-muted break-words">
+            {description}
+          </p>
+        )}
       </>
     ) : contentMode === "full" ? (
       <>
         <h3 className="text-base font-medium tracking-wide text-text-primary">
           {title}
         </h3>
-        <p className="mt-1.5 text-sm font-light leading-relaxed text-text-muted break-words">
-          {description}
-        </p>
+        {description && (
+          <p className="mt-1.5 text-sm font-light leading-relaxed text-text-muted break-words">
+            {description}
+          </p>
+        )}
         <div className="mt-4 w-full">{children}</div>
       </>
     ) : (
@@ -74,9 +78,11 @@ export const SettingsRow = ({
           <h3 className="text-base font-medium tracking-wide text-text-primary">
             {title}
           </h3>
-          <p className="mt-1.5 max-w-lg text-sm font-light leading-relaxed text-text-muted break-words">
-            {description}
-          </p>
+          {description && (
+            <p className="mt-1.5 max-w-lg text-sm font-light leading-relaxed text-text-muted break-words">
+              {description}
+            </p>
+          )}
         </div>
         <div className="w-full md:w-auto md:min-w-[220px] shrink-0 flex items-stretch md:justify-end">
           {children}

@@ -103,11 +103,9 @@
   },
   "lookupPronunciation": {
     "sourceTitle": "単語検索の発音",
-    "sourceDescription": "検索した単語やフレーズの読み上げ方法を選びます。設定は端末間で同期されます。",
     "client": "この端末で生成",
     "server": "サーバーで生成",
     "providerTitle": "サーバーの音声プロバイダー",
-    "providerDescription": "このサーバーで利用できる音声プロバイダーです。選択はデバイス間で同期され、認証情報はサーバーにのみ保存されます。",
     "chooseProvider": "プロバイダーを選択",
     "providersLoadFailed": "このサーバーの音声プロバイダーを読み込めませんでした。もう一度お試しください。",
     "noProviders": "このサーバーには利用できる音声プロバイダーがありません。",
@@ -116,13 +114,17 @@
   },
   "learning": {
     "sectionTitle": "学習と集中プレーヤー",
-    "markerPrefetch": "マーカーモードで解説を先読み",
+    "markerPrefetch": "マーク時に解説を準備",
     "collocationLevel": "コロケーション表示レベル",
     "lookupLimit": "検索の追加質問上限",
     "podcastShortcutMode": "ポッドキャストのショートカットモード",
     "replayAfterMark": "マーク後にリプレイ",
     "revealContext": "最後のリプレイで文脈を表示",
-    "levelHelp": "「基本」は難しいコロケーションのみ、「標準」は中程度のフレーズも、「すべて」は全フレーズを表示します。このレベルはすべての学習モードに適用され、Webと同期されます。",
+    "levelHelp": {
+      "basic": "難しいコロケーションのみ表示します。",
+      "core": "中程度と難しいコロケーションを表示します。",
+      "full": "検出されたすべてのコロケーションを表示します。"
+    },
     "collocation": {
       "basic": "基本",
       "core": "標準",
@@ -263,8 +265,7 @@
       "autoPronounceDescription": "リーディングモードまたはセンテンス学習で単語をクリックしたとき、自動的に発音音声を再生します。"
     },
     "learning": {
-      "markerPrefetchDescription": "リーディングのマーカーモードで、マークした単語やコロケーションのステージ1の文脈解説を先読みし、クリック学習を素早く開けるようにします。",
-      "collocationDescription": "リーディング、センテンス学習、ポッドキャスト集中リスニング、オーディオブック、復習で表示するコロケーションの量を選択します。「基本」は難しいフレーズのみ、「標準」は中程度も、「すべて」は全フレーズを表示します。Webとモバイルで同期されます。",
+      "markerPrefetchDescription": "読書中にマークした単語やフレーズのAI解説を事前に準備し、開く際の待ち時間を減らします。",
       "lookupDescription": "文脈辞書の各検索で利用できる追加質問の最大数です。Webとモバイルで同期されます。",
       "shortcutTitle": "集中モードのショートカット",
       "shortcutDescription": "ポッドキャスト集中リスニングのキーボード操作を選択します。「標準」は一般的なキーを使用し、「Vim」はj/k移動とクイックジャンプを有効にします。",
@@ -510,7 +511,7 @@
     "uiTitle": "アプリの言語",
     "uiDescription": "メニュー、操作、メッセージに使用する言語を選択します。",
     "explanationTitle": "解説の言語",
-    "explanationDescription": "最も深い学習アシストの段階で使用するサポート言語を選択します。",
+    "explanationDescription": "詳しい解説に使用する言語。",
     "options": {
       "system": "システム設定に従う",
       "enUS": "English (United States)",

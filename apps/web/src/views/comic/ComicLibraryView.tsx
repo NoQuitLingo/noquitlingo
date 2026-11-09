@@ -569,16 +569,9 @@ export default function ComicLibraryView() {
                         </div>
                       ) : null}
                     </div>
-                    <div className="mt-3 grid h-16 w-full grid-rows-[2.5rem_1rem] gap-y-1">
+                    <div className="mt-3 h-10 w-full">
                       <p className="line-clamp-2 text-xs font-bold leading-snug text-text-primary sm:text-sm">
                         {title}
-                      </p>
-                      <p className="truncate text-[11px] leading-4 text-text-muted sm:text-xs">
-                        {t("content:comic.formatDescription", {
-                          format: (
-                            item.format || t("content:comic.defaultFormat")
-                          ).toUpperCase(),
-                        })}
                       </p>
                     </div>
                   </>

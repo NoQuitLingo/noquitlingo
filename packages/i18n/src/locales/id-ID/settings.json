@@ -103,11 +103,9 @@
   },
   "lookupPronunciation": {
     "sourceTitle": "Pelafalan hasil pencarian",
-    "sourceDescription": "Pilih cara mengucapkan kata dan frasa yang dicari. Pengaturan disinkronkan antarperangkat Anda.",
     "client": "Di perangkat ini",
     "server": "Di server",
     "providerTitle": "Penyedia suara server",
-    "providerDescription": "Penyedia suara yang tersedia di server ini. Pilihan Anda disinkronkan antarperangkat; kredensial tetap di server.",
     "chooseProvider": "Pilih penyedia",
     "providersLoadFailed": "Tidak dapat memuat penyedia suara server ini. Coba lagi.",
     "noProviders": "Tidak ada penyedia suara yang tersedia di server ini.",
@@ -116,13 +114,17 @@
   },
   "learning": {
     "sectionTitle": "Pembelajaran & Pemutar Intensif",
-    "markerPrefetch": "Muat Awal Penjelasan Mode Penanda",
+    "markerPrefetch": "Siapkan penjelasan saat menandai",
     "collocationLevel": "Tingkat Tampilan Kolokasi",
     "lookupLimit": "Batas Pertanyaan Lanjutan Pencarian",
     "podcastShortcutMode": "Mode Pintasan Podcast",
     "replayAfterMark": "Putar Ulang Setelah Menandai",
     "revealContext": "Tampilkan Konteks pada Putar Ulang Terakhir",
-    "levelHelp": "Dasar hanya menampilkan kolokasi sulit, Inti menambahkan frasa tingkat menengah, dan Lengkap menampilkan semua frasa. Tingkat ini berlaku di semua mode belajar dan disinkronkan dengan Web.",
+    "levelHelp": {
+      "basic": "Tampilkan hanya kolokasi sulit.",
+      "core": "Tampilkan kolokasi sedang dan sulit.",
+      "full": "Tampilkan semua kolokasi yang terdeteksi."
+    },
     "collocation": {
       "basic": "Dasar",
       "core": "Inti",
@@ -254,8 +256,7 @@
       "autoPronounceDescription": "Putar pelafalan audio secara otomatis saat mengklik kata dalam Mode Membaca atau Studi Kalimat."
     },
     "learning": {
-      "markerPrefetchDescription": "Dalam Mode Penanda Membaca, muat awal penjelasan konteks tahap 1 untuk kata dan kolokasi yang ditandai agar tampilan klik-untuk-belajar terbuka lebih cepat.",
-      "collocationDescription": "Pilih jumlah kolokasi terdeteksi yang muncul di Membaca, Studi Kalimat, Mendengarkan Podcast Intensif, Buku Audio, dan Ulasan. Dasar hanya menampilkan frasa sulit, Inti menambahkan frasa menengah, dan Lengkap menampilkan semua frasa. Disinkronkan antara Web dan Mobile.",
+      "markerPrefetchDescription": "Siapkan penjelasan AI untuk kata dan frasa yang ditandai saat membaca agar lebih cepat dibuka nanti.",
       "lookupDescription": "Jumlah maksimum pertanyaan lanjutan dalam setiap pencarian kamus kontekstual. Disinkronkan antara Web dan Mobile.",
       "shortcutTitle": "Mode Pintasan Intensif",
       "shortcutDescription": "Pilih perilaku papan ketik untuk mendengarkan podcast intensif. Standar menggunakan tombol umum; Vim mengaktifkan gerakan j/k dan alur lompat cepat.",
@@ -495,7 +496,7 @@
     "uiTitle": "Bahasa aplikasi",
     "uiDescription": "Pilih bahasa yang digunakan untuk menu, kontrol, dan pesan.",
     "explanationTitle": "Bahasa penjelasan",
-    "explanationDescription": "Pilih bahasa pendukung yang digunakan pada tahap bantuan belajar terdalam.",
+    "explanationDescription": "Bahasa untuk penjelasan terperinci.",
     "options": {
       "system": "Ikuti bahasa sistem",
       "enUS": "English (United States)",

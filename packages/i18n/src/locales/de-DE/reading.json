@@ -16,7 +16,7 @@
   },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise für alle Kollokationen",
-    "includeUnhighlightedCollocationsDescription": "Auch Hinweise für erkannte, nicht hervorgehobene Kollokationen anzeigen. Wenn deaktiviert, nur für hervorgehobene Wörter und Wendungen.",
+    "includeUnhighlightedCollocationsDescription": "Auch Hinweise für erkannte, nicht hervorgehobene Kollokationen anzeigen.",
     "annotationLabel": "{{term}}: {{meaning}}",
     "toggle": "WordWise-Hinweise anzeigen",
     "description": "Zeigt beim Lesen kurze englische Bedeutungen für markierte Wörter und Wendungen an.",

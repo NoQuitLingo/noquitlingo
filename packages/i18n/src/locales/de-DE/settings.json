@@ -103,11 +103,9 @@
   },
   "lookupPronunciation": {
     "sourceTitle": "Aussprache bei der Wortsuche",
-    "sourceDescription": "Wähle, wie nachgeschlagene Wörter und Wendungen gesprochen werden. Die Einstellung wird geräteübergreifend synchronisiert.",
     "client": "Auf diesem Gerät",
     "server": "Auf dem Server",
     "providerTitle": "Sprachanbieter des Servers",
-    "providerDescription": "Auf diesem Server verfügbare Sprachanbieter. Deine Auswahl wird zwischen Geräten synchronisiert; Zugangsdaten bleiben auf dem Server.",
     "chooseProvider": "Anbieter auswählen",
     "providersLoadFailed": "Die Sprachanbieter dieses Servers konnten nicht geladen werden. Versuche es erneut.",
     "noProviders": "Auf diesem Server sind keine Sprachanbieter verfügbar.",
@@ -116,13 +114,17 @@
   },
   "learning": {
     "sectionTitle": "Lernen und Intensiv-Player",
-    "markerPrefetch": "Erklärung im Markierungsmodus vorladen",
+    "markerPrefetch": "Erklärungen beim Markieren vorbereiten",
     "collocationLevel": "Anzeigestufe für Kollokationen",
     "lookupLimit": "Limit für Anschlussfragen beim Nachschlagen",
     "podcastShortcutMode": "Tastenkürzelmodus für Podcasts",
     "replayAfterMark": "Nach dem Markieren wiederholen",
     "revealContext": "Kontext bei der letzten Wiederholung einblenden",
-    "levelHelp": "Basis zeigt nur schwierige Kollokationen, Kern ergänzt mittelschwere Ausdrücke und Vollständig zeigt alle Ausdrücke. Die Stufe gilt in allen Lernmodi und wird mit der Web-Version synchronisiert.",
+    "levelHelp": {
+      "basic": "Nur schwierige Kollokationen anzeigen.",
+      "core": "Mittelschwere und schwierige Kollokationen anzeigen.",
+      "full": "Alle erkannten Kollokationen anzeigen."
+    },
     "collocation": {
       "basic": "Basis",
       "core": "Kern",
@@ -263,8 +265,7 @@
       "autoPronounceDescription": "Ausspracheaudio beim Anklicken von Wörtern im Lesemodus oder in der Satzübung automatisch abspielen."
     },
     "learning": {
-      "markerPrefetchDescription": "Im Lesemarkierungsmodus wird die Kontexterklärung der Stufe 1 für markierte Wörter und Kollokationen vorgeladen, damit das Lernen per Klick schneller geöffnet wird.",
-      "collocationDescription": "Wählen Sie, wie viele erkannte Kollokationen beim Lesen, in Satzübungen, beim intensiven Podcast-Hören, in Hörbüchern und in Wiederholungen angezeigt werden. Basis zeigt nur schwierige Ausdrücke, Kern ergänzt mittelschwere und Vollständig zeigt alle. Synchronisiert zwischen Web und Mobilgeräten.",
+      "markerPrefetchDescription": "KI-Erklärungen für beim Lesen markierte Wörter und Wendungen vorbereiten, damit sie sich schneller öffnen.",
       "lookupDescription": "Maximale Anzahl von Anschlussfragen bei jedem kontextbezogenen Nachschlagen im Wörterbuch. Synchronisiert zwischen Web und Mobilgeräten.",
       "shortcutTitle": "Tastenkürzelmodus für intensives Lernen",
       "shortcutDescription": "Wählen Sie das Tastaturverhalten beim intensiven Podcast-Hören. Standard verwendet übliche Tasten; Vim aktiviert die Navigation mit j/k und den Schnellsprungablauf.",
@@ -510,7 +511,7 @@
     "uiTitle": "App-Sprache",
     "uiDescription": "Wählen Sie die Sprache für Menüs, Steuerelemente und Nachrichten.",
     "explanationTitle": "Erklärungssprache",
-    "explanationDescription": "Wählen Sie die Unterstützungssprache für die ausführlichste Stufe der Lernhilfe.",
+    "explanationDescription": "Sprache für ausführliche Erklärungen.",
     "options": {
       "system": "Systemsprache verwenden",
       "enUS": "English (United States)",

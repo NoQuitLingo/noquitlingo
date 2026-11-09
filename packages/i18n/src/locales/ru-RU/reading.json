@@ -16,7 +16,7 @@
   },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise для всех словосочетаний",
-    "includeUnhighlightedCollocationsDescription": "Показывать подсказки и для обнаруженных словосочетаний без выделения. Если выключено — только для выделенных слов и фраз.",
+    "includeUnhighlightedCollocationsDescription": "Показывать подсказки и для обнаруженных словосочетаний без выделения.",
     "annotationLabel": "{{term}}: {{meaning}}",
     "toggle": "Показывать подсказки WordWise",
     "description": "Показывать краткие значения на английском для выделенных слов и выражений во время чтения.",

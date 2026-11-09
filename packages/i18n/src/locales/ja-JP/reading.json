@@ -16,7 +16,7 @@
   },
   "wordWise": {
     "includeUnhighlightedCollocations": "すべての連語に WordWise を表示",
-    "includeUnhighlightedCollocationsDescription": "検出された連語には、ハイライトされていなくてもヒントを表示します。オフの場合、ハイライトされた単語とフレーズにのみ表示します。",
+    "includeUnhighlightedCollocationsDescription": "検出された連語には、ハイライトされていなくてもヒントを表示します。",
     "annotationLabel": "{{term}}：{{meaning}}",
     "toggle": "WordWise ヒントを表示",
     "description": "読書中に、ハイライトされた単語やフレーズの短い英語の意味を表示します。",

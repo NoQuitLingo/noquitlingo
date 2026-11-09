@@ -103,11 +103,9 @@
   },
   "lookupPronunciation": {
     "sourceTitle": "단어 검색 발음",
-    "sourceDescription": "검색한 단어와 구절의 음성 생성 방식을 선택하세요. 설정은 기기 간에 동기화됩니다.",
     "client": "이 기기에서",
     "server": "서버에서",
     "providerTitle": "서버 음성 제공업체",
-    "providerDescription": "이 서버에서 사용할 수 있는 음성 제공업체입니다. 선택은 기기 간에 동기화되며 인증 정보는 서버에만 저장됩니다.",
     "chooseProvider": "제공업체 선택",
     "providersLoadFailed": "이 서버의 음성 제공업체를 불러오지 못했습니다. 다시 시도하세요.",
     "noProviders": "이 서버에서 사용할 수 있는 음성 제공업체가 없습니다.",
@@ -116,13 +114,17 @@
   },
   "learning": {
     "sectionTitle": "학습 및 집중 플레이어",
-    "markerPrefetch": "마커 모드 설명 미리 가져오기",
+    "markerPrefetch": "표시할 때 설명 미리 준비",
     "collocationLevel": "연어 표시 단계",
     "lookupLimit": "검색 후속 질문 한도",
     "podcastShortcutMode": "팟캐스트 단축키 모드",
     "replayAfterMark": "표시 후 다시 재생",
     "revealContext": "마지막 재생에서 문맥 표시",
-    "levelHelp": "기본은 어려운 연어만, 핵심은 중간 난이도 구문까지, 전체는 모든 구문을 표시합니다. 이 단계는 모든 학습 모드에 적용되며 웹과 동기화됩니다.",
+    "levelHelp": {
+      "basic": "어려운 연어만 표시합니다.",
+      "core": "중간 난이도와 어려운 연어를 표시합니다.",
+      "full": "감지된 모든 연어를 표시합니다."
+    },
     "collocation": { "basic": "기본", "core": "핵심", "full": "전체" },
     "shortcut": { "standard": "표준", "vim": "Vim" },
     "questions_one": "질문 {{count}}개",
@@ -254,8 +256,7 @@
       "autoPronounceDescription": "읽기 모드 또는 문장 학습에서 단어를 클릭하면 발음 오디오를 자동으로 재생합니다."
     },
     "learning": {
-      "markerPrefetchDescription": "읽기 마커 모드에서 표시한 단어와 연어의 1단계 문맥 설명을 미리 가져와 클릭 학습이 더 빨리 열리게 합니다.",
-      "collocationDescription": "읽기, 문장 학습, 팟캐스트 집중 듣기, 오디오북 및 복습에서 표시할 연어의 양을 선택합니다. 기본은 어려운 구문만, 핵심은 중간 난이도까지, 전체는 모든 구문을 표시합니다. 웹과 모바일에서 동기화됩니다.",
+      "markerPrefetchDescription": "읽는 중 표시한 단어와 구문의 AI 설명을 미리 준비해 나중에 열 때 대기 시간을 줄입니다.",
       "lookupDescription": "각 문맥 사전 검색에서 사용할 수 있는 후속 질문의 최대 개수입니다. 웹과 모바일에서 동기화됩니다.",
       "shortcutTitle": "집중 단축키 모드",
       "shortcutDescription": "팟캐스트 집중 듣기의 키보드 동작을 선택합니다. 표준은 일반 키를 사용하고 Vim은 j/k 이동과 빠른 이동 흐름을 사용합니다.",
@@ -501,7 +502,7 @@
     "uiTitle": "앱 언어",
     "uiDescription": "메뉴, 조작 및 메시지에 사용할 언어를 선택하세요.",
     "explanationTitle": "설명 언어",
-    "explanationDescription": "가장 깊은 학습 도움 단계에서 사용할 지원 언어를 선택하세요.",
+    "explanationDescription": "자세한 설명에 사용할 언어입니다.",
     "options": {
       "system": "시스템 설정 따르기",
       "enUS": "English (United States)",

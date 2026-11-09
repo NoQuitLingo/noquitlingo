@@ -230,7 +230,6 @@
     "lastReadAt": "最終閲覧 {{date}}",
     "untitled": "タイトルなしのコミック",
     "defaultFormat": "コミック",
-    "formatDescription": "{{format}} コミック",
     "swipeHint": "本を左にスワイプするとクイック操作を表示",
     "states": {
       "continue": "続ける",

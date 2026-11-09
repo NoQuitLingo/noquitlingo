@@ -103,11 +103,9 @@
   },
   "lookupPronunciation": {
     "sourceTitle": "Phát âm khi tra cứu",
-    "sourceDescription": "Chọn cách phát âm từ và cụm từ được tra cứu. Cài đặt được đồng bộ giữa các thiết bị.",
     "client": "Trên thiết bị này",
     "server": "Trên máy chủ",
     "providerTitle": "Nhà cung cấp giọng nói trên máy chủ",
-    "providerDescription": "Các nhà cung cấp giọng nói khả dụng trên máy chủ này. Lựa chọn được đồng bộ giữa các thiết bị; thông tin xác thực chỉ lưu trên máy chủ.",
     "chooseProvider": "Chọn nhà cung cấp",
     "providersLoadFailed": "Không thể tải các nhà cung cấp giọng nói của máy chủ này. Hãy thử lại.",
     "noProviders": "Không có nhà cung cấp giọng nói nào khả dụng trên máy chủ này.",
@@ -116,13 +114,17 @@
   },
   "learning": {
     "sectionTitle": "Học tập & Trình phát Chuyên sâu",
-    "markerPrefetch": "Tải trước Giải thích ở Chế độ Đánh dấu",
+    "markerPrefetch": "Chuẩn bị giải thích khi đánh dấu",
     "collocationLevel": "Mức Hiển thị Cụm từ kết hợp",
     "lookupLimit": "Giới hạn Câu hỏi Tiếp theo khi Tra cứu",
     "podcastShortcutMode": "Chế độ Phím tắt Podcast",
     "replayAfterMark": "Phát lại Sau khi Đánh dấu",
     "revealContext": "Hiện Ngữ cảnh ở Lần phát lại Cuối",
-    "levelHelp": "Cơ bản chỉ hiện các cụm từ kết hợp khó, Cốt lõi thêm các cụm từ mức trung bình và Đầy đủ hiện tất cả cụm từ. Mức này áp dụng cho mọi chế độ học và đồng bộ với Web.",
+    "levelHelp": {
+      "basic": "Chỉ hiện các cụm từ kết hợp khó.",
+      "core": "Hiện các cụm từ kết hợp vừa và khó.",
+      "full": "Hiện mọi cụm từ kết hợp được phát hiện."
+    },
     "collocation": {
       "basic": "Cơ bản",
       "core": "Cốt lõi",
@@ -254,8 +256,7 @@
       "autoPronounceDescription": "Tự động phát âm thanh phát âm khi nhấp vào từ trong Chế độ Đọc hoặc Học Câu."
     },
     "learning": {
-      "markerPrefetchDescription": "Trong Chế độ Đánh dấu khi Đọc, tải trước giải thích ngữ cảnh giai đoạn 1 cho từ và cụm từ kết hợp đã đánh dấu để màn hình nhấp-để-học mở nhanh hơn.",
-      "collocationDescription": "Chọn số cụm từ kết hợp được phát hiện sẽ xuất hiện trong Đọc, Học Câu, Nghe Podcast Chuyên sâu, Sách nói và Ôn tập. Cơ bản chỉ hiện cụm từ khó, Cốt lõi thêm cụm từ trung bình và Đầy đủ hiện tất cả. Đồng bộ giữa Web và Mobile.",
+      "markerPrefetchDescription": "Chuẩn bị trước giải thích AI cho từ và cụm từ được đánh dấu khi đọc để mở nhanh hơn sau đó.",
       "lookupDescription": "Số câu hỏi tiếp theo tối đa trong mỗi lượt tra cứu từ điển theo ngữ cảnh. Đồng bộ giữa Web và Mobile.",
       "shortcutTitle": "Chế độ Phím tắt Chuyên sâu",
       "shortcutDescription": "Chọn cách dùng bàn phím khi nghe podcast chuyên sâu. Tiêu chuẩn dùng các phím thông thường; Vim bật di chuyển j/k và luồng chuyển nhanh.",
@@ -495,7 +496,7 @@
     "uiTitle": "Ngôn ngữ ứng dụng",
     "uiDescription": "Chọn ngôn ngữ dùng cho trình đơn, nút điều khiển và thông báo.",
     "explanationTitle": "Ngôn ngữ giải thích",
-    "explanationDescription": "Chọn ngôn ngữ hỗ trợ dùng ở giai đoạn trợ giúp học tập sâu nhất.",
+    "explanationDescription": "Ngôn ngữ cho phần giải thích chi tiết.",
     "options": {
       "system": "Theo ngôn ngữ hệ thống",
       "enUS": "English (United States)",

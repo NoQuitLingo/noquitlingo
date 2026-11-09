@@ -103,11 +103,9 @@
   },
   "lookupPronunciation": {
     "sourceTitle": "Prononciation des recherches",
-    "sourceDescription": "Choisissez comment prononcer les mots et expressions recherchés. Ce réglage est synchronisé entre vos appareils.",
     "client": "Sur cet appareil",
     "server": "Sur le serveur",
     "providerTitle": "Fournisseur vocal du serveur",
-    "providerDescription": "Fournisseurs vocaux disponibles sur ce serveur. Votre choix est synchronisé entre vos appareils ; les identifiants restent sur le serveur.",
     "chooseProvider": "Choisir un fournisseur",
     "providersLoadFailed": "Impossible de charger les fournisseurs vocaux de ce serveur. Réessayez.",
     "noProviders": "Aucun fournisseur vocal n’est disponible sur ce serveur.",
@@ -116,13 +114,17 @@
   },
   "learning": {
     "sectionTitle": "Apprentissage et lecteur intensif",
-    "markerPrefetch": "Précharger l’explication en mode marqueur",
+    "markerPrefetch": "Préparer les explications au marquage",
     "collocationLevel": "Niveau d’affichage des collocations",
     "lookupLimit": "Limite des questions de suivi",
     "podcastShortcutMode": "Mode de raccourcis des podcasts",
     "replayAfterMark": "Répéter après un marquage",
     "revealContext": "Afficher le contexte à la dernière répétition",
-    "levelHelp": "Basique n’affiche que les collocations difficiles, Essentiel ajoute les expressions de difficulté moyenne et Complet affiche toutes les expressions. Ce niveau s’applique à tous les modes d’apprentissage et se synchronise avec la version Web.",
+    "levelHelp": {
+      "basic": "Afficher uniquement les collocations difficiles.",
+      "core": "Afficher les collocations moyennes et difficiles.",
+      "full": "Afficher toutes les collocations détectées."
+    },
     "collocation": {
       "basic": "Basique",
       "core": "Essentiel",
@@ -272,8 +274,7 @@
       "autoPronounceDescription": "Lire automatiquement la prononciation audio lorsque vous cliquez sur des mots en mode Lecture ou dans l’étude de phrases."
     },
     "learning": {
-      "markerPrefetchDescription": "En mode marqueur de lecture, préchargez l’explication contextuelle de niveau 1 pour les mots et les collocations marqués afin d’accélérer l’ouverture de l’apprentissage au clic.",
-      "collocationDescription": "Choisissez le nombre de collocations détectées à afficher dans la lecture, l’étude de phrases, l’écoute intensive de podcasts, les livres audio et les révisions. Basique n’affiche que les expressions difficiles, Essentiel ajoute celles de difficulté moyenne et Complet les affiche toutes. Ce réglage est synchronisé entre les versions Web et mobile.",
+      "markerPrefetchDescription": "Préparer les explications IA des mots et expressions marqués pendant la lecture pour les ouvrir plus vite.",
       "lookupDescription": "Nombre maximal de questions de suivi disponibles pour chaque recherche contextuelle dans le dictionnaire. Ce réglage est synchronisé entre les versions Web et mobile.",
       "shortcutTitle": "Mode de raccourcis intensifs",
       "shortcutDescription": "Choisissez le comportement du clavier pour l’écoute intensive des podcasts. Standard utilise les touches habituelles ; Vim active les déplacements j/k et les sauts rapides.",
@@ -525,7 +526,7 @@
     "uiTitle": "Langue de l’application",
     "uiDescription": "Choisissez la langue utilisée dans les menus, les commandes et les messages.",
     "explanationTitle": "Langue des explications",
-    "explanationDescription": "Choisissez la langue d’assistance utilisée au niveau le plus approfondi de l’aide à l’apprentissage.",
+    "explanationDescription": "Langue des explications détaillées.",
     "options": {
       "system": "Suivre la langue du système",
       "enUS": "English (United States)",

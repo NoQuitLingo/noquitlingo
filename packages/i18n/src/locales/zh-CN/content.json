@@ -232,7 +232,6 @@
     "lastReadAt": "上次阅读：{{date}}",
     "untitled": "未命名漫画",
     "defaultFormat": "漫画",
-    "formatDescription": "{{format}} 漫画",
     "swipeHint": "向左滑动图书可显示快捷操作",
     "states": {
       "continue": "继续",

@@ -234,7 +234,6 @@
     "lastReadAt": "Última lectura: {{date}}",
     "untitled": "Cómic sin título",
     "defaultFormat": "Cómic",
-    "formatDescription": "Cómic {{format}}",
     "swipeHint": "Desliza un libro a la izquierda para ver acciones rápidas",
     "states": {
       "continue": "Continuar",

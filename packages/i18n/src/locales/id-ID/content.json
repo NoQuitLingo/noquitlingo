@@ -230,7 +230,6 @@
     "lastReadAt": "Terakhir dibaca {{date}}",
     "untitled": "Komik tanpa judul",
     "defaultFormat": "Komik",
-    "formatDescription": "Komik {{format}}",
     "swipeHint": "Geser buku ke kiri untuk tindakan cepat",
     "states": {
       "continue": "Lanjutkan",

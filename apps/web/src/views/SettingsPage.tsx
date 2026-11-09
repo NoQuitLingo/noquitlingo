@@ -2350,9 +2350,6 @@ const SettingsPage = () => {
                   <>
                     <SettingsRow
                       title={t("settings:lookupPronunciation.sourceTitle")}
-                      description={t(
-                        "settings:lookupPronunciation.sourceDescription",
-                      )}
                     >
                       <Select
                         options={[...LOOKUP_PRONUNCIATION_SOURCES]}
@@ -2373,9 +2370,6 @@ const SettingsPage = () => {
                     {settings.lookupPronunciationSource === "server" && (
                       <SettingsRow
                         title={t("settings:lookupPronunciation.providerTitle")}
-                        description={t(
-                          "settings:lookupPronunciation.providerDescription",
-                        )}
                       >
                         <div className="flex w-full flex-col gap-2 md:w-[240px]">
                           {speechProviders.status === "loading" && (
@@ -2516,7 +2510,7 @@ const SettingsPage = () => {
                     <SettingsRow
                       title={t("settings:learning.collocationLevel")}
                       description={t(
-                        "settings:web.learning.collocationDescription",
+                        `settings:learning.levelHelp.${settings.collocationDisplayLevel || "core"}`,
                       )}
                     >
                       <Select

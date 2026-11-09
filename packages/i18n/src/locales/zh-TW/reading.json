@@ -16,7 +16,7 @@
   },
   "wordWise": {
     "includeUnhighlightedCollocations": "為所有搭配顯示 WordWise 提示",
-    "includeUnhighlightedCollocationsDescription": "也為偵測到但未標亮的搭配顯示提示。關閉時，僅為標亮的單字和片語顯示提示。",
+    "includeUnhighlightedCollocationsDescription": "也為偵測到但未標亮的搭配顯示提示。",
     "annotationLabel": "{{term}}：{{meaning}}",
     "toggle": "顯示 WordWise 提示",
     "description": "閱讀時，為標示的單字和片語顯示簡短的英文釋義。",

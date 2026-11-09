@@ -16,7 +16,7 @@
   },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise สำหรับคำปรากฏร่วมทั้งหมด",
-    "includeUnhighlightedCollocationsDescription": "แสดงคำใบ้สำหรับคำปรากฏร่วมที่ตรวจพบแม้ไม่ได้ไฮไลต์ด้วย เมื่อปิด จะแสดงเฉพาะคำและวลีที่ไฮไลต์เท่านั้น",
+    "includeUnhighlightedCollocationsDescription": "แสดงคำใบ้สำหรับคำปรากฏร่วมที่ตรวจพบแม้ไม่ได้ไฮไลต์ด้วย",
     "annotationLabel": "{{term}}: {{meaning}}",
     "toggle": "แสดงคำใบ้ WordWise",
     "description": "แสดงความหมายภาษาอังกฤษสั้น ๆ สำหรับคำและวลีที่ไฮไลต์ขณะอ่าน",

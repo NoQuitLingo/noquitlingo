@@ -234,7 +234,6 @@
     "lastReadAt": "Última leitura em {{date}}",
     "untitled": "Quadrinho sem título",
     "defaultFormat": "Quadrinho",
-    "formatDescription": "Quadrinho {{format}}",
     "swipeHint": "Deslize um livro para a esquerda para ver ações rápidas",
     "states": {
       "continue": "Continuar",

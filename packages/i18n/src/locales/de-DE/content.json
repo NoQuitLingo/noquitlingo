@@ -232,7 +232,6 @@
     "lastReadAt": "Zuletzt gelesen: {{date}}",
     "untitled": "Comic ohne Titel",
     "defaultFormat": "Comic",
-    "formatDescription": "{{format}}-Comic",
     "swipeHint": "Wischen Sie ein Buch nach links, um Schnellaktionen aufzurufen",
     "states": {
       "continue": "Fortsetzen",

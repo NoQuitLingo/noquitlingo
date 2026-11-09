@@ -232,7 +232,6 @@
     "lastReadAt": "Last read {{date}}",
     "untitled": "Untitled comic",
     "defaultFormat": "Comic",
-    "formatDescription": "{{format}} comic",
     "swipeHint": "Swipe left on a book for quick actions",
     "states": {
       "continue": "Continue",

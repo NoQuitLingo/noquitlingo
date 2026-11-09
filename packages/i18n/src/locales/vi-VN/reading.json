@@ -16,7 +16,7 @@
   },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise cho mọi cụm từ kết hợp",
-    "includeUnhighlightedCollocationsDescription": "Hiển thị gợi ý cả cho các cụm từ kết hợp được phát hiện nhưng chưa tô sáng. Khi tắt, chỉ hiển thị cho từ và cụm từ được tô sáng.",
+    "includeUnhighlightedCollocationsDescription": "Hiển thị gợi ý cả cho các cụm từ kết hợp được phát hiện nhưng chưa tô sáng.",
     "annotationLabel": "{{term}}: {{meaning}}",
     "toggle": "Hiển thị gợi ý WordWise",
     "description": "Hiển thị nghĩa ngắn bằng tiếng Anh cho các từ và cụm từ được tô sáng khi đọc.",

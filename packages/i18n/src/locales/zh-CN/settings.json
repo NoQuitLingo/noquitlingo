@@ -103,11 +103,9 @@
   },
   "lookupPronunciation": {
     "sourceTitle": "查词发音",
-    "sourceDescription": "选择查词时单词和词组的发音方式，此设置会在设备间同步。",
     "client": "在此设备上",
     "server": "在服务器上",
     "providerTitle": "服务器语音提供商",
-    "providerDescription": "此服务器提供的语音服务。所选服务会在设备间同步，凭据仅保存在服务器上。",
     "chooseProvider": "请选择语音服务",
     "providersLoadFailed": "无法加载此服务器的语音服务，请重试。",
     "noProviders": "此服务器没有可用的语音服务。",
@@ -116,13 +114,17 @@
   },
   "learning": {
     "sectionTitle": "学习与精听播放器",
-    "markerPrefetch": "标记模式预取讲解",
+    "markerPrefetch": "标记时提前生成解释",
     "collocationLevel": "搭配词显示级别",
     "lookupLimit": "查询追问上限",
     "podcastShortcutMode": "播客快捷键模式",
     "replayAfterMark": "标记后重播",
     "revealContext": "最后一次重播时显示上下文",
-    "levelHelp": "“基础”只显示较难搭配，“核心”会增加中等难度短语，“完整”则显示全部短语。此级别适用于所有学习模式，并与 Web 端同步。",
+    "levelHelp": {
+      "basic": "只显示较难的搭配。",
+      "core": "显示中等及较难的搭配。",
+      "full": "显示所有已识别的搭配。"
+    },
     "collocation": {
       "basic": "基础",
       "core": "核心",
@@ -254,8 +256,7 @@
       "autoPronounceDescription": "在阅读模式或句子学习中点击单词时自动播放发音。"
     },
     "learning": {
-      "markerPrefetchDescription": "在阅读标记模式中，提前获取已标记单词和搭配的第一阶段语境讲解，让之后的点击学习更快打开。",
-      "collocationDescription": "选择阅读、句子学习、播客精听、有声书和复习中显示多少条已识别搭配。“基础”只显示较难短语，“核心”增加中等难度短语，“完整”显示全部短语。此设置会在 Web 端和移动端之间同步。",
+      "markerPrefetchDescription": "在阅读中提前准备标记词语的 AI 解释，减少之后查看时的等待。",
       "lookupDescription": "设置每次语境词典查询可进行的追问次数上限。此设置会在 Web 端和移动端之间同步。",
       "shortcutTitle": "精听快捷键模式",
       "shortcutDescription": "选择播客精听的键盘操作方式。“标准”使用常用按键；“Vim”支持 j/k 移动和快速跳转。",
@@ -495,7 +496,7 @@
     "uiTitle": "界面语言",
     "uiDescription": "选择菜单、控件和提示信息所使用的语言。",
     "explanationTitle": "辅助讲解语言",
-    "explanationDescription": "选择最深入学习辅助阶段所使用的讲解语言。",
+    "explanationDescription": "详细解释使用的语言。",
     "options": {
       "system": "跟随系统",
       "enUS": "English (United States)",

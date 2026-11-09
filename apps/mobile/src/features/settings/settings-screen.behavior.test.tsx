@@ -973,7 +973,10 @@ vi.mock("@lumoralingo/store", async () => {
       collocationDisplayLevel: "basic" | "core" | "full",
     ) => {
       settingsMocks.setCollocationDisplayLevel(collocationDisplayLevel);
-      storeMockState.settings.collocationDisplayLevel = collocationDisplayLevel;
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        collocationDisplayLevel,
+      };
       notifySettingsListeners();
     },
     setFocusListeningQuickMarkEnabled: vi.fn(),
@@ -2271,12 +2274,22 @@ describe("SettingsScreen saved accounts", () => {
       expect(screen.getByText("Collocation Display Level")).toBeTruthy();
     });
 
+    expect(
+      screen.getByText("Show medium and difficult collocations."),
+    ).toBeTruthy();
     fireEvent.press(screen.getByText("Basic"));
 
     expect(settingsMocks.setCollocationDisplayLevel).toHaveBeenCalledWith(
       "basic",
     );
     expect(storeMockState.settings.collocationDisplayLevel).toBe("basic");
+    expect(screen.getByText("Show difficult collocations only.")).toBeTruthy();
+    expect(
+      screen.queryByText("Show medium and difficult collocations."),
+    ).toBeNull();
+    fireEvent.press(screen.getByText("Full"));
+    expect(screen.getByText("Show all detected collocations.")).toBeTruthy();
+    expect(screen.queryByText("Show difficult collocations only.")).toBeNull();
     expect(
       expoUiMockState.segmentedControlProps.find((props) =>
         props.values?.includes("Basic"),

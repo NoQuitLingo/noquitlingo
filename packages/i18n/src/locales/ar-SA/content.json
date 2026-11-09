@@ -240,7 +240,6 @@
     "lastReadAt": "آخر قراءة {{date}}",
     "untitled": "قصة مصوّرة بلا عنوان",
     "defaultFormat": "قصة مصوّرة",
-    "formatDescription": "قصة مصوّرة بتنسيق {{format}}",
     "swipeHint": "اسحب الكتاب إلى اليسار للإجراءات السريعة",
     "states": {
       "continue": "متابعة",

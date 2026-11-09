@@ -79,7 +79,7 @@ it("reveals only the comic artwork after display while metadata and controls rem
   expect(placeholder().props.pointerEvents).toBe("none");
   expect(image.props.transition).toBe(0);
   expect(withTiming).not.toHaveBeenCalled();
-  expect(screen.getByText("ZIP comic")).toBeVisible();
+  expect(screen.getByText("ZIP")).toBeVisible();
   expect(screen.queryByLabelText("Start OCR for First Comic")).toBeNull();
   expect(
     screen.queryByRole("button", { name: /Remove First Comic/ }),

@@ -48,7 +48,8 @@ it("uses the scoped cover owner without state labels or actions below the cover"
   expect(screen.queryByText("Continue")).toBeNull();
   expect(screen.queryByRole("progressbar")).toBeNull();
   expect(screen.getByText("8 pages")).toBeTruthy();
-  expect(screen.getByText("ZIP comic")).toBeTruthy();
+  expect(screen.getByText("ZIP")).toBeTruthy();
+  expect(screen.queryByText("ZIP comic")).toBeNull();
   expect(screen.getByLabelText("Comic")).toBeTruthy();
   expect(screen.queryByLabelText("Start OCR for Comic")).toBeNull();
   await act(async () => {

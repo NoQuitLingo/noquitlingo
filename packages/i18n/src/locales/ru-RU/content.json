@@ -236,7 +236,6 @@
     "lastReadAt": "Последнее чтение: {{date}}",
     "untitled": "Комикс без названия",
     "defaultFormat": "Комикс",
-    "formatDescription": "Комикс {{format}}",
     "swipeHint": "Проведите по книге влево для быстрых действий",
     "states": {
       "continue": "Продолжить",
