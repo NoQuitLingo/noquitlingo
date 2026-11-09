@@ -1,4 +1,5 @@
 import React from "react";
+import { Platform } from "react-native";
 import {
   act,
   fireEvent,
@@ -9,6 +10,8 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { focusManager } from "@tanstack/react-query";
 import { CachedCoverImage } from "./CachedCoverImage";
+import { NavCoverImage } from "../features/nav/components/NavCoverImage";
+import { ScreenContentActivityContext } from "../navigation/ScreenContentActivityContext";
 import {
   CacheReadError,
   type MediaCacheChange,
@@ -67,6 +70,7 @@ vi.mock("@lumoralingo/api", async (load) => ({
 const uri =
   "https://backend.test/api/content/asset?source_id=epub%3Abook&path=cover.png&token=old";
 const release = vi.fn();
+const originalPlatform = Platform.OS;
 const cached = (): MediaReadResult => ({
   file: {
     uri: "file:///cache/client-media/files/cover.image",
@@ -94,6 +98,10 @@ beforeEach(() => {
   release.mockClear();
 });
 afterEach(() => {
+  Object.defineProperty(Platform, "OS", {
+    configurable: true,
+    value: originalPlatform,
+  });
   focusManager.setFocused(undefined);
   fixture.warm?.clear();
   vi.restoreAllMocks();
@@ -165,6 +173,100 @@ it("restores a hidden file without clearing its native source when selected", as
   expect(fixture.read).toHaveBeenCalledOnce();
   expect(release).not.toHaveBeenCalled();
 });
+
+it.each(
+  (["android", "ios"] as const).flatMap((os) =>
+    (["disk", "transient", "remote"] as const).map((delivery) => ({
+      os,
+      delivery,
+    })),
+  ),
+)(
+  "keeps the $os Home image and source across visibility changes ($delivery)",
+  async ({ os, delivery }) => {
+    Object.defineProperty(Platform, "OS", { configurable: true, value: os });
+    fixture.read.mockResolvedValue({ ...cached(), file: null });
+    fixture.read.mockResolvedValueOnce({
+      ...cached(),
+      ...(delivery === "remote" ? { file: null } : {}),
+      ...(delivery === "transient" ? { transient: true } : {}),
+    });
+    const tree = (active: boolean) => (
+      <ScreenContentActivityContext.Provider value={active}>
+        <NavCoverImage testID="cover" source={{ uri: publicArtworkUri }} />
+      </ScreenContentActivityContext.Provider>
+    );
+    const view = render(tree(true));
+    await waitFor(() =>
+      expect(screen.getByTestId("cover").props.source?.uri).toBe(
+        delivery === "remote" ? publicArtworkUri : cached().file!.uri,
+      ),
+    );
+    const image = screen.getByTestId("cover");
+    const source = image.props.source;
+    view.rerender(tree(false));
+    await act(async () => {});
+    expect(screen.getByTestId("cover")).toBe(image);
+    expect(image.props.source).toEqual(source);
+    // A retained view may restore locally while hidden, never start a download.
+    expect(
+      fixture.read.mock.calls
+        .slice(1)
+        .every(([, options]) => options?.cacheOnly),
+    ).toBe(true);
+    view.rerender(tree(true));
+    expect(screen.getByTestId("cover")).toBe(image);
+    expect(image.props.source).toEqual(source);
+    expect(release).not.toHaveBeenCalled();
+
+    view.rerender(tree(false));
+    act(() => emit({ kind: "denied", scope: "alice", reason: "forbidden" }));
+    expect(image.props.source).toBeNull();
+    const reads = fixture.read.mock.calls.length;
+    view.rerender(tree(true));
+    await act(async () => {});
+    expect(image.props.source).toBeNull();
+    expect(fixture.read).toHaveBeenCalledTimes(reads);
+  },
+);
+
+it.each(["android", "ios"] as const)(
+  "cancels a %s Home cover refresh while hidden without clearing the displayed file",
+  async (os) => {
+    Object.defineProperty(Platform, "OS", { configurable: true, value: os });
+    const stale = {
+      ...cached(),
+      updatedAt: Date.now() - 2 * 24 * 60 * 60 * 1000,
+    };
+    let signal: AbortSignal | undefined;
+    fixture.read.mockImplementation((_resource, options) => {
+      if (options?.cacheOnly) return Promise.resolve(stale);
+      signal = options?.signal;
+      options?.onCached?.(stale);
+      return neverRead();
+    });
+    const tree = (active: boolean) => (
+      <ScreenContentActivityContext.Provider value={active}>
+        <NavCoverImage testID="cover" source={{ uri: publicArtworkUri }} />
+      </ScreenContentActivityContext.Provider>
+    );
+    const view = render(tree(true));
+    await waitFor(() =>
+      expect(screen.getByTestId("cover").props.source?.uri).toMatch(/^file:/),
+    );
+    const source = screen.getByTestId("cover").props.source;
+    expect(signal?.aborted).toBe(false);
+    view.rerender(tree(false));
+    await waitFor(() => expect(signal?.aborted).toBe(true));
+    expect(screen.getByTestId("cover").props.source).toEqual(source);
+    expect(fixture.read).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ cacheOnly: true }),
+    );
+    view.rerender(tree(true));
+    expect(screen.getByTestId("cover").props.source).toEqual(source);
+  },
+);
 
 it("retires a player's material lease when its admitted cover is withdrawn", async () => {
   const onMaterialArtwork = vi.fn();

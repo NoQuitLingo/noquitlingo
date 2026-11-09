@@ -115,7 +115,7 @@ it.each([
     expect(activity).toEqual([true]);
     mockPath = "/library";
     view.rerender(tree());
-    // Image owners still retire synchronously when this is no longer the return page.
+    // Leaves see inactivity before freezing so they can stop network work.
     expect(activity).toEqual([true, false]);
   },
 );

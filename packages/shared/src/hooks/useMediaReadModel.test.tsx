@@ -582,7 +582,7 @@ it("keeps a mounted image past cache age while background validation remains sus
 });
 
 it.each(["scope", "denial", "clear"] as const)(
-  "retains an admitted remote fallback during refresh, not across %s withdrawal",
+  "retains an admitted remote fallback during refresh and cache-only reads, not across %s withdrawal",
   async (withdrawal) => {
     read.mockRejectedValueOnce(new Error("storage unavailable"));
     await act(async () => {
@@ -597,6 +597,18 @@ it.each(["scope", "denial", "clear"] as const)(
     });
     expect(read).toHaveBeenCalledTimes(2);
     expect(model.data.uri).toBe("https://backend.test/cover");
+    read.mockResolvedValue({ ...image(), file: null });
+    await act(async () => {
+      renderer!.update(<View cacheOnly warmKey="cover" />);
+    });
+    expect(model.data).toEqual({
+      uri: "https://backend.test/cover",
+      status: "ready",
+    });
+    expect(read).toHaveBeenLastCalledWith(
+      resource,
+      expect.objectContaining({ cacheOnly: true }),
+    );
     await act(async () => {
       if (withdrawal === "scope") {
         scope = null;

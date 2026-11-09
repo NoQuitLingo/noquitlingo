@@ -1,15 +1,22 @@
 import React from "react";
+import { Platform } from "react-native";
 import { act, render, screen } from "@testing-library/react-native";
 import { authService } from "@lumoralingo/api";
 import { NavCoverAuthBoundary } from "./NavCoverAuthBoundary";
 import { ScreenContentActivityContext } from "../../../navigation/ScreenContentActivityContext";
+import { FocusedScreenContent } from "../../../navigation/FocusedScreenContent";
 import { CoverCard } from "../../../components/nav/NavCards";
 
 let mockScope: string | null = "account-a";
 let mockEpoch = 0;
+let mockFocused = true;
+let mockPath = "/nav";
+const originalPlatform = Platform.OS;
 let mockListener: ((token: string | null) => void) | undefined;
 const mockBodyRender = jest.fn();
 jest.mock("expo-router", () => ({
+  useIsFocused: () => mockFocused,
+  usePathname: () => mockPath,
   useFocusEffect: (effect: () => void | (() => void)) =>
     require("react").useEffect(effect, [effect]),
 }));
@@ -38,9 +45,22 @@ jest.mock("../../../utils/navHelpers", () => ({
   withTone: () => ({ base: "black", orb: "white" }),
 }));
 jest.mock("../../../components/CachedCoverImage", () => ({
-  CachedCoverImage: ({ source }: { source: unknown }) => {
+  CachedCoverImage: ({
+    source,
+    cacheOnly,
+  }: {
+    source: unknown;
+    cacheOnly?: boolean;
+  }) => {
     const { Text } = require("react-native");
-    return <Text testID="cover-source">{JSON.stringify(source)}</Text>;
+    return (
+      <Text
+        testID="cover-source"
+        accessibilityHint={cacheOnly ? "cache-only" : "live"}
+      >
+        {JSON.stringify(source)}
+      </Text>
+    );
   },
 }));
 
@@ -64,7 +84,20 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockScope = "account-a";
   mockEpoch = 0;
+  mockFocused = true;
+  mockPath = "/nav";
+  Object.defineProperty(Platform, "OS", {
+    configurable: true,
+    value: "android",
+  });
   jest.mocked(authService.getAccessToken).mockResolvedValue("initial");
+});
+afterEach(() => {
+  jest.useRealTimers();
+  Object.defineProperty(Platform, "OS", {
+    configurable: true,
+    value: originalPlatform,
+  });
 });
 
 it("updates only the image leaf, keeping the URL and dashboard body stable", async () => {
@@ -93,7 +126,7 @@ it("updates only the image leaf, keeping the URL and dashboard body stable", asy
   expect(source()).toEqual({ uri });
 });
 
-it("retires the image owner while its retained screen is inactive, then restores it", async () => {
+it("pauses hidden image reads without recreating the retained cover", async () => {
   const tree = (active: boolean) => (
     <ScreenContentActivityContext.Provider value={active}>
       <NavCoverAuthBoundary>
@@ -104,17 +137,73 @@ it("retires the image owner while its retained screen is inactive, then restores
   const view = render(tree(true));
   await act(async () => {});
   expect(source().uri).toBe(uri);
+  const cover = screen.getByTestId("cover-source");
   view.rerender(tree(false));
-  expect(screen.queryByTestId("cover-source")).toBeNull();
+  expect(screen.getByTestId("cover-source")).toBe(cover);
+  expect(cover.props.accessibilityHint).toBe("cache-only");
   await act(async () => {
     mockListener?.("renewed-while-hidden");
   });
   view.rerender(tree(true));
+  expect(screen.getByTestId("cover-source")).toBe(cover);
+  expect(cover.props.accessibilityHint).toBe("live");
   expect(source()).toEqual({
     uri,
     headers: { Authorization: "Bearer renewed-while-hidden" },
   });
 });
+
+it.each(
+  (["android", "ios"] as const).flatMap((os) =>
+    ["/library", "/podcast", "/", "/stats"].map((destination) => ({
+      os,
+      destination,
+    })),
+  ),
+)(
+  "keeps the $os Home cover mounted across a tab switch to $destination and back",
+  async ({ os, destination }) => {
+    jest.useFakeTimers();
+    Object.defineProperty(Platform, "OS", { configurable: true, value: os });
+    const tree = () => (
+      <NavCoverAuthBoundary>
+        <FocusedScreenContent>
+          <Body />
+        </FocusedScreenContent>
+      </NavCoverAuthBoundary>
+    );
+    const view = render(tree());
+    await act(async () => {
+      jest.runOnlyPendingTimers();
+    });
+    const cover = screen.getByTestId("cover-source");
+    mockFocused = false;
+    view.rerender(tree());
+    mockPath = destination;
+    view.rerender(tree());
+    expect(screen.getByTestId("cover-source")).toBe(cover);
+    expect(cover.props.accessibilityHint).toBe("cache-only");
+    await act(async () => {
+      jest.runOnlyPendingTimers();
+    });
+    // Android's freeze hides native views; it must retain the same image owner.
+    expect(
+      screen.getByTestId("cover-source", { includeHiddenElements: true }),
+    ).toBe(cover);
+    await act(async () => {
+      mockListener?.("renewed-while-hidden");
+    });
+    mockFocused = true;
+    mockPath = "/nav";
+    view.rerender(tree());
+    expect(screen.getByTestId("cover-source")).toBe(cover);
+    expect(cover.props.accessibilityHint).toBe("live");
+    expect(source()).toEqual({
+      uri,
+      headers: { Authorization: "Bearer renewed-while-hidden" },
+    });
+  },
+);
 
 it("does not send backend credentials to publisher artwork", async () => {
   render(

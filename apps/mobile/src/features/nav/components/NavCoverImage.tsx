@@ -19,12 +19,12 @@ type Props = Omit<ComponentProps<typeof CachedCoverImage>, "source"> & {
 export function NavCoverImage({ source, ...props }: Props) {
   const token = useContext(NavCoverAuthContext);
   const active = useContext(ScreenContentActivityContext);
-  // Freezing React renders does not release an image's pending cache/fetch
-  // lease. Retire that leaf before freeze; keep the dashboard state itself.
-  if (!active) return null;
+  // Retain the image owner across tab changes, including Android's freeze.
+  // cacheOnly stops pending network reads without discarding decoded covers.
   return (
     <CachedCoverImage
       {...props}
+      cacheOnly={props.cacheOnly || !active}
       onDisplay={
         STARTUP_TIMELINE_ENABLED
           ? () => {

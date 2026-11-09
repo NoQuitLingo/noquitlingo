@@ -30,7 +30,7 @@ export function useMediaReadModel(options: {
   fallbackUri: string | null;
   /** Admits cold reads; does not replace an already-held warm cover. */
   enabled?: boolean;
-  /** Restore local files without network/fallbacks; a miss stays idle. */
+  /** Restore local files without network/new fallbacks; a cold miss stays idle. */
   cacheOnly?: boolean;
   /** Credential-free cover descriptor; omitted for full-size page images. */
   warmKey?: string | null;
@@ -67,6 +67,8 @@ export function useMediaReadModel(options: {
     uri: warm?.result.file?.uri ?? null,
     status: warm ? "ready" : "idle",
   });
+  const currentState = useRef(state);
+  currentState.current = state;
   const controller = useRef<AbortController | null>(null);
   const held = useRef<MediaReadResult | null>(null);
   const denied = useRef<string | null>(null);
@@ -97,7 +99,12 @@ export function useMediaReadModel(options: {
       if (force) denied.current = null;
       controller.current?.abort();
       const cacheOnly = restoreOnly.current;
-      const fallback = cacheOnly ? null : fallbackUri;
+      // Read mode is not display identity. Keep an already-admitted remote
+      // fallback while hidden, without installing one on a cold cache-only miss.
+      const retainedFallback =
+        currentState.current.identity === identity &&
+        currentState.current.uri === fallbackUri;
+      const fallback = cacheOnly && !retainedFallback ? null : fallbackUri;
       const active = new AbortController();
       controller.current = active;
       const current = () =>
@@ -208,7 +215,7 @@ export function useMediaReadModel(options: {
             setState({
               identity,
               uri: fallback,
-              status: cacheOnly ? "idle" : fallback ? "ready" : "unavailable",
+              status: fallback ? "ready" : cacheOnly ? "idle" : "unavailable",
             });
             return;
           }
@@ -255,7 +262,7 @@ export function useMediaReadModel(options: {
           setState({
             identity,
             uri: fallback,
-            status: cacheOnly ? "idle" : fallback ? "ready" : "unavailable",
+            status: fallback ? "ready" : cacheOnly ? "idle" : "unavailable",
           });
           retryRestoration();
           return;
@@ -308,7 +315,9 @@ export function useMediaReadModel(options: {
         });
       } else if (denied.current !== identity) {
         release();
-        setState({ identity, uri: null, status: "loading" });
+        // Withdraw before a synchronous cache-only retry can reuse the fallback.
+        currentState.current = { identity, uri: null, status: "loading" };
+        setState(currentState.current);
         void runRef.current();
       }
     });
