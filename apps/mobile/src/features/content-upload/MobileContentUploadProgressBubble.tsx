@@ -361,15 +361,22 @@ export function MobileContentUploadProgressCard({
           />
         </StateTransition>
       </View>
-      <View style={themedStyles.copy}>
+      <View
+        accessible
+        accessibilityLabel={displayItem.name}
+        accessibilityValue={{ text: statusWithPosition }}
+        style={themedStyles.copy}
+      >
         <Text numberOfLines={1} style={themedStyles.filename}>
           {displayItem.name}
         </Text>
-        <StateTransition stateKey={`${displayItem.id}:${displayItem.phase}`}>
-          <Text numberOfLines={2} style={themedStyles.status}>
-            {statusWithPosition}
-          </Text>
-        </StateTransition>
+        {!["uploading", "paused"].includes(displayItem.phase) ? (
+          <StateTransition stateKey={`${displayItem.id}:${displayItem.phase}`}>
+            <Text numberOfLines={2} style={themedStyles.status}>
+              {status}
+            </Text>
+          </StateTransition>
+        ) : null}
       </View>
       {displayItem.phase === "reselect" && onReselect ? (
         <Pressable

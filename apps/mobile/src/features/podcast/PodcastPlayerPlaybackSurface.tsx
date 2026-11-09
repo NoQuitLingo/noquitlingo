@@ -67,8 +67,15 @@ export const PodcastPlayerStatus = memo(function PodcastPlayerStatus({
     isPlaying: isCurrentEpisode && isPlaying,
   });
 
+  if (playerStatusLabel === "playing" || playerStatusLabel === "paused") {
+    return null;
+  }
+
   return (
-    <Text className="text-text-muted text-xs font-bold tracking-widest">
+    <Text
+      accessibilityLiveRegion="polite"
+      className="text-text-muted text-xs font-bold tracking-widest"
+    >
       {t(`podcast:player.status.${playerStatusLabel}`)}
     </Text>
   );

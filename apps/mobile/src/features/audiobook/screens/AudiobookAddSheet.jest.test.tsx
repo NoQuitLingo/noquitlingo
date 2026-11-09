@@ -233,7 +233,7 @@ describe("AudiobookAddSheet", () => {
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
     expect(
       screen.getByRole("header", {
-        name: "Subscribe to an audiobook feed",
+        name: "Add RSS audiobook",
       }),
     ).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Back" }));
@@ -366,6 +366,12 @@ describe("AudiobookAddSheet", () => {
     fireEvent.press(screen.getByRole("button", { name: "Preview feed" }));
 
     expect(await screen.findByText("The RSS Book")).toBeTruthy();
+    expect(screen.queryByText("RSS audiobook")).toBeNull();
+    expect(
+      screen.queryByText(
+        "Preview an RSS audiobook before adding it to your library.",
+      ),
+    ).toBeNull();
     expect(dismissKeyboard).toHaveBeenCalled();
     expect(
       StyleSheet.flatten(screen.getByTestId("audiobook-add-sheet").props.style)

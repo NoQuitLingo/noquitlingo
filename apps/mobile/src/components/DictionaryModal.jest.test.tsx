@@ -591,6 +591,8 @@ describe("Dictionary history presentation", () => {
 
     expect(screen.getByText("A Test Book")).toBeOnTheScreen();
     expect(screen.getByText("Chapter 2")).toBeOnTheScreen();
+    expect(screen.queryByText(/lookup history/i)).toBeNull();
+    expect(screen.queryByText(/1 encounter/i)).toBeNull();
   });
 
   it("renders a normalized collocation as Markdown strong emphasis", () => {

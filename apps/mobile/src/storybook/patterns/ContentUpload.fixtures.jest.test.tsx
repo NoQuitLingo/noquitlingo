@@ -53,9 +53,13 @@ describe("Mobile upload story lifecycle", () => {
   it("pauses, resumes, cancels and dismisses locally, then restores the starting snapshot", () => {
     render(<AudiobookUploading.render />);
     fireEvent.press(screen.getByRole("button", { name: "Pause" }));
-    expect(screen.getByText(/^Paused/)).toBeTruthy();
+    expect(
+      screen.getByLabelText("Listening Practice.m4b"),
+    ).toHaveAccessibilityValue({
+      text: "Paused · 38%",
+    });
     fireEvent.press(screen.getByRole("button", { name: "Resume" }));
-    expect(screen.getByText(/^Uploading/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByText("Canceled")).toBeTruthy();
     fireEvent.press(
@@ -63,7 +67,7 @@ describe("Mobile upload story lifecycle", () => {
     );
     expect(screen.queryByTestId("mobile-content-upload-progress")).toBeNull();
     fireEvent.press(screen.getByRole("button", { name: "Reset example" }));
-    expect(screen.getByText(/^Uploading/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
   });
 

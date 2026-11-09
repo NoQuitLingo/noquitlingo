@@ -1715,12 +1715,6 @@ function SettingsScreen({
                         t("auth:account.unknownServer"),
                       )}
                 </Text>
-                <Text
-                  className="text-text-muted text-xs mt-1"
-                  numberOfLines={1}
-                >
-                  {t("settings:account.tapToSwitch")}
-                </Text>
               </Pressable>
               <ForwardChevronIcon size={16} color={colors.text.muted} />
               <SettingsActionButton

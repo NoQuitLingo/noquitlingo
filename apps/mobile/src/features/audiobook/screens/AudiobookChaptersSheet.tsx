@@ -217,10 +217,10 @@ export function AudiobookChaptersSheet({
                     {formatter.formatNumber(item.display_order + 1)} ·{" "}
                     {item.title}
                   </Text>
-                  {downloads.supported ? (
+                  {downloads.supported && !downloaded ? (
                     <Text style={styles.downloadStatus}>
                       {downloadStatus}
-                      {!downloaded && task?.progress != null
+                      {task?.progress != null
                         ? ` ${formatter.formatNumber(task.progress, { style: "percent", maximumFractionDigits: 0 })}`
                         : ""}
                     </Text>

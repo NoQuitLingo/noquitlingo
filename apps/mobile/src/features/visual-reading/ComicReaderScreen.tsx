@@ -2417,9 +2417,11 @@ function VisualPageReaderScreen({
             >
               {bundle?.title || t(config.fallbackTitleKey)}
             </Text>
-            <Text className="text-text-muted text-[11px] font-semibold uppercase">
-              {loading ? t("content:comic.readerLoading") : pageLabel}
-            </Text>
+            {loading || config.sourceType !== "comic" ? (
+              <Text className="text-text-muted text-[11px] font-semibold uppercase">
+                {loading ? t("content:comic.readerLoading") : pageLabel}
+              </Text>
+            ) : null}
           </View>
 
           <TouchableOpacity

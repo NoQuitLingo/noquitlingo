@@ -202,6 +202,7 @@ describe("AudiobookNowPlayingScreen", () => {
     expect(artworkStyle.width / artworkStyle.height).toBeCloseTo(2 / 3);
     expect(screen.getByText("Chapter Three")).toBeTruthy();
     expect(screen.getByText("Listening Practice")).toBeTruthy();
+    expect(screen.queryByText("Playing")).toBeNull();
     expect(
       screen.getByTestId("now-playing-cached-cover").props.accessibilityHint,
     ).toContain("/api/content/audiobook/books/book-1/cover");
@@ -294,6 +295,7 @@ describe("AudiobookNowPlayingScreen", () => {
     expect(
       screen.getByRole("button", { name: "Downloaded", disabled: true }),
     ).toBeDisabled();
+    expect(screen.queryByText("Downloaded")).toBeNull();
     expect(screen.getByText("Downloading… 50%")).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
     expect(mockChapterCancel).toHaveBeenCalledWith(mockBook.chapters[1]);

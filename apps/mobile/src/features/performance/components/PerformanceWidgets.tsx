@@ -181,7 +181,7 @@ const styles = createThemedStyles(({ colors, themeId }) => {
       borderBottomColor: colors.border.subtle,
       borderBottomWidth: StyleSheet.hairlineWidth,
       flexDirection: "row",
-      justifyContent: "space-between",
+      justifyContent: "flex-end",
       paddingBottom: 9,
       paddingHorizontal: 6,
     },
@@ -1366,9 +1366,6 @@ const PodcastRankingContent = memo(function PodcastRankingContent({
   return (
     <View>
       <View style={themedStyles.podcastRankingSummary}>
-        <Text className="text-[11px] font-mono uppercase tracking-[0.18em] text-text-muted">
-          {t("learning:performance.podcast.topChannels")}
-        </Text>
         <Text
           className="text-xs font-mono font-bold"
           style={{ color: chartColors.podcast }}

@@ -74,7 +74,7 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-it("omits only the badges already named by the Podcasts and Comics sections", () => {
+it("omits type badges in single-type collections and keeps book formats", () => {
   const previews: Array<
     [SourceCard["sourceType"], SourceCard["collectionId"]]
   > = [
@@ -101,7 +101,7 @@ it("omits only the badges already named by the Podcasts and Comics sections", ()
   expect(screen.queryByText("COMIC")).toBeNull();
   expect(screen.getByText("EPUB")).toBeVisible();
   expect(screen.getByText("PDF")).toBeVisible();
-  expect(screen.getByText("AUDIOBOOK")).toBeVisible();
+  expect(screen.queryByText("AUDIOBOOK")).toBeNull();
 });
 
 it("waits for image display, fades both cards, and promotes the same mounted image and action", () => {

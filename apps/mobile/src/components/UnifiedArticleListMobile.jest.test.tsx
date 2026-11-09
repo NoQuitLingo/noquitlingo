@@ -253,7 +253,9 @@ describe("UnifiedArticleListMobile mark read action", () => {
       });
     });
     expect(onArticlePress).not.toHaveBeenCalled();
-    expect(await screen.findByText("Read")).toBeTruthy();
+    expect(await screen.findByText("01. Completed")).toBeTruthy();
+    expect(screen.queryByTestId("article-mark-read-epub:book-a:0")).toBeNull();
+    expect(screen.queryByText("Completed")).toBeNull();
     expect(progressEvents).toContainEqual({
       sourceType: "epub",
       sourceId: "epub:book-a:0",
@@ -685,7 +687,7 @@ describe("UnifiedArticleListMobile focus refresh", () => {
       });
       await freshEventResponse.promise;
     });
-    expect(await screen.findByText("Completed")).toBeTruthy();
+    expect(await screen.findByText("01. Completed")).toBeTruthy();
 
     await act(async () => {
       staleFocusResponse.resolve({
@@ -701,7 +703,7 @@ describe("UnifiedArticleListMobile focus refresh", () => {
       });
       await staleFocusResponse.promise;
     });
-    expect(screen.getByText("Completed")).toBeTruthy();
+    expect(screen.getByText("01. Completed")).toBeTruthy();
     cleanupFocus();
   });
 

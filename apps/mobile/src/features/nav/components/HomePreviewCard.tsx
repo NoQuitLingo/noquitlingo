@@ -64,6 +64,8 @@ export function HomePreviewCard({
                   !(
                     (item.collectionId === "podcast" &&
                       item.sourceType === "podcast") ||
+                    (item.collectionId === "audiobook" &&
+                      item.sourceType === "audiobook") ||
                     (item.collectionId === "visual-reading" &&
                       item.sourceType === "comic")
                   )

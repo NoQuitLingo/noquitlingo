@@ -114,7 +114,7 @@ function snapshot(
 const noop = () => undefined;
 
 describe("MobileContentUploadProgressBubble", () => {
-  it("shows the current filename, lifecycle phase, and batch position", () => {
+  it("shows the current filename and preparation phase with one visible batch position", () => {
     render(
       <MobileContentUploadProgressCard
         onChooseFiles={noop}
@@ -129,7 +129,12 @@ describe("MobileContentUploadProgressBubble", () => {
     );
 
     expect(screen.getByText("Current Book.epub")).toBeTruthy();
-    expect(screen.getByText("Preparing for reading · 2/3")).toBeTruthy();
+    expect(screen.getByText("Preparing for reading")).toBeTruthy();
+    expect(screen.getByLabelText("Current Book.epub")).toHaveAccessibilityValue(
+      {
+        text: "Preparing for reading · 2/3",
+      },
+    );
     expect(
       screen.getByText("2/3", { includeHiddenElements: true }),
     ).toBeTruthy();
@@ -156,7 +161,10 @@ describe("MobileContentUploadProgressBubble", () => {
       />
     );
     const view = render(card(active));
-    expect(screen.getByText("Uploading · 100%")).toBeTruthy();
+    expect(screen.queryByText("Uploading · 100%")).toBeNull();
+    expect(screen.getByLabelText("Book.epub")).toHaveAccessibilityValue({
+      text: "Uploading · 100%",
+    });
     expect(
       screen.queryByTestId("mobile-content-upload-complete-icon", {
         includeHiddenElements: true,
@@ -308,7 +316,15 @@ describe("MobileContentUploadProgressBubble", () => {
       />,
     );
 
-    expect(screen.getByText("Uploading · 50%")).toBeTruthy();
+    expect(screen.queryByText("Uploading · 50%")).toBeNull();
+    expect(screen.getByLabelText("Chapter.mp3")).toHaveAccessibilityValue({
+      text: "Uploading · 50%",
+    });
+    expect(
+      screen.getByTestId("mobile-content-upload-progress-ring", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
     fireEvent.press(screen.getByLabelText("Pause"));
     fireEvent.press(screen.getByLabelText("Cancel"));
     expect(pause).toHaveBeenCalledWith("audio");

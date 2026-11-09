@@ -210,7 +210,7 @@ export function AudiobookAddSheet({
   const title = t(
     step === "methods"
       ? "content:audiobook.addAudiobook"
-      : "content:audiobook.rss.heading",
+      : "content:audiobook.rss.subscribe",
   );
 
   return (
@@ -260,11 +260,6 @@ export function AudiobookAddSheet({
             >
               {title}
             </Text>
-            {step === "rss" ? (
-              <Text numberOfLines={2} style={styles.description}>
-                {t("content:audiobook.rss.description")}
-              </Text>
-            ) : null}
           </View>
           {step === "rss" ? (
             <StyledPressable
@@ -396,9 +391,6 @@ export function AudiobookAddSheet({
                     </View>
                   )}
                   <View style={styles.previewCopy}>
-                    <Text style={styles.previewEyebrow}>
-                      {t("content:audiobook.rss.label")}
-                    </Text>
                     <Text numberOfLines={3} style={styles.previewTitle}>
                       {preview.title}
                     </Text>
@@ -553,12 +545,6 @@ const addSheetStyles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
     width: 82,
   },
-  description: {
-    color: colors.text.secondary,
-    fontSize: 12,
-    lineHeight: 17,
-    marginTop: 3,
-  },
   disabled: { opacity: 0.45 },
   failure: {
     borderLeftColor: colors.status.errorFg,
@@ -648,13 +634,6 @@ const addSheetStyles = createThemedStyles(({ colors }) => ({
     marginTop: 5,
   },
   previewCopy: { flex: 1, minWidth: 0, paddingTop: 2 },
-  previewEyebrow: {
-    color: colors.text.muted,
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-  },
   previewHero: { flexDirection: "row", gap: 16 },
   previewSection: {
     borderTopColor: colors.border.strong,
@@ -667,7 +646,6 @@ const addSheetStyles = createThemedStyles(({ colors }) => ({
     fontSize: 19,
     fontWeight: "700",
     lineHeight: 25,
-    marginTop: 7,
   },
   primaryButton: {
     alignItems: "center",

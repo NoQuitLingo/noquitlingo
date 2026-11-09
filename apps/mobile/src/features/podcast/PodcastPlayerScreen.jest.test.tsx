@@ -1048,7 +1048,7 @@ describe("PodcastPlayerScreen", () => {
         client.getQueryState(["podcast", "scope-a", "episode", 584])
           ?.fetchStatus,
       ).toBe("paused");
-      expect(screen.getByText("Paused")).toBeTruthy();
+      expect(screen.queryByText("Paused")).toBeNull();
       expect(screen.getByText("Audio unavailable")).toBeTruthy();
 
       await user.press(screen.getByRole("button", { name: "Retry podcast" }));
@@ -1088,7 +1088,7 @@ describe("PodcastPlayerScreen", () => {
       );
       expect(showNativeNotice).toHaveBeenCalledTimes(1);
       expect(screen.getByText(metadataEpisode.title)).toBeTruthy();
-      expect(screen.getByText("Paused")).toBeTruthy();
+      expect(screen.queryByText("Paused")).toBeNull();
       expect(podcastApi.getEpisode).not.toHaveBeenCalled();
       expect(downloadService.downloadEpisode).not.toHaveBeenCalled();
       expect(mockCaptionStart).not.toHaveBeenCalled();

@@ -1253,7 +1253,7 @@ export default function UnifiedArticleListMobile({
                   >
                     {item.chapter || fallbackChapterLabel}
                   </Text>
-                  {item.status === "completed" && statusLabel && (
+                  {isCompleted && shouldGroupArticlesByToc && statusLabel && (
                     <View style={mobileArticleRowStyles.status}>
                       <CheckCircle size={12} color={colors.text.primary} />
                       <Text className="text-action-primary-bg text-[10px] ml-1 font-mono">
@@ -1273,21 +1273,18 @@ export default function UnifiedArticleListMobile({
                     </View>
                   )}
                 </View>
-                {showMarkRead && (
+                {showMarkRead && !isCompleted && (
                   <Pressable
                     testID={`article-mark-read-${sourceId}`}
-                    accessibilityLabel={t(
-                      isCompleted
-                        ? "reading:library.a11y.alreadyMarkedRead"
-                        : "reading:library.a11y.markAsRead",
-                      { title: item.title },
-                    )}
+                    accessibilityLabel={t("reading:library.a11y.markAsRead", {
+                      title: item.title,
+                    })}
                     accessibilityRole="button"
                     style={[
                       mobileArticleRowStyles.markReadAction,
-                      { opacity: isCompleted || !canMarkRead ? 0.6 : 1 },
+                      { opacity: !canMarkRead ? 0.6 : 1 },
                     ]}
-                    disabled={isCompleted || isMarkingRead || !canMarkRead}
+                    disabled={isMarkingRead || !canMarkRead}
                     hitSlop={4}
                     onPress={() => {
                       void handleMarkArticleRead(item, sourceId);
@@ -1303,11 +1300,9 @@ export default function UnifiedArticleListMobile({
                     )}
                     <Text className="ml-1.5 text-xs font-semibold text-action-primary-bg">
                       {t(
-                        isCompleted
-                          ? "reading:library.actions.read"
-                          : isMarkingRead
-                            ? "reading:library.actions.saving"
-                            : "reading:library.actions.markRead",
+                        isMarkingRead
+                          ? "reading:library.actions.saving"
+                          : "reading:library.actions.markRead",
                       )}
                     </Text>
                   </Pressable>

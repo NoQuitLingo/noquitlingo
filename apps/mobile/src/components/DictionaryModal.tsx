@@ -355,27 +355,20 @@ function VocabularyContextSection({
 
   return (
     <View className="mx-4 mt-4">
-      <View className="flex-row items-center justify-between mb-3">
-        <View className="flex-row items-center">
+      {isUsages ? (
+        <View className="flex-row items-center justify-between mb-3">
           <Text className="text-xs font-bold uppercase tracking-wider text-text-muted font-mono">
-            {isUsages
-              ? t("dictionary:context.otherUsages")
-              : t("dictionary:context.lookupHistory")}
+            {t("dictionary:context.otherUsages")}
+          </Text>
+          <Text className="text-[10px] text-text-muted font-mono uppercase">
+            {t("dictionary:context.usageCapacity", {
+              count: contextCount,
+              formattedCount: formatter.formatNumber(contextCount),
+              formattedMaximum: formatter.formatNumber(10),
+            })}
           </Text>
         </View>
-        <Text className="text-[10px] text-text-muted font-mono uppercase">
-          {isUsages
-            ? t("dictionary:context.usageCapacity", {
-                count: contextCount,
-                formattedCount: formatter.formatNumber(contextCount),
-                formattedMaximum: formatter.formatNumber(10),
-              })
-            : t("dictionary:context.encounters", {
-                count: contextCount,
-                formattedCount: formatter.formatNumber(contextCount),
-              })}
-        </Text>
-      </View>
+      ) : null}
 
       {isLoading ? (
         <View

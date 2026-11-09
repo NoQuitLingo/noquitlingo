@@ -243,9 +243,7 @@ export default function AudiobookNowPlayingScreen() {
     ? t("podcast:player.playbackInterruptedTitle")
     : playback.isAudioBuffering
       ? t("podcast:player.status.loading")
-      : playback.isAudioPlaying
-        ? t("podcast:player.status.playing")
-        : t("podcast:player.status.paused");
+      : null;
 
   return (
     <SafeAreaView style={[surfaces.page, styles.page]}>
@@ -254,9 +252,15 @@ export default function AudiobookNowPlayingScreen() {
         collapseLabel={t("common:actions.back")}
         onCollapse={collapse}
         status={
-          <Text numberOfLines={1} style={styles.status}>
-            {playbackStatus}
-          </Text>
+          playbackStatus ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              numberOfLines={1}
+              style={styles.status}
+            >
+              {playbackStatus}
+            </Text>
+          ) : null
         }
       />
       <PodcastListenBody

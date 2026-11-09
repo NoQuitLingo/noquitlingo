@@ -138,12 +138,6 @@ export function ComicLibraryCard({
         total: formatter.formatNumber(progress.pageCount),
       })
     : null;
-  const lastRead = item.progress?.updated_at
-    ? formatter.formatInstant(item.progress.updated_at, {
-        month: "short",
-        day: "numeric",
-      })
-    : null;
   const coverUrl = resolveAssetUrl(item.thumbnail_url);
   // Durable identity stays credential-free; the scoped cover owner handles its
   // retained file first and these headers only support a live network fallback.
@@ -217,10 +211,11 @@ export function ComicLibraryCard({
         {pageCount > 0 ? (
           <View style={styles.pageBadge}>
             <Text numberOfLines={1} style={styles.pageBadgeText}>
-              {t("content:comic.pageCount", {
-                count: pageCount,
-                formattedCount: formatter.formatNumber(pageCount),
-              })}
+              {progressLabel ||
+                t("content:comic.pageCount", {
+                  count: pageCount,
+                  formattedCount: formatter.formatNumber(pageCount),
+                })}
             </Text>
           </View>
         ) : null}
@@ -260,11 +255,7 @@ export function ComicLibraryCard({
           {title}
         </Text>
         <Text numberOfLines={1} style={styles.detail}>
-          {progressLabel ||
-            t("content:comic.formatDescription", { format: formatLabel })}
-        </Text>
-        <Text numberOfLines={1} style={styles.lastRead}>
-          {lastRead ? t("content:comic.lastReadAt", { date: lastRead }) : " "}
+          {t("content:comic.formatDescription", { format: formatLabel })}
         </Text>
       </View>
     </View>
@@ -316,15 +307,8 @@ const comicCardStyles = createThemedStyles(({ colors, shadows }) => ({
     lineHeight: 16,
     marginTop: 4,
   },
-  lastRead: {
-    color: colors.text.muted,
-    fontSize: 10,
-    height: 14,
-    lineHeight: 14,
-    marginTop: 3,
-  },
   metadata: {
-    height: 82,
+    height: 64,
     marginTop: 10,
     overflow: "hidden",
     paddingHorizontal: 2,
@@ -335,8 +319,8 @@ const comicCardStyles = createThemedStyles(({ colors, shadows }) => ({
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
     bottom: 9,
-    left: 8,
-    maxWidth: "62%",
+    end: 8,
+    maxWidth: "80%",
     paddingHorizontal: 8,
     paddingVertical: 5,
     position: "absolute",
