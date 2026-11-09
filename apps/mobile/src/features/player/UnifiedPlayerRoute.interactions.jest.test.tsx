@@ -370,6 +370,19 @@ it("aligns from the offset control and keeps large automatic offsets adjustable"
   );
   await renderPlayer();
   fireEvent.press(screen.getByRole("button", { name: "Session tools" }));
+  for (const description of [
+    "Count is total plays, not extra repeats.",
+    "Only the latest replay window is unmasked.",
+    "Fine-tune transcript timing.",
+  ]) {
+    expect(screen.queryByText(description)).toBeNull();
+  }
+  expect(
+    screen.getByRole("switch", { name: "Replay after Mark" }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("switch", { name: "Reveal context on final replay" }),
+  ).toBeVisible();
   await act(async () => {
     fireEvent.press(screen.getByRole("button", { name: "Align subtitles" }));
   });

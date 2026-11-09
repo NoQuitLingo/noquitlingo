@@ -3077,14 +3077,9 @@ export default function UnifiedPlayerRoute() {
             {normalizedSourceType === "podcast" ? (
               <>
                 <View className="flex-row items-center justify-between gap-3">
-                  <View className="flex-1">
-                    <Text className="text-text-primary text-xs font-semibold">
-                      {t("player:session.replayAfterMark")}
-                    </Text>
-                    <Text className="text-text-muted text-[10px] mt-0.5">
-                      {t("player:session.countHint")}
-                    </Text>
-                  </View>
+                  <Text className="flex-1 text-text-primary text-xs font-semibold">
+                    {t("player:session.replayAfterMark")}
+                  </Text>
                   <Pressable
                     accessibilityRole="switch"
                     accessibilityLabel={t("player:session.replayAfterMark")}
@@ -3157,14 +3152,9 @@ export default function UnifiedPlayerRoute() {
                 />
 
                 <View className="flex-row items-center justify-between gap-3">
-                  <View className="flex-1">
-                    <Text className="text-text-primary text-xs font-semibold">
-                      {t("player:session.revealFinal")}
-                    </Text>
-                    <Text className="text-text-muted text-[10px] mt-0.5">
-                      {t("player:session.revealFinalHint")}
-                    </Text>
-                  </View>
+                  <Text className="flex-1 text-text-primary text-xs font-semibold">
+                    {t("player:session.revealFinal")}
+                  </Text>
                   <Pressable
                     accessibilityRole="switch"
                     accessibilityLabel={t("player:session.revealFinal")}
@@ -3210,14 +3200,9 @@ export default function UnifiedPlayerRoute() {
             ) : null}
 
             <View className="flex-row items-center justify-between gap-3">
-              <View className="flex-1">
-                <Text className="text-text-primary text-xs font-semibold">
-                  {t("player:session.subtitleOffset")}
-                </Text>
-                <Text className="text-text-muted text-[10px] mt-0.5">
-                  {t("player:session.subtitleOffsetHint")}
-                </Text>
-              </View>
+              <Text className="flex-1 text-text-primary text-xs font-semibold">
+                {t("player:session.subtitleOffset")}
+              </Text>
               <View className="flex-row items-center">
                 <Pressable
                   accessibilityRole="button"
