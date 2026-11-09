@@ -4,7 +4,6 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { ChevronDown, Download, Heart, ListPlus } from "lucide-react";
 import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
 
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
@@ -526,23 +525,6 @@ export const EpisodeSwipeActions: Story = {
   ),
 };
 
-const transcriptReady = {
-  label: describeMessage("podcast:feed.transcript.ready"),
-  className:
-    "border-status-success-fg/30 bg-status-success-fg/10 text-status-success-fg",
-};
-
-const transcriptQueued = {
-  label: describeMessage("podcast:feed.transcript.transcribing"),
-  className:
-    "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg",
-};
-
-const transcriptMissing = {
-  label: describeMessage("podcast:feed.transcript.none"),
-  className: "border-border bg-surface-raised text-text-muted",
-};
-
 const iconButtonClass =
   "inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border text-text-muted transition-colors hover:border-action-primary-bg/30 hover:text-action-primary-bg";
 
@@ -601,8 +583,6 @@ function EpisodeListFixtures() {
         onSwipedEpisodeChange={setSwipedEpisodeId}
         showSwipeHint
         showTranscriptActionHint
-        transcriptStatusIconKind="check"
-        transcriptBadgeMeta={transcriptReady}
         onPlay={noop}
         onToggleFavorite={noop}
         onOpenPlaylist={noop}
@@ -646,8 +626,6 @@ function EpisodeListFixtures() {
         onSwipedEpisodeChange={setSwipedEpisodeId}
         showSwipeHint={false}
         showTranscriptActionHint={false}
-        transcriptStatusIconKind="loader"
-        transcriptBadgeMeta={transcriptQueued}
         onPlay={noop}
         onToggleFavorite={noop}
         onOpenPlaylist={noop}
@@ -681,8 +659,6 @@ function EpisodeListFixtures() {
         onSwipedEpisodeChange={setSwipedEpisodeId}
         showSwipeHint={false}
         showTranscriptActionHint={false}
-        transcriptStatusIconKind="minus"
-        transcriptBadgeMeta={transcriptMissing}
         onPlay={noop}
         onToggleFavorite={noop}
         onOpenPlaylist={noop}

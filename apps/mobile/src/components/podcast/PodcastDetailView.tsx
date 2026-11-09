@@ -11,7 +11,6 @@ import {
 import { LegendList } from "@legendapp/list/react-native";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import type { TextStyle } from "react-native";
 import type {
   FeedDetailResponse,
   PodcastEpisode,
@@ -45,7 +44,6 @@ import {
   resolvePodcastArtworkSourceUrl,
 } from "../../features/podcast/podcastHomeHelpers";
 import * as Linking from "expo-linking";
-import { resolveTranscriptStatus } from "./transcriptStatus";
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import { usePodcastStyles } from "./podcastStyles";
 import { rgbaToken } from "../../styles/tokens";
@@ -105,12 +103,6 @@ interface SwipeActionItem {
   disabled?: boolean;
 }
 
-interface TranscriptMeta {
-  label: string;
-  iconColor: string;
-  labelColor: string;
-}
-
 interface EpisodeDownloadState {
   status?: string;
   progress?: number;
@@ -118,7 +110,6 @@ interface EpisodeDownloadState {
 
 interface PodcastEpisodeRowProps {
   item: PodcastEpisode;
-  showCompletedLabel?: boolean;
   feedImageUrl?: string;
   feedImageSourceUrl?: string;
   transcriptStatus?: string;
@@ -141,45 +132,6 @@ interface PodcastEpisodeRowProps {
 }
 
 const stripHtml = (value?: string) => (value || "").replace(/<[^>]*>/g, "");
-
-const getTranscriptMeta = (
-  status: string | undefined,
-  iconColors: {
-    accent: string;
-    danger: string;
-    muted: string;
-    success: string;
-  },
-  t: ReturnType<typeof useI18n>["t"],
-): TranscriptMeta => {
-  const normalized = resolveTranscriptStatus(status);
-  if (normalized === "completed") {
-    return {
-      label: t("podcast:feed.transcript.ready"),
-      iconColor: iconColors.success,
-      labelColor: iconColors.success,
-    };
-  }
-  if (normalized === "pending" || normalized === "processing") {
-    return {
-      label: t("podcast:feed.transcript.transcribing"),
-      iconColor: iconColors.accent,
-      labelColor: iconColors.accent,
-    };
-  }
-  if (normalized === "failed") {
-    return {
-      label: t("podcast:feed.transcript.failed"),
-      iconColor: iconColors.danger,
-      labelColor: iconColors.danger,
-    };
-  }
-  return {
-    label: t("podcast:feed.transcript.none"),
-    iconColor: iconColors.muted,
-    labelColor: iconColors.muted,
-  };
-};
 
 const styles = createThemedStyles(({ colors }) => ({
   episodeRow: {
@@ -252,20 +204,9 @@ const styles = createThemedStyles(({ colors }) => ({
   episodeFooter: {
     alignItems: "center",
     flexDirection: "row",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
     marginTop: 2,
     minHeight: 28,
-  },
-  episodeTranscriptStatus: {
-    alignItems: "center",
-    flex: 1,
-    flexDirection: "row",
-    marginEnd: 4,
-    minWidth: 0,
-  },
-  episodeTranscriptLabel: {
-    fontSize: 9,
-    lineHeight: 11,
   },
   episodeActions: {
     alignSelf: "flex-end",
@@ -431,7 +372,6 @@ const PodcastEpisodeLiveProgress = memo(function PodcastEpisodeLiveProgress({
 
 export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   item,
-  showCompletedLabel = true,
   feedImageUrl,
   feedImageSourceUrl,
   transcriptStatus,
@@ -465,16 +405,6 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
     [feedImageSourceUrl, feedImageUrl, item],
   );
   const mergedTranscriptStatus = transcriptStatus || item.transcript_status;
-  const transcriptMeta = getTranscriptMeta(
-    mergedTranscriptStatus,
-    {
-      accent: colors.action.primaryBg,
-      danger: colors.status.error,
-      muted: colors.text.muted,
-      success: colors.status.success,
-    },
-    t,
-  );
   const transcriptAction = getPodcastTranscriptAction(mergedTranscriptStatus);
   const { effectivePosition, progressPercent, isFinished } =
     resolvePodcastEpisodeProgress({
@@ -499,18 +429,14 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
         ? t("podcast:feed.episodeState.downloadPaused")
         : isOffline
           ? t("podcast:feed.episodeState.offline")
-          : isFinished
-            ? showCompletedLabel
-              ? t("podcast:feed.episodeState.completed")
-              : ""
-            : effectivePosition > 0
-              ? t("podcast:feed.episodeState.progress", {
-                  progress: formatter.formatNumber(progressPercent / 100, {
-                    style: "percent",
-                    maximumFractionDigits: 0,
-                  }),
-                })
-              : "";
+          : !isFinished && effectivePosition > 0
+            ? t("podcast:feed.episodeState.progress", {
+                progress: formatter.formatNumber(progressPercent / 100, {
+                  style: "percent",
+                  maximumFractionDigits: 0,
+                }),
+              })
+            : "";
   const staticMetadataLabels = useMemo(
     () => [
       item.published_at
@@ -601,7 +527,16 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
         mergedTranscriptStatus === "processing" ? (
           <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
         ) : (
-          <BookOpen size={15} color={transcriptMeta.iconColor} />
+          <BookOpen
+            size={15}
+            color={
+              transcriptAction.kind === "open"
+                ? colors.status.success
+                : transcriptAction.kind === "retry"
+                  ? colors.status.error
+                  : colors.text.muted
+            }
+          />
         ),
       onPress: () => {
         onIntensiveEpisode(item);
@@ -713,20 +648,6 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
 
         <View style={themedStyles.episodeFooter}>
           <View
-            style={themedStyles.episodeTranscriptStatus}
-            testID={`${rowTestID}-transcript-status`}
-          >
-            <Text
-              numberOfLines={1}
-              style={[
-                themedStyles.episodeTranscriptLabel,
-                { color: transcriptMeta.labelColor } as TextStyle,
-              ]}
-            >
-              {transcriptMeta.label}
-            </Text>
-          </View>
-          <View
             style={themedStyles.episodeActions}
             testID={`${rowTestID}-actions`}
           >
@@ -769,7 +690,6 @@ function areEpisodeRowsEqual(
 ) {
   return (
     prev.item === next.item &&
-    prev.showCompletedLabel === next.showCompletedLabel &&
     prev.feedImageUrl === next.feedImageUrl &&
     prev.feedImageSourceUrl === next.feedImageSourceUrl &&
     prev.transcriptStatus === next.transcriptStatus &&
@@ -834,7 +754,6 @@ export const PodcastDetailView = ({
   } = usePodcastStyles();
   const themedStyles = useThemedStyles(styles);
   const { feed, episodes } = data;
-  const showCompletedLabel = progressFilter !== "finished" || isUpdating;
   const feedArtworkUrl = resolvePodcastArtworkImageUrl(feed, resolveAssetUrl);
   const feedImageSourceUrl = resolvePodcastArtworkSourceUrl(feed);
   const [localSearchInput, setLocalSearchInput] = useState("");
@@ -1146,7 +1065,6 @@ export const PodcastDetailView = ({
     () => ({
       currentEpisodeId,
       isUpdating,
-      showCompletedLabel,
       isCurrentEpisodePlaying: Boolean(isCurrentEpisodePlaying),
       isCurrentEpisodeBuffering: Boolean(isCurrentEpisodeBuffering),
       offlineEpisodeIds,
@@ -1163,7 +1081,6 @@ export const PodcastDetailView = ({
       isCurrentEpisodeBuffering,
       isCurrentEpisodePlaying,
       offlineEpisodeIds,
-      showCompletedLabel,
     ],
   );
 
@@ -1180,7 +1097,6 @@ export const PodcastDetailView = ({
         >
           <PodcastEpisodeRow
             item={item}
-            showCompletedLabel={showCompletedLabel}
             feedImageUrl={feedArtworkUrl}
             feedImageSourceUrl={feedImageSourceUrl}
             transcriptStatus={transcriptStatus?.[item.id]}
@@ -1229,7 +1145,6 @@ export const PodcastDetailView = ({
       onDownloadEpisode,
       onPlayEpisode,
       onToggleFavorite,
-      showCompletedLabel,
       transcriptStatus,
     ],
   );

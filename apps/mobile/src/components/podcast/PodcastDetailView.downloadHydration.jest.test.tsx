@@ -3,6 +3,7 @@ import { ScrollView, Text, View, StyleSheet } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
 
+import { colorTokensByTheme } from "../../styles/tokens";
 import { PodcastDetailView, PodcastEpisodeRow } from "./PodcastDetailView";
 
 jest.mock("lucide-react-native", () => {
@@ -191,7 +192,7 @@ describe("PodcastDetailView download hydration", () => {
     });
   });
 
-  it("hides completion only in the settled Finished filter and restores it in All", () => {
+  it("keeps finished styling and actions without completion or transcript labels", () => {
     const finishedDetail = {
       ...detail,
       episodes: [{ ...episode, is_finished: true }],
@@ -199,6 +200,7 @@ describe("PodcastDetailView download hydration", () => {
     const props = {
       data: finishedDetail as never,
       onPlayEpisode: jest.fn(),
+      onIntensiveEpisode: jest.fn(),
       onProgressFilterChange: jest.fn(),
     };
     const view = render(<PodcastDetailView {...props} progressFilter="all" />);
@@ -207,23 +209,45 @@ describe("PodcastDetailView download hydration", () => {
         layout: { height: 800, width: 390, x: 0, y: 0 },
       },
     });
-    // LegendList's native layout readiness is separate from this copy contract.
-    expect(screen.getByText(/Completed/)).toBeOnTheScreen();
 
-    view.rerender(
-      <PodcastDetailView {...props} progressFilter="finished" isUpdating />,
-    );
-    expect(
-      screen.getByText(/Completed/, { includeHiddenElements: true }),
-    ).toBeTruthy();
+    for (const state of [
+      { progressFilter: "all", transcript: "none" },
+      {
+        progressFilter: "finished",
+        transcript: "processing",
+        isUpdating: true,
+      },
+      { progressFilter: "finished", transcript: "failed" },
+      { progressFilter: "all", transcript: "completed" },
+    ] as const) {
+      view.rerender(
+        <PodcastDetailView
+          {...props}
+          progressFilter={state.progressFilter}
+          isUpdating={"isUpdating" in state && state.isUpdating}
+          transcriptStatus={{ [episode.id]: state.transcript }}
+        />,
+      );
+      expect(
+        screen.getByText(episode.title, { includeHiddenElements: true }),
+      ).toHaveStyle({ color: colorTokensByTheme.light.text.muted });
+      expect(
+        screen.queryByText(
+          /Completed|No Transcript|Transcript Failed|Transcript Ready|Transcribing/i,
+          { includeHiddenElements: true },
+        ),
+      ).toBeNull();
+    }
 
-    view.rerender(<PodcastDetailView {...props} progressFilter="finished" />);
-    expect(screen.getByText(episode.title)).toBeOnTheScreen();
     expect(screen.getByText("10 min")).toBeOnTheScreen();
-    expect(screen.queryByText(/Completed/)).toBeNull();
-
-    view.rerender(<PodcastDetailView {...props} progressFilter="all" />);
-    expect(screen.getByText(/Completed/)).toBeOnTheScreen();
+    fireEvent.press(
+      screen.getByTestId(
+        `podcast-detail-episode-row-${episode.id}-action-intensive`,
+      ),
+    );
+    expect(props.onIntensiveEpisode).toHaveBeenCalledWith(
+      finishedDetail.episodes[0],
+    );
   });
 
   it("keeps offline status visible in Finished when persisted downloads hydrate", async () => {

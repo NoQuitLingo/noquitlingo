@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { Button } from "../../components/ui";
@@ -41,12 +40,6 @@ function DownloadedEpisode() {
       onSwipedEpisodeChange={noop}
       showSwipeHint={false}
       showTranscriptActionHint={false}
-      showTranscriptBadge={false}
-      transcriptStatusIconKind="minus"
-      transcriptBadgeMeta={{
-        label: message("podcast:feed.transcript.generate"),
-        className: "",
-      }}
       onPlay={noop}
       onToggleFavorite={noop}
       onOpenPlaylist={noop}

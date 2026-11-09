@@ -1,15 +1,6 @@
 import type { MouseEvent, ReactNode, Ref } from "react";
-import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import {
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  CheckCheck,
-  Heart,
-  ListPlus,
-  Loader2,
-} from "lucide-react";
+import { Clock, CheckCheck, Heart, ListPlus } from "lucide-react";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import {
@@ -24,7 +15,6 @@ import {
   PODCAST_EPISODE_ROW_CONTENT_CLASS,
 } from "../../components/podcast/podcastEpisodeListStyles";
 import type { SwipeAction } from "../../components/podcast/episodeSwipeShared";
-import type { TranscriptIconKind } from "../../components/podcast/transcriptStatus";
 import {
   formatDate,
   formatDuration,
@@ -75,9 +65,6 @@ interface PodcastEpisodeListItemProps {
   onSwipedEpisodeChange: (id: number | string | null) => void;
   showSwipeHint: boolean;
   showTranscriptActionHint: boolean;
-  showTranscriptBadge?: boolean;
-  transcriptStatusIconKind: TranscriptIconKind;
-  transcriptBadgeMeta: { label: MessageDescriptor; className: string };
   onPlay: () => void;
   onToggleFavorite: () => void;
   onOpenPlaylist: () => void;
@@ -107,16 +94,13 @@ export default function PodcastEpisodeListItem({
   onSwipedEpisodeChange,
   showSwipeHint,
   showTranscriptActionHint,
-  showTranscriptBadge,
-  transcriptStatusIconKind,
-  transcriptBadgeMeta,
   onPlay,
   onToggleFavorite,
   onOpenPlaylist,
   intensiveListeningButton,
   downloadButton,
 }: PodcastEpisodeListItemProps) {
-  const { formatMessage, formatter, t } = useI18n();
+  const { formatter, t } = useI18n();
   const episodeImageSource =
     cleanOptionalString(episode.artwork?.image_url) ||
     cleanOptionalString(episode.image_url);
@@ -134,8 +118,6 @@ export default function PodcastEpisodeListItem({
       : undefined) ||
     resolveListCoverImageUrl(episode) ||
     resolveListCoverImageUrl({ image_url: feedImageUrl });
-  const shouldShowTranscriptBadge =
-    showTranscriptBadge ?? transcriptStatusIconKind !== "minus";
 
   return (
     <div ref={itemRef}>
@@ -212,20 +194,6 @@ export default function PodcastEpisodeListItem({
                       episode.chapters.length,
                     ),
                   })}
-                </span>
-              )}
-              {shouldShowTranscriptBadge && (
-                <span
-                  className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
-                >
-                  {transcriptStatusIconKind === "loader" ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : transcriptStatusIconKind === "alert" ? (
-                    <AlertCircle className="w-3 h-3" />
-                  ) : (
-                    <CheckCircle2 className="w-3 h-3" />
-                  )}
-                  {formatMessage(transcriptBadgeMeta.label)}
                 </span>
               )}
               {showTranscriptActionHint && (

@@ -88,11 +88,8 @@ import {
   getTranscriptDesktopButtonClass,
   getTranscriptActionIconKind,
   getTranscriptActionMeta,
-  getTranscriptBadgeMeta,
-  getTranscriptStatusIconKind,
   isTranscriptActiveStatus,
   resolveTranscriptVisualState,
-  shouldRenderTranscriptBadge,
   shouldRenderTranscriptSpinner,
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
@@ -1842,13 +1839,7 @@ export default function PodcastFeedDetailView() {
               const transcriptActionMeta = getTranscriptActionMeta(
                 episodeTranscriptStatus,
               );
-              const transcriptBadgeMeta = getTranscriptBadgeMeta(
-                episodeTranscriptStatus,
-              );
               const transcriptActionIconKind = getTranscriptActionIconKind(
-                episodeTranscriptStatus,
-              );
-              const transcriptStatusIconKind = getTranscriptStatusIconKind(
                 episodeTranscriptStatus,
               );
               const mobileTranscriptPressHandlers =
@@ -1980,11 +1971,6 @@ export default function PodcastFeedDetailView() {
                     transcriptHintEpisodeId === episode.id &&
                     episodeTranscriptStatus === "completed"
                   }
-                  showTranscriptBadge={shouldRenderTranscriptBadge(
-                    episodeTranscriptStatus,
-                  )}
-                  transcriptStatusIconKind={transcriptStatusIconKind}
-                  transcriptBadgeMeta={transcriptBadgeMeta}
                   onPlay={() => handlePlayEpisode(episode)}
                   onToggleFavorite={() => void handleToggleFavorite(episode.id)}
                   onOpenPlaylist={() => setPlaylistDialogEpisode(episode)}
