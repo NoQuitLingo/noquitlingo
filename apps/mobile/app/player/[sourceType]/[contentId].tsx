@@ -16,7 +16,6 @@ import {
   FlatList,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -205,9 +204,6 @@ const playerRouteStyles = createThemedStyles(({ colors }) => ({
   studyBasketHeaderButtonActive: {
     backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
     borderColor: rgbaToken(colors.action.primaryBgRgb, 0.35),
-  },
-  studyBasketScroll: {
-    backgroundColor: colors.surface.card,
   },
   studyBasketSurface: {
     backgroundColor: colors.surface.card,
@@ -1063,6 +1059,26 @@ export default function UnifiedPlayerRoute() {
     clipPlanOpenContentKey === `podcast:${contentId}`;
   const podcastClipCandidateCount =
     podcastClipPlanController.data.plan?.candidate_count ?? 0;
+
+  // Keep the list boundary stable on playback ticks, including with Clips open.
+  const studyBasketListHeader = useMemo(
+    () =>
+      podcastClipPlanVisible ? (
+        <PodcastClipPlanCardView controller={podcastClipPlanController} />
+      ) : null,
+    [
+      podcastClipPlanVisible,
+      podcastClipPlanController.data.coverage,
+      podcastClipPlanController.data.plan,
+      podcastClipPlanController.data.snapshot,
+      podcastClipPlanController.data.loading,
+      podcastClipPlanController.data.saveState,
+      podcastClipPlanController.data.error,
+      podcastClipPlanController.actions.setCoverage,
+      podcastClipPlanController.actions.load,
+      podcastClipPlanController.actions.save,
+    ],
+  );
 
   const selectedSegment = useMemo(
     () =>
@@ -2270,7 +2286,59 @@ export default function UnifiedPlayerRoute() {
     await seekWithActivity(millis / 1000, "seek", "progress_bar");
   });
 
-  const removeUnclearMark = (markId: string) => {
+  const focusBasketLookup = useEventCallback((item: LookupItem) => {
+    const target = adjustedSegments.find(
+      (segment) => segment.segmentIndex === item.sentenceIndex,
+    );
+    if (!target) return;
+    followTranscriptSegment(target.id);
+    setSelectedSegmentId(target.id);
+    void seekWithActivity(target.startTime, "touch", "study_basket_lookup");
+  });
+  const removeBasketLookup = useEventCallback((key: string) => {
+    setLookupItems((previous) => previous.filter((item) => item.key !== key));
+  });
+  const focusBasketBookmark = useEventCallback((item: BookmarkedSentence) => {
+    followTranscriptSegment(item.id);
+    setSelectedSegmentId(item.id);
+    void seekWithActivity(item.startTime, "touch", "study_basket_bookmark");
+  });
+  const removeBasketBookmark = useEventCallback((id: string) => {
+    setBookmarkedSentences((previous) =>
+      previous.filter((entry) => entry.id !== id),
+    );
+  });
+  const playBasketUnclearMark = useEventCallback(
+    (mark: UnclearMark, playbackRate: number = 1) => {
+      const target = findSegmentForMark(mark);
+      if (!target) {
+        showNativeNotice({
+          message: describeMessage("player:errors.selectTranscriptReplay"),
+          tone: "warning",
+        });
+        return;
+      }
+      setAudioPlaybackRate(playbackRate);
+      if (normalizedSourceType === "podcast") {
+        setPodcastSpeed(playbackRate);
+      }
+      setUnclearMarks((previous) =>
+        previous.map((entry) =>
+          entry.id === mark.id
+            ? { ...entry, jumpCount: (entry.jumpCount ?? 0) + 1 }
+            : entry,
+        ),
+      );
+      void startSegmentReplay(
+        target,
+        target.id,
+        "button",
+        "unclear_mark_replay",
+      );
+    },
+  );
+
+  const removeUnclearMark = useEventCallback((markId: string) => {
     setUnclearMarks((prev) => prev.filter((mark) => mark.id !== markId));
     trackEvent({
       event_name: "unified_player_remove_unclear",
@@ -2280,7 +2348,7 @@ export default function UnifiedPlayerRoute() {
       content_id: contentId,
       attributes: { mark_id: markId },
     });
-  };
+  });
 
   const addSelectionToBasket = () => {
     const targetSegment = actionSegment;
@@ -3870,86 +3938,19 @@ export default function UnifiedPlayerRoute() {
             </View>
           </View>
 
-          <ScrollView
-            style={themedPlayerRouteStyles.studyBasketScroll}
-            contentContainerStyle={{
-              paddingHorizontal: 12,
-              paddingTop: 12,
-              paddingBottom: 20,
-            }}
-          >
-            {podcastClipPlanVisible ? (
-              <PodcastClipPlanCardView controller={podcastClipPlanController} />
-            ) : null}
-            <StudyBasketDrawerContent
-              transcriptVisibility={transcriptVisibility}
-              lookupItems={lookupItems}
-              bookmarkedSentences={bookmarkedSentences}
-              unclearMarks={unclearMarks}
-              onFocusLookup={(item) => {
-                const target = adjustedSegments.find(
-                  (segment) => segment.segmentIndex === item.sentenceIndex,
-                );
-                if (!target) return;
-                followTranscriptSegment(target.id);
-                setSelectedSegmentId(target.id);
-                void seekWithActivity(
-                  target.startTime,
-                  "touch",
-                  "study_basket_lookup",
-                );
-              }}
-              onRemoveLookup={(key) =>
-                setLookupItems((prev) =>
-                  prev.filter((item) => item.key !== key),
-                )
-              }
-              onFocusBookmark={(item) => {
-                followTranscriptSegment(item.id);
-                setSelectedSegmentId(item.id);
-                void seekWithActivity(
-                  item.startTime,
-                  "touch",
-                  "study_basket_bookmark",
-                );
-              }}
-              onRemoveBookmark={(id) =>
-                setBookmarkedSentences((prev) =>
-                  prev.filter((entry) => entry.id !== id),
-                )
-              }
-              onPlayUnclearMark={(mark, playbackRate = 1) => {
-                const target = findSegmentForMark(mark);
-                if (!target) {
-                  showNativeNotice({
-                    message: describeMessage(
-                      "player:errors.selectTranscriptReplay",
-                    ),
-                    tone: "warning",
-                  });
-                  return;
-                }
-                setAudioPlaybackRate(playbackRate);
-                if (normalizedSourceType === "podcast") {
-                  setPodcastSpeed(playbackRate);
-                }
-                setUnclearMarks((previous) =>
-                  previous.map((entry) =>
-                    entry.id === mark.id
-                      ? { ...entry, jumpCount: (entry.jumpCount ?? 0) + 1 }
-                      : entry,
-                  ),
-                );
-                void startSegmentReplay(
-                  target,
-                  target.id,
-                  "button",
-                  "unclear_mark_replay",
-                );
-              }}
-              onRemoveUnclearMark={removeUnclearMark}
-            />
-          </ScrollView>
+          <StudyBasketDrawerContent
+            header={studyBasketListHeader}
+            transcriptVisibility={transcriptVisibility}
+            lookupItems={lookupItems}
+            bookmarkedSentences={bookmarkedSentences}
+            unclearMarks={unclearMarks}
+            onFocusLookup={focusBasketLookup}
+            onRemoveLookup={removeBasketLookup}
+            onFocusBookmark={focusBasketBookmark}
+            onRemoveBookmark={removeBasketBookmark}
+            onPlayUnclearMark={playBasketUnclearMark}
+            onRemoveUnclearMark={removeUnclearMark}
+          />
         </View>
       </NativeBottomSheet>
 

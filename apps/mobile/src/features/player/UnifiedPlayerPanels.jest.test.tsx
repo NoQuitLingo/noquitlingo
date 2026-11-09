@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { FlatList, StyleSheet, Text } from "react-native";
+import { useState } from "react";
 
 import { nativeWindFallbacksByTheme } from "../../styles/nativeWindFallbacks";
 import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
@@ -18,10 +19,105 @@ jest.mock("lucide-react-native", () => ({
   Trash2: () => null,
 }));
 
+function StatefulBasketHeader() {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <Text
+      accessibilityRole="button"
+      accessibilityLabel="Toggle clip details"
+      onPress={() => setExpanded(!expanded)}
+    >
+      {expanded ? "Expanded clip details" : "Collapsed clip details"}
+    </Text>
+  );
+}
+
 describe("StudyBasketDrawerContent", () => {
-  it("shows one category at a time with counts and selected tab semantics", () => {
+  it("bounds category mounts while retaining all rows and reaching the last saved sentence", async () => {
+    jest.useFakeTimers();
+    try {
+      const onFocusBookmark = jest.fn();
+      const props = {
+        lookupItems: Array.from({ length: 40 }, (_, index) => ({
+          key: `word-${index}`,
+          kind: "word" as const,
+          text: `Lookup ${index}`,
+          sentence: "A lookup context.",
+          sentenceIndex: index,
+          sourceId: "podcast:1:1",
+          count: 1,
+        })),
+        bookmarkedSentences: Array.from({ length: 40 }, (_, index) => ({
+          id: `saved-${index}`,
+          text: `Saved sentence ${index}.`,
+          startTime: index,
+          endTime: index + 1,
+          segmentIndex: index,
+        })),
+        unclearMarks: Array.from({ length: 40 }, (_, index) => ({
+          id: `mark-${index}`,
+          text: `Unclear sentence ${index}.`,
+          markTime: index,
+        })),
+        onFocusLookup: jest.fn(),
+        onRemoveLookup: jest.fn(),
+        onFocusBookmark,
+        onRemoveBookmark: jest.fn(),
+        onPlayUnclearMark: jest.fn(),
+        onRemoveUnclearMark: jest.fn(),
+      };
+      render(<StudyBasketDrawerContent {...props} />);
+      for (const [category, prefix] of [
+        ["Lookups", "lookup"],
+        ["Unclear Marks", "unclear"],
+        ["Saved Sentences", "saved"],
+      ]) {
+        fireEvent.press(screen.getByRole("tab", { name: `${category} (40)` }));
+        const rows = screen.getAllByTestId(
+          new RegExp(`^study-basket-${prefix}-(?!play-)`),
+        );
+        expect(rows.length).toBeGreaterThan(0);
+        expect(rows.length).toBeLessThan(20);
+        expect(screen.UNSAFE_getByType(FlatList).props.data).toHaveLength(40);
+      }
+
+      const list = screen.getByTestId("study-basket-list");
+      fireEvent(list, "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 300 } },
+      });
+      screen.getAllByTestId(/^study-basket-saved-/).forEach((row, index) => {
+        fireEvent(row, "layout", {
+          nativeEvent: {
+            layout: { x: 0, y: index * 100, width: 390, height: 100 },
+          },
+        });
+      });
+      fireEvent(list, "contentSizeChange", 390, 4000);
+      fireEvent.scroll(list, {
+        nativeEvent: {
+          contentOffset: { x: 0, y: 3800 },
+          contentSize: { width: 390, height: 4000 },
+          layoutMeasurement: { width: 390, height: 300 },
+        },
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+      fireEvent.press(
+        screen.getByLabelText("Open saved sentence Saved sentence 39."),
+      );
+      expect(onFocusBookmark).toHaveBeenCalledWith(
+        props.bookmarkedSentences[39],
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("shows one category at a time while preserving header state and selected tab semantics", () => {
     render(
       <StudyBasketDrawerContent
+        header={<StatefulBasketHeader />}
         lookupItems={[
           {
             key: "lookup-1",
@@ -58,6 +154,9 @@ describe("StudyBasketDrawerContent", () => {
       />,
     );
 
+    fireEvent.press(
+      screen.getByRole("button", { name: "Toggle clip details" }),
+    );
     const sections = [
       { name: "Lookups (1)", content: "mobile lookup" },
       { name: "Saved Sentences (1)", content: "Unique mobile saved sentence." },
@@ -70,6 +169,7 @@ describe("StudyBasketDrawerContent", () => {
         screen.getByRole("tab", { name: section.name, selected: true }),
       ).toBeTruthy();
       expect(screen.getByText(section.content)).toBeVisible();
+      expect(screen.getByText("Expanded clip details")).toBeVisible();
       for (const other of sections.filter((item) => item !== section)) {
         expect(screen.queryByText(other.content)).toBeNull();
       }

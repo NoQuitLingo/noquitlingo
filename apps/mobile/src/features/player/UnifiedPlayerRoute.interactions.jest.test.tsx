@@ -574,6 +574,45 @@ it.each(["lookup", "saved sentence"])(
   },
 );
 
+it("keeps the basket list unchanged on playback ticks while actions use the latest transcript", async () => {
+  const player = await renderPlayer();
+  fireEvent.press(
+    screen.getAllByRole("button", { name: "Masked transcript sentence" })[0],
+  );
+  fireEvent.press(screen.getByText("listening"), {
+    stopPropagation: jest.fn(),
+  });
+  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  const basketList = () =>
+    screen
+      .UNSAFE_getAllByType(FlatList)
+      .find((list) => list.props.testID === "study-basket-list")!;
+  const header = basketList().props.ListHeaderComponent;
+  const renderItem = basketList().props.renderItem;
+  await player.tick(3.25);
+  await player.tick(3.5);
+  expect(basketList().props.ListHeaderComponent).toBe(header);
+  expect(basketList().props.renderItem).toBe(renderItem);
+
+  const previousSegments = mockContent.adjustedSegments;
+  try {
+    mockContent.adjustedSegments = segments.map((segment) => ({
+      ...segment,
+      startTime: segment.startTime + 2,
+      endTime: segment.endTime + 2,
+    }));
+    await player.tick(3.75);
+    await act(async () => {
+      fireEvent.press(
+        screen.getByRole("button", { name: "Open lookup listening" }),
+      );
+    });
+    expect(mockSeek).toHaveBeenLastCalledWith(2);
+  } finally {
+    mockContent.adjustedSegments = previousSegments;
+  }
+});
+
 it("pauses auto-follow and failed-index retries after browsing and resumes with Back to playing", async () => {
   const player = await renderPlayer();
   const list = screen.getByTestId("intensive-transcript");
