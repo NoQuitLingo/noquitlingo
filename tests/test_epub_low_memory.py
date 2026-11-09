@@ -762,3 +762,85 @@ def test_disk_tag_paths_handle_unwrapped_roots_and_append_fallback():
         assert list(document_parser._build_tag_paths(root).values()) == expected
     finally:
         dispose_dom(soup)
+
+
+def test_scratch_reader_stops_after_store_close_with_prefetched_records():
+    import sqlite3
+
+    scratch = EpubScratch()
+    iterator = iter(scratch.sequence(range(300)))
+    assert next(iterator) == 0
+    scratch.close()
+    try:
+        with pytest.raises(sqlite3.ProgrammingError):
+            next(iterator)
+    finally:
+        iterator.close()
+
+
+def test_scratch_reader_encoded_pages_are_bounded_and_allow_one_large_record(
+    monkeypatch,
+):
+    import sqlite3
+    from app.services.content_providers.epub import scratch as scratch_module
+
+    observed_pages = []
+
+    class Cursor(sqlite3.Cursor):
+        def fetchmany(self, size=1):
+            rows = super().fetchmany(size)
+            if rows:
+                observed_pages.append([len(row[0]) for row in rows])
+            return rows
+
+        def fetchone(self):
+            row = super().fetchone()
+            if row is not None and isinstance(row[0], bytes):
+                observed_pages.append([len(row[0])])
+            return row
+
+    class Connection(sqlite3.Connection):
+        def execute(self, *args, **kwargs):
+            return self.cursor(Cursor).execute(*args, **kwargs)
+
+    monkeypatch.setattr(
+        scratch_module,
+        "open_scratch_database",
+        lambda: sqlite3.connect(":memory:", factory=Connection),
+    )
+    scratch = EpubScratch()
+    try:
+        for expected in (
+            [("row", i, "x" * 2000) for i in range(200)],
+            ["large" * 30000, "small", "last"],
+        ):
+            sequence = scratch.sequence(expected)
+            assert list(sequence) == expected
+            assert list(sequence[1:-1]) == expected[1:-1]
+        assert observed_pages
+        for lengths in observed_pages:
+            assert len(lengths) == 1 or sum(lengths) <= 64 * 1024
+    finally:
+        scratch.close()
+
+
+def test_scratch_sequence_creation_streams_same_store_values_and_recovers_from_failure():
+    scratch = EpubScratch()
+    try:
+        source = scratch.sequence([2, 4, 6])
+        copied = scratch.sequence(value + 1 for value in source)
+        assert list(copied) == [3, 5, 7]
+        assert len(copied) == 3
+        assert list(source) == [2, 4, 6]
+        assert list(scratch.sequence(iter(()))) == []
+
+        def broken():
+            yield "first"
+            raise ValueError("producer failed")
+
+        with pytest.raises(ValueError, match="producer failed"):
+            scratch.sequence(broken())
+        assert list(scratch.sequence(["still usable"])) == ["still usable"]
+        assert list(source) == [2, 4, 6]
+    finally:
+        scratch.close()

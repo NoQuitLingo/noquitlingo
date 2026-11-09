@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copyreg
 import io
+from itertools import chain
 import os
 from pathlib import Path
 import pickle
@@ -101,8 +102,25 @@ class EpubScratch:
         with self.lock:
             self.next_collection += 1
             result = DiskSequence[T](self, self.next_collection)
-            for value in values:
-                result.append(value)
+            values = iter(values)
+            try:
+                first = next(values)
+            except StopIteration:
+                return result
+
+            def records():
+                for value in chain((first,), values):
+                    encoded = _encode(value)
+                    yield (result.collection, result.length, None, encoded)
+                    # executemany resumes after insertion. Maintain both pieces
+                    # of collection metadata that append normally updates.
+                    result.length += 1
+                    if len(encoded) > result._max_record_bytes:
+                        result._max_record_bytes = len(encoded)
+
+            self.connection.executemany(
+                "INSERT INTO records VALUES (?, ?, ?, ?)", records()
+            )
             return result
 
     def text(self, value: str) -> DiskText:
@@ -143,6 +161,7 @@ class DiskSequence(Sequence[T], Generic[T]):
         self.collection = collection
         self.length = 0
         self.sorted = False
+        self._max_record_bytes = 0
 
     def append(self, value: T, *, sort_key: int | None = None) -> None:
         encoded = _encode(value)
@@ -157,6 +176,8 @@ class DiskSequence(Sequence[T], Generic[T]):
                 (self.collection, self.length, sort_key, encoded),
             )
             self.length += 1
+            if len(encoded) > self._max_record_bytes:
+                self._max_record_bytes = len(encoded)
 
     def sort(self, *, key) -> None:
         with self.store.lock:
@@ -201,10 +222,22 @@ class DiskSequence(Sequence[T], Generic[T]):
         try:
             while True:
                 with self.store.lock:
-                    row = cursor.fetchone()
-                if row is None:
+                    # Bound retained encoded payload, not whole decoded objects.
+                    # An individual oversized record keeps the old one-row path.
+                    page_size = min(
+                        128, max(1, (64 * 1024) // max(1, self._max_record_bytes))
+                    )
+                    rows = cursor.fetchmany(page_size)
+                if not rows:
                     break
-                yield pickle.loads(row[0])
+                for row in rows:
+                    with self.store.lock:
+                        if cursor not in self.store._readers:
+                            cursor.fetchone()  # Preserve closed-cursor failure.
+                        # Also reject a directly closed backing connection before
+                        # delivering a prefetched row.
+                        _ = self.store.connection.in_transaction
+                    yield pickle.loads(row[0])
         finally:
             with self.store.lock:
                 if cursor in self.store._readers:
