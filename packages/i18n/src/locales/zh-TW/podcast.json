@@ -488,8 +488,6 @@
   "intensive": {
     "backToEpisode": "返回單集",
     "sessionTools": "工作階段工具",
-    "settingsSavedHint": "標記行為會儲存到設定中。",
-    "saved": "已儲存",
     "replayAfterMark": "標記後重播",
     "replayDescription": "回到目前窗口起點，並按所選總次數播放。",
     "replayCount": "重播次數",

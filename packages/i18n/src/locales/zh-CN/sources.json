@@ -76,7 +76,6 @@
         "description": "使用所选学习模式打开这个项目。"
       },
       "sectionTitle": "学习模式",
-      "selectToStart": "选择后开始",
       "none": "没有可用模式。"
     },
     "index": {
@@ -106,7 +105,6 @@
       "notReadyDetail": "这本书的阅读模式尚未就绪。",
       "statusA11y": "索引状态：{{status}}"
     },
-    "fallbackSummary": "本地资料库项目已可用于学习。",
     "noTimestamp": "没有本地时间",
     "actions": {
       "back": "返回资料库",

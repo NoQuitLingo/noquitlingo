@@ -84,7 +84,6 @@
         "description": "Ouvrez cet élément dans le mode d’apprentissage sélectionné."
       },
       "sectionTitle": "Modes d’étude",
-      "selectToStart": "Sélectionnez pour commencer",
       "none": "Aucun mode disponible."
     },
     "index": {
@@ -114,7 +113,6 @@
       "notReadyDetail": "Ce livre n’est pas encore prêt pour les modes de lecture.",
       "statusA11y": "État de l’indexation : {{status}}"
     },
-    "fallbackSummary": "Élément de la bibliothèque locale prêt pour l’apprentissage.",
     "noTimestamp": "Aucun horodatage local",
     "actions": {
       "back": "Retour à la bibliothèque",

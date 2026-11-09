@@ -533,8 +533,6 @@
   "intensive": {
     "backToEpisode": "العودة إلى الحلقة",
     "sessionTools": "أدوات الجلسة",
-    "settingsSavedHint": "يُحفظ سلوك العلامة في «الإعدادات».",
-    "saved": "محفوظ",
     "replayAfterMark": "الإعادة بعد وضع العلامة",
     "replayDescription": "أعد النطاق الحالي إلى الوراء وشغّله بالعدد الإجمالي المحدد.",
     "replayCount": "عدد مرات الإعادة",

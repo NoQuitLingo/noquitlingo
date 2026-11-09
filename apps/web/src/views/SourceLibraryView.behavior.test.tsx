@@ -682,6 +682,52 @@ describe("SourceLibraryView", () => {
     ).toBeNull();
   });
 
+  it.each([
+    undefined,
+    "   ",
+    "Local EPUB resource",
+    "Local PDF resource",
+    "Local book resource",
+    "Local library item ready for learning.",
+    "Local MOBI resource. Conversion to EPUB is required before reading.",
+    "Local AZW resource. Conversion to EPUB is required before reading.",
+    "Local AZW3 resource. Conversion to EPUB is required before reading.",
+  ])("omits the placeholder or missing book summary %s", (summary) => {
+    render(
+      <LocalShelfDetail
+        activeSourceType="reading"
+        item={shelfBook(11, "book", "A Book", { summary })}
+        onBack={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+    const header = screen
+      .getByRole("heading", { name: "A Book" })
+      .closest("header")!;
+    expect(within(header).getAllByRole("paragraph")).toHaveLength(1);
+    expect(screen.queryByText("Select to start")).toBeNull();
+    expect(screen.getByRole("button", { name: /Reading/i })).toBeVisible();
+  });
+
+  it("retains a real book summary", () => {
+    render(
+      <LocalShelfDetail
+        activeSourceType="reading"
+        item={shelfBook(11, "book", "A Book", {
+          summary:
+            "Local EPUB resources and the history of digital publishing.",
+        })}
+        onBack={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Local EPUB resources and the history of digital publishing.",
+      ),
+    ).toBeVisible();
+  });
+
   it("hides private load details and offers an inline retry", async () => {
     const user = userEvent.setup();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -813,11 +859,10 @@ describe("SourceLibraryView", () => {
         name: "Local Book",
       }),
     ).toBeVisible();
-    const detailSummary = screen.getByText(
-      "Local library item ready for learning.",
-    );
-    expect(detailSummary).toBeVisible();
-    expect(detailSummary.parentElement).toBe(detailHeader);
+    expect(
+      screen.queryByText("Local library item ready for learning."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Select to start")).not.toBeInTheDocument();
     expect(screen.queryByText("Back to Library")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Study Modes" })).toBeVisible();
 
@@ -2344,6 +2389,8 @@ describe("SourceLibraryView", () => {
               item_id: "drm-book",
               title: "DRM Book",
               item_type: "book",
+              summary:
+                "Local AZW3 resource. Conversion to EPUB is required before reading.",
               mode_capabilities: {
                 reading: "native",
                 sentence_study: "native",

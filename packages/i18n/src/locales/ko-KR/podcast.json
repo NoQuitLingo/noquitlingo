@@ -497,8 +497,6 @@
   "intensive": {
     "backToEpisode": "에피소드로 돌아가기",
     "sessionTools": "세션 도구",
-    "settingsSavedHint": "표시 동작은 설정에 저장됩니다.",
-    "saved": "저장됨",
     "replayAfterMark": "표시 후 다시 재생",
     "replayDescription": "현재 구간을 되감고 선택한 총횟수만큼 재생합니다.",
     "replayCount": "다시 재생 횟수",

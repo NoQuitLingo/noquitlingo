@@ -80,7 +80,6 @@
         "description": "選択した学習モードでこの項目を開きます。"
       },
       "sectionTitle": "学習モード",
-      "selectToStart": "選択して開始",
       "none": "利用できるモードがありません。"
     },
     "index": {
@@ -110,7 +109,6 @@
       "notReadyDetail": "この本はまだリーディングモードで開く準備ができていません。",
       "statusA11y": "インデックスの状態：{{status}}"
     },
-    "fallbackSummary": "学習できるローカルライブラリ項目です。",
     "noTimestamp": "ローカルの日時情報なし",
     "actions": {
       "back": "ライブラリに戻る",

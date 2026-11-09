@@ -160,7 +160,6 @@
   "basket": {
     "title": "學習籃",
     "shortTitle": "學習籃",
-    "description": "學習時收集查詢記錄、儲存的句子和未聽清標記。",
     "noContextSentence": "（無語境句子）",
     "noTranscriptText": "（無轉錄文字）",
     "lookups": "查詢記錄",
@@ -182,7 +181,6 @@
     "saveHint": "儲存所選句子，以便再次進入時繼續使用。",
     "backToPrevious": "返回之前的位置",
     "desktopMarkHint": "在桌面版按 M，或輕觸“標記”，即可標記未聽清的時刻（回退 {{seconds}} 秒）。",
-    "summary": "查詢：{{lookups}} | 句子：{{sentences}} | 未聽清：{{unclear}}",
     "open": "開啟學習籃",
     "close": "關閉學習籃",
     "expand": "展開學習籃",

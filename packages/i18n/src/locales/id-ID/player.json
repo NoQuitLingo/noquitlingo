@@ -157,7 +157,6 @@
   "basket": {
     "title": "Keranjang Belajar",
     "shortTitle": "Keranjang",
-    "description": "Kumpulkan riwayat pencarian, baris tersimpan, dan tanda belum jelas saat Anda belajar.",
     "noContextSentence": "(Tidak ada kalimat konteks)",
     "noTranscriptText": "(Tidak ada teks transkrip)",
     "lookups": "Pencarian",
@@ -178,7 +177,6 @@
     "saveHint": "Simpan kalimat yang dipilih agar tetap ada saat masuk kembali.",
     "backToPrevious": "Kembali ke Posisi Sebelumnya",
     "desktopMarkHint": "Tekan M di desktop atau ketuk Tandai untuk menandai momen yang belum jelas (mundur {{seconds}}d).",
-    "summary": "Pencarian: {{lookups}} | Kalimat: {{sentences}} | Belum jelas: {{unclear}}",
     "open": "Buka keranjang belajar",
     "close": "Tutup keranjang belajar",
     "expand": "Perluas keranjang belajar",

@@ -506,8 +506,6 @@
   "intensive": {
     "backToEpisode": "Retour à l’épisode",
     "sessionTools": "Outils de la session",
-    "settingsSavedHint": "Le comportement du marquage est enregistré dans les Paramètres.",
-    "saved": "Enregistré",
     "replayAfterMark": "Répéter après Marquer",
     "replayDescription": "Revenez au début de la fenêtre actuelle et lisez le nombre total sélectionné.",
     "replayCount": "Nombre de répétitions",

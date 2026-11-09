@@ -163,7 +163,6 @@
   "basket": {
     "title": "Cesta de estudo",
     "shortTitle": "Cesta",
-    "description": "Reúna o histórico de consultas, linhas salvas e marcas pouco claras enquanto estuda.",
     "noContextSentence": "(Sem frase de contexto)",
     "noTranscriptText": "(Sem texto da transcrição)",
     "lookups": "Consultas",
@@ -186,7 +185,6 @@
     "saveHint": "Salve uma frase selecionada para mantê-la quando entrar novamente.",
     "backToPrevious": "Voltar à posição anterior",
     "desktopMarkHint": "Pressione M no desktop ou toque em Marcar para sinalizar momentos pouco claros (volta {{seconds}}s).",
-    "summary": "Consultas: {{lookups}} | Frases: {{sentences}} | Pouco claras: {{unclear}}",
     "open": "Abrir cesta de estudo",
     "close": "Fechar cesta de estudo",
     "expand": "Expandir cesta de estudo",

@@ -80,7 +80,6 @@
         "description": "Öffnen Sie dieses Element im ausgewählten Lernmodus."
       },
       "sectionTitle": "Lernmodi",
-      "selectToStart": "Zum Starten auswählen",
       "none": "Kein Modus verfügbar."
     },
     "index": {
@@ -110,7 +109,6 @@
       "notReadyDetail": "Dieses Buch ist noch nicht für Lesemodi bereit.",
       "statusA11y": "Indexstatus: {{status}}"
     },
-    "fallbackSummary": "Lokales Bibliothekselement ist zum Lernen bereit.",
     "noTimestamp": "Kein lokaler Zeitstempel",
     "actions": {
       "back": "Zurück zur Bibliothek",

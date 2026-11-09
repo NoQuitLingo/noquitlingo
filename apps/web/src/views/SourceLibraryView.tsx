@@ -529,6 +529,17 @@ export function SourceLibraryMessageBanner({
   );
 }
 
+const localBookPlaceholderSummaries = new Set([
+  "Local EPUB resource",
+  "Local PDF resource",
+  "Local book resource",
+  "Local library item ready for learning.",
+  ...["MOBI", "AZW", "AZW3"].map(
+    (format) =>
+      `Local ${format} resource. Conversion to EPUB is required before reading.`,
+  ),
+]);
+
 function buildLocalShelfSourceCard({
   activeSourceType,
   item,
@@ -538,6 +549,7 @@ function buildLocalShelfSourceCard({
   item: SourceShelfItem;
   localization: SourceLibraryLocalization;
 }): SourceCard {
+  const summary = item.summary?.trim() ?? "";
   return {
     id: `local:${item.item_db_id}`,
     sourceType: getSourceTypeForShelf(activeSourceType),
@@ -545,7 +557,7 @@ function buildLocalShelfSourceCard({
     collectionId: getCollectionIdForShelf(activeSourceType),
     title: item.title,
     subtitle: formatShelfItemTime(item, localization),
-    summary: item.summary || localization.t("sources:library.fallbackSummary"),
+    summary: localBookPlaceholderSummaries.has(summary) ? "" : summary,
     stat: formatShelfItemTime(item, localization),
     coverGlyph: getShelfBookMonogram(item.title),
     coverTone: getShelfBookAccent(item.title),
@@ -636,9 +648,11 @@ export function LocalShelfDetail({
                 {item.title}
               </h1>
             </div>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-text-secondary sm:text-base">
-              {sourceCard.summary}
-            </p>
+            {sourceCard.summary ? (
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-text-secondary sm:text-base">
+                {sourceCard.summary}
+              </p>
+            ) : null}
           </header>
 
           {indexState ? (
@@ -654,9 +668,6 @@ export function LocalShelfDetail({
             <h2 className="text-lg font-bold text-text-primary">
               {t("sources:library.modes.sectionTitle")}
             </h2>
-            <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-              {t("sources:library.modes.selectToStart")}
-            </span>
           </div>
 
           {sourceModes.length > 0 ? (

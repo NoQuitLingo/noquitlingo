@@ -84,7 +84,6 @@
         "description": "Abre este elemento en el modo seleccionado."
       },
       "sectionTitle": "Modos de estudio",
-      "selectToStart": "Selecciona para comenzar",
       "none": "No hay un modo disponible."
     },
     "index": {
@@ -114,7 +113,6 @@
       "notReadyDetail": "Este libro todavía no está listo para los modos de lectura.",
       "statusA11y": "Estado del índice: {{status}}"
     },
-    "fallbackSummary": "Elemento de la biblioteca local listo para aprender.",
     "noTimestamp": "Sin fecha local",
     "actions": {
       "back": "Volver a la biblioteca",

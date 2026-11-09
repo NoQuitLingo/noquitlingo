@@ -497,8 +497,6 @@
   "intensive": {
     "backToEpisode": "Back to episode",
     "sessionTools": "Session tools",
-    "settingsSavedHint": "Mark behavior is saved to Settings.",
-    "saved": "Saved",
     "replayAfterMark": "Replay after Mark",
     "replayDescription": "Rewind the current window and play the selected total.",
     "replayCount": "Replay count",

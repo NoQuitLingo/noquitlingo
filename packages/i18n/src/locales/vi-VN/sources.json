@@ -76,7 +76,6 @@
         "description": "Mở mục này trong chế độ học đã chọn."
       },
       "sectionTitle": "Chế độ Học",
-      "selectToStart": "Chọn để bắt đầu",
       "none": "Không có chế độ khả dụng."
     },
     "index": {
@@ -106,7 +105,6 @@
       "notReadyDetail": "Sách này chưa sẵn sàng cho các chế độ đọc.",
       "statusA11y": "Trạng thái chỉ mục: {{status}}"
     },
-    "fallbackSummary": "Mục thư viện cục bộ đã sẵn sàng để học.",
     "noTimestamp": "Không có mốc thời gian cục bộ",
     "actions": {
       "back": "Quay lại Thư viện",

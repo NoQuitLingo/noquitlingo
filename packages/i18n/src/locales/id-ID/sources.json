@@ -76,7 +76,6 @@
         "description": "Buka item ini dalam mode belajar yang dipilih."
       },
       "sectionTitle": "Mode Belajar",
-      "selectToStart": "Pilih untuk memulai",
       "none": "Tidak ada mode tersedia."
     },
     "index": {
@@ -106,7 +105,6 @@
       "notReadyDetail": "Buku ini belum siap untuk mode membaca.",
       "statusA11y": "Status indeks: {{status}}"
     },
-    "fallbackSummary": "Item pustaka lokal siap untuk dipelajari.",
     "noTimestamp": "Tidak ada waktu lokal",
     "actions": {
       "back": "Kembali ke Pustaka",

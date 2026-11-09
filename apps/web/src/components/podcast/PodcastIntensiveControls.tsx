@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   Bookmark,
-  Check,
   Eye,
   EyeOff,
   Flag,
@@ -212,19 +211,10 @@ function PodcastSessionToolsPanel({
       data-session-tools-panel="true"
       className="absolute end-0 top-full z-40 mt-2 max-h-[calc(100dvh-5.5rem)] w-[22rem] overflow-y-auto rounded-xl border border-border bg-surface-card shadow-soft"
     >
-      <div className="flex items-center justify-between gap-3 px-4 py-3">
-        <div>
-          <p className="text-sm font-semibold text-text-primary">
-            {t("podcast:intensive.sessionTools")}
-          </p>
-          <p className="mt-0.5 text-[11px] text-text-muted">
-            {t("podcast:intensive.settingsSavedHint")}
-          </p>
-        </div>
-        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-text-muted">
-          <Check className="h-3.5 w-3.5" />
-          {t("podcast:intensive.saved")}
-        </span>
+      <div className="px-4 py-3">
+        <p className="text-sm font-semibold text-text-primary">
+          {t("podcast:intensive.sessionTools")}
+        </p>
       </div>
 
       <section

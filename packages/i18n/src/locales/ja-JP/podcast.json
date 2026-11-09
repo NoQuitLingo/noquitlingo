@@ -497,8 +497,6 @@
   "intensive": {
     "backToEpisode": "エピソードに戻る",
     "sessionTools": "セッションツール",
-    "settingsSavedHint": "マークの動作は設定に保存されます。",
-    "saved": "保存済み",
     "replayAfterMark": "マーク後にリプレイ",
     "replayDescription": "現在の範囲を巻き戻し、選択した合計回数を再生します。",
     "replayCount": "リプレイ回数",

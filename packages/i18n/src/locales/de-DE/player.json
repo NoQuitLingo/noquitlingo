@@ -160,7 +160,6 @@
   "basket": {
     "title": "Lernkorb",
     "shortTitle": "Korb",
-    "description": "Sammeln Sie beim Lernen Suchvorgänge, gespeicherte Zeilen und unklare Markierungen.",
     "noContextSentence": "(Kein Kontextsatz)",
     "noTranscriptText": "(Kein Transkripttext)",
     "lookups": "Suchvorgänge",
@@ -182,7 +181,6 @@
     "saveHint": "Speichern Sie einen ausgewählten Satz, damit er beim erneuten Öffnen erhalten bleibt.",
     "backToPrevious": "Zurück zur vorherigen Position",
     "desktopMarkHint": "Drücken Sie auf dem Desktop M oder tippen Sie auf Markieren, um unklare Stellen zu kennzeichnen ({{seconds}} s zurückspulen).",
-    "summary": "Suchvorgänge: {{lookups}} | Sätze: {{sentences}} | Unklar: {{unclear}}",
     "open": "Lernkorb öffnen",
     "close": "Lernkorb schließen",
     "expand": "Lernkorb erweitern",

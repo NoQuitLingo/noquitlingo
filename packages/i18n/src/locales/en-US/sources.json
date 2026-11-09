@@ -80,7 +80,6 @@
         "description": "Open this item in the selected learning mode."
       },
       "sectionTitle": "Study Modes",
-      "selectToStart": "Select to start",
       "none": "No available mode."
     },
     "index": {
@@ -110,7 +109,6 @@
       "notReadyDetail": "This book is not ready for reading modes yet.",
       "statusA11y": "Index status: {{status}}"
     },
-    "fallbackSummary": "Local library item ready for learning.",
     "noTimestamp": "No local timestamp",
     "actions": {
       "back": "Back to Library",

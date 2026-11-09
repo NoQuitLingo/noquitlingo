@@ -497,8 +497,6 @@
   "intensive": {
     "backToEpisode": "Zurück zur Folge",
     "sessionTools": "Sitzungswerkzeuge",
-    "settingsSavedHint": "Das Markierungsverhalten wird in den Einstellungen gespeichert.",
-    "saved": "Gespeichert",
     "replayAfterMark": "Nach dem Markieren wiederholen",
     "replayDescription": "Zum Anfang des aktuellen Fensters zurückspulen und so oft wie insgesamt ausgewählt abspielen.",
     "replayCount": "Anzahl der Wiederholungen",

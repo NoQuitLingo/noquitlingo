@@ -76,7 +76,6 @@
         "description": "使用所選學習模式開啟這個項目。"
       },
       "sectionTitle": "學習模式",
-      "selectToStart": "選擇後開始",
       "none": "沒有可用模式。"
     },
     "index": {
@@ -106,7 +105,6 @@
       "notReadyDetail": "這本書的閱讀模式尚未就緒。",
       "statusA11y": "索引狀態：{{status}}"
     },
-    "fallbackSummary": "本機資料庫項目已可用於學習。",
     "noTimestamp": "沒有本機時間",
     "actions": {
       "back": "返回資料庫",

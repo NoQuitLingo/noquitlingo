@@ -497,8 +497,6 @@
   "intensive": {
     "backToEpisode": "एपिसोड पर वापस जाएँ",
     "sessionTools": "सत्र टूल",
-    "settingsSavedHint": "मार्क का व्यवहार सेटिंग में सहेजा गया है।",
-    "saved": "सहेजा गया",
     "replayAfterMark": "मार्क के बाद फिर चलाएँ",
     "replayDescription": "वर्तमान हिस्से को पीछे करके चुनी हुई कुल संख्या में चलाएँ।",
     "replayCount": "रीप्ले संख्या",

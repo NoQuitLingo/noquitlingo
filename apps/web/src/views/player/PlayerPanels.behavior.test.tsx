@@ -153,10 +153,10 @@ describe("StudyBasketPanel", () => {
     );
     expect(scrollRoot).toHaveClass("pt-0");
     expect(
-      screen.getByText(
+      screen.queryByText(
         "Collect lookup history, saved lines, and unclear marks while you study.",
       ),
-    ).toHaveClass("lg:pt-3");
+    ).not.toBeInTheDocument();
 
     const sectionNames = [
       "Lookups (0)",
@@ -181,6 +181,31 @@ describe("StudyBasketPanel", () => {
       expect(screen.getByRole("button", { name }).parentElement).toHaveClass(
         "lg:!mt-0",
       );
+    }
+  });
+
+  it("keeps the narrow basket sections without a repeated count summary", () => {
+    render(
+      <StudyBasketPanel
+        {...baseProps}
+        showStudySidebarDesktop={false}
+        showStudySidebarMobile
+      />,
+    );
+    expect(
+      screen.queryByText("Lookups: 0 | Sentences: 0 | Unclear: 0"),
+    ).toBeNull();
+    expect(
+      screen.queryByText(
+        "Collect lookup history, saved lines, and unclear marks while you study.",
+      ),
+    ).toBeNull();
+    for (const name of [
+      "Lookups (0)",
+      "Saved Sentences (0)",
+      "Unclear Marks (0)",
+    ]) {
+      expect(screen.getByRole("button", { name })).toBeVisible();
     }
   });
 

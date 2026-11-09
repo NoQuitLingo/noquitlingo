@@ -160,7 +160,6 @@
   "basket": {
     "title": "Study Basket",
     "shortTitle": "Basket",
-    "description": "Collect lookup history, saved lines, and unclear marks while you study.",
     "noContextSentence": "(No context sentence)",
     "noTranscriptText": "(No transcript text)",
     "lookups": "Lookups",
@@ -182,7 +181,6 @@
     "saveHint": "Save a selected sentence to keep it across re-entry.",
     "backToPrevious": "Back to Previous Position",
     "desktopMarkHint": "Press M on desktop or tap Mark to flag unclear moments (rewinds {{seconds}}s).",
-    "summary": "Lookups: {{lookups}} | Sentences: {{sentences}} | Unclear: {{unclear}}",
     "open": "Open study basket",
     "close": "Close study basket",
     "expand": "Expand study basket",

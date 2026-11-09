@@ -157,7 +157,6 @@
   "basket": {
     "title": "学習バスケット",
     "shortTitle": "バスケット",
-    "description": "学習中に検索履歴、保存した行、不明瞭なマークを集めます。",
     "noContextSentence": "（文脈の文なし）",
     "noTranscriptText": "（トランスクリプトなし）",
     "lookups": "検索",
@@ -178,7 +177,6 @@
     "saveHint": "選択した文を保存すると、再度開いたときにも残ります。",
     "backToPrevious": "前の位置に戻る",
     "desktopMarkHint": "デスクトップでは M キー、または「マーク」を押すと不明瞭な箇所を記録します（{{seconds}}秒巻き戻し）。",
-    "summary": "検索: {{lookups}} | 文: {{sentences}} | 不明瞭: {{unclear}}",
     "open": "学習バスケットを開く",
     "close": "学習バスケットを閉じる",
     "expand": "学習バスケットを展開",

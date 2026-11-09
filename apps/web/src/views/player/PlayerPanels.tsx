@@ -716,9 +716,6 @@ const StudyBasketContent = memo(function StudyBasketContent({
 
   return (
     <>
-      <div className="text-[11px] text-text-muted leading-relaxed lg:pt-3">
-        {t("player:basket.description")}
-      </div>
       {lastJumpPosition && (
         <button
           onClick={returnToLastJumpPosition}
@@ -917,7 +914,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
   activeSegmentIndex,
   currentTime,
 }: StudyBasketPanelProps) {
-  const { formatter, t } = useI18n();
+  const { t } = useI18n();
   const [localSelectedStudyBasketItemKey, setLocalSelectedStudyBasketItemKey] =
     useState<string | null>(null);
   const selectedStudyBasketItemKey =
@@ -1201,13 +1198,6 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             ref={mobileDrawerScrollRef}
             className="p-3 space-y-3 overflow-y-auto min-h-0 overscroll-y-contain pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]"
           >
-            <div className="text-xs text-text-muted">
-              {t("player:basket.summary", {
-                lookups: formatter.formatNumber(lookupItems.length),
-                sentences: formatter.formatNumber(bookmarkedSentences.length),
-                unclear: formatter.formatNumber(sortedUnclearMarks.length),
-              })}
-            </div>
             <StudyBasketContent
               lastJumpPosition={lastJumpPosition}
               returnToLastJumpPosition={returnToLastJumpPosition}

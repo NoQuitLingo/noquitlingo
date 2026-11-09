@@ -105,6 +105,10 @@ describe("PodcastIntensiveHeader", () => {
     const panel = screen.getByRole("menu", { name: "Session tools" });
     expect(panel).toHaveClass("bg-surface-card");
     expect(panel.className).not.toContain("bg-transparent");
+    expect(screen.queryByText("Saved")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Mark behavior is saved to Settings."),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("switch", { name: "Replay after Mark" }));
     fireEvent.click(screen.getByRole("button", { name: "×3" }));

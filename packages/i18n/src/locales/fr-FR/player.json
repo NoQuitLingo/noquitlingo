@@ -163,7 +163,6 @@
   "basket": {
     "title": "Panier d’étude",
     "shortTitle": "Panier",
-    "description": "Collectez l’historique des recherches, les lignes enregistrées et les marques peu claires pendant votre étude.",
     "noContextSentence": "(Aucune phrase de contexte)",
     "noTranscriptText": "(Aucun texte de transcription)",
     "lookups": "Recherches",
@@ -186,7 +185,6 @@
     "saveHint": "Enregistrez une phrase sélectionnée pour la conserver lors de votre prochaine visite.",
     "backToPrevious": "Retour à la position précédente",
     "desktopMarkHint": "Appuyez sur M sur ordinateur ou touchez Marquer pour signaler les passages peu clairs (retour de {{seconds}} s).",
-    "summary": "Recherches : {{lookups}} | Phrases : {{sentences}} | Peu claires : {{unclear}}",
     "open": "Ouvrir le panier d’étude",
     "close": "Fermer le panier d’étude",
     "expand": "Développer le panier d’étude",

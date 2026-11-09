@@ -160,7 +160,6 @@
   "basket": {
     "title": "学习篮",
     "shortTitle": "学习篮",
-    "description": "学习时收集查询记录、保存的句子和未听清标记。",
     "noContextSentence": "（无上下文句子）",
     "noTranscriptText": "（无转写文本）",
     "lookups": "查询记录",
@@ -182,7 +181,6 @@
     "saveHint": "保存所选句子，以便再次进入时继续使用。",
     "backToPrevious": "返回之前的位置",
     "desktopMarkHint": "在桌面端按 M，或轻触“标记”，即可标记未听清的时刻（回退 {{seconds}} 秒）。",
-    "summary": "查询：{{lookups}} | 句子：{{sentences}} | 未听清：{{unclear}}",
     "open": "打开学习篮",
     "close": "关闭学习篮",
     "expand": "展开学习篮",

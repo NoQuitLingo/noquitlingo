@@ -506,8 +506,6 @@
   "intensive": {
     "backToEpisode": "Volver al episodio",
     "sessionTools": "Herramientas de la sesión",
-    "settingsSavedHint": "El comportamiento de Marcar se guarda en Configuración.",
-    "saved": "Guardado",
     "replayAfterMark": "Repetir después de Marcar",
     "replayDescription": "Retrocede la ventana actual y reproduce el total seleccionado.",
     "replayCount": "Cantidad de repeticiones",

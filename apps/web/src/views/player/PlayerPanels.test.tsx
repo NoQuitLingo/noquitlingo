@@ -142,7 +142,9 @@ describe("StudyBasketPanel desktop drawer", () => {
       />,
     );
 
-    expect(html).toContain("Lookups:");
+    expect(html).toContain("Lookups (1)");
+    expect(html).toContain("Saved Sentences (1)");
+    expect(html).toContain("Unclear Marks (1)");
     expect(html).toContain("pick up on");
     expect(html).toContain("This sentence was saved for review.");
     expect(html).toContain("The transcript line is difficult.");
