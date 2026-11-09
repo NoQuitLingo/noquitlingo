@@ -2026,7 +2026,7 @@ describe("SettingsScreen saved accounts", () => {
     },
   );
 
-  it("keeps non-duplicate second-level section headings", async () => {
+  it("uses one Learning heading above its settings", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
       activeAccountId: null,
@@ -2040,7 +2040,8 @@ describe("SettingsScreen saved accounts", () => {
       expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalled();
     });
     expect(screen.getAllByText("Learning")).toHaveLength(1);
-    expect(screen.getAllByText("Learning & Intensive Player")).toHaveLength(1);
+    expect(screen.queryByText("Learning & Intensive Player")).toBeNull();
+    expect(screen.getByText("Lookup pronunciation")).toBeTruthy();
   });
 
   it("does not expose a haptic feedback preference", async () => {

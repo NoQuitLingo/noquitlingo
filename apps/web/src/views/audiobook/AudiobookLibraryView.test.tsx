@@ -497,7 +497,7 @@ describe("AudiobookLibraryView card actions", () => {
     ).toContain("max-w-3xl");
     fireEvent.click(screen.getByRole("button", { name: "Add RSS audiobook" }));
     const rssHeading = screen.getByRole("heading", {
-      name: "Subscribe to an audiobook feed",
+      name: "Add RSS audiobook",
     });
     expect(rssHeading).not.toBeNull();
     const rssDialog = rssHeading.closest('[role="dialog"]');
@@ -547,7 +547,7 @@ describe("AudiobookLibraryView card actions", () => {
       );
       expect(
         screen.queryByRole("dialog", {
-          name: "Subscribe to an audiobook feed",
+          name: "Add RSS audiobook",
         }),
       ).toBeNull();
     });

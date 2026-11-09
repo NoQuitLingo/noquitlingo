@@ -286,16 +286,6 @@ function ReadingLookupSheetContent({
                   >
                     {t("dictionary:readingLookups.shortTitle")}
                   </Text>
-                  <Text
-                    style={{
-                      marginTop: 6,
-                      color: colors.text.muted,
-                      fontSize: 12,
-                      lineHeight: 18,
-                    }}
-                  >
-                    {t("dictionary:readingLookups.description")}
-                  </Text>
                 </View>
                 <Pressable
                   accessibilityRole="button"

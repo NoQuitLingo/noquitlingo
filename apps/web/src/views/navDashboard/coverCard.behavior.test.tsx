@@ -83,6 +83,18 @@ describe("cover loading and state", () => {
       container.querySelector("[data-podcast-artwork-queue]"),
     ).not.toBeNull();
   });
+  it("omits the type in the Audiobooks collection and retains it in Continue", () => {
+    const view = render(
+      <CoverCard item={{ ...book, collectionId: "audiobook" }} />,
+    );
+    expect(screen.queryByText("AUDIOBOOK")).toBeNull();
+
+    view.rerender(
+      <CoverCard item={{ ...book, sourceCollectionId: "audiobook" }} />,
+    );
+    expect(screen.getByText("AUDIOBOOK")).toBeVisible();
+  });
+
   it("identifies a problem cover", () => {
     render(
       <CoverCard item={{ ...book, isProblem: true, coverImage: undefined }} />,

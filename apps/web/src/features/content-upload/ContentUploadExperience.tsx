@@ -201,7 +201,6 @@ function UploadQueueRing({
   committedSizeBytes,
   current,
   failed,
-  finished,
   phase,
   ready,
   total,
@@ -210,7 +209,6 @@ function UploadQueueRing({
   committedSizeBytes: number;
   current: number;
   failed: boolean;
-  finished: number;
   phase: ContentUploadQueueItem["phase"];
   ready: boolean;
   total: number;
@@ -238,36 +236,20 @@ function UploadQueueRing({
     );
   }
 
-  const phaseFraction =
-    phase === "waiting"
-      ? 0.05
-      : phase === "uploading"
-        ? 0.2
-        : phase === "paused" || phase === "reselect"
-          ? 0.2
-          : phase === "queued"
-            ? 0.35
-            : phase === "validating" || phase === "checking"
-              ? 0.6
-              : phase === "indexing"
-                ? 0.8
-                : 0;
-  const transferFraction =
-    totalSizeBytes > 0
-      ? Math.min(1, Math.max(0, committedSizeBytes / totalSizeBytes))
-      : phaseFraction;
-  const itemFraction =
-    phase === "uploading" || phase === "paused"
-      ? Math.max(phaseFraction, transferFraction * 0.5)
-      : phaseFraction;
-  const progress =
-    total > 0 ? Math.min(100, ((finished + itemFraction) / total) * 100) : 0;
+  const transferring =
+    (phase === "uploading" || phase === "paused") && totalSizeBytes > 0;
+  const progress = transferring
+    ? Math.min(100, Math.max(0, (committedSizeBytes / totalSizeBytes) * 100))
+    : 25;
   return (
     <span
       aria-hidden="true"
       className="relative flex h-12 w-12 shrink-0 items-center justify-center"
     >
-      <svg className="h-12 w-12 -rotate-90" viewBox="0 0 36 36">
+      <svg
+        className={`h-12 w-12 ${transferring ? "-rotate-90" : "animate-spin"}`}
+        viewBox="0 0 36 36"
+      >
         <circle
           className="text-surface-raised"
           cx="18"
@@ -379,7 +361,6 @@ export function ContentUploadProgressPanel({
         committedSizeBytes={displayItem.committedSizeBytes}
         current={current}
         failed={failed}
-        finished={snapshot.finishedCount}
         phase={displayItem.phase}
         ready={ready}
         total={snapshot.totalCount}
@@ -393,7 +374,14 @@ export function ContentUploadProgressPanel({
         >
           {displayItem.name}
         </p>
-        <p className="mt-0.5 truncate text-xs text-text-muted" title={status}>
+        <p
+          className={
+            ["uploading", "paused"].includes(displayItem.phase)
+              ? "sr-only"
+              : "mt-0.5 truncate text-xs text-text-muted"
+          }
+          title={status}
+        >
           {status}
           {!failed && snapshot.totalCount > 1 ? ` · ${position}` : null}
         </p>

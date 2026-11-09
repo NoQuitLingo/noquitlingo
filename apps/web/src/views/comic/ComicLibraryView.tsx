@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Images, RefreshCw, Trash2 } from "lucide-react";
 import {
   message as describeMessage,
-  type LocaleFormatter,
   type MessageDescriptor,
   type MessageKey,
 } from "@lumoralingo/i18n";
@@ -67,19 +66,6 @@ type LibraryComic = ReturnType<
 >["data"]["items"][number];
 const getComicItemId = (item: LibraryComic, index: number) =>
   String(item.id || `comic-${index}`).trim();
-
-const formatLastRead = (
-  value: string | null | undefined,
-  formatter: LocaleFormatter,
-) =>
-  value
-    ? formatter.formatInstant(value, {
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }) || null
-    : null;
 
 const COMIC_COLLECTION_SOURCE_ID = "builtin:visual-reading:local";
 
@@ -537,10 +523,6 @@ export default function ComicLibraryView() {
                     })
                   : null;
                 const coverUrl = resolveCoverImageUrl(item.thumbnail_url);
-                const lastRead = formatLastRead(
-                  item.progress?.updated_at,
-                  formatter,
-                );
                 const canOpen = state !== "unreadable";
                 const content = (
                   <>
@@ -576,35 +558,28 @@ export default function ComicLibraryView() {
                       {item.page_count && item.page_count > 0 ? (
                         <div className="absolute inset-x-3 bottom-3 flex justify-end text-text-inverse">
                           <span className="rounded-full bg-action-primary-bg/35 px-2 py-1 text-[10px] font-semibold backdrop-blur-sm">
-                            {t("content:comic.pageCount", {
-                              count: item.page_count,
-                              formattedCount: formatter.formatNumber(
-                                item.page_count,
-                              ),
-                            })}
+                            {progressLabel ||
+                              t("content:comic.pageCount", {
+                                count: item.page_count,
+                                formattedCount: formatter.formatNumber(
+                                  item.page_count,
+                                ),
+                              })}
                           </span>
                         </div>
                       ) : null}
                     </div>
-                    <div className="mt-3 grid h-20 w-full grid-rows-[2.5rem_1rem_1rem] gap-y-1">
+                    <div className="mt-3 grid h-16 w-full grid-rows-[2.5rem_1rem] gap-y-1">
                       <p className="line-clamp-2 text-xs font-bold leading-snug text-text-primary sm:text-sm">
                         {title}
                       </p>
                       <p className="truncate text-[11px] leading-4 text-text-muted sm:text-xs">
-                        {progressLabel ||
-                          t("content:comic.formatDescription", {
-                            format: (
-                              item.format || t("content:comic.defaultFormat")
-                            ).toUpperCase(),
-                          })}
+                        {t("content:comic.formatDescription", {
+                          format: (
+                            item.format || t("content:comic.defaultFormat")
+                          ).toUpperCase(),
+                        })}
                       </p>
-                      {lastRead ? (
-                        <p className="truncate text-[10px] font-semibold uppercase leading-4 tracking-wider text-text-muted">
-                          {t("content:comic.lastReadAt", {
-                            date: lastRead,
-                          })}
-                        </p>
-                      ) : null}
                     </div>
                   </>
                 );

@@ -153,13 +153,11 @@ export default function AudiobookAddDialog({
       title={t(
         step === "methods"
           ? "content:audiobook.addAudiobook"
-          : "content:audiobook.rss.heading",
+          : "content:audiobook.rss.subscribe",
       )}
-      description={t(
-        step === "methods"
-          ? "content:audiobook.emptyHint"
-          : "content:audiobook.rss.description",
-      )}
+      description={
+        step === "methods" ? t("content:audiobook.emptyHint") : undefined
+      }
       headerLeading={
         step === "rss" ? (
           <BackIconButton
@@ -294,10 +292,7 @@ export default function AudiobookAddDialog({
                   </div>
                 )}
                 <div className="min-w-0 flex-1 py-0.5">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-text-muted">
-                    {t("content:audiobook.rss.label")}
-                  </p>
-                  <h3 className="mt-2 line-clamp-2 text-lg font-bold leading-6 text-text-primary sm:text-xl">
+                  <h3 className="line-clamp-2 text-lg font-bold leading-6 text-text-primary sm:text-xl">
                     {feedPreview.title}
                   </h3>
                   {feedPreview.author ? (

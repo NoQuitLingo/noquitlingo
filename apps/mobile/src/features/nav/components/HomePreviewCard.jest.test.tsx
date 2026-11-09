@@ -104,6 +104,48 @@ it("omits type badges in single-type collections and keeps book formats", () => 
   expect(screen.queryByText("AUDIOBOOK")).toBeNull();
 });
 
+it("omits a generic podcast subtitle but preserves a real author and book source", () => {
+  render(
+    <>
+      <HomePreviewCard
+        source={{
+          ...source("Channel"),
+          sourceType: "podcast",
+          collectionId: "podcast",
+          subtitle: "Podcast channel",
+        }}
+        imageAuthToken={null}
+        onOpenSource={jest.fn()}
+        resolveRenderCoverUri={(uri) => uri ?? null}
+      />
+      <HomePreviewCard
+        source={{
+          ...source("Authored channel"),
+          sourceType: "podcast",
+          collectionId: "podcast",
+          subtitle: "BBC",
+        }}
+        imageAuthToken={null}
+        onOpenSource={jest.fn()}
+        resolveRenderCoverUri={(uri) => uri ?? null}
+      />
+      <HomePreviewCard
+        source={{
+          ...source("Book"),
+          collectionId: "reading",
+          subtitle: "Local Reading Library",
+        }}
+        imageAuthToken={null}
+        onOpenSource={jest.fn()}
+        resolveRenderCoverUri={(uri) => uri ?? null}
+      />
+    </>,
+  );
+  expect(screen.queryByText("Podcast channel")).toBeNull();
+  expect(screen.getByText("BBC")).toBeVisible();
+  expect(screen.getByText("Local Reading Library")).toBeVisible();
+});
+
 it("waits for image display, fades both cards, and promotes the same mounted image and action", () => {
   const open = jest.fn();
   const { rerender } = render(card("old", open));

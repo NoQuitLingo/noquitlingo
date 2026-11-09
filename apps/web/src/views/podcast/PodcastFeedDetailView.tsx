@@ -47,7 +47,6 @@ import {
   AlertCircle,
   CheckCheck,
   HardDrive,
-  Info,
   Plus,
   BookOpen,
   Heart,
@@ -1632,33 +1631,12 @@ export default function PodcastFeedDetailView() {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-action-primary-bg font-mono bg-action-primary-bg/10 px-2 py-1 rounded border border-action-primary-bg/20">
-                {hasEpisodeWindow
-                  ? t("podcast:counts.episode", {
-                      count: totalEpisodes,
-                      formattedCount: formatter.formatNumber(totalEpisodes),
-                    })
-                  : "—"}
+            {localOnlyMode ? (
+              <span className="inline-flex items-center gap-1.5 rounded border border-border bg-surface-raised px-2 py-1 font-mono text-xs text-text-secondary">
+                <HardDrive className="w-3 h-3" />
+                {t("podcast:labels.localFeed")}
               </span>
-              {localOnlyMode && (
-                <span className="flex items-center gap-1.5 text-text-secondary font-mono bg-surface-raised px-2 py-1 rounded border border-border">
-                  <HardDrive className="w-3 h-3" />
-                  {t("podcast:labels.localFeed")}
-                </span>
-              )}
-              {offlineEpisodes.size > 0 && (
-                <span className="flex items-center gap-1.5 text-status-success-fg font-mono bg-status-success-fg/10 px-2 py-1 rounded border border-status-success-fg/20">
-                  <CheckCheck aria-hidden="true" className="w-3 h-3" />
-                  {t("podcast:feed.offlineCount", {
-                    count: offlineEpisodes.size,
-                    formattedCount: formatter.formatNumber(
-                      offlineEpisodes.size,
-                    ),
-                  })}
-                </span>
-              )}
-            </div>
+            ) : null}
 
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
@@ -1720,15 +1698,6 @@ export default function PodcastFeedDetailView() {
               <span className="w-1.5 h-6 bg-action-primary-bg rounded-full" />
               {t("podcast:feed.episodesTitle")}
             </h2>
-            <div
-              className="flex items-center gap-1.5 text-[10px] text-text-muted font-mono uppercase tracking-widest cursor-help"
-              title={t("podcast:feed.archiveLimitHint")}
-            >
-              <Info className="w-3 h-3" />
-              <span className="hidden sm:inline">
-                {t("podcast:feed.archiveLimit")}
-              </span>
-            </div>
           </div>
 
           <div className="relative">
@@ -1771,18 +1740,6 @@ export default function PodcastFeedDetailView() {
               );
             })}
           </div>
-
-          {episodeQuery && hasEpisodeWindow && (
-            <p className="text-xs text-text-muted font-mono uppercase tracking-wider">
-              {t("podcast:feed.searchSummary", {
-                queryLabel: t("podcast:feed.searchQuery", {
-                  query: episodeQuery,
-                }),
-                visible: formatter.formatNumber(visibleEpisodes.length),
-                total: formatter.formatNumber(totalEpisodes),
-              })}
-            </p>
-          )}
 
           <div className="space-y-2">
             {!hasEpisodeWindow &&

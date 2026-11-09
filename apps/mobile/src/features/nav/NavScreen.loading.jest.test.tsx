@@ -162,6 +162,16 @@ it("keeps restored Home books when startup validation returns a different sample
     </QueryClientProvider>,
   );
   expect(await screen.findByText("Saved book")).toBeVisible();
+  expect(
+    screen.queryByText(
+      "Choose an EPUB or PDF, then open its reading workflow.",
+    ),
+  ).toBeNull();
+  expect(
+    screen.getByText(
+      "Use one audiobook for casual listening and timeline study.",
+    ),
+  ).toBeVisible();
   await act(async () => release(Response.json(payload("new", "Next batch"))));
   await waitFor(() => expect(client.isFetching()).toBe(0));
   expect(screen.getByText("Saved book")).toBeVisible();

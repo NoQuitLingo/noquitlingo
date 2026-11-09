@@ -2032,9 +2032,11 @@ export function ComicReaderShell({
           <p className="truncate text-sm font-bold text-text-primary sm:text-base">
             {title || t("content:comic.visualReading")}
           </p>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-            {loading ? t("content:comic.readerLoading") : pageLabel}
-          </p>
+          {loading ? (
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+              {t("content:comic.readerLoading")}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex shrink-0 items-center gap-2">

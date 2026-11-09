@@ -288,9 +288,11 @@ describe("PodcastDetailView download hydration", () => {
       });
     });
 
-    expect(screen.getByText("1 offline")).toBeTruthy();
+    expect(screen.queryByText("1 offline")).toBeNull();
+    expect(screen.getByText("Episodes")).toBeVisible();
+    expect(screen.queryByText("Feed limit")).toBeNull();
     expect(screen.getByText(/Offline/)).toBeTruthy();
-    expect(screen.getAllByTestId("downloaded-double-check")).toHaveLength(2);
+    expect(screen.getAllByTestId("downloaded-double-check")).toHaveLength(1);
     fireEvent.press(
       screen.getByRole("button", {
         name: "Delete download for Hydrated offline episode",

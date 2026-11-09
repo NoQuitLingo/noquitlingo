@@ -18,7 +18,6 @@ import type {
 } from "@lumoralingo/api";
 import {
   Heart,
-  Info,
   ExternalLink,
   Search,
   ListPlus,
@@ -731,7 +730,6 @@ export const PodcastDetailView = ({
   onQueryChange,
   progressFilter,
   onProgressFilterChange,
-  totalEpisodes,
   hasMore,
   loadingMore,
   loadMoreFailed,
@@ -744,13 +742,12 @@ export const PodcastDetailView = ({
   currentDurationSeconds,
 }: Props) => {
   const { colors } = useMobileTheme();
-  const { formatter, t } = useI18n();
+  const { t } = useI18n();
   const {
     STYLE_BORDER_DEFAULT,
     STYLE_BORDER_PRIMARY,
     STYLE_BORDER_SUBTLE,
     STYLE_TINT_PRIMARY,
-    STYLE_TINT_SUCCESS,
   } = usePodcastStyles();
   const themedStyles = useThemedStyles(styles);
   const { feed, episodes } = data;
@@ -791,7 +788,6 @@ export const PodcastDetailView = ({
     });
   }, [episodes, normalizedQuery, onQueryChange]);
 
-  const totalCount = totalEpisodes || episodes.length;
   const emptyMessage = normalizedQuery
     ? t("podcast:feed.empty.search")
     : progressFilter === "unfinished"
@@ -862,36 +858,6 @@ export const PodcastDetailView = ({
                 {feed.author}
               </Text>
             ) : null}
-
-            <View className="mt-2 flex-row items-center flex-wrap gap-1.5">
-              <View
-                className="rounded-md border bg-surface-raised px-2 py-1"
-                style={[STYLE_BORDER_DEFAULT, STYLE_TINT_PRIMARY]}
-              >
-                <Text className="text-action-primary-bg text-[10px] font-mono uppercase">
-                  {t("podcast:counts.episode", {
-                    count: totalCount,
-                    formattedCount: formatter.formatNumber(totalCount),
-                  })}
-                </Text>
-              </View>
-              {offlineEpisodeIds.size > 0 ? (
-                <View
-                  className="flex-row items-center rounded-md border bg-surface-raised px-2 py-1"
-                  style={[STYLE_BORDER_DEFAULT, STYLE_TINT_SUCCESS]}
-                >
-                  <CheckCheck size={11} color={colors.status.success} />
-                  <Text className="ml-1 text-status-success-fg text-[10px] font-mono uppercase">
-                    {t("podcast:feed.offlineCount", {
-                      count: offlineEpisodeIds.size,
-                      formattedCount: formatter.formatNumber(
-                        offlineEpisodeIds.size,
-                      ),
-                    })}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
           </View>
         </View>
 
@@ -953,17 +919,8 @@ export const PodcastDetailView = ({
         style={STYLE_BORDER_SUBTLE}
       >
         <Text className="text-text-primary font-bold uppercase text-xs tracking-wider">
-          {t("podcast:feed.episodePosition", {
-            visible: formatter.formatNumber(visibleEpisodes.length),
-            total: formatter.formatNumber(totalCount),
-          })}
+          {t("podcast:feed.episodesTitle")}
         </Text>
-        <View className="flex-row items-center">
-          <Info size={12} color={colors.text.muted} />
-          <Text className="ml-1 text-text-muted text-[10px] font-mono uppercase">
-            {t("podcast:feed.feedLimit")}
-          </Text>
-        </View>
       </View>
 
       <View
@@ -1047,12 +1004,6 @@ export const PodcastDetailView = ({
           ) : null}
         </View>
       </View>
-
-      {normalizedQuery ? (
-        <Text className="mb-2 text-text-muted text-[10px] font-mono uppercase">
-          {t("podcast:feed.searchQuery", { query: searchInput.trim() })}
-        </Text>
-      ) : null}
     </View>
   );
 

@@ -36,6 +36,12 @@ export function HomePreviewCard({
     <View>
       {layers.map((item) => {
         const pending = identity(item) !== data.shownIdentity;
+        const showSubtitle = !(
+          item.collectionId === "podcast" &&
+          item.sourceType === "podcast" &&
+          (item.subtitle === "Podcast channel" ||
+            item.subtitle === t("navigation:dashboard.source.podcastChannel"))
+        );
         return (
           <PreviewLayer
             key={identity(item)}
@@ -86,12 +92,14 @@ export function HomePreviewCard({
                 >
                   {item.title}
                 </Text>
-                <Text
-                  className="text-text-muted text-[11px] mt-0.5"
-                  numberOfLines={1}
-                >
-                  {item.subtitle}
-                </Text>
+                {showSubtitle ? (
+                  <Text
+                    className="text-text-muted text-[11px] mt-0.5"
+                    numberOfLines={1}
+                  >
+                    {item.subtitle}
+                  </Text>
+                ) : null}
               </View>
             </TouchableOpacity>
           </PreviewLayer>

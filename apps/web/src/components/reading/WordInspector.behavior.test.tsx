@@ -441,7 +441,7 @@ describe("WordInspector behavior", () => {
       await screen.findByRole("button", { name: /history \(1\)/i }),
     );
 
-    expect(screen.getByText("Lookup History")).toBeInTheDocument();
+    expect(screen.queryByText("Lookup History")).not.toBeInTheDocument();
     expect(screen.getByText("A Test Book")).toBeInTheDocument();
     expect(screen.queryByText("Word not found")).not.toBeInTheDocument();
   });

@@ -273,8 +273,12 @@ describe("Web content upload experience", () => {
       totalSizeBytes: 6,
     });
     act(() => options?.onProgress?.(3, 6));
-    expect(screen.getByTestId("content-upload-progress")).toHaveTextContent(
-      "Uploading · 50%",
+    const progress = screen.getByTestId("content-upload-progress");
+    expect(progress).toHaveTextContent("Uploading · 50%");
+    expect(screen.getByText("Uploading · 50%")).toHaveClass("sr-only");
+    expect(progress.querySelector('circle[pathLength="100"]')).toHaveAttribute(
+      "stroke-dashoffset",
+      "50",
     );
 
     request.resolve(
@@ -314,7 +318,8 @@ describe("Web content upload experience", () => {
       fireEvent(window, fileDragEvent("drop", [new File(["source"], name)]));
 
       await user.click(await screen.findByRole("button", { name: "Pause" }));
-      expect(await screen.findByText(/Paused · 0%/)).toBeVisible();
+      expect(await screen.findByText(/Paused · 0%/)).toHaveClass("sr-only");
+      expect(screen.getByRole("button", { name: "Resume" })).toBeVisible();
       await user.click(screen.getByRole("button", { name: "Resume" }));
       await waitFor(() => expect(executor).toHaveBeenCalledTimes(2));
 

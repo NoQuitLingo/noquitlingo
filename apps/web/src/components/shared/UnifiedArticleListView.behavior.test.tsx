@@ -15,6 +15,33 @@ describe("UnifiedArticleListView", () => {
     window.scrollTo = vi.fn();
   });
 
+  it("keeps completion in the group heading without repeating it on each card", () => {
+    render(
+      <ToastProvider>
+        <MemoryRouter>
+          <UnifiedArticleListView
+            articles={[
+              {
+                source_id: "epub:book-one@u2:8",
+                title: "Finished unit",
+                status: "completed",
+              },
+            ]}
+            books={[]}
+            selectedBookId="book-one"
+            onBookSelect={vi.fn()}
+            onArticleSelect={vi.fn()}
+          />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(screen.getByRole("heading", { name: /Completed/ })).toBeVisible();
+    const card = screen.getByRole("button", { name: /Finished unit/ });
+    expect(within(card).queryByText("Completed")).toBeNull();
+    expect(within(card).getByText("Review")).toBeVisible();
+  });
+
   it("groups EPUB units under official TOC section headings", () => {
     render(
       <ToastProvider>
@@ -75,6 +102,7 @@ describe("UnifiedArticleListView", () => {
     expect(
       within(tradeOffsSection).getByText("TRADE-OFFS AND OPPORTUNITY COST"),
     ).toBeVisible();
+    expect(within(tradeOffsSection).getByText("Completed")).toBeVisible();
     expect(screen.queryByText("Chapter 1")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /recommend/i }),

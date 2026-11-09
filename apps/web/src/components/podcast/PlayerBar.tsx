@@ -1244,9 +1244,6 @@ export function PlayerBarSurface({
                       <BackChevronIcon className="h-3.5 w-3.5" />
                       {t("podcast:player.hub")}
                     </button>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
-                      {t("podcast:player.status.playing")}
-                    </span>
                     <button
                       type="button"
                       onClick={() => setIsMobileHubOpen(false)}

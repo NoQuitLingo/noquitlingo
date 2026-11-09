@@ -1800,7 +1800,7 @@ function SettingsScreen({
   const renderLearning = () => (
     <>
       {renderHeader(t("settings:screen.groups.learning"))}
-      <Section title={t("settings:learning.sectionTitle")}>
+      <UntitledSection>
         <Item
           icon={Volume2}
           label={t("settings:lookupPronunciation.sourceTitle")}
@@ -1951,7 +1951,7 @@ function SettingsScreen({
         <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
           {t("settings:learning.levelHelp")}
         </Text>
-      </Section>
+      </UntitledSection>
     </>
   );
 

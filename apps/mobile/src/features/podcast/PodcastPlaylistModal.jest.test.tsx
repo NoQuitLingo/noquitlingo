@@ -126,6 +126,11 @@ describe("PodcastPlaylistModal under Jest", () => {
     );
 
     expect(screen.getByText("Add to playlist")).toBeTruthy();
+    expect(
+      screen.queryByText(
+        "Choose a playlist, or make a new one for this episode.",
+      ),
+    ).toBeNull();
     expect(screen.queryByText("Added")).toBeNull();
 
     const option = screen.getByTestId("playlist-option-test");

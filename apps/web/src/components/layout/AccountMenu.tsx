@@ -607,9 +607,6 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                                 t("auth:account.unknownServer"),
                               )}
                         </p>
-                        <p className="mt-1 truncate text-xs text-text-muted">
-                          {t("auth:account.actions.tapToSwitch")}
-                        </p>
                       </button>
                       <ArrowLeftRight className="h-4 w-4 shrink-0 text-text-muted" />
                       <button

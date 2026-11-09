@@ -254,7 +254,7 @@ const UnifiedArticleListView = ({
               })}
             </span>
             {/* Status Badge */}
-            {statusConfig.badgeKey && (
+            {statusConfig.badgeKey && (!isCompleted || shouldGroupByToc) && (
               <span
                 className={`shrink-0 whitespace-nowrap rounded border px-2 py-1 text-[9px] font-bold uppercase tracking-wider ${statusConfig.badgeClass}`}
               >

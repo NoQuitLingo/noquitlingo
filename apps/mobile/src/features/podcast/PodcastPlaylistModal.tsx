@@ -112,11 +112,11 @@ function PodcastPlaylistModalContent({
                 ? t("podcast:playlists.addTitle")
                 : t("podcast:playlists.firstTitle")}
             </Text>
-            <Text className="mt-1 text-text-muted text-sm leading-5">
-              {hasPlaylists
-                ? t("podcast:playlists.addDescription")
-                : t("podcast:playlists.firstDescription")}
-            </Text>
+            {!hasPlaylists ? (
+              <Text className="mt-1 text-text-muted text-sm leading-5">
+                {t("podcast:playlists.firstDescription")}
+              </Text>
+            ) : null}
           </View>
           <TouchableOpacity
             accessibilityRole="button"

@@ -57,6 +57,9 @@ describe("ReadingLookupSheet under Jest", () => {
     );
 
     expect(screen.getByText("Lookups")).toBeTruthy();
+    expect(
+      screen.queryByText("Collected lookups for this reading."),
+    ).toBeNull();
     expect(screen.getByText("clarity")).toBeTruthy();
     expect(screen.getByText("Focus on clarity.")).toBeTruthy();
     expect(

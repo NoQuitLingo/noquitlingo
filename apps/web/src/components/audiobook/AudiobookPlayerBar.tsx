@@ -491,11 +491,11 @@ export default function AudiobookPlayerBar() {
                           {formatter.formatNumber(item.display_order + 1)} ·{" "}
                           {item.title}
                         </span>
-                        <span className="mt-1 block text-xs text-text-muted">
-                          {downloaded
-                            ? t("content:audiobook.downloaded")
-                            : t("content:audiobook.notDownloaded")}
-                        </span>
+                        {!downloaded ? (
+                          <span className="mt-1 block text-xs text-text-muted">
+                            {t("content:audiobook.notDownloaded")}
+                          </span>
+                        ) : null}
                       </button>
                       <div className="flex items-center justify-end gap-2">
                         {canDownload ? (

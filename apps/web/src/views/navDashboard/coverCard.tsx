@@ -243,7 +243,11 @@ export const CoverCard = ({
       {revealOnLoad ? <CoverRevealPlaceholder /> : null}
       <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/35" />
       <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-2">
-        <div className={normalCoverBadgeClass}>{label}</div>
+        {item.collectionId === "audiobook" && isAudiobook ? (
+          <span />
+        ) : (
+          <div className={normalCoverBadgeClass}>{label}</div>
+        )}
         {problemLabel || item.modeBadge || item.chapterBadge ? (
           <div className="flex flex-wrap items-center justify-end gap-1">
             {problemLabel ? (

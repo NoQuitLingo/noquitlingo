@@ -934,31 +934,22 @@ const WordInspector = ({
                     (effectiveTab === "USAGES" ||
                       effectiveTab === "HISTORY") && (
                       <div className="space-y-4 animate-in slide-in-from-right-4 px-2 duration-300 rtl:slide-in-from-left-4">
-                        <div className="flex items-center justify-between mb-4">
-                          <div className="flex items-center font-mono text-[10px] uppercase tracking-widest text-text-muted">
-                            <span>
-                              {effectiveTab === "USAGES"
-                                ? t("dictionary:context.otherUsages")
-                                : t("dictionary:context.lookupHistory")}
+                        {effectiveTab === "USAGES" ? (
+                          <div className="mb-4 flex items-center justify-between">
+                            <div className="flex items-center font-mono text-[10px] uppercase tracking-widest text-text-muted">
+                              <span>{t("dictionary:context.otherUsages")}</span>
+                            </div>
+                            <span className="font-mono text-[9px] text-text-muted">
+                              {t("dictionary:context.usageCapacity", {
+                                count: usages.length,
+                                formattedCount: formatter.formatNumber(
+                                  usages.length,
+                                ),
+                                formattedMaximum: formatter.formatNumber(10),
+                              })}
                             </span>
                           </div>
-                          <span className="text-[9px] text-text-muted font-mono">
-                            {effectiveTab === "USAGES"
-                              ? t("dictionary:context.usageCapacity", {
-                                  count: usages.length,
-                                  formattedCount: formatter.formatNumber(
-                                    usages.length,
-                                  ),
-                                  formattedMaximum: formatter.formatNumber(10),
-                                })
-                              : t("dictionary:context.encounters", {
-                                  count: history.length,
-                                  formattedCount: formatter.formatNumber(
-                                    history.length,
-                                  ),
-                                })}
-                          </span>
-                        </div>
+                        ) : null}
 
                         {effectiveTab === "USAGES" &&
                           sourceBuckets.length > 0 && (

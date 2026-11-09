@@ -934,12 +934,14 @@ const NavDashboard = memo(function NavDashboard({
                               >
                                 {collection.title}
                               </Text>
-                              <Text
-                                className="text-text-muted text-xs leading-5"
-                                numberOfLines={2}
-                              >
-                                {collection.description}
-                              </Text>
+                              {!hasAvailableSources ? (
+                                <Text
+                                  className="text-text-muted text-xs leading-5"
+                                  numberOfLines={2}
+                                >
+                                  {collection.description}
+                                </Text>
+                              ) : null}
                             </View>
                             <View className="mt-0.5 flex-row items-center gap-2">
                               {collection.id === "podcast" ? (

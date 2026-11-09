@@ -116,12 +116,9 @@ const PodcastChannelRanking = ({
   return (
     <div ref={ref}>
       <div
-        className="flex items-center justify-between border-b border-border-subtle px-1.5 pb-2.5"
+        className="flex items-center justify-end border-b border-border-subtle px-1.5 pb-2.5"
         data-testid="podcast-ranking-summary"
       >
-        <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-text-muted">
-          {t("learning:performance.podcast.topChannels")}
-        </span>
         <span className="text-xs font-mono font-bold text-data-studyTime-podcast">
           {t("learning:performance.podcast.total", {
             duration: formatter.formatDuration(totalSeconds, {
