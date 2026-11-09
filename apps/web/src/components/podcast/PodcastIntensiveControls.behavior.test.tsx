@@ -109,6 +109,13 @@ describe("PodcastIntensiveHeader", () => {
     expect(
       screen.queryByText("Mark behavior is saved to Settings."),
     ).not.toBeInTheDocument();
+    for (const description of [
+      "Rewind the current window and play the selected total.",
+      "Unmask only subtitles overlapping the replay window. Revealed ranges stay open until Show → Mask resets them.",
+      "Adjust by 0.25s.",
+    ]) {
+      expect(screen.queryByText(description)).not.toBeInTheDocument();
+    }
 
     fireEvent.click(screen.getByRole("switch", { name: "Replay after Mark" }));
     fireEvent.click(screen.getByRole("button", { name: "×3" }));

@@ -221,15 +221,10 @@ function PodcastSessionToolsPanel({
         data-session-tool-panel="replay"
         className="border-t border-border px-4 py-3"
       >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold text-text-primary">
-              {t("podcast:intensive.replayAfterMark")}
-            </p>
-            <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
-              {t("podcast:intensive.replayDescription")}
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-xs font-semibold text-text-primary">
+            {t("podcast:intensive.replayAfterMark")}
+          </p>
           <PreferenceSwitch
             checked={replayEnabled}
             label={t("podcast:intensive.replayAfterMark")}
@@ -252,15 +247,10 @@ function PodcastSessionToolsPanel({
         data-session-tool-panel="reveal"
         className="border-t border-border px-4 py-3"
       >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold text-text-primary">
-              {t("podcast:intensive.revealFinal")}
-            </p>
-            <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
-              {t("podcast:intensive.revealDescription")}
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-xs font-semibold text-text-primary">
+            {t("podcast:intensive.revealFinal")}
+          </p>
           <PreferenceSwitch
             checked={revealContextOnFinalReplay}
             label={t("podcast:intensive.revealFinalA11y")}
@@ -274,14 +264,9 @@ function PodcastSessionToolsPanel({
         className="border-t border-border px-4 py-3"
       >
         <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold text-text-primary">
-              {t("podcast:intensive.subtitleTiming")}
-            </p>
-            <p className="mt-1 text-[11px] text-text-muted">
-              {t("podcast:intensive.subtitleTimingStep")}
-            </p>
-          </div>
+          <p className="text-xs font-semibold text-text-primary">
+            {t("podcast:intensive.subtitleTiming")}
+          </p>
           <div className="inline-flex items-center overflow-hidden rounded-lg border border-border">
             <button
               type="button"
