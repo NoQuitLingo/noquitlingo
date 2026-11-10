@@ -58,6 +58,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (33, "source-item-catalog-v1"),
     (34, "source-item-catalog-identities-v2"),
     (35, "podcast-activity-identity-v1"),
+    (36, "redundant-indexes-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -1196,6 +1197,10 @@ async def ensure_local_sqlite_schema(
                 )
 
                 await conn.run_sync(upgrade_podcast_activity_identity_v1)
+            elif revision == 36:
+                from app.db.redundant_indexes_v1 import upgrade_redundant_indexes_v1
+
+                await conn.run_sync(upgrade_redundant_indexes_v1)
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(

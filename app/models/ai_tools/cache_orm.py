@@ -25,9 +25,7 @@ class SentenceCollocationCache(Base):
     __table_args__ = (Index("idx_collocation_hash", "sentence_hash", unique=True),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    sentence_hash: Mapped[str] = mapped_column(
-        String(32), unique=True, index=True
-    )  # MD5 hash
+    sentence_hash: Mapped[str] = mapped_column(String(32))  # MD5 hash
     sentence_preview: Mapped[str] = mapped_column(Text)  # First 100 chars for debugging
 
     # Cached collocations as JSON array
@@ -52,7 +50,7 @@ class ContextExplanationCache(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    cache_key: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    cache_key: Mapped[str] = mapped_column(String(32))
     text: Mapped[str] = mapped_column(Text)
     sentence_preview: Mapped[str] = mapped_column(Text)
     style: Mapped[str] = mapped_column(String(32), nullable=False)

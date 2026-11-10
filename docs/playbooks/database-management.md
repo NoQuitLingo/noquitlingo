@@ -242,6 +242,45 @@ without INCLUDE. This index-only migration preserves episode identities and
 learning rows. Its downgrade removes only the new index. See the
 [Podcast aggregation contract](podcast-system-runtime.md#performance-aggregation-contracts).
 
+### Redundant automatically named indexes
+
+Alembic `d48ec560b89a` / Local-Only revision 36 removes six `ix_` indexes
+whose explicit `idx_` counterparts have the same keys and uniqueness:
+`aui_inputs.session_id`, `context_explanation_cache.cache_key`,
+`context_resources.word`, `podcast_episodes.guid`,
+`sentence_collocation_cache.sentence_hash`, and `users.email`. The explicit
+unique indexes remain the database authority for email and cache identities.
+ORM columns must not declare `index=True` or redundant `unique=True` for these
+keys, which would recreate the duplicates or add an unintended unique constraint.
+The frozen downgrade recreates only the removed indexes; neither direction
+rewrites tables or business rows. Verify index definitions and dependencies on
+the actual retained database before deployment.
+
+Snapshot artifact expiry creates index churn independently of duplicate indexes.
+A dump/restore repacks indexes, so restored size does not prove the live server's
+historical waste. Measure current relation sizes and row counts on the target,
+then use an explicit maintenance operation only when the space benefit warrants
+its work and temporary disk cost. `performance_snapshots_pkey` and child snapshot
+primary keys enforce constraints and foreign-key dependencies; retain them.
+
+For an approved PostgreSQL maintenance window, the schema owner can run the
+following outside a transaction, after checking active work and free space:
+
+```sql
+SELECT pg_relation_size('performance_snapshot_feeds_pkey') AS index_bytes,
+       pg_relation_size('performance_snapshot_feeds') AS table_bytes,
+       count(*) AS rows
+FROM performance_snapshot_feeds;
+REINDEX INDEX CONCURRENTLY public.performance_snapshot_feeds_pkey;
+```
+
+Concurrent rebuild temporarily needs a second index and can wait for old
+transactions. Use the migration/maintenance identity and its separate time
+budgets; avoid a request-scoped runtime connection. Verify retained rows,
+constraint definitions, the new index's validity and actual allocated bytes
+before calling the maintenance complete. It does not compact the table heap
+and must not run automatically at application startup.
+
 ### Wordbook lifetime identities (pre-release)
 
 Revision `93fcf507213a` adds an immutable UUID `user_wordbooks.lifetime_id`,

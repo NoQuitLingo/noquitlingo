@@ -123,7 +123,7 @@ class PodcastEpisode(Base):
     feed_id: Mapped[int] = mapped_column(ForeignKey("podcast_feeds.id"))
 
     # Episode metadata
-    guid: Mapped[str] = mapped_column(Text, index=True)  # Unique ID from RSS
+    guid: Mapped[str] = mapped_column(Text)  # Unique ID from RSS
     title: Mapped[str] = mapped_column(Text)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     audio_url: Mapped[str] = mapped_column(Text)
