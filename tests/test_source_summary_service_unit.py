@@ -959,7 +959,7 @@ async def test_local_source_library_pages_failed_reading_items_last(db_session):
     ]
 
 
-def test_local_source_library_query_literals_static_shelf_index_predicates():
+def test_local_source_library_query_uses_stored_shelf_metadata():
     source = ContentSource(
         id=2,
         source_id="builtin:reading:local",
@@ -989,9 +989,9 @@ def test_local_source_library_query_literals_static_shelf_index_predicates():
 
     assert "source_items.status = 'active'" in sql
     assert "source_items.item_type = 'book'" in sql
-    assert "source_items.detail_json ->> 'local_book_id'" in sql
-    assert "source_items.detail_json ->> 'source_format'" in sql
-    assert "source_items.detail_json ->> 'index_status'" in sql
+    for column in ("local_book_id", "source_format", "index_status"):
+        assert f"source_items.{column}" in sql
+        assert f"source_items.detail_json ->> '{column}'" not in sql
     assert "source_items.detail_json ->> 'index_error'" in sql
     assert "library_entries" in sql
     assert set(compiled.params.values()) <= {2, 36, "u1", "active"}
