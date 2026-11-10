@@ -384,7 +384,11 @@ at most 15 seconds and no more than the remaining budget. Already-started local
 transactions retain their serialized completion owner, never a timeout rollback.
 Timeout preserves the original partial checkpoint; snapshot expiry stops the
 foreground attempt with 410 rather than spinning new snapshots. Background
-preparation remains exactly one bounded page per turn. An expired/incomplete
+preparation remains exactly one bounded page per turn. A background page expiry
+uses the durable terminal pending checkpoint to defer new acquisition for the
+30-minute background refresh interval, including after a runtime restart. Local
+activity changes do not bypass that expiry backoff; an explicit user refresh
+retains its existing single immediate replacement budget. An expired/incomplete
 acquisition leaves the previous snapshot visible. Transport acknowledgment never
 suppresses a local contribution: only an
 exact inclusion in that visible snapshot does. Review milliseconds merge before

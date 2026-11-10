@@ -20,6 +20,7 @@ import {
   type LocalReadContext,
   type LocalResource,
   type LocalCursor,
+  type LocalCheckpoint,
 } from "../contracts";
 import {
   projectedRecord,
@@ -251,6 +252,12 @@ const refreshId = "statistics:refresh-request";
 const STATISTICS_ACQUISITION_VERSION = 2;
 export const STATISTICS_FOCUS_REFRESH_MS = 5 * 60_000;
 const STATISTICS_BACKGROUND_REFRESH_MS = 30 * 60_000;
+
+function statisticsExpiredRetryDue(pending: LocalCheckpoint | null) {
+  return pending?.coverage === "complete" && pending.snapshot === null
+    ? pending.synchronizedAt + STATISTICS_BACKGROUND_REFRESH_MS
+    : 0;
+}
 
 /** Mutation hints survive restart but never manufacture successful freshness. */
 export async function requestStatisticsRefresh(
@@ -1336,6 +1343,8 @@ export function registerStatisticsPreparation(runtime: LocalDataRuntime) {
         dateKey: getCalendarDateKey(Date.now(), zone),
       });
       const pending = await context.checkpoint(pendingId(zone));
+      const retryAt = statisticsExpiredRetryDue(pending);
+      if (retryAt > Date.now()) return { nextRunAt: retryAt };
       const due = await statisticsRefreshDue(context, zone, true);
       if (pending?.coverage !== "partial" && due > Date.now())
         return { nextRunAt: due };
@@ -1350,6 +1359,10 @@ export function registerStatisticsPreparation(runtime: LocalDataRuntime) {
         },
         true,
       );
+      const expiredRetryAt = statisticsExpiredRetryDue(
+        await context.checkpoint(pendingId(zone)),
+      );
+      if (expiredRetryAt > Date.now()) return { nextRunAt: expiredRetryAt };
       return more
         ? true
         : { nextRunAt: await statisticsRefreshDue(context, zone, true) };

@@ -825,6 +825,72 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(await context.checkpoint(activeId)).toBeNull();
     });
 
+    it("backs off expired background acquisition across restart while preserving the active report", async () => {
+      const f = await fixture(adapter);
+      const context = await f.runtime.context();
+      vi.mocked(apiPost).mockResolvedValue(snapshot());
+      await finish(context);
+      const startedAt = Date.now() + 30 * 60_000;
+      vi.mocked(Date.now).mockReturnValue(startedAt);
+      vi.mocked(apiPost)
+        .mockClear()
+        .mockResolvedValueOnce({ ...snapshot(ids[1]), feed_rows: 1 })
+        .mockResolvedValueOnce({
+          ...snapshot(ids[2]),
+          candidate_event_count: 1,
+        });
+      vi.mocked(apiGet).mockRejectedValueOnce(new ApiError(410, "expired"));
+      const history = () => {
+        let history!: PreparationRecipe;
+        const register = f.runtime.registerRecipe.bind(f.runtime);
+        vi.spyOn(f.runtime, "registerRecipe").mockImplementation((recipe) => {
+          if (recipe.id === "statistics:history") history = recipe;
+          return register(recipe);
+        });
+        cleanup.push(registerStatisticsPreparation(f.runtime));
+        return history;
+      };
+      const recipe = history();
+      expect(await recipe.run(context)).toBe(true);
+      expect(await recipe.run(context)).toBe(true);
+      const retryAt = startedAt + 30 * 60_000;
+      expect(await recipe.run(context)).toEqual({ nextRunAt: retryAt });
+      expect(await context.checkpoint(pendingId)).toMatchObject({
+        coverage: "complete",
+        snapshot: null,
+        synchronizedAt: startedAt,
+      });
+      await context.commit({
+        origin: "local",
+        upserts: [event("event:later", 3)],
+      });
+      vi.mocked(Date.now).mockReturnValue(startedAt + 1_000);
+      expect(await recipe.run(context)).toEqual({ nextRunAt: retryAt });
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      expect(apiGet).toHaveBeenCalledTimes(1);
+      expect(
+        (await resource().read(context)).data?.totals.study_time.total_seconds,
+      ).toBe(10);
+
+      await f.reopen();
+      const reopened = await f.runtime.context();
+      const resumed = history();
+      vi.mocked(Date.now).mockReturnValue(retryAt - 1);
+      expect(await resumed.run(reopened)).toEqual({ nextRunAt: retryAt });
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      expect(await reopened.checkpoint(activeId)).toMatchObject({
+        snapshot: ids[0],
+      });
+      vi.mocked(Date.now).mockReturnValue(retryAt);
+      expect(await resumed.run(reopened)).toBe(true);
+      expect(apiPost).toHaveBeenCalledTimes(2);
+      expect(await resumed.run(reopened)).toBe(true);
+      await resumed.run(reopened);
+      expect(await reopened.checkpoint(activeId)).toMatchObject({
+        snapshot: ids[2],
+      });
+    });
+
     it("one explicit refresh replaces an expired partial acquisition and coalesces all report windows", async () => {
       const f = await fixture(adapter);
       const context = await f.runtime.context();
