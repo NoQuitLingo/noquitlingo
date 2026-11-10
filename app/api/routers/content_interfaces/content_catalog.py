@@ -7,6 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
 from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
 from app.models.content.content_schemas import SourceType
+from app.models.content.content_catalog_schemas import (
+    IndexedEpubCatalogResponse,
+    OtherContentCatalogResponse,
+)
 from app.services.content.core import content_catalog_service
 from app.services.content.index import content_index_query_service
 
@@ -203,7 +207,10 @@ async def _list_content_units_with_status_response(
     return response
 
 
-@router.get("/api/content/catalog/{source_type}")
+@router.get(
+    "/api/content/catalog/{source_type}",
+    response_model=IndexedEpubCatalogResponse | OtherContentCatalogResponse,
+)
 async def get_content_catalog(
     source_type: str,
     user_id: str = Depends(get_current_user_id),

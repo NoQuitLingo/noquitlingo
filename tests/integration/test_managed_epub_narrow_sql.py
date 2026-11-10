@@ -174,7 +174,7 @@ async def test_reader_selects_only_identity_keys_and_never_hydrates_unrelated_bo
     def no_broad_lookup(*args, **kwargs):
         raise AssertionError("reader must not hydrate the shelf or an ORM identity")
 
-    monkeypatch.setattr(index, "_indexed_epub_items", no_broad_lookup)
+    monkeypatch.setattr(index, "_indexed_reading_matches", no_broad_lookup)
     monkeypatch.setattr(index, "resolve_indexed_epub_artifact_key", no_broad_lookup)
     monkeypatch.setattr(
         subscription, "find_accessible_local_book_by_identity", no_broad_lookup

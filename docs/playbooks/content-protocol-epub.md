@@ -25,9 +25,10 @@ must still run on cache hits so withdrawal and availability changes are observed
 across workers. The plain-text owner column grants access only in the existing
 private plain-text branch; imported files still require active Library Entries.
 
-The fixed local-shelf visibility/rank expressions remain aligned with their
-PostgreSQL expression index. Replacing those expressions independently can lose
-the index even when the resulting rows are equivalent.
+The local shelf uses the stored text columns for visibility, collection filters,
+format and index-status rank, preserving the existing trim/lower normalization.
+Its historical JSON expression index is not the query contract; compare actual
+plans before retaining or replacing an index.
 
 ### Parse report storage and diagnostic reads
 
@@ -39,6 +40,26 @@ loading or parsing `SourceItem.detail_json` or its alias graph. PostgreSQL and
 Desktop SQLite update that projection atomically on every metadata write;
 `detail_json` remains the write authority. Do not assign the generated value from
 application code. Preserve JSON types, live Library Entry admission and ordering.
+
+The EPUB selector includes `article_count`, counted for all catalog books in one
+grouped query over active indexed units. Reading and Study share that count; it
+is not a count of only Study-capable chapters. A pending or oversized legacy book
+without an active artifact returns null because Reading may use the provider
+fallback. Clients omit an unknown count and fetch chapters only for the selected
+book; opening a book picker must not fetch each book's chapters. The retained
+selector resource has a new representation when this field is introduced.
+
+Single-book directory, artifact and conversion lookups first match the canonical
+`SourceItem.item_id` under live admission, then fall back to legacy identities.
+EPUB/plain-text aliases retain newest-first, first-valid ordering; PDF resource
+and revision-lock aliases reject ambiguity. Use the small stored catalog for
+classification and ordinary identity, selecting only target legacy identity,
+TOC or failure metadata from the larger JSON. Reading's lightweight unit query
+selects its actual response fields and sentence count, without hydrating rich
+unit metadata. A conversion still obtains the complete immutable target snapshot,
+and managed reads retain exact-unit ownership and their post-file live recheck.
+These rules do not replace the subscription owner's separate ranked identity
+lookup or authorize files solely from a filename.
 
 Successful managed publications already own the full `parse_report` resource in
 the canonical object. Use that resource rather than storing a second database

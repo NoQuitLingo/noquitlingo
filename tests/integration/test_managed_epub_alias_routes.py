@@ -254,7 +254,7 @@ async def test_all_managed_chapter_responses_readmit_after_file_work(
 
     monkeypatch.setattr(
         content_bundle.content_index_query_service,
-        "_indexed_epub_items",
+        "_indexed_reading_matches",
         no_library_hydration,
     )
     initial = await client.get(ENDPOINTS[0], params={"source_id": canonical})

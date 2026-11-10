@@ -65,6 +65,7 @@ describe("dedicated library cache resources", () => {
       filename: "book.epub",
       source_format: "epub",
       index_status: "migration_blocked",
+      article_count: 3,
     };
     const resource = epubStudyCatalogResource(
       response({
@@ -88,6 +89,11 @@ describe("dedicated library cache resources", () => {
     await expect(
       epubStudyCatalogResource(
         response({ items: [{ title: "Missing ID" }] }),
+      ).fetch(context),
+    ).rejects.toMatchObject({ code: "invalid-response" });
+    await expect(
+      epubStudyCatalogResource(
+        response({ items: [{ ...item, article_count: -1 }] }),
       ).fetch(context),
     ).rejects.toMatchObject({ code: "invalid-response" });
   });

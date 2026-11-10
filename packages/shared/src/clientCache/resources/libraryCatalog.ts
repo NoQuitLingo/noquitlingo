@@ -127,7 +127,7 @@ export function epubStudyCatalogResource(request: NavigationRequest) {
   return catalogResource(
     request,
     "",
-    "epub-study-catalog",
+    "epub-study-catalog-v2",
     "/api/content/catalog/epub",
     (value) => ({
       items: rows(object(value).items).map((entry) => {
@@ -147,6 +147,9 @@ export function epubStudyCatalogResource(request: NavigationRequest) {
           ...(row.index_status == null
             ? {}
             : { index_status: text(row.index_status) }),
+          ...(row.article_count == null
+            ? {}
+            : { article_count: integer(row.article_count) }),
         };
       }),
     }),

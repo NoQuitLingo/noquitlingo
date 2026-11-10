@@ -201,24 +201,159 @@ def _current_epub_migration_blocker(item: SourceItem) -> dict[str, Any] | None:
     }
 
 
-async def _indexed_epub_items(
-    db: AsyncSession, user_id: str
-) -> list[tuple[SourceItem, ContentSource]]:
-    result = await db.execute(
-        select(SourceItem, ContentSource)
-        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .where(accessible_indexed_item_clause(user_id))
-        .where(ContentSource.source_type == "reading")
-        .where(ContentSource.status == "active")
-        .where(SourceItem.item_type == "book")
-        .where(SourceItem.status == "active")
-        .order_by(SourceItem.updated_at.desc(), SourceItem.id.desc())
-    )
-    return [
-        (item, source)
-        for item, source in result.all()
-        if is_instance_library_reading_book(source, item)
+async def _indexed_reading_matches(
+    db: AsyncSession,
+    user_id: str,
+    source_type: str,
+    item_reference: str,
+    *,
+    include_toc: bool = False,
+    canonical_only: bool = False,
+    max_matches: int = 1,
+) -> list[tuple[SimpleNamespace, SimpleNamespace]]:
+    """Canonical IDs win; legacy aliases retain newest-first EPUB/text order.
+
+    The small stored catalog supplies classification and ordinary identity fields.
+    Only target TOC/error metadata crosses this boundary; materialization obtains
+    the full target separately. PDF callers request two matches to reject an
+    ambiguous legacy alias, without loading its entire collision set.
+    """
+    if not canonical_only:
+        exact = await _indexed_reading_matches(
+            db,
+            user_id,
+            source_type,
+            item_reference,
+            include_toc=include_toc,
+            canonical_only=True,
+        )
+        if exact:
+            return exact
+    catalog = SourceItem.catalog_metadata_json
+    detail = SourceItem.detail_json
+    legacy_keys = {
+        "epub": ("book_id",),
+        "pdf": (
+            "book_id",
+            "indexed_pdf_item_id",
+            "indexed_pdf_revision",
+            "source_mtime_ns",
+        ),
+        PLAIN_TEXT_SOURCE_FORMAT: ("text_hash", "owner_user_id"),
+    }[source_type]
+    aliases = [
+        SourceItem.item_id == item_reference,
+        func.trim(catalog["epub_filename"].as_string()) == item_reference,
+        func.trim(catalog["filename"].as_string()) == item_reference,
     ]
+    if source_type == "epub":
+        aliases.extend(
+            (
+                catalog["indexed_epub_book_id"].as_string() == item_reference,
+                detail["book_id"].as_string() == item_reference,
+            )
+        )
+    elif source_type == "pdf":
+        aliases.extend(
+            (
+                detail["indexed_pdf_item_id"].as_string() == item_reference,
+                detail["book_id"].as_string() == item_reference,
+            )
+        )
+    else:
+        aliases.extend(
+            (
+                catalog["filename"].as_string() == item_reference,
+                detail["text_hash"].as_string() == item_reference,
+            )
+        )
+    failed_without_active = and_(
+        or_(
+            SourceItem.active_epub_artifact_key.is_(None),
+            SourceItem.active_epub_artifact_key == "",
+        ),
+        SourceItem.index_status.in_(("failed", "migration_blocked")),
+    )
+    query = (
+        select(
+            SourceItem.id,
+            SourceItem.item_id,
+            SourceItem.item_type,
+            SourceItem.title,
+            SourceItem.size_bytes,
+            SourceItem.checksum,
+            SourceItem.active_epub_artifact_key,
+            SourceItem.catalog_metadata_json,
+            ContentSource.source_id,
+            ContentSource.source_type,
+            *(detail[key].label(key) for key in legacy_keys),
+            case((failed_without_active, detail["index_error"])).label("index_error"),
+            case(
+                (
+                    failed_without_active,
+                    detail["epub_reference_migration_policy_version"],
+                )
+            ).label("epub_reference_migration_policy_version"),
+            *((detail["toc"].label("toc"),) if include_toc else ()),
+        )
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(
+            accessible_indexed_item_clause(user_id),
+            ContentSource.source_id == BUILTIN_READING_SOURCE_ID,
+            ContentSource.source_type == "reading",
+            ContentSource.status == "active",
+            SourceItem.item_type == "book",
+            SourceItem.status == "active",
+            aliases[0] if canonical_only else or_(*aliases),
+        )
+        .order_by(SourceItem.updated_at.desc(), SourceItem.id.desc())
+        .execution_options(autoflush=False, yield_per=16)
+    )
+    if source_type in {"pdf", PLAIN_TEXT_SOURCE_FORMAT}:
+        query = query.where(func.lower(SourceItem.source_format) == source_type)
+    if source_type == PLAIN_TEXT_SOURCE_FORMAT:
+        query = query.where(SourceItem.plain_text_owner_user_id == user_id)
+    matches = []
+    rows = await db.stream(query)
+    try:
+        async for row in rows:
+            metadata = {
+                **row.catalog_metadata_json,
+                **{key: getattr(row, key) for key in legacy_keys},
+                "index_error": row.index_error,
+                "epub_reference_migration_policy_version": row.epub_reference_migration_policy_version,
+            }
+            if include_toc:
+                metadata["toc"] = row.toc
+            item = SimpleNamespace(
+                id=row.id,
+                item_id=row.item_id,
+                item_type=row.item_type,
+                title=row.title,
+                size_bytes=row.size_bytes,
+                checksum=row.checksum,
+                active_epub_artifact_key=row.active_epub_artifact_key,
+                detail_json=metadata,
+            )
+            source = SimpleNamespace(
+                source_id=row.source_id, source_type=row.source_type
+            )
+            if source_type == PLAIN_TEXT_SOURCE_FORMAT:
+                admitted_format = _owner_matches(metadata, user_id)
+                matches_reference = _plain_text_item_matches(item, item_reference)
+            else:
+                admitted_format = is_instance_library_reading_book(source, item)
+                matcher = (
+                    _pdf_item_matches if source_type == "pdf" else _epub_item_matches
+                )
+                matches_reference = matcher(item, item_reference)
+            if admitted_format and matches_reference:
+                matches.append((item, source))
+                if len(matches) >= max_matches:
+                    break
+    finally:
+        await rows.close()
+    return matches
 
 
 async def resolve_indexed_epub_unit_resource(
@@ -429,18 +564,10 @@ async def resolve_indexed_epub_artifact_key(
 ) -> str | None:
     """Resolve the database-owned active key after normal access filtering."""
 
-    rows = await _indexed_epub_items(db, user_id)
-    row = next(
-        (
-            candidate
-            for candidate, _source in rows
-            if _epub_item_matches(candidate, item_reference)
-        ),
-        None,
-    )
-    if row is None:
+    rows = await _indexed_reading_matches(db, user_id, "epub", item_reference)
+    if not rows:
         return None
-    artifact_key = row.active_epub_artifact_key
+    artifact_key = rows[0][0].active_epub_artifact_key
     if not isinstance(artifact_key, str):
         return None
     normalized = artifact_key.strip().lower()
@@ -458,16 +585,8 @@ async def resolve_indexed_epub_migration_blocker(
 ) -> dict[str, Any] | None:
     """Return a terminal blocker only after the current migration policy failed."""
 
-    rows = await _indexed_epub_items(db, user_id)
-    item = next(
-        (
-            candidate
-            for candidate, _source in rows
-            if _epub_item_matches(candidate, item_reference)
-        ),
-        None,
-    )
-    return _current_epub_migration_blocker(item) if item is not None else None
+    rows = await _indexed_reading_matches(db, user_id, "epub", item_reference)
+    return _current_epub_migration_blocker(rows[0][0]) if rows else None
 
 
 async def resolve_indexed_epub_filename(
@@ -507,18 +626,10 @@ async def _resolve_indexed_epub_materialization(
     *,
     allow_too_many_units: bool = False,
 ):
-    rows = await _indexed_epub_items(db, user_id)
-    row = next(
-        (
-            (candidate, source)
-            for candidate, source in rows
-            if _epub_item_matches(candidate, item_reference)
-        ),
-        None,
-    )
-    if row is None:
+    rows = await _indexed_reading_matches(db, user_id, "epub", item_reference)
+    if not rows:
         return None
-    item, source = row
+    item, source = rows[0]
     if source.source_id == BUILTIN_READING_SOURCE_ID:
         detail = _detail(item)
         has_active_artifact = bool(item.active_epub_artifact_key)
@@ -541,7 +652,22 @@ async def _resolve_indexed_epub_materialization(
                 local_book_epub_materialization,
             )
 
-            return local_book_epub_materialization(item)
+            # Conversion compares a complete immutable target snapshot after file
+            # work. That legitimate one-book read must not become a shelf scan.
+            target = await db.scalar(
+                select(SourceItem)
+                .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+                .where(
+                    SourceItem.id == item.id,
+                    SourceItem.status == "active",
+                    ContentSource.status == "active",
+                    accessible_indexed_item_clause(user_id),
+                )
+                .execution_options(populate_existing=True)
+            )
+            return (
+                local_book_epub_materialization(target) if target is not None else None
+            )
         return None
     return _filename(item)
 
@@ -658,34 +784,12 @@ async def _exact_indexed_pdf_item(
     item_reference: str,
     *,
     user_id: str,
-) -> tuple[SourceItem, ContentSource] | None:
-    """Resolve the canonical item id without materializing the whole shelf.
-
-    Canonical source ids contain ``SourceItem.item_id``. Legacy filename/book-id
-    aliases still use the exhaustive fallback so ambiguous aliases fail closed.
-    """
-
-    result = await db.execute(
-        select(SourceItem, ContentSource)
-        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
-        .where(ContentSource.source_type == "reading")
-        .where(ContentSource.status == "active")
-        .where(SourceItem.item_type == "book")
-        .where(SourceItem.item_id == item_reference)
-        .where(accessible_indexed_item_clause(user_id))
-        .where(SourceItem.status == "active")
+) -> tuple[SimpleNamespace, SimpleNamespace] | None:
+    """Preserve canonical PDF precedence with one narrow admitted snapshot."""
+    rows = await _indexed_reading_matches(
+        db, user_id, "pdf", item_reference, canonical_only=True
     )
-    row = result.one_or_none()
-    if row is None:
-        return None
-    item, source = row
-    detail = _detail(item)
-    if str(detail.get("source_format") or "").lower() != "pdf":
-        return None
-    if not is_instance_library_reading_book(source, item):
-        return None
-    return item, source
+    return rows[0] if rows else None
 
 
 async def list_indexed_pdf_catalog(
@@ -755,12 +859,9 @@ async def resolve_indexed_pdf_resource(
     if exact_match is not None:
         matches = [exact_match]
     else:
-        rows = await _indexed_pdf_items(db, user_id)
-        matches = [
-            (candidate, source)
-            for candidate, source in rows
-            if _pdf_item_matches(candidate, item_reference)
-        ]
+        matches = await _indexed_reading_matches(
+            db, user_id, "pdf", item_reference, max_matches=2
+        )
     if not matches:
         return None
     if len(matches) != 1:
@@ -860,12 +961,10 @@ async def lock_indexed_pdf_revision(
     if exact_match is not None:
         matches = [exact_match[0]]
     else:
-        rows = await _indexed_pdf_items(db, user_id)
-        matches = [
-            candidate
-            for candidate, _source in rows
-            if _pdf_item_matches(candidate, item_reference)
-        ]
+        rows = await _indexed_reading_matches(
+            db, user_id, "pdf", item_reference, max_matches=2
+        )
+        matches = [item for item, _source in rows]
     if not matches:
         raise HTTPException(status_code=404, detail="PDF source not found.")
     if len(matches) != 1:
@@ -930,8 +1029,25 @@ async def list_indexed_epub_catalog(
         )
         .order_by(SourceItem.updated_at.desc(), SourceItem.id.desc())
     )
+    rows = result.all()
+    unit_counts = (
+        dict(
+            (
+                await db.execute(
+                    select(SourceItemUnit.source_item_id, func.count(SourceItemUnit.id))
+                    .where(
+                        SourceItemUnit.source_item_id.in_([row.id for row in rows]),
+                        SourceItemUnit.status == "active",
+                    )
+                    .group_by(SourceItemUnit.source_item_id)
+                )
+            ).all()
+        )
+        if rows
+        else {}
+    )
     items: list[dict[str, Any]] = []
-    for row in result:
+    for row in rows:
         detail = row.catalog_metadata_json
         item = SimpleNamespace(
             id=row.id,
@@ -954,6 +1070,15 @@ async def list_indexed_epub_catalog(
                 "thumbnail_url": cover.thumbnail_url if cover else None,
                 "summary": row.summary,
                 "size_bytes": row.size_bytes,
+                # The legacy Reading fallback may have no current indexed count.
+                # Do not advertise stale units as a ready zero/count in that case.
+                "article_count": (
+                    None
+                    if not row.active_epub_artifact_key
+                    and detail.get("index_status")
+                    in {*READING_INDEX_PENDING_STATUSES, "too_many_units"}
+                    else unit_counts.get(row.id, 0)
+                ),
                 **{
                     key: detail[key]
                     for key in (
@@ -1054,7 +1179,8 @@ async def _active_units(
     *,
     limit: int | None = None,
     offset: int = 0,
-) -> tuple[list[SourceItemUnit], int, int | None, int]:
+    lightweight: bool = False,
+) -> tuple[list[SourceItemUnit | SimpleNamespace], int, int | None, int]:
     safe_limit, safe_offset = _normalize_pagination(limit, offset)
     filters = (
         SourceItemUnit.source_item_id == source_item_id,
@@ -1063,8 +1189,24 @@ async def _active_units(
     total_units = int(
         await db.scalar(select(func.count(SourceItemUnit.id)).where(*filters)) or 0
     )
+    columns = (
+        (
+            SourceItemUnit.unit_index,
+            SourceItemUnit.title,
+            SourceItemUnit.preview,
+            SourceItemUnit.source_id,
+            SourceItemUnit.source_type,
+            SourceItemUnit.progress_total,
+            SourceItemUnit.content_profile,
+            SourceItemUnit.progress_unit,
+            SourceItemUnit.capabilities_json,
+            SourceItemUnit.detail_json["sentence_count"].label("sentence_count"),
+        )
+        if lightweight
+        else (SourceItemUnit,)
+    )
     query = (
-        select(SourceItemUnit)
+        select(*columns)
         .where(*filters)
         .order_by(SourceItemUnit.unit_index.asc())
         .offset(safe_offset)
@@ -1072,7 +1214,22 @@ async def _active_units(
     if safe_limit is not None:
         query = query.limit(safe_limit)
     units_result = await db.execute(query)
-    return list(units_result.scalars().all()), total_units, safe_limit, safe_offset
+    units = (
+        [
+            SimpleNamespace(
+                **{
+                    key: value
+                    for key, value in row._mapping.items()
+                    if key != "sentence_count"
+                },
+                detail_json={"sentence_count": row.sentence_count},
+            )
+            for row in units_result
+        ]
+        if lightweight
+        else list(units_result.scalars().all())
+    )
+    return units, total_units, safe_limit, safe_offset
 
 
 async def list_indexed_units(
@@ -1086,18 +1243,12 @@ async def list_indexed_units(
     lightweight: bool = False,
 ) -> dict[str, Any]:
     source: ContentSource | None = None
-    if source_type == "epub":
-        rows = await _indexed_epub_items(db, user_id)
-        row = next(
-            (
-                (candidate, source)
-                for candidate, source in rows
-                if _epub_item_matches(candidate, item_id)
-            ),
-            None,
+    if source_type in {"epub", "pdf", PLAIN_TEXT_SOURCE_FORMAT}:
+        rows = await _indexed_reading_matches(
+            db, user_id, source_type, item_id, include_toc=True
         )
-        item = row[0] if row is not None else None
-        source = row[1] if row is not None else None
+        item = rows[0][0] if rows else None
+        source = rows[0][1] if rows else None
     elif source_type == "comic":
         result = await db.execute(
             select(SourceItem)
@@ -1110,30 +1261,6 @@ async def list_indexed_units(
             .limit(1)
         )
         item = result.scalar_one_or_none()
-    elif source_type == "pdf":
-        rows = await _indexed_pdf_items(db, user_id)
-        row = next(
-            (
-                (candidate, source)
-                for candidate, source in rows
-                if _pdf_item_matches(candidate, item_id)
-            ),
-            None,
-        )
-        item = row[0] if row is not None else None
-        source = row[1] if row is not None else None
-    elif source_type == PLAIN_TEXT_SOURCE_FORMAT:
-        rows = await _indexed_plain_text_items(db, user_id)
-        row = next(
-            (
-                (candidate, source)
-                for candidate, source in rows
-                if _plain_text_item_matches(candidate, item_id)
-            ),
-            None,
-        )
-        item = row[0] if row is not None else None
-        source = row[1] if row is not None else None
     else:
         raise HTTPException(
             status_code=400, detail=f"Unsupported source_type: {source_type}"
@@ -1201,6 +1328,7 @@ async def list_indexed_units(
         item.id,
         limit=limit,
         offset=offset,
+        lightweight=lightweight,
     )
     if total_units <= 0:
         raise HTTPException(status_code=404, detail="Indexed content units not ready")

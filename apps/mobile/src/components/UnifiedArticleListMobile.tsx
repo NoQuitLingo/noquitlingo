@@ -278,7 +278,7 @@ export const getMobileBookArticleCountLabel = (
   }
 
   const count = getBookArticleCount(book, articleCountsByBookKey);
-  if (count === null) return localization.t("reading:library.loading.articles");
+  if (count === null) return "";
   return localization.t("reading:library.counts.article", {
     count,
     formattedCount: localization.formatter.formatNumber(count),
@@ -641,72 +641,6 @@ export default function UnifiedArticleListMobile({
       resolveMobileSelectedBookId(books, initialBookId, null, metricType),
     );
   }, [books, initialBookId, metricType]);
-
-  useEffect(() => {
-    if (!isBookModalVisible || books.length === 0) return;
-
-    const missingBooks = books.filter(
-      (book) =>
-        getMobileBookKey(book) &&
-        !isMobileBookUnavailable(book, metricType) &&
-        getBookArticleCount(book, articleCountsByBookKey) === null,
-    );
-    if (missingBooks.length === 0) return;
-
-    let cancelled = false;
-
-    const loadBookCounts = async () => {
-      const results = await Promise.all(
-        missingBooks.map(async (book) => {
-          const bookKey = getMobileBookKey(book);
-          if (!bookKey) return null;
-          try {
-            const data = (await articleDataSource.getArticles(
-              bookKey,
-              metricType === "words" ? { limit: 1, offset: 0 } : undefined,
-            )) as Record<string, unknown>;
-            const count = resolveArticleCountFromResponse(data);
-            return count === null ? null : { book, count };
-          } catch (error) {
-            reportMobileActionFailure(error, {
-              operation: "reading.book_article_count.load",
-              severity: "warning",
-            });
-            return null;
-          }
-        }),
-      );
-
-      if (cancelled) return;
-
-      setArticleCountsByBookKey((prev) => {
-        const next = { ...prev };
-        let changed = false;
-        results.forEach((result) => {
-          if (!result) return;
-          getMobileBookAliases(result.book).forEach((alias) => {
-            if (next[alias] !== result.count) {
-              next[alias] = result.count;
-              changed = true;
-            }
-          });
-        });
-        return changed ? next : prev;
-      });
-    };
-
-    void loadBookCounts();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    articleCountsByBookKey,
-    articleDataSource,
-    books,
-    isBookModalVisible,
-    metricType,
-  ]);
 
   const loadArticles = useCallback(
     async ({
