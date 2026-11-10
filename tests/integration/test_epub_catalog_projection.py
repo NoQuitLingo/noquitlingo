@@ -14,6 +14,10 @@ from app.db.source_item_catalog_v1 import (
     downgrade_source_item_catalog_v1,
     upgrade_source_item_catalog_v1,
 )
+from app.db.source_item_catalog_v2 import (
+    downgrade_source_item_catalog_v2,
+    upgrade_source_item_catalog_v2,
+)
 from app.db.sqlite_schema_transaction import sqlite_schema_transaction
 from app.models.orm import ContentSource, LibraryEntry, SourceItem, SourceItemUnit
 from app.services.content.index.content_index_query_service import (
@@ -365,6 +369,9 @@ async def test_catalog_projection_tracks_orm_core_and_sql_writes(catalog_databas
         "document_revision": None,
         "epub_parse_quality_status": None,
         "epub_parse_warning_count": 2**60,
+        "book_id": 321,
+        "indexed_pdf_item_id": ["legacy", False],
+        "text_hash": "stable-text-hash",
     }
     detail = {**expected, "unused_aliases": {"cold": "x" * 100_000}}
     for writer in ("orm", "core", "sql"):
@@ -437,8 +444,10 @@ async def test_catalog_projection_tracks_orm_core_and_sql_writes(catalog_databas
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("catalog_version", [1, 2])
 async def test_catalog_migration_preserves_existing_generated_columns_and_children(
     catalog_database,
+    catalog_version,
 ):
     engine, sessions, source_id = catalog_database
     async with engine.begin() as conn:
@@ -459,6 +468,9 @@ async def test_catalog_migration_preserves_existing_generated_columns_and_childr
                 "library_folder_key": "shelf",
                 "owner_user_id": "alice",
                 "author": {"name": "作者", "active": True},
+                "book_id": "legacy-book",
+                "indexed_pdf_item_id": False,
+                "text_hash": ["retained", 3],
                 "epub_unit_aliases": {"old": "x" * 100_000},
             },
         )
@@ -502,6 +514,9 @@ async def test_catalog_migration_preserves_existing_generated_columns_and_childr
     async with transaction as conn:
         await conn.run_sync(upgrade_source_item_catalog_v1)
         await conn.run_sync(upgrade_source_item_catalog_v1)
+        if catalog_version == 2:
+            await conn.run_sync(upgrade_source_item_catalog_v2)
+            await conn.run_sync(upgrade_source_item_catalog_v2)
         assert (await conn.execute(sa.select(*old_columns))).all() == original
         assert (
             await conn.execute(sa.select(SourceItemUnit.__table__))
@@ -526,9 +541,19 @@ async def test_catalog_migration_preserves_existing_generated_columns_and_childr
         projected = await conn.scalar(sa.select(SourceItem.catalog_metadata_json))
         assert projected["author"] == {"name": "作者", "active": True}
         assert "epub_unit_aliases" not in projected
+        if catalog_version == 2:
+            assert projected["book_id"] == "legacy-book"
+            assert projected["indexed_pdf_item_id"] is False
+            assert projected["text_hash"] == ["retained", 3]
+            await conn.run_sync(downgrade_source_item_catalog_v2)
+            assert "book_id" not in await conn.scalar(
+                sa.select(SourceItem.catalog_metadata_json)
+            )
         await conn.run_sync(downgrade_source_item_catalog_v1)
         assert (await conn.execute(sa.select(*old_columns))).all() == original
         await conn.run_sync(upgrade_source_item_catalog_v1)
+        if catalog_version == 2:
+            await conn.run_sync(upgrade_source_item_catalog_v2)
         assert (
             await conn.scalar(sa.select(SourceItem.catalog_metadata_json)) == projected
         )

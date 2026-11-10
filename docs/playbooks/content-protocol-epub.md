@@ -53,13 +53,17 @@ Single-book directory, artifact and conversion lookups first match the canonical
 `SourceItem.item_id` under live admission, then fall back to legacy identities.
 EPUB/plain-text aliases retain newest-first, first-valid ordering; PDF resource
 and revision-lock aliases reject ambiguity. Use the small stored catalog for
-classification and ordinary identity, selecting only target legacy identity,
-TOC or failure metadata from the larger JSON. Reading's lightweight unit query
+classification and identity, including the V2 `book_id`, `indexed_pdf_item_id`
+and `text_hash` fields. Only target TOC, failure or format-specific resource
+metadata is selected from the larger JSON. Reading's lightweight unit query
 selects its actual response fields and sentence count, without hydrating rich
 unit metadata. A conversion still obtains the complete immutable target snapshot,
 and managed reads retain exact-unit ownership and their post-file live recheck.
-These rules do not replace the subscription owner's separate ranked identity
-lookup or authorize files solely from a filename.
+The subscription owner's separate lookup preserves canonical/local-book/indexed
+ID precedence, then equal-rank book/filename aliases in numeric item-ID order.
+Its predicates and identity snapshot use the stored catalog. Its full-target ORM
+caller streams candidates until the first valid match rather than materializing
+all filename collisions. Neither lookup authorizes files solely from a filename.
 
 Successful managed publications already own the full `parse_report` resource in
 the canonical object. Use that resource rather than storing a second database

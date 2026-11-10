@@ -464,7 +464,7 @@ class LocalBookIdentitySnapshot:
 
 
 def _accessible_local_book_identity_query(item_reference: str, *, user_id: str):
-    detail = SourceItem.detail_json
+    detail = SourceItem.catalog_metadata_json
     identity_predicates = (
         SourceItem.item_id == item_reference,
         detail["local_book_id"].as_string() == item_reference,
@@ -500,17 +500,18 @@ async def _find_accessible_local_book_by_identity(
     *,
     user_id: str,
 ) -> tuple[SourceItem, ContentSource] | None:
-    result = await db.execute(
-        _accessible_local_book_identity_query(item_reference, user_id=user_id)
+    rows = await db.stream(
+        _accessible_local_book_identity_query(
+            item_reference, user_id=user_id
+        ).execution_options(yield_per=1)
     )
-    return next(
-        (
-            (item, source)
-            for item, source in result.all()
-            if is_instance_library_reading_book(source, item)
-        ),
-        None,
-    )
+    try:
+        async for item, source in rows:
+            if is_instance_library_reading_book(source, item):
+                return item, source
+        return None
+    finally:
+        await rows.close()
 
 
 async def find_accessible_local_book_identity_snapshot(
@@ -520,7 +521,7 @@ async def find_accessible_local_book_identity_snapshot(
     user_id: str,
 ) -> LocalBookIdentitySnapshot | None:
     """Use the same ranked identities and classification without hydrating books."""
-    detail = SourceItem.detail_json
+    detail = SourceItem.catalog_metadata_json
     rows = await db.stream(
         _accessible_local_book_identity_query(item_reference, user_id=user_id)
         .with_only_columns(

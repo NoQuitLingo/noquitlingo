@@ -220,6 +220,21 @@ Recovery accepts genuine revision-32 archives without the new column and
 upgrades them through the normal owner after installation. Downgrade drops only
 the derived catalog column; authoritative metadata and references are retained.
 
+Alembic `b26ca34ef678` follows `a15b923de567`; Local-Only revision 34
+(`source-item-catalog-identities-v2`) runs `app/db/source_item_catalog_v2.py`.
+It extends that same column with `book_id`, `indexed_pdf_item_id` and `text_hash`
+so legacy identity predicates and ranking no longer parse large item metadata.
+Fresh ORM schemas use V2. Both versions preserve the original JSON value types;
+application writers still assign only `detail_json`.
+
+This is a stored-expression replacement: PostgreSQL holds an exclusive item-table
+lock while recomputing the column; SQLite uses the existing schema transaction
+and redeclares every generated column during the table copy. Downgrade rebuilds
+the V1 projection without removing authoritative identities. Rehearse upgrade,
+downgrade and re-upgrade on the retained database; compare original item fields,
+children, constraints and indexes. Existing revision-33 recovery archives remain
+valid and advance through the ordinary schema owner.
+
 ### Wordbook lifetime identities (pre-release)
 
 Revision `93fcf507213a` adds an immutable UUID `user_wordbooks.lifetime_id`,

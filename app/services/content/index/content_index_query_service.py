@@ -232,14 +232,9 @@ async def _indexed_reading_matches(
     catalog = SourceItem.catalog_metadata_json
     detail = SourceItem.detail_json
     legacy_keys = {
-        "epub": ("book_id",),
-        "pdf": (
-            "book_id",
-            "indexed_pdf_item_id",
-            "indexed_pdf_revision",
-            "source_mtime_ns",
-        ),
-        PLAIN_TEXT_SOURCE_FORMAT: ("text_hash", "owner_user_id"),
+        "epub": (),
+        "pdf": ("indexed_pdf_revision", "source_mtime_ns"),
+        PLAIN_TEXT_SOURCE_FORMAT: ("owner_user_id",),
     }[source_type]
     aliases = [
         SourceItem.item_id == item_reference,
@@ -250,21 +245,21 @@ async def _indexed_reading_matches(
         aliases.extend(
             (
                 catalog["indexed_epub_book_id"].as_string() == item_reference,
-                detail["book_id"].as_string() == item_reference,
+                catalog["book_id"].as_string() == item_reference,
             )
         )
     elif source_type == "pdf":
         aliases.extend(
             (
-                detail["indexed_pdf_item_id"].as_string() == item_reference,
-                detail["book_id"].as_string() == item_reference,
+                catalog["indexed_pdf_item_id"].as_string() == item_reference,
+                catalog["book_id"].as_string() == item_reference,
             )
         )
     else:
         aliases.extend(
             (
                 catalog["filename"].as_string() == item_reference,
-                detail["text_hash"].as_string() == item_reference,
+                catalog["text_hash"].as_string() == item_reference,
             )
         )
     failed_without_active = and_(
@@ -378,7 +373,7 @@ async def resolve_indexed_epub_unit_identity(
 
 
 async def _resolve_indexed_epub_unit(db, source_id, *, user_id, include_titles):
-    detail = SourceItem.detail_json
+    detail = SourceItem.catalog_metadata_json
     # Native -> retains JSON type on both supported DBs (SQLite's ordinary
     # JSON_QUOTE(JSON_EXTRACT(...)) loses bool vs integer). Measure serialized
     # JSON, not the decoded string: SQLite length(text) stops at embedded NUL.

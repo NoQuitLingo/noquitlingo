@@ -7,7 +7,7 @@ from dataclasses import FrozenInstanceError
 import pytest
 from sqlalchemy import delete, event, select, update
 from sqlalchemy.dialects import postgresql, sqlite
-from sqlalchemy.sql import operators
+from sqlalchemy.sql import operators, visitors
 from sqlalchemy.sql.elements import Case, Label
 
 from app.core.datetime_utils import utc_now
@@ -64,6 +64,18 @@ def narrow_selects(db, *, allow_titles=True):
     def inspect_select(_conn, _cursor, sql, _parameters, context, _many):
         assert sql.lstrip().upper().startswith("SELECT"), sql
         statement = context.compiled.statement
+        for expression in visitors.iterate(statement):
+            if getattr(
+                expression, "operator", None
+            ) is operators.json_getitem_op and expression.left.compare(
+                SourceItem.__table__.c.detail_json
+            ):
+                # Exact resource revision guards retain their existing authority;
+                # every identity predicate must use the small catalog instead.
+                assert expression.right.value in {
+                    "indexed_pdf_revision",
+                    "document_revision",
+                }
         columns = list(statement.selected_columns)
         queries.append(columns)
         for column in columns:
@@ -83,7 +95,9 @@ def narrow_selects(db, *, allow_titles=True):
                 assert "length" in str(condition)
                 assert "active_epub_artifact_key" in str(condition)
             elif getattr(expression, "operator", None) is operators.json_getitem_op:
-                assert expression.left.compare(SourceItem.__table__.c.detail_json)
+                assert expression.left.compare(
+                    SourceItem.__table__.c.catalog_metadata_json
+                )
                 assert expression.right.value in IDENTITY_KEYS
             else:
                 # Publication/resource owners return their small, exact map rows.
