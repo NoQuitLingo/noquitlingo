@@ -35,8 +35,9 @@ def _wait_until_locked(lock_path: Path) -> None:
         ("cleanup",),
         ("update", "release-manifest.json", "--keep-maintenance"),
         ("resume",),
+        ("backup", "--scheduled"),
     ],
-    ids=["cleanup", "held-update", "resume"],
+    ids=["cleanup", "held-update", "resume", "scheduled-backup"],
 )
 def test_mutating_command_refuses_when_lifecycle_lock_is_held(
     tmp_path: Path, arguments: tuple[str, ...]

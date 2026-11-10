@@ -110,7 +110,8 @@ Use `--yes` for non-interactive automation. Update accepts only a greater
 SemVer.
 
 By default, when Alembic revision is unchanged, `lumora` updates only App,
-dictionary-service, backup-cron, and Gateway. It does not create a deployment
+dictionary-service and Gateway. It stops the legacy container backup scheduler
+and refreshes the host schedule. It does not create a deployment
 backup or restart PostgreSQL. When revision changes, it enters maintenance,
 stops writers, creates a verified backup, upgrades the database, and exits
 maintenance only after health passes.
@@ -149,6 +150,19 @@ SQL, changes `current`/`previous`, removes archives or Releases, or invokes reco
 It cannot repair a failed schema migration.
 
 ## Rollback, Backup, And Restore
+
+Runtime 2.2.1 runs scheduled backups through the host cron daemon and the same
+exclusive lifecycle lock as manual `lumora backup`. Keep host cron running.
+`BACKUP_SCHEDULE` uses host time and five numeric cron fields, defaults to
+`0 2 * * *`, and accepts `disabled`. The CLI maintains a root entry under
+`/etc/cron.d`; the old `backup-cron` container is now a one-shot tool.
+
+Both backup paths enter maintenance, stop and verify writers, and reject other
+database clients before dumping. Stop any external writers as well. Success
+restores only previously running App/dictionary services and the previous
+maintenance state. Failure keeps maintenance enabled and writers stopped; inspect
+the error before running `lumora resume`. SQL plus the legacy clip archive is
+still a partial recovery artifact until complete content recovery is verified.
 
 ```bash
 sudo lumora rollback --dry-run

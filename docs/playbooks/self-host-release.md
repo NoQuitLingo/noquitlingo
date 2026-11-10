@@ -234,8 +234,9 @@ When exact images already exist or manifest refs are pullable, omit
 when possible.
 
 Updates accept only greater SemVer. By default, when Alembic revision is unchanged,
-update switches the descriptor and recreates only dictionary-service, App,
-backup-cron, and Gateway. It does not enter maintenance, create a deployment
+update switches the descriptor and recreates dictionary-service, App, and
+Gateway, retiring the old container scheduler and refreshing host cron. It does
+not enter maintenance, create a deployment
 backup, or touch PostgreSQL.
 
 When Alembic revision changes, update enters maintenance, stops writers, creates
@@ -315,8 +316,30 @@ major, creates a pre-restore safety backup, recreates the canonical database,
 imports with stop-on-error semantics, and selects the exact recorded Release.
 It does not automatically migrate the restored database to the newest Release.
 
-The default scheduled backup runs at 02:00 UTC with 14-day retention. Operators
-configure `BACKUP_SCHEDULE` and `BACKUP_RETENTION_DAYS` in `shared/.env`.
+Runtime 2.2.1 schedules backups through the host cron daemon, invoking the same
+`lumora backup --scheduled` command and lifecycle lock as manual backup. The host
+must run cron. The CLI writes a root-owned entry under `/etc/cron.d` when starting
+application services; `BACKUP_SCHEDULE` defaults to `0 2 * * *` (host timezone),
+accepts five numeric cron fields, and may be `disabled`. Configure the host
+scheduler's timezone explicitly when UTC is required. `BACKUP_RETENTION_DAYS`
+remains 14 by default. The old container scheduler is stopped and is no longer
+started; the `backup-cron` service is an explicit one-shot backup tool.
+
+Manual and scheduled backups enter maintenance under the lifecycle lock, stop
+known App/dictionary/legacy scheduler services, and verify their containers are
+stopped. A stop/inspection failure aborts before any backup and keeps maintenance
+enabled. The database check rejects other client connections; operators must
+also stop external writers, since the host lock cannot govern other machines.
+Safety backups during update/rollback/restore reuse the already-held lock and
+stopped writers. `pg_dump` has a five-second lock acquisition budget.
+
+A successful standalone backup restarts only services that were previously
+running and restores the previous maintenance marker. An installation already
+held in maintenance remains there. Failure leaves writers stopped and maintenance
+enabled for diagnosis; it does not silently resume after a partial backup.
+This locking/quiescence boundary is required for complete file recovery; legacy
+SQL/clip manifests remain partial recovery inputs until a complete content
+manifest is also verified.
 
 ### Managed upload backup boundary
 

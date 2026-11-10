@@ -169,9 +169,11 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
+  # One-shot tool. Scheduling belongs to the host CLI and lifecycle lock.
   backup-cron:
     image: ${POSTGRES_IMAGE:?POSTGRES_IMAGE must come from runtime.env}
     pull_policy: never
+    profiles: [tools]
     env_file:
       - path: ${LUMORA_SERVICE_ENV_ROOT:?LUMORA_SERVICE_ENV_ROOT must be set}/backup.env
         required: false
@@ -184,14 +186,9 @@ services:
       - ${BACKUP_ROOT:?BACKUP_ROOT must be configured}:/backups
       - ${DATA_ROOT:?DATA_ROOT must be configured}/app/content/review/podcast-clips:/podcast-clips:ro
       - ./scripts/backup.sh:/usr/local/bin/lumoralingo-backup:ro
-    entrypoint:
-      - /bin/sh
-      - -c
-      - >-
-        echo "${BACKUP_SCHEDULE:-0 2 * * *} /bin/sh /usr/local/bin/lumoralingo-backup"
-        | crontab - && exec crond -f -l 2
+    entrypoint: [/bin/sh, /usr/local/bin/lumoralingo-backup]
     depends_on:
       postgres:
         condition: service_healthy
     logging: *default-logging
-    restart: unless-stopped
+    restart: "no"

@@ -83,7 +83,7 @@ Commands:
   update <release-manifest.json> [--image-archive <tar[.gz]>] [--keep-maintenance] [--yes]
   resume
   rollback [--dry-run] [--yes]
-  backup
+  backup [--scheduled]
   restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--yes]
   status [--json]
   cleanup
@@ -591,16 +591,95 @@ complete_health() {
   fi
 }
 
+verify_writers_stopped() {
+  local release=$1 containers container running
+  containers=$(compose_for "$release" ps --all --quiet app dictionary-service backup-cron) \
+    || fail "Unable to inspect writer containers."
+  for container in $containers; do
+    running=$(docker inspect --format '{{.State.Running}}' "$container") \
+      || fail "Unable to verify stopped writer: $container"
+    [[ "$running" == false ]] || fail "A writer is still running: $container"
+  done
+}
+
 stop_writers() {
   local release=$1
-  compose_for "$release" stop app dictionary-service backup-cron >/dev/null 2>&1 || true
+  compose_for "$release" stop app dictionary-service backup-cron >/dev/null \
+    || fail "Unable to stop writers; backup/migration aborted."
+  verify_writers_stopped "$release"
+}
+
+verify_database_quiescent() {
+  local release=$1 connections
+  # Variables expand inside the PostgreSQL container.
+  # shellcheck disable=SC2016
+  connections=$(compose_for "$release" exec -T postgres sh -c \
+    'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At' <<'SQL'
+SELECT count(*) FROM pg_stat_activity
+WHERE datname=current_database() AND backend_type='client backend'
+  AND pid<>pg_backend_pid();
+SQL
+  ) || fail "Unable to inspect database clients."
+  [[ "$connections" == 0 ]] || fail "Other database clients remain; stop external writers before continuing."
+}
+
+validate_backup_schedule() {
+  local schedule=$1 field part base step first last index=0
+  local -a fields parts minimum=(0 0 1 1 0) maximum=(59 23 31 12 7)
+  [[ "$schedule" =~ ^([0-9*/,-]+[[:space:]]+){4}[0-9*/,-]+$ ]] || return 1
+  read -r -a fields <<< "$schedule"
+  for field in "${fields[@]}"; do
+    [[ "$field" != ,* && "$field" != *, && "$field" != *,,* ]] || return 1
+    IFS=, read -r -a parts <<< "$field"
+    for part in "${parts[@]}"; do
+      [[ "$part" =~ ^([0-9]+(-[0-9]+)?|\*)(/[0-9]+)?$ ]] || return 1
+      base=${part%%/*}
+      if [[ "$part" == */* ]]; then
+        step=${part#*/}
+        (( 10#$step > 0 && 10#$step <= maximum[index] + 1 )) || return 1
+      fi
+      if [[ "$base" != '*' ]]; then
+        first=${base%%-*}
+        last=${base##*-}
+        (( 10#$first >= minimum[index] && 10#$last <= maximum[index] && 10#$first <= 10#$last )) \
+          || return 1
+      fi
+    done
+    index=$((index + 1))
+  done
+}
+
+configure_backup_schedule() {
+  local schedule project cron_root cron_file temporary
+  schedule=$(env_value "$USER_ENV" BACKUP_SCHEDULE || printf '%s' '0 2 * * *')
+  project=$(env_value "$USER_ENV" COMPOSE_PROJECT_NAME || printf '%s' lumoralingo)
+  [[ "$project" =~ ^[A-Za-z0-9_-]+$ ]] || fail "Invalid Compose project name for backup scheduling."
+  cron_root=${LUMORA_CRON_ROOT:-/etc/cron.d}
+  cron_file="$cron_root/lumoralingo-$project"
+  if [[ "$schedule" == disabled ]]; then
+    rm -f -- "$cron_file"
+    return
+  fi
+  validate_backup_schedule "$schedule" || fail "BACKUP_SCHEDULE must contain five numeric cron fields or disabled."
+  [[ "$LUMORA_ROOT$LUMORA_BIN_PATH" != *%* ]] || fail "Cron command paths cannot contain %."
+  mkdir -p -- "$cron_root" || return $?
+  temporary="$cron_file.tmp.$$"
+  {
+    printf 'SHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n'
+    printf '%s root LUMORA_ROOT=%q %q backup --scheduled\n' "$schedule" "$LUMORA_ROOT" "$LUMORA_BIN_PATH"
+  } > "$temporary" || return $?
+  chmod 0644 "$temporary" || return $?
+  mv -f -- "$temporary" "$cron_file"
 }
 
 start_application_services() {
   local release=$1
   prepare_database_access "$release" || return $?
+  # Retire any container scheduler left by an older runtime.
+  compose_for "$release" stop backup-cron >/dev/null || return $?
+  configure_backup_schedule || return $?
   compose_for "$release" up -d --no-build --no-deps \
-    dictionary-service app backup-cron gateway
+    dictionary-service app gateway
 }
 
 create_shared_directories() {
@@ -635,7 +714,9 @@ create_backup() {
   backup_root=$(env_value "$USER_ENV" BACKUP_ROOT) || fail "BACKUP_ROOT is required."
   release_version=$(bootstrap_value "$identity_release" RELEASE_VERSION)
   expected_revision=$(bootstrap_value "$identity_release" ALEMBIC_REVISION)
+  verify_writers_stopped "$release"
   prepare_database_access "$release" || return $?
+  verify_database_quiescent "$release"
   if ! output=$(compose_for "$release" run --rm --no-deps \
     -e "BACKUP_LABEL=$label" \
     -e "RELEASE_VERSION=$release_version" \
@@ -650,6 +731,8 @@ create_backup() {
   [[ -n "$filename" ]] || fail "Backup command did not report its output file."
   LAST_BACKUP="$backup_root/$filename"
   [[ -f "$LAST_BACKUP" && -f "$LAST_BACKUP.manifest.json" ]] || fail "Backup files are not visible under BACKUP_ROOT."
+  verify_writers_stopped "$release"
+  verify_database_quiescent "$release"
   metadata_validate_backup "$validator_release" "$LAST_BACKUP"
 }
 
@@ -978,16 +1061,49 @@ cmd_rollback() {
 }
 
 cmd_backup() {
-  [[ $# -eq 0 ]] || fail "backup accepts no arguments."
+  local label=manual
+  if [[ $# -eq 1 && "$1" == --scheduled ]]; then
+    label=scheduled
+  elif [[ $# -ne 0 ]]; then
+    fail "Usage: lumora backup [--scheduled]"
+  fi
   prepare_common_tools
   ensure_runtime_postgres_identity
-  local release actual_revision identity_release
+  local release actual_revision identity_release was_maintenance=false service
+  local -a running_services=()
   release=$(current_release) || fail "No current Release is selected."
   actual_revision=$(observed_revision "$release") || fail "Unable to read the active Alembic revision."
   identity_release=$(release_for_revision "$release" "$actual_revision") || fail \
     "Active Alembic revision $actual_revision does not match current or previous Release."
   ensure_release_images "$identity_release"
-  create_backup "$release" manual "$identity_release"
+  local running
+  running=$(compose_for "$release" ps --status running --services app dictionary-service) \
+    || fail "Unable to capture pre-backup service state."
+  while IFS= read -r service; do
+    case "$service" in
+      app|dictionary-service) running_services+=("$service") ;;
+      '') ;;
+      *) fail "Unexpected service in backup state: $service" ;;
+    esac
+  done <<< "$running"
+  [[ ! -f "$MAINTENANCE_ROOT/enabled" ]] || was_maintenance=true
+  enable_maintenance
+  stop_writers "$release"
+  create_backup "$release" "$label" "$identity_release"
+  if [[ ${#running_services[@]} -gt 0 ]]; then
+    prepare_database_access "$release" || return $?
+    compose_for "$release" up -d --no-build --no-deps "${running_services[@]}"
+    for service in "${running_services[@]}"; do
+      wait_for_service "$release" "$service" 180 || fail "Previously running service did not recover: $service"
+    done
+  fi
+  if [[ "$was_maintenance" == false ]]; then
+    disable_maintenance
+    if [[ " ${running_services[*]} " == *' app '* ]] && ! health_ingress "$release"; then
+      enable_maintenance
+      fail "Backup succeeded, but resumed ingress health failed."
+    fi
+  fi
   echo "Verified backup: $LAST_BACKUP"
 }
 

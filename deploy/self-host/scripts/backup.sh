@@ -44,7 +44,7 @@ manifest_temporary="${manifest}.tmp.$$"
 trap 'rm -f "$temporary" "$clip_temporary" "$manifest_temporary"' EXIT HUP INT TERM
 
 echo "Creating database backup: $target"
-pg_dump --no-owner --no-privileges | gzip -c > "$temporary"
+pg_dump --no-owner --no-privileges --lock-wait-timeout=5s | gzip -c > "$temporary"
 gzip -t "$temporary"
 
 echo "Creating Podcast Clip archive: $clip_archive"

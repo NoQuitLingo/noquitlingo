@@ -157,4 +157,13 @@ Runtime 2.2.0 将运行账号、迁移对象所有者和备份读取账号分开
 - 备份账号关闭自身只读默认后仍不能更新表；实际 `pg_dump -Fc --no-owner --no-privileges --lock-wait-timeout=5s` 得到60,430,078字节，恢复到另一个数据库后全部表行指纹和序列值一致。当前应用表没有RLS；代码仅在实际存在RLS表时给予备份账号BYPASSRLS，尚未宣称完整应用恢复。
 - Linux真实Bash生命周期/安装/权限环境测试首轮49项通过，ShellCheck和限定Ruff通过。首轮锁测试的持有者与探针都用`-n`导致启动竞态；改为持有者等待探针释放后，完整重跑通过。实际Docker Compose 5.5.0及冻结生产依赖的独立后端镜像验证配置解析、App实收环境和一次性管理员容器。特殊字符`$`、`#`及空格保真，管理员/其他账号密码不在App内；Compose输出的美元符转义需要准确还原一次，已覆盖。后端镜像仅复制943个明确公开源码/依赖文件，无Android和私钥文件；它是实验镜像，未构建正式Release或部署。
 - 提交前审阅补齐条件分支中Bash失败传播、未来函数的全局PUBLIC EXECUTE默认授权以及两个Settings兼容别名。新增真实Bash失败注入用例确认环境渲染/管理员失败时均不执行Alembic；真实PostgreSQL新建SECURITY DEFINER函数只允许运行账号执行，备份账号获42501；真实Compose重跑保留两个别名。最终完整Linux测试52项、ShellCheck、Ruff均通过。
-- 证据：`operations-database-real-v4.exit.json`、`operations/database-qualification.json`、`operations-database-linux-v4.exit.json`、`operations-compose-real-v3.exit.json`、`operations/compose-qualification.json`、`operations-role-review-real-v1.exit.json`、`operations-backend-image-v2.exit.json`。早期实验脚本路径错误、驱动对目录char字段返回bytes的兼容错误、误选Web实验镜像以及Compose转义断言的失败收据保留。完整内容备份/恢复和锁内停写仍在后续子模块。
+- 证据：`operations-database-real-v4.exit.json`、`operations/database-qualification.json`、`operations-database-linux-v4.exit.json`、`operations-compose-real-v3.exit.json`、`operations/compose-qualification.json`、`operations-role-review-real-v1.exit.json`、`operations-backend-image-v2.exit.json`。早期实验脚本路径错误、驱动对目录char字段返回bytes的兼容错误、误选Web实验镜像以及Compose转义断言的失败收据保留。独立提交 `68549addf` 的格式和 Python 门禁通过。完整内容备份/恢复和锁内停写仍在后续子模块。
+
+## 运维子模块二：备份生命周期与主机调度
+
+Runtime 2.2.1 将计划备份改为主机 cron 调用 `lumora backup --scheduled`，沿用所有生命周期操作的同一把锁。原 `backup-cron` 服务保留为一次性工具并在启动应用前停止旧调度容器；App 不接收 Docker socket。主机 cron daemon 是操作员前置条件，时间采用主机时区，`disabled` 删除条目，五段数值表达式经过范围校验。
+
+- 手动和计划备份都先记录原 App/字典服务与维护标记状态，再维护、停写、检查 Docker 实际运行状态和其他数据库客户端。停止或检查失败即退出；不会继续归档或重新打开应用。`pg_dump` 使用备份账号及5秒锁等待上限。成功后只重启原来运行的服务，再恢复原维护状态；入口健康失败时保持维护。
+- 真实 Linux 生命周期/安装/配置测试首轮71项通过、一项旧服务数断言失败。旧断言将日志锚点数量写死为5，新增工具服务后已改为逐个验证每个服务的日志配置。修正后该文件8项本地测试和限定Ruff通过；不是声称最终一次完整72项通过。ShellCheck覆盖CLI、安装器和备份脚本并通过。原失败收据保留。
+- 隔离Linux主机使用Unix-only Docker引擎，TLS生成/发现禁用，无主机socket及发布端口，导入相同生产dump。首轮准备因父进程更新配置样例注释，被不可变Runtime检查正确拒绝，未执行备份；退役后复用公开镜像缓存，以稳定的十个源码文件重新安装。实际CLI手动备份退出0，App镜像验证SQL/Clip清单，SQL包含112段COPY和结束标记；76次采样确认`pg_dump`使用`lumora_backup`，观察到5秒锁等待参数和零竞争客户端。持锁时计划备份退出1且没有新增归档，原维护与停止状态、13个保护路径均保留。第一个已成功的CLI备份因实验断言把等价的`60s`误判为`1min`而失败，修正仅限忽略目录中的实验脚本，保留两套归档和失败收据。最终聚合证据位于`operations/disposable-host/aggregate-receipt.json`及`source-fingerprint.json`；主副本和既有权限实验容器未改变。真实运行中的App重启、非空Clip、完整内容和恢复后健康尚未由此实验覆盖。
+- 本子模块仍产生SQL/Clip v2部分归档；完整托管字节、本地旧资源和恢复后的存储隔离属于下一个独立子模块，不能用本节测试替代完整应用恢复验收。

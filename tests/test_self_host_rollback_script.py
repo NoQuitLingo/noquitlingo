@@ -30,6 +30,10 @@ joined=" $* "
 if [[ "${1:-}" == "compose" ]]; then
   case "$joined" in
     *" compose version "*) echo "2.39.4" ;;
+    *" ps --all --quiet "*) echo "app-container"; echo "dictionary-container" ;;
+    *" ps --status running --services "*)
+      printf '%s\n' "${FAKE_RUNNING_SERVICES-app dictionary-service}" | tr ' ' '\n'
+      ;;
     *" ps -q postgres "*) echo "postgres-container" ;;
     *" ps -q app "*) echo "app-container" ;;
     *" ps -q dictionary-service "*) echo "dictionary-container" ;;
@@ -67,6 +71,14 @@ if [[ "${1:-}" == "compose" ]]; then
       else
         echo '<html>ok</html>'
       fi
+      ;;
+    *" stop app "*)
+      [[ "${FAKE_STOP_FAIL:-}" != 1 ]] || exit 55
+      touch "${FAKE_DOCKER_STATE:?}/stopped"
+      ;;
+    *" psql -X -v ON_ERROR_STOP=1 "*)
+      cat >/dev/null
+      echo "${FAKE_DATABASE_CLIENTS:-0}"
       ;;
     *" dropdb --if-exists "*) ;;
     *" psql -v ON_ERROR_STOP=1 "*) touch "${FAKE_DOCKER_STATE:?}/downgraded" ;;
@@ -113,7 +125,9 @@ fi
 if [[ "${1:-}" == "inspect" ]]; then
   format=${3:-}
   container=${*: -1}
-  if [[ "$format" == *".State.Health"* ]]; then
+  if [[ "$format" == *".State.Running"* ]]; then
+    if [[ "${FAKE_WRITER_STILL_RUNNING:-}" == 1 ]]; then echo true; else echo false; fi
+  elif [[ "$format" == *".State.Health"* ]]; then
     echo healthy
   elif [[ "$format" == *".Image"* ]]; then
     current=$(readlink -f "${LUMORA_ROOT:?}/current")
@@ -234,6 +248,7 @@ def _write_runtime(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
             "FAKE_DOCKER_LOG": str(tmp_path / "docker.log"),
             "FAKE_DOCKER_STATE": str(state),
             "FAKE_BACKUP_ROOT": str(backup_root),
+            "LUMORA_CRON_ROOT": str(tmp_path / "cron.d"),
         }
     )
     probe = subprocess.run(
@@ -297,6 +312,102 @@ def _write_manifest_release(root: Path, *, revision: str = "r2") -> Path:
         encoding="utf-8",
     )
     return release / "release-manifest.json"
+
+
+@pytest.mark.parametrize("scheduled", [False, True])
+@pytest.mark.parametrize("held", [False, True])
+def test_backup_stops_writers_and_restores_prior_state(tmp_path, scheduled, held):
+    root, state, environment = _write_runtime(tmp_path)
+    maintenance = root / "shared/maintenance/enabled"
+    if held:
+        maintenance.touch()
+    environment["FAKE_RUNNING_SERVICES"] = "app"  # dictionary was already stopped
+    result = subprocess.run(
+        ["bash", str(CLI), "backup", *(["--scheduled"] if scheduled else [])],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert maintenance.exists() is held
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    stop = log.index("stop app dictionary-service backup-cron")
+    backup = log.index("backup-cron /usr/local/bin/lumoralingo-backup")
+    resume = log.index("up -d --no-build --no-deps app")
+    assert stop < backup < resume
+    assert "up -d --no-build --no-deps dictionary-service" not in log
+    assert ("BACKUP_LABEL=scheduled" in log) is scheduled
+    lifecycle = (state / "lifecycle.log").read_text(encoding="utf-8").splitlines()
+    assert all(
+        line.startswith("on\t")
+        for line in lifecycle
+        if "backup-cron /usr/local/bin/lumoralingo-backup" in line
+    )
+
+
+@pytest.mark.parametrize(
+    "failure", ["FAKE_STOP_FAIL", "FAKE_WRITER_STILL_RUNNING", "FAKE_DATABASE_CLIENTS"]
+)
+def test_backup_failure_keeps_maintenance_and_never_creates_archive(tmp_path, failure):
+    root, _state, environment = _write_runtime(tmp_path)
+    environment[failure] = "1"
+    result = subprocess.run(
+        ["bash", str(CLI), "backup"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert (root / "shared/maintenance/enabled").exists()
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert "backup-cron /usr/local/bin/lumoralingo-backup" not in log
+    assert "up -d" not in log
+    assert list(Path(environment["FAKE_BACKUP_ROOT"]).iterdir()) == []
+
+
+def test_host_schedule_uses_locked_cli_without_container_scheduler(tmp_path):
+    root, _state, environment = _write_runtime(tmp_path)
+    result = subprocess.run(
+        ["bash", str(CLI), "resume"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    cron = Path(environment["LUMORA_CRON_ROOT"]) / "lumoralingo-test"
+    entry = cron.read_text(encoding="utf-8")
+    assert "0 2 * * * root LUMORA_ROOT=" in entry
+    assert " backup --scheduled\n" in entry
+    assert str(root) in entry
+    assert "DB_PASSWORD" not in entry
+    assert cron.stat().st_mode & 0o777 == 0o644
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert "stop backup-cron" in log
+    assert "up -d --no-build --no-deps dictionary-service app gateway" in log
+
+
+@pytest.mark.parametrize(
+    "schedule", ["0 24 * * *", "0 2 0 * *", "0 2 * * *; echo injected"]
+)
+def test_invalid_backup_schedule_aborts_before_app_start(tmp_path, schedule):
+    root, _state, environment = _write_runtime(tmp_path)
+    with (root / "shared/.env").open("a", encoding="utf-8") as stream:
+        stream.write(f"BACKUP_SCHEDULE='{schedule}'\n")
+    result = subprocess.run(
+        ["bash", str(CLI), "resume"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert (root / "shared/maintenance/enabled").exists()
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert "up -d" not in log
+    assert not Path(environment["LUMORA_CRON_ROOT"]).exists()
 
 
 def test_rollback_dry_run_does_not_change_release_or_database(tmp_path: Path) -> None:
@@ -381,7 +492,7 @@ def test_update_keeps_maintenance_through_internal_health(
     assert "maintenance remains enabled" in result.stdout
     assert "Ingress verification and resume are still pending" in result.stdout
     assert "run: lumora resume" in result.stdout
-    startup = "up -d --no-build --no-deps dictionary-service app backup-cron gateway"
+    startup = "up -d --no-build --no-deps dictionary-service app gateway"
     assert docker_log.index(startup) < docker_log.index("exec -T app curl")
     assert "exec -T app curl -fsS http://127.0.0.1:8000/readyz" in docker_log
     assert "exec -T dictionary-service curl" in docker_log
@@ -471,7 +582,7 @@ def test_resume_checks_health_without_migration_rotation_or_cleanup(
     assert "psql -v ON_ERROR_STOP=1" not in docker_log
     assert "image rm" not in docker_log
     assert "Recover:" not in result.stderr
-    startup = "up -d --no-build --no-deps dictionary-service app backup-cron gateway"
+    startup = "up -d --no-build --no-deps dictionary-service app gateway"
     assert docker_log.index(startup) < docker_log.index(" ps -q app")
     assert "up -d --no-build postgres" not in docker_log
     assert "wget -qO- http://127.0.0.1/health" in docker_log
@@ -660,7 +771,7 @@ def test_manifest_update_with_migration_backs_up_and_upgrades(tmp_path: Path) ->
         docker_log.index("alembic upgrade r3")
     )
     assert docker_log.index("alembic upgrade r3") < docker_log.index(
-        "up -d --no-build --no-deps dictionary-service app backup-cron gateway"
+        "up -d --no-build --no-deps dictionary-service app gateway"
     )
 
 
@@ -690,10 +801,7 @@ def test_manifest_migration_failure_keeps_maintenance_and_backup(
     docker_log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
     assert "backup-cron /usr/local/bin/lumoralingo-backup" in docker_log
     assert "alembic upgrade r3" in docker_log
-    assert (
-        "up -d --no-build --no-deps dictionary-service app backup-cron gateway"
-        not in docker_log
-    )
+    assert "up -d --no-build --no-deps dictionary-service app gateway" not in docker_log
 
 
 def test_restore_can_stage_cleaned_legacy_release(tmp_path: Path) -> None:
@@ -764,10 +872,7 @@ def test_rollback_backs_up_downgrades_and_swaps_releases(tmp_path: Path) -> None
     docker_log = (tmp_path / "docker.log").read_text(encoding="utf-8")
     assert "validate-backup" in docker_log
     assert "alembic downgrade r1" in docker_log
-    assert (
-        "up -d --no-build --no-deps dictionary-service app backup-cron gateway"
-        in docker_log
-    )
+    assert "up -d --no-build --no-deps dictionary-service app gateway" in docker_log
 
 
 def test_rollback_health_failure_keeps_maintenance_and_prints_recovery(
