@@ -188,7 +188,15 @@ final class DictionaryTests: XCTestCase {
   func testStrictBoundaryAndMediaBudgets() throws {
     XCTAssertThrowsError(try validateDictionaryRequest("{\"operation\":\"catalog\",\"path\":\"/etc/passwd\"}"))
     XCTAssertThrowsError(try validateDictionaryRequest("{\"operation\":\"enabled\",\"installationId\":\"a\",\"enabled\":1}"))
+    for query in [String(repeating: "a", count: 2000), String(repeating: "😀", count: 2000)] {
+      let request: DictionaryJSON = ["operation": "lookup", "installationId": "x", "requestId": "x", "offset": 0, "query": query]
+      let raw = String(data: try dictionaryJSON(request), encoding: .utf8)!
+      XCTAssertEqual(try validateDictionaryRequest(raw)["query"] as? String, query)
+    }
+    let oversized: DictionaryJSON = ["operation": "lookup", "installationId": "x", "requestId": "x", "offset": 0, "query": String(repeating: "a", count: 8193)]
+    XCTAssertThrowsError(try validateDictionaryRequest(String(data: try dictionaryJSON(oversized), encoding: .utf8)!))
     XCTAssertFalse(dictionaryPath("a/../b")); XCTAssertFalse(dictionaryPath("/a")); XCTAssertFalse(dictionaryPath("a\\b"))
+    XCTAssertFalse(dictionaryPath(String(repeating: "a", count: 1025)))
     XCTAssertEqual(dictionaryEntryTerm("US#sense"), "US")
     XCTAssertEqual(dictionaryEntryTerm("a%23b"), "a#b")
     XCTAssertThrowsError(try dictionaryAssignments([["kind": "directory", "path": "../"]]))
@@ -205,7 +213,7 @@ final class DictionaryTests: XCTestCase {
       "theme": ["background": "#ffffff", "foreground": "#111111", "link": "#3366ff", "border": "#dddddd", "fontFamily": "Arial, sans-serif", "fontSize": 16, "lineHeight": 1.6, "colorScheme": "light"]]
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 800)), controller = UIViewController()
     window.rootViewController = controller; window.makeKeyAndVisible()
-    let view = LocalDictionaryView(appContext: nil); view.frame = window.bounds; controller.view.addSubview(view)
+    let view = DictionaryPublisherView(store: store); view.frame = window.bounds; controller.view.addSubview(view)
     defer { view.retired(); window.isHidden = true }
     DictionaryPages.foreground = true
     view.setPage(String(data: try dictionaryJSON(spec), encoding: .utf8)!)

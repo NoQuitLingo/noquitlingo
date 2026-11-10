@@ -3390,6 +3390,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dictionary/explain-selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Explain Standalone Selection
+         * @description Explain only the submitted selection, without retained history or cache.
+         */
+        post: operations["explain_standalone_selection_api_dictionary_explain_selection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dictionary/lookup": {
         parameters: {
             query?: never;
@@ -12838,6 +12858,32 @@ export interface components {
             /** Description */
             description?: string | null;
         };
+        /** StandaloneLookupExplainRequest */
+        StandaloneLookupExplainRequest: {
+            /** Text */
+            text: string;
+            /**
+             * Stage
+             * @default brief
+             * @enum {string}
+             */
+            stage: "brief" | "detail";
+            /**
+             * Explanation Locale
+             * @enum {string}
+             */
+            explanation_locale: "en-US" | "zh-CN" | "zh-TW" | "ja-JP" | "ko-KR" | "es-419" | "pt-BR" | "fr-FR" | "de-DE" | "ru-RU" | "ar-SA" | "hi-IN" | "id-ID" | "vi-VN" | "th-TH";
+        };
+        /** StandaloneLookupExplainResponse */
+        StandaloneLookupExplainResponse: {
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "brief" | "detail";
+            /** Explanation */
+            explanation: string;
+        };
         /** StartContentReviewSessionResponse */
         StartContentReviewSessionResponse: {
             /** Review Session Id */
@@ -21538,6 +21584,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    explain_standalone_selection_api_dictionary_explain_selection_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StandaloneLookupExplainRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneLookupExplainResponse"];
+                    "text/event-stream": string;
                 };
             };
             /** @description Validation Error */

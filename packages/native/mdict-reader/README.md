@@ -46,7 +46,7 @@ Host admission: MDict v2, MDX UTF-8/UTF-16LE; MDD UTF-16LE keys and opaque resou
 | Materialized document/resource             | 2 MiB                   | 8 MiB  |
 | Header / key-index / record-index metadata | 1 / 8 / 8 MiB           | Same   |
 
-Other limits: 100,000 entries per key block, 8 MiB retained block metadata, 8 results/page, 1,024 UTF-8 query/path bytes, 256 KiB companion, 16 queries/proof, 128 direct child entries (including directories), and 4 million image pixels (dimensions at most 4,096). These are finite rejection ceilings, not preallocation targets. Parser accounting excludes returned caller buffers, allocator capacity and platform runtime; actual process peak RSS is reported separately. No total-process-memory claim follows from these counters.
+Other limits: 100,000 entries per key block, 8 MiB retained block metadata, 8 results/page, 8,192 UTF-8 query bytes, 1,024 UTF-8 resource-path bytes, 256 KiB companion, 16 queries/proof, 128 direct child entries (including directories), and 4 million image pixels (dimensions at most 4,096). The query budget is internal transport capacity; standalone lookup still enforces its separate raw 2,000-Unicode-scalar bound. Resource-path and parser-memory limits are unchanged. These are finite rejection ceilings, not preallocation targets. Parser accounting excludes returned caller buffers, allocator capacity and platform runtime; actual process peak RSS is reported separately. No total-process-memory claim follows from these counters.
 
 ## Current host index budgets
 

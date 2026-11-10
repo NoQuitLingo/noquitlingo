@@ -227,6 +227,26 @@
     "description": "사전에 ‘{{term}}’이(가) 없습니다.",
     "loadError": "이 정의를 불러오지 못했습니다. 닫은 뒤 다시 시도하세요."
   },
+  "lookup": {
+    "selectionUnavailable": "선택한 내용을 더 이상 사용할 수 없습니다. 다시 선택하거나 텍스트를 입력하세요.",
+    "title": "찾아보기",
+    "placeholder": "단어, 구 또는 문장",
+    "dictionary": "사전",
+    "explain": "설명",
+    "moreDetail": "더 자세히",
+    "explainIn": "{{language}}로 설명",
+    "tooLong": "선택한 내용을 {{limit}}자 이하로 수정한 후 계속하세요.",
+    "empty": "찾아볼 단어나 표현을 입력하세요.",
+    "localFallback": "AI를 사용하려면 로그인해야 합니다. 기기의 사전 결과를 표시합니다.",
+    "offlineFallback": "AI를 사용하려면 연결이 필요합니다. 기기의 사전 결과를 표시합니다.",
+    "explainFailed": "설명하지 못했습니다. 사전 결과는 계속 볼 수 있습니다.",
+    "sourceFailed": "일부 사전을 불러오지 못했습니다. 다른 결과는 계속 볼 수 있습니다.",
+    "noLocal": "사용 가능한 기기 내 사전이 없습니다. 설정에서 사전 폴더를 연결하세요.",
+    "noMatch": "이 표현과 일치하는 항목이 없습니다.",
+    "open": "단어나 표현 찾아보기",
+    "pull": "아래로 당겨 찾아보기",
+    "release": "손을 놓아 찾아보기"
+  },
   "result": {
     "title": "사전",
     "searchPlaceholder": "단어 입력…",

@@ -26,7 +26,7 @@ const source = (id = "free_dictionary") => ({
 const catalogue = (id = "free_dictionary") => ({
   items: [source(id)],
   runtime: {
-    state: "ready",
+    state: "ready" as const,
     source_count: 1,
     queryable_source_count: 1,
     issues: [],
@@ -128,6 +128,36 @@ async function setup(words = ["learn"]) {
   };
 }
 describe("visible dictionary lookup owner", () => {
+  it("keeps standalone queries exact and does not replay them on focus", async () => {
+    const sources = vi.fn(async () => ({ data: catalogue() }));
+    const read = vi.fn(async (word: string) => ({
+      data: lookup(word, "", "free_dictionary", false),
+    }));
+    const changes = vi.fn();
+    const owner = observeDictionaryLookup({
+      reader: { sources, lookup: read },
+      word: "in spite of",
+      keyWord: "spite",
+      exactQuery: true,
+      refreshOnLifecycle: false,
+      onChange: changes,
+      onScopeRetired: vi.fn(),
+    });
+    cleanup.push(() => owner.dispose());
+    await flush();
+    expect(read.mock.calls.map(([word]) => word)).toEqual(["in spite of"]);
+    expect(changes.mock.lastCall?.[0]).toMatchObject({
+      data: { word: "in spite of", found: false },
+      pending: false,
+    });
+    vi.setSystemTime(Date.now() + 31_000);
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await flush();
+    expect(sources).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["warm", "cold"])(
     "applies the selected source order to a %s cached result without rewriting it",
     async (lifecycle) => {

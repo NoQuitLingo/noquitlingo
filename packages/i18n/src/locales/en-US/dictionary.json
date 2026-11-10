@@ -227,6 +227,26 @@
     "description": "“{{term}}” is not in our dictionaries.",
     "loadError": "We couldn't load this definition. Close it and try again."
   },
+  "lookup": {
+    "selectionUnavailable": "This selection is no longer available. Select it again or enter text.",
+    "title": "Look up",
+    "placeholder": "Word, phrase, or sentence",
+    "dictionary": "Dictionary",
+    "explain": "Explain",
+    "moreDetail": "More detail",
+    "explainIn": "Explain in {{language}}",
+    "tooLong": "Use {{limit}} characters or fewer. Edit your selection to continue.",
+    "empty": "Enter a word or expression to look up.",
+    "localFallback": "AI needs a signed-in session. Showing local dictionary results.",
+    "offlineFallback": "AI needs a connection. Showing local dictionary results.",
+    "explainFailed": "We couldn't explain this. Your dictionary results are still available.",
+    "sourceFailed": "Some dictionaries couldn't load. Other results are still available.",
+    "noLocal": "No local dictionaries are available. Link a dictionary folder in Settings.",
+    "noMatch": "No match for this expression.",
+    "open": "Look up a word or expression",
+    "pull": "Pull down to look up",
+    "release": "Release to look up"
+  },
   "result": {
     "title": "Dictionary",
     "searchPlaceholder": "Type a word…",

@@ -174,6 +174,23 @@ describe("mobile podcast routes under Jest", () => {
 });
 
 describe("mobile auth guard under Jest", () => {
+  it("admits standalone guest lookup without widening any nested route", () => {
+    for (const hasUser of [false, true]) {
+      expect(
+        getMobileAuthGuardRedirect({
+          hasUser,
+          requiresVerification: true,
+          segments: ["dictionary"],
+        }),
+      ).toBeNull();
+    }
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: false,
+        segments: ["dictionary", "account"],
+      }),
+    ).toBe(mobileRoutes.authLogin());
+  });
   it.each(
     [
       [],

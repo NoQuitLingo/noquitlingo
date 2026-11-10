@@ -22,7 +22,10 @@ from starlette.requests import ClientDisconnect
 from app.api.router import api_router
 from app.config import settings
 from app.models.core.schemas import ErrorResponse, RemoteLog
-from app.services.core.access_log_filter import redact_sensitive_validation_errors
+from app.services.core.access_log_filter import (
+    redact_sensitive_access_path,
+    redact_sensitive_validation_errors,
+)
 from app.services.core.auth import authenticate_token
 from app.services.dictionary.resource_service import dictionary_resource_service
 from app.services.dictionary.managed_service import (
@@ -919,7 +922,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             context_token = bind_request_context(
                 request_id=request_id,
                 method=request.method,
-                path=request.url.path,
+                path=redact_sensitive_access_path(request.url.path),
                 scope=request.scope,
             )
         try:
@@ -1051,7 +1054,7 @@ class RequestDurationMiddleware:
         context_token = bind_request_context(
             request_id=request_id,
             method=scope.get("method", ""),
-            path=scope.get("path", ""),
+            path=redact_sensitive_access_path(scope.get("path", "")),
             scope=scope,
         )
         start = time.perf_counter()
@@ -1136,6 +1139,7 @@ def _log_request_duration(
 ) -> None:
     if path in REQUEST_DURATION_EXCLUDED_PATHS or not path.startswith("/api/"):
         return
+    path = redact_sensitive_access_path(path)
 
     level = (
         logging.WARNING if status_code >= 500 or duration_ms >= 1000 else logging.INFO

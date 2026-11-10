@@ -55,6 +55,18 @@ describe("device catalog discovery", () => {
       ),
     ).toBe(false);
   });
+  it("carries whole standalone-sized Unicode queries within the native byte budget", () => {
+    for (const query of ["a".repeat(2000), "😀".repeat(2000)]) {
+      const request = {
+        operation: "lookup",
+        installationId: "x",
+        requestId: "x",
+        offset: 0,
+        query,
+      };
+      expect(validateLocalDictionaryRequest(request)).toEqual(request);
+    }
+  });
   it("rejects hostile IPC payloads including paths, unknown fields and unbounded work", () => {
     expect(validateLocalDictionaryRequest({ operation: "catalog" })).toEqual({
       operation: "catalog",
@@ -78,7 +90,7 @@ describe("device catalog discovery", () => {
         installationId: "x",
         requestId: "x",
         offset: 0,
-        query: "x".repeat(1025),
+        query: "x".repeat(8193),
       },
     ])
       expect(() => validateLocalDictionaryRequest(input)).toThrow();

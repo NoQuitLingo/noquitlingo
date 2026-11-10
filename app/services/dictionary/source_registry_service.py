@@ -6,6 +6,11 @@ from urllib.parse import quote
 import httpx
 
 from app.config import settings
+from app.services.core.observability import log_event
+from app.services.dictionary.remote_query_service import (
+    DictionaryServiceClientError,
+    validate_remote_dictionary_response,
+)
 from lumoralingo_dictionary.artifacts import (
     DictionarySourceNotFoundError,
     DictionarySourceRegistry,
@@ -39,18 +44,20 @@ class RemoteDictionarySourceService:
 
     async def list_sources(self) -> DictionarySourceListResponse:
         payload = await self._fetch("/api/dictionary/sources")
-        return DictionarySourceListResponse.model_validate(payload)
+        return validate_remote_dictionary_response(
+            DictionarySourceListResponse, payload
+        )
 
     async def get_source(self, source_id: str) -> DictionarySourceDetail:
         payload = await self._fetch(f"/api/dictionary/sources/{source_id}")
-        return DictionarySourceDetail.model_validate(payload)
+        return validate_remote_dictionary_response(DictionarySourceDetail, payload)
 
     async def lookup(self, source_id: str, word: str) -> DictionaryLookupResponse:
         safe_word = quote(word, safe="")
         payload = await self._fetch(
             f"/api/dictionary/sources/{source_id}/lookup/{safe_word}"
         )
-        return DictionaryLookupResponse.model_validate(payload)
+        return validate_remote_dictionary_response(DictionaryLookupResponse, payload)
 
     async def lookup_html(
         self, source_id: str, word: str
@@ -59,7 +66,9 @@ class RemoteDictionarySourceService:
         payload = await self._fetch(
             f"/api/dictionary/sources/{source_id}/html/{safe_word}"
         )
-        return DictionaryHtmlLookupResponse.model_validate(payload)
+        return validate_remote_dictionary_response(
+            DictionaryHtmlLookupResponse, payload
+        )
 
     async def lookup_resource(
         self, source_id: str, path: str
@@ -140,14 +149,21 @@ class RemoteDictionarySourceService:
                 f"{self._base_url}{path}", headers=self._headers()
             )
             if response.status_code == 404:
-                raise DictionarySourceNotFoundError(path)
+                raise DictionarySourceNotFoundError("Dictionary source not found")
             response.raise_for_status()
             return response.json()
         except DictionarySourceNotFoundError:
             raise
-        except Exception:
-            logger.exception("remote_dictionary_source_request_failed path=%s", path)
-            raise
+        except Exception as exc:
+            log_event(
+                logger,
+                "dictionary.remote_source_request_failed",
+                level=logging.ERROR,
+                fields={"error_type": type(exc).__name__},
+            )
+            raise DictionaryServiceClientError(
+                "Dictionary source request failed"
+            ) from None
 
     async def _fetch_resource(self, path: str) -> httpx.Response:
         try:
@@ -155,16 +171,23 @@ class RemoteDictionarySourceService:
                 f"{self._base_url}{path}", headers=self._headers()
             )
             if response.status_code == 404:
-                raise DictionarySourceNotFoundError(path)
+                raise DictionarySourceNotFoundError("Dictionary resource not found")
             if response.status_code == 422:
                 raise ValueError("invalid dictionary resource path")
             response.raise_for_status()
             return response
         except (DictionarySourceNotFoundError, ValueError):
             raise
-        except Exception:
-            logger.exception("remote_dictionary_resource_request_failed path=%s", path)
-            raise
+        except Exception as exc:
+            log_event(
+                logger,
+                "dictionary.remote_resource_request_failed",
+                level=logging.ERROR,
+                fields={"error_type": type(exc).__name__},
+            )
+            raise DictionaryServiceClientError(
+                "Dictionary resource request failed"
+            ) from None
 
     async def _fetch_control_json(self, path: str):
         try:

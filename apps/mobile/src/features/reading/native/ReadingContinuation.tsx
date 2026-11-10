@@ -26,6 +26,12 @@ import { useReadingFinale } from "./ReadingFinalePull";
 
 import { PullProgressAffordance } from "../../../components/PullProgressAffordance";
 import {
+  getPullProgress,
+  PULL_ACTIVATION_DISTANCE,
+  PULL_COMMIT_DURATION,
+  PULL_RESET_DURATION,
+} from "../../../components/pullProgressMotion";
+import {
   useMobileTheme,
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
@@ -45,9 +51,6 @@ type UseReadingContinuationOptions = {
   allowFinale?: boolean;
 };
 
-const PULL_ACTIVATION_DISTANCE = 10;
-const PULL_TRIGGER_DISTANCE = 76;
-const PULL_RESET_DURATION = 160;
 const BOTTOM_TOLERANCE = 4;
 
 export const useReadingContinuation = ({
@@ -192,10 +195,9 @@ export const useReadingContinuation = ({
           return;
         }
 
-        const nextProgress =
-          (verticalPull - PULL_ACTIVATION_DISTANCE) / PULL_TRIGGER_DISTANCE;
         // Final-book completion uses the same full-circle readiness affordance.
-        pullProgress.value = Math.min(1, nextProgress);
+        const nextProgress = getPullProgress(verticalPull);
+        pullProgress.value = nextProgress;
         pullReady.value = nextProgress >= 1;
         if (pullReady.value && !pullAcknowledged.value) {
           pullAcknowledged.value = true;
@@ -209,7 +211,9 @@ export const useReadingContinuation = ({
             // Start the animation only after releasing a full progress circle.
             finale.finish();
           } else {
-            pullProgress.value = withTiming(1, { duration: 100 });
+            pullProgress.value = withTiming(1, {
+              duration: PULL_COMMIT_DURATION,
+            });
             scheduleOnRN(requestNextSection);
           }
           return;

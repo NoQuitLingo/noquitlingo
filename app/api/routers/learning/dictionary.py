@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Response, HTTPException, Depends, Query, Header
+from fastapi import APIRouter, Request, Response, HTTPException, Depends, Query, Header
+from fastapi.responses import StreamingResponse
+import json
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 import os
@@ -32,6 +34,14 @@ from lumoralingo_dictionary.schemas.artifact import (
 )
 from typing import Any, Literal
 from app.api.deps.auth import get_current_user_id
+from app.models.learning.standalone_lookup_schemas import (
+    StandaloneLookupExplainRequest,
+    StandaloneLookupExplainResponse,
+)
+from app.services.learning.standalone_lookup_service import (
+    explain_selection,
+    stream_selection,
+)
 from app.services.dictionary.query_service import dictionary_query_service
 from app.services.dictionary.source_registry_service import (
     RemoteDictionarySourceRequestError,
@@ -316,6 +326,38 @@ async def api_dict_context(
             safe_message="Contextual explanation could not be generated.",
             retryable=True,
         ) from exc
+
+
+@router.post(
+    "/api/dictionary/explain-selection",
+    response_model=StandaloneLookupExplainResponse,
+    responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}},
+)
+async def explain_standalone_selection(
+    payload: StandaloneLookupExplainRequest,
+    response: Response,
+    request: Request,
+    user_id: str = Depends(get_current_user_id),
+) -> StandaloneLookupExplainResponse | StreamingResponse:
+    """Explain only the submitted selection, without retained history or cache."""
+    _ = user_id
+    response.headers["Cache-Control"] = "no-store"
+    if "text/event-stream" in request.headers.get("accept", "").lower():
+
+        async def generate():
+            async for event in stream_selection(payload):
+                yield (
+                    "data: "
+                    + json.dumps(event, ensure_ascii=False, separators=(",", ":"))
+                    + "\n\n"
+                )
+
+        return StreamingResponse(
+            generate(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+    return await explain_selection(payload)
 
 
 @router.post("/api/dictionary/lookup")

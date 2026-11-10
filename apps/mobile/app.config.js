@@ -39,6 +39,8 @@ module.exports = () => {
     extra: {
       ...base.extra,
       linkedDictionaryAcceptance: acceptance,
+      standaloneLookupFeasibility:
+        process.env.LUMORALINGO_LOOKUP_FEASIBILITY === "1",
       linkedDictionariesEnabled:
         process.env.LUMORALINGO_LINKED_DICTIONARIES_ENABLED === undefined ||
         process.env.LUMORALINGO_LINKED_DICTIONARIES_ENABLED === "1",
@@ -46,6 +48,7 @@ module.exports = () => {
     plugins: [
       ...base.plugins,
       "./plugins/with-linked-dictionaries",
+      "./plugins/with-standalone-lookup",
       "./plugins/with-native-tab-icons",
       "react-native-bottom-tabs",
     ],

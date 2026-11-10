@@ -221,6 +221,8 @@ export type FetchImplementation = (
 ) => Promise<Response>;
 
 export interface ApiRequestInit extends RequestInit {
+  /** Operation-owned authority, checked before every send/refresh; not a fetch option. */
+  isCurrent?: () => boolean;
   /** Endpoint-owned read-model notification policy; never forwarded to fetch. */
   mutationNotification?: "auto" | "none";
   contentProgressMutation?: ApiMutation["contentProgress"];
@@ -268,6 +270,8 @@ export class AuthService {
   private tokenRefreshOwner: "client" | "host" = "client";
   private retainedLocalAccessEnabled = false;
   private tokenClearReason: "expired" | "revoked" | "logout" | null = null;
+  private accessTokenProjectionRevision = 0;
+  private accessTokenWrites = 0;
   private retainedWrites: Promise<void> = Promise.resolve();
   private revokedLocalScopes = new Set<string>();
   private verifiedAccountResolver: VerifiedAccountResolver | null = null;
@@ -858,6 +862,36 @@ export class AuthService {
     return await this.storage.getItem(ACCESS_TOKEN_KEY);
   }
 
+  /** Storage-only native capability projection. Never refreshes, verifies a
+   * session or exposes refresh credentials. A rotating token/expiry pair is
+   * unavailable until its complete write; account/runtime ABA also retires it.
+   * The caller must still require current authenticated remote admission. */
+  async getStoredAccessTokenProjection(): Promise<{
+    accessToken: string;
+    expiresAt: number;
+  } | null> {
+    if (this.accessTokenWrites || this.tokenClearReason) return null;
+    const current = this.captureRuntimeGuard();
+    const revision = this.accessTokenProjectionRevision;
+    const storage = this.storage;
+    const [accessToken, rawExpiry] = await Promise.all([
+      storage.getItem(ACCESS_TOKEN_KEY),
+      storage.getItem(TOKEN_EXPIRY_KEY),
+    ]);
+    const expiresAt = Number(rawExpiry);
+    if (
+      !current() ||
+      this.accessTokenWrites ||
+      this.tokenClearReason ||
+      revision !== this.accessTokenProjectionRevision ||
+      !accessToken ||
+      !Number.isFinite(expiresAt) ||
+      expiresAt <= Date.now() + 60_000
+    )
+      return null;
+    return { accessToken, expiresAt };
+  }
+
   async getRefreshToken(): Promise<string | null> {
     const token = await this.storage.getItem(REFRESH_TOKEN_KEY);
     if (!token) {
@@ -876,16 +910,23 @@ export class AuthService {
     refreshToken?: string,
   ) {
     const generation = this.runtimeGeneration;
-    await this.storage.setItem(ACCESS_TOKEN_KEY, token);
-    this.assertRuntime(generation);
-    const expiry = Date.now() + expiresIn * 1000;
-    await this.storage.setItem(TOKEN_EXPIRY_KEY, expiry.toString());
-    this.assertRuntime(generation);
-    if (typeof refreshToken === "string" && refreshToken.trim()) {
-      await this.storage.setItem(REFRESH_TOKEN_KEY, refreshToken.trim());
+    this.accessTokenProjectionRevision++;
+    this.accessTokenWrites++;
+    try {
+      await this.storage.setItem(ACCESS_TOKEN_KEY, token);
       this.assertRuntime(generation);
+      const expiry = Date.now() + expiresIn * 1000;
+      await this.storage.setItem(TOKEN_EXPIRY_KEY, expiry.toString());
+      this.assertRuntime(generation);
+      if (typeof refreshToken === "string" && refreshToken.trim()) {
+        await this.storage.setItem(REFRESH_TOKEN_KEY, refreshToken.trim());
+        this.assertRuntime(generation);
+      }
+      this.tokenClearReason = null;
+    } finally {
+      this.accessTokenWrites--;
+      this.accessTokenProjectionRevision++;
     }
-    this.tokenClearReason = null;
     this.notifyAccessTokenListeners(token);
   }
 
@@ -1437,11 +1478,17 @@ export class AuthService {
     const {
       mutationNotification = "auto",
       contentProgressMutation,
+      isCurrent,
       ...requestOptions
     } = options;
     const generation = this.runtimeGeneration;
     const hostOwnsToken = this.tokenRefreshOwner === "host";
     const mutationScope = this.sessionScope;
+    const assertRequestCurrent = () => {
+      this.assertRuntime(generation);
+      throwIfRequestAborted(requestOptions.signal);
+      if (isCurrent && !isCurrent()) throw new AuthRuntimeChangedError();
+    };
     const notifyMutation = async (response: Response) => {
       if (mutationNotification === "none") return;
       if (!/^(POST|PUT|PATCH|DELETE)$/i.test(requestOptions.method ?? "GET"))
@@ -1479,8 +1526,9 @@ export class AuthService {
         );
       }
     };
+    assertRequestCurrent();
     let token = await this.getAccessToken();
-    this.assertRuntime(generation);
+    assertRequestCurrent();
     // A native PDF host can admit retained local data with no network bearer.
     // Do not send anonymous requests/cookies or turn their 401 into a content
     // withdrawal. Tokenless Local-Only has no renewal handler and stays valid.
@@ -1496,18 +1544,19 @@ export class AuthService {
 
     // Try to refresh if expired
     const expired = await this.isTokenExpired();
-    this.assertRuntime(generation);
+    assertRequestCurrent();
     if (expired && token && !hostOwnsToken) {
       await this.refreshAccessToken();
+      assertRequestCurrent();
       token = await this.getAccessToken();
     }
 
-    this.assertRuntime(generation);
+    assertRequestCurrent();
 
     const headers = await this.applyRequestHeadersProvider(
       toRequestHeaders(requestOptions.headers),
     );
-    this.assertRuntime(generation);
+    assertRequestCurrent();
     if (token) {
       headers.set("Authorization", `Bearer ${token}`);
     }
@@ -1519,6 +1568,7 @@ export class AuthService {
     )
       headers.set("Idempotency-Key", createUsageIdempotencyKey());
     const fullUrl = this.getFullUrl(url);
+    assertRequestCurrent();
     const response = await this.observedFetch(
       fetchImplementation,
       fullUrl,
@@ -1557,13 +1607,14 @@ export class AuthService {
       hostOwnsToken &&
       this.hostTokenRefreshHandler
     ) {
+      assertRequestCurrent();
       await this.hostTokenRefreshHandler(token);
-      this.assertRuntime(generation);
-      throwIfRequestAborted(requestOptions.signal);
+      assertRequestCurrent();
       const nextToken = await this.getAccessToken();
-      this.assertRuntime(generation);
+      assertRequestCurrent();
       if (!nextToken) return response;
       headers.set("Authorization", `Bearer ${nextToken}`);
+      assertRequestCurrent();
       const retried = await this.observedFetch(
         fetchImplementation,
         fullUrl,
@@ -1582,14 +1633,17 @@ export class AuthService {
     // If 401 and we have a token, try refresh once
     if (response.status === 401 && token && !hostOwnsToken) {
       // A failed refresh throws its transient error, not the original 401.
+      assertRequestCurrent();
       await this.refreshAccessToken();
+      assertRequestCurrent();
       token = await this.getAccessToken();
-      this.assertRuntime(generation);
+      assertRequestCurrent();
       if (token) {
         headers.set("Authorization", `Bearer ${token}`);
       } else {
         headers.delete("Authorization");
       }
+      assertRequestCurrent();
       const retried = await this.observedFetch(
         fetchImplementation,
         fullUrl,

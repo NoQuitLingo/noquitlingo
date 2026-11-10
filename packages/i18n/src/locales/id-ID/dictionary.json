@@ -217,6 +217,26 @@
     "description": "“{{term}}” tidak ada di kamus kami.",
     "loadError": "Kami tidak dapat memuat definisi ini. Tutup lalu coba lagi."
   },
+  "lookup": {
+    "selectionUnavailable": "Pilihan ini tidak lagi tersedia. Pilih lagi atau masukkan teks.",
+    "title": "Cari",
+    "placeholder": "Kata, frasa, atau kalimat",
+    "dictionary": "Kamus",
+    "explain": "Jelaskan",
+    "moreDetail": "Lebih terperinci",
+    "explainIn": "Jelaskan dalam {{language}}",
+    "tooLong": "Gunakan maksimal {{limit}} karakter. Edit pilihan untuk melanjutkan.",
+    "empty": "Masukkan kata atau ungkapan untuk dicari.",
+    "localFallback": "AI memerlukan sesi masuk. Menampilkan hasil kamus lokal.",
+    "offlineFallback": "AI memerlukan koneksi. Menampilkan hasil kamus lokal.",
+    "explainFailed": "Penjelasan tidak dapat dibuat. Hasil kamus tetap tersedia.",
+    "sourceFailed": "Beberapa kamus gagal dimuat. Hasil lainnya tetap tersedia.",
+    "noLocal": "Tidak ada kamus lokal yang tersedia. Tautkan folder kamus di Pengaturan.",
+    "noMatch": "Tidak ada kecocokan untuk ungkapan ini.",
+    "open": "Cari kata atau ungkapan",
+    "pull": "Tarik ke bawah untuk mencari",
+    "release": "Lepaskan untuk mencari"
+  },
   "result": {
     "title": "Kamus",
     "searchPlaceholder": "Ketik sebuah kata…",

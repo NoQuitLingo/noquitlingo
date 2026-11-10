@@ -18,7 +18,7 @@ Pod::Spec.new do |s|
   s.source = { :git => 'https://github.com/ahggg/lumoralingo.git' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.source_files = 'ios/*.swift', 'build/include/MdictReader.h'
+  s.source_files = 'ios/*.swift', 'ios/Core/*.swift', 'build/include/MdictReader.h'
   s.public_header_files = 'build/include/MdictReader.h'
   s.swift_version = '5.0'
   s.vendored_frameworks = 'build/MdictReader.xcframework'

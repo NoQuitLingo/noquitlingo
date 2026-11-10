@@ -8,6 +8,7 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { useProtectedAvatarUrl } from "./useProtectedAvatarUrl";
 import { uploadAvatar } from "../api/auth";
+import * as avatarApi from "../api/auth";
 
 let cache: ClientReadCache;
 vi.mock("../lib/webClientCache", () => ({ getWebClientCache: () => cache }));
@@ -452,40 +453,42 @@ describe("useProtectedAvatarUrl DOM ownership", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it("gives StrictMode's committed replacement its own owner", async () => {
-    const responses: {
-      pending: ReturnType<typeof deferred<Response>>;
-      signal: AbortSignal | null | undefined;
-    }[] = [];
-    fetchMock.mockImplementation((_url, options) => {
+  it("gives StrictMode's committed replacement its own owner without sending the retired request", async () => {
+    const acquire = vi.spyOn(avatarApi, "fetchProtectedAvatar");
+    try {
       const pending = deferred<Response>();
-      responses.push({ pending, signal: options?.signal });
-      return pending.promise;
-    });
-    const view = render(
-      <StrictMode>
-        <Avatar />
-      </StrictMode>,
-    );
-    await waitFor(() => expect(responses).toHaveLength(2));
-    expect(responses[0].signal?.aborted).toBe(true);
-    await act(async () => {
-      responses[1].pending.resolve(response());
-    });
-    expect(screen.getByRole("img")).toHaveAttribute(
-      "src",
-      "blob:protected-avatar-1",
-    );
-    await act(async () => {
-      responses[0].pending.resolve(response());
-    });
-    expect(createUrl).toHaveBeenCalledOnce();
-    view.unmount();
-    expect(revokeUrl).not.toHaveBeenCalled();
-    cache.setScope(null);
-    expect(revokeUrl).toHaveBeenCalledExactlyOnceWith(
-      "blob:protected-avatar-1",
-    );
+      fetchMock.mockReturnValue(pending.promise);
+      const view = render(
+        <StrictMode>
+          <Avatar />
+        </StrictMode>,
+      );
+      await waitFor(() => expect(acquire).toHaveBeenCalledTimes(2));
+      const retiredSignal = acquire.mock.calls[0][1]?.signal;
+      const committedSignal = acquire.mock.calls[1][1]?.signal;
+      expect(retiredSignal?.aborted).toBe(true);
+      expect(committedSignal?.aborted).toBe(false);
+      expect(committedSignal).not.toBe(retiredSignal);
+      // Auth preflight rejects the retired owner before touching the network.
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+      expect(fetchMock.mock.calls[0][1]?.signal).toBe(committedSignal);
+      await act(async () => {
+        pending.resolve(response());
+      });
+      expect(screen.getByRole("img")).toHaveAttribute(
+        "src",
+        "blob:protected-avatar-1",
+      );
+      expect(createUrl).toHaveBeenCalledOnce();
+      view.unmount();
+      expect(revokeUrl).not.toHaveBeenCalled();
+      cache.setScope(null);
+      expect(revokeUrl).toHaveBeenCalledExactlyOnceWith(
+        "blob:protected-avatar-1",
+      );
+    } finally {
+      acquire.mockRestore();
+    }
   });
 
   it("does not start or retire resources from an abandoned suspended render", async () => {

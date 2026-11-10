@@ -21,7 +21,12 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
-import { GestureDetector, type PanGesture } from "react-native-gesture-handler";
+import {
+  Gesture,
+  GestureDetector,
+  type NativeGesture,
+  type PanGesture,
+} from "react-native-gesture-handler";
 import Animated, {
   scrollTo,
   useAnimatedReaction,
@@ -42,18 +47,32 @@ export type MobileTopTab = {
   Icon?: LucideIcon;
   testID?: string;
   accessibilityHint?: string;
+  busy?: boolean;
 };
 type Tab = MobileTopTab;
+export type MobileTopTabLayout = {
+  tabBar: ReactNode;
+  viewport: ReactNode;
+  scrollGesture: NativeGesture;
+};
 
 // Tab measurements/scroll geometry must not rebuild the page's list tree.
 const PageBody = memo(function PageBody({
   tab,
   renderPage,
+  minimumHeight,
+  swipeGesture,
 }: {
   tab: string;
-  renderPage: (tab: string) => ReactNode;
+  renderPage: (
+    tab: string,
+    minimumHeight?: number,
+    swipeGesture?: PanGesture,
+  ) => ReactNode;
+  minimumHeight?: number;
+  swipeGesture: PanGesture;
 }) {
-  return <>{renderPage(tab)}</>;
+  return <>{renderPage(tab, minimumHeight, swipeGesture)}</>;
 });
 
 // Keep text/SVG colors static and animate their primary-color overlays together.
@@ -137,7 +156,7 @@ export function MobileTopTabButton({
     <Pressable
       accessible
       accessibilityRole="tab"
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, busy: tab.busy }}
       accessibilityLabel={tab.label}
       accessibilityHint={tab.accessibilityHint}
       testID={tab.testID ?? `${testIDPrefix}-tab-${tab.key}`}
@@ -215,6 +234,9 @@ export function MobileTopTabPager({
   renderPage,
   testIDPrefix,
   onTouchesDown,
+  tabBarAccessory,
+  availableHeight,
+  renderLayout,
 }: {
   tabs: readonly Tab[];
   activeTab: string;
@@ -223,9 +245,17 @@ export function MobileTopTabPager({
   mountAdjacentPages?: boolean;
   navigationRequest?: { tab: string };
   onTabChange: (tab: string) => void;
-  renderPage: (tab: string) => ReactNode;
+  renderPage: (
+    tab: string,
+    minimumHeight?: number,
+    swipeGesture?: PanGesture,
+  ) => ReactNode;
   testIDPrefix: string;
   onTouchesDown?: Parameters<PanGesture["onTouchesDown"]>[0];
+  tabBarAccessory?: ReactNode;
+  /** Opt in when an outer vertical flow owns scrolling of natural-height pages. */
+  availableHeight?: number;
+  renderLayout?: (parts: MobileTopTabLayout) => ReactNode;
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
@@ -255,6 +285,16 @@ export function MobileTopTabPager({
   );
   const { width: windowWidth } = useWindowDimensions();
   const [width, setWidth] = useState(windowWidth);
+  const [tabBarHeight, setTabBarHeight] = useState(44);
+  const [pageHeights, setPageHeights] = useState<Record<string, number>>({});
+  const contentHeight = availableHeight !== undefined;
+  const minimumHeight = contentHeight
+    ? Math.max(0, availableHeight - tabBarHeight)
+    : undefined;
+  const activePageHeight = Math.max(
+    minimumHeight ?? 0,
+    pageHeights[activeTab] ?? 0,
+  );
   const [tabViewportWidth, setTabViewportWidth] = useState(0);
   const [tabContentWidth, setTabContentWidth] = useState(0);
   const [tabLayouts, setTabLayouts] = useState<
@@ -318,6 +358,13 @@ export function MobileTopTabPager({
       onTouchesDown,
       gestureTestID: `${testIDPrefix}-page-swipe`,
     });
+
+  // The outer native scroller must wait for horizontal intent to fail rather
+  // than cancel the pager while claiming a slightly diagonal drag.
+  const scrollGesture = useMemo(
+    () => Gesture.Native().requireExternalGestureToFail(gesture),
+    [gesture],
+  );
 
   const pageCount = physicalTabs.length;
   // User-driven motion may expose a page before the settled selection reaches
@@ -427,127 +474,187 @@ export function MobileTopTabPager({
     },
   );
 
-  return (
-    <View style={styles.root}>
-      <View style={styles.tabBar}>
-        <Animated.ScrollView
-          ref={tabBar}
-          horizontal
-          style={styles.tabScroll}
-          contentContainerStyle={styles.tabContent}
-          showsHorizontalScrollIndicator={false}
-          onScroll={handleTabScroll}
-          scrollEventThrottle={16}
-          onLayout={(event) =>
-            setTabViewportWidth(event.nativeEvent.layout.width)
-          }
-          onContentSizeChange={(contentWidth) =>
-            setTabContentWidth(contentWidth)
-          }
-          testID={`${testIDPrefix}-tab-strip`}
-        >
-          {physicalTabs.map((tab, index) => {
-            const { key } = tab;
-            const selected = key === activeTab;
-            return (
-              <MobileTopTabButton
-                key={key}
-                tab={tab}
-                index={index}
-                position={position}
-                selected={selected}
-                rtl={rtl}
-                testIDPrefix={testIDPrefix}
-                onLayout={({ nativeEvent: { layout } }) =>
-                  setTabLayouts((previous) => {
-                    const old = previous[key];
-                    return old?.x === layout.x && old.width === layout.width
-                      ? previous
-                      : {
-                          ...previous,
-                          [key]: { x: layout.x, width: layout.width },
-                        };
-                  })
-                }
-                onPress={() => {
-                  reportedTab.current = key;
-                  requestPage(index, true);
-                  // A tap on the committed tab also cancels an uncommitted swipe.
-                  onTabChange(key);
-                }}
-              />
-            );
-          })}
-        </Animated.ScrollView>
-        {/* Keep this outside native scrolling content: Fabric may paint its
-            transform one frame after scrollTo, making an inside line recoil. */}
-        {indicatorReady ? (
-          <MobileTopTabIndicator
-            layouts={layouts}
-            position={position}
-            scrollOffset={tabScrollOffset}
-            color={colors.action.primaryBg}
-            testID={`${testIDPrefix}-tab-indicator`}
-          />
-        ) : null}
-      </View>
-      <View
-        testID={`${testIDPrefix}-tab-viewport`}
-        style={styles.viewport}
-        onLayout={(event) => {
-          if (event.nativeEvent.layout.width > 0)
-            setWidth(event.nativeEvent.layout.width);
-        }}
+  const tabBarContent = (
+    <View
+      style={[styles.tabBar, tabBarAccessory && styles.tabBarWithAccessory]}
+      onLayout={
+        contentHeight
+          ? ({ nativeEvent }) =>
+              setTabBarHeight(Math.ceil(nativeEvent.layout.height))
+          : undefined
+      }
+    >
+      <Animated.ScrollView
+        ref={tabBar}
+        horizontal
+        style={[
+          styles.tabScroll,
+          tabBarAccessory && styles.tabScrollWithAccessory,
+        ]}
+        contentContainerStyle={styles.tabContent}
+        showsHorizontalScrollIndicator={false}
+        onScroll={handleTabScroll}
+        scrollEventThrottle={16}
+        onLayout={(event) =>
+          setTabViewportWidth(event.nativeEvent.layout.width)
+        }
+        onContentSizeChange={(contentWidth) => setTabContentWidth(contentWidth)}
+        testID={`${testIDPrefix}-tab-strip`}
       >
-        <GestureDetector gesture={gesture}>
-          <Animated.View
-            testID={`${testIDPrefix}-tab-pager`}
-            style={[
-              styles.pages,
-              { width: width * physicalTabs.length },
-              animatedStyle,
-            ]}
-          >
-            {physicalTabs.map((tab) => (
-              <View
-                key={tab.key}
-                testID={`${testIDPrefix}-tab-page-${tab.key}`}
-                collapsable={false}
-                style={[styles.page, { width, direction: rtl ? "rtl" : "ltr" }]}
-                accessibilityElementsHidden={tab.key !== activeTab}
-                importantForAccessibility={
-                  tab.key === activeTab ? "auto" : "no-hide-descendants"
-                }
-                pointerEvents={tab.key === activeTab ? "auto" : "none"}
-              >
-                {mountedTabs.current.has(tab.key) ? (
-                  <PageBody tab={tab.key} renderPage={renderPage} />
-                ) : !mountAllPages && !mountAdjacentPages ? (
-                  <View
-                    style={styles.pendingPage}
-                    testID={`${testIDPrefix}-pending-${tab.key}`}
-                    accessibilityRole="progressbar"
-                    accessibilityLabel={t("common:status.loading")}
-                  >
-                    <Text style={{ color: colors.text.muted }}>
-                      {t("common:status.loading")}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-            ))}
-          </Animated.View>
-        </GestureDetector>
-      </View>
+        {physicalTabs.map((tab, index) => {
+          const { key } = tab;
+          const selected = key === activeTab;
+          return (
+            <MobileTopTabButton
+              key={key}
+              tab={tab}
+              index={index}
+              position={position}
+              selected={selected}
+              rtl={rtl}
+              testIDPrefix={testIDPrefix}
+              onLayout={({ nativeEvent: { layout } }) =>
+                setTabLayouts((previous) => {
+                  const old = previous[key];
+                  return old?.x === layout.x && old.width === layout.width
+                    ? previous
+                    : {
+                        ...previous,
+                        [key]: { x: layout.x, width: layout.width },
+                      };
+                })
+              }
+              onPress={() => {
+                reportedTab.current = key;
+                requestPage(index, true);
+                // A tap on the committed tab also cancels an uncommitted swipe.
+                onTabChange(key);
+              }}
+            />
+          );
+        })}
+      </Animated.ScrollView>
+      {tabBarAccessory}
+      {/* Keep this outside native scrolling content: Fabric may paint its
+            transform one frame after scrollTo, making an inside line recoil. */}
+      {indicatorReady ? (
+        <MobileTopTabIndicator
+          layouts={layouts}
+          position={position}
+          scrollOffset={tabScrollOffset}
+          color={colors.action.primaryBg}
+          testID={`${testIDPrefix}-tab-indicator`}
+        />
+      ) : null}
+    </View>
+  );
+  const viewport = (
+    <View
+      testID={`${testIDPrefix}-tab-viewport`}
+      style={[
+        styles.viewport,
+        contentHeight && { flex: 0, height: activePageHeight },
+      ]}
+      removeClippedSubviews={false}
+      onLayout={(event) => {
+        if (event.nativeEvent.layout.width > 0)
+          setWidth(event.nativeEvent.layout.width);
+      }}
+    >
+      <GestureDetector gesture={gesture}>
+        <Animated.View
+          testID={`${testIDPrefix}-tab-pager`}
+          removeClippedSubviews={false}
+          style={[
+            styles.pages,
+            contentHeight && styles.contentHeightPages,
+            { width: width * physicalTabs.length },
+            contentHeight && { height: activePageHeight },
+            animatedStyle,
+          ]}
+        >
+          {physicalTabs.map((tab) => (
+            <View
+              key={tab.key}
+              testID={`${testIDPrefix}-tab-page-${tab.key}`}
+              collapsable={false}
+              style={[
+                styles.page,
+                { width, direction: rtl ? "rtl" : "ltr" },
+                contentHeight && styles.contentHeightPage,
+              ]}
+              onLayout={
+                contentHeight
+                  ? ({ nativeEvent }) => {
+                      const height = Math.ceil(nativeEvent.layout.height);
+                      setPageHeights((current) =>
+                        current[tab.key] === height
+                          ? current
+                          : { ...current, [tab.key]: height },
+                      );
+                    }
+                  : undefined
+              }
+              accessibilityElementsHidden={tab.key !== activeTab}
+              importantForAccessibility={
+                tab.key === activeTab ? "auto" : "no-hide-descendants"
+              }
+              pointerEvents={tab.key === activeTab ? "auto" : "none"}
+            >
+              {mountedTabs.current.has(tab.key) ? (
+                <PageBody
+                  tab={tab.key}
+                  renderPage={renderPage}
+                  minimumHeight={minimumHeight}
+                  swipeGesture={gesture}
+                />
+              ) : !mountAllPages && !mountAdjacentPages ? (
+                <View
+                  style={styles.pendingPage}
+                  testID={`${testIDPrefix}-pending-${tab.key}`}
+                  accessibilityRole="progressbar"
+                  accessibilityLabel={t("common:status.loading")}
+                >
+                  <Text style={{ color: colors.text.muted }}>
+                    {t("common:status.loading")}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ))}
+        </Animated.View>
+      </GestureDetector>
+    </View>
+  );
+  return (
+    <View
+      style={[
+        styles.root,
+        contentHeight && !renderLayout && styles.contentHeightRoot,
+      ]}
+    >
+      {renderLayout ? (
+        renderLayout({ tabBar: tabBarContent, viewport, scrollGesture })
+      ) : (
+        <>
+          {tabBarContent}
+          {viewport}
+        </>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  contentHeightRoot: { flex: 0, flexShrink: 0 },
+  contentHeightPages: { flex: 0, alignItems: "flex-start" },
+  contentHeightPage: { height: "auto" },
   pendingPage: { flex: 1, alignItems: "center", justifyContent: "center" },
   tabBar: { direction: "ltr", marginHorizontal: 16, overflow: "hidden" },
   tabScroll: { flexGrow: 0 },
+  tabBarWithAccessory: { flexDirection: "row", alignItems: "center" },
+  tabScrollWithAccessory: { flexBasis: 0, flexGrow: 1, flexShrink: 1 },
   tabContent: { flexDirection: "row", direction: "ltr" },
   tab: {
     alignItems: "center",

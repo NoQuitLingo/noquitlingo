@@ -111,12 +111,14 @@ function setup() {
     ids: string[] = [],
     preferredSourceId?: string,
     keyWord?: string,
+    exactQuery = false,
   ) => {
     const reader = createLinkedDictionaryReader(port, remote);
     const owner = observeDictionaryLookup({
       reader,
       word,
       keyWord,
+      exactQuery,
       sourceIds: ids,
       preferredSourceId,
       onChange: (v) => {
@@ -153,6 +155,41 @@ function setup() {
 }
 
 describe("linked dictionary composition", () => {
+  it("does not replace standalone expressions in local or online sources", async () => {
+    const f = setup();
+    f.nativeResult(async () => ({
+      status: "ok",
+      data: {
+        source: { origin: "device", installationId: "opaque" },
+        revision: "r1",
+        status: "not-found",
+      },
+    }));
+    f.start("in spite of", ["online"], undefined, "spite", true);
+    f.resolveRemote({
+      data: {
+        word: "in spite of",
+        found: false,
+        results: [{ source_id: "online", found: false }],
+      },
+    });
+    await flush();
+    expect(
+      f.request.mock.calls
+        .map(([request]) => request)
+        .filter((request) => request.operation === "lookup")
+        .map((request) => request.query),
+    ).toEqual(["in spite of"]);
+    expect(vi.mocked(f.remote.lookup).mock.calls.map(([word]) => word)).toEqual(
+      ["in spite of"],
+    );
+    expect(f.state().data).toMatchObject({
+      word: "in spite of",
+      found: false,
+    });
+    expect(f.state().pending).toBe(false);
+  });
+
   it("starts two local reads, prioritizes the requested tab, and publishes it before a held source", async () => {
     const f = setup();
     f.replace({

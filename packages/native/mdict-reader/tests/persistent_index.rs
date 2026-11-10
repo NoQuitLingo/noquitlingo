@@ -80,6 +80,46 @@ fn upstream_index_is_atomic_lazy_bounded_and_preserves_exact_duplicates_and_redi
     );
 }
 #[test]
+fn standalone_sized_queries_preserve_exact_keys_and_misses_with_or_without_an_index() {
+    let source = tempfile::tempdir().unwrap();
+    let path = source.path().join("long-queries.mdx");
+    let ascii = "a".repeat(2000);
+    let unicode = "😀".repeat(2000);
+    let mut builder = MdxBuilder::new();
+    builder.add_entry(&ascii, "whole ASCII key").unwrap();
+    builder.add_entry(&unicode, "whole Unicode key").unwrap();
+    builder.finish(File::create(&path).unwrap()).unwrap();
+
+    for indexed in [false, true] {
+        let mut reader = open(&path, Arc::default());
+        if indexed {
+            let index = source.path().join("long-queries.index");
+            reader.build_index(&index).unwrap();
+            reader.use_index(&index).unwrap();
+        }
+        for (query, expected) in [(&ascii, "whole ASCII key"), (&unicode, "whole Unicode key")] {
+            let page = reader.lookup(query, 0, 8).unwrap();
+            assert_eq!(page.status, "found");
+            assert_eq!(page.documents[0].headword, *query);
+            assert_eq!(
+                reader
+                    .load_document(page.documents[0].ordinal.parse().unwrap())
+                    .unwrap()
+                    .text,
+                expected
+            );
+        }
+        assert_eq!(
+            reader.lookup(&"z".repeat(2000), 0, 8).unwrap().status,
+            "not-found"
+        );
+        assert_eq!(
+            reader.lookup(&"z".repeat(8193), 0, 8).unwrap_err().code,
+            "invalid-request"
+        );
+    }
+}
+#[test]
 fn cancellation_and_source_replacement_never_trust_or_publish_stale_artifacts() {
     let source = tempfile::tempdir().unwrap();
     let derived = tempfile::tempdir().unwrap();

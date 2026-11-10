@@ -67,6 +67,7 @@ import { initAnalyticsTracker } from "../src/utils/analyticsTracker";
 import {
   getMobileAuthGuardRedirect,
   getMobileAuthGuardRedirectRequestKey,
+  isMobileStandaloneLookupRoute,
 } from "../src/navigation/authGuard";
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { startMobileQueryLifecycle } from "../src/lib/queryLifecycle";
@@ -104,6 +105,8 @@ import {
 
 import { markStartupPhase } from "../src/features/diagnostics/startupTimeline";
 import { createReadyShellSplashHandoff } from "../src/utils/readyShellSplash";
+import { useExternalLookupRouting } from "../src/features/dictionary/useExternalLookupRouting";
+import { NativeLookupProjectionHost } from "../src/features/dictionary/NativeLookupProjectionHost";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   getMobileI18nRuntime,
@@ -297,6 +300,7 @@ function RootContent() {
     Inter: Inter_400Regular,
     "Inter-Bold": Inter_700Bold,
   });
+  const hasPendingExternalLookup = useExternalLookupRouting(fontsLoaded);
 
   useEffect(() => {
     markStartupPhase("root-content-mount");
@@ -412,7 +416,14 @@ function RootContent() {
 
   // Auth Guard
   useEffect(() => {
-    if (!isInitialized || !fontsLoaded) return;
+    if (!fontsLoaded) return;
+    // This route starts with device-only capabilities, including while the
+    // first session resolves. Its owner separately requires remote admission.
+    if (hasPendingExternalLookup || isMobileStandaloneLookupRoute(segments)) {
+      authRedirectRequestRef.current = null;
+      return;
+    }
+    if (!isInitialized) return;
     // Only this exact device-only page bypasses remote auth; account/server
     // settings retain their existing guards and never mount here.
     if (
@@ -472,6 +483,7 @@ function RootContent() {
     isInitialized,
     isAuthLoading,
     fontsLoaded,
+    hasPendingExternalLookup,
     router,
     offlineRoute.eligible,
     effectiveOfflineAdmission,
@@ -490,7 +502,12 @@ function RootContent() {
     [],
   );
 
-  if (!fontsLoaded || !isInitialized) {
+  if (
+    !fontsLoaded ||
+    (!isInitialized &&
+      !isMobileStandaloneLookupRoute(segments) &&
+      !hasPendingExternalLookup)
+  ) {
     return (
       <View
         className="flex-1 justify-center items-center bg-surface-canvas"
@@ -533,6 +550,7 @@ const ReadyAppShell = memo(function ReadyAppShell({
                 }}
               >
                 <Stack.Screen name="auth" />
+                <Stack.Screen name="dictionary" />
                 <Stack.Protected guard={!requiresVerification}>
                   {/* Expo auto-adds undeclared routes outside protected groups.
                       Keep every root learning route inside this boundary. */}
@@ -606,6 +624,7 @@ function ThemedRootContent() {
   return (
     <MobileAppThemeScope preference={theme} style={{ flex: 1 }}>
       <MobileThemeStatusBar />
+      <NativeLookupProjectionHost />
       <RootContent />
     </MobileAppThemeScope>
   );

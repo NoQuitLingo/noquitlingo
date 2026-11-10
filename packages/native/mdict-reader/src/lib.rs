@@ -27,7 +27,10 @@ mod c_api;
 mod native_host;
 
 pub const MIB: usize = 1024 * 1024;
-pub const MAX_QUERY_BYTES: usize = 1024;
+// Internal wire budget must carry every standalone input of 2,000 Unicode
+// scalars (up to 8,000 UTF-8 bytes); the standalone owner enforces that policy.
+pub const MAX_QUERY_BYTES: usize = 8 * 1024;
+const MAX_RESOURCE_PATH_BYTES: usize = 1024;
 /// Source admission is independent of the bounded in-memory fallback locator.
 pub const MAX_DICTIONARY_KEYS: u64 = 10_000_000;
 const MAX_LOCATOR_KEYS: u64 = 1_000_000;
@@ -403,13 +406,16 @@ fn validate_query(query: &str) -> Result<()> {
     if query.trim().is_empty() || query.len() > MAX_QUERY_BYTES || query.contains('\0') {
         return Err(error(
             "invalid-request",
-            "query must be nonempty, NUL-free and at most 1024 UTF-8 bytes",
+            "query must be nonempty, NUL-free and at most 8192 UTF-8 bytes",
         ));
     }
     Ok(())
 }
 pub fn logical_resource_path(path: &str) -> Result<String> {
-    if path.is_empty() || path.len() > MAX_QUERY_BYTES || path.contains(['\0', ':', '?', '#']) {
+    if path.is_empty()
+        || path.len() > MAX_RESOURCE_PATH_BYTES
+        || path.contains(['\0', ':', '?', '#'])
+    {
         return Err(error("invalid-resource", "invalid logical resource path"));
     }
     let path = path.replace('\\', "/");
@@ -581,6 +587,7 @@ mod tests {
             "a//b",
             "a\0b",
             "",
+            &"a".repeat(1025),
         ] {
             assert_eq!(
                 logical_resource_path(path).unwrap_err().code,

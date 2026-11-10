@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Gesture,
+  GestureDetector,
+  type PanGesture,
+} from "react-native-gesture-handler";
+import { scheduleOnRN } from "react-native-worklets";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { LookupOrigin } from "@lumoralingo/shared";
 import type { DictionaryHtmlBody } from "@lumoralingo/shared/local-dictionaries";
@@ -17,6 +23,9 @@ type Props = {
   onLookupTerm?: (word: string, origin?: LookupOrigin) => void;
   onClose: () => void;
   scrollOffsets: Map<string, number>;
+  onScrollOffset?: (offset: number) => void;
+  horizontalGesture?: PanGesture;
+  onInteractionStart?: () => void;
 };
 export function DeviceDictionaryBody(props: Props) {
   const { installationId, revision, body, query } = props;
@@ -132,6 +141,9 @@ function NativeEntry({
   onLookupTerm,
   onClose,
   scrollOffsets,
+  onScrollOffset,
+  horizontalGesture,
+  onInteractionStart,
   onRetry,
 }: Props & { documentId: string; onRetry: () => void }) {
   const { t } = useI18n();
@@ -234,7 +246,10 @@ function NativeEntry({
           </Pressable>
         </View>
       )}
-      <View style={styles.viewer}>
+      <DictionaryTouchSurface
+        horizontalGesture={horizontalGesture}
+        onInteractionStart={onInteractionStart}
+      >
         {NativeView && (
           <NativeView
             style={styles.viewer}
@@ -246,8 +261,10 @@ function NativeEntry({
               try {
                 const value = JSON.parse(message);
                 if (value.pageId !== pageId) return;
-                if (value.type === "ready") setStatus("ready");
-                else if (value.type === "retired") onClose();
+                if (value.type === "ready") {
+                  setStatus("ready");
+                  onScrollOffset?.(scrollOffsets.get(key) ?? 0);
+                } else if (value.type === "retired") onClose();
                 else if (value.type === "asset-error") setWarning(true);
                 else if (value.type === "error")
                   setStatus(
@@ -270,6 +287,7 @@ function NativeEntry({
                   if (!scrollOffsets.has(key) && scrollOffsets.size >= 32)
                     scrollOffsets.delete(scrollOffsets.keys().next().value!);
                   scrollOffsets.set(key, value.offset);
+                  onScrollOffset?.(value.offset);
                 }
               } catch {
                 /* Only native view events are accepted; no publisher bridge. */
@@ -289,8 +307,48 @@ function NativeEntry({
             </Text>
           </View>
         )}
-      </View>
+      </DictionaryTouchSurface>
     </View>
+  );
+}
+
+function DictionaryTouchSurface({
+  horizontalGesture,
+  onInteractionStart,
+  children,
+}: {
+  horizontalGesture?: PanGesture;
+  onInteractionStart?: () => void;
+  children: React.ReactNode;
+}) {
+  const nativeGesture = useMemo(() => {
+    const gesture = Gesture.Native()
+      .enabled(Boolean(horizontalGesture))
+      .shouldActivateOnStart(true)
+      .disallowInterruption(true)
+      .onTouchesDown(() => {
+        // Native ownership can cancel the ancestor React touch responder.
+        // Still let a fresh touch cancel any deferred position restoration.
+        if (onInteractionStart) scheduleOnRN(onInteractionStart);
+      });
+    if (horizontalGesture)
+      gesture.simultaneousWithExternalGesture(horizontalGesture);
+    return gesture;
+  }, [horizontalGesture, onInteractionStart]);
+  // Keep a real RN View: the native gesture hook dispatches through this
+  // wrapper to the publisher WebView, rather than calling ExpoView.onTouchEvent.
+  const content = (
+    <View style={styles.viewer} collapsable={false}>
+      {children}
+    </View>
+  );
+  // Dispatch native touch events inside RNGH instead of letting a WebView's
+  // ancestor-interception lock cancel the pager on DOWN. Only the publisher
+  // viewport participates; entry buttons above it keep their JS responders.
+  return horizontalGesture ? (
+    <GestureDetector gesture={nativeGesture}>{content}</GestureDetector>
+  ) : (
+    content
   );
 }
 const styles = StyleSheet.create({

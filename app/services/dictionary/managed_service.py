@@ -101,7 +101,7 @@ def create_managed_dictionary_service_controller(
     return ManagedDictionaryServiceController(
         base_url=resolved_base_url,
         command=(
-            "uv run uvicorn dictionary_service.main:app "
+            "uv run uvicorn dictionary_service.main:app --no-access-log "
             f"--app-dir apps/services/dictionary-service --host {host} --port {port}"
         ),
     )

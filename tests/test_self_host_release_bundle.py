@@ -332,3 +332,22 @@ def test_self_host_gateway_serves_baked_web_assets_without_app_proxy() -> None:
         "openapi\\.json",
     ):
         assert backend_path in locations
+
+
+def test_gateway_dictionary_logging_is_private_without_changing_upstream_uri() -> None:
+    gateway_root = SELF_HOST_ROOT / "gateway"
+    nginx = (gateway_root / "nginx.conf").read_text(encoding="utf-8")
+    locations = (gateway_root / "server-locations.conf").read_text(encoding="utf-8")
+    log_format = nginx.split("log_format lumoralingo", 1)[1].split(";", 1)[0]
+    assert "$log_uri" in log_format and "$uri " not in log_format
+    assert "map $uri $log_uri" in nginx
+    assert '~^/api/dictionary(?:/|$) "/api/dictionary/{private-path}";' in nginx
+    dictionary = locations.split("location ^~ /api/dictionary/ {", 1)[1].split("}", 1)[
+        0
+    ]
+    ordinary = locations.split("location /api/ {", 1)[1].split("}", 1)[0]
+    assert "error_log /dev/null;" in dictionary
+    assert "error_log /dev/null;" not in ordinary
+    # No URI replacement on proxy_pass: the source still receives the full query.
+    assert "proxy_pass http://app:8000;" in dictionary
+    assert "limit_req zone=req_api burst=40 nodelay;" in dictionary

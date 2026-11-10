@@ -1,6 +1,6 @@
 import React from "react";
 import { AppState } from "react-native";
-import { act, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 import { renderWithProviders as render } from "../../test/renderWithProviders";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { withTiming } from "react-native-reanimated";
@@ -25,9 +25,17 @@ const mockAnimatedStyles: Array<
 // clock at its first frame. This checks focus-driven motion, not native paint.
 jest.mock("react-native-reanimated", () => ({
   ...require("react-native-reanimated/mock"),
-  useSharedValue: (initial: number) => {
+  useSharedValue: <T,>(initial: T) => {
     const { useRef } = require("react");
-    return useRef({ value: initial }).current;
+    return useRef({
+      value: initial,
+      get() {
+        return this.value;
+      },
+      set(value: T) {
+        this.value = value;
+      },
+    }).current;
   },
   useAnimatedStyle: (updater: () => unknown) => {
     mockAnimatedStyles.push(updater as never);
@@ -37,6 +45,15 @@ jest.mock("react-native-reanimated", () => ({
   cancelAnimation: jest.fn(),
 }));
 
+// This suite owns retained dashboard entrance, not the pull recognizer/ring.
+// Their release semantics are covered by useHomeLookupPull and device runs.
+jest.mock("react-native-gesture-handler", () =>
+  require("../../test/reactNativeGestureHandlerMock"),
+);
+jest.mock("../../components/PullProgressAffordance", () => ({
+  PullProgressAffordance: ({ children }: { children: React.ReactNode }) =>
+    children,
+}));
 jest.mock("expo-router", () => ({
   useIsFocused: () => true,
   usePathname: () => "/nav",
@@ -262,6 +279,20 @@ it("retires retained Home state on an admission epoch change, even for A -> B ->
   expect(screen.getByTestId("mobile-home-scroll")).not.toBe(homeScroll);
   expect(mockCardMount).toHaveBeenCalledTimes(2);
   expect(mockCardUnmount).toHaveBeenCalledTimes(1);
+});
+
+it("has no visible lookup button and retains a screen-reader lookup action", async () => {
+  render(home());
+  await act(async () => {});
+  expect(screen.queryByTestId("mobile-home-lookup")).toBeNull();
+  fireEvent(
+    screen.getByText("Pick up where you left off."),
+    "accessibilityAction",
+    {
+      nativeEvent: { actionName: "lookup" },
+    },
+  );
+  expect(mockPush).toHaveBeenCalledWith("/dictionary");
 });
 
 it("shows Home at its resting position and opacity on first entry", async () => {

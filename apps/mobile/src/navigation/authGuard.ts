@@ -13,6 +13,12 @@ type AuthGuardInput = {
 const ADD_ACCOUNT_MODE = "add-account";
 const SEGMENT_KEY_SEPARATOR = "\u001f";
 
+export function isMobileStandaloneLookupRoute(
+  segments: readonly string[],
+): boolean {
+  return segments.length === 1 && segments[0] === "dictionary";
+}
+
 function isAddAccountMode(mode: RouteMode): boolean {
   return Array.isArray(mode)
     ? mode.includes(ADD_ACCOUNT_MODE)
@@ -44,6 +50,7 @@ export function getMobileAuthGuardRedirect({
   mode,
   deviceDictionarySettingsAvailable = false,
 }: AuthGuardInput): string | null {
+  if (isMobileStandaloneLookupRoute(segments)) return null;
   if (
     deviceDictionarySettingsAvailable &&
     segments.length === 2 &&

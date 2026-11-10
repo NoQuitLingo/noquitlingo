@@ -1,5 +1,9 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
-import { Gesture, type PanGesture } from "react-native-gesture-handler";
+import {
+  Gesture,
+  type NativeGesture,
+  type PanGesture,
+} from "react-native-gesture-handler";
 import {
   cancelAnimation,
   runOnUI,
@@ -26,16 +30,22 @@ export function useMobileTopTabMotion({
   pageCount,
   reducedMotion,
   onSettled,
+  onCommitted,
   onTouchesDown,
   gestureTestID,
+  parentScrollGesture,
 }: {
   initialIndex: number;
   width: number;
   pageCount: number;
   reducedMotion: boolean;
   onSettled: (index: number) => void;
+  /** Optional work to overlap with settling after a deliberate page commit. */
+  onCommitted?: (index: number) => void;
   onTouchesDown?: Parameters<PanGesture["onTouchesDown"]>[0];
   gestureTestID?: string;
+  /** Prevent an enclosing vertical scroller from stealing a page swipe. */
+  parentScrollGesture?: NativeGesture;
 }) {
   const position = useSharedValue(initialIndex);
   const target = useSharedValue(initialIndex);
@@ -44,12 +54,13 @@ export function useMobileTopTabMotion({
   const dragging = useSharedValue(false);
   const dragOrigin = useSharedValue(initialIndex);
   const notify = useSharedValue(false);
-  const latest = useRef(onSettled);
+  const latest = useRef({ onSettled, onCommitted });
+  const hasCommitCallback = Boolean(onCommitted);
   const mounted = useRef(true);
   const requestedIntent = useRef(0);
   useLayoutEffect(() => {
-    latest.current = onSettled;
-  }, [onSettled]);
+    latest.current = { onSettled, onCommitted };
+  }, [onSettled, onCommitted]);
   useLayoutEffect(() => {
     mounted.current = true;
     return () => {
@@ -69,17 +80,30 @@ export function useMobileTopTabMotion({
         version === generation.value &&
         request === requestedIntent.current
       )
-        latest.current(index);
+        latest.current.onSettled(index);
+    },
+    [generation],
+  );
+  const commit = useCallback(
+    (index: number, version: number, request: number) => {
+      if (
+        mounted.current &&
+        version === generation.value &&
+        request === requestedIntent.current
+      )
+        latest.current.onCommitted?.(index);
     },
     [generation],
   );
   const settle = useCallback(
-    (index: number, velocity = 0, animated = true) => {
+    (index: number, velocity = 0, animated = true, committed = false) => {
       "worklet";
       target.value = index;
       const version = generation.value;
       const request = intent.value;
       const publish = notify.value;
+      if (committed && hasCommitCallback)
+        scheduleOnRN(commit, index, version, request);
       if (!animated || reducedMotion) {
         position.value = index;
         if (publish) scheduleOnRN(acknowledge, index, version, request);
@@ -94,7 +118,17 @@ export function useMobileTopTabMotion({
         },
       );
     },
-    [acknowledge, generation, intent, notify, position, reducedMotion, target],
+    [
+      acknowledge,
+      commit,
+      generation,
+      hasCommitCallback,
+      intent,
+      notify,
+      position,
+      reducedMotion,
+      target,
+    ],
   );
   const requestPage = useCallback(
     (index: number, animated: boolean) => {
@@ -106,7 +140,7 @@ export function useMobileTopTabMotion({
         dragging.value = false;
         notify.value = false;
         cancelAnimation(position);
-        settle(index, 0, animated);
+        settle(index, 0, animated, true);
       })();
     },
     [dragging, generation, intent, notify, position, settle],
@@ -134,6 +168,9 @@ export function useMobileTopTabMotion({
         .failOffsetY([-10, 10])
         .maxPointers(1)
         .enabled(pageCount > 1 && width > 0)
+        .blocksExternalGesture(
+          ...(parentScrollGesture ? [parentScrollGesture] : []),
+        )
         .onTouchesDown((event, manager) => {
           onTouchesDown?.(event, manager);
         })
@@ -178,7 +215,7 @@ export function useMobileTopTabMotion({
             origin - 1,
             Math.min(pageCount - 1, origin + 1, destination),
           );
-          settle(index, velocity / width);
+          settle(index, velocity / width, true, true);
         })
         .onFinalize(() => {
           if (!dragging.value) return;
@@ -193,6 +230,7 @@ export function useMobileTopTabMotion({
       notify,
       onTouchesDown,
       pageCount,
+      parentScrollGesture,
       position,
       settle,
       target,

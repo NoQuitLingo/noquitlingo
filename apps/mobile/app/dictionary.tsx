@@ -1,111 +1,94 @@
-import {
-  View,
-  TextInput,
-  TouchableOpacity,
-  Text,
-  Keyboard,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useState } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useWordExplainer } from "../src/hooks/useWordExplainer";
-import { DictionaryResultView } from "../src/components/DictionaryResultView";
-import { Search, X } from "lucide-react-native";
-
-import { useMobileTheme } from "../src/theme/mobileThemeContext";
-import { useRouter } from "expo-router";
-import { BackChevronIcon } from "../src/components/ui/DirectionalIcons";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useReducedMotion } from "react-native-reanimated";
+import { StandaloneLookupScreen } from "../src/features/dictionary/StandaloneLookupScreen";
 import { mobileRoutes } from "../src/navigation/routes";
+import { useMobileTheme } from "../src/theme/mobileThemeContext";
+import {
+  completeNativeLookup,
+  externalLookupRequestId,
+  getNativeLookupRequestId,
+  isNativeLookupCurrent,
+  readNativeLookup,
+} from "../modules/standalone-lookup";
 
 export default function DictionaryScreen() {
-  const { t } = useI18n();
   const router = useRouter();
-  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
-  const [query, setQuery] = useState("");
-  const {
-    handleWordClick,
-    inspectorData,
-    contextExplanation,
-    isInspecting,
-    isExplaining,
-  } = useWordExplainer();
-
-  const handleSearch = () => {
-    if (query.trim()) {
-      Keyboard.dismiss();
-      handleWordClick(query.trim(), "", "");
+  const { colorScheme } = useMobileTheme();
+  const reducedMotion = useReducedMotion();
+  const params = useLocalSearchParams<{
+    externalLookupId?: string | string[];
+  }>();
+  const id = externalLookupRequestId(params.externalLookupId);
+  const latestId = useRef(id);
+  latestId.current = id;
+  const alive = useRef(false);
+  const closing = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    closing.current = false;
+    return () => {
+      alive.current = false;
+      // Effect replay is not a native close. A genuinely retired/replaced route
+      // cannot regain this ID; defer until that ownership is distinguishable.
+      void Promise.resolve().then(() => {
+        if (id && !(alive.current && latestId.current === id))
+          return completeNativeLookup(id, false).catch(() => {});
+      });
+    };
+  }, [id]);
+  const entry = useMemo(
+    () =>
+      id
+        ? {
+            id,
+            read: () => readNativeLookup(id),
+            isCurrent: () => isNativeLookupCurrent(id),
+          }
+        : undefined,
+    [id],
+  );
+  const close = useCallback(() => {
+    // Home entry has no native source task to finish or promise to await.
+    if (!id) {
+      if (router.canGoBack()) router.back();
+      else router.replace(mobileRoutes.tabHome() as never);
+      return;
     }
-  };
-
+    if (closing.current) return;
+    closing.current = true;
+    const fallback = () => {
+      if (!alive.current || latestId.current !== id) return;
+      const pending = getNativeLookupRequestId();
+      if (pending && pending !== id) return;
+      if (router.canGoBack()) router.back();
+      else router.replace(mobileRoutes.tabHome() as never);
+    };
+    void (async () => {
+      // Native task return precedes route cleanup. The root owner observes
+      // completion and removes this route exactly once, including Android Back.
+      if (!(await completeNativeLookup(id, true))) fallback();
+    })()
+      .catch(fallback)
+      .finally(() => {
+        if (alive.current && latestId.current === id) closing.current = false;
+      });
+  }, [id, router]);
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      style={surfaces.page}
-      testID="dictionary-screen"
-    >
-      {/* Search Header */}
-      <View
-        className="p-4 border-b border-border-default"
-        style={nativeWindFallbacks.borderBottomDefault}
-      >
-        <View className="flex-row items-center mb-4 gap-3">
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel={t("common:actions.back")}
-            className="p-2 -ms-2"
-            onPress={() => {
-              if (router.canGoBack()) router.back();
-              else router.replace(mobileRoutes.tabHome() as never);
-            }}
-          >
-            <BackChevronIcon size={24} color={colors.text.primary} />
-          </TouchableOpacity>
-          <Text className="text-2xl font-bold font-serif text-text-primary">
-            {t("dictionary:result.title")}
-          </Text>
-        </View>
-        <View
-          className="flex-row items-center bg-surface-card border border-border-default rounded-xl px-3 py-2"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <TouchableOpacity
-            accessibilityLabel={t("common:actions.search")}
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={handleSearch}
-            testID="dictionary-search-submit"
-          >
-            <Search size={20} color={colors.text.muted} />
-          </TouchableOpacity>
-          <TextInput
-            className="flex-1 ml-2 text-text-primary font-sans text-base h-10"
-            testID="dictionary-search-input"
-            placeholder={t("dictionary:result.searchPlaceholder")}
-            placeholderTextColor={colors.text.muted}
-            value={query}
-            onChangeText={setQuery}
-            onSubmitEditing={handleSearch}
-            returnKeyType="search"
-            autoCapitalize="none"
-          />
-          {query.length > 0 && (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={t("dictionary:result.clearSearch")}
-              onPress={() => setQuery("")}
-            >
-              <X size={18} color={colors.text.muted} />
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
-
-      {/* Results */}
-      <DictionaryResultView
-        inspectorData={inspectorData}
-        contextExplanation={contextExplanation}
-        isLoading={isInspecting || isExplaining}
+    <>
+      <Stack.Screen
+        options={{
+          animation: reducedMotion ? "fade" : "default",
+          // Native-stack owns these flags while this screen is topmost; the
+          // root StatusBar alone is overridden when Android attaches it.
+          statusBarStyle: colorScheme === "dark" ? "light" : "dark",
+        }}
       />
-    </SafeAreaView>
+      <StandaloneLookupScreen
+        key={id ?? "home"}
+        onClose={close}
+        externalEntry={entry}
+      />
+    </>
   );
 }

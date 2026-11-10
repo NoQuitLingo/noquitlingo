@@ -43,6 +43,9 @@ jest.mock("lucide-react-native", () => ({
 jest.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mockCache,
 }));
+jest.mock("react-native-gesture-handler", () =>
+  require("../../test/reactNativeGestureHandlerMock"),
+);
 jest.mock("expo-router", () => ({
   useIsFocused: () => true,
   usePathname: () => "/nav",

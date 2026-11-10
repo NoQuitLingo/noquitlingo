@@ -103,7 +103,7 @@ func validateDictionaryRequest(_ raw: String) throws -> DictionaryJSON {
     if ["installationId", "folderId", "requestId", "revision", "grantRevision", "documentId"].contains(name) && !dictionaryIsID(value) { throw DictionaryFailure("invalid-request") }
     if name == "enabled" { guard let n = value as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() else { throw DictionaryFailure("invalid-request") } }
     if name == "offset" { guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite, n.doubleValue == Double(n.intValue), (0...1_000_000).contains(n.intValue) else { throw DictionaryFailure("invalid-request") } }
-    if name == "query" { guard let s = value as? String, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, s.utf8.count <= 1024, !s.contains("\0") else { throw DictionaryFailure("invalid-request") } }
+    if name == "query" { guard let s = value as? String, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, s.utf8.count <= 8 * 1024, !s.contains("\0") else { throw DictionaryFailure("invalid-request") } }
     if name == "directory" { guard let s = value as? String, dictionaryPath(s, root: true) else { throw DictionaryFailure("invalid-request") } }
     if name == "assignments" { _ = try dictionaryAssignments(value) }
     if name == "installationIds" { guard let ids = value as? [String], ids.count <= 32, Set(ids).count == ids.count, ids.allSatisfy({ dictionaryIsID($0) }) else { throw DictionaryFailure("invalid-request") } }

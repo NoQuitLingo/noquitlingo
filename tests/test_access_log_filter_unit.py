@@ -1,11 +1,32 @@
 import logging
 
+import pytest
+
 from app.services.core.access_log_filter import (
     SensitiveQueryAccessLogFilter,
     install_sensitive_query_access_log_filter,
     redact_sensitive_access_path,
     redact_sensitive_validation_errors,
 )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/dictionary/sources/lookup/private%20expression?source_id=free_dictionary",
+        "/api/dictionary/sources/free_dictionary/lookup/private expression",
+        "/api/dictionary/sources/local_dictionary/html/private?expression#tail",
+    ],
+)
+def test_dictionary_request_logs_do_not_retain_the_selected_text(path):
+    redacted = redact_sensitive_access_path(path)
+    assert redacted.endswith("/<redacted>")
+    assert "private" not in redacted
+    assert "expression" not in redacted
+    assert "?" not in redacted
+    assert redact_sensitive_access_path("/api/dictionary/sources") == (
+        "/api/dictionary/sources"
+    )
 
 
 def test_discovery_artwork_access_path_redacts_only_token_value():

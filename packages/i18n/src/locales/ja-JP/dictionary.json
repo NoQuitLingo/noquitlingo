@@ -217,6 +217,26 @@
     "description": "「{{term}}」は辞書にありません。",
     "loadError": "この定義を読み込めませんでした。閉じてからもう一度お試しください。"
   },
+  "lookup": {
+    "selectionUnavailable": "選択した内容は利用できなくなりました。選択し直すか、テキストを入力してください。",
+    "title": "調べる",
+    "placeholder": "単語、フレーズ、文",
+    "dictionary": "辞書",
+    "explain": "解説",
+    "moreDetail": "さらに詳しく",
+    "explainIn": "{{language}}で解説",
+    "tooLong": "{{limit}}文字以内に編集してから続けてください。",
+    "empty": "調べたい単語や表現を入力してください。",
+    "localFallback": "AI の利用にはログインが必要です。端末内の辞書の結果を表示しています。",
+    "offlineFallback": "AI の利用には接続が必要です。端末内の辞書の結果を表示しています。",
+    "explainFailed": "解説できませんでした。辞書の結果は引き続き利用できます。",
+    "sourceFailed": "一部の辞書を読み込めませんでした。ほかの結果は引き続き利用できます。",
+    "noLocal": "利用できる端末内の辞書がありません。設定で辞書フォルダーを連携してください。",
+    "noMatch": "この表現に一致する項目はありません。",
+    "open": "単語や表現を調べる",
+    "pull": "下に引いて調べる",
+    "release": "指を離して調べる"
+  },
   "result": {
     "title": "辞書",
     "searchPlaceholder": "単語を入力…",

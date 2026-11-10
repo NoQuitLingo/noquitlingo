@@ -201,6 +201,112 @@ function FormattedTextFlow({
   );
 }
 
+const EMPTY_STREAMING_TAIL_PLAN: readonly StreamingRevealRange[] = [];
+
+// Appending to the current line must not reparse or rerender completed lines.
+const MarkdownLine = memo(function MarkdownLine({
+  line,
+  sourceStart,
+  style,
+  compact,
+  streamingTailPlan,
+}: {
+  line: string;
+  sourceStart: number;
+  style?: StyleProp<TextStyle>;
+  compact: boolean;
+  streamingTailPlan: readonly StreamingRevealRange[];
+}) {
+  const themedStyles = useThemedStyles(styles);
+  // Check for headers
+  const headerMatch = line.match(/^(#{1,6})\s+(.*)$/);
+  if (headerMatch) {
+    const level = headerMatch[1].length;
+    const content = headerMatch[2];
+    const contentSourceStart = sourceStart + line.length - content.length;
+    // Parse formatting inside header too (e.g. **Bold** in header)
+    const parts = parseFormatting(content, contentSourceStart);
+    const accessibleText = parts
+      .map((part) => part.text)
+      .join("")
+      .trim();
+
+    const headerTextStyle = [
+      themedStyles.header,
+      themedStyles[`h${level}` as keyof typeof themedStyles],
+      style,
+    ];
+    const headerSpacingStyle = [
+      themedStyles.headerSpacing,
+      compact && themedStyles.compactHeaderSpacing,
+    ];
+
+    return (
+      <FormattedTextFlow
+        accessibilityLabel={accessibleText || undefined}
+        accessibilityRole="header"
+        layoutStyle={headerSpacingStyle}
+        parts={parts}
+        streamingTailPlan={streamingTailPlan}
+        textStyle={headerTextStyle}
+      />
+    );
+  }
+
+  // Check for bullet points
+  const isBullet = line.trim().startsWith("- ");
+  const isOrdered = /^\d+\.\s/.test(line.trim());
+
+  let content = line;
+  let contentSourceStart = sourceStart;
+  let prefix = "";
+
+  if (isBullet) {
+    const trimmed = line.trim();
+    const trimmedStart = line.indexOf(trimmed);
+    content = trimmed.substring(2);
+    contentSourceStart = sourceStart + trimmedStart + 2;
+    prefix = "• ";
+  } else if (isOrdered) {
+    // Keep the number
+  }
+
+  // Parse bold and italic
+  const parts = parseFormatting(content, contentSourceStart);
+  const textStyle = [
+    themedStyles.text,
+    compact && themedStyles.compactText,
+    style,
+  ];
+  const accessibleText = `${prefix}${parts
+    .map((part) => part.text)
+    .join("")}`.trim();
+
+  return (
+    <View
+      style={[
+        themedStyles.line,
+        compact && themedStyles.compactLine,
+        isBullet && themedStyles.bulletLine,
+      ]}
+    >
+      {isBullet && (
+        <Text accessible={false} style={[themedStyles.bullet, style]}>
+          {prefix}
+        </Text>
+      )}
+      <FormattedTextFlow
+        accessibilityLabel={accessibleText || undefined}
+        accessibilityRole={accessibleText ? "text" : undefined}
+        layoutStyle={themedStyles.staticText}
+        parts={parts}
+        streamingTailPlan={streamingTailPlan}
+        textStyle={textStyle}
+      />
+    </View>
+  );
+});
+
 /**
  * A lightweight Markdown renderer for React Native.
  * Supports:
@@ -213,9 +319,8 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
   children,
   style,
   compact = false,
-  streamingTailPlan = [],
+  streamingTailPlan = EMPTY_STREAMING_TAIL_PLAN,
 }) => {
-  const themedStyles = useThemedStyles(styles);
   if (!children) return null;
 
   const lines = children.split("\n");
@@ -224,98 +329,17 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
   return (
     <View>
       {lines.map((line, index) => {
-        const currentLineSourceStart = lineSourceStart;
+        const sourceStart = lineSourceStart;
         lineSourceStart += line.length + 1;
-
-        // Check for headers
-        const headerMatch = line.match(/^(#{1,6})\s+(.*)$/);
-        if (headerMatch) {
-          const level = headerMatch[1].length;
-          const content = headerMatch[2];
-          const contentSourceStart =
-            currentLineSourceStart + line.length - content.length;
-          // Parse formatting inside header too (e.g. **Bold** in header)
-          const parts = parseFormatting(content, contentSourceStart);
-          const accessibleText = parts
-            .map((part) => part.text)
-            .join("")
-            .trim();
-
-          const headerTextStyle = [
-            themedStyles.header,
-            themedStyles[`h${level}` as keyof typeof themedStyles],
-            style,
-          ];
-          const headerSpacingStyle = [
-            themedStyles.headerSpacing,
-            compact && themedStyles.compactHeaderSpacing,
-          ];
-
-          return (
-            <FormattedTextFlow
-              accessibilityLabel={accessibleText || undefined}
-              accessibilityRole="header"
-              key={index}
-              layoutStyle={headerSpacingStyle}
-              parts={parts}
-              streamingTailPlan={streamingTailPlan}
-              textStyle={headerTextStyle}
-            />
-          );
-        }
-
-        // Check for bullet points
-        const isBullet = line.trim().startsWith("- ");
-        const isOrdered = /^\d+\.\s/.test(line.trim());
-
-        let content = line;
-        let contentSourceStart = currentLineSourceStart;
-        let prefix = "";
-
-        if (isBullet) {
-          const trimmed = line.trim();
-          const trimmedStart = line.indexOf(trimmed);
-          content = trimmed.substring(2);
-          contentSourceStart = currentLineSourceStart + trimmedStart + 2;
-          prefix = "• ";
-        } else if (isOrdered) {
-          // Keep the number
-        }
-
-        // Parse bold and italic
-        const parts = parseFormatting(content, contentSourceStart);
-        const textStyle = [
-          themedStyles.text,
-          compact && themedStyles.compactText,
-          style,
-        ];
-        const accessibleText = `${prefix}${parts
-          .map((part) => part.text)
-          .join("")}`.trim();
-
         return (
-          <View
+          <MarkdownLine
             key={index}
-            style={[
-              themedStyles.line,
-              compact && themedStyles.compactLine,
-              isBullet && themedStyles.bulletLine,
-            ]}
-          >
-            {isBullet && (
-              <Text accessible={false} style={[themedStyles.bullet, style]}>
-                {prefix}
-              </Text>
-            )}
-            <FormattedTextFlow
-              accessibilityLabel={accessibleText || undefined}
-              accessibilityRole={accessibleText ? "text" : undefined}
-              layoutStyle={themedStyles.staticText}
-              parts={parts}
-              streamingTailPlan={streamingTailPlan}
-              textStyle={textStyle}
-            />
-          </View>
+            line={line}
+            sourceStart={sourceStart}
+            style={style}
+            compact={compact}
+            streamingTailPlan={streamingTailPlan}
+          />
         );
       })}
     </View>

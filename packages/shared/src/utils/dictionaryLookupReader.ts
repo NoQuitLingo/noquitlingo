@@ -139,6 +139,10 @@ export interface DictionaryLookupOptions {
   reader: DictionaryReader;
   word: string;
   keyWord?: string;
+  /** Standalone lookup must not replace an expression with one keyword. */
+  exactQuery?: boolean;
+  /** Session-only entrypoints never replay a query on focus/reconnection. */
+  refreshOnLifecycle?: boolean;
   /** Undefined is unset/default; [] is an intentional empty selection. */
   sourceIds?: string[];
   /** Prioritize a requested local tab without changing configured tab order. */
@@ -272,7 +276,7 @@ export function observeDictionaryLookup(
         config.sourceIds.map((id, index) => [id, index]),
       );
       const keyWord =
-        options.keyWord && options.keyWord !== word
+        !options.exactQuery && options.keyWord && options.keyWord !== word
           ? options.keyWord
           : undefined;
       type Term = { snapshot?: Snapshot<InspectorData>; pending: boolean };
@@ -340,6 +344,7 @@ export function observeDictionaryLookup(
             !keyWord &&
             !slot.snapshot.data.found &&
             word.includes(" ") &&
+            !options.exactQuery &&
             !fallback
           ) {
             fallback = getDictionaryFallbackWord(word);
@@ -431,12 +436,18 @@ export function observeDictionaryLookup(
     lastLifecycleRefresh = Date.now();
     refresh();
   };
-  const unsubscribeFocus = focusManager.subscribe((focused) => {
-    if (focused) lifecycleRefresh();
-  });
-  const unsubscribeOnline = onlineManager.subscribe((online) => {
-    if (online) lifecycleRefresh();
-  });
+  const unsubscribeFocus =
+    options.refreshOnLifecycle === false
+      ? undefined
+      : focusManager.subscribe((focused) => {
+          if (focused) lifecycleRefresh();
+        });
+  const unsubscribeOnline =
+    options.refreshOnLifecycle === false
+      ? undefined
+      : onlineManager.subscribe((online) => {
+          if (online) lifecycleRefresh();
+        });
   refresh();
   return {
     retry: () => refresh(true),
@@ -445,8 +456,8 @@ export function observeDictionaryLookup(
       controller?.abort();
       clearExpiry();
       unsubscribe?.();
-      unsubscribeFocus();
-      unsubscribeOnline();
+      unsubscribeFocus?.();
+      unsubscribeOnline?.();
     },
   };
 }

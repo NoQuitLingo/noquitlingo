@@ -13,6 +13,12 @@ type NativeContract = {
   ): { remove(): void };
   isAvailable(): boolean;
   request(json: string): Promise<string>;
+  publishLookupState?(
+    settings: string,
+    accessToken: string | null,
+    expiresAt: number | null,
+  ): boolean;
+  retireLookupState?(): void;
 };
 const native = requireOptionalNativeModule<NativeContract>("LocalDictionaries");
 export const localDictionaryPort: LocalDictionaryPort = {
@@ -43,3 +49,26 @@ export const localDictionaryPort: LocalDictionaryPort = {
   },
 };
 export const isLocalDictionaryAvailable = () => native?.isAvailable() === true;
+
+/** Optional on Android/old shells. Credentials are separate native arguments,
+ * never merged into the nonsecret App Group JSON snapshot. */
+export function publishNativeLookupState(
+  settings: string,
+  accessToken: string | null,
+  expiresAt: number | null,
+): boolean {
+  try {
+    return (
+      native?.publishLookupState?.(settings, accessToken, expiresAt) === true
+    );
+  } catch {
+    return false;
+  }
+}
+export function retireNativeLookupState() {
+  try {
+    native?.retireLookupState?.();
+  } catch {
+    // An unavailable extension projection cannot break ordinary app sign-out.
+  }
+}

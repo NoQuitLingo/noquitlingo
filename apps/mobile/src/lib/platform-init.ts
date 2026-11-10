@@ -60,6 +60,11 @@ import {
 } from "../features/diagnostics/startupTimeline";
 import { mobileAudioOwnership } from "../services/MobileAudioOwnership";
 import { removeAudiobookBackgroundTasksForOwner } from "@lumoralingo/shared/current-activity";
+import {
+  holdNativeLookupProjection,
+  refreshNativeLookupProjection,
+  retireNativeLookupProjection,
+} from "../features/dictionary/nativeLookupProjection";
 
 type BackendOverrideSettingsLike = {
   backendOverrideEnabled?: boolean;
@@ -402,29 +407,34 @@ async function suspendMobileAuthRuntime() {
   // including same-backend account changes. UI/cache admission is withdrawn
   // synchronously, while the auth scope remains available until native release
   // facts and account-scoped cancellations have settled.
-  runtimeBindingGeneration++;
-  pendingVerifiedOwnerScope = null;
-  retireMobilePreferences();
-  const previousScopePromise = Promise.resolve()
-    .then(() => getActiveMobilePersistenceScope())
-    .catch(() => null);
-  const stopActivePromise = mobileAudioOwnership.stopActive();
-  bindMedia3PlaybackCacheOwner(null);
-  getMobileClientCache().setScope(null);
-  useAuthStore.getState()._bindSession(null);
+  const releaseLookup = holdNativeLookupProjection();
+  try {
+    runtimeBindingGeneration++;
+    pendingVerifiedOwnerScope = null;
+    retireMobilePreferences();
+    const previousScopePromise = Promise.resolve()
+      .then(() => getActiveMobilePersistenceScope())
+      .catch(() => null);
+    const stopActivePromise = mobileAudioOwnership.stopActive();
+    bindMedia3PlaybackCacheOwner(null);
+    getMobileClientCache().setScope(null);
+    useAuthStore.getState()._bindSession(null);
 
-  const previousScope = await previousScopePromise;
-  await stopActivePromise;
-  if (previousScope) {
-    await import("../services/AudiobookDownloadService")
-      .then(({ audiobookDownloadService }) =>
-        audiobookDownloadService.cancelScope(previousScope.scopeId),
-      )
-      .catch(() => undefined);
-    removeAudiobookBackgroundTasksForOwner(previousScope.scopeId);
+    const previousScope = await previousScopePromise;
+    await stopActivePromise;
+    if (previousScope) {
+      await import("../services/AudiobookDownloadService")
+        .then(({ audiobookDownloadService }) =>
+          audiobookDownloadService.cancelScope(previousScope.scopeId),
+        )
+        .catch(() => undefined);
+      removeAudiobookBackgroundTasksForOwner(previousScope.scopeId);
+    }
+    authService.invalidateRuntime();
+    authService.setSessionScope(null);
+  } finally {
+    releaseLookup();
   }
-  authService.invalidateRuntime();
-  authService.setSessionScope(null);
 }
 
 export async function initializeAuthRuntimeFromStorage(): Promise<string> {
@@ -566,6 +576,7 @@ export function initializePlatformAdapters() {
     return;
   }
   platformAdaptersInitialized = true;
+  retireNativeLookupProjection();
 
   // 1. Set storage adapter for auth tokens and store persistence
   authService.setStorage(createAccountAwareTokenStorage(mobileStorageAdapter));
@@ -582,6 +593,7 @@ export function initializePlatformAdapters() {
         if (!current()) throw new AuthRuntimeChangedError();
         // Retire pending routing before binding the one operation-owned epoch.
         // Preferences/network preparation resume only after user admission.
+        retireNativeLookupProjection();
         runtimeBindingGeneration++;
         retireMobilePreferences();
         invalidateMobilePersistenceScopeCache();
@@ -637,6 +649,7 @@ export function initializePlatformAdapters() {
   });
   authService.subscribeAccessToken((token) => {
     if (token !== null) return;
+    retireNativeLookupProjection();
     if (authService.getTokenClearReason() === "expired") {
       void useAuthStore.getState().refreshUser();
       return;
@@ -738,8 +751,11 @@ export function getApiBaseUrl() {
  */
 export function setApiBaseUrl(url: string) {
   const normalizedUrl = normalizeApiBaseUrl(url);
+  const changed = normalizedUrl !== currentApiBaseUrl;
+  if (changed) retireNativeLookupProjection();
   currentApiBaseUrl = normalizedUrl;
   authService.setBaseUrl(normalizedUrl);
+  if (changed) refreshNativeLookupProjection();
 }
 
 function detectApiUrl() {

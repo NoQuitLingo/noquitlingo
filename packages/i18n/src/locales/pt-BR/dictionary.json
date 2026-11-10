@@ -237,6 +237,26 @@
     "description": "“{{term}}” não está em nossos dicionários.",
     "loadError": "Não foi possível carregar esta definição. Feche-a e tente novamente."
   },
+  "lookup": {
+    "selectionUnavailable": "Esta seleção não está mais disponível. Selecione novamente ou digite o texto.",
+    "title": "Consultar",
+    "placeholder": "Palavra, expressão ou frase",
+    "dictionary": "Dicionário",
+    "explain": "Explicar",
+    "moreDetail": "Mais detalhes",
+    "explainIn": "Explicar em {{language}}",
+    "tooLong": "Use no máximo {{limit}} caracteres. Edite a seleção para continuar.",
+    "empty": "Digite uma palavra ou expressão para consultar.",
+    "localFallback": "A IA requer uma sessão iniciada. Exibindo os resultados do dicionário local.",
+    "offlineFallback": "A IA requer conexão. Exibindo os resultados do dicionário local.",
+    "explainFailed": "Não foi possível explicar. Os resultados do dicionário continuam disponíveis.",
+    "sourceFailed": "Alguns dicionários não carregaram. Os outros resultados continuam disponíveis.",
+    "noLocal": "Nenhum dicionário local disponível. Vincule uma pasta de dicionários nas Configurações.",
+    "noMatch": "Nenhuma correspondência para esta expressão.",
+    "open": "Consultar uma palavra ou expressão",
+    "pull": "Puxe para baixo para consultar",
+    "release": "Solte para consultar"
+  },
   "result": {
     "title": "Dicionário",
     "searchPlaceholder": "Digite uma palavra…",

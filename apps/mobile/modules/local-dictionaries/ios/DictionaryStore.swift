@@ -2,54 +2,9 @@ import Foundation
 import CryptoKit
 import Darwin
 
-private struct DictionaryFile: Codable {
-  var path: String
-  var identity: String
-  var size: UInt64
-}
-private struct DictionaryFolder: Codable {
-  var id: String
-  var label: String
-  var bookmark: Data
-  var status = "ready"
-  var lastScan: Double?
-}
-private struct DictionarySource: Codable {
-  var id: String
-  var folderID: String
-  var title: String
-  var mdx: DictionaryFile
-  var resources: [DictionaryFile]
-  var assignments: [DictionaryAssignment]?
-  var automaticResources: Bool?
-  var grantRevision = "unconfigured"
-  var revision: String
-  var enabled = false
-  var order: Int
-  var status = "ready"
-  var code: String?
-  var warnings: [String] = []
-  var theme = "app"
-  var index: String?
-  var indexBytes: UInt64 = 0
-  var root: String { (mdx.path as NSString).deletingLastPathComponent }
-  var archives: [DictionaryFile] { resources.filter { $0.path.lowercased().hasSuffix(".mdd") } }
-  func allows(_ path: String) -> Bool { assignments?.contains { $0.allows(path) } == true }
-}
-private struct DictionaryCatalog: Codable {
-  var version = 1
-  var folders: [DictionaryFolder] = []
-  var sources: [DictionarySource] = []
-}
-private struct DictionaryReference {
-  let sourceID: String
-  let revision: String
-  let ordinal: String
-}
-
 /// Paths/bookmarks/record ordinals never cross the Expo boundary. Mutating
 /// requests are serialized by the module; file reads run outside the state lock.
-final class DictionaryStore {
+final class DictionaryStore: DictionaryReading, DictionaryReadBacking {
   static let shared = DictionaryStore()
   static var available: Bool {
     // Public WKUIDelegate denial of publisher file-upload panels requires 18.4.
@@ -61,8 +16,13 @@ final class DictionaryStore {
   private let lock = NSRecursiveLock()
   private var catalog = DictionaryCatalog()
   private var durable = DictionaryCatalog()
-  private var references: [String: DictionaryReference] = [:]
-  private var referenceOrder: [String] = []
+  private var readerStorage: DictionaryReadEngine?
+  private var reader: DictionaryReadEngine {
+    locked {
+      if let value = readerStorage { return value }
+      let value = DictionaryReadEngine(backing: self); readerStorage = value; return value
+    }
+  }
   private var jobs: [String: DictionaryWork] = [:]
   private var restored = false
   private var restoreFailure = false
@@ -83,7 +43,7 @@ final class DictionaryStore {
   }
   private func locked<T>(_ action: () throws -> T) rethrows -> T { lock.lock(); defer { lock.unlock() }; return try action() }
   private func emit() { onChange?() }
-  func retire() { locked { references.removeAll(); referenceOrder.removeAll() }; onRetire?() }
+  func retire() { locked { reader.retire() }; onRetire?() }
   func cancelAll() { locked { jobs.values.forEach { $0.cancel() } }; retire() }
   func cancel(_ id: String) { locked { jobs[id]?.cancel() } }
   func admit(_ id: String) throws -> DictionaryWork {
@@ -144,6 +104,7 @@ final class DictionaryStore {
           if (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false { try? FileManager.default.removeItem(at: url) }
         }
         cleanIndexes()
+        DictionarySharedPublication.shared.schedule(catalog: catalog, indexes: indexes)
       } catch { restoreFailure = true; throw error }
     }
   }
@@ -155,7 +116,54 @@ final class DictionaryStore {
       try data.write(to: catalogURL, options: .atomic)
       durable = catalog
     } catch { catalog = durable; retire(); emit(); throw error }
+    DictionarySharedPublication.shared.schedule(catalog: catalog, indexes: indexes)
     emit()
+  }
+  /// Opt-in native feasibility only. Export grants and three bounded header
+  /// fingerprints, never originals, index mutation authority or query data.
+  func publishExtensionAccessProbe() throws -> DictionaryJSON {
+    guard Bundle.main.object(forInfoDictionaryKey: "LumoraStandaloneLookupProbe") as? Bool == true,
+      let group = Bundle.main.object(forInfoDictionaryKey: "LumoraStandaloneLookupAppGroup") as? String,
+      let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { throw DictionaryFailure("unsupported") }
+    try restore()
+    let s = try locked {
+      guard let source = catalog.sources.sorted(by: { $0.order < $1.order }).first(where: { $0.enabled && $0.status == "ready" }) else { throw DictionaryFailure("missing") }
+      return source
+    }
+    guard let archive = s.archives.first,
+      let sidecar = s.resources.first(where: { $0.path.lowercased().hasSuffix(".css") }) else { throw DictionaryFailure("missing") }
+    let samples = [("mdx", s.mdx), ("mdd", archive), ("sidecar", sidecar)]
+    let records: [DictionaryJSON] = try withFolder(s.folderID) { root in
+      let canonical = root.resolvingSymlinksInPath().standardizedFileURL.path
+      let shared = container.resolvingSymlinksInPath().standardizedFileURL.path
+      // An app-owned Documents or App Group fixture would not prove external
+      // folder authorization. The gate must use another Files provider root.
+      guard !dictionaryOwnsDocumentsURL(root), canonical != shared, !canonical.hasPrefix(shared + "/") else { throw DictionaryFailure("permission-required") }
+      return try samples.map { kind, file in
+        try readFile(root, file.path) { fd in
+          guard try identity(fd, path: file.path).identity == file.identity, file.size > 0 else { throw DictionaryFailure("source-changed") }
+          var bytes = [UInt8](repeating: 0, count: Int(min(64, file.size)))
+          let count = bytes.withUnsafeMutableBytes { pread(fd, $0.baseAddress, $0.count, 0) }
+          guard count == bytes.count else { throw DictionaryFailure("read-failed") }
+          let digest = SHA256.hash(data: Data(bytes)).map { String(format: "%02x", $0) }.joined()
+          return ["kind": kind, "path": file.path, "headerSHA256": digest]
+        }
+      }
+    }
+    let bookmark = try locked {
+      guard catalog.sources.contains(where: { $0.id == s.id && $0.revision == s.revision && $0.enabled && $0.status == "ready" }),
+        let folder = catalog.folders.first(where: { $0.id == s.folderID }) else { throw DictionaryFailure("source-changed") }
+      return folder.bookmark
+    }
+    let envelope: DictionaryJSON = ["version": 1, "ownerPID": getpid(), "ownerBundleID": Bundle.main.bundleIdentifier ?? "",
+      "externalFolder": true, "bookmark": bookmark.base64EncodedString(), "files": records]
+    let data = try dictionaryJSON(envelope)
+    guard data.count <= 2 * 1024 * 1024 else { throw DictionaryFailure("limit-exceeded") }
+    var directory = container.appendingPathComponent("LookupAccessProbe", isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    var values = URLResourceValues(); values.isExcludedFromBackup = true; try directory.setResourceValues(values)
+    try data.write(to: directory.appendingPathComponent("grant.json"), options: .atomic)
+    return ["published": true, "files": records.count, "ownerPID": getpid()]
   }
   func snapshot() throws -> DictionaryJSON {
     try restore()
@@ -200,7 +208,7 @@ final class DictionaryStore {
       try? self.prepare(s.id, requestID: dictionaryID(), work: work, recover: true, expectedRevision: s.revision)
     }
   }
-  private func source(_ id: String) throws -> DictionarySource {
+  func source(_ id: String) throws -> DictionarySource {
     try restore()
     return try locked { guard let s = catalog.sources.first(where: { $0.id == id }) else { throw DictionaryFailure("missing") }; return s }
   }
@@ -208,7 +216,7 @@ final class DictionaryStore {
     try restore()
     return try locked { guard let f = catalog.folders.first(where: { $0.id == id }) else { throw DictionaryFailure("missing") }; return f }
   }
-  private func withFolder<T>(_ id: String, _ action: (URL) throws -> T) throws -> T {
+  func withFolder<T>(_ id: String, _ action: (URL) throws -> T) throws -> T {
     let f = try folder(id)
     var stale = false
     let root: URL
@@ -240,7 +248,7 @@ final class DictionaryStore {
       retire(); try? persist()
     }
   }
-  private func sourceProblem(_ source: DictionarySource, code: String) {
+  func sourceProblem(_ source: DictionarySource, code: String) {
     guard ["missing", "permission-required", "source-changed", "read-failed", "invalid-dictionary", "unsupported"].contains(code) else { return }
     locked {
       guard let i = catalog.sources.firstIndex(where: { $0.id == source.id && $0.revision == source.revision && $0.status == source.status }) else { return }
@@ -250,79 +258,16 @@ final class DictionaryStore {
     }
   }
   private func resolved(_ root: URL, _ path: String, directory: Bool = false) throws -> URL {
-    guard dictionaryPath(path, root: directory) else { throw DictionaryFailure("invalid-request") }
-    let value = path.isEmpty ? root : root.appendingPathComponent(path)
-    let canonicalRoot = root.resolvingSymlinksInPath().standardizedFileURL
-    let canonical = value.resolvingSymlinksInPath().standardizedFileURL
-    guard canonical.path == value.standardizedFileURL.path,
-      canonical.path == canonicalRoot.path || canonical.path.hasPrefix(canonicalRoot.path + "/") else { throw DictionaryFailure("permission-required") }
-    let values = try canonical.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey, .isRegularFileKey, .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
-    guard values.isSymbolicLink != true, directory ? values.isDirectory == true : values.isRegularFile == true else { throw DictionaryFailure("unsupported") }
-    if values.isUbiquitousItem == true && ![URLUbiquitousItemDownloadingStatus.current, .downloaded].contains(values.ubiquitousItemDownloadingStatus ?? .notDownloaded) { throw DictionaryFailure("missing") }
-    return canonical
+    try DictionaryFileAccess.resolved(root, path, directory: directory)
   }
   private func readFile<T>(_ root: URL, _ path: String, _ action: (Int32) throws -> T) throws -> T {
-    let url = try resolved(root, path)
-    let coordinator = NSFileCoordinator(filePresenter: nil)
-    var failure: NSError?
-    var result: Result<T, Error>?
-    coordinator.coordinate(readingItemAt: url, options: .withoutChanges, error: &failure) { coordinated in
-      result = Result {
-        guard coordinated.standardizedFileURL == url else { throw DictionaryFailure("source-changed") }
-        _ = try resolved(root, path)
-        // Open each descendant relative to an already-open directory handle.
-        // O_NOFOLLOW on the leaf alone would not fence a swapped parent symlink.
-        var directoryFD = Darwin.open(root.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
-        guard directoryFD >= 0 else { throw DictionaryFailure("permission-required") }
-        defer { Darwin.close(directoryFD) }
-        let components = path.split(separator: "/").map(String.init)
-        for component in components.dropLast() {
-          let next = openat(directoryFD, component, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
-          guard next >= 0 else { throw DictionaryFailure("permission-required") }
-          Darwin.close(directoryFD); directoryFD = next
-        }
-        // A replaced FIFO must not block before fstat can reject its type.
-        let fd = openat(directoryFD, components.last!, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
-        guard fd >= 0 else { throw DictionaryFailure(errno == EACCES || errno == ELOOP ? "permission-required" : "missing") }
-        defer { Darwin.close(fd) }
-        var info = stat(); guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_size >= 0, lseek(fd, 0, SEEK_CUR) >= 0 else { throw DictionaryFailure("unsupported") }
-        return try action(fd)
-      }
-    }
-    if let failure = failure { throw failure }
-    guard let result = result else { throw DictionaryFailure("read-failed") }
-    return try result.get()
+    try DictionaryFileAccess.readFile(root, path, action)
   }
   private func identity(_ fd: Int32, path: String) throws -> DictionaryFile {
-    var before = stat(), after = stat()
-    guard fstat(fd, &before) == 0, before.st_size >= 0 else { throw DictionaryFailure("read-failed") }
-    let size = Int(before.st_size), first = min(4096, size), last = min(4096, size - first)
-    var sample = [UInt8](repeating: 0, count: first + last)
-    try sample.withUnsafeMutableBytes { buffer in
-      if first > 0 { guard pread(fd, buffer.baseAddress, first, 0) == first else { throw DictionaryFailure("read-failed") } }
-      if last > 0 { guard pread(fd, buffer.baseAddress?.advanced(by: first), last, off_t(size - last)) == last else { throw DictionaryFailure("read-failed") } }
-    }
-    guard fstat(fd, &after) == 0, before.st_size == after.st_size, before.st_ino == after.st_ino,
-      before.st_mtimespec.tv_sec == after.st_mtimespec.tv_sec, before.st_mtimespec.tv_nsec == after.st_mtimespec.tv_nsec else { throw DictionaryFailure("source-changed") }
-    let prefix = "\(path):\(before.st_dev):\(before.st_ino):\(size):\(before.st_mtimespec.tv_sec):\(before.st_mtimespec.tv_nsec):"
-    let digest = SHA256.hash(data: Data(prefix.utf8) + Data(sample)).map { String(format: "%02x", $0) }.joined()
-    return DictionaryFile(path: path, identity: digest, size: UInt64(size))
+    try DictionaryFileAccess.identity(fd, path: path)
   }
-  private func native(_ s: DictionarySource, record: DictionaryFile, command: DictionaryJSON, work: DictionaryWork) throws -> (DictionaryJSON, Data?) {
-    do {
-      return try withFolder(s.folderID) { root in
-        try readFile(root, record.path) { fd in
-          try work.check()
-          guard try identity(fd, path: record.path).identity == record.identity else { throw DictionaryFailure("source-changed") }
-          let result = try work.run(fd: fd, command: command)
-          guard try identity(fd, path: record.path).identity == record.identity else { throw DictionaryFailure("source-changed") }
-          try work.check(); return result
-        }
-      }
-    } catch {
-      if record.path == s.mdx.path { sourceProblem(s, code: dictionaryError(error)) }
-      throw error
-    }
+  private func native(_ source: DictionarySource, record: DictionaryFile, command: DictionaryJSON, work: DictionaryWork) throws -> (DictionaryJSON, Data?) {
+    try reader.native(source, record: record, command: command, work: work)
   }
   private func revalidatedSource(_ s: DictionarySource, work: DictionaryWork) throws -> DictionarySource {
     var checked = s
@@ -337,7 +282,7 @@ final class DictionaryStore {
     }
     return checked
   }
-  private func reconcile(_ s: DictionarySource, work: DictionaryWork) throws {
+  func reconcile(_ s: DictionarySource, work: DictionaryWork) throws {
     try work.check()
     let current = try source(s.id)
     guard current.enabled, current.revision == s.revision, current.status == "ready" else { throw DictionaryFailure("source-changed") }
@@ -491,83 +436,12 @@ final class DictionaryStore {
       for url in children where url.lastPathComponent.hasSuffix(".index") && !active.contains(url.lastPathComponent) { try? FileManager.default.removeItem(at: url) }
     }
   }
-  func read(_ r: DictionaryJSON, work: DictionaryWork) throws -> DictionaryJSON {
-    let s = try source(dictionaryString(r, "installationId"))
-    guard s.enabled, s.status == "ready" else { throw DictionaryFailure(s.code ?? "unsupported") }
-    let op = try dictionaryString(r, "operation")
-    var command: DictionaryJSON = ["operation": op]
-    if let index = s.index { command["index"] = indexes.appendingPathComponent(index).path }
-    if op == "lookup" { command["query"] = r["query"]; command["offset"] = r["offset"] }
-    else {
-      let documentID = try dictionaryString(r, "documentId")
-      guard let ref = locked({ references[documentID] }), ref.sourceID == s.id, ref.revision == s.revision, r["revision"] as? String == s.revision else { throw DictionaryFailure("source-changed") }
-      command["ordinal"] = ref.ordinal
-    }
-    let result = try native(s, record: s.mdx, command: command, work: work).0
-    return try locked {
-      try reconcile(s, work: work)
-      recoveryAttempts.remove(s.id)
-      if op == "document" { return ["installationId": s.id, "revision": s.revision, "documentId": r["documentId"]!, "headword": result["headword"] ?? "", "text": result["text"] ?? "", "stylesheets": stylesheets(s)] }
-      var response: DictionaryJSON = ["source": ["origin": "device", "installationId": s.id], "revision": s.revision, "status": result["status"] ?? "not-found"]
-      if result["status"] as? String == "found" {
-        let documents = try (result["documents"] as? [DictionaryJSON] ?? []).map { d -> DictionaryJSON in
-          while referenceOrder.count >= 128 { references.removeValue(forKey: referenceOrder.removeFirst()) }
-          let id = dictionaryID(); references[id] = DictionaryReference(sourceID: s.id, revision: s.revision, ordinal: try dictionaryString(d, "ordinal")); referenceOrder.append(id)
-          return ["documentId": id, "headword": d["headword"] ?? ""]
-        }
-        var body: DictionaryJSON = ["kind": "html", "documents": documents, "total": result["total"] ?? 0]
-        if let next = result["next_offset"] as? NSNumber { body["nextOffset"] = next }
-        response["body"] = body
-      }
-      return response
-    }
-  }
-  private func stylesheets(_ s: DictionarySource) -> [String] {
-    let css = s.resources.filter { $0.path.lowercased().hasSuffix(".css") && ($0.path as NSString).deletingLastPathComponent == s.root }
-    let exact = css.filter { ($0.path as NSString).deletingPathExtension.lowercased() == (s.mdx.path as NSString).deletingPathExtension.lowercased() }
-    return (exact.count == 1 ? exact : css.count == 1 ? css : []).map { ($0.path as NSString).lastPathComponent }
-  }
-  func presentation(_ id: String, revision: String, work: DictionaryWork) throws -> (String, Bool) {
-    let s = try source(id); guard s.revision == revision else { throw DictionaryFailure("source-changed") }
-    try reconcile(s, work: work)
-    try withFolder(s.folderID) { root in try readFile(root, s.mdx.path) { fd in guard try identity(fd, path: s.mdx.path).identity == s.mdx.identity else { throw DictionaryFailure("source-changed") } } }
-    return (s.root, s.theme == "dictionary")
-  }
-  func resource(_ id: String, revision: String, path: String, work: DictionaryWork) throws -> Data {
-    guard dictionaryPath(path) else { throw DictionaryFailure("resource-missing") }
-    let s = try source(id); guard s.revision == revision else { throw DictionaryFailure("source-changed") }
-    _ = try presentation(id, revision: revision, work: work)
-    var bytes: Data?
-    if s.allows(path) && !path.lowercased().hasSuffix(".mdx") && !path.lowercased().hasSuffix(".mdd") {
-      do {
-        bytes = try withFolder(s.folderID) { root in try readFile(root, path) { fd in
-          let before = try identity(fd, path: path)
-          if let expected = s.resources.first(where: { $0.path == path }), expected.identity != before.identity { throw DictionaryFailure("source-changed") }
-          let max = path.lowercased().hasSuffix(".css") ? 256 * 1024 : 8 * 1024 * 1024
-          guard before.size <= max else { throw DictionaryFailure("limit-exceeded") }
-          var data = Data(count: Int(before.size))
-          try data.withUnsafeMutableBytes { buffer in
-            var position = 0
-            while position < buffer.count { try work.check(); let n = pread(fd, buffer.baseAddress?.advanced(by: position), buffer.count - position, off_t(position)); guard n > 0 else { throw DictionaryFailure("read-failed") }; position += n }
-          }
-          guard try identity(fd, path: path).identity == before.identity else { throw DictionaryFailure("source-changed") }
-          return data
-        } }
-      } catch { if dictionaryError(error) != "missing" { throw error } }
-    }
-    if bytes == nil {
-      let archivePath = s.root.isEmpty ? path : (path.hasPrefix(s.root + "/") ? String(path.dropFirst(s.root.count + 1)) : path)
-      for archive in s.archives where s.allows(archive.path) {
-        do {
-          let next = try native(s, record: archive, command: ["operation": "resource", "path": archivePath], work: work).1
-          if next != nil && bytes != nil { throw DictionaryFailure("ambiguous-resource") }; if let next = next { bytes = next }
-        } catch { if dictionaryError(error) != "resource-missing" { throw error } }
-      }
-    }
-    _ = try presentation(id, revision: revision, work: work)
-    guard let result = bytes else { throw DictionaryFailure("resource-missing") }
-    return path.lowercased().hasSuffix(".spx") ? try work.speex(result) : result
-  }
+  var isAvailable: Bool { Self.available }
+  func indexURL(_ source: DictionarySource) -> URL? { source.index.map { indexes.appendingPathComponent($0) } }
+  func didRead(_ source: DictionarySource) { _ = locked { recoveryAttempts.remove(source.id) } }
+  func read(_ request: DictionaryJSON, work: DictionaryWork) throws -> DictionaryJSON { try reader.read(request, work: work) }
+  func presentation(_ id: String, revision: String, work: DictionaryWork) throws -> (String, Bool) { try reader.presentation(id, revision: revision, work: work) }
+  func resource(_ id: String, revision: String, path: String, work: DictionaryWork) throws -> Data { try reader.resource(id, revision: revision, path: path, work: work) }
   func request(_ r: DictionaryJSON, work: DictionaryWork) throws -> DictionaryJSON? {
     try restore(); try work.check()
     let op = try dictionaryString(r, "operation")

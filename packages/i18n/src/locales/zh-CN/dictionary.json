@@ -217,6 +217,26 @@
     "description": "词典中没有“{{term}}”。",
     "loadError": "无法加载此释义。请关闭后重试。"
   },
+  "lookup": {
+    "selectionUnavailable": "所选内容已不可用。请重新选择或输入文本。",
+    "title": "查询",
+    "placeholder": "单词、短语或句子",
+    "dictionary": "词典",
+    "explain": "讲解",
+    "moreDetail": "更多详解",
+    "explainIn": "用{{language}}讲解",
+    "tooLong": "请将所选内容修改为不超过{{limit}}个字符后重试。",
+    "empty": "输入要查询的单词或表达。",
+    "localFallback": "AI 需要登录后使用。正在显示本地词典结果。",
+    "offlineFallback": "AI 需要联网使用。正在显示本地词典结果。",
+    "explainFailed": "暂时无法讲解。词典结果仍可查看。",
+    "sourceFailed": "部分词典加载失败。其他结果仍可查看。",
+    "noLocal": "没有可用的本地词典。请在设置中关联词典文件夹。",
+    "noMatch": "未找到此表达的匹配结果。",
+    "open": "查询单词或表达",
+    "pull": "下拉查询",
+    "release": "松手查询"
+  },
   "result": {
     "title": "词典",
     "searchPlaceholder": "输入单词…",

@@ -108,6 +108,7 @@ import {
   type Media3PodcastPlaybackCacheInfo,
 } from "../podcast/media3Audio";
 import { mobileRoutes } from "../../navigation/routes";
+import { holdNativeLookupProjection } from "../dictionary/nativeLookupProjection";
 import {
   confirmNativeDialog,
   showNativeAlert,
@@ -1119,14 +1120,19 @@ function SettingsScreen({
   useEffect(() => cancelPendingScrollUnlock, [cancelPendingScrollUnlock]);
 
   const handleLogout = () => {
+    const releaseLookup = holdNativeLookupProjection();
     detachActiveWordbookSnapshot();
     void (async () => {
-      const { audiobookDownloadService } =
-        await import("../../services/AudiobookDownloadService");
-      await audiobookDownloadService.revokeOfflineAdmission();
-      await logout();
-      await refreshAccounts();
-      router.replace("/auth/login");
+      try {
+        const { audiobookDownloadService } =
+          await import("../../services/AudiobookDownloadService");
+        await audiobookDownloadService.revokeOfflineAdmission();
+        await logout();
+        await refreshAccounts();
+        router.replace("/auth/login");
+      } finally {
+        releaseLookup();
+      }
     })();
   };
 

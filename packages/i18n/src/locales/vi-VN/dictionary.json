@@ -217,6 +217,26 @@
     "description": "“{{term}}” không có trong từ điển của chúng tôi.",
     "loadError": "Chúng tôi không thể tải định nghĩa này. Hãy đóng rồi thử lại."
   },
+  "lookup": {
+    "selectionUnavailable": "Phần đã chọn không còn khả dụng. Chọn lại hoặc nhập văn bản.",
+    "title": "Tra cứu",
+    "placeholder": "Từ, cụm từ hoặc câu",
+    "dictionary": "Từ điển",
+    "explain": "Giải thích",
+    "moreDetail": "Chi tiết hơn",
+    "explainIn": "Giải thích bằng {{language}}",
+    "tooLong": "Dùng tối đa {{limit}} ký tự. Chỉnh sửa phần đã chọn để tiếp tục.",
+    "empty": "Nhập từ hoặc cách diễn đạt cần tra cứu.",
+    "localFallback": "AI yêu cầu đăng nhập. Đang hiển thị kết quả từ điển trên thiết bị.",
+    "offlineFallback": "AI cần có kết nối. Đang hiển thị kết quả từ điển trên thiết bị.",
+    "explainFailed": "Không thể tạo giải thích. Kết quả từ điển vẫn có sẵn.",
+    "sourceFailed": "Không tải được một số từ điển. Các kết quả khác vẫn có sẵn.",
+    "noLocal": "Không có từ điển trên thiết bị. Hãy liên kết thư mục từ điển trong Cài đặt.",
+    "noMatch": "Không có kết quả khớp với cách diễn đạt này.",
+    "open": "Tra cứu từ hoặc cách diễn đạt",
+    "pull": "Kéo xuống để tra cứu",
+    "release": "Thả ra để tra cứu"
+  },
   "result": {
     "title": "Từ điển",
     "searchPlaceholder": "Nhập một từ…",

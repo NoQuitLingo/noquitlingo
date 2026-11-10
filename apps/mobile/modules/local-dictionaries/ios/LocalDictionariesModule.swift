@@ -20,6 +20,13 @@ public final class LocalDictionariesModule: Module {
     Name("LocalDictionaries")
     Events("onCatalogChanged")
     Function("isAvailable") { DictionaryStore.available }
+    Function("publishLookupState") { (raw: String, token: String?, expiresAt: Double?) -> Bool in
+      LookupSharedState.publish(raw, accessToken: token, expiresAt: expiresAt)
+    }
+    Function("retireLookupState") { LookupSharedState.retire() }
+    AsyncFunction("publishExtensionAccessProbe") { () -> DictionaryJSON in
+      return try self.store.publishExtensionAccessProbe()
+    }
     View(LocalDictionaryView.self) {
       Events("onDictionaryEvent")
       Prop("page") { (view: LocalDictionaryView, value: String?) in view.setPage(value) }
@@ -28,6 +35,10 @@ public final class LocalDictionariesModule: Module {
     OnCreate {
       self.store.onChange = { [weak self] in DispatchQueue.main.async { [weak self] in self?.sendEvent("onCatalogChanged", ["changed": true]) } }
       self.store.onRetire = { DispatchQueue.main.async { DictionaryPages.retire() } }
+      // Restore/publish device grants off the JS/UI thread, independent of auth
+      // or visiting Settings. Existing installs can use the extension after the
+      // app terminates without relinking or rebuilding their original corpus.
+      self.mutations.addOperation { _ = try? self.store.snapshot() }
     }
     AsyncFunction("request") { (raw: String, promise: Promise) in
       do {

@@ -181,7 +181,8 @@ export const LOCAL_DICTIONARY_LIMITS = Object.freeze({
   scanItems: 20_000,
   files: 10_000,
   pageSize: 8,
-  queryBytes: 1024,
+  // Native wire capacity, independent of the standalone 2,000-scalar policy.
+  queryBytes: 8 * 1024,
   documentBytes: 2 * 1024 * 1024,
   resourceBytes: 8 * 1024 * 1024,
   cssBytes: 256 * 1024,

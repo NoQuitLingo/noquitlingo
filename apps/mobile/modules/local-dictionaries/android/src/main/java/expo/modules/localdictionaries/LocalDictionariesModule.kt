@@ -142,7 +142,7 @@ private fun validateRequestObject(raw: String): JSONObject {
   if (r.has("assignments")) resourceAssignments(r.getJSONArray("assignments"))
   if (r.has("enabled") && r.opt("enabled") !is Boolean) fail("invalid-request")
   if (r.has("themeMode") && r.optString("themeMode") !in setOf("app", "dictionary")) fail("invalid-request")
-  if (r.has("query")) { if (r.opt("query") !is String) fail("invalid-request"); val q = r.getString("query"); if (q.isBlank() || q.contains('\u0000') || q.toByteArray().size > 1024) fail("invalid-request") }
+  if (r.has("query")) { if (r.opt("query") !is String) fail("invalid-request"); val q = r.getString("query"); if (q.isBlank() || q.contains('\u0000') || q.toByteArray().size > 8 * 1024) fail("invalid-request") }
   if (r.has("offset") && (r.opt("offset") !is Number || r.getDouble("offset") != r.getInt("offset").toDouble() || r.getInt("offset") !in 0..1000000)) fail("invalid-request")
   if (r.has("installationIds")) {
     val a = r.getJSONArray("installationIds"); if ((0 until a.length()).any { a.opt(it) !is String }) fail("invalid-request"); val values = (0 until a.length()).map { a.getString(it) }

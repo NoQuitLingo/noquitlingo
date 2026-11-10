@@ -185,8 +185,9 @@ function observeLinkedDictionary(
 ): DictionaryLookupOwner {
   const word = options.word.trim().replace(/\s+/g, " ");
   const keyWord = options.keyWord?.trim().replace(/\s+/g, " ");
-  const fallback =
-    keyWord && keyWord !== word
+  const fallback = options.exactQuery
+    ? undefined
+    : keyWord && keyWord !== word
       ? keyWord
       : word.includes(" ")
         ? getDictionaryFallbackWord(word)

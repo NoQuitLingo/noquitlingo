@@ -4,10 +4,15 @@
  * Dictionary lookup functionality.
  */
 
-import { apiGet, apiPost } from "../auth";
+import { apiGet, apiPost, authFetch, type FetchImplementation } from "../auth";
+import { runWithRequestDeadline } from "../requestDeadline";
 import type { components } from "../schema";
 
 export type DictionaryEntry = components["schemas"]["DictionaryEntry"];
+export type StandaloneLookupExplainRequest =
+  components["schemas"]["StandaloneLookupExplainRequest"];
+export type StandaloneLookupExplainResponse =
+  components["schemas"]["StandaloneLookupExplainResponse"];
 export type DictionaryTranslation =
   components["schemas"]["DictionaryTranslation"];
 
@@ -176,26 +181,88 @@ export interface LocalDictionaryImportJobResponse {
   error?: string | null;
 }
 
+type DictionaryReadOptions = {
+  signal?: AbortSignal;
+  cache?: RequestCache;
+  isCurrent?: () => boolean;
+};
+
+// Send both HTTP and browser storage hints for this session-only transport.
+// Default Reading calls retain their own policy.
+const dictionaryReadOptions = (options?: DictionaryReadOptions) =>
+  options?.cache === "no-store"
+    ? { ...options, headers: { "Cache-Control": "no-store" } }
+    : options;
+
 /**
  * Dictionary API client
  */
 export const dictionaryApi = {
-  async listSources(): Promise<DictionarySourceListResponse> {
-    return await apiGet("/api/dictionary/sources");
+  streamExplanation(
+    payload: StandaloneLookupExplainRequest,
+    options: Pick<DictionaryReadOptions, "signal" | "isCurrent">,
+    fetchImplementation?: FetchImplementation,
+  ): Promise<Response> {
+    return authFetch(
+      "/api/dictionary/explain-selection",
+      {
+        ...options,
+        method: "POST",
+        body: JSON.stringify(payload),
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+          "Cache-Control": "no-store",
+        },
+        cache: "no-store",
+        mutationNotification: "none",
+      },
+      fetchImplementation,
+    );
+  },
+
+  async explainSelection(
+    payload: StandaloneLookupExplainRequest,
+    options?: Pick<DictionaryReadOptions, "signal" | "isCurrent">,
+  ): Promise<StandaloneLookupExplainResponse> {
+    return runWithRequestDeadline(
+      (signal) =>
+        apiPost("/api/dictionary/explain-selection", payload, {
+          ...options,
+          signal,
+          cache: "no-store",
+          headers: { "Cache-Control": "no-store" },
+          mutationNotification: "none",
+        }),
+      70_000,
+      options?.signal,
+    );
+  },
+
+  async listSources(
+    options?: DictionaryReadOptions,
+  ): Promise<DictionarySourceListResponse> {
+    return await apiGet(
+      "/api/dictionary/sources",
+      dictionaryReadOptions(options),
+    );
   },
 
   async lookupSource(
     sourceId: string,
     word: string,
+    options?: DictionaryReadOptions,
   ): Promise<DictionaryLookupResponse> {
     return await apiGet(
       `/api/dictionary/sources/${encodeURIComponent(sourceId)}/lookup/${encodeURIComponent(word)}`,
+      dictionaryReadOptions(options),
     );
   },
 
   async lookupSources(
     word: string,
     sourceIds?: string[],
+    options?: DictionaryReadOptions,
   ): Promise<DictionaryMultiLookupResponse> {
     const query =
       sourceIds && sourceIds.length > 0
@@ -205,6 +272,7 @@ export const dictionaryApi = {
         : "";
     return await apiGet(
       `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${query}`,
+      dictionaryReadOptions(options),
     );
   },
 

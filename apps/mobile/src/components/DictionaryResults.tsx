@@ -84,6 +84,11 @@ const DICTIONARY_SENSE_BATCH_SIZE = 3;
 const DICTIONARY_SENSE_EXAMPLE_PREVIEW_COUNT = 2;
 const DICTIONARY_HEAVY_ENTRY_ITEM_LIMIT = 60;
 
+const dictionaryLayoutStyles = StyleSheet.create({
+  compactHeader: { paddingVertical: 8 },
+  compactBody: { paddingVertical: 12 },
+});
+
 const itemCount = (value: unknown) => (Array.isArray(value) ? value.length : 0);
 
 const getDictionaryEntryItemCount = (entry: any) =>
@@ -1024,13 +1029,28 @@ const ExampleLine = memo(function ExampleLine({
   );
 });
 
-const EntryHeader = memo(function EntryHeader({ entry }: { entry: any }) {
+const EntryHeader = memo(function EntryHeader({
+  entry,
+  plain = false,
+  compact = false,
+}: {
+  entry: any;
+  plain?: boolean;
+  compact?: boolean;
+}) {
   const { t, formatter } = useI18n();
   const { nativeWindFallbacks } = useMobileTheme();
   return (
     <View
-      className="px-4 py-3 bg-surface-raised border-b border-border"
-      style={nativeWindFallbacks.borderBottomDefault}
+      className={
+        plain
+          ? "py-3 border-b border-border"
+          : "px-4 py-3 bg-surface-raised border-b border-border"
+      }
+      style={[
+        nativeWindFallbacks.borderBottomDefault,
+        compact && dictionaryLayoutStyles.compactHeader,
+      ]}
     >
       <View className="flex-row items-center gap-2 flex-wrap">
         <Text className="font-bold text-text-primary">{entry.headword}</Text>
@@ -1916,11 +1936,15 @@ const DictionaryResults = memo(function DictionaryResults({
   word,
   entries = [],
   onLookupTerm,
+  variant = "card",
+  compact = false,
 }: {
   word: string;
   source: string;
   entries: any[];
   onLookupTerm?: LookupTermHandler;
+  variant?: "card" | "plain";
+  compact?: boolean;
 }) {
   const { t } = useI18n();
   const { nativeWindFallbacks } = useMobileTheme();
@@ -1932,11 +1956,14 @@ const DictionaryResults = memo(function DictionaryResults({
     Record<string, boolean>
   >({});
 
+  const plain = variant === "plain";
   if (!entries || entries.length === 0) {
     return (
       <View
-        className="p-4 bg-surface-raised border border-border rounded"
-        style={nativeWindFallbacks.borderDefault}
+        className={
+          plain ? "py-4" : "p-4 bg-surface-raised border border-border rounded"
+        }
+        style={plain ? undefined : nativeWindFallbacks.borderDefault}
       >
         <Text className="text-text-muted">
           {t("dictionary:status.loadingFor", { word })}
@@ -1962,12 +1989,19 @@ const DictionaryResults = memo(function DictionaryResults({
         return (
           <View
             key={idx}
-            className="bg-surface-card border border-border rounded-lg overflow-hidden"
-            style={nativeWindFallbacks.borderDefault}
+            className={
+              plain
+                ? undefined
+                : "bg-surface-card border border-border rounded-lg overflow-hidden"
+            }
+            style={plain ? undefined : nativeWindFallbacks.borderDefault}
           >
-            <EntryHeader entry={entry} />
+            <EntryHeader entry={entry} plain={plain} compact={compact} />
 
-            <View className="p-4 space-y-4">
+            <View
+              className={plain ? "py-4 space-y-4" : "p-4 space-y-4"}
+              style={compact ? dictionaryLayoutStyles.compactBody : undefined}
+            >
               {senses
                 .slice(0, visibleSenseCount)
                 .map((sense: any, sIdx: number) => (

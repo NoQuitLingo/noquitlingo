@@ -227,6 +227,26 @@
     "description": "„{{term}}“ ist in unseren Wörterbüchern nicht enthalten.",
     "loadError": "Diese Definition konnte nicht geladen werden. Schließen Sie sie und versuchen Sie es erneut."
   },
+  "lookup": {
+    "selectionUnavailable": "Diese Auswahl ist nicht mehr verfügbar. Wähle den Text erneut aus oder gib ihn ein.",
+    "title": "Nachschlagen",
+    "placeholder": "Wort, Ausdruck oder Satz",
+    "dictionary": "Wörterbuch",
+    "explain": "Erklären",
+    "moreDetail": "Mehr Details",
+    "explainIn": "Auf {{language}} erklären",
+    "tooLong": "Verwende höchstens {{limit}} Zeichen. Bearbeite die Auswahl, um fortzufahren.",
+    "empty": "Gib ein Wort oder einen Ausdruck zum Nachschlagen ein.",
+    "localFallback": "KI erfordert eine angemeldete Sitzung. Lokale Wörterbuchergebnisse werden angezeigt.",
+    "offlineFallback": "KI erfordert eine Verbindung. Lokale Wörterbuchergebnisse werden angezeigt.",
+    "explainFailed": "Die Erklärung konnte nicht erstellt werden. Die Wörterbuchergebnisse bleiben verfügbar.",
+    "sourceFailed": "Einige Wörterbücher konnten nicht geladen werden. Andere Ergebnisse bleiben verfügbar.",
+    "noLocal": "Keine lokalen Wörterbücher verfügbar. Verknüpfe in den Einstellungen einen Wörterbuchordner.",
+    "noMatch": "Kein Treffer für diesen Ausdruck.",
+    "open": "Ein Wort oder einen Ausdruck nachschlagen",
+    "pull": "Zum Nachschlagen nach unten ziehen",
+    "release": "Zum Nachschlagen loslassen"
+  },
   "result": {
     "title": "Wörterbuch",
     "searchPlaceholder": "Wort eingeben…",
