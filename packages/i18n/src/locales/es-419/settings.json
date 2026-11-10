@@ -104,7 +104,7 @@
   "dictationLanguage": {
     "title": "Idioma de dictado",
     "unavailable": "{{language}} (no disponible)",
-    "followApp": "Usar el idioma de la app",
+    "followExplanation": "Usar el idioma de las explicaciones",
     "loadFailed": "No se pudieron cargar los idiomas de dictado. Vuelve a abrir esta pantalla de configuración para intentarlo de nuevo."
   },
   "lookupPronunciation": {

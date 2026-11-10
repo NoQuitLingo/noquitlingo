@@ -104,7 +104,7 @@
   "dictationLanguage": {
     "title": "ภาษาสำหรับการป้อนตามคำบอก",
     "unavailable": "{{language}} (ไม่พร้อมใช้งาน)",
-    "followApp": "ใช้ภาษาของแอป",
+    "followExplanation": "ใช้ภาษาของคำอธิบาย",
     "loadFailed": "โหลดภาษาสำหรับการป้อนตามคำบอกไม่ได้ โปรดเปิดหน้าการตั้งค่านี้อีกครั้งเพื่อลองใหม่"
   },
   "lookupPronunciation": {

@@ -3496,7 +3496,7 @@ export const MESSAGE_KEYS = [
   "settings:clientCache.usage",
   "settings:developer.designSystemDescription",
   "settings:developer.designSystemTitle",
-  "settings:dictationLanguage.followApp",
+  "settings:dictationLanguage.followExplanation",
   "settings:dictationLanguage.loadFailed",
   "settings:dictationLanguage.title",
   "settings:dictationLanguage.unavailable",

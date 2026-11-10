@@ -104,7 +104,7 @@
   "dictationLanguage": {
     "title": "Diktiersprache",
     "unavailable": "{{language}} (nicht verfügbar)",
-    "followApp": "App-Sprache verwenden",
+    "followExplanation": "Erklärungssprache verwenden",
     "loadFailed": "Die Diktiersprachen konnten nicht geladen werden. Öffne diese Einstellungen erneut, um es noch einmal zu versuchen."
   },
   "lookupPronunciation": {

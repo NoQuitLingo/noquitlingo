@@ -104,7 +104,7 @@
   "dictationLanguage": {
     "title": "Язык диктовки",
     "unavailable": "{{language}} (недоступен)",
-    "followApp": "Как в приложении",
+    "followExplanation": "Использовать язык объяснений",
     "loadFailed": "Не удалось загрузить языки диктовки. Откройте этот экран настроек заново, чтобы повторить попытку."
   },
   "lookupPronunciation": {

@@ -104,7 +104,7 @@
   "dictationLanguage": {
     "title": "Langue de dictée",
     "unavailable": "{{language}} (indisponible)",
-    "followApp": "Suivre la langue de l’app",
+    "followExplanation": "Suivre la langue des explications",
     "loadFailed": "Impossible de charger les langues de dictée. Rouvrez cet écran de réglages pour réessayer."
   },
   "lookupPronunciation": {

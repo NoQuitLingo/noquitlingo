@@ -104,7 +104,7 @@
   "dictationLanguage": {
     "title": "Dictation language",
     "unavailable": "{{language}} (unavailable)",
-    "followApp": "Follow app language",
+    "followExplanation": "Follow explanation language",
     "loadFailed": "Couldn't load dictation languages. Reopen these settings to try again."
   },
   "lookupPronunciation": {

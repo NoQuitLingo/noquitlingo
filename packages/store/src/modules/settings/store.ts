@@ -59,7 +59,7 @@ export const useSettingsStore = create<SettingsState>()(
         set({ betaFeaturesEnabled: enabled === true }),
       theme: DEFAULT_THEME_PREFERENCE,
       uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
-      iosDictationLocale: "app",
+      iosDictationLocale: "explanation",
       ttsRate: 1.0,
       podcastSpeed: 1.0,
       podcastProxyPlaybackEnabled: false,
@@ -99,7 +99,7 @@ export const useSettingsStore = create<SettingsState>()(
         set({
           iosDictationLocale: isSupportedUiLocale(iosDictationLocale)
             ? iosDictationLocale
-            : "app",
+            : "explanation",
         }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
       setPodcastSpeed: (podcastSpeed) => set({ podcastSpeed }),
@@ -193,11 +193,12 @@ export const useSettingsStore = create<SettingsState>()(
           uiLocalePreference: normalizeUiLocalePreference(
             supportedPersisted.uiLocalePreference,
           ),
+          // Legacy "app" was automatic, not an explicit speech locale.
           iosDictationLocale: isSupportedUiLocale(
             supportedPersisted.iosDictationLocale,
           )
             ? supportedPersisted.iosDictationLocale
-            : "app",
+            : "explanation",
           contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
             supportedPersisted.contextualLookupMaxTurns ??
               current.contextualLookupMaxTurns,

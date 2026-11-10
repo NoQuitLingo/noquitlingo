@@ -104,7 +104,7 @@
   "dictationLanguage": {
     "title": "श्रुतलेख की भाषा",
     "unavailable": "{{language}} (अनुपलब्ध)",
-    "followApp": "ऐप की भाषा का पालन करें",
+    "followExplanation": "व्याख्या की भाषा का पालन करें",
     "loadFailed": "श्रुतलेख की भाषाएँ लोड नहीं हो सकीं। फिर से कोशिश करने के लिए यह सेटिंग स्क्रीन दोबारा खोलें।"
   },
   "lookupPronunciation": {

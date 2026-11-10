@@ -104,7 +104,7 @@
   "dictationLanguage": {
     "title": "Bahasa dikte",
     "unavailable": "{{language}} (tidak tersedia)",
-    "followApp": "Ikuti bahasa aplikasi",
+    "followExplanation": "Ikuti bahasa penjelasan",
     "loadFailed": "Bahasa dikte tidak dapat dimuat. Buka kembali layar pengaturan ini untuk mencoba lagi."
   },
   "lookupPronunciation": {

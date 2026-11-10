@@ -11,8 +11,8 @@ export interface SettingsState {
   setBetaFeaturesEnabled: (enabled: boolean) => void;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
-  /** Device-local language for iOS dictionary dictation; app follows UI locale. */
-  iosDictationLocale: "app" | SupportedUiLocale;
+  /** Device-local iOS dictation language; automatic follows explanation locale. */
+  iosDictationLocale: "explanation" | SupportedUiLocale;
   ttsRate: number;
   podcastSpeed: number;
   podcastProxyPlaybackEnabled: boolean;
@@ -48,7 +48,7 @@ export interface SettingsState {
   lastReviewMode: "sentence" | "reading" | "podcast" | null;
   setTheme: (theme: ThemePreference) => void;
   setUiLocalePreference: (preference: UiLocalePreference) => void;
-  setIosDictationLocale: (locale: "app" | SupportedUiLocale) => void;
+  setIosDictationLocale: (locale: "explanation" | SupportedUiLocale) => void;
   setTtsRate: (rate: number) => void;
   setPodcastSpeed: (rate: number) => void;
   setPodcastProxyPlaybackEnabled: (enabled: boolean) => void;

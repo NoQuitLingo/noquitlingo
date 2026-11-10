@@ -104,7 +104,7 @@
   "dictationLanguage": {
     "title": "音声入力の言語",
     "unavailable": "{{language}}（利用不可）",
-    "followApp": "アプリの言語に合わせる",
+    "followExplanation": "解説の言語に合わせる",
     "loadFailed": "音声入力の言語を読み込めませんでした。この設定画面を開き直して再試行してください。"
   },
   "lookupPronunciation": {

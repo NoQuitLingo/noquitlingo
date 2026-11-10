@@ -104,7 +104,7 @@
   "dictationLanguage": {
     "title": "Ngôn ngữ nhập bằng giọng nói",
     "unavailable": "{{language}} (không khả dụng)",
-    "followApp": "Theo ngôn ngữ ứng dụng",
+    "followExplanation": "Theo ngôn ngữ giải thích",
     "loadFailed": "Không thể tải các ngôn ngữ nhập bằng giọng nói. Hãy mở lại màn hình cài đặt này để thử lại."
   },
   "lookupPronunciation": {

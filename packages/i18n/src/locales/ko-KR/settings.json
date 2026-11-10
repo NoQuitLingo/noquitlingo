@@ -104,7 +104,7 @@
   "dictationLanguage": {
     "title": "받아쓰기 언어",
     "unavailable": "{{language}} (사용 불가)",
-    "followApp": "앱 언어 따르기",
+    "followExplanation": "설명 언어 따르기",
     "loadFailed": "받아쓰기 언어를 불러오지 못했습니다. 이 설정 화면을 다시 열어 시도하세요."
   },
   "lookupPronunciation": {

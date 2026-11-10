@@ -649,7 +649,7 @@ function SettingsScreen({
     setBetaFeaturesEnabled,
     theme,
     uiLocalePreference,
-    iosDictationLocale = "app",
+    iosDictationLocale = "explanation",
     setIosDictationLocale,
     explanationLocale,
     ttsRate,
@@ -729,12 +729,15 @@ function SettingsScreen({
     };
   }, [screen]);
   const iosDictationLocaleOptions: ExpoSettingsPickerOption<
-    "app" | SupportedUiLocale
+    "explanation" | SupportedUiLocale
   >[] = [
-    { label: t("settings:dictationLanguage.followApp"), value: "app" },
+    {
+      label: t("settings:dictationLanguage.followExplanation"),
+      value: "explanation",
+    },
     // Preserve a saved choice while loading, or label it unavailable rather
     // than changing it or giving the native picker an untagged selection.
-    ...(iosDictationLocale !== "app" &&
+    ...(iosDictationLocale !== "explanation" &&
     !(iosDictationLanguages ?? []).includes(iosDictationLocale)
       ? [
           {

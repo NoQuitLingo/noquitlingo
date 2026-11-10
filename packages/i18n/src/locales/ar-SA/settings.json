@@ -104,7 +104,7 @@
   "dictationLanguage": {
     "title": "لغة الإملاء",
     "unavailable": "{{language}} (غير متاحة)",
-    "followApp": "اتباع لغة التطبيق",
+    "followExplanation": "اتباع لغة الشرح",
     "loadFailed": "تعذّر تحميل لغات الإملاء. أعد فتح شاشة الإعدادات هذه للمحاولة مجددًا."
   },
   "lookupPronunciation": {
