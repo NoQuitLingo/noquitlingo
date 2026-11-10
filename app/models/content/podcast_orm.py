@@ -112,6 +112,11 @@ class PodcastEpisode(Base):
         Index("idx_podcast_episode_feed_published", "feed_id", "published_at"),
         Index("idx_podcast_episode_guid", "guid"),
         Index("idx_podcast_episode_pub", "published_at"),
+        Index(
+            "idx_podcast_episode_activity_identity",
+            text("CAST(id AS VARCHAR)"),
+            postgresql_include=["feed_id"],
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

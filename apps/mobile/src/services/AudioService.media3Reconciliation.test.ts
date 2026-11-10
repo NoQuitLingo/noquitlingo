@@ -7,11 +7,15 @@ import {
 import { createAudioPlayer } from "expo-audio";
 import { authService, podcastApi } from "@lumoralingo/api";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import { saveNativePodcastActivity } from "@lumoralingo/shared/local-data";
 import { getInfoAsync } from "expo-file-system/legacy";
 import { Platform } from "react-native";
 import {
+  ackMedia3Activity,
   ackMedia3PodcastProgressSnapshots,
+  getPendingMedia3Activity,
   getPendingMedia3PodcastProgressSnapshots,
+  hasMedia3LocalActivity,
 } from "../features/podcast/media3Audio";
 import {
   invalidateMobilePersistenceScopeCache,
@@ -112,10 +116,18 @@ vi.mock("@lumoralingo/shared", () => ({
   PODCAST_SESSION_HEARTBEAT_MS: 15_000,
 }));
 
+vi.mock("@lumoralingo/shared/local-data", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/shared/local-data")>()),
+  saveNativePodcastActivity: vi.fn(),
+}));
+
 vi.mock("../features/podcast/media3Audio", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../features/podcast/media3Audio")>()),
+  ackMedia3Activity: vi.fn(),
   ackMedia3PodcastProgressSnapshots: vi.fn(),
+  getPendingMedia3Activity: vi.fn(),
   getPendingMedia3PodcastProgressSnapshots: vi.fn(),
+  hasMedia3LocalActivity: vi.fn(() => false),
   isMedia3AudioAvailable: vi.fn(() => false),
   startMedia3Audio: vi.fn(),
   startMedia3PcmTap: vi.fn(),
@@ -136,6 +148,10 @@ describe("AudioService Media3 reconciliation", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    vi.mocked(hasMedia3LocalActivity).mockReturnValue(false);
+    vi.mocked(getPendingMedia3Activity).mockResolvedValue([]);
+    vi.mocked(ackMedia3Activity).mockResolvedValue(undefined);
+    vi.mocked(saveNativePodcastActivity).mockResolvedValue(undefined);
     mobileMMKV.clearAll();
     invalidateMobilePersistenceScopeCache();
     await refreshActiveNativePodcastSyncScopeId();
@@ -155,6 +171,91 @@ describe("AudioService Media3 reconciliation", () => {
     useDownloadStore.setState({ downloads: {}, activeDownloads: {} });
     resetAudioServiceForTest(audioService, player);
     appStateListeners.clear();
+  });
+
+  it("journals foreground native activity before ack and drains pause inside the ledger cadence", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+    let commit!: () => void;
+    const journalCommit = new Promise<void>((resolve) => {
+      commit = resolve;
+    });
+    const first = {
+      scope: "test-native-scope",
+      eventId: "local:native-00000000-0000-4000-8000-000000000001:2",
+      episodeId: 42,
+      endedAtMs: Date.now(),
+      seconds: 15,
+      timezone: "UTC",
+    };
+    const paused = {
+      ...first,
+      eventId: "local:native-00000000-0000-4000-8000-000000000002:2",
+      endedAtMs: Date.now() + 2_000,
+      seconds: 2,
+    };
+    vi.mocked(hasMedia3LocalActivity).mockReturnValue(true);
+    vi.mocked(getPendingMedia3Activity)
+      .mockResolvedValueOnce([first])
+      .mockResolvedValueOnce([paused]);
+    vi.mocked(saveNativePodcastActivity).mockReturnValueOnce(journalCommit);
+    (audioService as any).media3PlaybackGeneration = 1;
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Foreground native activity",
+      audio_url: "https://example.com/42.mp3",
+      duration_seconds: 100,
+    } as any);
+    const status = createMedia3Status({
+      currentTime: 20,
+      duration: 100,
+      durationMillis: 100_000,
+      mediaId: "42",
+    });
+
+    try {
+      await (audioService as any).onMedia3PlaybackStatusUpdate(status, 1);
+      await flushMicrotasksUntil(
+        () => vi.mocked(saveNativePodcastActivity).mock.calls.length === 1,
+        30,
+      );
+      expect(saveNativePodcastActivity).toHaveBeenCalledWith(
+        first,
+        expect.any(Function),
+      );
+      expect(ackMedia3Activity).not.toHaveBeenCalled();
+      clock.mockReturnValue(first.endedAtMs + 1_000);
+      await (audioService as any).onMedia3PlaybackStatusUpdate(status, 1);
+      expect(getPendingMedia3Activity).toHaveBeenCalledTimes(1);
+      clock.mockReturnValue(paused.endedAtMs);
+      await (audioService as any).onMedia3PlaybackStatusUpdate(
+        { ...status, currentTime: 22, playing: false },
+        1,
+      );
+      commit();
+      await flushMicrotasksUntil(
+        () => vi.mocked(ackMedia3Activity).mock.calls.length === 2,
+        100,
+      );
+      expect(ackMedia3Activity).toHaveBeenNthCalledWith(
+        1,
+        "test-native-scope",
+        [first.eventId],
+      );
+      expect(getPendingMedia3Activity).toHaveBeenCalledTimes(2);
+      expect(saveNativePodcastActivity).toHaveBeenLastCalledWith(
+        paused,
+        expect.any(Function),
+      );
+      expect(ackMedia3Activity).toHaveBeenLastCalledWith("test-native-scope", [
+        paused.eventId,
+      ]);
+    } finally {
+      commit();
+      await (audioService as any).media3LedgerReconciliationInFlight;
+      await (audioService as any).media3NativeProgressReconciliationInFlight;
+      clock.mockRestore();
+    }
   });
 
   it("reconciles Media3 native queue transitions after background auto-advance", async () => {

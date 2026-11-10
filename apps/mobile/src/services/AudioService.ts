@@ -2652,7 +2652,10 @@ class AudioService {
     ) {
       return;
     }
-    void this.reconcileMedia3PlaybackLedger(playerGeneration);
+    void this.reconcileMedia3PlaybackLedger(
+      playerGeneration,
+      (wasPlaying && !effectiveIsPlaying) || effectiveDidJustFinish,
+    );
 
     if (durationSeconds > 0) {
       this.media3PlaybackDurationSeconds = durationSeconds;
@@ -2892,12 +2895,19 @@ class AudioService {
     this.lastMedia3LedgerReconcileAtMs = now;
 
     if (this.media3LedgerReconciliationInFlight) {
-      return this.media3LedgerReconciliationInFlight;
+      return this.media3LedgerReconciliationInFlight.then(async () => {
+        if (force && hasMedia3LocalActivity()) {
+          await this.reconcileMedia3NativeProgressSnapshots();
+        }
+      });
     }
 
-    const reconciliation = this.reconcileMedia3PlaybackLedgerOnce(
-      playerGeneration,
-    )
+    const reconciliation = (async () => {
+      if (hasMedia3LocalActivity()) {
+        await this.reconcileMedia3NativeProgressSnapshots();
+      }
+      await this.reconcileMedia3PlaybackLedgerOnce(playerGeneration);
+    })()
       .catch((error) => {
         // Status notifications do not await this work. Leave failed events
         // unacknowledged for retry without leaking a rejected background task.

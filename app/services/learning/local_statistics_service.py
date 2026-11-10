@@ -4,14 +4,12 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from sqlalchemy import (
     String,
-    and_,
     cast,
     case,
     delete,
     func,
     insert,
     literal,
-    or_,
     select,
 )
 from app.core.datetime_utils import utc_now
@@ -197,6 +195,7 @@ async def create_statistics_snapshot(
                 user_id=user_id,
                 timezone=request.timezone,
                 include_raw_daily=True,
+                include_podcast_channels=False,
                 as_of=as_of,
             )
             raw = [daily_record(row) for row in payload["daily_raw"]]
@@ -337,41 +336,29 @@ async def create_statistics_snapshot(
             .order_by(ContentActivityDaily.local_date, PodcastFeed.id)
         )
         feed_rows = 0
-        last = None
-        while True:
-            page = statement
-            if last is not None:
-                page = page.where(
-                    or_(
-                        ContentActivityDaily.local_date > last[0],
-                        and_(
-                            ContentActivityDaily.local_date == last[0],
-                            PodcastFeed.id > last[1],
-                        ),
+        rows = await db.stream(statement.execution_options(yield_per=200))
+        try:
+            async for page in rows.partitions(200):
+                for index, row in enumerate(page):
+                    value = StatisticsDailyFeed(
+                        date=row[0],
+                        feed_id=row[1],
+                        title=row[2] or f"Podcast {row[1]}",
+                        image_url=row[3],
+                        normal_seconds=row[4] or 0,
+                        intensive_seconds=row[5] or 0,
                     )
-                )
-            rows = (await db.execute(page.limit(200))).all()
-            if not rows:
-                break
-            for index, row in enumerate(rows):
-                value = StatisticsDailyFeed(
-                    date=row[0],
-                    feed_id=row[1],
-                    title=row[2] or f"Podcast {row[1]}",
-                    image_url=row[3],
-                    normal_seconds=row[4] or 0,
-                    intensive_seconds=row[5] or 0,
-                )
-                db.add(
-                    PerformanceSnapshotFeed(
-                        snapshot_id=snapshot_id,
-                        position=feed_rows + index,
-                        payload=value.model_dump(mode="json"),
+                    db.add(
+                        PerformanceSnapshotFeed(
+                            snapshot_id=snapshot_id,
+                            position=feed_rows + index,
+                            payload=value.model_dump(mode="json"),
+                        )
                     )
-                )
-            feed_rows += len(rows)
-            last = rows[-1][:2]
-            await db.flush()
+                feed_rows += len(page)
+                await db.flush()
+        finally:
+            await rows.close()
         result = StatisticsSnapshotResponse(
             snapshot_id=snapshot_id,
             as_of=as_of,

@@ -235,6 +235,13 @@ downgrade and re-upgrade on the retained database; compare original item fields,
 children, constraints and indexes. Existing revision-33 recovery archives remain
 valid and advance through the ordinary schema owner.
 
+Alembic `c37db45fa789` / Local-Only revision 35 adds the canonical text-ID
+expression index for podcast activity joins. PostgreSQL includes `feed_id` and
+runs `ANALYZE podcast_episodes` after creation; SQLite uses the same CAST key
+without INCLUDE. This index-only migration preserves episode identities and
+learning rows. Its downgrade removes only the new index. See the
+[Podcast aggregation contract](podcast-system-runtime.md#performance-aggregation-contracts).
+
 ### Wordbook lifetime identities (pre-release)
 
 Revision `93fcf507213a` adds an immutable UUID `user_wordbooks.lifetime_id`,
