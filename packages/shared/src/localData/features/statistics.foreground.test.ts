@@ -825,6 +825,50 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(await context.checkpoint(activeId)).toBeNull();
     });
 
+    it("retries an activity conflict after reopen without imposing expiry backoff", async () => {
+      const f = await fixture(adapter);
+      const context = await f.runtime.context();
+      const history = () => {
+        let history!: PreparationRecipe;
+        const register = f.runtime.registerRecipe.bind(f.runtime);
+        vi.spyOn(f.runtime, "registerRecipe").mockImplementation((recipe) => {
+          if (recipe.id === "statistics:history") history = recipe;
+          return register(recipe);
+        });
+        cleanup.push(registerStatisticsPreparation(f.runtime));
+        return history;
+      };
+      serve(snapshot(ids[1]));
+      const recipe = history();
+      expect(await recipe.run(context)).toBe(true);
+      await context.commit({
+        origin: "local",
+        upserts: [event("event:between-pages", 3)],
+      });
+      await expect(recipe.run(context)).rejects.toMatchObject({
+        code: "conflict",
+      });
+
+      await f.reopen();
+      const reopened = await f.runtime.context();
+      serve(candidateSnapshot(ids[2], 10, ["event:between-pages"], 1));
+      const resumed = history();
+      const admission = await resource().isSynchronizationComplete!(
+        reopened,
+      ).catch((error: unknown) => error);
+      expect(await resumed.run(reopened)).toBe(true);
+      expect(admission).toBe(false);
+      for (let turn = 0; turn < 3; turn++) await resumed.run(reopened);
+      expect(apiPost).toHaveBeenCalledTimes(2);
+      expect(apiGet).not.toHaveBeenCalled();
+      expect(await reopened.checkpoint(activeId)).toMatchObject({
+        snapshot: ids[2],
+      });
+      expect(
+        (await resource().read(reopened)).data?.totals.study_time.total_seconds,
+      ).toBe(10);
+    });
+
     it("backs off expired background acquisition across restart while preserving the active report", async () => {
       const f = await fixture(adapter);
       const context = await f.runtime.context();
@@ -1011,7 +1055,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         expect(await context.checkpoint(pendingId)).toMatchObject({
           coverage: "complete",
           snapshot: null,
-          cursor: null,
+          cursor: { expired: true },
         });
         expect(await context.checkpoint(activeId)).toMatchObject({
           snapshot: ids[0],

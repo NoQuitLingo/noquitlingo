@@ -253,8 +253,18 @@ const STATISTICS_ACQUISITION_VERSION = 2;
 export const STATISTICS_FOCUS_REFRESH_MS = 5 * 60_000;
 const STATISTICS_BACKGROUND_REFRESH_MS = 30 * 60_000;
 
+// Preserve the HTTP 410 cause across restart; activity conflicts also clear
+// the pending snapshot but remain eligible for the next acquisition turn.
+function statisticsAcquisitionExpired(pending: LocalCheckpoint | null) {
+  return (
+    pending?.coverage === "complete" &&
+    pending.snapshot === null &&
+    (pending.cursor as { expired?: boolean } | null)?.expired === true
+  );
+}
+
 function statisticsExpiredRetryDue(pending: LocalCheckpoint | null) {
-  return pending?.coverage === "complete" && pending.snapshot === null
+  return pending && statisticsAcquisitionExpired(pending)
     ? pending.synchronizedAt + STATISTICS_BACKGROUND_REFRESH_MS
     : 0;
 }
@@ -715,7 +725,7 @@ export async function synchronizeStatistics(
       ifCheckpoint: { id: pendingId(zone), snapshot: id! },
       checkpoint: {
         ...checkpoint(),
-        cursor: null,
+        cursor: { expired: true },
         coverage: "complete",
         snapshot: null,
       },
@@ -1168,7 +1178,7 @@ export function statisticsLocalResource(options: {
     },
     async isSynchronizationComplete(context) {
       const pending = await context.checkpoint(pendingId(options.timezone));
-      if (pending?.coverage === "complete" && pending.snapshot === null) {
+      if (statisticsAcquisitionExpired(pending)) {
         if (context.refreshRequested) return false;
         throw new StatisticsSnapshotExpiredError();
       }
@@ -1200,8 +1210,7 @@ export function statisticsLocalResource(options: {
       )
         return;
       let conflicts = 0;
-      let restartedExpired =
-        initial?.coverage === "complete" && initial.snapshot === null;
+      let restartedExpired = statisticsAcquisitionExpired(initial);
       for (;;) {
         // Bound acquisition between completed pages, not the lifetime of actual
         // native commits. Partial pages retain their original resumable cursor.
@@ -1228,7 +1237,7 @@ export function statisticsLocalResource(options: {
         // One explicit gesture may replace an expired resumable acquisition.
         // Background/focus work never retries it, and a second expiry stops
         // within the same original deadline rather than creating a POST loop.
-        if (pending?.coverage === "complete" && pending.snapshot === null) {
+        if (statisticsAcquisitionExpired(pending)) {
           if (context.refreshRequested && !restartedExpired) {
             restartedExpired = true;
             continue;
