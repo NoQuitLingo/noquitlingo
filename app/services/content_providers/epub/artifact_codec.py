@@ -310,17 +310,26 @@ class _AnchorEncodingCache:
         self.size = 0
 
     def encoded(self, value: Any) -> bytes | None:
-        if not isinstance(value, DiskSequence) or value.sorted or len(value) > 65536:
+        disk_source = isinstance(value, DiskSequence)
+        if not disk_source and type(value) is not list and type(value) is not tuple:
             return None
-        key = (value.store, value.collection, len(value))
-        if key in self.values:
+        if (disk_source and value.sorted) or len(value) > 65536:
+            return None
+        # RAM arrays get bounded bulk encoding, never identity-based reuse:
+        # lists and even tuples containing mutable pairs can change between uses.
+        key = (value.store, value.collection, len(value)) if disk_source else None
+        if key is not None and key in self.values:
             return self.values[key]
         materialized = []
         for item in value:
             if item is None or (type(item) is int and -(2**63) <= item < 2**63):
                 materialized.append(item)
             elif (
-                isinstance(item, (list, tuple))
+                (
+                    isinstance(item, (list, tuple))
+                    if disk_source
+                    else type(item) is list or type(item) is tuple
+                )
                 and len(item) == 2
                 and all(type(part) is int and -(2**63) <= part < 2**63 for part in item)
             ):
@@ -328,7 +337,11 @@ class _AnchorEncodingCache:
             else:
                 return None
         encoded = canonical_json_bytes(materialized)
-        if len(encoded) <= 1024**2 and self.size + len(encoded) <= 4 * 1024**2:
+        if (
+            key is not None
+            and len(encoded) <= 1024**2
+            and self.size + len(encoded) <= 4 * 1024**2
+        ):
             self.values[key] = encoded
             self.size += len(encoded)
         return encoded

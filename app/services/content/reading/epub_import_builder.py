@@ -46,6 +46,9 @@ from app.services.content_providers.epub.delivery_manifest import (
     image_resource_key,
     prepared_image_name,
 )
+from app.services.content_providers.epub.import_memory import (
+    should_spill_import_documents,
+)
 from app.services.content_providers.epub.package_reader import (
     MAX_EPUB_COMPRESSION_RATIO,
     MAX_EPUB_ENTRY_BYTES,
@@ -207,7 +210,7 @@ def build_epub_import_candidate(
             package,
             source_sha256=identity.sha256,
             source_item_id=source_item_id or compute_source_item_id(render_path),
-            spill_documents=True,
+            spill_documents=should_spill_import_documents(render_path),
         )
         index = build_epub_artifact_index_candidate(
             artifact, filename=filename, include_migration_texts=include_migration_texts

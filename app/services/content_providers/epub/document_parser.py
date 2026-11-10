@@ -1910,7 +1910,9 @@ def _inline_content(
         for semantic in () if _text_only else semantic_kinds:
             raw_spans.append((semantic, start, raw_length, {}))
 
+    # Explicit recursion avoids a function/cell cycle retaining block context.
     def walk(
+        recurse: Callable[..., None],
         node: Any,
         *,
         is_root: bool = False,
@@ -1962,14 +1964,14 @@ def _inline_content(
                 append("\n")
         elif name not in {"img", "image"}:
             for child in node.children:
-                walk(child, active_native_semantics=child_native_semantics)
+                recurse(recurse, child, active_native_semantics=child_native_semantics)
         end = raw_length
         for semantic in semantics:
             raw_spans.append((semantic, start, end, attributes))
 
     def walk_with_ancestors(node: Any, *, is_root: bool = False) -> None:
         if _text_only:
-            walk(node, is_root=is_root)
+            walk(walk, node, is_root=is_root)
             return
         inherited: list[tuple[str, dict[str, str]]] = []
         parent = node.parent
@@ -1981,7 +1983,7 @@ def _inline_content(
         if "footnote_reference" in active:
             active.add("superscript")
         start = raw_length
-        walk(node, is_root=is_root, active_native_semantics=frozenset(active))
+        walk(walk, node, is_root=is_root, active_native_semantics=frozenset(active))
         for kind, attributes in inherited:
             raw_spans.append((kind, start, raw_length, attributes))
 

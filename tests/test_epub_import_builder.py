@@ -33,7 +33,7 @@ from app.services.content_providers.epub.artifact_store import (
 )
 
 
-def image_book(path, *, alternate_codec=False):
+def image_book(path, *, alternate_codec=False, padding_bytes=0):
     image = io.BytesIO()
     Image.new("RGB", (3, 5), (230, 20, 100)).save(image, format="PNG")
     encoded = image.getvalue()
@@ -47,6 +47,9 @@ def image_book(path, *, alternate_codec=False):
                 "This is the second sentence with enough context. "
                 "This is the third sentence to complete the reading unit.</p>"
                 '<img src="../Images/封面.png" alt="An illustration"/>'
+                + "<!--"
+                + "p" * padding_bytes
+                + "-->"
             ),
         )
         for n in range(3)
@@ -81,11 +84,17 @@ def image_book(path, *, alternate_codec=False):
     return path, encoded
 
 
-@pytest.mark.parametrize("alternate_codec", [False, True])
+@pytest.mark.parametrize(
+    ("alternate_codec", "ram"), [(False, False), (True, False), (False, True)]
+)
 def test_one_targeted_parse_has_full_canonical_index_and_image_parity(
-    tmp_path, monkeypatch, alternate_codec
+    tmp_path, monkeypatch, alternate_codec, ram
 ):
-    path, image = image_book(tmp_path / "source.epub", alternate_codec=alternate_codec)
+    path, image = image_book(
+        tmp_path / "source.epub",
+        alternate_codec=alternate_codec,
+        padding_bytes=10_000 if ram else 0,
+    )
     expected_artifact = _build(path)
     expected_bytes = b"".join(iter_artifact_envelope_bytes(expected_artifact))
     provider = _provider(
@@ -96,10 +105,12 @@ def test_one_targeted_parse_has_full_canonical_index_and_image_parity(
     filename = "local-cache/source.epub"
     expected_index = build_epub_index_candidate(provider, filename)
     calls = []
+    ram_storage = []
     original = artifact_module.parse_epub_document
 
     def parse(*args, **kwargs):
         calls.append(kwargs["document_path"])
+        ram_storage.append(kwargs["scratch"] is None)
         return original(*args, **kwargs)
 
     def forbidden(*args, **kwargs):
@@ -112,6 +123,7 @@ def test_one_targeted_parse_has_full_canonical_index_and_image_parity(
     output = tmp_path / "candidate"
     summary = builder.build_epub_import_candidate(path, output, filename=filename)
     assert len(calls) == len(set(calls)) == 3
+    assert ram_storage == [ram] * 3
     assert len(pickle.dumps(summary)) < 1024
     assert gzip.decompress((output / builder.PACK_NAME).read_bytes()) == expected_bytes
     candidate = load_epub_import_candidate(output)
