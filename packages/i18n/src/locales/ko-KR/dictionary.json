@@ -201,6 +201,7 @@
     "connectingVoice": "음성 입력 연결 중…",
     "listeningVoice": "듣는 중… 끝나면 중지를 탭하세요.",
     "finishingTranscription": "받아쓰기 마무리 중…",
+    "voiceLanguageUnavailable": "이 기기에서는 선택한 받아쓰기 언어를 지원하지 않습니다. 설정 → 학습 → 받아쓰기 언어에서 다른 언어를 선택하세요.",
     "voiceError": "음성 입력에 실패했습니다. 다시 시도하세요.",
     "voiceNoSpeech": "음성이 감지되지 않았습니다. 마이크를 누르고 다시 시도하세요.",
     "voicePermissionDenied": "기기 설정에서 마이크와 음성 인식을 허용한 후 다시 시도하세요.",

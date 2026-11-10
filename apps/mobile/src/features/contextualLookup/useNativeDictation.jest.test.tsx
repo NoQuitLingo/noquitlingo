@@ -16,6 +16,10 @@ const mockRecognizer = {
   getPermissionsAsync: jest.fn(async () => mockPermission),
   requestPermissionsAsync: jest.fn(async () => mockPermission),
   getStateAsync: jest.fn(async () => "inactive"),
+  getSupportedLocales: jest.fn(async () => ({
+    locales: ["en-US"],
+    installedLocales: [],
+  })),
   getAudioSessionCategoryAndOptionsIOS: jest.fn(() => ({
     category: "playback",
     categoryOptions: [],

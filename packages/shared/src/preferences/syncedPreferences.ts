@@ -119,6 +119,7 @@ export const LOCAL_ONLY_SETTING_KEYS = new Set([
   "notificationsEnabled",
   "reminderTime",
   "podcastProxyPlaybackEnabled",
+  "iosDictationLocale",
   "lastReviewMode",
   "enabledDictionarySourceSelectionExplicit",
 ]);

@@ -101,6 +101,12 @@
     "speechSpeed": "سرعة الكلام",
     "speedValue": "{{speed}}x"
   },
+  "dictationLanguage": {
+    "title": "لغة الإملاء",
+    "unavailable": "{{language}} (غير متاحة)",
+    "followApp": "اتباع لغة التطبيق",
+    "loadFailed": "تعذّر تحميل لغات الإملاء. أعد فتح شاشة الإعدادات هذه للمحاولة مجددًا."
+  },
   "lookupPronunciation": {
     "sourceTitle": "نطق الكلمات التي تبحث عنها",
     "client": "على هذا الجهاز",

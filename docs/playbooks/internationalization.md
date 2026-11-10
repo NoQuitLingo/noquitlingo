@@ -37,7 +37,7 @@ Never reuse one language field for another purpose:
 - `speechLocale`: the ASR/TTS pronunciation locale.
 - `targetLanguage` in the extension: translation or AI-output language, not its UI locale.
 
-Changing the UI locale must not silently change learning content, speech models, dictionary data, or explanation language. A new user's explanation locale may be initialized from the system language once, but is persisted and changed independently afterward.
+Changing the UI locale must not silently change learning content, speech models, dictionary data, or explanation language. A new user's explanation locale may be initialized from the system language once, but is persisted and changed independently afterward. iOS dictionary dictation has a separate device-local `iosDictationLocale` preference: its explicit **Follow app language** default follows the resolved UI locale, while a selected language stays fixed. This does not alter Voice Practice, Live CC, or pronunciation language.
 
 ## Reading and Generated-Explanation Contract
 

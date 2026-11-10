@@ -276,6 +276,7 @@ vi.mock("lucide-react-native", () => ({
   ListChecks: () => null,
   LogOut: () => null,
   Languages: () => null,
+  Mic: () => null,
   Plus: () => null,
   Palette: () => null,
   RefreshCw: () => null,

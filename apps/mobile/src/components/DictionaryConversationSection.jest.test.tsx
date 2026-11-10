@@ -21,12 +21,8 @@ const mockDictation = {
 };
 
 let mockChangeDictation: (text: string) => void;
-jest.mock("../features/contextualLookup/useRealtimeDictation", () => ({
-  useRealtimeDictation: ({
-    onChange,
-  }: {
-    onChange: (text: string) => void;
-  }) => {
+jest.mock("../features/contextualLookup/useLookupDictation", () => ({
+  useLookupDictation: ({ onChange }: { onChange: (text: string) => void }) => {
     mockChangeDictation = onChange;
     return mockDictation;
   },

@@ -191,6 +191,7 @@
     "connectingVoice": "Đang kết nối đầu vào giọng nói…",
     "listeningVoice": "Đang nghe… Chạm dừng khi nói xong.",
     "finishingTranscription": "Đang hoàn tất phiên âm…",
+    "voiceLanguageUnavailable": "Thiết bị này không hỗ trợ ngôn ngữ nhập bằng giọng nói đã chọn. Hãy chọn ngôn ngữ khác trong Cài đặt → Học tập → Ngôn ngữ nhập bằng giọng nói.",
     "voiceError": "Nhập bằng giọng nói thất bại. Hãy thử lại.",
     "voiceNoSpeech": "Không phát hiện giọng nói. Nhấn micrô rồi thử lại.",
     "voicePermissionDenied": "Cho phép truy cập micrô và nhận dạng giọng nói trong phần cài đặt thiết bị, rồi thử lại.",

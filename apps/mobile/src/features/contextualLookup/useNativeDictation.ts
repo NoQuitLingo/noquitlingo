@@ -15,6 +15,7 @@ import { suppressMobileHaptics } from "../../lib/mobileHaptics";
 import { mobileAudioOwnership } from "../../services/MobileAudioOwnership";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import { RecordingPermissionGate } from "./recordingPermissionGate";
+import { resolveIosDictationLocale } from "./iosDictationLocale";
 
 type NativeRecognizer = typeof ExpoSpeechRecognitionModule;
 interface DictationRun {
@@ -63,8 +64,8 @@ const waitForAppActive = () => {
 };
 
 /**
- * Future-use native adapter, intentionally not wired to the product composer.
- * Enabling it requires native build configuration; see the contextual lookup playbook.
+ * Apple recognition for iOS lookup dictation; Android uses the backend adapter.
+ * Requires a rebuilt iOS client with the speech recognition module and permissions.
  * No caption-capability request, backend audio upload, or automatic fallback.
  */
 export function useNativeDictation({
@@ -181,12 +182,28 @@ export function useNativeDictation({
           ? t("dictionary:conversation.voicePermissionDenied")
           : code === "no-speech"
             ? t("dictionary:conversation.voiceNoSpeech")
-            : t("dictionary:conversation.voiceError"),
+            : code === "language-not-supported"
+              ? t("dictionary:conversation.voiceLanguageUnavailable")
+              : t("dictionary:conversation.voiceError"),
       );
       updatePhase("error");
     };
 
     try {
+      let recognitionLocale = speechLocale;
+      if (Platform.OS === "ios") {
+        const { locales } = await recognizer.getSupportedLocales({});
+        if (!current()) return;
+        const supportedLocale = resolveIosDictationLocale(
+          speechLocale,
+          locales,
+        );
+        if (!supportedLocale) {
+          fail("language-not-supported");
+          return;
+        }
+        recognitionLocale = supportedLocale;
+      }
       await permissionGate.prepare();
       if (!current()) return;
       await Speech.stop();
@@ -313,7 +330,7 @@ export function useNativeDictation({
       // System recognition may use the OS provider's network service. There is
       // no backend fallback, persistent recording, or automatic question send.
       recognizer.start({
-        lang: speechLocale,
+        lang: recognitionLocale,
         interimResults: true,
         maxAlternatives: 1,
         // Avoid iOS's three-second silence timer; Stop/the bound above ends capture.

@@ -201,6 +201,7 @@
     "connectingVoice": "Connecting voice input…",
     "listeningVoice": "Listening… Tap stop when finished.",
     "finishingTranscription": "Finishing transcription…",
+    "voiceLanguageUnavailable": "This dictation language isn't supported on this device. Choose another language in Settings → Learning → Dictation language.",
     "voiceError": "Voice input failed. Try again.",
     "voiceNoSpeech": "No speech detected. Tap the microphone and try again.",
     "voicePermissionDenied": "Allow microphone and speech recognition in device settings, then try again.",

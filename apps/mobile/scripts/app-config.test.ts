@@ -11,14 +11,15 @@ const withExpoAudioPlayback = require("../plugins/with-expo-audio-playback.js");
 
 afterEach(() => vi.unstubAllEnvs());
 
-describe("dormant native lookup dictation", () => {
-  it("keeps the native recognition plugin and module out of normal builds", () => {
+describe("iOS native lookup dictation", () => {
+  it("enables Apple recognition while leaving Android recognition unlinked", () => {
     const plugins = appConfig().plugins.map((entry: string | unknown[]) =>
       Array.isArray(entry) ? entry[0] : entry,
     );
     const { autolinking } = require("../package.json").expo;
+    expect(plugins).toContain("./plugins/with-ios-dictation");
     expect(plugins).not.toContain("expo-speech-recognition");
-    expect(autolinking.ios.exclude).toContain("expo-speech-recognition");
+    expect(autolinking.ios.exclude).not.toContain("expo-speech-recognition");
     expect(autolinking.android.exclude).toContain("expo-speech-recognition");
   });
 });
@@ -221,6 +222,7 @@ describe("isolated linked dictionary acceptance identity", () => {
       "./plugins/with-linked-dictionaries",
       "./plugins/with-standalone-lookup",
       "./plugins/with-native-tab-icons",
+      "./plugins/with-ios-dictation",
       "react-native-bottom-tabs",
     ]);
   });

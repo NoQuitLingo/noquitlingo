@@ -101,6 +101,12 @@
     "speechSpeed": "Tốc độ Giọng nói",
     "speedValue": "{{speed}}×"
   },
+  "dictationLanguage": {
+    "title": "Ngôn ngữ nhập bằng giọng nói",
+    "unavailable": "{{language}} (không khả dụng)",
+    "followApp": "Theo ngôn ngữ ứng dụng",
+    "loadFailed": "Không thể tải các ngôn ngữ nhập bằng giọng nói. Hãy mở lại màn hình cài đặt này để thử lại."
+  },
   "lookupPronunciation": {
     "sourceTitle": "Phát âm khi tra cứu",
     "client": "Trên thiết bị này",

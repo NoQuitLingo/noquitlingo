@@ -50,6 +50,7 @@ module.exports = () => {
       "./plugins/with-linked-dictionaries",
       "./plugins/with-standalone-lookup",
       "./plugins/with-native-tab-icons",
+      "./plugins/with-ios-dictation",
       "react-native-bottom-tabs",
     ],
   };

@@ -101,6 +101,12 @@
     "speechSpeed": "Speech Speed",
     "speedValue": "{{speed}}x"
   },
+  "dictationLanguage": {
+    "title": "Dictation language",
+    "unavailable": "{{language}} (unavailable)",
+    "followApp": "Follow app language",
+    "loadFailed": "Couldn't load dictation languages. Reopen these settings to try again."
+  },
   "lookupPronunciation": {
     "sourceTitle": "Lookup pronunciation",
     "client": "On this device",

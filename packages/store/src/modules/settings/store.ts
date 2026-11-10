@@ -1,5 +1,6 @@
 import {
   DEFAULT_UI_LOCALE_PREFERENCE,
+  isSupportedUiLocale,
   normalizeUiLocalePreference,
 } from "@lumoralingo/i18n";
 import {
@@ -58,6 +59,7 @@ export const useSettingsStore = create<SettingsState>()(
         set({ betaFeaturesEnabled: enabled === true }),
       theme: DEFAULT_THEME_PREFERENCE,
       uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
+      iosDictationLocale: "app",
       ttsRate: 1.0,
       podcastSpeed: 1.0,
       podcastProxyPlaybackEnabled: false,
@@ -92,6 +94,12 @@ export const useSettingsStore = create<SettingsState>()(
       setUiLocalePreference: (uiLocalePreference) =>
         set({
           uiLocalePreference: normalizeUiLocalePreference(uiLocalePreference),
+        }),
+      setIosDictationLocale: (iosDictationLocale) =>
+        set({
+          iosDictationLocale: isSupportedUiLocale(iosDictationLocale)
+            ? iosDictationLocale
+            : "app",
         }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
       setPodcastSpeed: (podcastSpeed) => set({ podcastSpeed }),
@@ -185,6 +193,11 @@ export const useSettingsStore = create<SettingsState>()(
           uiLocalePreference: normalizeUiLocalePreference(
             supportedPersisted.uiLocalePreference,
           ),
+          iosDictationLocale: isSupportedUiLocale(
+            supportedPersisted.iosDictationLocale,
+          )
+            ? supportedPersisted.iosDictationLocale
+            : "app",
           contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
             supportedPersisted.contextualLookupMaxTurns ??
               current.contextualLookupMaxTurns,

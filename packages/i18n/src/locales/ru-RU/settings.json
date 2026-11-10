@@ -101,6 +101,12 @@
     "speechSpeed": "Скорость речи",
     "speedValue": "{{speed}}×"
   },
+  "dictationLanguage": {
+    "title": "Язык диктовки",
+    "unavailable": "{{language}} (недоступен)",
+    "followApp": "Как в приложении",
+    "loadFailed": "Не удалось загрузить языки диктовки. Откройте этот экран настроек заново, чтобы повторить попытку."
+  },
   "lookupPronunciation": {
     "sourceTitle": "Произношение при поиске слов",
     "client": "На этом устройстве",

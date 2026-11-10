@@ -38,6 +38,7 @@ import {
   type MessageDescriptor,
   type MessageKey,
   type UiLocalePreference,
+  type SupportedUiLocale,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { notificationService } from "../../services/NotificationService";
@@ -61,6 +62,7 @@ import {
   Camera,
   Palette,
   Languages,
+  Mic,
   WholeWord,
   Highlighter,
   Zap,
@@ -117,6 +119,7 @@ import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { DesignSystemSettingsRow } from "./DesignSystemSettingsRow";
 import { DictionarySourceSettingsSection } from "./DictionarySourceSettingsSection";
 import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
+import { getIosDictationLanguages } from "../contextualLookup/iosDictationLanguages";
 import { ClientCacheSettingsPanel } from "./ClientCacheSettingsPanel";
 import { UsageAnalyticsPanel } from "./UsageAnalyticsPanel";
 import { DeleteOnlineAccount } from "./DeleteOnlineAccount";
@@ -646,6 +649,8 @@ function SettingsScreen({
     setBetaFeaturesEnabled,
     theme,
     uiLocalePreference,
+    iosDictationLocale = "app",
+    setIosDictationLocale,
     explanationLocale,
     ttsRate,
     podcastSpeed,
@@ -698,6 +703,58 @@ function SettingsScreen({
     savedProvider: lookupPronunciationServerProvider,
   });
   const router = useRouter();
+  const [iosDictationLanguages, setIosDictationLanguages] = useState<
+    SupportedUiLocale[] | null
+  >(null);
+  useEffect(() => {
+    if (Platform.OS !== "ios" || screen !== "learning") return;
+    let active = true;
+    setIosDictationLanguages(null);
+    void getIosDictationLanguages().then(
+      (languages) => {
+        if (active) setIosDictationLanguages(languages);
+      },
+      () => {
+        if (!active) return;
+        setIosDictationLanguages([]);
+        showNativeNotice({
+          message: describeMessage("settings:dictationLanguage.loadFailed"),
+          tone: "warning",
+          dedupeKey: "dictation-languages-load-failed",
+        });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [screen]);
+  const iosDictationLocaleOptions: ExpoSettingsPickerOption<
+    "app" | SupportedUiLocale
+  >[] = [
+    { label: t("settings:dictationLanguage.followApp"), value: "app" },
+    // Preserve a saved choice while loading, or label it unavailable rather
+    // than changing it or giving the native picker an untagged selection.
+    ...(iosDictationLocale !== "app" &&
+    !(iosDictationLanguages ?? []).includes(iosDictationLocale)
+      ? [
+          {
+            label:
+              iosDictationLanguages === null
+                ? t(UI_LOCALE_NAME_MESSAGE_KEYS[iosDictationLocale])
+                : t("settings:dictationLanguage.unavailable", {
+                    language: t(
+                      UI_LOCALE_NAME_MESSAGE_KEYS[iosDictationLocale],
+                    ),
+                  }),
+            value: iosDictationLocale,
+          },
+        ]
+      : []),
+    ...(iosDictationLanguages ?? []).map((value) => ({
+      label: t(UI_LOCALE_NAME_MESSAGE_KEYS[value]),
+      value,
+    })),
+  ];
   const uiLocaleOptions: ExpoSettingsPickerOption<UiLocalePreference>[] = [
     { label: t("settings:language.options.system"), value: "system" },
     ...SUPPORTED_UI_LOCALES.map((value) => ({
@@ -1888,6 +1945,17 @@ function SettingsScreen({
           pickerOptions={explanationLocaleOptions}
           onPickerChange={setExplanationLocale}
         />
+        {Platform.OS === "ios" ? (
+          <Item
+            icon={Mic}
+            label={t("settings:dictationLanguage.title")}
+            pickerValue={iosDictationLocale}
+            pickerOptions={iosDictationLocaleOptions}
+            onPickerChange={setIosDictationLocale}
+            testID="settings-dictation-language-row"
+            controlTestID="settings-dictation-language-picker"
+          />
+        ) : null}
         <Item
           icon={WholeWord}
           label={t("reading:wordWise.toggle")}

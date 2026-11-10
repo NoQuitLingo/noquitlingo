@@ -2,7 +2,7 @@ import type {
   LookupPronunciationSource,
   LookupPronunciationServerProvider,
 } from "@lumoralingo/shared";
-import type { UiLocalePreference } from "@lumoralingo/i18n";
+import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
 import type { ExplanationLocale } from "@lumoralingo/shared/language";
 import type { ThemePreference } from "@lumoralingo/shared/theme";
 
@@ -11,6 +11,8 @@ export interface SettingsState {
   setBetaFeaturesEnabled: (enabled: boolean) => void;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
+  /** Device-local language for iOS dictionary dictation; app follows UI locale. */
+  iosDictationLocale: "app" | SupportedUiLocale;
   ttsRate: number;
   podcastSpeed: number;
   podcastProxyPlaybackEnabled: boolean;
@@ -46,6 +48,7 @@ export interface SettingsState {
   lastReviewMode: "sentence" | "reading" | "podcast" | null;
   setTheme: (theme: ThemePreference) => void;
   setUiLocalePreference: (preference: UiLocalePreference) => void;
+  setIosDictationLocale: (locale: "app" | SupportedUiLocale) => void;
   setTtsRate: (rate: number) => void;
   setPodcastSpeed: (rate: number) => void;
   setPodcastProxyPlaybackEnabled: (enabled: boolean) => void;

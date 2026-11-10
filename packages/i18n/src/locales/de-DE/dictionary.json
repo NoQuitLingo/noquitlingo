@@ -201,6 +201,7 @@
     "connectingVoice": "Spracheingabe wird verbunden…",
     "listeningVoice": "Es wird zugehört… Tippen Sie nach dem Sprechen auf Beenden.",
     "finishingTranscription": "Transkription wird abgeschlossen…",
+    "voiceLanguageUnavailable": "Dieses Gerät unterstützt die gewählte Diktiersprache nicht. Wähle unter Einstellungen → Lernen → Diktiersprache eine andere Sprache.",
     "voiceError": "Spracheingabe fehlgeschlagen. Versuchen Sie es erneut.",
     "voiceNoSpeech": "Keine Sprache erkannt. Tippe auf das Mikrofon und versuche es erneut.",
     "voicePermissionDenied": "Erlaube in den Geräteeinstellungen den Zugriff auf Mikrofon und Spracherkennung und versuche es erneut.",

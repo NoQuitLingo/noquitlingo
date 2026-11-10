@@ -23,7 +23,7 @@ import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
 import { showNativeNotice } from "./ui/nativeNotice";
 import { StyledPressable } from "./ui/StyledPressable";
-import { useRealtimeDictation } from "../features/contextualLookup/useRealtimeDictation";
+import { useLookupDictation } from "../features/contextualLookup/useLookupDictation";
 import { rgbaToken } from "../styles/tokens";
 import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
 import { createThemedStyles } from "../theme/mobileTheme";
@@ -355,7 +355,7 @@ export const DictionaryConversationComposer = memo(
     const [question, setQuestion] = useState("");
     useEffect(() => setQuestion(""), [sessionKey]);
 
-    const dictation = useRealtimeDictation({
+    const dictation = useLookupDictation({
       disabled: !conversation.data.canSubmit,
       maxChars: MAX_QUESTION_CHARS,
       onChange: setQuestion,

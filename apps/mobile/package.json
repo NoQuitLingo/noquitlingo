@@ -140,8 +140,7 @@
       "ios": {
         "exclude": [
           "react-native-bottom-tabs",
-          "expo-android-glass-view",
-          "expo-speech-recognition"
+          "expo-android-glass-view"
         ]
       },
       "android": {

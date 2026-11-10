@@ -211,6 +211,7 @@
     "connectingVoice": "Connexion de la saisie vocale…",
     "listeningVoice": "Écoute… Touchez Arrêter lorsque vous avez terminé.",
     "finishingTranscription": "Finalisation de la transcription…",
+    "voiceLanguageUnavailable": "Cet appareil ne prend pas en charge la langue de dictée sélectionnée. Choisissez-en une autre dans Réglages → Apprentissage → Langue de dictée.",
     "voiceError": "La saisie vocale a échoué. Réessayez.",
     "voiceNoSpeech": "Aucune parole détectée. Touchez le microphone et réessayez.",
     "voicePermissionDenied": "Autorisez le microphone et la reconnaissance vocale dans les réglages de l’appareil, puis réessayez.",

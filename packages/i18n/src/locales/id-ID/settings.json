@@ -101,6 +101,12 @@
     "speechSpeed": "Kecepatan Bicara",
     "speedValue": "{{speed}}×"
   },
+  "dictationLanguage": {
+    "title": "Bahasa dikte",
+    "unavailable": "{{language}} (tidak tersedia)",
+    "followApp": "Ikuti bahasa aplikasi",
+    "loadFailed": "Bahasa dikte tidak dapat dimuat. Buka kembali layar pengaturan ini untuk mencoba lagi."
+  },
   "lookupPronunciation": {
     "sourceTitle": "Pelafalan hasil pencarian",
     "client": "Di perangkat ini",

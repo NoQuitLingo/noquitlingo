@@ -191,6 +191,7 @@
     "connectingVoice": "Menghubungkan input suara…",
     "listeningVoice": "Mendengarkan… Ketuk berhenti setelah selesai.",
     "finishingTranscription": "Menyelesaikan transkripsi…",
+    "voiceLanguageUnavailable": "Perangkat ini tidak mendukung bahasa dikte yang dipilih. Pilih bahasa lain di Pengaturan → Pembelajaran → Bahasa dikte.",
     "voiceError": "Input suara gagal. Coba lagi.",
     "voiceNoSpeech": "Ucapan tidak terdeteksi. Ketuk mikrofon lalu coba lagi.",
     "voicePermissionDenied": "Izinkan akses mikrofon dan pengenalan ucapan di pengaturan perangkat, lalu coba lagi.",

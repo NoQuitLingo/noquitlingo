@@ -101,6 +101,12 @@
     "speechSpeed": "Velocidade da fala",
     "speedValue": "{{speed}}x"
   },
+  "dictationLanguage": {
+    "title": "Idioma do ditado",
+    "unavailable": "{{language}} (indisponível)",
+    "followApp": "Seguir o idioma do app",
+    "loadFailed": "Não foi possível carregar os idiomas de ditado. Abra esta tela de configurações novamente para tentar de novo."
+  },
   "lookupPronunciation": {
     "sourceTitle": "Pronúncia das consultas",
     "client": "Neste dispositivo",

@@ -126,6 +126,18 @@ jest.mock("expo-audio", () => ({
   useAudioPlayerStatus: jest.fn(() => ({ isLoaded: false, playing: false })),
 }));
 
+// Native capture is unavailable in ordinary component suites. Dictation hook
+// tests supply their own event-driven recognizer mock to exercise capture.
+jest.mock("expo-speech-recognition", () => ({
+  ExpoSpeechRecognitionModule: {
+    isRecognitionAvailable: jest.fn(() => false),
+    getSupportedLocales: jest.fn(async () => ({
+      locales: [],
+      installedLocales: [],
+    })),
+  },
+}));
+
 jest.mock("lucide-react-native", () => ({
   ArrowLeft: () => null,
   ArrowRight: () => null,

@@ -191,6 +191,7 @@
     "connectingVoice": "正在連線語音輸入…",
     "listeningVoice": "正在聆聽…說完後點按停止。",
     "finishingTranscription": "正在完成轉錄…",
+    "voiceLanguageUnavailable": "此裝置不支援目前的聽寫語言。請前往「設定 → 學習 → 聽寫語言」選擇其他語言。",
     "voiceError": "語音輸入失敗，請重試。",
     "voiceNoSpeech": "未偵測到語音。請點選麥克風後重試。",
     "voicePermissionDenied": "請在裝置設定中允許麥克風和語音辨識，然後重試。",

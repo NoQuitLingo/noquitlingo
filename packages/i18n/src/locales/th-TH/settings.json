@@ -101,6 +101,12 @@
     "speechSpeed": "ความเร็วเสียงพูด",
     "speedValue": "{{speed}}x"
   },
+  "dictationLanguage": {
+    "title": "ภาษาสำหรับการป้อนตามคำบอก",
+    "unavailable": "{{language}} (ไม่พร้อมใช้งาน)",
+    "followApp": "ใช้ภาษาของแอป",
+    "loadFailed": "โหลดภาษาสำหรับการป้อนตามคำบอกไม่ได้ โปรดเปิดหน้าการตั้งค่านี้อีกครั้งเพื่อลองใหม่"
+  },
   "lookupPronunciation": {
     "sourceTitle": "การออกเสียงคำที่ค้นหา",
     "client": "บนอุปกรณ์นี้",

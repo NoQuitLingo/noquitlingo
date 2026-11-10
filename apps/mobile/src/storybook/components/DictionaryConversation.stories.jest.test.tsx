@@ -18,8 +18,8 @@ jest.mock("../../components/ui/nativeDialog", () => ({
   showNativeAlert: jest.fn(async () => true),
 }));
 
-jest.mock("../../features/contextualLookup/useRealtimeDictation", () => ({
-  useRealtimeDictation: () => {
+jest.mock("../../features/contextualLookup/useLookupDictation", () => ({
+  useLookupDictation: () => {
     throw new Error(
       "The conversation section fixture must not mount live dictation",
     );

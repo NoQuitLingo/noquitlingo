@@ -211,6 +211,7 @@
     "connectingVoice": "Conectando entrada de voz…",
     "listeningVoice": "Ouvindo… Toque em parar quando terminar.",
     "finishingTranscription": "Finalizando transcrição…",
+    "voiceLanguageUnavailable": "Este dispositivo não oferece suporte ao idioma de ditado selecionado. Escolha outro em Configurações → Aprendizado → Idioma do ditado.",
     "voiceError": "Falha na entrada de voz. Tente novamente.",
     "voiceNoSpeech": "Nenhuma fala detectada. Toque no microfone e tente novamente.",
     "voicePermissionDenied": "Permita o acesso ao microfone e ao reconhecimento de fala nas configurações do dispositivo e tente novamente.",

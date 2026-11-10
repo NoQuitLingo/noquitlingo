@@ -76,7 +76,7 @@ const waitForAppActive = () => {
   });
 };
 
-/** Product default: stream microphone PCM to the authenticated caption backend. */
+/** Backend lookup adapter for Android/Web; iOS explicitly uses Apple recognition. */
 export function useRealtimeDictation({
   disabled = false,
   maxChars,

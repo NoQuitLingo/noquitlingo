@@ -101,6 +101,12 @@
     "speechSpeed": "語音速度",
     "speedValue": "{{speed}} 倍"
   },
+  "dictationLanguage": {
+    "title": "聽寫語言",
+    "unavailable": "{{language}}（無法使用）",
+    "followApp": "跟隨應用程式語言",
+    "loadFailed": "無法載入聽寫語言，請重新開啟此設定頁面以重試。"
+  },
   "lookupPronunciation": {
     "sourceTitle": "查詞發音",
     "client": "在此裝置上",
