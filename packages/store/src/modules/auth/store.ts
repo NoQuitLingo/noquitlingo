@@ -131,11 +131,19 @@ export const useAuthStore = create<AuthState>()((set, get) => {
     flight = (async () => {
       try {
         if (!get().user) {
-          const cached = await authService.getCachedCurrentUser();
+          // Native retained identity admits local pages while /me revalidates.
+          // A display-only cached lease cannot admit the native tab navigator.
+          const retained = await authService.getRetainedCurrentUser();
           if (!current(epoch, scope)) return;
-          if (cached)
-            publish(cached.user, cached.verifiedAt + CACHED_SESSION_LEASE_MS);
-          else await restoreRetained(epoch, scope);
+          if (retained) {
+            publish(retained.user, null, true);
+          } else {
+            const cached = await authService.getCachedCurrentUser();
+            if (!current(epoch, scope)) return;
+            if (cached)
+              publish(cached.user, cached.verifiedAt + CACHED_SESSION_LEASE_MS);
+            else publish(null, null);
+          }
         }
         const admission = await authService.getCurrentUserWithAdmission();
         if (!acceptsAdmission(epoch, scope, admission)) return;

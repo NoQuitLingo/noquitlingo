@@ -41,6 +41,7 @@ beforeEach(() => {
   bind("backend/account-a");
   useAuthStore.setState({ isInitialized: false });
   vi.spyOn(authService, "getCachedCurrentUser").mockResolvedValue(null);
+  vi.spyOn(authService, "getRetainedCurrentUser").mockResolvedValue(null);
   vi.spyOn(authService, "getCurrentUserWithAdmission").mockImplementation(
     async () => admission(user),
   );
@@ -112,6 +113,79 @@ describe("mobile session display admission", () => {
     resolve(admission(null));
     await initialized;
     expect(state().user).toBeNull();
+  });
+
+  it("admits retained native identity before a cached lease while online verification is pending or fails", async () => {
+    lease();
+    const localUser = { ...user, username: "Saved local reader" };
+    vi.mocked(authService.getRetainedCurrentUser).mockResolvedValue({
+      schema: 1,
+      scope: "backend/account-a",
+      subject: user.id,
+      user: localUser,
+      verifiedAt: Date.now() - CACHED_SESSION_LEASE_MS,
+    });
+    let reject!: (error: Error) => void;
+    vi.mocked(authService.getCurrentUserWithAdmission).mockReturnValue(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    );
+    const initialized = state()._initialize();
+    await settle();
+    try {
+      expect(state()).toMatchObject({
+        user: localUser,
+        retainedLocalAccess: true,
+        remoteAdmission: null,
+        displayUntil: null,
+        isInitialized: true,
+        isLoading: false,
+      });
+    } finally {
+      reject(new Error("offline"));
+      await initialized;
+    }
+    await vi.advanceTimersByTimeAsync(CACHED_SESSION_LEASE_MS);
+    expect(state()).toMatchObject({
+      user: localUser,
+      retainedLocalAccess: true,
+      remoteAdmission: null,
+      displayUntil: null,
+    });
+  });
+
+  it("rejects a late retained identity after an account switch and return", async () => {
+    let restore!: (
+      value: Awaited<ReturnType<typeof authService.getRetainedCurrentUser>>,
+    ) => void;
+    vi.mocked(authService.getRetainedCurrentUser).mockReturnValueOnce(
+      new Promise((resolve) => {
+        restore = resolve;
+      }),
+    );
+    const initialized = state()._initialize();
+    await settle();
+    bind("backend/account-b");
+    bind("backend/account-a");
+    const verifiedUser = { ...user, username: "Verified after returning" };
+    vi.mocked(authService.getCurrentUserWithAdmission).mockImplementation(
+      async () => admission(verifiedUser),
+    );
+    await state().refreshUser();
+    restore({
+      schema: 1,
+      scope: "backend/account-a",
+      subject: user.id,
+      user,
+      verifiedAt: Date.now(),
+    });
+    await initialized;
+    expect(state()).toMatchObject({
+      user: verifiedUser,
+      retainedLocalAccess: false,
+    });
+    expect(state().remoteAdmission?.()).toBe(true);
   });
 
   it("does not extend a lease on a temporary failure and expires visible data", async () => {
