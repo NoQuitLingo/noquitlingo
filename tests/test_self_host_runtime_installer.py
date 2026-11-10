@@ -30,9 +30,11 @@ def test_runtime_source_contains_host_management_files_only() -> None:
         "lumora",
         "compose.yml",
         "compose.https.yml",
+        "compose.config.yml",
         "compose.override.yml.example",
         ".env.example",
         "scripts/backup.sh",
+        "scripts/database.py",
     ):
         assert required in installer
     assert "gateway/" not in installer
@@ -74,6 +76,7 @@ bootstrap_value() {
     *) return 1 ;;
   esac
 }
+prepare_database_access() { :; }
 compose_for() {
   printf '%s\n' 'Database backup complete: /backups/snapshot.sql.gz'
 }
@@ -100,6 +103,48 @@ create_backup "/releases/source" "pre-update-v2.0.0" \
         'create_backup "$source" "pre-update-$target_version" "$source" "$target"'
         in lumora_source
     )
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The runtime targets Linux Bash.")
+@pytest.mark.parametrize("failure", ["render", "admin"])
+def test_migration_stops_if_database_preparation_fails_in_conditional(
+    tmp_path, failure
+):
+    library = _write_sourceable_lumora(tmp_path)
+    commands = tmp_path / "commands"
+    script = r"""
+source "$1"
+prepare_service_environment() {
+  [[ "$TEST_FAILURE" != render ]] || return 17
+}
+compose_for() {
+  printf '%s\n' "$*" >> "$TEST_COMMANDS"
+  [[ "$*" != *db-admin* || "$TEST_FAILURE" != admin ]] || return 18
+}
+if run_migrations /release upgrade revision; then
+  exit 99
+else
+  status=$?
+fi
+[[ "$status" == "$TEST_EXPECTED" ]]
+"""
+    result = subprocess.run(
+        ["bash", "-c", script, "lumora-test", str(library)],
+        env={
+            **os.environ,
+            "LUMORA_ROOT": str(tmp_path / "lumora"),
+            "LUMORA_RUNTIME_ROOT": str(RUNTIME_SOURCE),
+            "TEST_FAILURE": failure,
+            "TEST_EXPECTED": "17" if failure == "render" else "18",
+            "TEST_COMMANDS": str(commands),
+        },
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    recorded = commands.read_text(encoding="utf-8") if commands.exists() else ""
+    assert "alembic" not in recorded
 
 
 @pytest.mark.skipif(

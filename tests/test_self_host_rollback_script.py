@@ -29,7 +29,7 @@ printf '%s\t%s\t%s\n' "$maintenance" "$(readlink "${LUMORA_ROOT:?}/current" || t
 joined=" $* "
 if [[ "${1:-}" == "compose" ]]; then
   case "$joined" in
-    *" compose version "*) echo "Docker Compose version v2.test" ;;
+    *" compose version "*) echo "2.39.4" ;;
     *" ps -q postgres "*) echo "postgres-container" ;;
     *" ps -q app "*) echo "app-container" ;;
     *" ps -q dictionary-service "*) echo "dictionary-container" ;;
@@ -85,6 +85,7 @@ if [[ "${1:-}" == "compose" ]]; then
 EOF
       echo "Database backup complete: /backups/$(basename "$backup")"
       ;;
+    *" run --rm --no-deps db-admin "*) ;;
     *" config "*|*" stop "*|*" up -d "*|*" logs "*|*" ps ") ;;
     *) echo "Unexpected docker compose command: $*" >&2; exit 91 ;;
   esac

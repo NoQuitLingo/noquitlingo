@@ -12,6 +12,7 @@ RELEASES_ROOT="$LUMORA_ROOT/releases"
 SHARED_ROOT="$LUMORA_ROOT/shared"
 USER_ENV="$SHARED_ROOT/.env"
 RUNTIME_ENV="$SHARED_ROOT/runtime.env"
+SERVICE_ENV_ROOT="$SHARED_ROOT/service-envs"
 MAINTENANCE_ROOT="$SHARED_ROOT/maintenance"
 CURRENT_LINK="$LUMORA_ROOT/current"
 PREVIOUS_LINK="$LUMORA_ROOT/previous"
@@ -418,8 +419,36 @@ compose_for() {
   )
   env \
     "LUMORA_USER_ENV_PATH=$USER_ENV" \
+    "LUMORA_SERVICE_ENV_ROOT=$SERVICE_ENV_ROOT" \
     "LUMORA_MAINTENANCE_ROOT=$MAINTENANCE_ROOT" \
     "${compose_command[@]}"
+}
+
+prepare_service_environment() {
+  local release=$1 app_ref
+  app_ref=$(bootstrap_value "$release" APP_IMAGE_REF) || return $?
+  mkdir -p -- "$SERVICE_ENV_ROOT" || return $?
+  chmod 0700 "$SERVICE_ENV_ROOT" || return $?
+  env "LUMORA_USER_ENV_PATH=$USER_ENV" \
+    docker compose --project-directory "$RUNTIME_ROOT" --env-file "$USER_ENV" \
+    -f "$RUNTIME_ROOT/compose.config.yml" config --format json \
+    | docker run --rm -i \
+      -v "$RUNTIME_ROOT/scripts/database.py:/runtime/database.py:ro" \
+      -v "$SERVICE_ENV_ROOT:/runtime/service-envs" \
+      --entrypoint python "$app_ref" /runtime/database.py render \
+      --root /runtime/service-envs >/dev/null
+}
+
+prepare_database_access() {
+  local release=$1
+  prepare_service_environment "$release" || return $?
+  compose_for "$release" run --rm --no-deps db-admin >/dev/null
+}
+
+run_migrations() {
+  local release=$1 direction=$2 revision=$3
+  prepare_database_access "$release" || return $?
+  compose_for "$release" run --rm --no-deps migrator alembic "$direction" "$revision"
 }
 
 wait_for_service() {
@@ -569,6 +598,7 @@ stop_writers() {
 
 start_application_services() {
   local release=$1
+  prepare_database_access "$release" || return $?
   compose_for "$release" up -d --no-build --no-deps \
     dictionary-service app backup-cron gateway
 }
@@ -605,6 +635,7 @@ create_backup() {
   backup_root=$(env_value "$USER_ENV" BACKUP_ROOT) || fail "BACKUP_ROOT is required."
   release_version=$(bootstrap_value "$identity_release" RELEASE_VERSION)
   expected_revision=$(bootstrap_value "$identity_release" ALEMBIC_REVISION)
+  prepare_database_access "$release" || return $?
   if ! output=$(compose_for "$release" run --rm --no-deps \
     -e "BACKUP_LABEL=$label" \
     -e "RELEASE_VERSION=$release_version" \
@@ -702,7 +733,12 @@ cleanup_releases() {
 
 prepare_common_tools() {
   require_command docker
-  docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required."
+  local compose_version
+  compose_version=$(docker compose version --short) || fail "Docker Compose is required."
+  compose_version=${compose_version#v}
+  [[ "$compose_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] \
+    && [[ "$(printf '%s\n%s\n' 2.30.0 "$compose_version" | sort -V | head -n 1)" == 2.30.0 ]] \
+    || fail "Docker Compose 2.30 or newer is required."
   require_command gzip
   require_command realpath
   require_command sort
@@ -761,8 +797,8 @@ cmd_install() {
   compose_for "$INSTALLED_RELEASE" up -d --no-build postgres
   wait_for_service "$INSTALLED_RELEASE" postgres 180 || fail "PostgreSQL did not start."
   initialize_postgres_extensions "$INSTALLED_RELEASE"
-  compose_for "$INSTALLED_RELEASE" run --rm --no-deps app \
-    alembic upgrade "$(bootstrap_value "$INSTALLED_RELEASE" ALEMBIC_REVISION)"
+  run_migrations "$INSTALLED_RELEASE" upgrade \
+    "$(bootstrap_value "$INSTALLED_RELEASE" ALEMBIC_REVISION)"
   start_application_services "$INSTALLED_RELEASE"
   complete_health "$INSTALLED_RELEASE"
   echo "Installed LumoraLingo $(bootstrap_value "$INSTALLED_RELEASE" RELEASE_VERSION)."
@@ -838,7 +874,7 @@ cmd_update() {
     create_backup "$source" "pre-update-$target_version" "$source" "$target"
     echo "Safety backup: $LAST_BACKUP"
     select_target_release "$target"
-    compose_for "$target" run --rm --no-deps app alembic upgrade "$target_revision" \
+    run_migrations "$target" upgrade "$target_revision" \
       || fail "Alembic upgrade failed. Safety backup: $LAST_BACKUP"
   fi
   start_application_services "$target"
@@ -933,7 +969,7 @@ cmd_rollback() {
   stop_writers "$source"
   create_backup "$source" "pre-rollback-$target_version" "$backup_identity"
   echo "Safety backup: $LAST_BACKUP"
-  compose_for "$source" run --rm --no-deps app alembic downgrade "$target_revision" \
+  run_migrations "$source" downgrade "$target_revision" \
     || fail "Alembic downgrade failed. Safety backup: $LAST_BACKUP"
   swap_release_links
   start_application_services "$target"
@@ -1302,6 +1338,7 @@ cmd_compose() {
   local release
   release=$(current_release) || fail "No current Release is selected."
   [[ $# -gt 0 ]] || fail "compose requires Docker Compose arguments."
+  prepare_service_environment "$release" || return $?
   compose_for "$release" "$@"
 }
 

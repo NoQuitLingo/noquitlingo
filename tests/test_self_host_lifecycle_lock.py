@@ -44,7 +44,9 @@ def test_mutating_command_refuses_when_lifecycle_lock_is_held(
     root = tmp_path / "lumora"
     root.mkdir()
     lock_path = root / ".lifecycle.lock"
-    holder = subprocess.Popen(["flock", "-n", str(lock_path), "sleep", "30"])
+    # A probe may briefly acquire the lock before the holder is scheduled.
+    # Let the holder wait for that probe instead of exiting on startup.
+    holder = subprocess.Popen(["flock", str(lock_path), "sleep", "30"])
     try:
         _wait_until_locked(lock_path)
 
@@ -77,7 +79,7 @@ def test_tls_reload_waits_for_active_lifecycle_command(tmp_path: Path) -> None:
     root = tmp_path / "lumora"
     root.mkdir()
     lock_path = root / ".lifecycle.lock"
-    holder = subprocess.Popen(["flock", "-n", str(lock_path), "sleep", "1"])
+    holder = subprocess.Popen(["flock", str(lock_path), "sleep", "1"])
     try:
         _wait_until_locked(lock_path)
         started = time.monotonic()

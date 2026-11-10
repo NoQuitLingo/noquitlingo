@@ -23,7 +23,7 @@
 | 书籍标识与别名解析         | 独立量化 JSON 身份过滤成本；目标是有界精确查询，复用已有字段，避免重复解析和不必要的新层           | 标准 ID、现存文件别名、持久化章节引用打开及恢复；核对规范身份和版本                                     | 已提交 `d901f657e` |
 | 播客学习统计               | 比较同日期窗口与结果；此前未提速的数值 JOIN 候选不能直接采用                                       | 统计页真实数据展示、日期窗口与节目维度；核对聚合结果及接口/场景时间                                     | 已提交 `17fc48dc5` |
 | 统计同步快照               | 重现创建、分页、重试、复用和过期；区分正常高周转与重复工作                                         | 实际客户端统计同步、再次进入/刷新、分页完整性和账户隔离；记录创建/删除数量及耗时                        | 已提交 `8b79a35d7` |
-| 重复索引与快照索引空间     | 验证六对索引定义/约束；同步 ORM 和迁移；实测写成本、计划和空间                                     | 恢复副本迁移前后读写与相关真实流程；空间维护单独计量，不冒充界面提速                                    | 已验证，待独立提交 |
+| 重复索引与快照索引空间     | 验证六对索引定义/约束；同步 ORM 和迁移；实测写成本、计划和空间                                     | 恢复副本迁移前后读写与相关真实流程；空间维护单独计量，不冒充界面提速                                    | 已提交 `638228c6a` |
 | 运维、权限和恢复           | 核对当前磁盘、运行账号、备份恢复与异机副本、超时和观测；给出已演练的最小改动                       | 恢复后登录/学习状态/内容读取；runtime 权限和必要迁移能力；现有自托管健康检查                            | 待处理             |
 | 提交后的生产复查           | 重新采集当前热点、请求、锁、临时文件/块、磁盘和后台工作；区分本地已修复但未部署的热点              | 再走真实生产场景；新问题继续实验、修复、验证和独立提交                                                  | 待处理             |
 
@@ -146,4 +146,15 @@
 - 两个缓存键及节目 GUID 的实测读取使用保留的显式索引；用户小表合理选择顺序扫描，仍有唯一索引。两个空表只证明结构和可写性，没有读取提速结论。SQLite/真实 PostgreSQL 的索引往返与 Local-Only 测试共 9 项通过，包含重复身份拒绝、行保留、全新 metadata 和幂等迁移；限定 Ruff 检查通过，新增测试已按仓库 Ruff 格式化。
 - 在副本对 `performance_snapshot_feeds_pkey` 单独执行 `REINDEX INDEX CONCURRENTLY`：本地样本 22.118 ms，索引 2,064,384 → 385,024 字节；表仍为 6,094,848 字节，5,470 行和全部载荷指纹、PK/FK 定义一致，新索引有效。恢复本身已重排生产旧空间，这只反映实验副本当前快照周转；未在生产执行维护，也不代表表堆压缩。操作条件和验证步骤已加入数据库 playbook，未接入启动自动维护。
 - 最终真实 Electron 在索引迁移和并发重建后，以正常 DEV 登录、全新隔离 profile 验收 30/84/365 天窗口、四项 KPI 和 API 一致的节目排名；立即再进入共创建一次快照，HTTP 全部 200、无页面错误且 sandbox 开启。开发构建首个窗口约 4.66 秒，只作为场景可用证据。
-- 原始证据：`module35-migration.json`、`module35-index-cost.json`、`module35-index-pytest-validator.exit.json`、`module35-index-ruff-check-validator.exit.json`、`module35-format.exit.json`、`electron-statistics-module35-v1.json` 及对应运行收据。原 Ruff 格式检查的单文件失败保留，修正仅为格式。生产未修改。
+- 原始证据：`module35-migration.json`、`module35-index-cost.json`、`module35-index-pytest-validator.exit.json`、`module35-index-ruff-check-validator.exit.json`、`module35-format.exit.json`、`electron-statistics-module35-v1.json` 及对应运行收据。原 Ruff 格式检查的单文件失败保留，修正仅为格式。独立提交 `638228c6a` 的限定格式与 Python 门禁全部通过。生产未修改。
+
+## 运维子模块一：数据库身份和预算
+
+Runtime 2.2.0 将运行账号、迁移对象所有者和备份读取账号分开。Compose 原生解析操作员配置，生成仅 root 可读的每服务环境；App 只得到 Settings 允许的后端配置和运行账号 URL。保留管理员 bootstrap/restore 输入但不传给 App。三个账号均不是超级用户、没有行政角色成员关系，既有应用对象逐个转移，扩展对象不转移；现有和将来迁移所有者对象有明确授权。普通账号没有建表、临时表、TRUNCATE、所有权、角色切换或 Alembic 写权限。数据库作用域的 statement/lock/idle transaction 默认预算分别为 30秒/2秒/30秒、15分钟/5秒/60秒和30分钟/5秒/60秒；它们是持久默认值，并非禁止会话主动覆盖的安全上限。
+
+- 另建 PostgreSQL 17.11 容器及数据库，使用相同校验过的生产 dump，未改变主实验副本。权限调整前后 112 张表的全部字段指纹和序列值相同；逐对象转移覆盖 180 个关系及两个例程。真实迁移账号执行 `f04a812cd456 → d48ec560b89a → f04a812cd456 → d48ec560b89a` 全部退出0，核对用户、章节、节目、活动和托管对象原始数据保留。
+- 普通账号在迁移后新建的测试表/identity序列上正常 CRUD；11 类越权操作均返回 `42501`，运行账号拥有关系数为0。真实继承默认预算后，锁等待约1.87秒以`55P03`取消，长语句约29.82秒以`57014`取消，空闲事务连接在31.5秒观察时已关闭。时间为本地单样本，不当作生产响应SLA。
+- 备份账号关闭自身只读默认后仍不能更新表；实际 `pg_dump -Fc --no-owner --no-privileges --lock-wait-timeout=5s` 得到60,430,078字节，恢复到另一个数据库后全部表行指纹和序列值一致。当前应用表没有RLS；代码仅在实际存在RLS表时给予备份账号BYPASSRLS，尚未宣称完整应用恢复。
+- Linux真实Bash生命周期/安装/权限环境测试首轮49项通过，ShellCheck和限定Ruff通过。首轮锁测试的持有者与探针都用`-n`导致启动竞态；改为持有者等待探针释放后，完整重跑通过。实际Docker Compose 5.5.0及冻结生产依赖的独立后端镜像验证配置解析、App实收环境和一次性管理员容器。特殊字符`$`、`#`及空格保真，管理员/其他账号密码不在App内；Compose输出的美元符转义需要准确还原一次，已覆盖。后端镜像仅复制943个明确公开源码/依赖文件，无Android和私钥文件；它是实验镜像，未构建正式Release或部署。
+- 提交前审阅补齐条件分支中Bash失败传播、未来函数的全局PUBLIC EXECUTE默认授权以及两个Settings兼容别名。新增真实Bash失败注入用例确认环境渲染/管理员失败时均不执行Alembic；真实PostgreSQL新建SECURITY DEFINER函数只允许运行账号执行，备份账号获42501；真实Compose重跑保留两个别名。最终完整Linux测试52项、ShellCheck、Ruff均通过。
+- 证据：`operations-database-real-v4.exit.json`、`operations/database-qualification.json`、`operations-database-linux-v4.exit.json`、`operations-compose-real-v3.exit.json`、`operations/compose-qualification.json`、`operations-role-review-real-v1.exit.json`、`operations-backend-image-v2.exit.json`。早期实验脚本路径错误、驱动对目录char字段返回bytes的兼容错误、误选Web实验镜像以及Compose转义断言的失败收据保留。完整内容备份/恢复和锁内停写仍在后续子模块。

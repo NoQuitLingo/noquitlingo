@@ -65,6 +65,51 @@ reports the differing file. Runtime versions are stable numeric
 `MAJOR.MINOR.PATCH` values, and the installer never activates an older Runtime
 over a newer one.
 
+## Database identities and service configuration
+
+Runtime 2.2.0 requires Docker Compose 2.30 or newer for literal generated
+`env_file` values. Compose resolves the operator-owned `.env` through a dedicated
+configuration input; the CLI then writes root-readable files under
+`shared/service-envs/`. It never sources `.env` as shell code. App receives only
+backend Settings fields and its runtime `DATABASE_URL`; bootstrap, migration,
+and backup credentials are excluded. Database URLs in `.env` must address the
+managed `postgres:5432` database; external database routing is outside this
+single-host lifecycle contract.
+
+`DB_USER` / `DB_PASSWORD` remain PostgreSQL bootstrap and restore administrator
+inputs. Persist the generated role credentials with the installation; ordinary
+configuration rendering reuses them. Three non-superuser login roles serve
+separate purposes:
+
+| Identity          | Authority                                                                                                                                                      | Durable database-local time budgets               |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `lumora_runtime`  | CONNECT, schema USAGE, application table DML and sequence USAGE/SELECT; no ownership, CREATE, TEMP, TRUNCATE, administrative role membership or Alembic writes | statement 30 s, lock 2 s, idle transaction 30 s   |
+| `lumora_migrator` | Owns inventoried application objects in `public`; creates schema objects and runs exact Alembic targets through a one-shot service                             | statement 15 min, lock 5 s, idle transaction 60 s |
+| `lumora_backup`   | Complete application table/sequence reads; BYPASSRLS only when the application schema actually has RLS tables                                                  | statement 30 min, lock 5 s, idle transaction 60 s |
+
+The administrator provisions roles and transfers inventoried non-extension
+objects individually. It must not blindly `REASSIGN OWNED` from a superuser.
+Extension-owned objects stay with their existing owner. Existing and future
+migrator-owned tables/sequences receive explicit grants; the runtime cannot
+become the migration owner. Provisioning is transactional and takes a bounded
+lock wait. It runs before backups/migrations and before application services
+start, including after SQL restore. A failed provision leaves maintenance in
+place for lifecycle commands that entered maintenance.
+
+To apply this Runtime to an already installed Release, install Runtime 2.2.0,
+enter maintenance, stop App and any operator-managed writers, then use
+`lumora resume`. Service startup provisions the roles and recreates App with
+its generated environment. Preserve `shared/.env` and `shared/service-envs/` in
+host configuration backups. Restored SQL intentionally contains neither role
+passwords nor ownership/grants; provisioning reapplies them before App starts.
+
+Changing role budgets requires reprovisioning and new database connections;
+these are durable defaults rather than limits that PostgreSQL makes impossible
+for a session to override. Keep migrations, backup reads and optional index
+maintenance out of the request identity. Do not print generated environment,
+role credentials, expanded Compose configuration, or raw connection errors in
+shared reports.
+
 ## Build
 
 Build from the current workspace:

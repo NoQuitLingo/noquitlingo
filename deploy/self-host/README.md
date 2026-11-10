@@ -6,7 +6,7 @@ archive or a registry. PostgreSQL and protected data remain host-owned runtime
 state.
 
 Supported hosts are `linux/amd64` and `linux/arm64`. The host needs Bash, Docker
-Engine, Docker Compose v2, `cmp`, `gzip`, `realpath`, `sort`, and `flock`. It
+Engine, Docker Compose 2.30 or newer, `cmp`, `gzip`, `realpath`, `sort`, and `flock`. It
 does not need source code, Git, Node.js, Python, `uv`, or pnpm.
 
 ## Install Runtime
@@ -76,6 +76,13 @@ image IDs and platform.
 `shared/.env` is written once at install and remains user-owned.
 `shared/runtime.env` is CLI-owned and stores the active PostgreSQL ref plus its
 expected immutable image ID.
+`shared/service-envs/` contains CLI-generated, root-readable per-service database
+credentials. App receives only backend settings and the DML runtime identity;
+`DB_USER`/`DB_PASSWORD` remain bootstrap/restore administrator inputs. One-shot
+`migrator` and `db-admin` services provision schema ownership/grants and run exact
+Alembic targets without giving App those credentials. Preserve this generated
+directory together with host configuration. Runtime, migration and backup roles
+have separate durable statement/lock/idle transaction budgets.
 Release descriptors never contain secrets or persistent data.
 
 `current` is the selected App Release. `previous` is its only rollback target
