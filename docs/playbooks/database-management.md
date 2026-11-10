@@ -203,6 +203,23 @@ report table because earlier code cannot represent the complete report history;
 use coordinated backup recovery rather than deleting diagnostics to downgrade.
 See [report reads](content-protocol-epub.md#parse-report-storage-and-diagnostic-reads).
 
+### Stored EPUB catalog metadata
+
+Alembic `a15b923de567` follows `f04a812cd456`; Local-Only ledger revision 33
+(`source-item-catalog-v1`) uses `app/db/source_item_catalog_v1.py` to add the
+STORED JSON column `source_items.catalog_metadata_json`. `detail_json` remains
+the only write authority; the database generates the small directory/cover
+projection for ORM, Core and raw SQL writes. Catalog reads select this column
+without extracting keys from the large alias/diagnostic JSON.
+
+PostgreSQL adds the column under an exclusive table lock and computes retained
+rows. SQLite replaces the table inside the existing schema-owner transaction,
+redeclaring its five earlier generated columns so Alembic copies only writable
+values. Foreign-key validation precedes committing the schema and ledger.
+Recovery accepts genuine revision-32 archives without the new column and
+upgrades them through the normal owner after installation. Downgrade drops only
+the derived catalog column; authoritative metadata and references are retained.
+
 ### Wordbook lifetime identities (pre-release)
 
 Revision `93fcf507213a` adds an immutable UUID `user_wordbooks.lifetime_id`,

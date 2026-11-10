@@ -902,21 +902,8 @@ async def list_indexed_epub_catalog(
     db: AsyncSession,
     user_id: str,
 ) -> list[dict[str, Any]]:
-    keys = (
-        "epub_filename",
-        "filename",
-        "local_book_id",
-        "source_format",
-        "indexed_epub_book_id",
-        "index_status",
-        "author",
-        "lang",
-        "cover",
-        "storage_mode",
-        "document_revision",
-        "epub_parse_quality_status",
-        "epub_parse_warning_count",
-    )
+    # The stored projection is updated atomically by the database on every
+    # metadata write. Reading the catalog never parses the large alias graph.
     result = await db.execute(
         select(
             SourceItem.id,
@@ -930,7 +917,7 @@ async def list_indexed_epub_catalog(
             SourceItem.active_epub_artifact_key,
             ContentSource.source_id,
             ContentSource.source_type,
-            *(SourceItem.detail_json[key].label(key) for key in keys),
+            SourceItem.catalog_metadata_json,
         )
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(
@@ -945,7 +932,7 @@ async def list_indexed_epub_catalog(
     )
     items: list[dict[str, Any]] = []
     for row in result:
-        detail = {key: getattr(row, key) for key in keys}
+        detail = row.catalog_metadata_json
         item = SimpleNamespace(
             id=row.id,
             item_id=row.item_id,

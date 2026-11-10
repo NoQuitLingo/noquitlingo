@@ -285,6 +285,10 @@ def _record_older_schema(database, revision):
         if revision < 7:
             db.execute("DROP TABLE content_upload_claims")
             db.execute("DROP TABLE content_upload_assets")
+        if revision < 33:
+            db.execute("ALTER TABLE source_items DROP COLUMN catalog_metadata_json")
+        if revision < 32:
+            db.execute("DROP TABLE content_parse_reports")
         if revision < 31:
             from app.db.signup_verification_v2 import SIGNUP_VERIFICATION_COLUMNS
 
@@ -339,7 +343,7 @@ def _record_older_schema(database, revision):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "revision", [3, 4, 5, 28, 29, 30, LOCAL_SCHEMA_REVISIONS[-1][0]]
+    "revision", [3, 4, 5, 28, 29, 30, 31, 32, LOCAL_SCHEMA_REVISIONS[-1][0]]
 )
 async def test_coordinator_installs_identity_notes_outbox_and_owned_content(
     recovery_source,
@@ -401,6 +405,13 @@ async def test_coordinator_installs_identity_notes_outbox_and_owned_content(
         assert db.execute(
             "SELECT id, source_format, local_book_id FROM source_items"
         ).fetchone() == (902, "epub", "retained-book")
+        db.execute("PRAGMA trusted_schema=OFF")
+        projected = json.loads(
+            db.execute("SELECT catalog_metadata_json FROM source_items").fetchone()[0]
+        )
+        assert projected["local_book_id"] == "retained-book"
+        assert projected["source_format"] == "epub"
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         assert db.execute(
             "SELECT id, source_item_id, source_id FROM source_item_units"
         ).fetchone() == (903, 902, "epub:retained-book:0")

@@ -421,7 +421,11 @@ class BookMigration:
     async def _snapshot(self, db, item_id, owners):
         item = SourceItem.__table__
         statements = {
-            "item": select(item).where(item.c.id == item_id),
+            # The catalog is derived from detail_json; it changes automatically
+            # when storage_mode changes and is not an independent journal control.
+            "item": select(
+                *(c for c in item.c if c.name != "catalog_metadata_json")
+            ).where(item.c.id == item_id),
             "source": select(ContentSource.__table__).where(
                 ContentSource.id
                 == select(SourceItem.source_db_id)

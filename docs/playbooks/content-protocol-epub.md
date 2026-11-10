@@ -33,8 +33,12 @@ the index even when the resulting rows are equivalent.
 
 Library metadata retains `epub_parse_quality_status` and
 `epub_parse_warning_count`; full reports never belong in catalog responses or
-unit metadata. EPUB catalog SQL projects only its required scalar/cover fields,
-without loading the whole `SourceItem.detail_json` or its alias graph.
+unit metadata. EPUB catalog SQL reads `SourceItem.catalog_metadata_json`, a small
+STORED generated projection of the required directory/cover fields, without
+loading or parsing `SourceItem.detail_json` or its alias graph. PostgreSQL and
+Desktop SQLite update that projection atomically on every metadata write;
+`detail_json` remains the write authority. Do not assign the generated value from
+application code. Preserve JSON types, live Library Entry admission and ordering.
 
 Successful managed publications already own the full `parse_report` resource in
 the canonical object. Use that resource rather than storing a second database

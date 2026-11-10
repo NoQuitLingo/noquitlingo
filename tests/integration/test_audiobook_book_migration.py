@@ -640,6 +640,7 @@ async def _assert_active_controls(case, before, reviewed):
     expected = deepcopy(before)
     expected_item = _item(expected, case)
     expected_item["checksum"] = revision
+    expected_item["catalog_metadata_json"]["storage_mode"] = "managed"
     expected_item["detail_json"].update(
         storage_mode="managed",
         managed_build_policy=item_control["managed_build_policy"],

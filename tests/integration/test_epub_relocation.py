@@ -168,6 +168,9 @@ async def preserved_rows(sessions, item_id):
         detail = dict(item["detail_json"])
         detail.pop("storage_mode", None)
         item["detail_json"] = detail
+        catalog = dict(item["catalog_metadata_json"])
+        catalog.pop("storage_mode", None)
+        item["catalog_metadata_json"] = catalog
         return (
             item,
             tuple(

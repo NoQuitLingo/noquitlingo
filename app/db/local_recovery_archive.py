@@ -555,6 +555,8 @@ def _validate_database(
             if revision < 7:
                 required.pop("content_upload_claims")
                 required.pop("content_upload_assets")
+            if revision < 33:
+                required["source_items"].remove("catalog_metadata_json")
             if revision < 32:
                 required.pop("content_parse_reports")
             if revision < 31:

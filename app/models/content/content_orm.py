@@ -20,6 +20,7 @@ from sqlalchemy.sql import func
 from app.core.datetime_utils import utc_now
 from app.core.db import Base
 from app.db.types import AppDateTime, AppJSON
+from app.db.source_item_catalog_v1 import catalog_metadata_expression_v1
 
 
 class ContextResource(Base):
@@ -283,6 +284,13 @@ class SourceItem(Base):
     status: Mapped[str] = mapped_column(Text, default="active")
     capabilities_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
     detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    # Database-owned catalog fields keep directory reads independent of the
+    # diagnostics/alias graph, with no application-side synchronization.
+    catalog_metadata_json: Mapped[Dict[str, Any]] = mapped_column(
+        JSON,
+        Computed(catalog_metadata_expression_v1(), persisted=True),
+        nullable=False,
+    )
     # Inventory and admission queries must not detoast the full diagnostics JSON.
     # Stored generation keeps every ORM/Core/raw-SQL writer atomic with detail_json.
     source_format: Mapped[Optional[str]] = mapped_column(

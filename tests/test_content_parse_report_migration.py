@@ -110,8 +110,9 @@ async def test_extract_reports_losslessly_without_changing_identity_or_learning(
         )
         by_id = {r["id"]: r for r in first}
         for before, after in zip(before_item, after_item, strict=True):
-            assert {k: v for k, v in before.items() if k != "detail_json"} == {
-                k: v for k, v in after.items() if k != "detail_json"
+            derived = {"detail_json", "catalog_metadata_json"}
+            assert {k: v for k, v in before.items() if k not in derived} == {
+                k: v for k, v in after.items() if k not in derived
             }
         detail = after_item[0]["detail_json"]
         assert "epub_parse_report" not in detail
@@ -209,7 +210,7 @@ async def test_local_revision_32_rolls_back_then_reopens_without_losing_report(
                 await conn.scalar(
                     sa.text("SELECT max(revision) FROM local_schema_migrations")
                 )
-                == 32
+                == local_schema.LOCAL_SCHEMA_REVISIONS[-1][0]
             )
             assert (
                 await conn.execute(sa.select(ContentParseReport.report_json))
