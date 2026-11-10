@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Platform } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useReducedMotion } from "react-native-reanimated";
 import { StandaloneLookupScreen } from "../src/features/dictionary/StandaloneLookupScreen";
@@ -79,9 +80,14 @@ export default function DictionaryScreen() {
       <Stack.Screen
         options={{
           animation: reducedMotion ? "fade" : "default",
-          // Native-stack owns these flags while this screen is topmost; the
-          // root StatusBar alone is overridden when Android attaches it.
-          statusBarStyle: colorScheme === "dark" ? "light" : "dark",
+          // Android's native stack overrides the root StatusBar. On iOS, keep
+          // the root Expo StatusBar as owner to match the native Info.plist.
+          statusBarStyle:
+            Platform.OS === "android"
+              ? colorScheme === "dark"
+                ? "light"
+                : "dark"
+              : undefined,
         }}
       />
       <StandaloneLookupScreen
