@@ -93,6 +93,8 @@ Settings → Learning exposes an iOS-only **Dictation language** preference. `io
 
 The adapter preserves editable drafts and explicit Send and keeps a bounded iOS continuous session. It stops pronunciation and pauses the current playback owner without unloading it or resetting progress; it does not auto-resume playback. A native `no-speech` event after useful partial results retains that text without a failure notice. OS recognition may use Apple's network service; this is not a strict-offline or automatic bilingual-detection guarantee. Voice Practice and Live CC are separate and unchanged.
 
+The standalone dictionary page opened by Home's pull-down gesture has no Search icon/button on either platform; typed queries use the keyboard's Search key. Its iOS-only microphone shares the native adapter and Dictation language preference. Hide the idle microphone when the field contains non-whitespace text, but keep Cancel/Stop/progress reachable while recording, even after partial text arrives. An explicit Stop tap arms one lookup of the finalized native draft, not a partial React render; consume that intent before submission. Natural completion without Stop stays a draft, and cancelled/failed/retired turns never auto-submit. Recording locks editing, Clear and keyboard submission until finalization. Search-session retirement, close, blur, backgrounding and unmount retire recognition and any pending search intent. Non-iOS standalone search does not initialize either dictation engine or add a microphone.
+
 The caption transport is separate from the contextual follow-up SSE protocol below. Dictation produces input text; only the ordinary explicit Submit action creates a contextual lookup turn.
 
 ## Streaming Presentation

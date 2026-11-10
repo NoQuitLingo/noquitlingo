@@ -1,6 +1,11 @@
 import { dictionaryApi } from "@lumoralingo/api";
 import { onlineManager } from "@tanstack/react-query";
-import { createMobileStandaloneLookup } from "./useStandaloneLookup";
+import { act, renderHook } from "@testing-library/react-native";
+import { AppState, type AppStateStatus } from "react-native";
+import {
+  createMobileStandaloneLookup,
+  useStandaloneLookup,
+} from "./useStandaloneLookup";
 import { streamStandaloneExplanation } from "./streamStandaloneExplanation";
 
 let mockLocalEpoch = 0;
@@ -50,6 +55,27 @@ jest.mock("@lumoralingo/api", () => ({
     lookupSources: jest.fn(),
   },
 }));
+it("keeps search through an iOS permission sheet but clears it on backgrounding", () => {
+  const listeners = new Set<(state: AppStateStatus) => void>();
+  const appState = jest
+    .spyOn(AppState, "addEventListener")
+    .mockImplementation((_event, listener) => {
+      listeners.add(listener);
+      return { remove: () => listeners.delete(listener) };
+    });
+  const { result, unmount } = renderHook(() => useStandaloneLookup());
+  try {
+    act(() => result.current.session.submit("hello"));
+    act(() => listeners.forEach((listener) => listener("inactive")));
+    expect(result.current.state.text).toBe("hello");
+    act(() => listeners.forEach((listener) => listener("background")));
+    expect(result.current.state.text).toBe("");
+  } finally {
+    unmount();
+    appState.mockRestore();
+  }
+});
+
 const flush = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };

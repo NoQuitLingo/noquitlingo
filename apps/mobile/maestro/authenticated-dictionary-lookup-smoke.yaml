@@ -24,8 +24,7 @@ appId: com.lumoralingo.practice
 - tapOn:
     id: "dictionary-search-input"
 - inputText: "example"
-- tapOn:
-    id: "dictionary-search-submit"
+- pressKey: Enter
 - extendedWaitUntil:
     visible: "Local Collins|Free ECDICT|Local LDOCE|Wiktextract"
     timeout: 60000

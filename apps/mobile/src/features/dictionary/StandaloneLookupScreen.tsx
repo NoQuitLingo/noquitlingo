@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
-import { Search, X } from "lucide-react-native";
+import { Mic, Square, X } from "lucide-react-native";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -27,6 +27,7 @@ import {
 } from "../../theme/mobileThemeContext";
 import { StandaloneLookupResults } from "./StandaloneLookupResults";
 import { useStandaloneLookup } from "./useStandaloneLookup";
+import { useStandaloneLookupDictation } from "./useStandaloneLookupDictation";
 
 export type ExternalLookupEntry = {
   id: string;
@@ -44,13 +45,59 @@ export function StandaloneLookupScreen({ onClose, externalEntry }: Props) {
   const [entryReady, setEntryReady] = useState(!externalEntry);
   const [entryUnavailable, setEntryUnavailable] = useState(false);
   const incomingEpoch = useRef<number | undefined>(undefined);
+  const stoppedDictationEpoch = useRef<number | null>(null);
+  const completeDictation = useCallback(
+    (text: string) => {
+      const epoch = stoppedDictationEpoch.current;
+      // Consume the Stop intent before submitting: duplicate native terminals
+      // and late callbacks after Close/reset must never search again.
+      stoppedDictationEpoch.current = null;
+      if (
+        epoch === null ||
+        epoch !== session.getSnapshot().epoch ||
+        !entryReady ||
+        !text.trim()
+      )
+        return;
+      Keyboard.dismiss();
+      setEntryUnavailable(false);
+      session.submit(text);
+    },
+    [entryReady, session],
+  );
+  const dictation = useStandaloneLookupDictation({
+    disabled: !entryReady,
+    maxChars: STANDALONE_LOOKUP_MAX_CHARACTERS,
+    onChange: setDraft,
+    onComplete: completeDictation,
+    sessionKey: `standalone:${externalEntry?.id ?? "search"}:${state.epoch}`,
+    value: draft,
+  });
+  useEffect(() => {
+    if (!dictation.error) return;
+    stoppedDictationEpoch.current = null;
+    showNativeNotice({
+      message: dictation.error,
+      tone: "warning",
+      dedupeKey: "standalone:dictation-error",
+    });
+  }, [dictation.error]);
   const close = useCallback(() => {
+    stoppedDictationEpoch.current = null;
     // Dispatch navigation first. Retiring a stream must not gate leaving.
     onClose();
     Keyboard.dismiss();
     session.reset();
   }, [onClose, session]);
-  useFocusEffect(useCallback(() => () => session.reset(), [session]));
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        stoppedDictationEpoch.current = null;
+        session.reset();
+      },
+      [session],
+    ),
+  );
   useFocusEffect(
     useCallback(() => {
       const back = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -110,6 +157,7 @@ export function StandaloneLookupScreen({ onClose, externalEntry }: Props) {
     };
   }, [externalEntry, session]);
   const submit = () => {
+    if (!entryReady || dictation.isActive) return;
     Keyboard.dismiss();
     setEntryUnavailable(false);
     session.submit(draft);
@@ -226,7 +274,7 @@ export function StandaloneLookupScreen({ onClose, externalEntry }: Props) {
                 returnKeyType="search"
                 submitBehavior="submit"
                 autoFocus={!externalEntry}
-                editable={entryReady}
+                editable={entryReady && !dictation.isActive}
                 autoCapitalize="none"
                 autoCorrect={false}
                 multiline
@@ -239,6 +287,8 @@ export function StandaloneLookupScreen({ onClose, externalEntry }: Props) {
                   accessibilityLabel={t("dictionary:result.clearSearch")}
                   style={styles.clear}
                   hitSlop={4}
+                  disabled={dictation.isActive}
+                  accessibilityState={{ disabled: dictation.isActive }}
                   onPress={() => {
                     setDraft("");
                     setEntryUnavailable(false);
@@ -248,22 +298,67 @@ export function StandaloneLookupScreen({ onClose, externalEntry }: Props) {
                   <X color={colors.text.muted} size={18} />
                 </StyledPressable>
               )}
-              <StyledPressable
-                accessibilityRole="button"
-                accessibilityLabel={t("dictionary:lookup.open")}
-                testID="dictionary-search-submit"
-                hitSlop={4}
-                disabled={!draft.trim() || !entryReady}
-                accessibilityState={{ disabled: !draft.trim() || !entryReady }}
-                onPress={() => submit()}
-                style={({ pressed }) => [
-                  styles.submit,
-                  pressed && styles.submitPressed,
-                  !draft.trim() && styles.disabled,
-                ]}
-              >
-                <Search size={18} color={colors.text.primary} />
-              </StyledPressable>
+              {Platform.OS === "ios" &&
+              dictation.available &&
+              (dictation.isActive || !draft.trim()) ? (
+                <StyledPressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    dictation.phase === "listening"
+                      ? t("dictionary:conversation.stopVoice")
+                      : dictation.phase === "connecting"
+                        ? t("dictionary:conversation.cancelVoice")
+                        : dictation.phase === "finalizing"
+                          ? t("dictionary:conversation.finishingVoice")
+                          : t("dictionary:conversation.startVoice")
+                  }
+                  accessibilityState={{
+                    disabled:
+                      dictation.phase === "finalizing" ||
+                      (!dictation.canStart && !dictation.isActive),
+                    selected: dictation.isActive,
+                  }}
+                  testID="dictionary-search-dictation"
+                  hitSlop={4}
+                  disabled={
+                    dictation.phase === "finalizing" ||
+                    (!dictation.canStart && !dictation.isActive)
+                  }
+                  onPress={() => {
+                    if (dictation.isActive) {
+                      stoppedDictationEpoch.current =
+                        dictation.phase === "listening"
+                          ? session.getSnapshot().epoch
+                          : null;
+                      void dictation.stop();
+                    } else {
+                      stoppedDictationEpoch.current = null;
+                      Keyboard.dismiss();
+                      void dictation.start();
+                    }
+                  }}
+                  style={({ pressed }) => [
+                    styles.dictation,
+                    pressed && styles.dictationPressed,
+                    !dictation.canStart &&
+                      !dictation.isActive &&
+                      styles.disabled,
+                  ]}
+                >
+                  {dictation.phase === "connecting" ||
+                  dictation.phase === "finalizing" ? (
+                    <ActivityIndicator size="small" color={colors.text.muted} />
+                  ) : dictation.phase === "listening" ? (
+                    <Square
+                      size={16}
+                      fill={colors.status.errorFg}
+                      color={colors.status.errorFg}
+                    />
+                  ) : (
+                    <Mic size={18} color={colors.text.primary} />
+                  )}
+                </StyledPressable>
+              ) : null}
             </View>
           </View>
         </View>
@@ -332,7 +427,7 @@ const themedStyles = createThemedStyles(({ colors }) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  submit: {
+  dictation: {
     width: 36,
     height: 36,
     borderRadius: 18,
@@ -340,7 +435,7 @@ const themedStyles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
     backgroundColor: colors.action.ghostBg,
   },
-  submitPressed: { backgroundColor: colors.action.ghostBgHover },
+  dictationPressed: { backgroundColor: colors.action.ghostBgHover },
   disabled: { opacity: 0.45 },
   empty: {
     flex: 1,

@@ -29,6 +29,8 @@ interface UseNativeDictationOptions {
   disabled?: boolean;
   maxChars: number;
   onChange: (value: string) => void;
+  /** Accepted final draft only; never emitted for cancelled or failed runs. */
+  onComplete?: (value: string) => void;
   sessionKey: string;
   speechLocale?: string;
   value: string;
@@ -72,6 +74,7 @@ export function useNativeDictation({
   disabled = false,
   maxChars,
   onChange,
+  onComplete,
   sessionKey,
   speechLocale = "en-US",
   value,
@@ -230,6 +233,7 @@ export function useNativeDictation({
       let cancelled = false;
       let started = false;
       let receivedSpeech = false;
+      let completedDraft = value;
       let finished = false;
       let timer: ReturnType<typeof setTimeout>;
       let resolveEnded!: () => void;
@@ -254,8 +258,10 @@ export function useNativeDictation({
         }
         if (activeRecognition === run) activeRecognition = null;
         if (runRef.current === run) runRef.current = null;
-        if (current() && !cancelled) updatePhase("idle");
+        const accepted = current() && !cancelled;
+        if (accepted) updatePhase("idle");
         resolveEnded();
+        if (accepted && receivedSpeech) onComplete?.(completedDraft);
       };
       const run: DictationRun = {
         cancel: () => {
@@ -301,7 +307,8 @@ export function useNativeDictation({
           if (transcript?.trim()) {
             receivedSpeech = true;
             // Native partial results replace the hypothesis, not append it.
-            onChange(composeDictationDraft(value, transcript, maxChars));
+            completedDraft = composeDictationDraft(value, transcript, maxChars);
+            onChange(completedDraft);
           }
         }),
         recognizer.addListener("audioend", () => {
@@ -317,6 +324,7 @@ export function useNativeDictation({
             // editable rather than treating the completed turn as a failure.
             void run.cancel();
             updatePhase("idle");
+            onComplete?.(completedDraft);
           } else {
             fail(event.error);
           }
@@ -346,6 +354,7 @@ export function useNativeDictation({
     disabled,
     maxChars,
     onChange,
+    onComplete,
     permissionGate,
     recognizer,
     sessionKey,

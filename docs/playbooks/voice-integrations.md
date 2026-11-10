@@ -273,8 +273,9 @@ time with concurrency one. Store machine-specific reports and samples under
 ## Realtime Captions
 
 `app/services/voice/realtime_caption/` serves Web and Mobile Contextual Lookup
-`dictation` and Podcast Live CC `continuous` modes. Dictionary follow-up dictation
-uses native Apple recognition on iOS only; Android/Web dictation and Live CC
+`dictation` and Podcast Live CC `continuous` modes. Standalone dictionary search
+and follow-up dictation use native Apple recognition on iOS only; Android/Web
+dictation and Live CC
 remain on the caption backend. See
 [Contextual Lookup](contextual-lookup.md#voice-dictation).
 

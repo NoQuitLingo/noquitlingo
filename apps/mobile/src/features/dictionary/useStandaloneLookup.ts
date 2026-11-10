@@ -168,7 +168,9 @@ export function useStandaloneLookup(sourceCurrent?: () => boolean) {
     const auth = useAuthStore.subscribe(() => session.accessChanged());
     const online = onlineManager.subscribe(() => session.accessChanged());
     const app = AppState.addEventListener("change", (next) => {
-      if (next !== "active") session.reset();
+      // iOS permission sheets briefly make the app inactive. Retiring the
+      // search then would also cancel dictation before permission completes.
+      if (next === "background") session.reset();
     });
     session.accessChanged();
     return () => {

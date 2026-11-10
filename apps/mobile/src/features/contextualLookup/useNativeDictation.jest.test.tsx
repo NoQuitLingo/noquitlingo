@@ -66,12 +66,13 @@ const resultEvent = (transcript: string, isFinal = false) => ({
 
 function setup(value = "", maxChars = 1_000) {
   const onChange = jest.fn();
+  const onComplete = jest.fn();
   const hook = renderHook(
     ({ sessionKey }) =>
-      useNativeDictation({ sessionKey, value, maxChars, onChange }),
+      useNativeDictation({ sessionKey, value, maxChars, onChange, onComplete }),
     { initialProps: { sessionKey: "lookup-a" } },
   );
-  return { ...hook, onChange };
+  return { ...hook, onChange, onComplete };
 }
 
 beforeEach(() => {
@@ -118,16 +119,21 @@ it("uses native recognition without a configured caption backend and replaces pa
   expect(mockReleaseHaptics).toHaveBeenCalledTimes(1);
 });
 
-it("bounds the resulting draft and keeps the final result when Stop is pressed", async () => {
-  const { result, onChange } = setup("Why", 12);
-  mockRecognizer.stop.mockImplementation(() => {
-    mockEmit("result", resultEvent("this particular expression?", true));
-    mockEmit("end");
-  });
+it("completes the bounded final draft only after Stop receives its terminal result", async () => {
+  const { result, onChange, onComplete } = setup("Why", 12);
+  mockRecognizer.stop.mockImplementation(() => undefined);
   await act(() => result.current.start());
   await act(() => result.current.stop());
+  expect(onComplete).not.toHaveBeenCalled();
+  act(() =>
+    mockEmit("result", resultEvent("this particular expression?", true)),
+  );
   expect(onChange).toHaveBeenLastCalledWith("Why this par");
+  expect(onComplete).not.toHaveBeenCalled();
+  act(() => mockEmit("end"));
   expect(result.current.isActive).toBe(false);
+  expect(onComplete).toHaveBeenCalledTimes(1);
+  expect(onComplete).toHaveBeenCalledWith("Why this par");
 });
 
 it("does not start capture when permission is denied", async () => {
@@ -143,13 +149,14 @@ it("does not start capture when permission is denied", async () => {
 });
 
 it("cancels on lookup replacement and ignores the retired native callbacks", async () => {
-  const { result, onChange, rerender } = setup();
+  const { result, onChange, onComplete, rerender } = setup();
   await act(() => result.current.start());
   const oldResult = [...mockListeners.get("result")!][0];
   rerender({ sessionKey: "lookup-b" });
   expect(mockRecognizer.abort).toHaveBeenCalledTimes(1);
   act(() => oldResult(resultEvent("must not enter the new question", true)));
   expect(onChange).not.toHaveBeenCalled();
+  expect(onComplete).not.toHaveBeenCalled();
   expect(result.current.phase).toBe("idle");
 });
 
@@ -276,7 +283,7 @@ it("keeps listening through a delayed inactive event after granting permission",
 });
 
 it("preserves usable dictation when iOS reports no-speech after a partial result", async () => {
-  const { result, onChange } = setup("Please explain:");
+  const { result, onChange, onComplete } = setup("Please explain:");
   await act(() => result.current.start());
   act(() => mockEmit("result", resultEvent("how is this phrase used?")));
   act(() =>
@@ -287,6 +294,10 @@ it("preserves usable dictation when iOS reports no-speech after a partial result
   );
   expect(result.current.isActive).toBe(false);
   expect(result.current.error).toBeNull();
+  expect(onComplete).toHaveBeenCalledTimes(1);
+  expect(onComplete).toHaveBeenCalledWith(
+    "Please explain: how is this phrase used?",
+  );
 });
 
 it("explains a native no-speech result rather than showing the generic failure", async () => {
@@ -302,7 +313,7 @@ it("explains a native no-speech result rather than showing the generic failure",
 });
 
 it("exposes a recoverable error without logging the native provider message", async () => {
-  const { result, onChange } = setup("Existing question");
+  const { result, onChange, onComplete } = setup("Existing question");
   await act(() => result.current.start());
   act(() =>
     mockEmit("error", {
@@ -313,5 +324,6 @@ it("exposes a recoverable error without logging the native provider message", as
   expect(result.current.isActive).toBe(false);
   expect(result.current.error).toBe("Voice input failed. Try again.");
   expect(onChange).not.toHaveBeenCalled();
+  expect(onComplete).not.toHaveBeenCalled();
   expect(mockRecognizer.abort).toHaveBeenCalledTimes(1);
 });
