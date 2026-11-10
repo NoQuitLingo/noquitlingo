@@ -358,7 +358,7 @@ async def activate_rebuild(db, *, claim, candidate) -> None:
     await finish_attempt(db, claim=claim, status="completed")
 
 
-async def finish_attempt(db, *, claim, status: str) -> None:
+async def finish_attempt(db, *, claim, status: str, parse_report=None) -> None:
     if status not in {"completed", "failed"}:
         raise ValueError("Invalid rebuild outcome")
     try:
@@ -372,9 +372,19 @@ async def finish_attempt(db, *, claim, status: str) -> None:
         attempt.get("operation_key") == claim.operation_key
         and attempt.get("status") == "running"
     ):
-        _put_attempt(
-            item, {**attempt, "status": status, "completed_at": utc_now().isoformat()}
-        )
+        attempt = {**attempt, "status": status, "completed_at": utc_now().isoformat()}
+        if status == "failed" and isinstance(parse_report, dict):
+            from app.db.content_parse_reports_v1 import warning_count
+            from app.services.content.reading.epub_parse_reports import (
+                retain_parse_report,
+            )
+
+            attempt["parse_report_id"] = await retain_parse_report(
+                db, item, parse_report, operation_key=claim.operation_key
+            )
+            attempt["parse_quality_status"] = parse_report.get("quality_status")
+            attempt["parse_warning_count"] = warning_count(parse_report)
+        _put_attempt(item, attempt)
         await db.flush()
 
 

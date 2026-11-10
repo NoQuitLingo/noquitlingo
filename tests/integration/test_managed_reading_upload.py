@@ -21,6 +21,7 @@ from app.config import Settings
 from app.core.datetime_utils import utc_now
 from app.core.db import Base
 from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.content.content_parse_report_orm import ContentParseReport
 from app.models.content.content_publication_orm import ContentPublication
 from app.models.content.content_upload_orm import ContentUploadAsset, ContentUploadClaim
 from app.models.content.library_entry_orm import LibraryEntry
@@ -528,6 +529,14 @@ async def test_epub_without_readable_units_reports_content_failure(
             await db.scalar(select(func.count()).select_from(ContentPublication)) == 0
         )
         assert await db.scalar(select(func.count()).select_from(LibraryEntry)) == 0
+        asset = await db.get(ContentUploadAsset, first.asset_id)
+        item = await db.get(SourceItem, asset.source_item_id)
+        candidate = item.detail_json["epub_artifact_candidate"]
+        assert "parse_report" not in candidate
+        report = await db.get(ContentParseReport, candidate["parse_report_id"])
+        assert report.source_item_id == item.id
+        assert report.operation_key == f"upload:{asset.processing_id}"
+        assert report.report_json["metrics"]["useful_unit_count"] == 0
 
 
 @pytest.mark.asyncio

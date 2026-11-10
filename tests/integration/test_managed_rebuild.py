@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 
 from app.db.pragmas import begin_sqlite_write
 from app.models.content.content_orm import SourceItem, SourceItemUnit
+from app.models.content.content_parse_report_orm import ContentParseReport
 from app.models.content.content_publication_orm import ContentPublication
 from app.models.content.library_entry_orm import LibraryEntry
 from app.models.core.managed_storage_orm import ManagedObjectPublication
@@ -134,6 +135,52 @@ async def test_epub_retained_original_must_match_indexed_source_before_byte_work
         assert (await owner.run())["rebuilt"] == 1
     finally:
         await owner.aclose()
+    _assert_drained(files)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["native", "activation"])
+async def test_failed_epub_rebuild_retains_diagnostics_and_active_publication(
+    prepared_publications, tmp_path, monkeypatch, failure
+):
+    from app.config import settings
+    from app.services.content.core.content_publications import ContentPublicationError
+
+    files, sessions, ids, _ = prepared_publications
+    await _seed(prepared_publications, tmp_path, "epub")
+    await set_policy(sessions, ids[1], "0" * 64)
+    before = await _state(sessions, ids[1])
+    if failure == "native":
+        native = preparation.run_in_fresh_process
+
+        async def reject(*args, **kwargs):
+            await native(*args, **kwargs)
+            raise ValueError("candidate rejected after parsing")
+
+        monkeypatch.setattr(preparation, "run_in_fresh_process", reject)
+    else:
+
+        async def reject(*args, **kwargs):
+            raise ContentPublicationError("content.unit_map_changed")
+
+        monkeypatch.setattr(module, "activate_rebuild", reject)
+    owner = ManagedRebuilds(files, sessions, settings)
+    try:
+        assert (await owner.run(item_id=ids[1]))["failed"] == 1
+    finally:
+        await owner.aclose()
+    after = await _state(sessions, ids[1])
+    assert after[0][:5] == before[0][:5]
+    assert after[1] == before[1]
+    async with sessions() as db:
+        report = (await db.scalars(select(ContentParseReport))).one()
+        attempt = (await db.get(SourceItem, ids[1])).detail_json["managed_rebuild"]
+        assert attempt["status"] == "failed"
+        assert attempt["parse_report_id"] == report.id
+        assert report.operation_key == attempt["operation_key"]
+        assert report.source_item_id == ids[1]
+        assert report.report_json["metrics"]["useful_unit_count"] > 0
+        assert "parse_report" not in attempt
     _assert_drained(files)
 
 

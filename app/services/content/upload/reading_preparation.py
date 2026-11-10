@@ -19,6 +19,7 @@ from app.services.content.reading.epub_import_builder import (
     EpubImportSummary,
     build_epub_import_candidate,
 )
+from app.services.content.reading.epub_parse_report_files import PARSE_REPORT_NAME
 from app.services.content.reading.pdf_import_summary import PdfImportSummary
 from app.services.content.upload.validation import validate_upload_file
 from app.services.core.managed_storage import FileIdentity, StorageError, fingerprint
@@ -133,7 +134,11 @@ def _prepare_reading_generation(
                 )
         try:
             summary = build_epub_import_candidate(
-                render, candidate_dir, filename=filename, source_item_id=epub_item_id
+                render,
+                candidate_dir,
+                filename=filename,
+                source_item_id=epub_item_id,
+                report_path=workspace_root / PARSE_REPORT_NAME,
             )
         except EpubImportError:
             # Candidate rejection is a content preparation failure. Repeating the

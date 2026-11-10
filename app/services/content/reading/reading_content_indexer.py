@@ -33,6 +33,7 @@ from app.services.content.reading.epub_access_backfill import (
     EpubAccessSidecarBackfillSummary,
     backfill_missing_epub_access_sidecars,
 )
+from app.services.content.reading.epub_parse_reports import attach_parse_report
 from app.services.content.reading.epub_index_builder import (
     EpubIndexCandidate,
     build_epub_index_candidate,
@@ -754,7 +755,8 @@ def _has_current_terminal_epub_candidate_failure(
     )
 
 
-def _set_epub_candidate_detail(
+async def _set_epub_candidate_detail(
+    db: AsyncSession,
     item: SourceItem,
     *,
     status: str,
@@ -776,8 +778,14 @@ def _set_epub_candidate_detail(
         candidate["error"] = error
     if parse_quality_status:
         candidate["parse_quality_status"] = parse_quality_status
-    if parse_report:
-        candidate["parse_report"] = parse_report
+    await attach_parse_report(
+        db,
+        item,
+        candidate,
+        parse_report,
+        candidate=True,
+        operation_key="candidate:" + str(fingerprint or item.checksum or "unknown"),
+    )
     if failure_code:
         candidate["failure_code"] = failure_code
     if fingerprint:
@@ -789,7 +797,8 @@ def _set_epub_candidate_detail(
     item.updated_at = utc_now()
 
 
-def _set_index_detail(
+async def _set_index_detail(
+    db: AsyncSession,
     item: SourceItem,
     *,
     status: str,
@@ -801,6 +810,7 @@ def _set_index_detail(
     indexed_units: int | None = None,
     epub_parse_quality_status: str | None = None,
     epub_parse_report: dict[str, Any] | None = None,
+    managed_parse_report: bool = False,
     pdf_page_count: int | None = None,
 ) -> None:
     detail = _detail_dict(item)
@@ -850,10 +860,14 @@ def _set_index_detail(
         detail["epub_parse_quality_status"] = epub_parse_quality_status
     else:
         detail.pop("epub_parse_quality_status", None)
-    if epub_parse_report:
-        detail["epub_parse_report"] = epub_parse_report
-    else:
-        detail.pop("epub_parse_report", None)
+    await attach_parse_report(
+        db,
+        item,
+        detail,
+        epub_parse_report,
+        revision=item.active_epub_artifact_key,
+        managed=managed_parse_report,
+    )
     if _source_format(item) != "pdf" and status == "indexed":
         detail["epub_word_count_model_version"] = EPUB_WORD_COUNT_MODEL_VERSION
     else:
@@ -1015,7 +1029,8 @@ async def _write_admitted_managed_epub_index(
     item.detail_json = detail
     item.active_epub_artifact_key = candidate.artifact_key
     item.status = "active"
-    _set_index_detail(
+    await _set_index_detail(
+        db,
         item,
         status="indexed",
         filename=candidate.filename,
@@ -1024,6 +1039,7 @@ async def _write_admitted_managed_epub_index(
         indexed_units=len(entries),
         epub_parse_quality_status=candidate.parse_quality_status,
         epub_parse_report=candidate.parse_report,
+        managed_parse_report=True,
     )
     record_managed_build_policy(item, kind="epub")
     await db.flush()
@@ -1110,7 +1126,7 @@ async def index_reading_content(
             and _should_materialize_local_epub(item)
             and not _has_failed_local_materialization(item)
         ):
-            _set_index_detail(item, status="indexing")
+            await _set_index_detail(db, item, status="indexing")
             await _update_runtime_progress(
                 db,
                 generation=generation,
@@ -1141,7 +1157,8 @@ async def index_reading_content(
                     item.title,
                     exc,
                 )
-                _set_index_detail(
+                await _set_index_detail(
+                    db,
                     item,
                     status="failed",
                     fingerprint=_materialization_fingerprint(item),
@@ -1159,7 +1176,7 @@ async def index_reading_content(
             ):
                 record_skip("previous_conversion_failed")
                 continue
-            _set_index_detail(item, status="pending_materialization")
+            await _set_index_detail(db, item, status="pending_materialization")
             cleanup_source_item_ids.append(item.id)
             record_skip(_skip_reason_for_missing_filename(item, source))
             await _persist_index_progress(db, commit=commit_progress)
@@ -1272,9 +1289,10 @@ async def index_reading_content(
                 pass
 
         if item.active_epub_artifact_key:
-            _set_epub_candidate_detail(item, status="building")
+            await _set_epub_candidate_detail(db, item, status="building")
         else:
-            _set_index_detail(
+            await _set_index_detail(
+                db,
                 item,
                 status="indexing",
                 filename=filename,
@@ -1331,7 +1349,8 @@ async def index_reading_content(
             preserve_existing_epub_after_candidate_failure()
             worker_limited = isinstance(exc, FreshProcessLimitError)
             if item.active_epub_artifact_key:
-                _set_epub_candidate_detail(
+                await _set_epub_candidate_detail(
+                    db,
                     item,
                     status="failed",
                     error=str(exc),
@@ -1340,8 +1359,8 @@ async def index_reading_content(
                     ),
                 )
             else:
-                _set_index_detail(
-                    item, status="failed", filename=filename, error=str(exc)
+                await _set_index_detail(
+                    db, item, status="failed", filename=filename, error=str(exc)
                 )
             if worker_limited:
                 stats["worker_limited"] = int(stats.get("worker_limited") or 0) + 1
@@ -1362,7 +1381,8 @@ async def index_reading_content(
             preserve_existing_epub_after_candidate_failure()
             parse_report = dict(epub_candidate.parse_report)
             if item.active_epub_artifact_key:
-                _set_epub_candidate_detail(
+                await _set_epub_candidate_detail(
+                    db,
                     item,
                     status="failed",
                     error=error,
@@ -1370,7 +1390,8 @@ async def index_reading_content(
                     parse_report=parse_report,
                 )
             else:
-                _set_index_detail(
+                await _set_index_detail(
+                    db,
                     item,
                     status="failed",
                     filename=filename,
@@ -1383,6 +1404,12 @@ async def index_reading_content(
             stats["failed"] += 1
             await _persist_index_progress(db, commit=commit_progress)
             continue
+
+        if epub_candidate is not None:
+            parse_quality_status = epub_candidate.parse_quality_status
+            parse_report = dict(epub_candidate.parse_report)
+        else:
+            parse_quality_status, parse_report = _extract_epub_parse_detail(entries)
 
         if len(entries) > MAX_READING_INDEX_UNITS_PER_ITEM:
             error = (
@@ -1398,30 +1425,31 @@ async def index_reading_content(
             )
             preserve_existing_epub_after_candidate_failure()
             if item.active_epub_artifact_key:
-                _set_epub_candidate_detail(item, status="failed", error=error)
+                await _set_epub_candidate_detail(
+                    db,
+                    item,
+                    status="failed",
+                    error=error,
+                    parse_quality_status=parse_quality_status,
+                    parse_report=parse_report,
+                )
             else:
-                _set_index_detail(
+                await _set_index_detail(
+                    db,
                     item,
                     status="too_many_units",
                     filename=filename,
                     fingerprint=current_fingerprint,
                     error=error,
                     indexed_units=len(entries),
+                    epub_parse_quality_status=parse_quality_status,
+                    epub_parse_report=parse_report,
                 )
             record_skip("too_many_units")
             stats["too_many_units"] += 1
             await _persist_index_progress(db, commit=commit_progress)
             continue
 
-        if epub_candidate is not None:
-            parse_quality_status = epub_candidate.parse_quality_status
-            parse_report = (
-                dict(epub_candidate.parse_report)
-                if epub_candidate.parse_report
-                else None
-            )
-        else:
-            parse_quality_status, parse_report = _extract_epub_parse_detail(entries)
         candidate_artifact_key: str | None = None
         if not is_pdf:
             try:
@@ -1431,7 +1459,8 @@ async def index_reading_content(
             except RuntimeError as exc:
                 preserve_existing_epub_after_candidate_failure()
                 if item.active_epub_artifact_key:
-                    _set_epub_candidate_detail(
+                    await _set_epub_candidate_detail(
+                        db,
                         item,
                         status="failed",
                         error=str(exc),
@@ -1439,7 +1468,8 @@ async def index_reading_content(
                         parse_report=parse_report,
                     )
                 else:
-                    _set_index_detail(
+                    await _set_index_detail(
+                        db,
                         item,
                         status="failed",
                         filename=filename,
@@ -1538,7 +1568,8 @@ async def index_reading_content(
             except EpubReviewReferenceMigrationError as exc:
                 preserve_existing_epub_after_candidate_failure()
                 if old_artifact_key:
-                    _set_epub_candidate_detail(
+                    await _set_epub_candidate_detail(
+                        db,
                         item,
                         status="failed",
                         error=str(exc),
@@ -1556,7 +1587,8 @@ async def index_reading_content(
                         "title=%s filename=%s quality=%s useful_units=%s error=%s"
                     )
                 else:
-                    _set_index_detail(
+                    await _set_index_detail(
+                        db,
                         item,
                         status="migration_blocked",
                         filename=filename,
@@ -1633,7 +1665,8 @@ async def index_reading_content(
                 candidate_artifact_key,
                 len(entries),
             )
-        _set_index_detail(
+        await _set_index_detail(
+            db,
             item,
             status="indexed",
             filename=filename,

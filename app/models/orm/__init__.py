@@ -29,6 +29,7 @@ from app.models.core.managed_storage_orm import (
     ManagedObjectReference,
 )
 from app.models.content.library_entry_orm import LibraryEntry
+from app.models.content.content_parse_report_orm import ContentParseReport
 from app.models.content.content_publication_orm import (
     ContentPublication,
     ContentPublicationResource,
@@ -123,6 +124,7 @@ from app.models.content.podcast_orm import (
 )
 
 __all__ = [
+    "ContentParseReport",
     "LocalCommandReceipt",
     "ContentActivityReceipt",
     "PerformanceSnapshot",

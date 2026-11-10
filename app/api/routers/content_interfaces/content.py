@@ -28,6 +28,7 @@ from .content_progress import (
 )
 from .content_uploads import router as upload_router
 from .content_delivery import router as delivery_router
+from .content_diagnostics import router as diagnostics_router
 from .library_entries import router as library_entry_router
 from .plain_text import import_plain_text, router as plain_text_router
 from .content_catalog import (
@@ -51,6 +52,7 @@ router.include_router(upload_router)
 router.include_router(library_entry_router)
 router.include_router(plain_text_router)
 router.include_router(delivery_router)
+router.include_router(diagnostics_router)
 
 __all__ = [
     "router",

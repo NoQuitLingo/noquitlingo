@@ -27,6 +27,7 @@ from app.services.content.core.zip_members import (
     ZipMemberLimits,
     ZipMemberMissingError,
 )
+from app.services.content.reading.epub_parse_report_files import MAX_PARSE_REPORT_BYTES
 from app.services.content.reading.epub_index_builder import (
     build_epub_artifact_index_candidate,
 )
@@ -190,6 +191,7 @@ def build_epub_import_candidate(
     source_item_id: str | None = None,
     include_migration_texts: bool = False,
     cover_path: Path | None = None,
+    report_path: Path | None = None,
 ) -> EpubImportSummary:
     """Parse once, pack once, qualify every image, then write complete metadata.
 
@@ -215,6 +217,12 @@ def build_epub_import_candidate(
         index = build_epub_artifact_index_candidate(
             artifact, filename=filename, include_migration_texts=include_migration_texts
         )
+        # This path belongs to the caller's admitted workspace, outside the
+        # disposable candidate directory. Never send full diagnostics over IPC.
+        if report_path is not None:
+            _write_metadata(
+                report_path, dict(index.parse_report), max_bytes=MAX_PARSE_REPORT_BYTES
+            )
         if not index.entries or index.parse_quality_status == "failed":
             raise EpubImportError("content.no_readable_units")
         if len(index.entries) > MAX_UNITS:

@@ -2,7 +2,7 @@ import logging
 import pytest
 from sqlalchemy import func, select
 
-from app.models.orm import ContentIndexState, SourceItemUnit
+from app.models.orm import ContentIndexState, ContentParseReport, SourceItemUnit
 
 from app.services.content.reading import reading_content_indexer
 from app.services.content.reading.reading_content_indexer import index_reading_content
@@ -346,6 +346,14 @@ async def test_index_reading_content_marks_items_with_too_many_units_without_wri
                 for index in range(3)
             ]
         },
+        candidate_details_by_filename={
+            "huge-book.epub": {
+                "parse_report": {
+                    "quality_status": "degraded",
+                    "warnings": ["many units"],
+                }
+            },
+        },
     )
 
     stats = await index_reading_content(db_session, generation=1)
@@ -356,6 +364,14 @@ async def test_index_reading_content_marks_items_with_too_many_units_without_wri
     assert stats["too_many_units"] == 1
     assert item.detail_json["index_status"] == "too_many_units"
     assert "3 units exceeds limit 2" in item.detail_json["index_error"]
+    assert "epub_parse_report" not in item.detail_json
+    report = await db_session.get(
+        ContentParseReport, item.detail_json["epub_parse_report_id"]
+    )
+    assert report.report_json == {
+        "quality_status": "degraded",
+        "warnings": ["many units"],
+    }
 
 
 @pytest.mark.asyncio

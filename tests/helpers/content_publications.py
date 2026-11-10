@@ -9,6 +9,7 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from app.models.content.content_orm import SourceItem, SourceItemUnit
+from app.models.content.content_parse_report_orm import ContentParseReport
 from app.models.content.content_publication_schemas import (
     ContentPublicationSpec,
     ContentResourceSpec,
@@ -50,6 +51,7 @@ async def publications(library_database, request, tmp_path):  # noqa: F811 - sha
             ManagedObject.__table__,
             ManagedObjectPublication.__table__,
             ManagedObjectReference.__table__,
+            ContentParseReport.__table__,
         ):
             await conn.run_sync(table.create)
 

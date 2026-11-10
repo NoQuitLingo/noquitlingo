@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from app.core.datetime_utils import utc_now
 from app.models.orm import (
     ContentIndexState,
+    ContentParseReport,
     ContentProgress,
     ContentProgressCursor,
     ReadingReviewItem,
@@ -114,7 +115,7 @@ async def test_index_reading_content_creates_units_for_instance_library_book(
     assert item.detail_json["index_status"] == "indexed"
     assert item.detail_json["indexed_epub_book_id"] == "stable-book"
     assert item.detail_json["epub_unit_model_version"] == EPUB_UNIT_MODEL_VERSION
-    assert item.detail_json["epub_index_schema_version"] == 5
+    assert item.detail_json["epub_index_schema_version"] == 6
     assert item.active_epub_artifact_key == "a" * 64
     assert unit.detail_json["artifact_key"] == item.active_epub_artifact_key
     assert item.detail_json["epub_artifact_activation"]["result"] == "activated"
@@ -228,7 +229,10 @@ async def test_index_reading_content_rejects_zero_index_candidate_with_diagnosti
         "quality=degraded useful_units=0"
     )
     assert candidate["parse_quality_status"] == "degraded"
-    assert candidate["parse_report"] == parse_report
+    assert "parse_report" not in candidate
+    retained = await db_session.get(ContentParseReport, candidate["parse_report_id"])
+    assert retained.report_json == parse_report
+    assert retained.source_item_id == item.id
     assert unit is not None
     assert unit.source_id == old_source_id
     assert unit.status == "active"
@@ -272,7 +276,11 @@ async def test_index_reading_content_marks_first_zero_index_candidate_failed(
         "EPUB produced zero indexable units: articles=1 quality=degraded useful_units=0"
     )
     assert item.detail_json["epub_parse_quality_status"] == "degraded"
-    assert item.detail_json["epub_parse_report"] == parse_report
+    assert "epub_parse_report" not in item.detail_json
+    retained = await db_session.get(
+        ContentParseReport, item.detail_json["epub_parse_report_id"]
+    )
+    assert retained.report_json == parse_report
     assert unit is None
 
 
@@ -1149,7 +1157,7 @@ async def test_index_reading_content_allows_current_model_word_count_and_present
 
 
 @pytest.mark.asyncio
-async def test_index_reading_content_persists_epub_parse_report_on_source_item(
+async def test_index_reading_content_keeps_report_body_outside_source_item(
     db_session, monkeypatch
 ):
     source = await create_reading_source(db_session)
@@ -1185,7 +1193,13 @@ async def test_index_reading_content_persists_epub_parse_report_on_source_item(
     await db_session.refresh(item)
     unit = await db_session.scalar(select(SourceItemUnit))
     assert item.detail_json["epub_parse_quality_status"] == "degraded"
-    assert item.detail_json["epub_parse_report"] == parse_report
+    assert "epub_parse_report" not in item.detail_json
+    assert item.detail_json["epub_parse_warning_count"] == 1
+    retained = await db_session.get(
+        ContentParseReport, item.detail_json["epub_parse_report_id"]
+    )
+    assert retained.report_json == parse_report
+    assert retained.document_revision == item.active_epub_artifact_key
     assert unit is not None
     assert "epub_parse_report" not in unit.detail_json
 

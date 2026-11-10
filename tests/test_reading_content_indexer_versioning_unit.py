@@ -3,7 +3,12 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
-from app.models.orm import ContentIndexState, SourceItem, SourceItemUnit
+from app.models.orm import (
+    ContentIndexState,
+    ContentParseReport,
+    SourceItem,
+    SourceItemUnit,
+)
 
 from app.services.content.reading import reading_content_indexer
 from app.services.content.reading.reading_content_indexer import index_reading_content
@@ -147,11 +152,13 @@ async def test_pdf_index_manifest_uses_bounded_fresh_process(monkeypatch):
 
 
 def test_epub_semantic_versions_cover_green_css_semantics_change():
-    assert reading_content_indexer.EPUB_UNIT_MODEL_VERSION == 8
-    assert epub_artifact.EPUB_ARTIFACT_SCHEMA_VERSION == 4
-    assert epub_artifact.EPUB_PARSER_SCHEMA_VERSION == 6
-    assert epub_artifact.EPUB_RICH_DOCUMENT_SCHEMA_VERSION == 5
-    assert reading_content_indexer.EPUB_INDEX_SCHEMA_VERSION == 5
+    # Green-CSS semantics first required these versions; later parser work may
+    # advance them but must never return to a pre-CSS identity.
+    assert reading_content_indexer.EPUB_UNIT_MODEL_VERSION >= 8
+    assert epub_artifact.EPUB_ARTIFACT_SCHEMA_VERSION >= 4
+    assert epub_artifact.EPUB_PARSER_SCHEMA_VERSION >= 6
+    assert epub_artifact.EPUB_RICH_DOCUMENT_SCHEMA_VERSION >= 5
+    assert reading_content_indexer.EPUB_INDEX_SCHEMA_VERSION >= 5
 
 
 def test_stale_epub_projection_schema_allows_local_rebuild():
@@ -169,14 +176,19 @@ def test_stale_epub_projection_schema_allows_local_rebuild():
 def test_non_stale_epub_projection_keeps_identity_guard():
     current = SimpleNamespace(
         detail_json={
-            "epub_parser_schema_version": 6,
-            "epub_document_schema_version": 5,
-            "epub_index_schema_version": 5,
+            "epub_parser_schema_version": reading_content_indexer.EPUB_PARSER_SCHEMA_VERSION,
+            "epub_document_schema_version": reading_content_indexer.EPUB_RICH_DOCUMENT_SCHEMA_VERSION,
+            "epub_index_schema_version": reading_content_indexer.EPUB_INDEX_SCHEMA_VERSION,
         }
     )
     unversioned = SimpleNamespace(detail_json={})
     malformed = SimpleNamespace(detail_json={"epub_parser_schema_version": "bad"})
-    newer = SimpleNamespace(detail_json={"epub_index_schema_version": 6})
+    newer = SimpleNamespace(
+        detail_json={
+            "epub_index_schema_version": reading_content_indexer.EPUB_INDEX_SCHEMA_VERSION
+            + 1
+        }
+    )
 
     for item in (current, unversioned, malformed, newer):
         assert reading_content_indexer._has_stale_epub_projection_schema(item) is False
@@ -321,7 +333,11 @@ async def test_successful_rebuild_removes_legacy_per_unit_parse_report(
     unit = await db_session.scalar(select(SourceItemUnit))
     assert stats["indexed_items"] == 1
     assert item.active_epub_artifact_key == "a" * 64
-    assert item.detail_json["epub_parse_report"] == {"quality_status": "ready"}
+    assert "epub_parse_report" not in item.detail_json
+    retained = await db_session.get(
+        ContentParseReport, item.detail_json["epub_parse_report_id"]
+    )
+    assert retained.report_json == {"quality_status": "ready"}
     assert unit is not None
     assert "epub_parse_report" not in unit.detail_json
 

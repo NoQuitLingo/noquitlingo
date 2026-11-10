@@ -29,6 +29,33 @@ The fixed local-shelf visibility/rank expressions remain aligned with their
 PostgreSQL expression index. Replacing those expressions independently can lose
 the index even when the resulting rows are equivalent.
 
+### Parse report storage and diagnostic reads
+
+Library metadata retains `epub_parse_quality_status` and
+`epub_parse_warning_count`; full reports never belong in catalog responses or
+unit metadata. EPUB catalog SQL projects only its required scalar/cover fields,
+without loading the whole `SourceItem.detail_json` or its alias graph.
+
+Successful managed publications already own the full `parse_report` resource in
+the canonical object. Use that resource rather than storing a second database
+body. Canonical report bytes omit their own `artifact_key`; the publication and
+requested `document_revision` bind that address. Legacy/nonmanaged reports and
+failed candidates use `content_parse_reports`,
+bound to the numeric source-item ID and an operation key, with an optional content
+revision. Item/candidate/rebuild metadata stores only the report ID and summary.
+Native jobs write their report into the admitted workspace, outside the
+candidate directory; the parent reads it after worker drain, before SQL, and
+retains it under the exact upload/rebuild fence before workspace cleanup.
+Failures preserve the previous active publication and learning references.
+
+`GET /api/content/diagnostics/epub-parse-report` requires administrator or Local-Only
+access and a numeric `item_id`. Supply exactly one of `document_revision` (current
+report) or `report_id` (retained history). Historical IDs are item-bound; current
+managed resources additionally use normal live membership/revision admission.
+The route closes SQL before reading managed bytes and returns a private response.
+`scripts/validate_epub_parse_quality.py` reports stored summaries/references and
+continues to compute full fresh reports explicitly when validating source files.
+
 ## EPUB Provider Boundary
 
 - Provider facade: `app/services/content_providers/epub_provider.py`

@@ -872,7 +872,8 @@ async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_s
             "epub_unit_aliases": {"schema_version": 1, "aliases": {}},
             "epub_unit_reference_migration": {"migrated_progress": 1},
             "epub_parse_quality_status": "ok",
-            "epub_parse_report": {"quality_status": "ok"},
+            "epub_parse_report_id": "a" * 32,
+            "epub_parse_warning_count": 0,
             "epub_artifact_candidate": {"status": "failed"},
             "epub_artifact_activation": {"result": "activated"},
         },
@@ -927,7 +928,8 @@ async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_s
         "migrated_progress": 1
     }
     assert existing.detail_json["epub_parse_quality_status"] == "ok"
-    assert existing.detail_json["epub_parse_report"] == {"quality_status": "ok"}
+    assert existing.detail_json["epub_parse_report_id"] == "a" * 32
+    assert existing.detail_json["epub_parse_warning_count"] == 0
     assert existing.detail_json["epub_artifact_candidate"] == {"status": "failed"}
     assert existing.detail_json["epub_artifact_activation"] == {"result": "activated"}
 

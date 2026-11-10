@@ -210,8 +210,15 @@ def test_failed_candidate_cleans_new_outputs_not_source_or_unrelated_directory(
         monkeypatch.setattr(builder, "fingerprint", change)
     else:
         monkeypatch.setattr(builder, "MAX_INDEX_BYTES", 1)
+    diagnostic = tmp_path / "parse-report.json"
     with pytest.raises(builder.EpubImportError):
-        builder.build_epub_import_candidate(source, output, filename="book.epub")
+        builder.build_epub_import_candidate(
+            source, output, filename="book.epub", report_path=diagnostic
+        )
+    assert json.loads(diagnostic.read_bytes())["quality_status"] in {
+        "ready",
+        "degraded",
+    }
     assert not output.exists()
     assert source.exists()
     assert (unrelated / "data").read_bytes() == b"preserved"

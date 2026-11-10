@@ -27,7 +27,7 @@ from app.services.content.core.pdf_revision_mutation import lock_pdf_source_item
 from app.services.content.core.library_entries import accessible_indexed_item_clause
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
-    ensure_shelf_cover_resource,
+    build_shelf_cover_resource,
 )
 from app.services.content.core.content_catalog_service import (
     EPUB_UNIT_METADATA_FIELDS,
@@ -902,34 +902,85 @@ async def list_indexed_epub_catalog(
     db: AsyncSession,
     user_id: str,
 ) -> list[dict[str, Any]]:
-    rows = await _indexed_epub_items(db, user_id)
+    keys = (
+        "epub_filename",
+        "filename",
+        "local_book_id",
+        "source_format",
+        "indexed_epub_book_id",
+        "index_status",
+        "author",
+        "lang",
+        "cover",
+        "storage_mode",
+        "document_revision",
+        "epub_parse_quality_status",
+        "epub_parse_warning_count",
+    )
+    result = await db.execute(
+        select(
+            SourceItem.id,
+            SourceItem.item_id,
+            SourceItem.item_type,
+            SourceItem.title,
+            SourceItem.cover_url,
+            SourceItem.summary,
+            SourceItem.size_bytes,
+            SourceItem.checksum,
+            SourceItem.active_epub_artifact_key,
+            ContentSource.source_id,
+            ContentSource.source_type,
+            *(SourceItem.detail_json[key].label(key) for key in keys),
+        )
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(
+            accessible_indexed_item_clause(user_id),
+            ContentSource.source_id == BUILTIN_READING_SOURCE_ID,
+            ContentSource.source_type == "reading",
+            ContentSource.status == "active",
+            SourceItem.item_type == "book",
+            SourceItem.status == "active",
+        )
+        .order_by(SourceItem.updated_at.desc(), SourceItem.id.desc())
+    )
     items: list[dict[str, Any]] = []
-    cover_repaired = False
-    for item, source in rows:
-        detail = _detail(item)
-        filename = _filename(item)
-        cover, repaired = await ensure_shelf_cover_resource(item)
-        cover_repaired = cover_repaired or repaired
+    for row in result:
+        detail = {key: getattr(row, key) for key in keys}
+        item = SimpleNamespace(
+            id=row.id,
+            item_id=row.item_id,
+            item_type=row.item_type,
+            cover_url=row.cover_url,
+            checksum=row.checksum,
+            active_epub_artifact_key=row.active_epub_artifact_key,
+            detail_json=detail,
+        )
+        if not is_instance_library_reading_book(row, item):
+            continue
+        cover = build_shelf_cover_resource(item, include_cover=True)
         items.append(
             {
-                "id": item.item_id,
-                "filename": filename,
-                "title": item.title,
+                "id": row.item_id,
+                "filename": _filename(item),
+                "title": row.title,
                 "cover_url": build_payload_cover_url(item),
                 "thumbnail_url": cover.thumbnail_url if cover else None,
-                "summary": item.summary,
-                "size_bytes": item.size_bytes,
-                "author": detail.get("author"),
-                "lang": detail.get("lang"),
-                "source_format": detail.get("source_format"),
-                "indexed_epub_book_id": detail.get("indexed_epub_book_id"),
-                "index_status": detail.get("index_status"),
-                "epub_parse_quality_status": detail.get("epub_parse_quality_status"),
-                "epub_parse_report": detail.get("epub_parse_report"),
+                "summary": row.summary,
+                "size_bytes": row.size_bytes,
+                **{
+                    key: detail[key]
+                    for key in (
+                        "author",
+                        "lang",
+                        "source_format",
+                        "indexed_epub_book_id",
+                        "index_status",
+                        "epub_parse_quality_status",
+                        "epub_parse_warning_count",
+                    )
+                },
             }
         )
-    if cover_repaired:
-        await db.commit()
     return items
 
 

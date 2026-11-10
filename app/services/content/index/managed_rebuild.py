@@ -148,12 +148,22 @@ class ManagedRebuilds:
             source = await self._sql(
                 lambda db: load_rebuild_input(db, claim), write=True
             )
+
+            async def retain_failure(report):
+                await self._sql(
+                    lambda db: finish_attempt(
+                        db, claim=claim, status="failed", parse_report=report
+                    ),
+                    write=True,
+                )
+
             async with prepare_managed_rebuild(
                 self._files,
                 self._sessions,
                 operation_key=operation,
                 source=source,
                 config=self._config,
+                on_parse_failure=retain_failure,
             ) as prepared:
                 try:
                     await self._sql(

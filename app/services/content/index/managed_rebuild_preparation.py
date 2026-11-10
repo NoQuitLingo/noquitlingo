@@ -25,6 +25,10 @@ from app.services.content.reading import book_conversion_service as conversion
 from app.services.content.reading import epub_import_builder as epub
 from app.services.content.reading import pdf_import as pdf
 from app.services.content.reading.epub_import_publication import publish_epub_candidate
+from app.services.content.reading.epub_parse_report_files import (
+    PARSE_REPORT_NAME,
+    capture_failed_parse_report,
+)
 from app.services.content.upload.audiobook_preparation import (
     AUDIOBOOK_PREPARATION_OVERHEAD,
 )
@@ -175,6 +179,7 @@ def _build_epub(
         source_item_id=source.epub_item_key,
         include_migration_texts=source.include_migration_texts,
         cover_path=cover_path,
+        report_path=output.parent / PARSE_REPORT_NAME,
     )
 
 
@@ -324,7 +329,13 @@ async def _prepare_audio(files, session_factory, *, operation_key, source, resou
 
 @asynccontextmanager
 async def prepare_managed_rebuild(
-    files, session_factory, *, operation_key: str, source: ManagedRebuildInput, config
+    files,
+    session_factory,
+    *,
+    operation_key: str,
+    source: ManagedRebuildInput,
+    config,
+    on_parse_failure=None,
 ):
     """Yield the existing Published*Candidate while every input owner stays alive.
 
@@ -389,7 +400,10 @@ async def prepare_managed_rebuild(
         if source.kind == "comic"
         else READING_PREPARATION_BYTES
     )
-    async with files.workspaces.acquire(sum(needed.values()) + overhead) as workspace:
+    async with (
+        files.workspaces.acquire(sum(needed.values()) + overhead) as workspace,
+        capture_failed_parse_report(files, workspace.root, on_parse_failure),
+    ):
         staged = {}
         input_name = (
             f"original.{source.source_format}" if source.kind == "epub" else "original"

@@ -37,6 +37,10 @@ from app.services.content.core.content_publications import (
     prepare_content_publication,
 )
 from app.services.content.reading.epub_import_publication import publish_epub_candidate
+from app.services.content.reading.epub_parse_report_files import (
+    capture_failed_parse_report,
+    prepared_parse_report,
+)
 from app.services.content.reading.pdf_import import (
     publish_pdf_candidate,
     activate_managed_pdf_index,
@@ -3775,7 +3779,20 @@ class ContentUploadModule:
             )
             if files.workspaces is None:
                 raise StorageError("storage.materialization_unconfigured")
-            async with files.workspaces.acquire(READING_PREPARATION_BYTES) as workspace:
+
+            async def retain_failure(report):
+                await self._mark_failed(
+                    asset_id,
+                    "content_upload.storage_failed",
+                    retryable=True,
+                    processing_id=processing_id,
+                    parse_report=report,
+                )
+
+            async with (
+                files.workspaces.acquire(READING_PREPARATION_BYTES) as workspace,
+                capture_failed_parse_report(files, workspace.root, retain_failure),
+            ):
                 result = await run_in_fresh_process(
                     partial(
                         prepare_reading_generation,
@@ -3797,12 +3814,14 @@ class ContentUploadModule:
                     workspace=workspace,
                 )
                 if result.error_code:
-                    await self._mark_failed(
-                        asset_id,
-                        result.error_code,
-                        retryable=result.retryable,
-                        processing_id=processing_id,
-                    )
+                    async with prepared_parse_report(files, workspace.root) as report:
+                        await self._mark_failed(
+                            asset_id,
+                            result.error_code,
+                            retryable=result.retryable,
+                            processing_id=processing_id,
+                            parse_report=report,
+                        )
                     return
                 if not await self._set_asset_status(
                     asset_id, "publishing", processing_id=processing_id
@@ -4573,6 +4592,7 @@ class ContentUploadModule:
         *,
         retryable: bool,
         processing_id: str | None = None,
+        parse_report: dict | None = None,
     ) -> None:
         async with self._write_session() as db:
             asset = await db.get(ContentUploadAsset, asset_id)
@@ -4603,6 +4623,29 @@ class ContentUploadModule:
                     if self._files is not None
                     else None
                 )
+                if isinstance(parse_report, dict) and processing_id is not None:
+                    from app.services.content.reading.epub_parse_reports import (
+                        attach_parse_report,
+                    )
+
+                    candidate = {
+                        "status": "failed",
+                        "updated_at": utc_now().isoformat(),
+                        "failure_code": error_code,
+                        "parse_quality_status": parse_report.get("quality_status"),
+                    }
+                    await attach_parse_report(
+                        db,
+                        item,
+                        candidate,
+                        parse_report,
+                        candidate=True,
+                        operation_key=f"upload:{processing_id}",
+                    )
+                    item.detail_json = {
+                        **(item.detail_json or {}),
+                        "epub_artifact_candidate": candidate,
+                    }
                 if active_publication is None:
                     item.status = "failed"
                 item.updated_at = utc_now()

@@ -184,6 +184,25 @@ synthetic historical annotation rows, are not qualification of either upgrade or
 of the complete production revision interval. Apply the continuity gate above
 before release; source inspection alone is not migration evidence.
 
+### EPUB parse report extraction
+
+Alembic `f04a812cd456` follows `e93f701bc345`; Local-Only ledger revision 32
+(`content-parse-reports-v1`) runs the same frozen extraction helper in
+`app/db/content_parse_reports_v1.py`. It creates `content_parse_reports` and moves
+retained item, failed-candidate and repeated unit reports out of hot metadata.
+Every distinct report is retained with its item, operation and known revision;
+identical unit copies for the same item/revision share a record. Only small
+summary/reference fields remain on the item/candidate. Other metadata, generated
+columns, active pointers, IDs, learning records and original timestamps remain
+unchanged. Native successful managed reports continue to use existing resources.
+
+PostgreSQL locks the item/unit tables for the extraction transaction. Local
+revision 32 commits data/schema/ledger together; recovery archive validation
+continues to accept complete older ledger prefixes. Downgrade refuses a populated
+report table because earlier code cannot represent the complete report history;
+use coordinated backup recovery rather than deleting diagnostics to downgrade.
+See [report reads](content-protocol-epub.md#parse-report-storage-and-diagnostic-reads).
+
 ### Wordbook lifetime identities (pre-release)
 
 Revision `93fcf507213a` adds an immutable UUID `user_wordbooks.lifetime_id`,
