@@ -39,6 +39,7 @@ if [[ "${1:-}" == "compose" ]]; then
     *" ps -q dictionary-service "*) echo "dictionary-container" ;;
     *" ps -q gateway "*) echo "gateway-container" ;;
     *"version_num FROM alembic_version"*)
+      if [[ "${FAKE_REVISION_MISSING:-}" == 1 && ! -f "${FAKE_DOCKER_STATE:?}/downgraded" ]]; then exit 42; fi
       if [[ -f "${FAKE_DOCKER_STATE:?}/downgraded" ]]; then
         echo "r1"
       elif [[ -f "${FAKE_DOCKER_STATE:?}/upgraded" ]]; then
@@ -76,6 +77,10 @@ if [[ "${1:-}" == "compose" ]]; then
       [[ "${FAKE_STOP_FAIL:-}" != 1 ]] || exit 55
       touch "${FAKE_DOCKER_STATE:?}/stopped"
       ;;
+    *" psql -X -v ON_ERROR_STOP=1 "*" -d postgres "*)
+      cat >/dev/null
+      if [[ "${FAKE_DATABASE_ABSENT:-}" == 1 ]]; then echo f; else echo t; fi
+      ;;
     *" psql -X -v ON_ERROR_STOP=1 "*)
       cat >/dev/null
       echo "${FAKE_DATABASE_CLIENTS:-0}"
@@ -87,6 +92,7 @@ if [[ "${1:-}" == "compose" ]]; then
       if [[ "${FAKE_MIGRATION_FAIL:-}" == "1" ]]; then exit 88; fi
       touch "${FAKE_DOCKER_STATE:?}/upgraded"
       ;;
+    *" backup-cron -c exec pg_dump "*) echo 'SELECT 1; -- partial schema forensic fixture' ;;
     *" backup-cron /usr/local/bin/lumoralingo-backup "*)
       backup="${FAKE_BACKUP_ROOT:?}/lumoralingo-20260715T000000Z-pre-rollback-v1.0.0.sql.gz"
       printf 'sql\n' | gzip -c > "$backup"
@@ -97,7 +103,25 @@ if [[ "${1:-}" == "compose" ]]; then
 EOF
       echo "Database backup complete: /backups/$(basename "$backup")"
       ;;
+    *" content-export preflight "*)
+      [[ "${FAKE_CONTENT_PREFLIGHT_FAIL:-}" != 1 ]] || exit 53
+      ;;
+    *" content-export capture "*)
+      [[ "${FAKE_CONTENT_EXPORT_FAIL:-}" != 1 ]] || exit 54
+      backup="${FAKE_BACKUP_ROOT:?}/lumoralingo-20260715T000000Z-pre-rollback-v1.0.0.sql.gz"
+      sed -i 's/"manifest_version":1/"manifest_version":3/' "$backup.manifest.json"
+      mkdir -p "$backup.content"
+      printf '{}\n' > "$backup.content/manifest.json"
+      touch "$backup.podcast-clips.tar.gz"
+      ;;
+    *" content-restore restore "*)
+      [[ "${FAKE_CONTENT_RESTORE_FAIL:-}" != 1 ]] || exit 56
+      touch "${FAKE_DOCKER_STATE:?}/content-rebound"
+      ;;
     *" run --rm --no-deps db-admin "*) ;;
+    *" config --format json "*)
+      if [[ "$joined" == *" --profile * "* ]]; then echo '{"tools_profile":true}'; fi
+      ;;
     *" config "*|*" stop "*|*" up -d "*|*" logs "*|*" ps ") ;;
     *) echo "Unexpected docker compose command: $*" >&2; exit 91 ;;
   esac
@@ -143,9 +167,22 @@ fi
 if [[ "${1:-}" == "load" ]]; then exit 0; fi
 if [[ "${1:-}" == "run" ]]; then
   case "$joined" in
-    *" backup-field "*" --field release_version "*) echo "v1.0.0" ;;
-    *" backup-field "*" --field alembic_revision "*) echo "r1" ;;
-    *" backup-field "*" --field postgres_major "*) echo "17" ;;
+    *" field "*" --field release_version "*) echo "v1.0.0" ;;
+    *" field "*" --field alembic_revision "*) echo "r1" ;;
+    *" field "*" --field postgres_major "*) echo "17" ;;
+    *" field "*" --field manifest_version "*) echo "${FAKE_RESTORE_MANIFEST_VERSION:-3}" ;;
+    *" /runtime/recovery.py mounts "*)
+      [[ "${FAKE_CONTENT_MOUNTS_FAIL:-}" != 1 ]] || exit 60
+      grep -q '"tools_profile":true' || exit 61
+      ;;
+    *" /runtime/recovery.py validate "*)
+      [[ "${FAKE_CONTENT_VALIDATION_FAIL:-}" != 1 ]] || exit 57
+      backup_name=$(basename "${*: -1}")
+      [[ "${FAKE_INVALID_BACKUP:-}" != all && "${FAKE_INVALID_BACKUP:-}" != "$backup_name" ]] || exit 58
+      if [[ "$backup_name" == lumoralingo-* ]]; then
+        grep -Eq '"manifest_version"[[:space:]]*:[[:space:]]*3' "${FAKE_BACKUP_ROOT:?}/$backup_name.manifest.json" || exit 59
+      fi
+      ;;
     *) echo "17.11" ;;
   esac
   exit 0
@@ -804,20 +841,211 @@ def test_manifest_migration_failure_keeps_maintenance_and_backup(
     assert "up -d --no-build --no-deps dictionary-service app gateway" not in docker_log
 
 
-def test_restore_can_stage_cleaned_legacy_release(tmp_path: Path) -> None:
+def _write_restore_input(root):
+    backup = root / "shared/backups/restore-input.sql.gz"
+    with gzip.open(backup, "wb") as stream:
+        stream.write(b"SELECT 1;\n")
+    backup.with_name(backup.name + ".manifest.json").write_text(
+        "{}\n", encoding="utf-8"
+    )
+    return backup
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "FAKE_CONTENT_MOUNTS_FAIL",
+        "FAKE_CONTENT_VALIDATION_FAIL",
+        "FAKE_CONTENT_RESTORE_FAIL",
+    ],
+)
+def test_restore_content_failure_blocks_app_start(tmp_path, failure):
+    root, state, environment = _write_runtime(tmp_path)
+    backup = _write_restore_input(root)
+    environment[failure] = "1"
+    result = subprocess.run(
+        ["bash", str(CLI), "restore", str(backup), "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    imported = failure == "FAKE_CONTENT_RESTORE_FAIL"
+    assert (state / "downgraded").exists() is imported
+    assert (root / "shared/recovery-incomplete").exists() is imported
+    assert (root / "shared/maintenance/enabled").exists() is imported
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text()
+    assert "up -d --no-build --no-deps dictionary-service app gateway" not in log
+
+
+def test_partial_restore_requires_flag_and_keeps_startup_blocked(tmp_path):
+    root, state, environment = _write_runtime(tmp_path)
+    backup = _write_restore_input(root)
+    environment["FAKE_RESTORE_MANIFEST_VERSION"] = "1"
+    command = ["bash", str(CLI), "restore", str(backup), "--yes"]
+    refused = subprocess.run(
+        command, env=environment, text=True, capture_output=True, check=False
+    )
+    assert refused.returncode != 0
+    assert "--database-only" in refused.stderr
+    assert not (state / "downgraded").exists()
+    result = subprocess.run(
+        [*command, "--database-only"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (state / "downgraded").exists()
+    assert (root / "shared/recovery-incomplete").exists()
+    assert (root / "shared/maintenance/enabled").exists()
+    resumed = subprocess.run(
+        ["bash", str(CLI), "resume"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert resumed.returncode != 0
+    assert "Content recovery is incomplete" in resumed.stderr
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text()
+    assert "up -d --no-build --no-deps dictionary-service app gateway" not in log
+
+
+def test_content_export_failure_does_not_restart_writers(tmp_path):
     root, _, environment = _write_runtime(tmp_path)
+    environment["FAKE_CONTENT_EXPORT_FAIL"] = "1"
+    result = subprocess.run(
+        ["bash", str(CLI), "backup"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert (root / "shared/maintenance/enabled").exists()
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text()
+    assert "up -d" not in log
+
+
+@pytest.mark.parametrize("invalid", [None, 1, "all"])
+def test_retention_keeps_verified_survivor_and_refuses_to_prune_without_one(
+    tmp_path, invalid
+):
+    root, _, environment = _write_runtime(tmp_path)
+    backup_root = root / "shared/backups"
+    artifacts = []
+    for index, version in enumerate((3, 3, 2), 1):
+        backup = backup_root / f"lumoralingo-2026010{index}.sql.gz"
+        backup.write_bytes(b"SQL fixture")
+        manifest = backup.with_name(backup.name + ".manifest.json")
+        manifest.write_text('{"manifest_version":' + str(version) + "}\n")
+        backup.with_name(backup.name + ".podcast-clips.tar.gz").touch()
+        content = backup.with_name(backup.name + ".content")
+        content.mkdir()
+        (content / "manifest.json").write_text("{}\n")
+        os.utime(manifest, (1, 1))
+        artifacts.append((backup, content))
+    if invalid is not None:
+        environment["FAKE_INVALID_BACKUP"] = (
+            "all" if invalid == "all" else artifacts[invalid][0].name
+        )
+    result = subprocess.run(
+        ["bash", str(CLI), "cleanup"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    for index, (backup, content) in enumerate(artifacts):
+        kept = invalid == "all" or index == (0 if invalid == 1 else 1)
+        assert backup.exists() is kept
+        assert content.exists() is kept
+
+
+def test_restore_keeps_expired_selected_input_during_safety_backup(tmp_path):
+    root, state, environment = _write_runtime(tmp_path)
+    original = _write_restore_input(root)
+    backup = original.with_name("lumoralingo-20200101-restore.sql.gz")
+    original.rename(backup)
+    original.with_name(original.name + ".manifest.json").unlink()
+    manifest = backup.with_name(backup.name + ".manifest.json")
+    manifest.write_text('{"manifest_version":3}\n')
+    os.utime(manifest, (1, 1))
+    result = subprocess.run(
+        ["bash", str(CLI), "restore", str(backup), "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert backup.exists() and manifest.exists()
+    assert (state / "content-rebound").exists()
+
+
+def test_incomplete_restore_retries_when_database_is_absent(tmp_path):
+    root, state, environment = _write_runtime(tmp_path)
+    backup = _write_restore_input(root)
+    (root / "shared/recovery-incomplete").touch()
+    (root / "shared/maintenance/enabled").touch()
+    environment["FAKE_DATABASE_ABSENT"] = "1"
+    environment["FAKE_REVISION_MISSING"] = "1"
+    result = subprocess.run(
+        ["bash", str(CLI), "restore", str(backup), "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "no forensic SQL was available" in result.stderr
+    assert not list((root / "shared/backups").glob("*.forensic.sql.gz"))
+    assert (state / "content-rebound").exists()
+    assert not (root / "shared/recovery-incomplete").exists()
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text()
+    assert log.index("dropdb --if-exists") < log.index("run --rm --no-deps db-admin")
+
+
+def test_incomplete_restore_retries_without_an_alembic_table(tmp_path):
+    root, state, environment = _write_runtime(tmp_path)
+    backup = _write_restore_input(root)
+    (root / "shared/recovery-incomplete").touch()
+    (root / "shared/maintenance/enabled").touch()
+    environment["FAKE_REVISION_MISSING"] = "1"
+    result = subprocess.run(
+        ["bash", str(CLI), "restore", str(backup), "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    forensic = list((root / "shared/backups").glob("*.forensic.sql.gz"))
+    assert len(forensic) == 1
+    assert b"partial schema forensic fixture" in gzip.decompress(
+        forensic[0].read_bytes()
+    )
+    assert not forensic[0].with_name(forensic[0].name + ".manifest.json").exists()
+    assert (state / "content-rebound").exists()
+    assert (root / "shared/maintenance/enabled").exists()
+    assert not (root / "shared/recovery-incomplete").exists()
+
+
+def test_restore_can_stage_cleaned_release_and_hold_maintenance_for_acceptance(
+    tmp_path: Path,
+) -> None:
+    root, state, environment = _write_runtime(tmp_path)
     removed_previous = (root / "previous").resolve()
     (root / "previous").unlink()
     shutil.rmtree(removed_previous)
 
     legacy_root = tmp_path / "legacy-descriptor"
     legacy_manifest = _write_release(legacy_root, "v1.0.0", "r1", "1", "3")
-    backup = root / "shared/backups/restore-input.sql.gz"
-    with gzip.open(backup, "wb") as stream:
-        stream.write(b"SELECT 1;\n")
-    (backup.parent / f"{backup.name}.manifest.json").write_text(
-        "{}\n", encoding="utf-8"
-    )
+    backup = _write_restore_input(root)
 
     result = subprocess.run(
         [
@@ -841,7 +1069,10 @@ def test_restore_can_stage_cleaned_legacy_release(tmp_path: Path) -> None:
     )
     assert (root / "current").resolve().name == "v1.0.0"
     assert (root / "previous").resolve().name == "v2.0.0"
-    assert not (root / "shared/maintenance/enabled").exists()
+    assert (root / "shared/maintenance/enabled").exists()
+    assert not (root / "shared/recovery-incomplete").exists()
+    assert (root / "shared/local-recovery").exists()
+    assert (state / "content-rebound").exists()
 
 
 def test_rollback_backs_up_downgrades_and_swaps_releases(tmp_path: Path) -> None:
@@ -870,7 +1101,7 @@ def test_rollback_backs_up_downgrades_and_swaps_releases(tmp_path: Path) -> None
     )
     assert "PostgreSQL image remains:" in result.stdout
     docker_log = (tmp_path / "docker.log").read_text(encoding="utf-8")
-    assert "validate-backup" in docker_log
+    assert "/runtime/recovery.py validate" in docker_log
     assert "alembic downgrade r1" in docker_log
     assert "up -d --no-build --no-deps dictionary-service app gateway" in docker_log
 

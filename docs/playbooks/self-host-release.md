@@ -309,12 +309,34 @@ sudo lumora restore <backup.sql.gz> \
   --image-archive <images.tar.gz>
 ```
 
-Each backup consists of a PostgreSQL plain-SQL gzip and adjacent manifest. The
-manifest records SHA-256, size, database, Release, Alembic revision, and
-PostgreSQL version. Restore validates the pair, requires the same PostgreSQL
-major, creates a pre-restore safety backup, recreates the canonical database,
-imports with stop-on-error semantics, and selects the exact recorded Release.
-It does not automatically migrate the restored database to the newest Release.
+Runtime 2.3.0 backups include a PostgreSQL plain-SQL gzip, SQL manifest, clip
+archive and adjacent `.sql.gz.content/` directory. The version 3 manifest binds
+SQL SHA-256, Release and revision to the content manifest, which records the full
+managed inventory, required object bytes and allowlisted legacy/upload files.
+Only a verified complete capture receives the completion marker. Source-path,
+capacity, unsettled-publication and unsupported PostgreSQL large-object checks
+run before the dump. Keep `BACKUP_ROOT` outside all application/cache/resource mounts.
+
+Restore verifies all required bytes before replacing SQL, requires the same
+PostgreSQL major, creates a pre-restore safety backup, imports with stop-on-error
+semantics, and selects the exact recorded Release. It stages content without a
+long-running database transaction, then checks the imported inventory, rebinds
+all managed rows to local storage and activates the directory inside the final
+database transaction.
+SQL/update/commit failure preserves or restores prior files and leaves startup
+blocked. The persistent local-recovery marker makes later environment rendering
+force local storage and clear original S3 settings. Source `.env` is preserved.
+
+Complete restore starts App/dictionary for acceptance and keeps maintenance
+enabled. Verify ordinary authenticated login, retained learning state, content
+reads and audio Range access before `lumora resume`. Version 1/2 SQL/clip inputs
+require `--database-only`; App remains stopped and the incomplete marker stays
+present. A retry from incomplete recovery preserves raw forensic SQL without a
+recovery manifest, including when the interrupted database has no Alembic table.
+If the database itself is absent, the CLI reports that no forensic SQL is available
+and continues recreating it from the verified complete input.
+Resume recovery from the verified complete input. Restore does not upgrade to
+the newest Release.
 
 Runtime 2.2.1 schedules backups through the host cron daemon, invoking the same
 `lumora backup --scheduled` command and lifecycle lock as manual backup. The host
@@ -337,31 +359,29 @@ A successful standalone backup restarts only services that were previously
 running and restores the previous maintenance marker. An installation already
 held in maintenance remains there. Failure leaves writers stopped and maintenance
 enabled for diagnosis; it does not silently resume after a partial backup.
-This locking/quiescence boundary is required for complete file recovery; legacy
-SQL/clip manifests remain partial recovery inputs until a complete content
-manifest is also verified.
+The locking/quiescence boundary spans SQL and content export. Operators must
+stop external writers for the entire capture; independent read-only snapshots
+from different instants must not be described as a coordinated live backup.
 
 ### Managed upload backup boundary
 
-Authenticated learning-content imports persist database ownership/status/session
-rows and canonical bytes under
-`shared/data/app/content/library/{books,audiobooks}/managed-uploads`. `lumora
-backup` captures the PostgreSQL rows but **does not** include those files. Treat
-the App data tree as durable state and coordinate its host-level snapshot with
-the SQL backup. Never copy the live PostgreSQL data directory as the database
-half of that snapshot.
+Authenticated learning-content imports persist ownership/status/session rows and
+canonical bytes under `shared/data/app/content/library/{books,audiobooks}/managed-uploads`.
+Complete backup includes these files plus `downloads`, `cache`, `staging`, `review`
+and `book-archive`, including pending upload files. It exports required managed
+local/S3 objects and retains all source rows in the private inventory. It refuses
+private-key paths, symlinks and unknown content roots before archive reads.
+Non-required retired/deleted rows also lose source S3 bindings during restore so
+startup collection cannot reach the original store.
 
-Restoring only SQL can leave rows whose bytes are missing; restoring only files
-can leave unclaimed/orphaned directories. Startup reconciliation fails known
-mismatches closed rather than publishing them, but it is not a substitute for a
-coordinated backup. After a restore, verify upload status, Reading reads,
-authenticated audiobook catalog/player reads, signed media access, and an audio
-Range request before reopening normal traffic. Configuration and API operations
-are documented in `docs/playbooks/content-upload.md`.
+After restore, verify upload status, Reading reads, authenticated audiobook
+catalog/player reads, signed media access and an audio Range request before
+reopening traffic. Configuration and API operations are documented in
+`docs/playbooks/content-upload.md`.
 
 ## Health And Maintenance
 
-A successful install, ordinary update, resume, rollback, or restore verifies:
+A successful install, ordinary update, resume or rollback verifies:
 
 - PostgreSQL, dictionary-service, App, and Gateway container health;
 - App, Gateway, and PostgreSQL container image IDs against selected metadata;
@@ -379,7 +399,9 @@ because they do not mutate the database. If their final ingress or Web-root chec
 fails, the health gate enables maintenance as a fail-closed response. Updates with
 `--keep-maintenance` deliberately stop after internal health; ingress and Web-root
 verification are deferred to explicit `lumora resume` after operator-owned data
-gates.
+gates. Complete restore verifies App and dictionary readiness while maintenance
+stays enabled; business acceptance and the full health/ingress gate run before
+`lumora resume` reopens traffic. An incomplete content recovery blocks resume.
 
 Mutating lifecycle commands and `lumora compose` hold one exclusive host lock.
 A concurrent invocation cannot change lifecycle state; `lumora status` and
@@ -459,21 +481,25 @@ events, and privacy rules.
 | User config         | `shared/.env`                                                        | written once by install; never sourced as shell code |
 | PostgreSQL identity | `shared/runtime.env`                                                 | atomically CLI-managed ref and image ID              |
 | Compose override    | `shared/compose.override.yml`                                        | always preserved and merged                          |
-| App files           | `shared/data/app`                                                    | never deleted or rolled back                         |
-| Managed uploads     | `shared/data/app/content/library/{books,audiobooks}/managed-uploads` | durable; host backup coordinated with SQL            |
+| App files           | `shared/data/app`                                                    | preserved except explicit complete content restore   |
+| Managed uploads     | `shared/data/app/content/library/{books,audiobooks}/managed-uploads` | durable; included in complete SQL/content backup     |
 | PostgreSQL files    | `shared/data/postgres`                                               | PostgreSQL and explicit restore only                 |
 | Resources           | `shared/data/resources`                                              | read-only application mount                          |
 | Dictionaries        | `shared/data/dictionary-artifacts`                                   | read-only dictionary-service mount                   |
 | TLS                 | configured `TLS_CERTS_PATH`                                          | read-only Gateway mount                              |
 | ACME challenges     | `<DATA_ROOT>/acme`                                                   | disposable HTTP-01 webroot                           |
 | Podcast cache       | `shared/cache/podcast`                                               | preserved but disposable                             |
-| SQL backups         | `shared/backups`                                                     | complete gzip/manifest pairs; retention-managed      |
+| Complete backups    | `shared/backups`                                                     | SQL, manifests and content; newest complete retained |
 
 Lifecycle code must not source or rewrite user configuration after install,
 delete volumes, run global Docker prune, or remove protected shared data.
-Database backups do not include App files, resources, dictionaries, TLS data, or
-podcast cache. Operators need host-level backups for those paths and must
-coordinate file and SQL snapshots when database rows refer to uploaded files.
+An explicit complete restore replaces the active content tree with verified
+backup content and preserves its previous directory beside it; it does not
+replace unrelated App files. Complete backups include the supported App content
+tree. Other App files, host
+configuration, resources, dictionaries, TLS data and Gateway podcast cache follow
+the operator's host backup policy. Retention never removes the newest complete
+backup solely because it has expired, and does not prune when none is complete.
 Never copy a live PostgreSQL data directory as an ordinary filesystem backup.
 
 `lumora cleanup` removes only incomplete Release staging, expired complete

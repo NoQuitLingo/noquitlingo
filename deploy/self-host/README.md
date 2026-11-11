@@ -151,7 +151,8 @@ It cannot repair a failed schema migration.
 
 ## Rollback, Backup, And Restore
 
-Runtime 2.2.1 runs scheduled backups through the host cron daemon and the same
+Runtime 2.3.0 creates complete SQL/content backups. Scheduled backups run through
+the host cron daemon and the same
 exclusive lifecycle lock as manual `lumora backup`. Keep host cron running.
 `BACKUP_SCHEDULE` uses host time and five numeric cron fields, defaults to
 `0 2 * * *`, and accepts `disabled`. The CLI maintains a root entry under
@@ -161,8 +162,11 @@ Both backup paths enter maintenance, stop and verify writers, and reject other
 database clients before dumping. Stop any external writers as well. Success
 restores only previously running App/dictionary services and the previous
 maintenance state. Failure keeps maintenance enabled and writers stopped; inspect
-the error before running `lumora resume`. SQL plus the legacy clip archive is
-still a partial recovery artifact until complete content recovery is verified.
+the error before running `lumora resume`. Backup validates source paths and
+capacity, captures SQL, managed local/S3 objects and the legacy content/upload
+tree, then publishes a version 3 manifest after independent hash checks. An
+interrupted export leaves a partial SQL/clip artifact; it never counts as complete.
+Keep `BACKUP_ROOT` separate from application, cache, resource and dictionary mounts.
 
 ```bash
 sudo lumora rollback --dry-run
@@ -184,23 +188,42 @@ sudo lumora restore <backup.sql.gz> \
   --image-archive <matching-images.tar.gz>
 ```
 
-Each SQL gzip backup has a sidecar manifest containing its hash, size, database,
-Release, Alembic revision, and PostgreSQL version. SQL backup does not include
-App files, resources, dictionaries, TLS files, or cache.
-
-Backup pairs use these names:
+Each backup binds its SQL hash, database, Release, Alembic revision and PostgreSQL
+version to verified managed-object bytes and the legacy `library`, `downloads`,
+`cache`, `staging`, `review` and `book-archive` content trees. The content manifest
+also retains logical object identities and source receipts as private recovery
+metadata. Keep all adjacent files together:
 
 ```text
 lumoralingo-<UTC timestamp>-<label>.sql.gz
 lumoralingo-<UTC timestamp>-<label>.sql.gz.manifest.json
+lumoralingo-<UTC timestamp>-<label>.sql.gz.podcast-clips.tar.gz
+lumoralingo-<UTC timestamp>-<label>.sql.gz.content/
 ```
 
-The default schedule is 02:00 UTC with 14-day retention. Configure
-`BACKUP_SCHEDULE` and `BACKUP_RETENTION_DAYS` in `shared/.env`. Restore verifies
-the backup pair, requires the same PostgreSQL major, creates a safety backup of
-the current database, imports with stop-on-error semantics, and selects the
-exact Release recorded by the backup. Updating to a newer Release is a separate
-operation after restore.
+The default schedule is 02:00 in the host timezone with 14-day retention. Configure
+`BACKUP_SCHEDULE` and `BACKUP_RETENTION_DAYS` in `shared/.env`. Retention preserves
+the newest complete backup even when it is older than the configured period.
+Restore verifies every required file before replacing SQL, requires the same
+PostgreSQL major and selects the exact recorded Release. It creates a safety
+backup, imports with stop-on-error semantics, then stages and verifies content
+before activating it. Every managed row is rebound to the canonical local store;
+local recovery mode clears source S3 configuration in generated service files.
+The original operator environment remains preserved.
+
+A successful complete restore starts App and dictionary-service for acceptance
+and **keeps maintenance enabled**. Verify ordinary authenticated login, retained
+learning state, content reads and audio Range access, then run `sudo lumora resume`.
+An incomplete recovery marker blocks startup and resume until complete content
+has been activated. Updating to a newer Release is a separate operation.
+
+Older SQL/clip version 1/2 backups require explicit `--database-only`. This imports
+SQL for diagnosis, retains maintenance and the incomplete marker, and leaves App
+stopped. A retry after an incomplete recovery retains an explicitly partial
+forensic SQL archive without a recovery manifest. This preserves evidence even
+when the interrupted import has no Alembic table. If an earlier attempt already
+dropped the database, the CLI explicitly reports that no forensic SQL is available
+and recreates it from the verified complete input.
 
 ## Status And Compose
 
@@ -420,8 +443,8 @@ publishing an unreachable loopback URL. See
 
 ## Filesystem Backups
 
-`lumora backup` protects only PostgreSQL. Use host snapshots or another backup
-tool for at least:
+`lumora backup` protects PostgreSQL and the supported content tree. Use host
+snapshots or another backup tool for host configuration and other durable files:
 
 ```text
 /opt/lumoralingo/shared/.env
@@ -435,10 +458,11 @@ tool for at least:
 ```
 
 Back up an external `TLS_CERTS_PATH`, such as `/etc/letsencrypt`, separately.
-Coordinate filesystem and SQL backups when database rows refer to uploaded
-files. Do not copy a live PostgreSQL data directory as an ordinary filesystem
-backup; use `lumora backup` or a storage snapshot with PostgreSQL-consistent
-quiescing. ACME challenge files and podcast cache are disposable.
+The content exporter refuses private-key paths, symlinks and unknown content
+roots; host configuration, dictionaries, resources and TLS follow the operator's
+separate backup policy. Do not copy a live PostgreSQL data directory as an ordinary
+filesystem backup; use `lumora backup` or a storage snapshot with PostgreSQL-consistent
+quiescing. ACME challenge files and the Gateway podcast cache are disposable.
 
 ## Failed Operations
 

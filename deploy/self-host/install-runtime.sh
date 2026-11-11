@@ -28,7 +28,8 @@ for required in \
   compose.override.yml.example \
   .env.example \
   scripts/backup.sh \
-  scripts/database.py; do
+  scripts/database.py \
+  scripts/recovery.py; do
   [[ -f "$source_root/$required" ]] || {
     echo "Missing Lumora runtime file: $source_root/$required" >&2
     exit 1
@@ -79,6 +80,7 @@ if [[ "$selected_version" == "$version" && ! -d "$target" ]]; then
   done
   copy_runtime_file "$source_root/scripts/backup.sh" "$staging/scripts/backup.sh"
   copy_runtime_file "$source_root/scripts/database.py" "$staging/scripts/database.py"
+  copy_runtime_file "$source_root/scripts/recovery.py" "$staging/scripts/recovery.py"
   chmod 0755 "$staging" "$staging/scripts"
   chmod 0555 "$staging/lumora" "$staging/scripts/backup.sh"
   mv -- "$staging" "$target"
@@ -105,7 +107,8 @@ if [[ "$selected_version" == "$version" ]]; then
     compose.override.yml.example \
     .env.example \
     scripts/backup.sh \
-    scripts/database.py; do
+    scripts/database.py \
+    scripts/recovery.py; do
     runtime_files_match "$source_root/$required" "$target/$required" || {
       echo "Lumora runtime $version already exists with different content in $required; bump runtime-version." >&2
       exit 1
@@ -119,7 +122,8 @@ for required in \
   compose.https.yml \
   compose.config.yml \
   scripts/backup.sh \
-  scripts/database.py; do
+  scripts/database.py \
+  scripts/recovery.py; do
   [[ -f "$target/$required" ]] || {
     echo "Installed Lumora runtime is incomplete: $target" >&2
     exit 1

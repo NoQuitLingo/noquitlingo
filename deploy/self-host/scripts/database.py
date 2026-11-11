@@ -70,7 +70,13 @@ def settings_environment_names(settings_type) -> set[str]:
     return names
 
 
-def render_environment(document: dict, root: Path, settings_names: set[str]) -> dict:
+def render_environment(
+    document: dict,
+    root: Path,
+    settings_names: set[str],
+    *,
+    local_recovery: bool = False,
+) -> dict:
     values = document["services"]["configuration"]["environment"]
     # `compose config` escapes each literal dollar for a subsequent Compose
     # parse. Undo that serialization exactly once before writing raw env files.
@@ -135,6 +141,19 @@ def render_environment(document: dict, root: Path, settings_names: set[str]) -> 
     # Even if a future Settings model adds operator fields, keep these separate.
     for key in ("DB_USER", "DB_PASSWORD", "DB_NAME", "PGUSER", "PGPASSWORD"):
         app.pop(key, None)
+    s3_names = {
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_BUCKET_NAME",
+        "AWS_ENDPOINT_URL",
+        "AWS_REGION",
+    }
+    if local_recovery:
+        for key in tuple(app):
+            if key.startswith("AWS_"):
+                app[key] = ""
+        app.update({key: "" for key in s3_names})
+        app["CONTENT_STORAGE_BACKEND"] = "local"
     environments = {
         "app.env": app,
         "migrator.env": {"DATABASE_URL": database_url("migrator")},
@@ -152,6 +171,10 @@ def render_environment(document: dict, root: Path, settings_names: set[str]) -> 
             "PGUSER": values["DB_USER"],
             "PGPASSWORD": values["DB_PASSWORD"],
         },
+    }
+    environments["recovery.env"] = {
+        **environments["backup.env"],
+        **{key: "" if local_recovery else values.get(key, "") for key in s3_names},
     }
     rendered = {
         name: env_text(environment) for name, environment in environments.items()
@@ -391,6 +414,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     render = commands.add_parser("render")
     render.add_argument("--root", type=Path, required=True)
+    render.add_argument("--local-recovery", action="store_true")
     configure = commands.add_parser("provision")
     configure.add_argument("--roles", type=Path, required=True)
     args = parser.parse_args()
@@ -402,7 +426,10 @@ def main() -> None:
             from app.config import Settings
 
             result = render_environment(
-                json.load(sys.stdin), args.root, settings_environment_names(Settings)
+                json.load(sys.stdin),
+                args.root,
+                settings_environment_names(Settings),
+                local_recovery=args.local_recovery,
             )
         else:
             result = asyncio.run(provision(args.roles))

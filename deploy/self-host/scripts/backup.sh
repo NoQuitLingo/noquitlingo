@@ -94,15 +94,8 @@ mv "$clip_temporary" "$clip_archive"
 mv "$manifest_temporary" "$manifest"
 trap - EXIT HUP INT TERM
 
-if [ "$retention_days" -gt 0 ]; then
-  find "$backup_dir" -type f -name 'lumoralingo-*.sql.gz.manifest.json' \
-    -mtime "+$retention_days" -print | while IFS= read -r expired_manifest; do
-      expired_backup=${expired_manifest%.manifest.json}
-      [ -f "$expired_backup" ] || continue
-      expired_clip_archive="${expired_backup}.podcast-clips.tar.gz"
-      rm -f "$expired_backup" "$expired_clip_archive" "$expired_manifest"
-    done
-fi
+# Retention belongs to the host CLI after complete content validation. A failed
+# content export must never remove the previous verified recovery artifact.
 
 echo "Database backup complete: $target"
 echo "Podcast Clip archive complete: $clip_archive"

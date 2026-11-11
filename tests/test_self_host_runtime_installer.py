@@ -35,6 +35,7 @@ def test_runtime_source_contains_host_management_files_only() -> None:
         ".env.example",
         "scripts/backup.sh",
         "scripts/database.py",
+        "scripts/recovery.py",
     ):
         assert required in installer
     assert "gateway/" not in installer
@@ -77,6 +78,8 @@ bootstrap_value() {
   esac
 }
 prepare_database_access() { :; }
+verify_backup_destination() { :; }
+verify_recovery_mounts() { :; }
 verify_writers_stopped() { :; }
 verify_database_quiescent() { :; }
 compose_for() {

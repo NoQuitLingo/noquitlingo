@@ -1,6 +1,11 @@
 # Copy this file to compose.override.yml only if you prefer Docker volumes over
 # the default visible bind-mounted directories. Create every external volume
 # before deployment, for example: docker volume create lumoralingo-app-data
+# Complete recovery also requires content-export/content-restore and the clip
+# archiver to address this same App volume (including its content subpaths).
+# Keep /backups host-visible for CLI validation. The CLI rejects mismatched
+# helper storage before a backup or destructive restore; this example is not
+# a complete recovery configuration by itself.
 services:
   app:
     volumes:

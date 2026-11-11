@@ -41,7 +41,13 @@ def test_service_environments_isolate_credentials_and_reuse_role_passwords(tmp_p
     credentials = json.loads((tmp_path / "roles.json").read_text(encoding="utf-8"))
     first = {
         name: (tmp_path / name).read_bytes()
-        for name in ("app.env", "migrator.env", "backup.env", "admin.env")
+        for name in (
+            "app.env",
+            "migrator.env",
+            "backup.env",
+            "admin.env",
+            "recovery.env",
+        )
     }
     database.render_environment(document, tmp_path, fields)
     assert all(
@@ -113,6 +119,36 @@ def test_settings_validation_aliases_are_kept_in_service_environment(tmp_path):
     actual = BackendSettings.model_validate(read_env(tmp_path / "app.env"))
     assert actual.DEEPSEEK_MODEL_NAME == "configured-model"
     assert actual.PREVIEW_DIAGNOSTICS_ENABLED is True
+
+
+def test_recovery_environment_limits_source_credentials_and_keeps_local_mode(tmp_path):
+    values = {
+        "AWS_ACCESS_KEY_ID": "source-access-fixture",
+        "AWS_SECRET_ACCESS_KEY": "source-secret-fixture",
+        "AWS_BUCKET_NAME": "source-bucket-fixture",
+        "AWS_ENDPOINT_URL": "https://source.invalid",
+        "AWS_REGION": "us-east-1",
+        "CONTENT_STORAGE_BACKEND": "s3",
+    }
+    document = configuration(**values)
+    fields = set(values) | {"SECRET_KEY", "PODCAST_INDEX_API_SECRET"}
+    database.render_environment(document, tmp_path, fields)
+    recovery = read_env(tmp_path / "recovery.env")
+    assert recovery["PGUSER"] == "lumora_backup"
+    assert {key: recovery[key] for key in values if key.startswith("AWS_")} == {
+        key: value for key, value in values.items() if key.startswith("AWS_")
+    }
+    assert "SECRET_KEY" not in recovery
+    assert "PODCAST_INDEX_API_SECRET" not in recovery
+    assert "DATABASE_URL" not in recovery
+    for _ in range(2):
+        database.render_environment(document, tmp_path, fields, local_recovery=True)
+        app = read_env(tmp_path / "app.env")
+        assert app["CONTENT_STORAGE_BACKEND"] == "local"
+        assert all(app[key] == "" for key in values if key.startswith("AWS_"))
+        exported = read_env(tmp_path / "recovery.env")
+        assert all(exported[key] == "" for key in values if key.startswith("AWS_"))
+        assert exported["PGUSER"] == "lumora_backup"
 
 
 def test_saved_credentials_cannot_silently_switch_databases(tmp_path):

@@ -169,6 +169,37 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
+  content-export:
+    image: ${APP_IMAGE_REF:?APP_IMAGE_REF must come from the Release}
+    pull_policy: never
+    profiles: [tools]
+    env_file:
+      - path: ${LUMORA_SERVICE_ENV_ROOT:?LUMORA_SERVICE_ENV_ROOT must be set}/recovery.env
+        required: false
+        format: raw
+    volumes:
+      - ${DATA_ROOT:?DATA_ROOT must be configured}/app/content:/var/lib/lumoralingo/content:ro
+      - ${BACKUP_ROOT:?BACKUP_ROOT must be configured}:/backups
+      - ./scripts/recovery.py:/runtime/recovery.py:ro
+    entrypoint: [python, /runtime/recovery.py]
+    logging: *default-logging
+    restart: "no"
+
+  content-restore:
+    image: ${APP_IMAGE_REF:?APP_IMAGE_REF must come from the Release}
+    pull_policy: never
+    profiles: [tools]
+    env_file:
+      - path: ${LUMORA_SERVICE_ENV_ROOT:?LUMORA_SERVICE_ENV_ROOT must be set}/admin.env
+        required: false
+        format: raw
+    volumes:
+      - ${DATA_ROOT:?DATA_ROOT must be configured}/app:/var/lib/lumoralingo
+      - ./scripts/recovery.py:/runtime/recovery.py:ro
+    entrypoint: [python, /runtime/recovery.py]
+    logging: *default-logging
+    restart: "no"
+
   # One-shot tool. Scheduling belongs to the host CLI and lifecycle lock.
   backup-cron:
     image: ${POSTGRES_IMAGE:?POSTGRES_IMAGE must come from runtime.env}

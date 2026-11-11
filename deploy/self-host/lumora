@@ -13,6 +13,8 @@ SHARED_ROOT="$LUMORA_ROOT/shared"
 USER_ENV="$SHARED_ROOT/.env"
 RUNTIME_ENV="$SHARED_ROOT/runtime.env"
 SERVICE_ENV_ROOT="$SHARED_ROOT/service-envs"
+RECOVERY_INCOMPLETE="$SHARED_ROOT/recovery-incomplete"
+LOCAL_RECOVERY="$SHARED_ROOT/local-recovery"
 MAINTENANCE_ROOT="$SHARED_ROOT/maintenance"
 CURRENT_LINK="$LUMORA_ROOT/current"
 PREVIOUS_LINK="$LUMORA_ROOT/previous"
@@ -22,6 +24,7 @@ INSTALLED_RELEASE=
 RESOLVED_MANIFEST=
 RESOLVED_BOOTSTRAP=
 LAST_BACKUP=
+LAST_BACKUP_RESTORABLE=true
 
 cleanup_temporary_files() {
   if [[ -n "$STAGE_PARENT" && -d "$STAGE_PARENT" ]]; then
@@ -39,7 +42,11 @@ finish() {
     echo "Logs:   lumora compose logs --tail=200 app dictionary-service gateway postgres" >&2
     if [[ -n "$LAST_BACKUP" ]]; then
       echo "Safety backup: $LAST_BACKUP" >&2
-      printf "Recover: lumora restore %q --yes\n" "$LAST_BACKUP" >&2
+      if [[ "$LAST_BACKUP_RESTORABLE" == true ]]; then
+        printf "Recover: lumora restore %q --yes\n" "$LAST_BACKUP" >&2
+      else
+        echo "This forensic SQL archive requires manual inspection; recover with the verified complete input." >&2
+      fi
     fi
   fi
   exit "$status"
@@ -84,7 +91,7 @@ Commands:
   resume
   rollback [--dry-run] [--yes]
   backup [--scheduled]
-  restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--yes]
+  restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--database-only] [--yes]
   status [--json]
   cleanup
   reload-tls
@@ -312,11 +319,10 @@ metadata_validate_backup() {
   backup_name=$(basename "$backup")
   docker run --rm \
     -v "$backup_dir:/backup:ro" \
+    -v "$RUNTIME_ROOT/scripts/recovery.py:/runtime/recovery.py:ro" \
     --entrypoint python \
-    "$app_ref" \
-    /app/scripts/self_host_metadata.py validate-backup \
-    --backup "/backup/$backup_name" \
-    --manifest "/backup/$backup_name.manifest.json" >/dev/null
+    "$app_ref" /runtime/recovery.py validate \
+    --backup "/backup/$backup_name" >/dev/null
 }
 
 ensure_image() {
@@ -426,6 +432,8 @@ compose_for() {
 
 prepare_service_environment() {
   local release=$1 app_ref
+  local -a recovery_arguments=()
+  [[ ! -f "$LOCAL_RECOVERY" ]] || recovery_arguments+=(--local-recovery)
   app_ref=$(bootstrap_value "$release" APP_IMAGE_REF) || return $?
   mkdir -p -- "$SERVICE_ENV_ROOT" || return $?
   chmod 0700 "$SERVICE_ENV_ROOT" || return $?
@@ -436,7 +444,7 @@ prepare_service_environment() {
       -v "$RUNTIME_ROOT/scripts/database.py:/runtime/database.py:ro" \
       -v "$SERVICE_ENV_ROOT:/runtime/service-envs" \
       --entrypoint python "$app_ref" /runtime/database.py render \
-      --root /runtime/service-envs >/dev/null
+      --root /runtime/service-envs "${recovery_arguments[@]}" >/dev/null
 }
 
 prepare_database_access() {
@@ -593,7 +601,7 @@ complete_health() {
 
 verify_writers_stopped() {
   local release=$1 containers container running
-  containers=$(compose_for "$release" ps --all --quiet app dictionary-service backup-cron) \
+  containers=$(compose_for "$release" ps --all --quiet app dictionary-service backup-cron content-export content-restore) \
     || fail "Unable to inspect writer containers."
   for container in $containers; do
     running=$(docker inspect --format '{{.State.Running}}' "$container") \
@@ -604,7 +612,7 @@ verify_writers_stopped() {
 
 stop_writers() {
   local release=$1
-  compose_for "$release" stop app dictionary-service backup-cron >/dev/null \
+  compose_for "$release" stop app dictionary-service backup-cron content-export content-restore >/dev/null \
     || fail "Unable to stop writers; backup/migration aborted."
   verify_writers_stopped "$release"
 }
@@ -674,6 +682,7 @@ configure_backup_schedule() {
 
 start_application_services() {
   local release=$1
+  [[ ! -f "$RECOVERY_INCOMPLETE" ]] || fail "Content recovery is incomplete; restore a verified complete backup before starting App."
   prepare_database_access "$release" || return $?
   # Retire any container scheduler left by an older runtime.
   compose_for "$release" stop backup-cron >/dev/null || return $?
@@ -705,35 +714,108 @@ create_shared_directories() {
   chmod 0755 "$MAINTENANCE_ROOT"
 }
 
+verify_backup_destination() {
+  local backup_root path key
+  backup_root=$(absolute_path "$(env_value "$USER_ENV" BACKUP_ROOT)") || return $?
+  [[ "$backup_root" != / ]] || fail "BACKUP_ROOT must be a dedicated backup directory."
+  for key in DATA_ROOT CACHE_ROOT RESOURCE_DATA_PATH DICTIONARY_ARTIFACTS_PATH; do
+    path=$(env_value "$USER_ENV" "$key") || return $?
+    path=$(absolute_path "$path") || return $?
+    if [[ "$backup_root/" == "$path/"* || "$path/" == "$backup_root/"* ]]; then
+      fail "BACKUP_ROOT must be separate from application, cache and resource mounts."
+    fi
+  done
+}
+
+verify_recovery_mounts() {
+  local release=$1 app_ref
+  app_ref=$(bootstrap_value "$release" APP_IMAGE_REF) || return $?
+  compose_for "$release" --profile '*' config --format json \
+    | docker run --rm -i \
+      -v "$RUNTIME_ROOT/scripts/recovery.py:/runtime/recovery.py:ro" \
+      --entrypoint python "$app_ref" /runtime/recovery.py mounts >/dev/null \
+    || fail "App and recovery tools must mount the same content and clip storage."
+}
+
 create_backup() {
-  local release=$1
-  local label=$2
+  local release=$1 label=$2
   local identity_release=${3:-$release}
   local validator_release=${4:-$identity_release}
-  local backup_root output filename release_version expected_revision
+  local backup_root output filename candidate release_version expected_revision
   backup_root=$(env_value "$USER_ENV" BACKUP_ROOT) || fail "BACKUP_ROOT is required."
   release_version=$(bootstrap_value "$identity_release" RELEASE_VERSION)
   expected_revision=$(bootstrap_value "$identity_release" ALEMBIC_REVISION)
   verify_writers_stopped "$release"
+  verify_backup_destination || return $?
+  verify_recovery_mounts "$release" || return $?
   prepare_database_access "$release" || return $?
   verify_database_quiescent "$release"
+  compose_for "$release" run --rm --no-deps content-export preflight \
+    --content-root /var/lib/lumoralingo/content --destination /backups \
+    || fail "Content backup preflight failed."
   if ! output=$(compose_for "$release" run --rm --no-deps \
     -e "BACKUP_LABEL=$label" \
     -e "RELEASE_VERSION=$release_version" \
     -e "EXPECTED_ALEMBIC_REVISION=$expected_revision" \
-    --entrypoint /bin/sh \
-    backup-cron \
-    /usr/local/bin/lumoralingo-backup); then
+    --entrypoint /bin/sh backup-cron /usr/local/bin/lumoralingo-backup); then
     fail "Backup failed."
   fi
   printf '%s\n' "$output"
   filename=$(printf '%s\n' "$output" | sed -n 's|^Database backup complete: /backups/||p' | tail -n 1)
-  [[ -n "$filename" ]] || fail "Backup command did not report its output file."
-  LAST_BACKUP="$backup_root/$filename"
-  [[ -f "$LAST_BACKUP" && -f "$LAST_BACKUP.manifest.json" ]] || fail "Backup files are not visible under BACKUP_ROOT."
+  [[ -n "$filename" && "$filename" == "$(basename "$filename")" && "$filename" == *.sql.gz ]] \
+    || fail "Backup command did not report a safe output filename."
+  candidate="$backup_root/$filename"
+  [[ -f "$candidate" && -f "$candidate.manifest.json" ]] || fail "Backup files are not visible under BACKUP_ROOT."
+  compose_for "$release" run --rm --no-deps content-export capture \
+    --backup "/backups/$filename" --content-root /var/lib/lumoralingo/content \
+    || fail "Content export failed; partial SQL/Clip artifact: $candidate"
   verify_writers_stopped "$release"
   verify_database_quiescent "$release"
-  metadata_validate_backup "$validator_release" "$LAST_BACKUP"
+  metadata_validate_backup "$validator_release" "$candidate" || return $?
+  LAST_BACKUP=$candidate
+  LAST_BACKUP_RESTORABLE=true
+}
+
+create_forensic_backup() {
+  local release=$1 backup_root temporary candidate exists
+  verify_writers_stopped "$release"
+  verify_backup_destination || return $?
+  # A prior dropdb may have completed before createdb failed. Inspect the
+  # maintenance database before provisioning or trying to dump the absent DB.
+  # shellcheck disable=SC2016
+  exists=$(compose_for "$release" exec -T postgres sh -c \
+    'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -At --set=db="$POSTGRES_DB"' \
+    <<< "SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=:'db');") \
+    || fail "Unable to inspect the incomplete recovery database."
+  case "$exists" in
+    f)
+      LAST_BACKUP=
+      LAST_BACKUP_RESTORABLE=false
+      warn "Canonical database is absent; no forensic SQL was available. Retrying the verified complete input."
+      return 0
+      ;;
+    t) ;;
+    *) fail "Unable to determine whether the recovery database exists." ;;
+  esac
+  prepare_database_access "$release" || return $?
+  verify_database_quiescent "$release"
+  backup_root=$(env_value "$USER_ENV" BACKUP_ROOT) || return $?
+  temporary=$(mktemp "$backup_root/.forensic-sql.XXXXXX") || return $?
+  candidate="$backup_root/lumoralingo-$(date -u +%Y%m%dT%H%M%SZ)-$$.forensic.sql.gz"
+  # A partial schema may have no Alembic table. Preserve raw SQL without claiming
+  # a Release/revision or producing a restorable completion manifest.
+  if ! compose_for "$release" run --rm --no-deps --entrypoint /bin/sh \
+    backup-cron -c 'exec pg_dump --no-owner --no-privileges --lock-wait-timeout=5s' \
+    | gzip -c > "$temporary"; then
+    fail "Forensic SQL dump failed; partial evidence retained at $temporary"
+  fi
+  gzip -t "$temporary" || fail "Forensic SQL gzip failed; evidence retained at $temporary"
+  mv -- "$temporary" "$candidate" || return $?
+  LAST_BACKUP=$candidate
+  LAST_BACKUP_RESTORABLE=false
+  verify_writers_stopped "$release"
+  verify_database_quiescent "$release"
+  echo "Forensic SQL archive (partial, no recovery manifest): $candidate"
 }
 
 write_runtime_image() {
@@ -1061,6 +1143,7 @@ cmd_rollback() {
 }
 
 cmd_backup() {
+  [[ ! -f "$RECOVERY_INCOMPLETE" ]] || fail "Finish the incomplete recovery before making a complete backup."
   local label=manual
   if [[ $# -eq 1 && "$1" == --scheduled ]]; then
     label=scheduled
@@ -1090,6 +1173,7 @@ cmd_backup() {
   enable_maintenance
   stop_writers "$release"
   create_backup "$release" "$label" "$identity_release"
+  cleanup_backup_retention "$LAST_BACKUP"
   if [[ ${#running_services[@]} -gt 0 ]]; then
     prepare_database_access "$release" || return $?
     compose_for "$release" up -d --no-build --no-deps "${running_services[@]}"
@@ -1111,19 +1195,16 @@ backup_field() {
   local release=$1
   local backup=$2
   local field=$3
-  local app_ref backup_dir backup_name manifest_name
+  local app_ref backup_dir backup_name
   app_ref=$(bootstrap_value "$release" APP_IMAGE_REF)
   backup_dir=$(dirname "$backup")
   backup_name=$(basename "$backup")
-  manifest_name="$backup_name.manifest.json"
   docker run --rm \
     -v "$backup_dir:/backup:ro" \
+    -v "$RUNTIME_ROOT/scripts/recovery.py:/runtime/recovery.py:ro" \
     --entrypoint python \
-    "$app_ref" \
-    /app/scripts/self_host_metadata.py backup-field \
-    --backup "/backup/$backup_name" \
-    --manifest "/backup/$manifest_name" \
-    --field "$field"
+    "$app_ref" /runtime/recovery.py field \
+    --backup "/backup/$backup_name" --field "$field"
 }
 
 restore_podcast_clip_assets() {
@@ -1164,7 +1245,7 @@ restore_podcast_clip_assets() {
 }
 
 cmd_restore() {
-  local backup='' release_manifest='' image_archive='' auto_yes=false
+  local backup='' release_manifest='' image_archive='' auto_yes=false database_only=false
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --release)
@@ -1178,6 +1259,7 @@ cmd_restore() {
         image_archive=$1
         ;;
       --yes) auto_yes=true ;;
+      --database-only) database_only=true ;;
       -*) fail "Unknown restore option: $1" ;;
       *)
         [[ -z "$backup" ]] || fail "restore accepts one backup."
@@ -1187,7 +1269,7 @@ cmd_restore() {
     shift
   done
   [[ -n "$backup" ]] || fail \
-    "Usage: lumora restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--yes]"
+    "Usage: lumora restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--database-only] [--yes]"
   prepare_common_tools
   ensure_runtime_postgres_identity
   backup=$(absolute_path "$backup")
@@ -1198,14 +1280,24 @@ cmd_restore() {
   validate_release_path "$source"
   ensure_release_images "$source"
   metadata_validate_user_env "$source" "$USER_ENV"
-  actual_revision=$(observed_revision "$source") || fail "Unable to read the active Alembic revision."
-  backup_identity=$(release_for_revision "$source" "$actual_revision") || fail \
-    "Active Alembic revision $actual_revision does not match current or previous Release."
+  verify_recovery_mounts "$source" || return $?
+  if [[ -f "$RECOVERY_INCOMPLETE" ]]; then
+    backup_identity=$source
+  else
+    actual_revision=$(observed_revision "$source") || fail "Unable to read the active Alembic revision."
+    backup_identity=$(release_for_revision "$source" "$actual_revision") || fail \
+      "Active Alembic revision $actual_revision does not match current or previous Release."
+  fi
   ensure_release_images "$backup_identity"
   backup_manifest_version=$(backup_field "$source" "$backup" manifest_version)
   target_version=$(backup_field "$source" "$backup" release_version)
   target_revision=$(backup_field "$source" "$backup" alembic_revision)
   backup_major=$(backup_field "$source" "$backup" postgres_major)
+  if [[ "$backup_manifest_version" == 3 ]]; then
+    metadata_validate_backup "$source" "$backup" || fail "Complete content verification failed before restore."
+  elif [[ "$database_only" != true ]]; then
+    fail "SQL/Clip-only backups require --database-only; application startup will remain blocked."
+  fi
   if [[ "$backup_manifest_version" == 2 ]]; then
     clip_archive_filename=$(backup_field "$source" "$backup" clip_archive_filename)
   fi
@@ -1235,9 +1327,15 @@ cmd_restore() {
 
   enable_maintenance
   stop_writers "$source"
-  create_backup "$source" "pre-restore-$target_version" "$backup_identity"
-  local safety_backup=$LAST_BACKUP
+  if [[ -f "$RECOVERY_INCOMPLETE" ]]; then
+    create_forensic_backup "$source"
+  else
+    create_backup "$source" "pre-restore-$target_version" "$backup_identity" "$backup_identity"
+  fi
+  local safety_backup=${LAST_BACKUP:-unavailable}
   echo "Safety backup: $safety_backup"
+  [[ "$LAST_BACKUP_RESTORABLE" == true ]] || warn "Retrying incomplete recovery; forensic SQL is partial or unavailable."
+  touch "$RECOVERY_INCOMPLETE" "$LOCAL_RECOVERY"
   if [[ "$(readlink -f -- "$source")" != "$(readlink -f -- "$target")" ]]; then
     select_target_release "$target"
   fi
@@ -1251,16 +1349,26 @@ cmd_restore() {
     'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null \
     || fail "Database restore failed. Safety backup: $safety_backup"
   [[ "$(observed_revision "$target")" == "$target_revision" ]] || fail "Restored Alembic revision is incorrect. Safety backup: $safety_backup"
-  if [[ "$backup_manifest_version" == 2 ]]; then
-    restore_podcast_clip_assets \
-      "$backup" "$clip_archive_filename" "$safety_backup"
+  if [[ "$backup_manifest_version" == 3 && "$database_only" == false ]]; then
+    prepare_database_access "$target" || fail "Restored database provisioning failed."
+    verify_database_quiescent "$target"
+    compose_for "$target" run --rm --no-deps \
+      -v "$(dirname "$backup"):/backup:ro" content-restore restore \
+      --backup "/backup/$(basename "$backup")" --content-root /var/lib/lumoralingo/content \
+      || fail "Complete content restore failed. Safety backup: $safety_backup"
+    verify_database_quiescent "$target"
+    rm -f -- "$RECOVERY_INCOMPLETE"
+    start_application_services "$target"
+    wait_for_service "$target" app 180 || fail "Restored App health failed."
+    wait_for_service "$target" dictionary-service 180 || fail "Restored dictionary health failed."
+    echo "Restored $backup and selected $target_version; maintenance remains enabled."
+    echo "Verify authenticated learning/content/audio flows, then run lumora resume."
   else
-    warn "Legacy backup has no Podcast Clip archive; existing Clip files were preserved."
+    if [[ "$backup_manifest_version" == 2 ]]; then
+      restore_podcast_clip_assets "$backup" "$clip_archive_filename" "$safety_backup"
+    fi
+    echo "Imported database-only recovery; maintenance and the incomplete marker remain enabled."
   fi
-  start_application_services "$target"
-  complete_health "$target"
-  cleanup_releases
-  echo "Restored $backup and selected $target_version."
 }
 
 json_escape() {
@@ -1306,9 +1414,8 @@ latest_complete_backup() {
   for manifest in "$backup_root"/lumoralingo-*.sql.gz.manifest.json; do
     backup=${manifest%.manifest.json}
     [[ -f "$backup" ]] || continue
-    if grep -Eq '"manifest_version"[[:space:]]*:[[:space:]]*2' "$manifest"; then
-      [[ -f "$backup.podcast-clips.tar.gz" ]] || continue
-    fi
+    grep -Eq '"manifest_version"[[:space:]]*:[[:space:]]*3([[:space:],}]|$)' "$manifest" || continue
+    [[ -f "$backup.podcast-clips.tar.gz" && -f "$backup.content/manifest.json" ]] || continue
     if [[ -z "$latest" || "$backup" > "$latest" ]]; then
       latest=$backup
     fi
@@ -1414,24 +1521,40 @@ cmd_status() {
   fi
 }
 
+cleanup_backup_retention() {
+  local latest=${1:-} backup_root retention release manifest candidate local_backup
+  backup_root=$(env_value "$USER_ENV" BACKUP_ROOT || true)
+  retention=$(env_value "$USER_ENV" BACKUP_RETENTION_DAYS || true)
+  [[ -n "$backup_root" && "$retention" =~ ^[0-9]+$ && "$retention" -gt 0 ]] || return 0
+  verify_backup_destination || return $?
+  if [[ -z "$latest" ]]; then
+    release=$(current_release) || return 0
+    # Status is a cheap metadata observation; destructive retention needs an
+    # independently verified survivor, even when the newest artifact is corrupt.
+    while IFS= read -r manifest; do
+      candidate=${manifest%.manifest.json}
+      if metadata_validate_backup "$release" "$candidate" >/dev/null 2>&1; then
+        latest=$candidate
+        break
+      fi
+    done < <(find "$backup_root" -maxdepth 1 -type f -name 'lumoralingo-*.sql.gz.manifest.json' -print | sort -r)
+  fi
+  [[ -n "$latest" ]] || return 0
+  find "$backup_root" -maxdepth 1 -type f -name 'lumoralingo-*.sql.gz.manifest.json' \
+    -mtime "+$retention" -print | while IFS= read -r manifest; do
+      local_backup=${manifest%.manifest.json}
+      [[ "$local_backup" != "$latest" ]] || continue
+      rm -f -- "$manifest" || return $?
+      rm -rf -- "$local_backup.content" || return $?
+      rm -f -- "$local_backup" "$local_backup.podcast-clips.tar.gz" || return $?
+    done
+}
+
 cmd_cleanup() {
   [[ $# -eq 0 ]] || fail "cleanup accepts no arguments."
   cleanup_releases
   rm -rf -- "$LUMORA_ROOT"/.release.* 2>/dev/null || true
-  local backup_root retention
-  backup_root=$(env_value "$USER_ENV" BACKUP_ROOT || true)
-  retention=$(env_value "$USER_ENV" BACKUP_RETENTION_DAYS || true)
-  if [[ -n "$backup_root" && "$retention" =~ ^[0-9]+$ && "$retention" -gt 0 ]]; then
-    find "$backup_root" -type f -name 'lumoralingo-*.sql.gz.manifest.json' \
-      -mtime "+$retention" -print | while IFS= read -r manifest; do
-        local_backup=${manifest%.manifest.json}
-        [[ -f "$local_backup" ]] || continue
-        rm -f -- \
-          "$local_backup" \
-          "$local_backup.podcast-clips.tar.gz" \
-          "$manifest"
-      done
-  fi
+  cleanup_backup_retention
   echo "LumoraLingo cleanup complete."
 }
 
@@ -1454,6 +1577,12 @@ cmd_compose() {
   local release
   release=$(current_release) || fail "No current Release is selected."
   [[ $# -gt 0 ]] || fail "compose requires Docker Compose arguments."
+  if [[ -f "$RECOVERY_INCOMPLETE" ]]; then
+    case "$1" in
+      ps|logs|config|top|version|images|exec) ;;
+      *) fail "Content recovery is incomplete; Compose startup is blocked." ;;
+    esac
+  fi
   prepare_service_environment "$release" || return $?
   compose_for "$release" "$@"
 }
