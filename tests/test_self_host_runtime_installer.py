@@ -68,7 +68,11 @@ def test_cross_revision_update_uses_target_backup_validator(tmp_path: Path) -> N
     script = r"""
 source "$1"
 env_value() {
-  printf '%s\n' "$TEST_BACKUP_ROOT"
+  case "$2" in
+    BACKUP_ROOT) printf '%s\n' "$TEST_BACKUP_ROOT" ;;
+    BACKUP_INCLUDE_CONTENT) printf '%s\n' true ;;
+    *) return 1 ;;
+  esac
 }
 bootstrap_value() {
   case "$2" in
@@ -108,6 +112,55 @@ create_backup "/releases/source" "pre-update-v2.0.0" \
         'create_backup "$source" "pre-update-$target_version" "$source" "$target"'
         in lumora_source
     )
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The runtime targets Linux Bash.")
+def test_retention_keeps_latest_database_and_latest_complete_backups(tmp_path):
+    backup_root = tmp_path / "backups"
+    backup_root.mkdir()
+    names = [
+        "lumoralingo-20000101-obsolete.sql.gz",
+        "lumoralingo-20000102-complete.sql.gz",
+        "lumoralingo-20000103-database.sql.gz",
+    ]
+    for name in names:
+        for suffix in ("", ".manifest.json", ".podcast-clips.tar.gz"):
+            path = backup_root / (name + suffix)
+            path.write_bytes(b"retention fixture")
+            os.utime(path, (946684800, 946684800))
+    library = _write_sourceable_lumora(tmp_path)
+    script = r"""
+source "$1"
+env_value() {
+  case "$2" in
+    BACKUP_ROOT) printf '%s\n' "$TEST_BACKUP_ROOT" ;;
+    BACKUP_RETENTION_DAYS) printf '%s\n' 14 ;;
+    *) return 1 ;;
+  esac
+}
+verify_backup_destination() { :; }
+current_release() { printf '%s\n' /release; }
+metadata_validate_backup() { [[ "$2" == "$TEST_COMPLETE_BACKUP" ]]; }
+cleanup_backup_retention "$TEST_LATEST_BACKUP"
+"""
+    result = subprocess.run(
+        ["bash", "-c", script, "lumora-test", str(library)],
+        env={
+            **os.environ,
+            "LUMORA_ROOT": str(tmp_path / "lumora"),
+            "LUMORA_RUNTIME_ROOT": str(RUNTIME_SOURCE),
+            "TEST_BACKUP_ROOT": str(backup_root),
+            "TEST_COMPLETE_BACKUP": str(backup_root / names[1]),
+            "TEST_LATEST_BACKUP": str(backup_root / names[2]),
+        },
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert sorted(path.name for path in backup_root.glob("*.sql.gz")) == names[1:]
+    assert not (backup_root / (names[0] + ".manifest.json")).exists()
+    assert not (backup_root / (names[0] + ".podcast-clips.tar.gz")).exists()
 
 
 @pytest.mark.skipif(os.name == "nt", reason="The runtime targets Linux Bash.")

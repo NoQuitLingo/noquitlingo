@@ -383,6 +383,49 @@ def test_backup_stops_writers_and_restores_prior_state(tmp_path, scheduled, held
     )
 
 
+def test_database_backup_skips_content_and_keeps_existing_storage(tmp_path):
+    root, _state, environment = _write_runtime(tmp_path)
+    with (root / "shared/.env").open("a", encoding="utf-8") as stream:
+        stream.write("\nBACKUP_INCLUDE_CONTENT=false\n")
+    environment["FAKE_RESTORE_MANIFEST_VERSION"] = "2"
+    # Any accidental export would fail, instead of quietly using a mock success.
+    environment["FAKE_CONTENT_PREFLIGHT_FAIL"] = "1"
+    environment["FAKE_CONTENT_EXPORT_FAIL"] = "1"
+    result = subprocess.run(
+        ["bash", str(CLI), "backup"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "database and Podcast Clips" in result.stdout
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert "backup-cron /usr/local/bin/lumoralingo-backup" in log
+    assert "content-export preflight" not in log
+    assert "content-export capture" not in log
+    assert "--field manifest_version" in log
+    assert not (root / "shared/maintenance/enabled").exists()
+
+
+def test_unknown_backup_scope_aborts_before_dump(tmp_path):
+    root, _state, environment = _write_runtime(tmp_path)
+    with (root / "shared/.env").open("a", encoding="utf-8") as stream:
+        stream.write("\nBACKUP_INCLUDE_CONTENT=unknown\n")
+    result = subprocess.run(
+        ["bash", str(CLI), "backup"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "BACKUP_INCLUDE_CONTENT must be true or false" in result.stderr
+    log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert "backup-cron /usr/local/bin/lumoralingo-backup" not in log
+    assert (root / "shared/maintenance/enabled").exists()
+
+
 @pytest.mark.parametrize(
     "failure", ["FAKE_STOP_FAIL", "FAKE_WRITER_STILL_RUNNING", "FAKE_DATABASE_CLIENTS"]
 )

@@ -741,18 +741,28 @@ create_backup() {
   local release=$1 label=$2
   local identity_release=${3:-$release}
   local validator_release=${4:-$identity_release}
-  local backup_root output filename candidate release_version expected_revision
+  local backup_root output filename candidate release_version expected_revision include_content
   backup_root=$(env_value "$USER_ENV" BACKUP_ROOT) || fail "BACKUP_ROOT is required."
+  include_content=$(env_value "$USER_ENV" BACKUP_INCLUDE_CONTENT || true)
+  include_content=${include_content:-true}
+  case "$include_content" in
+    true|false) ;;
+    *) fail "BACKUP_INCLUDE_CONTENT must be true or false." ;;
+  esac
   release_version=$(bootstrap_value "$identity_release" RELEASE_VERSION)
   expected_revision=$(bootstrap_value "$identity_release" ALEMBIC_REVISION)
   verify_writers_stopped "$release"
   verify_backup_destination || return $?
-  verify_recovery_mounts "$release" || return $?
+  if [[ "$include_content" == true ]]; then
+    verify_recovery_mounts "$release" || return $?
+  fi
   prepare_database_access "$release" || return $?
   verify_database_quiescent "$release"
-  compose_for "$release" run --rm --no-deps content-export preflight \
-    --content-root /var/lib/lumoralingo/content --destination /backups \
-    || fail "Content backup preflight failed."
+  if [[ "$include_content" == true ]]; then
+    compose_for "$release" run --rm --no-deps content-export preflight \
+      --content-root /var/lib/lumoralingo/content --destination /backups \
+      || fail "Content backup preflight failed."
+  fi
   if ! output=$(compose_for "$release" run --rm --no-deps \
     -e "BACKUP_LABEL=$label" \
     -e "RELEASE_VERSION=$release_version" \
@@ -766,12 +776,18 @@ create_backup() {
     || fail "Backup command did not report a safe output filename."
   candidate="$backup_root/$filename"
   [[ -f "$candidate" && -f "$candidate.manifest.json" ]] || fail "Backup files are not visible under BACKUP_ROOT."
-  compose_for "$release" run --rm --no-deps content-export capture \
-    --backup "/backups/$filename" --content-root /var/lib/lumoralingo/content \
-    || fail "Content export failed; partial SQL/Clip artifact: $candidate"
+  if [[ "$include_content" == true ]]; then
+    compose_for "$release" run --rm --no-deps content-export capture \
+      --backup "/backups/$filename" --content-root /var/lib/lumoralingo/content \
+      || fail "Content export failed; partial SQL/Clip artifact: $candidate"
+    metadata_validate_backup "$validator_release" "$candidate" || return $?
+  else
+    [[ "$(backup_field "$validator_release" "$candidate" manifest_version)" == 2 ]] \
+      || fail "Database and Podcast Clip backup verification failed."
+    echo "Backup scope: database and Podcast Clips; existing local and S3 content was not copied."
+  fi
   verify_writers_stopped "$release"
   verify_database_quiescent "$release"
-  metadata_validate_backup "$validator_release" "$candidate" || return $?
   LAST_BACKUP=$candidate
   LAST_BACKUP_RESTORABLE=true
 }
@@ -1522,28 +1538,27 @@ cmd_status() {
 }
 
 cleanup_backup_retention() {
-  local latest=${1:-} backup_root retention release manifest candidate local_backup
+  local latest=${1:-} backup_root retention release manifest candidate local_backup latest_complete=''
   backup_root=$(env_value "$USER_ENV" BACKUP_ROOT || true)
   retention=$(env_value "$USER_ENV" BACKUP_RETENTION_DAYS || true)
   [[ -n "$backup_root" && "$retention" =~ ^[0-9]+$ && "$retention" -gt 0 ]] || return 0
   verify_backup_destination || return $?
-  if [[ -z "$latest" ]]; then
-    release=$(current_release) || return 0
-    # Status is a cheap metadata observation; destructive retention needs an
-    # independently verified survivor, even when the newest artifact is corrupt.
-    while IFS= read -r manifest; do
-      candidate=${manifest%.manifest.json}
-      if metadata_validate_backup "$release" "$candidate" >/dev/null 2>&1; then
-        latest=$candidate
-        break
-      fi
-    done < <(find "$backup_root" -maxdepth 1 -type f -name 'lumoralingo-*.sql.gz.manifest.json' -print | sort -r)
-  fi
+  release=$(current_release) || return 0
+  # Preserve the newest independently verified complete backup even when a
+  # newer database/Clip-only backup is selected for the current installation.
+  while IFS= read -r manifest; do
+    candidate=${manifest%.manifest.json}
+    if metadata_validate_backup "$release" "$candidate" >/dev/null 2>&1; then
+      latest_complete=$candidate
+      break
+    fi
+  done < <(find "$backup_root" -maxdepth 1 -type f -name 'lumoralingo-*.sql.gz.manifest.json' -print | sort -r)
+  latest=${latest:-$latest_complete}
   [[ -n "$latest" ]] || return 0
   find "$backup_root" -maxdepth 1 -type f -name 'lumoralingo-*.sql.gz.manifest.json' \
     -mtime "+$retention" -print | while IFS= read -r manifest; do
       local_backup=${manifest%.manifest.json}
-      [[ "$local_backup" != "$latest" ]] || continue
+      [[ "$local_backup" != "$latest" && "$local_backup" != "$latest_complete" ]] || continue
       rm -f -- "$manifest" || return $?
       rm -rf -- "$local_backup.content" || return $?
       rm -f -- "$local_backup" "$local_backup.podcast-clips.tar.gz" || return $?

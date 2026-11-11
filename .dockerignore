@@ -17,6 +17,7 @@ __pycache__
 .coverage
 htmlcov
 .local/
+.argent/
 dist
 build
 *.egg-info

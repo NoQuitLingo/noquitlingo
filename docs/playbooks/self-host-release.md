@@ -309,8 +309,19 @@ sudo lumora restore <backup.sql.gz> \
   --image-archive <images.tar.gz>
 ```
 
-Runtime 2.3.0 backups include a PostgreSQL plain-SQL gzip, SQL manifest, clip
-archive and adjacent `.sql.gz.content/` directory. The version 3 manifest binds
+Runtime 2.3.3 supports `BACKUP_INCLUDE_CONTENT=false` in the operator-owned
+`shared/.env`. This applies to update safety backups, manual backups and scheduled
+backups: capture and verify PostgreSQL SQL plus Podcast Clips, while leaving
+existing local books and S3 objects in place. It avoids downloading S3 books merely
+to update the application. This backup depends on the original content storage;
+it is not an independent offline recovery set. The default remains `true`.
+The newest verified complete backup is retained even when newer SQL/Clip-only
+backups exist. Restoring SQL/Clip-only material still requires `--database-only`
+and leaves App blocked for operator verification; it never silently claims that
+content has been restored.
+
+With content included, Runtime 2.3.0 and newer backups include a PostgreSQL
+plain-SQL gzip, SQL manifest, clip archive and adjacent `.sql.gz.content/` directory. The version 3 manifest binds
 SQL SHA-256, Release and revision to the content manifest, which records the full
 managed inventory, required object bytes and allowlisted legacy/upload files.
 Only a verified complete capture receives the completion marker. Source-path,
