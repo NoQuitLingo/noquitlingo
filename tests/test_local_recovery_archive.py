@@ -285,6 +285,9 @@ def _record_older_schema(database, revision):
         if revision < 7:
             db.execute("DROP TABLE content_upload_claims")
             db.execute("DROP TABLE content_upload_assets")
+        if revision < 34:
+            db.execute("DROP TABLE extension_authorization_codes")
+            db.execute("DROP TABLE extension_sessions")
         if revision < 33:
             db.execute("ALTER TABLE source_items DROP COLUMN catalog_metadata_json")
         if revision < 32:
@@ -343,7 +346,7 @@ def _record_older_schema(database, revision):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "revision", [3, 4, 5, 28, 29, 30, 31, 32, LOCAL_SCHEMA_REVISIONS[-1][0]]
+    "revision", [3, 4, 5, 28, 29, 30, 31, 32, 33, 34, LOCAL_SCHEMA_REVISIONS[-1][0]]
 )
 async def test_coordinator_installs_identity_notes_outbox_and_owned_content(
     recovery_source,

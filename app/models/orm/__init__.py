@@ -10,6 +10,10 @@ from app.models.usage.orm import (  # noqa: F401
     UsageSubject,
 )
 from app.models.auth.account_deletion_orm import AccountDeletion
+from app.models.auth.extension_auth_orm import (  # noqa: F401
+    ExtensionAuthorizationCode,
+    ExtensionSession,
+)
 from app.models.content.audiobook_orm import (
     AudiobookFeed,
     AudiobookFeedAlias,

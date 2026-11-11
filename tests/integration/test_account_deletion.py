@@ -2,6 +2,7 @@
 """Real SQL/auth account-erasure contracts; PostgreSQL runs when configured."""
 
 from types import SimpleNamespace
+from datetime import timedelta
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -15,8 +16,12 @@ from app.api.routers.core.auth import router
 from app.app_factory import register_exception_handlers
 from app.core.db import Base, get_async_session_factory, get_db
 from app.core.datetime_utils import utc_now
-from app.db.account_deletion_v1 import ACCOUNT_TABLES, install_account_write_fences
+from app.db.extension_auth_v1 import ACCOUNT_TABLES, install_account_write_fences
 from app.models.orm import User, UserPreference, LibraryEntry, ContentSource, SourceItem
+from app.models.auth.extension_auth_orm import (
+    ExtensionAuthorizationCode,
+    ExtensionSession,
+)
 from app.services.core.account_deletion import AccountDeletions
 from app.services.core.account_write_guard import AccountWriteContextMiddleware
 from app.services.core.auth import create_token_pair, get_password_hash
@@ -135,6 +140,33 @@ async def test_erasure_is_password_confirmed_isolated_and_permanent(deletion_run
     assert wrong.status_code == 400
     assert wrong.json()["error"] == "account.deletion.password"
     assert (await client.get("/api/auth/me", headers=headers)).status_code == 200
+    async with sessions() as db:
+        for uid in (alice, bob):
+            db.add(
+                ExtensionAuthorizationCode(
+                    digest=str(uid).zfill(64),
+                    request_id=uuid4().hex,
+                    user_id=uid,
+                    token_version=0,
+                    client_id="extension-test",
+                    redirect_uri="https://example.test/callback",
+                    code_challenge="c" * 43,
+                    expires_at=utc_now() + timedelta(minutes=1),
+                )
+            )
+            db.add(
+                ExtensionSession(
+                    id=uuid4().hex,
+                    user_id=uid,
+                    token_version=0,
+                    client_id="extension-test",
+                    redirect_uri="https://example.test/callback",
+                    refresh_digest="d" * 64,
+                    created_at=utc_now(),
+                    expires_at=utc_now() + timedelta(days=1),
+                )
+            )
+        await db.commit()
     payload = command()
     response = await client.post(
         "/api/auth/account-deletion", headers=headers, json=payload
@@ -171,6 +203,10 @@ async def test_erasure_is_password_confirmed_isolated_and_permanent(deletion_run
         assert list(await db.scalars(select(UserPreference.user_id))) == [str(bob)]
         assert await db.get(SourceItem, item_id) is not None
         assert list(await db.scalars(select(LibraryEntry.user_id))) == [str(bob)]
+        assert list(await db.scalars(select(ExtensionAuthorizationCode.user_id))) == [
+            bob
+        ]
+        assert list(await db.scalars(select(ExtensionSession.user_id))) == [bob]
         for name in ("user_goals", "user_calibrations"):
             assert await db.scalar(text(f"SELECT count(*) FROM {name}")) == 0
     async with sessions() as db:

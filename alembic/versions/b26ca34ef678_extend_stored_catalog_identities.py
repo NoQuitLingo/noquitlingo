@@ -1,7 +1,7 @@
 """Keep legacy book identities in the existing small stored catalog.
 
 Revision ID: b26ca34ef678
-Revises: a15b923de567
+Revises: f1a7c8e90b24
 """
 
 from alembic import op
@@ -12,7 +12,7 @@ from app.db.source_item_catalog_v2 import (
 )
 
 revision = "b26ca34ef678"
-down_revision = "a15b923de567"
+down_revision = "f1a7c8e90b24"
 branch_labels = None
 depends_on = None
 

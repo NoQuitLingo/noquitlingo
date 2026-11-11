@@ -4,12 +4,20 @@ import { getAuthSessionScope } from "../../api/auth";
 import { EmailVerificationCard } from "./EmailVerificationCard";
 
 /** Verification-only sessions never mount the requested learning subtree. */
-export function EmailVerificationGate() {
+export function EmailVerificationGate({
+  compact = false,
+}: { compact?: boolean } = {}) {
   const { t } = useI18n();
   const auth = useAuth();
   const scope = getAuthSessionScope();
   return (
-    <main className="flex min-h-screen items-center justify-center bg-surface-canvas p-4">
+    <div
+      className={
+        compact
+          ? ""
+          : "flex min-h-screen items-center justify-center bg-surface-canvas p-4"
+      }
+    >
       <div className="w-full max-w-md space-y-4">
         {auth?.user && scope ? (
           <EmailVerificationCard
@@ -30,6 +38,6 @@ export function EmailVerificationGate() {
           {t("auth:account.actions.logOut")}
         </button>
       </div>
-    </main>
+    </div>
   );
 }

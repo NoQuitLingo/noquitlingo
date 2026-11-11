@@ -22,6 +22,10 @@ import {
 } from "./context/DesktopRuntimeContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { isAddAccountLoginMode } from "./views/auth/loginRouteMode";
+import {
+  EXTENSION_AUTH_PATH,
+  extensionContinuation,
+} from "./views/auth/extensionAuthorization";
 import DesktopFirstRun from "./components/desktop/DesktopFirstRun";
 import { AuthenticatedWebContentUploadProvider } from "./features/content-upload/ContentUploadExperience";
 
@@ -31,6 +35,10 @@ const LoginPage = lazy(() =>
 );
 const RegisterPage = lazy(() =>
   import("./views/auth").then((mod) => ({ default: mod.RegisterPage })),
+);
+
+const ExtensionAuthorizationPage = lazy(
+  () => import("./views/auth/ExtensionAuthorizationPage"),
 );
 
 // Main Pages
@@ -158,11 +166,15 @@ function PublicRoute({ children }: { children: ReactNode }) {
     );
   }
 
+  const continuation = extensionContinuation(location.search);
+  if (continuation && !continuation.transaction) {
+    return <Navigate to={continuation.path} replace />;
+  }
   if (
     (isAuthenticated || hasRetainedLocalAccess) &&
     !isAddAccountLoginMode(location.search)
   ) {
-    return <Navigate to="/nav" replace />;
+    return <Navigate to={continuation?.path ?? "/nav"} replace />;
   }
 
   return children;
@@ -205,6 +217,11 @@ function AppRoutes() {
               <RegisterPage />
             </PublicRoute>
           }
+        />
+
+        <Route
+          path={EXTENSION_AUTH_PATH}
+          element={<ExtensionAuthorizationPage />}
         />
 
         {/* Protected routes */}

@@ -220,7 +220,8 @@ Recovery accepts genuine revision-32 archives without the new column and
 upgrades them through the normal owner after installation. Downgrade drops only
 the derived catalog column; authoritative metadata and references are retained.
 
-Alembic `b26ca34ef678` follows `a15b923de567`; Local-Only revision 34
+Alembic `b26ca34ef678` follows the already deployed extension authorization
+revision `f1a7c8e90b24` (itself after `a15b923de567`); Local-Only revision 35
 (`source-item-catalog-identities-v2`) runs `app/db/source_item_catalog_v2.py`.
 It extends that same column with `book_id`, `indexed_pdf_item_id` and `text_hash`
 so legacy identity predicates and ranking no longer parse large item metadata.
@@ -235,7 +236,7 @@ downgrade and re-upgrade on the retained database; compare original item fields,
 children, constraints and indexes. Existing revision-33 recovery archives remain
 valid and advance through the ordinary schema owner.
 
-Alembic `c37db45fa789` / Local-Only revision 35 adds the canonical text-ID
+Alembic `c37db45fa789` / Local-Only revision 36 adds the canonical text-ID
 expression index for podcast activity joins. PostgreSQL includes `feed_id` and
 runs `ANALYZE podcast_episodes` after creation; SQLite uses the same CAST key
 without INCLUDE. This index-only migration preserves episode identities and
@@ -244,7 +245,7 @@ learning rows. Its downgrade removes only the new index. See the
 
 ### Redundant automatically named indexes
 
-Alembic `d48ec560b89a` / Local-Only revision 36 removes six `ix_` indexes
+Alembic `d48ec560b89a` / Local-Only revision 37 removes six `ix_` indexes
 whose explicit `idx_` counterparts have the same keys and uniqueness:
 `aui_inputs.session_id`, `context_explanation_cache.cache_key`,
 `context_resources.word`, `podcast_episodes.guid`,
