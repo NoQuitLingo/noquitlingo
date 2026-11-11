@@ -1900,23 +1900,46 @@ describe("BooksLibraryScreen", () => {
     expect(ancestorTypes).not.toContain("Animated.View");
   });
 
-  it("refreshes the reading shelf scope when PDF items are present", async () => {
+  it("refreshes book and PDF shelf data without starting indexing or extra status polling", async () => {
+    vi.useFakeTimers();
     await renderSourcesScreen();
+    const initialReads =
+      sourcesScreenMocks.getLocalSourceLibrary.mock.calls.length;
+    const initialStatusReads =
+      sourcesScreenMocks.getContentIndexStatus.mock.calls.length;
+    sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
+      ...localLibrary,
+      sources: localLibrary.sources.map((source) => ({
+        ...source,
+        items: source.items.map((item) =>
+          item.item_id === "book-one"
+            ? { ...item, title: "Refreshed Book" }
+            : item,
+        ),
+      })),
+    });
 
     fireEvent.press(screen.getByLabelText("Refresh"));
-
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-
-    expect(sourcesScreenMocks.refreshContentIndex).toHaveBeenCalledWith({
-      scope: "reading",
-      wait: false,
+    await waitFor(() =>
+      expect(screen.getByText("Refreshed Book")).toBeTruthy(),
+    );
+    expect(
+      sourcesScreenMocks.getLocalSourceLibrary.mock.calls.length,
+    ).toBeGreaterThan(initialReads);
+    expect(sourcesScreenMocks.refreshContentIndex).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Refresh").props.accessibilityState.busy).toBe(
+      false,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
     });
-    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledWith({
-      scope: "reading",
-    });
+    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(
+      initialStatusReads,
+    );
   });
 
   it("waits for both a slow index status and its shelf refresh before polling again", async () => {
@@ -2779,6 +2802,10 @@ describe("BooksLibraryScreen", () => {
       // Reopen deliberately disables preparation. Enable the real acquisition
       // owner here: failing only the separate state hint would miss this fence.
       business.runtime.setAvailable(true);
+      // Observe real running work on mount; a list refresh no longer starts polling.
+      sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({
+        status: "running",
+      });
       const current = renderWithProviders(<SourcesScreen hideBack />);
       await act(async () => {
         await Promise.resolve();
@@ -2789,9 +2816,6 @@ describe("BooksLibraryScreen", () => {
       const forcedSyncCount = () =>
         synchronize.mock.calls.filter(([, force]) => force === true).length;
       const readsBeforeRefresh = booksShelfAcquisitions().length;
-      sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({
-        status: "running",
-      });
       cacheFixture.request.mockImplementation(
         async () => new Response(null, { status }),
       );
@@ -2910,6 +2934,10 @@ describe("BooksLibraryScreen", () => {
     await reopenBooksBusiness();
     vi.useFakeTimers();
     business.runtime.setAvailable(true);
+    // Keep actual running-work observation independent of the Refresh action.
+    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({
+      status: "running",
+    });
     renderWithProviders(<SourcesScreen hideBack />);
     await act(async () => {
       await Promise.resolve();
@@ -2933,9 +2961,6 @@ describe("BooksLibraryScreen", () => {
           ([, init]) =>
             new Headers(init.headers).get("If-None-Match") === stateEtag,
         ).length;
-    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({
-      status: "running",
-    });
     await act(async () => {
       fireEvent.press(screen.getByLabelText("Refresh"));
     });

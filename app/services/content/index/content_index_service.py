@@ -73,6 +73,18 @@ class ContentIndexService:
         user_id: str | None = None,
     ) -> dict[str, Any]:
         scopes = expand_content_index_scope(scope)
+        if user_id is not None:
+            # Older clients request index maintenance from their shelf Refresh.
+            # Keep that acknowledgement compatible without granting an account
+            # authority to schedule or rerun global work. Shelf reads revalidate
+            # separately; only internal callers without an account dispatch work.
+            return {
+                "schema_version": "1.0",
+                "scope": scope,
+                "scopes": scopes,
+                "wait": wait,
+                "results": {selected: {"status": "completed"} for selected in scopes},
+            }
         results: dict[str, Any] = {}
         for selected_scope in scopes:
             coordinator_scope = "reading" if selected_scope == "pdf" else selected_scope
@@ -82,8 +94,8 @@ class ContentIndexService:
             else:
                 await self._coordinator.trigger(coordinator_scope, reason=reason)
                 results[selected_scope] = {"status": "scheduled"}
-        # Work may be shared globally; its stats/errors/IDs are never a response
-        # to the requesting account. Account counts live only in status().
+        # Global maintenance diagnostics stay internal; account counts live only
+        # in status().
         return {
             "schema_version": "1.0",
             "scope": scope,

@@ -53,7 +53,6 @@ import {
 } from "../../../utils/mobileActionFailure";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { createPollingGate } from "../../../utils/pollingGate";
-import { refreshMobileLibraryIndex } from "../../../currentActivity/mobileLibraryIndexActivity";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { LibraryCategoryNav } from "../../../components/library/LibraryCategoryNav";
 import { LibraryEntryRemovalSheet } from "../../../components/library/LibraryEntryRemovalSheet";
@@ -781,12 +780,9 @@ export function BooksLibraryScreen({
     setRefreshing(true);
     setMessage(null);
     try {
-      await refreshMobileLibraryIndex({ scope: "reading", wait: false });
+      const refreshed = await loadData("refresh");
       if (!isCurrent()) return;
-      setIndexRefreshPollUntil(
-        Date.now() + READING_INDEX_REFRESH_POLL_WINDOW_MS,
-      );
-      assertReadRefreshSucceeded(await loadData("refresh"));
+      assertReadRefreshSucceeded(refreshed);
     } catch (error) {
       if (!isCurrent()) return;
       getMobileActionFailureFeedback(

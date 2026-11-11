@@ -1320,20 +1320,13 @@ export default function SourceLibraryView() {
       shelfRefreshFlight.current === flight && runtimeCurrent();
     setMessage(null);
     setCollectionConfirmation(null);
-    setShelfIndexingActiveValue(true);
-    setReadingIndexProgressLabel(t("sources:library.index.indexingShelf"));
     setRefreshingShelf(true);
     try {
-      await sourceLibraryAdapter.refreshContentIndex({
-        scope: "reading",
-        wait: false,
-      });
+      const refreshed = await loadData({ showLoading: false });
       if (!isCurrent()) return;
-      assertReadRefreshSucceeded(await loadData({ showLoading: false }));
+      assertReadRefreshSucceeded(refreshed);
     } catch (error) {
       if (!isCurrent()) return;
-      setShelfIndexingActiveValue(false);
-      setReadingIndexProgressLabel(null);
       resolveWebActionFailure(
         error,
         {
@@ -1351,7 +1344,7 @@ export default function SourceLibraryView() {
         setRefreshingShelf(false);
       }
     }
-  }, [addToast, loadData, setShelfIndexingActiveValue, t]);
+  }, [addToast, loadData, t]);
 
   const handleLibraryCollectionsApplied = useCallback(
     async (successMessage: string) => {

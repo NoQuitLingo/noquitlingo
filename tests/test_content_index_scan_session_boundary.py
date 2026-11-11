@@ -65,9 +65,7 @@ async def test_managed_work_releases_real_sqlite_writer(index_database, scope):
     service = ContentIndexService(
         sessions, SimpleNamespace(run=rebuild), index_config()
     )
-    task = asyncio.create_task(
-        service.refresh(scope=scope, wait=True, user_id="reader")
-    )
+    task = asyncio.create_task(service.refresh(scope=scope, wait=True))
     try:
         await asyncio.wait_for(entered.wait(), timeout=3)
         assert engine.pool.checkedout() == 0

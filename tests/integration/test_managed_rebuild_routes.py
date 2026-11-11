@@ -1,5 +1,5 @@
 # ruff: noqa: F811 -- isolated real SQL/byte adapters shared by native imports
-"""Actual Refresh route -> App service -> native managed rebuild -> authorized read."""
+"""Legacy Refresh stays inert; internal maintenance rebuilds authorized content."""
 
 from types import SimpleNamespace
 
@@ -33,7 +33,7 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.mark.asyncio
-async def test_refresh_runs_only_stale_managed_work_and_projects_private_status(
+async def test_public_refresh_does_not_rebuild_but_internal_maintenance_still_runs(
     publications, tmp_path, monkeypatch
 ):
     files, sessions, ids, provider = publications
@@ -70,7 +70,27 @@ async def test_refresh_runs_only_stale_managed_work_and_projects_private_status(
             response = await client.post(
                 "/api/content/index/refresh?scope=pdf&wait=true"
             )
-            assert response.status_code == 200 and len(native_reads) == 1
+            assert response.status_code == 200
+            assert response.json()["results"] == {"pdf": {"status": "completed"}}
+            actor["user"] = "bob"
+            response = await client.post(
+                "/api/content/index/refresh?scope=all&wait=false"
+            )
+            assert response.status_code == 200
+            assert all(
+                result == {"status": "completed"}
+                for result in response.json()["results"].values()
+            )
+            assert not native_reads and provider.calls == before
+            async with sessions() as db:
+                assert await db.scalar(select(ContentIndexState)) is None
+                read = await resolve_content_resource(
+                    db, user_id="alice", item_id=ids[1], resource_key="document"
+                )
+                assert read.publication_id == old_publication
+
+            await service.refresh(scope="reading", wait=True, reason="periodic")
+            assert len(native_reads) == 1
             async with sessions() as db:
                 read = await resolve_content_resource(
                     db, user_id="alice", item_id=ids[1], resource_key="document"

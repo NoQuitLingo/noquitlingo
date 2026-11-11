@@ -91,9 +91,7 @@ def test_expand_scope_keeps_public_pdf_alias(scope, expanded):
 async def test_refresh_delegates_to_managed_owner_without_failed_retry(
     service, scope, reason
 ):
-    result = await service.refresh(
-        scope=scope, wait=True, reason=reason, user_id="reader"
-    )
+    result = await service.refresh(scope=scope, wait=True, reason=reason)
 
     service._rebuilds.run.assert_awaited_once_with(
         scope="reading" if scope == "pdf" else scope
@@ -110,7 +108,7 @@ async def test_refresh_delegates_to_managed_owner_without_failed_retry(
 
 @pytest.mark.asyncio
 async def test_refresh_schedules_all_three_scopes_without_scanning_in_caller(service):
-    result = await service.refresh(user_id="reader")
+    result = await service.refresh()
     service._rebuilds.run.assert_not_awaited()
     assert result["scopes"] == list(CONTENT_INDEX_SCOPES)
     assert result["results"] == {
@@ -121,6 +119,32 @@ async def test_refresh_schedules_all_three_scopes_without_scanning_in_caller(ser
     assert [call.kwargs for call in service._rebuilds.run.await_args_list] == [
         {"scope": scope} for scope in CONTENT_INDEX_SCOPES
     ]
+    await service.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("wait", [False, True])
+@pytest.mark.parametrize("scope", ["all", "reading", "pdf"])
+async def test_account_refresh_acknowledges_legacy_clients_without_global_work(
+    service, wait, scope
+):
+    for user_id in ("reader-a", "reader-b", "reader-a"):
+        result = await service.refresh(scope=scope, wait=wait, user_id=user_id)
+        assert result == {
+            "schema_version": "1.0",
+            "scope": scope,
+            "scopes": list(CONTENT_INDEX_SCOPES) if scope == "all" else [scope],
+            "wait": wait,
+            "results": {
+                selected: {"status": "completed"}
+                for selected in (CONTENT_INDEX_SCOPES if scope == "all" else [scope])
+            },
+        }
+    service._coordinator._state_repository.allocate_generation.assert_not_awaited()
+    service._rebuilds.run.assert_not_awaited()
+    assert not any(
+        service._coordinator.is_running(scope) for scope in CONTENT_INDEX_SCOPES
+    )
     await service.aclose()
 
 

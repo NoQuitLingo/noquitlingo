@@ -116,7 +116,7 @@ test("a narrow library stays stable through an outage and only a manual refresh 
     hasText: "Couldn't refresh the library.",
   });
   await expect(notice).toBeVisible();
-  expect(indexRequests).toBe(1);
+  expect(indexRequests).toBe(0);
   expect((await book.boundingBox())?.y).toBe(healthyBounds?.y);
   await page.screenshot({
     path: testInfo.outputPath("library-refresh-notice.png"),
@@ -131,5 +131,5 @@ test("a narrow library stays stable through an outage and only a manual refresh 
   await refresh.click();
   await expect(refresh).toBeEnabled();
   await expect(page.getByRole("alert")).toHaveCount(0);
-  expect(indexRequests).toBe(2);
+  expect(indexRequests).toBe(0);
 });

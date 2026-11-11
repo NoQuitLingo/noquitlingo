@@ -1721,7 +1721,7 @@ describe("SourceLibraryView", () => {
     expect(invalidateScope).not.toHaveBeenCalled();
   });
 
-  it("refreshes the shelf in the background and reloads when indexing is idle", async () => {
+  it("refreshes shelf data without starting indexing or waiting for index status", async () => {
     vi.useFakeTimers();
     sourcesApiMocks.getLocalSourceLibrary
       .mockResolvedValueOnce({
@@ -1763,32 +1763,18 @@ describe("SourceLibraryView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /refresh shelf/i }));
 
-    expect(sourcesApiMocks.refreshContentIndex).toHaveBeenCalledWith({
-      scope: "reading",
-      wait: false,
-    });
+    await vi.waitFor(() =>
+      expect(screen.getAllByText("Fresh Book").length).toBeGreaterThan(0),
+    );
+    expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2);
+    expect(sourcesApiMocks.refreshContentIndex).not.toHaveBeenCalled();
+    expect(sourcesApiMocks.getContentIndexStatus).not.toHaveBeenCalled();
     expect(
-      screen.queryByText(/refreshing shelf in background/i),
+      screen.queryByRole("button", { name: "Indexing shelf" }),
     ).not.toBeInTheDocument();
-
-    await vi.waitFor(() =>
-      expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2),
-    );
-    expect(screen.getAllByText("Fresh Book").length).toBeGreaterThan(0);
     expect(
-      screen.getByRole("button", { name: "Indexing shelf" }),
-    ).toBeDisabled();
-
-    await vi.advanceTimersByTimeAsync(2500);
-
-    await vi.waitFor(() =>
-      expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(1),
-    );
-    await vi.waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: /refresh shelf/i }),
-      ).toBeEnabled(),
-    );
+      screen.getByRole("button", { name: /refresh shelf/i }),
+    ).toBeEnabled();
   });
 
   it("reloads shelf data while background reading indexing is running", async () => {
