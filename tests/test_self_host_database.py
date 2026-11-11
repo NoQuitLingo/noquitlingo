@@ -35,8 +35,17 @@ def read_env(path):
 
 
 def test_service_environments_isolate_credentials_and_reuse_role_passwords(tmp_path):
-    fields = {"SECRET_KEY", "PODCAST_INDEX_API_SECRET", "DATABASE_URL", "DB_PASSWORD"}
-    document = configuration()
+    fields = {
+        "SECRET_KEY",
+        "PODCAST_INDEX_API_SECRET",
+        "DATABASE_URL",
+        "DB_PASSWORD",
+        "PGBACKREST_IMAGE",
+        "PGBACKREST_SECRET",
+    }
+    document = configuration(
+        PGBACKREST_IMAGE="tools:fixture", PGBACKREST_SECRET="repository-only-fixture"
+    )
     database.render_environment(document, tmp_path, fields)
     credentials = json.loads((tmp_path / "roles.json").read_text(encoding="utf-8"))
     first = {

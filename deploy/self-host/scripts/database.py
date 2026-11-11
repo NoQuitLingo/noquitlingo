@@ -136,7 +136,11 @@ def render_environment(
             f"@postgres:5432/{quote(database, safe='')}"
         )
 
-    app = {key: value for key, value in values.items() if key in settings_names}
+    app = {
+        key: value
+        for key, value in values.items()
+        if key in settings_names and not key.startswith("PGBACKREST_")
+    }
     app["DATABASE_URL"] = database_url("runtime")
     # Even if a future Settings model adds operator fields, keep these separate.
     for key in ("DB_USER", "DB_PASSWORD", "DB_NAME", "PGUSER", "PGPASSWORD"):

@@ -31,11 +31,14 @@ def test_runtime_source_contains_host_management_files_only() -> None:
         "compose.yml",
         "compose.https.yml",
         "compose.config.yml",
+        "compose.pgbackrest.yml",
         "compose.override.yml.example",
         ".env.example",
         "scripts/backup.sh",
         "scripts/database.py",
         "scripts/recovery.py",
+        "scripts/pgbackrest.sh",
+        "scripts/pgbackrest.py",
     ):
         assert required in installer
     assert "gateway/" not in installer
@@ -241,6 +244,12 @@ def test_runtime_installer_activates_versioned_cli(tmp_path: Path) -> None:
     assert version_result.returncode == 0, version_result.stderr
     assert version_result.stdout.strip() == version
     assert (root / "active-runtime").stat().st_mode & 0o055 == 0o055
+    for relative in (
+        "compose.pgbackrest.yml",
+        "scripts/pgbackrest.sh",
+        "scripts/pgbackrest.py",
+    ):
+        assert (root / "active-runtime" / relative).is_file()
 
 
 @pytest.mark.skipif(

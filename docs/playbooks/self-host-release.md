@@ -349,7 +349,14 @@ and continues recreating it from the verified complete input.
 Resume recovery from the verified complete input. Restore does not upgrade to
 the newest Release.
 
-Runtime 2.2.1 schedules backups through the host cron daemon, invoking the same
+Runtime 2.4.0 adds opt-in [online PostgreSQL backup and physical recovery
+exports](postgres-online-backup.md). Enabling it changes the scheduled command to
+`lumora pgbackrest backup --scheduled`, which keeps App running. It also adds a
+five-minute observational health check. The repository configuration is mounted
+only into PostgreSQL and offline tools. Manual SQL/content safety backups and
+existing recovery gates retain the behavior described below.
+
+By default, Runtime 2.2.1 and newer schedule backups through the host cron daemon, invoking the same
 `lumora backup --scheduled` command and lifecycle lock as manual backup. The host
 must run cron. The CLI writes a root-owned entry under `/etc/cron.d` when starting
 application services; `BACKUP_SCHEDULE` defaults to `0 2 * * *` (host timezone),
@@ -358,7 +365,7 @@ scheduler's timezone explicitly when UTC is required. `BACKUP_RETENTION_DAYS`
 remains 14 by default. The old container scheduler is stopped and is no longer
 started; the `backup-cron` service is an explicit one-shot backup tool.
 
-Manual and scheduled backups enter maintenance under the lifecycle lock, stop
+Manual and default scheduled SQL/content backups enter maintenance under the lifecycle lock, stop
 known App/dictionary/legacy scheduler services, and verify their containers are
 stopped. A stop/inspection failure aborts before any backup and keeps maintenance
 enabled. The database check rejects other client connections; operators must

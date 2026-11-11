@@ -151,14 +151,21 @@ It cannot repair a failed schema migration.
 
 ## Rollback, Backup, And Restore
 
-Runtime 2.3.0 creates complete SQL/content backups. Scheduled backups run through
+Runtime 2.4.0 also offers optional online PostgreSQL backup and time-target
+recovery exports through `lumora pgbackrest`. See the
+[online backup runbook](../../docs/playbooks/postgres-online-backup.md) for image
+preparation, separate repository credentials, passphrase escrow, enablement and
+isolated replay. When enabled, the schedule uses online database-only backups;
+manual and lifecycle SQL/content safety backups remain available.
+
+Runtime 2.3.0 introduced complete SQL/content backups. By default, scheduled backups run through
 the host cron daemon and the same
 exclusive lifecycle lock as manual `lumora backup`. Keep host cron running.
 `BACKUP_SCHEDULE` uses host time and five numeric cron fields, defaults to
 `0 2 * * *`, and accepts `disabled`. The CLI maintains a root entry under
 `/etc/cron.d`; the old `backup-cron` container is now a one-shot tool.
 
-Both backup paths enter maintenance, stop and verify writers, and reject other
+Manual and default scheduled SQL/content backups enter maintenance, stop and verify writers, and reject other
 database clients before dumping. Stop any external writers as well. Success
 restores only previously running App/dictionary services and the previous
 maintenance state. Failure keeps maintenance enabled and writers stopped; inspect

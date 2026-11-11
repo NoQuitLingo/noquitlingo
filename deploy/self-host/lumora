@@ -91,6 +91,7 @@ Commands:
   resume
   rollback [--dry-run] [--yes]
   backup [--scheduled]
+  pgbackrest configure|enable|backup|status|check|restore [options]
   restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--database-only] [--yes]
   status [--json]
   cleanup
@@ -411,6 +412,10 @@ compose_for() {
     false) ;;
     *) fail "USE_HTTPS must be true or false." ;;
   esac
+  if [[ "$(env_value "$RUNTIME_ENV" PGBACKREST_ENABLED || true)" == true ]]; then
+    [[ -f "$RUNTIME_ROOT/compose.pgbackrest.yml" ]] || fail "Physical backup runtime overlay is missing."
+    files+=(-f "$RUNTIME_ROOT/compose.pgbackrest.yml")
+  fi
   if [[ -f "$SHARED_ROOT/compose.override.yml" ]]; then
     files+=(-f "$SHARED_ROOT/compose.override.yml")
   fi
@@ -427,6 +432,7 @@ compose_for() {
     "LUMORA_USER_ENV_PATH=$USER_ENV" \
     "LUMORA_SERVICE_ENV_ROOT=$SERVICE_ENV_ROOT" \
     "LUMORA_MAINTENANCE_ROOT=$MAINTENANCE_ROOT" \
+    "LUMORA_PGBACKREST_ROOT=$SHARED_ROOT/pgbackrest" \
     "${compose_command[@]}"
 }
 
@@ -658,7 +664,10 @@ validate_backup_schedule() {
 }
 
 configure_backup_schedule() {
-  local schedule project cron_root cron_file temporary
+  local schedule project cron_root cron_file temporary command='backup --scheduled'
+  if [[ "$(env_value "$RUNTIME_ENV" PGBACKREST_ENABLED || true)" == true ]]; then
+    command='pgbackrest backup --scheduled'
+  fi
   schedule=$(env_value "$USER_ENV" BACKUP_SCHEDULE || printf '%s' '0 2 * * *')
   project=$(env_value "$USER_ENV" COMPOSE_PROJECT_NAME || printf '%s' lumoralingo)
   [[ "$project" =~ ^[A-Za-z0-9_-]+$ ]] || fail "Invalid Compose project name for backup scheduling."
@@ -674,14 +683,23 @@ configure_backup_schedule() {
   temporary="$cron_file.tmp.$$"
   {
     printf 'SHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n'
-    printf '%s root LUMORA_ROOT=%q %q backup --scheduled\n' "$schedule" "$LUMORA_ROOT" "$LUMORA_BIN_PATH"
+    printf '%s root LUMORA_ROOT=%q %q %s\n' "$schedule" "$LUMORA_ROOT" "$LUMORA_BIN_PATH" "$command"
+    if [[ "$command" == 'pgbackrest backup --scheduled' ]]; then
+      printf '*/5 * * * * root LUMORA_ROOT=%q %q pgbackrest status --check --quiet\n' "$LUMORA_ROOT" "$LUMORA_BIN_PATH"
+    fi
   } > "$temporary" || return $?
   chmod 0644 "$temporary" || return $?
   mv -f -- "$temporary" "$cron_file"
 }
 
+require_backup_enable_complete() {
+  [[ ! -f "$SHARED_ROOT/pgbackrest/enable-incomplete" ]] \
+    || fail "Online backup enablement is incomplete; retry lumora pgbackrest enable --passphrase-escrowed --yes before other lifecycle commands."
+}
+
 start_application_services() {
   local release=$1
+  require_backup_enable_complete
   [[ ! -f "$RECOVERY_INCOMPLETE" ]] || fail "Content recovery is incomplete; restore a verified complete backup before starting App."
   prepare_database_access "$release" || return $?
   # Retire any container scheduler left by an older runtime.
@@ -845,8 +863,13 @@ write_runtime_image() {
   [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || fail \
     "Invalid PostgreSQL image identity: $image_id"
   umask 077
+  if [[ -f "$RUNTIME_ENV" ]]; then
+    awk '!/^POSTGRES_IMAGE=|^POSTGRES_IMAGE_ID=/' "$RUNTIME_ENV" > "$temporary"
+  else
+    : > "$temporary"
+  fi
   printf 'POSTGRES_IMAGE=%s\nPOSTGRES_IMAGE_ID=%s\n' \
-    "$image" "$image_id" > "$temporary"
+    "$image" "$image_id" >> "$temporary"
   chmod 0600 "$temporary"
   mv -f -- "$temporary" "$RUNTIME_ENV"
 }
@@ -1602,6 +1625,11 @@ cmd_compose() {
   compose_for "$release" "$@"
 }
 
+# Existing installations without the optional module retain their legacy path.
+if [[ -f "$RUNTIME_ROOT/scripts/pgbackrest.sh" ]]; then
+  source "$RUNTIME_ROOT/scripts/pgbackrest.sh"
+fi
+
 main() {
   local subcommand=${1:-}
   if [[ -z "$subcommand" || "$subcommand" == --help || "$subcommand" == -h ]]; then
@@ -1611,8 +1639,26 @@ main() {
   shift
   case "$subcommand" in
     status|version) ;;
+    pgbackrest)
+      if [[ ${1:-} != status ]]; then
+        if [[ ${1:-} == backup && ${2:-} == --scheduled ]]; then
+          require_command flock
+          mkdir -p -- "$LUMORA_ROOT"
+          exec 9>>"$LUMORA_ROOT/.lifecycle.lock"
+          if ! flock -n 9; then
+            echo '{"status":"skipped","reason":"lifecycle_busy"}'
+            return
+          fi
+        else
+          acquire_lifecycle_lock
+        fi
+      fi
+      ;;
     install|update|resume|rollback|backup|restore|cleanup|compose)
       acquire_lifecycle_lock
+      case "$subcommand" in
+        install|update|resume|rollback|backup|restore) require_backup_enable_complete ;;
+      esac
       ;;
     reload-tls)
       acquire_lifecycle_lock 600
@@ -1626,6 +1672,7 @@ main() {
     resume) cmd_resume "$@" ;;
     rollback) cmd_rollback "$@" ;;
     backup) cmd_backup "$@" ;;
+    pgbackrest) cmd_pgbackrest "$@" ;;
     restore) cmd_restore "$@" ;;
     status) cmd_status "$@" ;;
     cleanup) cmd_cleanup "$@" ;;

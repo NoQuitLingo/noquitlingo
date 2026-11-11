@@ -15,6 +15,12 @@ description: Recover a failed Self-host update, rollback, restore, or interrupte
 - Never edit `release-bootstrap.env` or `release-manifest.json`.
 - Use `lumora compose`, not a bare Compose command.
 
+For optional Runtime 2.4.0 physical backups, use the
+[online PostgreSQL backup runbook](postgres-online-backup.md). Its restore command
+exports to a new isolated directory and requires separate replay and
+revision/content acceptance; it does not replace the live database or clear
+these recovery gates.
+
 ## Capture State
 
 ```bash

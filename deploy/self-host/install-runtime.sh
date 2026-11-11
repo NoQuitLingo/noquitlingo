@@ -29,7 +29,10 @@ for required in \
   .env.example \
   scripts/backup.sh \
   scripts/database.py \
-  scripts/recovery.py; do
+  scripts/recovery.py \
+  compose.pgbackrest.yml \
+  scripts/pgbackrest.sh \
+  scripts/pgbackrest.py; do
   [[ -f "$source_root/$required" ]] || {
     echo "Missing Lumora runtime file: $source_root/$required" >&2
     exit 1
@@ -74,6 +77,7 @@ if [[ "$selected_version" == "$version" && ! -d "$target" ]]; then
     compose.yml \
     compose.https.yml \
     compose.config.yml \
+    compose.pgbackrest.yml \
     compose.override.yml.example \
     .env.example; do
     copy_runtime_file "$source_root/$required" "$staging/$required"
@@ -81,8 +85,10 @@ if [[ "$selected_version" == "$version" && ! -d "$target" ]]; then
   copy_runtime_file "$source_root/scripts/backup.sh" "$staging/scripts/backup.sh"
   copy_runtime_file "$source_root/scripts/database.py" "$staging/scripts/database.py"
   copy_runtime_file "$source_root/scripts/recovery.py" "$staging/scripts/recovery.py"
+  copy_runtime_file "$source_root/scripts/pgbackrest.py" "$staging/scripts/pgbackrest.py"
+  copy_runtime_file "$source_root/scripts/pgbackrest.sh" "$staging/scripts/pgbackrest.sh"
   chmod 0755 "$staging" "$staging/scripts"
-  chmod 0555 "$staging/lumora" "$staging/scripts/backup.sh"
+  chmod 0555 "$staging/lumora" "$staging/scripts/backup.sh" "$staging/scripts/pgbackrest.sh"
   mv -- "$staging" "$target"
   staging=
   trap - EXIT
@@ -108,7 +114,10 @@ if [[ "$selected_version" == "$version" ]]; then
     .env.example \
     scripts/backup.sh \
     scripts/database.py \
-    scripts/recovery.py; do
+    scripts/recovery.py \
+    compose.pgbackrest.yml \
+    scripts/pgbackrest.sh \
+    scripts/pgbackrest.py; do
     runtime_files_match "$source_root/$required" "$target/$required" || {
       echo "Lumora runtime $version already exists with different content in $required; bump runtime-version." >&2
       exit 1
@@ -123,7 +132,10 @@ for required in \
   compose.config.yml \
   scripts/backup.sh \
   scripts/database.py \
-  scripts/recovery.py; do
+  scripts/recovery.py \
+  compose.pgbackrest.yml \
+  scripts/pgbackrest.sh \
+  scripts/pgbackrest.py; do
   [[ -f "$target/$required" ]] || {
     echo "Installed Lumora runtime is incomplete: $target" >&2
     exit 1
