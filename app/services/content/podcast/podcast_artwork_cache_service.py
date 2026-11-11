@@ -71,6 +71,7 @@ async def get_podcast_artwork_asset(
     scope: Literal["feed", "episode"],
     scope_id: int,
     variant: str = "thumb",
+    wait_for_refresh: bool = True,
 ) -> tuple[bytes, str] | None:
     if variant not in PODCAST_ARTWORK_VARIANT_SIZES:
         return None
@@ -81,7 +82,9 @@ async def get_podcast_artwork_asset(
         await db.rollback()
     if not source_url:
         return None
-    return await get_or_create_podcast_artwork_variant(source_url, variant=variant)
+    return await get_or_create_podcast_artwork_variant(
+        source_url, variant=variant, wait_for_refresh=wait_for_refresh
+    )
 
 
 async def get_cached_podcast_artwork_asset(
@@ -116,7 +119,9 @@ async def get_or_create_podcast_artwork_variant(
     source_url: str,
     *,
     variant: str = "thumb",
+    wait_for_refresh: bool = True,
 ) -> tuple[bytes, str] | None:
+    """Refresh within the shared pool, optionally returning existing bytes immediately."""
     max_size = PODCAST_ARTWORK_VARIANT_SIZES.get(variant)
     if max_size is None:
         return None
@@ -143,13 +148,13 @@ async def get_or_create_podcast_artwork_variant(
     key = str(asset_path)
     existing = tasks.get(key)
     if existing is not None:
-        return await asyncio.shield(existing)
+        return await asyncio.shield(existing) if wait_for_refresh else cached
     if len(tasks) >= PODCAST_ARTWORK_MAX_ACTIVE_REFRESHES:
-        if cached is not None:
+        if cached is not None or not wait_for_refresh:
             return cached
         raise PodcastArtworkBusyError()
     task = asyncio.create_task(
-        _refresh_artwork_variant(source_url, asset_path, failure_path, max_size, cached)
+        _refresh_artwork_variant(source_url, asset_path, failure_path, variant, cached)
     )
     tasks[key] = task
 
@@ -160,21 +165,35 @@ async def get_or_create_podcast_artwork_variant(
             done.exception()  # Observe completion even if every HTTP waiter left.
 
     task.add_done_callback(completed)
-    return await asyncio.shield(task)
+    return await asyncio.shield(task) if wait_for_refresh else cached
 
 
 async def _refresh_artwork_variant(
     source_url: str,
     asset_path: Path,
     failure_path: Path,
-    max_size: tuple[int, int],
+    variant: str,
     cached: tuple[bytes, str] | None,
 ) -> tuple[bytes, str] | None:
     try:
         async with asyncio.timeout(15):
+            # Another refresh may publish after the caller's cache read and
+            # leave the registry before this task is admitted. Reuse its result
+            # or failure marker rather than immediately downloading it again.
+            latest = await run_in_threadpool(
+                _read_cached_podcast_artwork_variant, source_url, variant=variant
+            )
+            if latest is not None:
+                cached = latest
+                if await run_in_threadpool(_artwork_validation_is_fresh, asset_path):
+                    return latest
+            if await run_in_threadpool(_has_recent_generation_failure, failure_path):
+                return cached
             image_data, _mime = await download_artwork_bytes(source_url)
             variant_data = await run_in_threadpool(
-                _build_variant_bytes, image_data, max_size=max_size
+                _build_variant_bytes,
+                image_data,
+                max_size=PODCAST_ARTWORK_VARIANT_SIZES[variant],
             )
             await run_in_threadpool(
                 _publish_validated_artwork, asset_path, variant_data

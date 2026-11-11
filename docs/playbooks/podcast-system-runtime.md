@@ -10,7 +10,15 @@ Podcast artwork responses use byte-derived SHA-256 ETags and weak
 fallbacks remain `no-store`; a fallback is never promoted to an episode cover.
 Origin validation is independent of LRU access, bounded to four concurrent
 refreshes, and shared per key without holding a DB session. Refresh failure keeps
-existing bytes usable but does not renew freshness. See
+existing bytes usable but does not renew freshness. Episode requests admit that
+bounded refresh without waiting, then return existing episode bytes or a cached
+feed cover immediately. A feed fallback remains `no-store` without an episode
+ETag or retention metadata. When neither is cached, the request can join the
+episode generation only until the original five-second deadline, then retain the
+existing feed redirect/404 behavior. No database connection spans origin work;
+feed and discovery callers still wait for generation by default. A refresh also
+rechecks newly published cache/failure state before downloading, so a completed
+concurrent refresh can be reused. See
 [Client Read Cache](client-read-cache.md) for client media limits and lifecycle.
 
 > **When to use:** Changing Podcast subscription, favorite, playback, or transcription behavior, or diagnosing Web/Mobile parity.

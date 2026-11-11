@@ -243,14 +243,18 @@ async def _get_episode_artwork_with_client_budget(
     episode_id: int,
     variant: str,
     db: AsyncSession,
+    *,
+    deadline: float,
+    wait_for_refresh: bool = True,
 ) -> tuple[bytes, str] | None:
     try:
-        async with asyncio.timeout(PODCAST_ARTWORK_EPISODE_FALLBACK_BUDGET_SECONDS):
+        async with asyncio.timeout_at(deadline):
             return await get_podcast_artwork_asset(
                 db,
                 scope="episode",
                 scope_id=episode_id,
                 variant=variant,
+                wait_for_refresh=wait_for_refresh,
             )
     except TimeoutError:
         logger.info(
@@ -274,34 +278,36 @@ async def get_episode_artwork(
     if variant not in PODCAST_ARTWORK_VARIANT_SIZES:
         return _podcast_artwork_unavailable_response()
 
+    deadline = (
+        asyncio.get_running_loop().time()
+        + PODCAST_ARTWORK_EPISODE_FALLBACK_BUDGET_SECONDS
+    )
+    # Admit the episode refresh without spending the native client's budget on
+    # the origin when a cached episode or feed cover can already be displayed.
     result = await _get_episode_artwork_with_client_budget(
         episode_id,
         variant,
         db,
+        deadline=deadline,
+        wait_for_refresh=False,
     )
     if result is None:
         fallback_feed_id = await get_episode_artwork_fallback_feed_id(db, episode_id)
-        if fallback_feed_id is None:
-            return _podcast_artwork_unavailable_response()
-
-        # Feed thumb prewarm normally makes this a hot file read. Returning the
-        # bytes from this request avoids spending another client timeout on a
-        # second HTTP hop. If the file is not ready yet, retain the existing
-        # redirect so the feed endpoint can finish generation independently.
-        try:
-            fallback_result = await get_cached_podcast_artwork_asset(
-                db,
-                scope="feed",
-                scope_id=fallback_feed_id,
-                variant=variant,
-            )
-        except Exception as exc:
-            logger.warning(
-                "Podcast feed artwork cache-only fallback failed: feed_id=%s error_type=%s",
-                fallback_feed_id,
-                type(exc).__name__,
-            )
-            fallback_result = None
+        fallback_result = None
+        if fallback_feed_id is not None:
+            try:
+                fallback_result = await get_cached_podcast_artwork_asset(
+                    db,
+                    scope="feed",
+                    scope_id=fallback_feed_id,
+                    variant=variant,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Podcast feed artwork cache-only fallback failed: feed_id=%s error_type=%s",
+                    fallback_feed_id,
+                    type(exc).__name__,
+                )
         if fallback_result is not None:
             logger.info(
                 "Podcast episode artwork fallback selected: episode_id=%s feed_id=%s mode=cached_feed variant=%s",
@@ -319,17 +325,26 @@ async def get_episode_artwork(
                 headers={"Cache-Control": PODCAST_ARTWORK_UNAVAILABLE_CACHE_CONTROL},
             )
 
-        logger.info(
-            "Podcast episode artwork fallback selected: episode_id=%s feed_id=%s mode=feed_endpoint variant=%s",
-            episode_id,
-            fallback_feed_id,
-            variant,
+        # With neither cover cached, join the existing generation for the
+        # remaining original budget. The service releases the lookup transaction
+        # before joining, including when no fallback feed exists.
+        result = await _get_episode_artwork_with_client_budget(
+            episode_id, variant, db, deadline=deadline
         )
-        return RedirectResponse(
-            url=(f"/api/podcast/feed/{fallback_feed_id}/artwork?variant={variant}"),
-            status_code=307,
-            headers={"Cache-Control": PODCAST_ARTWORK_UNAVAILABLE_CACHE_CONTROL},
-        )
+        if result is None:
+            if fallback_feed_id is None:
+                return _podcast_artwork_unavailable_response()
+            logger.info(
+                "Podcast episode artwork fallback selected: episode_id=%s feed_id=%s mode=feed_endpoint variant=%s",
+                episode_id,
+                fallback_feed_id,
+                variant,
+            )
+            return RedirectResponse(
+                url=(f"/api/podcast/feed/{fallback_feed_id}/artwork?variant={variant}"),
+                status_code=307,
+                headers={"Cache-Control": PODCAST_ARTWORK_UNAVAILABLE_CACHE_CONTROL},
+            )
     image_data, content_type = result
     return await _podcast_artwork_response(
         image_data,
