@@ -457,7 +457,7 @@ async def delete_own_account(
     # Unlike normal auth this allows an exact accepted-command retry after its
     # account was fenced. The service requires current authority for a new command.
     proof = verify_token(token or "", expected_type="access")
-    if proof is None or proof.user_id is None:
+    if proof is None or proof.user_id is None or proof.session_id is not None:
         raise _not_authenticated()
     result = await _deletions(request).request(
         subject=proof.user_id,
@@ -490,7 +490,9 @@ async def account_deletion_status(
             algorithms=[settings.ALGORITHM],
             options={"verify_exp": False},
         )
-        if claims.get("type") not in {"access", "refresh"}:
+        if claims.get("type") not in {"access", "refresh"} or any(
+            key in claims for key in ("sid", "client_id", "client_type", "scope")
+        ):
             raise ValueError()
         subject = int(claims["sub"])
         if subject <= 0 or str(subject) != claims["sub"]:

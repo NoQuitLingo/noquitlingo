@@ -327,7 +327,7 @@ async def test_asset_auth_uses_short_session_for_cloud_user(monkeypatch):
         auth_deps,
         "verify_token",
         lambda *_args, **_kwargs: type(
-            "TokenData", (), {"user_id": 7, "token_version": 3}
+            "TokenData", (), {"user_id": 7, "token_version": 3, "session_id": None}
         )(),
     )
 

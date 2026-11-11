@@ -6,7 +6,7 @@ from sqlalchemy import Integer, JSON, String, event
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
-from app.db.account_deletion_v1 import install_account_write_fences
+from app.db.extension_auth_v1 import install_account_write_fences
 from app.db.types import AppDateTime
 
 
