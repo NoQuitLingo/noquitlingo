@@ -263,16 +263,36 @@ then use an explicit maintenance operation only when the space benefit warrants
 its work and temporary disk cost. `performance_snapshots_pkey` and child snapshot
 primary keys enforce constraints and foreign-key dependencies; retain them.
 
-For an approved PostgreSQL maintenance window, the schema owner can run the
-following outside a transaction, after checking active work and free space:
+Measure the event and feed artifacts separately: an empty event table can still
+retain a large primary-key index, while rebuilding the feed index says nothing
+about that event index. Neither child primary key is a duplicate to remove.
+
+For a PostgreSQL maintenance window, the schema owner can measure both targets
+and run the appropriate rebuild outside a transaction, after checking active work
+and free space:
 
 ```sql
-SELECT pg_relation_size('performance_snapshot_feeds_pkey') AS index_bytes,
+SELECT 'events' AS artifact,
+       pg_relation_size('performance_snapshot_events_pkey') AS index_bytes,
+       pg_relation_size('performance_snapshot_events') AS table_bytes,
+       count(*) AS rows
+FROM performance_snapshot_events
+UNION ALL
+SELECT 'feeds' AS artifact,
+       pg_relation_size('performance_snapshot_feeds_pkey') AS index_bytes,
        pg_relation_size('performance_snapshot_feeds') AS table_bytes,
        count(*) AS rows
 FROM performance_snapshot_feeds;
+
+-- Choose each target independently from its measured space benefit.
+REINDEX INDEX CONCURRENTLY public.performance_snapshot_events_pkey;
 REINDEX INDEX CONCURRENTLY public.performance_snapshot_feeds_pkey;
 ```
+
+A restored empty event index may already be only one page. Rebuilding that clone
+can verify the command, ordered-page results and retained constraints, but cannot
+reproduce the production index's historical allocation or prove a space saving.
+Measure allocation again on the actual maintenance target after rebuilding.
 
 Concurrent rebuild temporarily needs a second index and can wait for old
 transactions. Use the migration/maintenance identity and its separate time

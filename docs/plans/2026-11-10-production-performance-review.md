@@ -154,6 +154,7 @@
 - 独立写入实验保留数据库和 OS 缓存，一轮预热、三轮交替串行采样、隔轮反转次序；每次 500 条真实节目 GUID 更新，DDL 不计时且更新回滚。中位数 34.687 → 21.287 ms，最大值 40.314/25.798 ms；中位 WAL 796,113 → 701,780 字节。33,373 条 GUID 最终指纹一致。这是数据库局部更新成本，不是完整 RSS 请求或生产 SLA。
 - 两个缓存键及节目 GUID 的实测读取使用保留的显式索引；用户小表合理选择顺序扫描，仍有唯一索引。两个空表只证明结构和可写性，没有读取提速结论。SQLite/真实 PostgreSQL 的索引往返与 Local-Only 测试共 9 项通过，包含重复身份拒绝、行保留、全新 metadata 和幂等迁移；限定 Ruff 检查通过，新增测试已按仓库 Ruff 格式化。
 - 在副本对 `performance_snapshot_feeds_pkey` 单独执行 `REINDEX INDEX CONCURRENTLY`：本地样本 22.118 ms，索引 2,064,384 → 385,024 字节；表仍为 6,094,848 字节，5,470 行和全部载荷指纹、PK/FK 定义一致，新索引有效。恢复本身已重排生产旧空间，这只反映实验副本当前快照周转；未在生产执行维护，也不代表表堆压缩。操作条件和验证步骤已加入数据库 playbook，未接入启动自动维护。
+- 最终生产复查补齐原始报告的另一个目标：空的 `performance_snapshot_events` 主键仍约 30.4 MiB，先前 feed 重建不能替代该对象验收。在相同生产数据副本实际执行 event 索引的并发重建，约 106.492 ms，零行和有序分页指纹、五个相关 PK/FK 约束及索引定义不变；新索引有效、ready、unique、primary，未留下失败重建对象。dump/restore 已将该空索引重排为 8 KiB，前后均为 8 KiB，因此不宣称本地回收了生产的 30.4 MiB。数据库 playbook 现分别列出 event/feed 测量与命令，证据为 `final-production-audit/event-snapshot-reindex-clone.json`；生产未执行重建。
 - 最终真实 Electron 在索引迁移和并发重建后，以正常 DEV 登录、全新隔离 profile 验收 30/84/365 天窗口、四项 KPI 和 API 一致的节目排名；立即再进入共创建一次快照，HTTP 全部 200、无页面错误且 sandbox 开启。开发构建首个窗口约 4.66 秒，只作为场景可用证据。
 - 原始证据：`module35-migration.json`、`module35-index-cost.json`、`module35-index-pytest-validator.exit.json`、`module35-index-ruff-check-validator.exit.json`、`module35-format.exit.json`、`electron-statistics-module35-v1.json` 及对应运行收据。原 Ruff 格式检查的单文件失败保留，修正仅为格式。独立提交 `638228c6a` 的限定格式与 Python 门禁全部通过。生产未修改。
 
