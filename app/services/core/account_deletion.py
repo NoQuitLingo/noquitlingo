@@ -15,7 +15,7 @@ import sqlalchemy as sa
 
 from app.config import settings
 from app.core.datetime_utils import utc_now
-from app.db.account_deletion_v1 import ACCOUNT_TABLES
+from app.db.extension_auth_v1 import ACCOUNT_TABLES
 from app.db.upsert import with_for_update_if_supported
 from app.models.ai_tools.cache_orm import (
     ContextExplanationCache,
@@ -404,7 +404,14 @@ class AccountDeletions:
                             if table.name == "podcast_review_clip_assets"
                             else table.c.user_id
                         )
-                        await db.execute(sa.delete(table).where(owner == subject))
+                        # Account credentials use integer foreign keys; learning
+                        # tables also accept string identities for local profiles.
+                        owner_subject = (
+                            int(subject)
+                            if isinstance(owner.type, sa.Integer)
+                            else subject
+                        )
+                        await db.execute(sa.delete(table).where(owner == owner_subject))
                 # Retain anonymized spend/uncertain external work, removing only
                 # its account mapping. Settlement does not require this mapping.
                 if await db.run_sync(

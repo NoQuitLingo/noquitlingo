@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional, cast
 
-from fastapi import Cookie, Depends, Header, HTTPException, Query, status
+from fastapi import Cookie, Depends, Header, HTTPException, Query, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import select
 
@@ -70,6 +70,7 @@ def resolve_local_profile_user_id(local_profile_id: str | None) -> str | None:
 async def get_current_user(
     token: Optional[str] = Depends(oauth2_scheme),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    request: Request = None,
 ) -> Optional[AuthenticatedPrincipal]:
     """
     Get the current authenticated user from JWT token.
@@ -95,6 +96,20 @@ async def get_current_user(
 
     bind_verified_identity(cast(int, token_user_id))
     async with open_async_session(session_factory) as db:
+        if token_data.session_id:
+            from app.services.core.extension_auth import (
+                extension_request_allowed,
+                extension_session_is_active,
+            )
+
+            if not await extension_session_is_active(db, token_data):
+                return None
+            if request is None or not extension_request_allowed(
+                request.method, request.url.path
+            ):
+                raise HTTPException(
+                    status_code=403, detail="Extension permission required"
+                )
         result = await db.execute(
             select(
                 User.id,
@@ -291,7 +306,7 @@ async def get_current_asset_principal(
     if not token_data and refresh_token_cookie:
         token_data = verify_token(refresh_token_cookie, expected_type="refresh")
 
-    if not token_data:
+    if not token_data or token_data.session_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",

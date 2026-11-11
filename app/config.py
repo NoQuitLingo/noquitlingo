@@ -1,5 +1,7 @@
 import json
 import os
+import re
+from urllib.parse import urlsplit
 from ipaddress import IPv4Network, IPv6Network, ip_network
 from pathlib import Path
 from typing import Annotated, Literal
@@ -532,6 +534,40 @@ class Settings(BaseSettings):
     AUTH_EMAIL_IP_SENDS_PER_HOUR: int = Field(default=30, ge=1, le=10000)
     AUTH_EMAIL_GLOBAL_SENDS_PER_HOUR: int = Field(default=1000, ge=1, le=1000000)
     USE_HTTPS: bool = False  # Set to True if running over HTTPS
+    # Public extension client IDs -> exact browser-generated callback URLs.
+    # Empty keeps extension authorization unavailable; never auto-register clients.
+    AUTH_EXTENSION_CLIENTS: Annotated[dict[str, list[str]], NoDecode] = Field(
+        default_factory=dict
+    )
+
+    @field_validator("AUTH_EXTENSION_CLIENTS", mode="before")
+    @classmethod
+    def parse_extension_clients(cls, value):
+        if isinstance(value, str):
+            value = json.loads(value or "{}")
+        if not isinstance(value, dict):
+            raise ValueError("Extension clients must be a JSON object")
+        for client, redirects in value.items():
+            if not re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", client):
+                raise ValueError("Invalid extension client ID")
+            if not isinstance(redirects, list) or not redirects:
+                raise ValueError("Each extension client needs exact callback URLs")
+            for redirect in redirects:
+                if not isinstance(redirect, str):
+                    raise ValueError("Invalid extension callback")
+                parsed = urlsplit(redirect)
+                if (
+                    parsed.scheme != "https"
+                    or not re.fullmatch(r"[a-p]{32}\.chromiumapp\.org", parsed.netloc)
+                    or not re.fullmatch(r"/[A-Za-z0-9/_-]*", parsed.path)
+                    or parsed.query
+                    or parsed.fragment
+                    or parsed.geturl() != redirect
+                ):
+                    raise ValueError(
+                        "Extension callbacks must be exact HTTPS chromiumapp.org URLs"
+                    )
+        return value
 
     # Network Settings
     # Optional proxy for outbound requests (RSS, audio download, realtime captions)

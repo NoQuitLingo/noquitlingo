@@ -60,7 +60,12 @@ export function buildRouteActivityContribution(input: {
     state: {
       type: "route",
       pathname,
-      search: buildSafeSearch(input.search || ""),
+      search:
+        pathname.startsWith("/auth/") ||
+        pathname === "/login" ||
+        pathname === "/register"
+          ? undefined
+          : buildSafeSearch(input.search || ""),
       routeKind,
       routeName: getRouteName(pathname),
     },

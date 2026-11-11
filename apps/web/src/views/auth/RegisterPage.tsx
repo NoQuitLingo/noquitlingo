@@ -11,7 +11,7 @@ import {
 } from "react";
 import { authService, type RegistrationStatus } from "@lumoralingo/api";
 import { useRetryCountdown } from "@lumoralingo/shared";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -32,6 +32,12 @@ import { useAuth } from "../../context/AuthContext";
 import { RegistrationClosedPanel } from "./RegistrationClosedPanel";
 import { RegistrationChallenge } from "./RegistrationChallenge";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
+import {
+  extensionContinuation,
+  extensionRegistrationStatus,
+  extensionSignInPath,
+  readExtensionTransaction,
+} from "./extensionAuthorization";
 
 interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
@@ -46,6 +52,12 @@ interface RegisterFormData {
 
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const { search } = useLocation();
+  const continuation = extensionContinuation(search);
+  const extensionHandle = continuation?.handle;
+  const loginPath = extensionHandle
+    ? extensionSignInPath(extensionHandle)
+    : "/login";
   const { t } = useI18n();
   const { login } = useAuth() as AuthContextValue;
   const [formData, setFormData] = useState<RegisterFormData>({
@@ -82,7 +94,11 @@ export default function RegisterPage() {
     const isCurrent = authService.captureRuntimeGuard();
     statusIsCurrent.current = isCurrent;
 
-    void checkRegistrationStatus()
+    void (
+      extensionHandle
+        ? extensionRegistrationStatus()
+        : checkRegistrationStatus()
+    )
       .then((status) => {
         if (!cancelled) {
           setSettings(status);
@@ -110,7 +126,7 @@ export default function RegisterPage() {
     return () => {
       cancelled = true;
     };
-  }, [backendBaseUrl, statusReloadVersion, t]);
+  }, [backendBaseUrl, extensionHandle, statusReloadVersion, t]);
 
   const checkPasswordStrength = (password: string) => {
     let strength = 0;
@@ -172,9 +188,17 @@ export default function RegisterPage() {
     let loginAttempt: LoginAccountAttempt | null = null;
 
     try {
+      const transaction = extensionHandle
+        ? readExtensionTransaction(extensionHandle)
+        : null;
+      if (extensionHandle && !transaction) {
+        navigate(continuation!.path);
+        return;
+      }
       loginAttempt = beginLoginAccountAttempt({
         email: formData.email.trim(),
-        backendBaseUrl: getAuthBaseUrl() || getRuntimeOrigin(),
+        backendBaseUrl:
+          transaction?.webOrigin ?? (getAuthBaseUrl() || getRuntimeOrigin()),
       });
       activateAccountById(loginAttempt.accountId);
       await register(
@@ -185,7 +209,7 @@ export default function RegisterPage() {
       );
       // Auto login after registration
       await login(formData.email, formData.password);
-      navigate("/nav");
+      navigate(continuation?.path ?? "/nav");
     } catch (err: unknown) {
       retry.fail(err);
       if (loginAttempt) {
@@ -254,7 +278,7 @@ export default function RegisterPage() {
             </button>
             <button
               type="button"
-              onClick={() => navigate("/login")}
+              onClick={() => navigate(loginPath)}
               className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
             >
               {t("auth:register.actions.backToSignIn")}
@@ -276,7 +300,7 @@ export default function RegisterPage() {
         </div>
 
         <div className="relative z-10 w-full max-w-md">
-          <RegistrationClosedPanel onBackToLogin={() => navigate("/login")} />
+          <RegistrationClosedPanel onBackToLogin={() => navigate(loginPath)} />
         </div>
       </div>
     );
@@ -481,7 +505,7 @@ export default function RegisterPage() {
             <p className="text-center text-text-muted text-sm font-light">
               {t("auth:register.existingAccount")}{" "}
               <Link
-                to="/login"
+                to={loginPath}
                 className="text-action-primary-bg hover:text-text-primary transition-colors font-medium hover:underline decoration-action-primary-bg/50 underline-offset-4"
               >
                 {t("auth:register.actions.signIn")}

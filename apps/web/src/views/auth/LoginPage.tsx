@@ -30,6 +30,13 @@ import {
   type LoginAccountAttempt,
 } from "./loginAccountPersistence";
 import { isAddAccountLoginMode } from "./loginRouteMode";
+import {
+  extensionContinuation,
+  extensionRegistrationStatus,
+  extensionSignInPath,
+  isExtensionWebsiteBackend,
+  readExtensionTransaction,
+} from "./extensionAuthorization";
 import { LoginSurface, type LoginServerSettings } from "./LoginSurface";
 
 interface AuthContextValue {
@@ -51,6 +58,9 @@ export default function LoginPage() {
   const { login, setUser, restoreRetainedLocalAccess } =
     useAuth() as AuthContextValue;
   const isAddAccountMode = isAddAccountLoginMode(location.search);
+  const continuation = extensionContinuation(location.search);
+  const extensionHandle = continuation?.handle;
+  const afterSignIn = continuation?.path ?? "/nav";
   const {
     actions: { updateSetting },
   } = useGlobalState();
@@ -89,7 +99,11 @@ export default function LoginPage() {
   useEffect(() => {
     let cancelled = false;
 
-    void checkRegistrationStatus()
+    void (
+      extensionHandle
+        ? extensionRegistrationStatus()
+        : checkRegistrationStatus()
+    )
       .then((status) => {
         if (!cancelled) {
           setRegistrationAllowed(status.registration_allowed);
@@ -104,7 +118,7 @@ export default function LoginPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [extensionHandle]);
 
   const applyConnectionSettings = (
     nextSettings: Required<BackendOverrideSettingsLike>,
@@ -123,6 +137,12 @@ export default function LoginPage() {
   };
 
   const resolveTargetBackendOrigin = (): string => {
+    if (extensionHandle) {
+      const transaction = readExtensionTransaction(extensionHandle);
+      if (!transaction)
+        throw new SignInConfigurationError("auth:extension.invalid");
+      return transaction.webOrigin;
+    }
     if (!backendOverrideEnabled) {
       return getRuntimeOrigin();
     }
@@ -176,9 +196,20 @@ export default function LoginPage() {
     setSavedAccountError(null);
     setSwitchingAccountId(accountId);
     try {
+      if (extensionHandle) {
+        const account = savedAccountRegistry.accounts.find(
+          (item) => item.id === accountId,
+        );
+        if (
+          !readExtensionTransaction(extensionHandle) ||
+          !account ||
+          !isExtensionWebsiteBackend(account.backendBaseUrl)
+        )
+          throw new Error("Authorization account mismatch");
+      }
       activateAccountById(accountId);
-      if (await restoreRetainedLocalAccess()) {
-        navigate("/nav");
+      if (!extensionHandle && (await restoreRetainedLocalAccess())) {
+        navigate(afterSignIn);
         return;
       }
       const nextUser = await getCurrentUser();
@@ -187,7 +218,7 @@ export default function LoginPage() {
       }
 
       setUser?.(nextUser);
-      navigate("/nav");
+      navigate(afterSignIn);
     } catch {
       initializeAuthBaseUrlFromStorage();
       setSavedAccountRegistry(readAccountRegistry());
@@ -199,6 +230,10 @@ export default function LoginPage() {
 
   const handleSubmit = async () => {
     if (loading) return;
+    if (extensionHandle && !readExtensionTransaction(extensionHandle)) {
+      navigate(afterSignIn);
+      return;
+    }
 
     setLoading(true);
     setError(null);
@@ -216,7 +251,7 @@ export default function LoginPage() {
       activateAccountById(loginAttempt.accountId);
 
       await login(email.trim(), password);
-      navigate("/nav");
+      navigate(afterSignIn);
     } catch (caughtError: unknown) {
       if (loginAttempt) {
         rollbackLoginAccountAttempt(loginAttempt);
@@ -238,30 +273,42 @@ export default function LoginPage() {
 
   const savedAccounts = savedAccountRegistry.accounts.filter(
     (account) =>
-      isDesktopRuntime() ||
-      Boolean(savedAccountRegistry.tokensByAccountId[account.id]?.accessToken),
+      (!extensionHandle || isExtensionWebsiteBackend(account.backendBaseUrl)) &&
+      (isDesktopRuntime() ||
+        Boolean(
+          savedAccountRegistry.tokensByAccountId[account.id]?.accessToken,
+        )),
   );
   const hasDesktopTitlebar = Boolean(getDesktopWindowControls());
 
   return (
     <div
       className={`custom-scrollbar relative flex h-screen items-start justify-center overflow-x-hidden overflow-y-auto bg-surface-canvas font-sans ${
-        hasDesktopTitlebar ? "px-6 pb-8 pt-20" : "px-6 py-8"
+        extensionHandle
+          ? "px-4 py-3"
+          : hasDesktopTitlebar
+            ? "px-6 pb-8 pt-20"
+            : "px-6 py-8"
       }`}
       style={{ scrollbarGutter: "stable" }}
     >
       <AuthTopBar />
       <div
-        className={`relative z-10 flex w-full max-w-[400px] justify-center ${
-          isAddAccountMode ? "my-8 sm:my-auto" : "my-auto"
+        className={`relative z-10 flex w-full max-w-[400px] shrink-0 justify-center ${
+          isAddAccountMode && !extensionHandle ? "my-8 sm:my-auto" : "my-auto"
         }`}
       >
         <LoginSurface
           state={{
             activeSavedAccountId: savedAccountRegistry.activeAccountId,
             advancedOpen: advancedOptionsOpen,
-            backendBaseUrl,
-            backendOverrideEnabled,
+            backendBaseUrl: extensionHandle
+              ? window.location.origin
+              : backendBaseUrl,
+            backendOverrideEnabled: extensionHandle
+              ? false
+              : backendOverrideEnabled,
+            extensionAuthorization: Boolean(extensionHandle),
             connectionError,
             email,
             error,
@@ -289,9 +336,14 @@ export default function LoginPage() {
               setAdvancedOptionsOpen(false);
               setSavedAccountError(null);
             },
-            openAccountManager: () => navigate("/nav", { replace: true }),
+            openAccountManager: () => navigate(afterSignIn, { replace: true }),
             openAdvanced: () => setAdvancedOptionsOpen(true),
-            openRegistration: () => navigate("/register"),
+            openRegistration: () =>
+              navigate(
+                extensionHandle
+                  ? extensionSignInPath(extensionHandle, "/register")
+                  : "/register",
+              ),
             saveServerSettings: handleSaveServerSettings,
             submit: () => void handleSubmit(),
             useSavedAccount: (accountId) =>

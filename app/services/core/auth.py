@@ -4,6 +4,7 @@ Designed for production use with proper security practices.
 """
 
 import asyncio
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
@@ -133,6 +134,23 @@ def verify_token(token: str, expected_type: str = "access") -> Optional[TokenDat
         if "exp" in payload and type(expires_at) is not int:
             return None
 
+        session_id = payload.get("sid")
+        client_id = payload.get("client_id")
+        extension_claims = any(
+            key in payload for key in ("sid", "client_id", "client_type", "scope")
+        )
+        if extension_claims or token_type == "extension_refresh":
+            if (
+                payload.get("client_type") != "extension"
+                or payload.get("scope") != "extension:learning"
+                or not isinstance(session_id, str)
+                or not re.fullmatch(r"[a-f0-9]{32}", session_id)
+                or not isinstance(client_id, str)
+                or not re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", client_id)
+                or type(expires_at) is not int
+                or token_type not in {"access", "extension_refresh"}
+            ):
+                return None
         return TokenData(
             user_id=int(user_id),
             email=email,
@@ -140,6 +158,8 @@ def verify_token(token: str, expected_type: str = "access") -> Optional[TokenDat
             token_type=token_type,
             token_version=token_version,
             expires_at=expires_at,
+            session_id=session_id,
+            client_id=client_id,
         )
     except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError, KeyError) as e:
         # Log for debugging in tests
@@ -168,6 +188,11 @@ async def get_active_user_for_token(
     """Resolve a token only when its account and security generation are current."""
     if token_data.user_id is None:
         return None
+    if token_data.session_id:
+        from app.services.core.extension_auth import extension_session_is_active
+
+        if not await extension_session_is_active(db, token_data):
+            return None
 
     result = await db.execute(
         select(
@@ -203,7 +228,8 @@ async def authenticate_token(
 ) -> Optional[AuthenticatedUser]:
     """Verify a JWT and resolve it against the account's current token version."""
     token_data = verify_token(token, expected_type=expected_type)
-    if token_data is None:
+    # Extension v1 exposes only its declared HTTP learning operations, no streams.
+    if token_data is None or token_data.session_id:
         return None
 
     factory = session_factory or get_async_session_factory()

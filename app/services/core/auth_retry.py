@@ -111,6 +111,34 @@ class AuthRetry:
             await db.commit()
         return wait
 
+    async def reserve_request(
+        self, action: str, identity: str | None, maximum: int = 60
+    ) -> None:
+        """Bound anonymous protocol traffic without retaining raw peer addresses."""
+        now = self.clock()
+        wait = 0
+        async with open_async_session(self.sessions) as db:
+            await db.execute(
+                delete(AuthRetryLimit).where(
+                    AuthRetryLimit.updated_at < now - RETENTION
+                )
+            )
+            bucket = await self._locked(db, self.key(action, identity), now)
+            started = ensure_utc_datetime(bucket.window_started_at)
+            if started is None or now >= started + timedelta(minutes=1):
+                bucket.window_started_at = now
+                bucket.window_count = 0
+            if bucket.window_count >= maximum:
+                wait = remaining_seconds(
+                    bucket.window_started_at + timedelta(minutes=1), now
+                )
+            else:
+                bucket.window_count += 1
+            bucket.updated_at = now
+            await db.commit()
+        if wait:
+            raise retry_error(action, wait)
+
     async def mail_wait(self, identity: str | None) -> int:
         now = self.clock()
         maxima = {

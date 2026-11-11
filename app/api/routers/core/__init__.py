@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from .auth import router as auth_router
+from .extension_auth import router as extension_auth_router
 from .desktop_local import router as desktop_local_router
 from .preferences import router as preferences_router
 from .readiness import router as readiness_router
@@ -12,6 +13,7 @@ from .usage import router as usage_router
 
 router = APIRouter()
 router.include_router(auth_router)
+router.include_router(extension_auth_router)
 router.include_router(desktop_local_router)
 router.include_router(preferences_router)
 router.include_router(readiness_router)

@@ -21,7 +21,7 @@ from typing import Callable
 import zipfile
 import unicodedata
 
-from app.db.account_deletion_v1 import sqlite_account_write_fence_statements
+from app.db.extension_auth_v1 import sqlite_account_write_fence_statements
 from app.db.local_schema import LOCAL_SCHEMA_REVISIONS
 from app.db.sqlite_backup import backup_sqlite_database
 

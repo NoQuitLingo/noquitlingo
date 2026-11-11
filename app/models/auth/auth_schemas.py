@@ -206,6 +206,8 @@ class TokenData(BaseModel):
     token_type: str = "access"  # "access" or "refresh"
     token_version: int = 0
     expires_at: int | None = None
+    session_id: str | None = None
+    client_id: str | None = None
 
 
 # --- Profile Update ---
