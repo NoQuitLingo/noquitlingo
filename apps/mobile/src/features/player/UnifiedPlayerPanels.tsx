@@ -3,14 +3,19 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { StateTransition } from "../../components/ui/StateTransition";
 import {
   FlatList,
+  type LayoutChangeEvent,
   type ListRenderItemInfo,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   Pressable,
   Text,
@@ -97,6 +102,13 @@ const playerControlStyles = createThemedStyles(({ colors }) => ({
 }));
 
 type StudyBasketSection = "lookups" | "saved" | "unclear";
+
+// Owned by the player because native sheets can unmount their content on close.
+export type StudyBasketDrawerState = {
+  selectedSection?: StudyBasketSection;
+  selectedItemKey?: string | null;
+  scrollOffsets?: Partial<Record<StudyBasketSection, number>>;
+};
 
 const lookupItemKey = (item: LookupItem) => item.key;
 const basketItemId = (item: BookmarkedSentence | UnclearMark) => item.id;
@@ -241,6 +253,7 @@ function EmptyBasketSection({ children }: { children: string }) {
 }
 
 export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
+  retainedState,
   transcriptVisibility = "show",
   header,
   lookupItems,
@@ -253,6 +266,7 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
   onPlayUnclearMark,
   onRemoveUnclearMark,
 }: {
+  retainedState?: StudyBasketDrawerState;
   transcriptVisibility?: MobileTranscriptVisibility;
   header?: ReactNode;
   lookupItems: LookupItem[];
@@ -270,8 +284,17 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
   const themedStudyBasketDrawerStyles = useThemedStyles(
     studyBasketDrawerStyles,
   );
-  const [selectedSection, setSelectedSection] =
-    useState<StudyBasketSection | null>(null);
+  const localStateRef = useRef<StudyBasketDrawerState>({});
+  const drawerState = retainedState ?? localStateRef.current;
+  const [selectedSection, setSelectedSectionState] =
+    useState<StudyBasketSection | null>(drawerState.selectedSection ?? null);
+  const setSelectedSection = useCallback(
+    (section: StudyBasketSection) => {
+      drawerState.selectedSection = section;
+      setSelectedSectionState(section);
+    },
+    [drawerState],
+  );
   // Prefer collected content on entry, including when persisted data arrives late.
   // Once the learner chooses a tab, keep that choice even if it becomes empty.
   const activeSection =
@@ -318,7 +341,98 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
       count: unclearMarks.length,
     },
   ];
-  const [selectedItemKey, setSelectedItemKey] = useState<string | null>(null);
+  const [selectedItemKey, setSelectedItemKeyState] = useState<string | null>(
+    drawerState.selectedItemKey ?? null,
+  );
+  const setSelectedItemKey = useCallback(
+    (key: string | null) => {
+      drawerState.selectedItemKey = key;
+      setSelectedItemKeyState(key);
+      setSelectedSection(activeSection);
+    },
+    [activeSection, drawerState, setSelectedSection],
+  );
+  // Keep this stable during playback and selection updates so native scrolling
+  // is restored only on mount or a category change, never on every render.
+  const contentOffset = useMemo(
+    () => ({ x: 0, y: drawerState.scrollOffsets?.[activeSection] ?? 0 }),
+    [activeSection, drawerState],
+  );
+  const listRef = useRef<Pick<FlatList<LookupItem>, "scrollToOffset"> | null>(
+    null,
+  );
+  const setListRef = useCallback(
+    (list: Pick<FlatList<LookupItem>, "scrollToOffset"> | null) => {
+      listRef.current = list;
+    },
+    [],
+  );
+  const pendingScrollOffsetRef = useRef<number | null>(
+    contentOffset.y > 0 ? contentOffset.y : null,
+  );
+  const listSizeRef = useRef({ height: 0, contentHeight: 0 });
+  const restoreScrollPosition = useCallback(() => {
+    const offset = pendingScrollOffsetRef.current;
+    const { height, contentHeight } = listSizeRef.current;
+    if (offset === null || height <= 0 || contentHeight <= height) return;
+    // Android can clamp contentOffset before the virtualized content and sheet
+    // finish laying out. Advance through measured content so FlatList renders
+    // the next window, then retry until the saved offset is reachable.
+    listRef.current?.scrollToOffset({
+      offset: Math.min(offset, contentHeight - height),
+      animated: false,
+    });
+  }, []);
+  const onListLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      listSizeRef.current.height = event.nativeEvent.layout.height;
+      restoreScrollPosition();
+    },
+    [restoreScrollPosition],
+  );
+  const onListContentSizeChange = useCallback(
+    (_width: number, height: number) => {
+      listSizeRef.current.contentHeight = height;
+      restoreScrollPosition();
+    },
+    [restoreScrollPosition],
+  );
+  const previousSectionRef = useRef(activeSection);
+  useLayoutEffect(() => {
+    if (previousSectionRef.current === activeSection) return;
+    previousSectionRef.current = activeSection;
+    pendingScrollOffsetRef.current =
+      contentOffset.y > 0 ? contentOffset.y : null;
+    // The same FlatList hosts every category. An unchanged contentOffset prop
+    // (for example 0 -> 0) cannot reset a list that the learner has scrolled.
+    listRef.current?.scrollToOffset({
+      offset: contentOffset.y,
+      animated: false,
+    });
+  }, [activeSection, contentOffset]);
+  const rememberScrollPosition = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const offset = Math.max(0, event.nativeEvent.contentOffset.y);
+      const pendingOffset = pendingScrollOffsetRef.current;
+      if (pendingOffset !== null && Math.abs(offset - pendingOffset) > 1) {
+        return;
+      }
+      pendingScrollOffsetRef.current = null;
+      drawerState.selectedSection = activeSection;
+      drawerState.scrollOffsets = {
+        ...drawerState.scrollOffsets,
+        [activeSection]: offset,
+      };
+    },
+    [activeSection, drawerState],
+  );
+  const onListScrollBeginDrag = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      pendingScrollOffsetRef.current = null;
+      rememberScrollPosition(event);
+    },
+    [rememberScrollPosition],
+  );
   const [revealedUnclearMarkIds, setRevealedUnclearMarkIds] = useState(
     () => new Set<string>(),
   );
@@ -401,6 +515,7 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
     },
     [
       selectedItemKey,
+      setSelectedItemKey,
       onFocusLookup,
       onRemoveLookup,
       themedStudyBasketDrawerStyles,
@@ -458,6 +573,7 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
     },
     [
       selectedItemKey,
+      setSelectedItemKey,
       onFocusBookmark,
       onRemoveBookmark,
       themedStudyBasketDrawerStyles,
@@ -615,6 +731,7 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
     },
     [
       selectedItemKey,
+      setSelectedItemKey,
       transcriptVisibility,
       revealedUnclearMarkIds,
       onPlayUnclearMark,
@@ -628,9 +745,16 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
   );
 
   const listProps = {
+    ref: setListRef,
     testID: "study-basket-list",
     style: themedStudyBasketDrawerStyles.list,
     contentContainerStyle: themedStudyBasketDrawerStyles.listContent,
+    contentOffset,
+    onLayout: onListLayout,
+    onContentSizeChange: onListContentSizeChange,
+    onScroll: rememberScrollPosition,
+    onScrollBeginDrag: onListScrollBeginDrag,
+    scrollEventThrottle: 16,
     initialNumToRender: 6,
     maxToRenderPerBatch: 4,
     windowSize: 3,

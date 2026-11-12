@@ -587,6 +587,64 @@ it.each(["lookup", "saved sentence"])(
   },
 );
 
+it("restores the basket tab, scroll position and selected mark after closing and reopening", async () => {
+  useSettingsStore.setState({ unclearMarkAutoReplayCount: 0 });
+  const player = await renderPlayer();
+  fireEvent.press(
+    screen.getByRole("button", { name: "Save current sentence" }),
+  );
+  for (const seconds of [3, 15, 25, 35]) {
+    await player.tick(seconds);
+    fireEvent.press(screen.getByRole("button", { name: "Mark unclear" }));
+  }
+  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  fireEvent.press(screen.getByRole("tab", { name: "Unclear Marks (4)" }));
+  const list = screen.getByTestId("study-basket-list");
+  fireEvent(list, "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 300 } },
+  });
+  fireEvent(list, "contentSizeChange", 390, 900);
+  fireEvent.scroll(list, {
+    nativeEvent: {
+      contentOffset: { x: 0, y: 220 },
+      contentSize: { width: 390, height: 900 },
+      layoutMeasurement: { width: 390, height: 300 },
+    },
+  });
+  await act(async () => {
+    fireEvent.press(
+      screen.getByRole("button", { name: "Play unclear mark at 0:10" }),
+    );
+  });
+  expect(mockSeek).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByRole("button", { name: "Close study basket" }));
+  expect(screen.queryByTestId("study-basket-list")).toBeNull();
+  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+
+  expect(
+    screen.getByTestId("study-basket-list").props.contentOffset?.y ?? 0,
+  ).toBe(220);
+  expect(
+    screen.getByRole("tab", { name: "Unclear Marks (4)", selected: true }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", {
+      name: "Play unclear mark at 0:10",
+      selected: true,
+    }),
+  ).toBeVisible();
+
+  mockParams.contentId = "811";
+  await player.tick(3);
+  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  expect(
+    screen.getByTestId("study-basket-list").props.contentOffset?.y ?? 0,
+  ).toBe(0);
+  expect(
+    screen.getByRole("tab", { name: "Saved Sentences (1)", selected: true }),
+  ).toBeVisible();
+});
+
 it("keeps the basket list unchanged on playback ticks while actions use the latest transcript", async () => {
   const player = await renderPlayer();
   fireEvent.press(

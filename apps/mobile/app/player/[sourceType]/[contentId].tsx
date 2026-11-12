@@ -118,6 +118,7 @@ import {
 } from "../../../src/features/player/unifiedPlayerUtils";
 import {
   StudyBasketDrawerContent,
+  type StudyBasketDrawerState,
   UnifiedPlayerSegmentRow,
 } from "../../../src/features/player/UnifiedPlayerPanels";
 import { PlaybackSeekBar } from "../../../src/features/player/PlaybackSeekBar";
@@ -683,6 +684,22 @@ export default function UnifiedPlayerRoute() {
     contentId,
     normalizedSourceType,
   ]);
+  const studyBasketDrawerKey = JSON.stringify([
+    podcastAccountScopeKey,
+    normalizedSourceType,
+    contentId,
+    audiobookStudyIdentity?.chapterId,
+  ]);
+  const studyBasketDrawerStateRef = useRef<{
+    key: string;
+    state: StudyBasketDrawerState;
+  } | null>(null);
+  if (studyBasketDrawerStateRef.current?.key !== studyBasketDrawerKey) {
+    studyBasketDrawerStateRef.current = {
+      key: studyBasketDrawerKey,
+      state: {},
+    };
+  }
   const buildLearningSourceId = useCallback(
     (segmentIndex: number) =>
       audiobookStudyIdentity
@@ -3924,6 +3941,8 @@ export default function UnifiedPlayerRoute() {
           </View>
 
           <StudyBasketDrawerContent
+            key={studyBasketDrawerKey}
+            retainedState={studyBasketDrawerStateRef.current.state}
             header={studyBasketListHeader}
             transcriptVisibility={transcriptVisibility}
             lookupItems={lookupItems}

@@ -6,6 +6,7 @@ import { nativeWindFallbacksByTheme } from "../../styles/nativeWindFallbacks";
 import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
 import {
   StudyBasketDrawerContent,
+  type StudyBasketDrawerState,
   StudyBasketPanel,
 } from "./UnifiedPlayerPanels";
 
@@ -35,6 +36,9 @@ function StatefulBasketHeader() {
 describe("StudyBasketDrawerContent", () => {
   it("bounds category mounts while retaining all rows and reaching the last saved sentence", async () => {
     jest.useFakeTimers();
+    const scrollToOffset = jest
+      .spyOn(FlatList.prototype, "scrollToOffset")
+      .mockImplementation(() => undefined);
     try {
       const onFocusBookmark = jest.fn();
       const props = {
@@ -82,6 +86,7 @@ describe("StudyBasketDrawerContent", () => {
       }
 
       const list = screen.getByTestId("study-basket-list");
+      const nativeContentOffset = list.props.contentOffset;
       fireEvent(list, "layout", {
         nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 300 } },
       });
@@ -109,8 +114,121 @@ describe("StudyBasketDrawerContent", () => {
       expect(onFocusBookmark).toHaveBeenCalledWith(
         props.bookmarkedSentences[39],
       );
+      expect(list.props.contentOffset).toBe(nativeContentOffset);
+      scrollToOffset.mockClear();
+
+      fireEvent.press(screen.getByRole("tab", { name: "Unclear Marks (40)" }));
+      expect(scrollToOffset).toHaveBeenLastCalledWith({
+        offset: 0,
+        animated: false,
+      });
+      expect(
+        screen.getByTestId("study-basket-list").props.contentOffset.y,
+      ).toBe(0);
+      fireEvent.scroll(screen.getByTestId("study-basket-list"), {
+        nativeEvent: {
+          contentOffset: { x: 0, y: 600 },
+          contentSize: { width: 390, height: 4000 },
+          layoutMeasurement: { width: 390, height: 300 },
+        },
+      });
+      fireEvent.press(
+        screen.getByRole("tab", { name: "Saved Sentences (40)" }),
+      );
+      expect(
+        screen.getByTestId("study-basket-list").props.contentOffset.y,
+      ).toBe(3800);
+      expect(scrollToOffset).toHaveBeenLastCalledWith({
+        offset: 3800,
+        animated: false,
+      });
+      fireEvent.press(screen.getByRole("tab", { name: "Unclear Marks (40)" }));
+      expect(
+        screen.getByTestId("study-basket-list").props.contentOffset.y,
+      ).toBe(600);
+      expect(scrollToOffset).toHaveBeenLastCalledWith({
+        offset: 600,
+        animated: false,
+      });
     } finally {
+      scrollToOffset.mockRestore();
       jest.useRealTimers();
+    }
+  });
+
+  it("restores after native layout grows without retaining an early clamped offset", () => {
+    const scrollToOffset = jest
+      .spyOn(FlatList.prototype, "scrollToOffset")
+      .mockImplementation(() => undefined);
+    const retainedState: StudyBasketDrawerState = {
+      selectedSection: "unclear",
+      scrollOffsets: { unclear: 1200 },
+    };
+    try {
+      render(
+        <StudyBasketDrawerContent
+          retainedState={retainedState}
+          lookupItems={[]}
+          bookmarkedSentences={[]}
+          unclearMarks={Array.from({ length: 20 }, (_, index) => ({
+            id: `mark-${index}`,
+            text: `Unclear sentence ${index}.`,
+            markTime: index,
+          }))}
+          onFocusLookup={jest.fn()}
+          onRemoveLookup={jest.fn()}
+          onFocusBookmark={jest.fn()}
+          onRemoveBookmark={jest.fn()}
+          onPlayUnclearMark={jest.fn()}
+          onRemoveUnclearMark={jest.fn()}
+        />,
+      );
+      const list = screen.getByTestId("study-basket-list");
+      fireEvent(list, "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 400 } },
+      });
+      fireEvent(list, "contentSizeChange", 390, 600);
+      fireEvent.scroll(list, {
+        nativeEvent: {
+          contentOffset: { x: 0, y: 200 },
+          contentSize: { width: 390, height: 600 },
+          layoutMeasurement: { width: 390, height: 400 },
+        },
+      });
+      expect(retainedState.scrollOffsets?.unclear).toBe(1200);
+      expect(scrollToOffset).toHaveBeenLastCalledWith({
+        offset: 200,
+        animated: false,
+      });
+
+      fireEvent(list, "contentSizeChange", 390, 2400);
+      expect(scrollToOffset).toHaveBeenLastCalledWith({
+        offset: 1200,
+        animated: false,
+      });
+      fireEvent.scroll(list, {
+        nativeEvent: {
+          contentOffset: { x: 0, y: 1200 },
+          contentSize: { width: 390, height: 2400 },
+          layoutMeasurement: { width: 390, height: 400 },
+        },
+      });
+      fireEvent(list, "scrollBeginDrag", {
+        nativeEvent: { contentOffset: { x: 0, y: 1200 } },
+      });
+      fireEvent.scroll(list, {
+        nativeEvent: {
+          contentOffset: { x: 0, y: 1470 },
+          contentSize: { width: 390, height: 2400 },
+          layoutMeasurement: { width: 390, height: 400 },
+        },
+      });
+      scrollToOffset.mockClear();
+      fireEvent(list, "contentSizeChange", 390, 2600);
+      expect(retainedState.scrollOffsets?.unclear).toBe(1470);
+      expect(scrollToOffset).not.toHaveBeenCalled();
+    } finally {
+      scrollToOffset.mockRestore();
     }
   });
 
