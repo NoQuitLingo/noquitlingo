@@ -20,7 +20,7 @@ from sqlalchemy.sql import func
 from app.core.datetime_utils import utc_now
 from app.core.db import Base
 from app.db.types import AppDateTime, AppJSON
-from app.db.source_item_catalog_v1 import catalog_metadata_expression_v1
+from app.db.source_item_catalog_v2 import catalog_metadata_expression_v2
 
 
 class ContextResource(Base):
@@ -37,7 +37,7 @@ class ContextResource(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    word: Mapped[str] = mapped_column(Text, index=True)
+    word: Mapped[str] = mapped_column(Text)
     sense_label: Mapped[Optional[str]] = mapped_column(
         Text, nullable=True
     )  # e.g., "v. to cook gently"
@@ -288,7 +288,7 @@ class SourceItem(Base):
     # diagnostics/alias graph, with no application-side synchronization.
     catalog_metadata_json: Mapped[Dict[str, Any]] = mapped_column(
         JSON,
-        Computed(catalog_metadata_expression_v1(), persisted=True),
+        Computed(catalog_metadata_expression_v2(), persisted=True),
         nullable=False,
     )
     # Inventory and admission queries must not detoast the full diagnostics JSON.

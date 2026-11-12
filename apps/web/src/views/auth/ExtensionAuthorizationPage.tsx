@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { components } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useAuth } from "../../context/AuthContext";
+import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
 import {
   getAccessToken,
   getAuthBaseUrl,
@@ -92,19 +93,22 @@ function AccountApproval({
       const token = await getAccessToken();
       if (!token || !admission.isCurrent()) throw new Error("Account changed");
       controller.signal.throwIfAborted();
-      const response = await fetch("/api/auth/extension/authorize", {
-        method: "POST",
-        credentials: "omit",
-        cache: "no-store",
-        redirect: "error",
-        referrerPolicy: "no-referrer",
-        signal: controller.signal,
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+      const response = await fetch(
+        new URL("/api/auth/extension/authorize", getRuntimeOrigin()).href,
+        {
+          method: "POST",
+          credentials: "omit",
+          cache: "no-store",
+          redirect: "error",
+          referrerPolicy: "no-referrer",
+          signal: controller.signal,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ request_token: transaction.request_token }),
         },
-        body: JSON.stringify({ request_token: transaction.request_token }),
-      });
+      );
       if (!response.ok) throw new Error("Authorization failed");
       const result: components["schemas"]["ExtensionAuthorizationResult"] =
         await response.json();

@@ -1,0 +1,395 @@
+"""Contracts of the Linux-only physical backup adapter and host CLI."""
+
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+from types import SimpleNamespace
+
+import pytest
+
+pytest.importorskip("pwd", reason="Physical backup tools run in the Linux PG image")
+SOURCE = Path("deploy/self-host/scripts/pgbackrest.py").resolve()
+spec = importlib.util.spec_from_file_location("self_host_pgbackrest", SOURCE)
+backup = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(backup)
+RUNTIME = SOURCE.parents[1]
+SET = "20261111-120000F"
+
+
+def configuration(**changes):
+    return {
+        "services": {
+            "configuration": {
+                "environment": {
+                    "AWS_ACCESS_KEY_ID": "fixture-access",
+                    "AWS_SECRET_ACCESS_KEY": "fixture-secret",
+                    "AWS_BUCKET_NAME": "fixture-bucket",
+                    "AWS_ENDPOINT_URL": "cos.ap-test.myqcloud.com",
+                    **changes,
+                }
+            }
+        }
+    }
+
+
+def repository():
+    return (
+        {"db": [{"id": 1, "repo-key": 1, "version": "17", "system-id": 123}]},
+        [
+            {
+                "label": SET,
+                "timestamp": {"stop": int(time.time())},
+                "database": {"id": 1, "repo-key": 1},
+                "annotation": {
+                    "lumora-release": "v0.6.66",
+                    "lumora-revision": "d48ec560b89a",
+                    "lumora-scope": "database_only",
+                },
+            }
+        ],
+    )
+
+
+def state(**changes):
+    return {
+        "archive_enabled": True,
+        "in_recovery": False,
+        "postgres_major": 17,
+        "revision": "d48ec560b89a",
+        "system_identifier": "123",
+        "pending_wal": 0,
+        "oldest_pending_seconds": 0,
+        "last_archive_failed": False,
+        **changes,
+    }
+
+
+def test_render_escrows_private_key_and_refuses_to_overwrite_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        backup.pwd,
+        "getpwnam",
+        lambda _: SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid()),
+    )
+    root = tmp_path / "private"
+    result = backup.render(
+        configuration(), root, "/lumoralingo/postgres-backups/fixture-12345678", 14
+    )
+    rendered = (root / "config/pgbackrest.conf").read_text()
+    passphrase = (root / "config/repository-passphrase").read_text().strip()
+    assert "repo1-s3-region=ap-test\n" in rendered
+    assert "repo1-cipher-type=aes-256-cbc\n" in rendered
+    assert f"repo1-cipher-pass={passphrase}\n" in rendered
+    assert "fixture-secret" not in json.dumps(result)
+    assert passphrase not in json.dumps(result)
+    assert all(
+        p.stat().st_mode & 0o777 == 0o700
+        for p in (root, root / "config", root / "state")
+    )
+    assert all(p.stat().st_mode & 0o777 == 0o600 for p in (root / "config").iterdir())
+    with pytest.raises(backup.BackupError) as error:
+        backup.render(
+            configuration(), root, "/lumoralingo/postgres-backups/fixture-12345678", 14
+        )
+    assert error.value.code == "backup.configuration_already_exists"
+    assert (root / "config/repository-passphrase").read_text().strip() == passphrase
+
+
+@pytest.mark.parametrize(
+    "changes,path",
+    [
+        ({}, "/application/uploads"),
+        (
+            {"AWS_ENDPOINT_URL": "http://unsafe.invalid"},
+            "/lumoralingo/postgres-backups/fixture-12345678",
+        ),
+        (
+            {"AWS_ENDPOINT_URL": "https://safe.invalid/a"},
+            "/lumoralingo/postgres-backups/fixture-12345678",
+        ),
+        (
+            {"AWS_SECRET_ACCESS_KEY": "secret\ninjected-option=y"},
+            "/lumoralingo/postgres-backups/fixture-12345678",
+        ),
+    ],
+)
+def test_render_rejects_unsafe_input_before_writing(tmp_path, changes, path):
+    with pytest.raises(backup.BackupError):
+        backup.render(configuration(**changes), tmp_path / "private", path, 14)
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_native_failure_exposes_only_stable_code(stream):
+    with pytest.raises(backup.BackupError) as error:
+        backup.checked(
+            [
+                "python3",
+                "-c",
+                f"import sys;sys.{stream}.write('ERROR: [082]: fixture-secret https://private.invalid');sys.exit(1)",
+            ]
+        )
+    assert error.value.code == "backup.tool_failed"
+    assert error.value.native_code == 82
+    assert "fixture-secret" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "age,changes,healthy",
+    [
+        (0, {}, True),
+        (27 * 3600, {}, False),
+        (0, {"oldest_pending_seconds": 901}, False),
+        (0, {"last_archive_failed": True}, False),
+        (0, {"in_recovery": True}, False),
+        (0, {"system_identifier": "another-cluster"}, False),
+        (0, {"postgres_major": 18}, False),
+    ],
+)
+def test_health_reports_backup_age_and_wal_failures(monkeypatch, age, changes, healthy):
+    stanza, sets = repository()
+    sets[0]["timestamp"]["stop"] -= age
+    monkeypatch.setattr(backup, "information", lambda: (stanza, sets))
+    monkeypatch.setattr(backup, "database_state", lambda: state(**changes))
+    result = backup.status(require_healthy=True)
+    assert (result["status"] == "healthy") == healthy
+    assert ("error_code" not in result) == healthy
+
+
+def test_backup_records_supported_annotations_and_preserves_identity(
+    tmp_path, monkeypatch
+):
+    stanza, sets = repository()
+    sets[0]["info"] = {"size": 10000, "repository": {"size": 1000}}
+    calls = []
+    monkeypatch.setattr(backup, "STATE", tmp_path)
+    monkeypatch.setattr(backup, "database_state", state)
+    monkeypatch.setattr(backup, "information", lambda: (stanza, sets))
+    monkeypatch.setattr(backup, "native", lambda *args: calls.append(args))
+    result = backup.run("backup", "v0.6.66")
+    assert result["repository_bytes"] == 1000
+    assert result["scope"] == "database_only"
+    assert "--annotation=lumora-revision=d48ec560b89a" in calls[0]
+    assert json.loads((tmp_path / "last-success.json").read_text())["backup"] == SET
+
+
+def test_restore_exports_time_target_with_archiving_disabled(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(backup, "RESTORE_ROOT", tmp_path)
+    monkeypatch.setattr(backup, "information", repository)
+    monkeypatch.setattr(backup, "native", lambda *args: calls.append(args))
+    result = backup.restore(SET, "2026-11-11T13:00:00+01:00", tmp_path)
+    assert "--archive-mode=off" in calls[0]
+    assert "--target-action=pause" in calls[0]
+    assert "--target=2026-11-11T12:00:00+00:00" in calls[0]
+    assert result["base_revision"] == "d48ec560b89a"
+    assert result["application_start_permitted"] is False
+
+
+@pytest.mark.parametrize("failure", ["nonempty", "missing_metadata", "naive_target"])
+def test_restore_rejects_incomplete_or_unsafe_export(tmp_path, monkeypatch, failure):
+    stanza, sets = repository()
+    if failure == "nonempty":
+        (tmp_path / "existing").touch()
+    if failure == "missing_metadata":
+        sets[0]["annotation"] = {}
+    monkeypatch.setattr(backup, "RESTORE_ROOT", tmp_path)
+    monkeypatch.setattr(backup, "information", lambda: (stanza, sets))
+    monkeypatch.setattr(
+        backup,
+        "native",
+        lambda *args: pytest.fail("unsafe restore reached native tool"),
+    )
+    with pytest.raises(backup.BackupError):
+        backup.restore(
+            SET, "2026-11-11T13:00:00" if failure == "naive_target" else None, tmp_path
+        )
+
+
+def test_timeout_stops_child_workers_before_returning(tmp_path):
+    marker = tmp_path / "orphan-write"
+    child = f"import time;from pathlib import Path;time.sleep(.4);Path({str(marker)!r}).touch()"
+    parent = f"import subprocess,sys,time;subprocess.Popen([sys.executable,'-c',{child!r}]);time.sleep(5)"
+    with pytest.raises(backup.BackupError) as error:
+        backup.checked([sys.executable, "-c", parent], timeout=0.1)
+    assert error.value.code == "backup.tool_timeout"
+    time.sleep(0.5)
+    assert not marker.exists()
+
+
+def test_silent_native_failure_preserves_pgbackrest_exit_code(monkeypatch):
+    real_popen = subprocess.Popen
+    monkeypatch.setattr(
+        backup.subprocess,
+        "Popen",
+        lambda argv, **kwargs: real_popen(
+            [sys.executable, "-c", "raise SystemExit(82)"], **kwargs
+        ),
+    )
+    with pytest.raises(backup.BackupError) as error:
+        backup.native("info")
+    assert error.value.native_code == 82
+
+
+def test_archive_rejects_files_outside_pgdata(monkeypatch):
+    monkeypatch.setattr(
+        backup,
+        "native",
+        lambda *args: pytest.fail("unsafe archive reached native tool"),
+    )
+    with pytest.raises(backup.BackupError) as error:
+        backup.run("archive-push", wal_path="/private/000000010000000000000001")
+    assert error.value.code == "backup.invalid_wal_path"
+
+
+def shell(tmp_path, commands):
+    source = (RUNTIME / "lumora").read_text().rsplit('\nmain "$@"', 1)[0]
+    library = tmp_path / "library"
+    library.write_text(source)
+    environment = {
+        **os.environ,
+        "LUMORA_ROOT": str(tmp_path / "root"),
+        "LUMORA_RUNTIME_ROOT": str(RUNTIME),
+        "LUMORA_BIN_PATH": str(tmp_path / "bin/lumora"),
+        "LUMORA_CRON_ROOT": str(tmp_path / "cron"),
+    }
+    return subprocess.run(
+        ["bash", "-c", 'source "$1"\n' + commands, "test", str(library)],
+        env=environment,
+        text=True,
+        capture_output=True,
+    )
+
+
+def test_restore_export_directories_are_private(tmp_path):
+    result = shell(
+        tmp_path,
+        r"""
+umask 0022
+pgbackrest_image() { echo tools:fixture; }
+verify_backup_destination() { :; }
+env_value() { printf '%s/backups\n' "$LUMORA_ROOT"; }
+docker() {
+  if [[ "$*" == *'--entrypoint python3'* ]]; then
+    printf '{"status":"exported"}\n'
+  fi
+}
+cmd_pgbackrest_restore --set 20261111-120000F \
+  --destination "$LUMORA_ROOT/backups/physical-exports/restore"
+""",
+    )
+    assert result.returncode == 0, result.stderr
+    destination = tmp_path / "root/backups/physical-exports/restore"
+    assert destination.stat().st_mode & 0o777 == 0o700
+    assert (destination / "pgdata").stat().st_mode & 0o777 == 0o700
+    assert (destination / "database-export.json").stat().st_mode & 0o777 == 0o600
+
+
+def test_runtime_image_update_preserves_backup_selection(tmp_path):
+    result = shell(
+        tmp_path,
+        r"""
+mkdir -p "$SHARED_ROOT"
+printf 'PGBACKREST_ENABLED=true\nPGBACKREST_IMAGE=physical:17\nPOSTGRES_IMAGE=old:17\n' > "$RUNTIME_ENV"
+write_runtime_image physical:17 "sha256:$(printf 'a%.0s' {1..64})"
+cat "$RUNTIME_ENV"
+""",
+    )
+    assert result.returncode == 0, result.stderr
+    assert "PGBACKREST_ENABLED=true\n" in result.stdout
+    assert "PGBACKREST_IMAGE=physical:17\n" in result.stdout
+    assert result.stdout.count("POSTGRES_IMAGE=") == 1
+
+
+def test_online_schedule_installs_observation_and_disabled_removes_it(tmp_path):
+    result = shell(
+        tmp_path,
+        r"""
+mkdir -p "$SHARED_ROOT"
+printf 'PGBACKREST_ENABLED=true\n' > "$RUNTIME_ENV"
+printf 'BACKUP_SCHEDULE=0 2 * * *\n' > "$USER_ENV"
+configure_backup_schedule
+cat "$LUMORA_CRON_ROOT/lumoralingo-lumoralingo"
+printf 'BACKUP_SCHEDULE=disabled\n' > "$USER_ENV"
+configure_backup_schedule
+[[ ! -e "$LUMORA_CRON_ROOT/lumoralingo-lumoralingo" ]]
+""",
+    )
+    assert result.returncode == 0, result.stderr
+    assert "pgbackrest backup --scheduled" in result.stdout
+    assert "pgbackrest status --check --quiet" in result.stdout
+
+
+def test_failed_enable_can_retry_and_resume_cannot_bypass_first_backup(tmp_path):
+    setup = r"""
+mkdir -p "$SHARED_ROOT/pgbackrest"
+if [[ ! -f "$RUNTIME_ENV" ]]; then
+  printf 'PGBACKREST_ENABLED=false\nPGBACKREST_IMAGE_ID=sha256:%s\n' "$(printf 'a%.0s' {1..64})" > "$RUNTIME_ENV"
+fi
+current_release() { echo /release; }
+pgbackrest_image() { echo tools:fixture; }
+ensure_runtime_postgres_identity() { :; }
+compose_for() { [[ "$*" != *exec* ]] || printf '70:70:/var/lib/postgresql/data'; }
+docker() {
+  case "$*" in
+    *--entrypoint\ sh*) printf '70:70:/var/lib/postgresql/data' ;;
+    *--entrypoint\ postgres*) echo 'postgres (PostgreSQL) 17.11' ;;
+  esac
+}
+observed_postgres_version() { echo 17.11; }
+bootstrap_value() { echo v0.6.66; }
+confirm_operation() { :; }
+enable_maintenance() { mkdir -p "$MAINTENANCE_ROOT"; touch "$MAINTENANCE_ROOT/enabled"; }
+stop_writers() { :; }
+create_backup() { echo safety >> "$SHARED_ROOT/events"; }
+wait_for_service() { :; }
+pgbackrest_exec() { [[ "$*" != *stanza-create* || "$TEST_FAIL" != true ]]; }
+start_application_services() { require_backup_enable_complete; echo app >> "$SHARED_ROOT/events"; }
+complete_health() { rm "$MAINTENANCE_ROOT/enabled"; }
+"""
+    first = shell(
+        tmp_path,
+        setup + "\nTEST_FAIL=true\ncmd_pgbackrest enable --passphrase-escrowed --yes\n",
+    )
+    assert first.returncode != 0
+    shared = tmp_path / "root/shared"
+    assert (shared / "pgbackrest/enable-incomplete").is_file()
+    assert (shared / "maintenance/enabled").exists()
+    assert (shared / "events").read_text() == "safety\n"
+    resumed = subprocess.run(
+        ["bash", str(RUNTIME / "lumora"), "resume"],
+        env={**os.environ, "LUMORA_ROOT": str(tmp_path / "root")},
+        capture_output=True,
+        text=True,
+    )
+    assert resumed.returncode == 1
+    assert "enablement is incomplete" in resumed.stderr
+    second = shell(
+        tmp_path,
+        setup
+        + "\nTEST_FAIL=false\ncmd_pgbackrest enable --passphrase-escrowed --yes\n",
+    )
+    assert second.returncode == 0, second.stderr
+    assert not (shared / "pgbackrest/enable-incomplete").exists()
+    assert not (shared / "maintenance/enabled").exists()
+    assert (shared / "events").read_text() == "safety\napp\n"
+
+
+def test_scheduled_backup_skips_maintenance_without_contacting_database(tmp_path):
+    result = shell(
+        tmp_path,
+        r"""
+mkdir -p "$MAINTENANCE_ROOT"
+touch "$MAINTENANCE_ROOT/enabled"
+pgbackrest_exec() { exit 99; }
+cmd_pgbackrest backup --scheduled
+""",
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "status": "skipped",
+        "reason": "maintenance_or_recovery",
+    }

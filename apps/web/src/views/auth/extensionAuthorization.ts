@@ -1,4 +1,5 @@
 import type { components, RegistrationStatus } from "@lumoralingo/api";
+import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
 
 export const EXTENSION_AUTH_PATH = "/auth/extension/authorize";
 const STORAGE_PREFIX = "lumora.extension.authorization.";
@@ -27,7 +28,7 @@ function validateTransaction(
   value: ExtensionTransaction,
 ): ExtensionTransaction {
   if (
-    value.webOrigin !== window.location.origin ||
+    value.webOrigin !== getRuntimeOrigin() ||
     typeof value.request_token !== "string" ||
     !value.request_token ||
     value.request_token.length > 4096 ||
@@ -98,9 +99,10 @@ export function extensionSignInPath(
 
 export function isExtensionWebsiteBackend(baseUrl: string) {
   try {
-    const url = new URL(baseUrl || window.location.origin);
+    const websiteOrigin = getRuntimeOrigin();
+    const url = new URL(baseUrl || websiteOrigin);
     return (
-      url.origin === window.location.origin &&
+      url.origin === websiteOrigin &&
       url.pathname === "/" &&
       !url.search &&
       !url.hash &&
@@ -118,7 +120,10 @@ export async function startExtensionTransaction(
 ) {
   // The server validates the exact registered client, callback, state and S256 challenge.
   const response = await fetch(
-    `/api/auth/extension/authorization-context${search}`,
+    new URL(
+      `/api/auth/extension/authorization-context${search}`,
+      getRuntimeOrigin(),
+    ).href,
     {
       signal,
       credentials: "omit",
@@ -132,7 +137,7 @@ export async function startExtensionTransaction(
   signal.throwIfAborted();
   const transaction = validateTransaction({
     ...context,
-    webOrigin: window.location.origin,
+    webOrigin: getRuntimeOrigin(),
   });
   const requested = new URLSearchParams(search);
   const cancel = new URL(transaction.cancel_url);
@@ -166,13 +171,16 @@ export function validateExtensionRedirect(
 
 /** Registration policy must come from the same site that requested authorization. */
 export async function extensionRegistrationStatus(): Promise<RegistrationStatus> {
-  const response = await fetch("/api/auth/registration-status", {
-    credentials: "omit",
-    cache: "no-store",
-    redirect: "error",
-    referrerPolicy: "no-referrer",
-    signal: AbortSignal.timeout(15_000),
-  });
+  const response = await fetch(
+    new URL("/api/auth/registration-status", getRuntimeOrigin()).href,
+    {
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
   if (!response.ok) throw new Error("Registration status unavailable");
   return response.json();
 }

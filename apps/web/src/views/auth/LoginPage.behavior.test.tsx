@@ -66,10 +66,6 @@ vi.mock("../../auth/accountProfiles", () => ({
   readAccountRegistry: authMocks.readAccountRegistry,
 }));
 
-vi.mock("../../utils/runtimeOrigin", () => ({
-  getRuntimeOrigin: () => "http://127.0.0.1:8000",
-}));
-
 vi.mock("./loginAccountPersistence", () => ({
   beginLoginAccountAttempt: authMocks.beginLoginAccountAttempt,
   rollbackLoginAccountAttempt: authMocks.rollbackLoginAccountAttempt,
@@ -197,7 +193,7 @@ describe("LoginPage behavior", () => {
       );
       expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
         email: "reader@test.com",
-        backendBaseUrl: window.location.origin,
+        backendBaseUrl: new URL(globalThis.location.href).origin,
       });
       await userEvent.click(
         screen.getByRole("button", { name: /create account/i }),
@@ -277,7 +273,7 @@ describe("LoginPage behavior", () => {
       );
       expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
         email: "new@test.com",
-        backendBaseUrl: window.location.origin,
+        backendBaseUrl: new URL(globalThis.location.href).origin,
       });
       expect(authMocks.checkRegistrationStatus).not.toHaveBeenCalled();
     } finally {

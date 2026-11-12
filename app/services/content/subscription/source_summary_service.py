@@ -377,8 +377,8 @@ def _source_item_visibility_conditions(
     if source.source_id != "builtin:reading:local":
         return [*conditions, false()]
 
-    local_book_id = func.trim(_source_item_detail_text("local_book_id"))
-    source_format = func.lower(func.trim(_source_item_detail_text("source_format")))
+    local_book_id = func.trim(SourceItem.local_book_id)
+    source_format = func.lower(func.trim(SourceItem.source_format))
     return [
         *conditions,
         SourceItem.item_type == _static_query_literal("book"),
@@ -403,7 +403,7 @@ def _source_item_collection_condition(
     if item_ids:
         predicates.append(SourceItem.item_id.in_(item_ids))
 
-    folder_key = func.trim(_source_item_detail_text("library_folder_key"))
+    folder_key = func.trim(SourceItem.library_folder_key)
     folder_keys = rules.get("folder_keys", [])
     if folder_keys:
         predicates.append(folder_key.in_(folder_keys))
@@ -432,7 +432,7 @@ def _source_item_page_conditions(
     if collection is not None:
         conditions.append(_source_item_collection_condition(collection))
     if library_kind in {"pdf", "reading"}:
-        source_format = func.lower(func.trim(_source_item_detail_text("source_format")))
+        source_format = func.lower(func.trim(SourceItem.source_format))
         pdf_format = _static_query_literal("pdf")
         conditions.append(
             source_format == pdf_format
@@ -443,7 +443,7 @@ def _source_item_page_conditions(
 
 
 def _source_item_sort_rank_expression():
-    index_status = func.trim(_source_item_detail_text("index_status"))
+    index_status = func.trim(SourceItem.index_status)
     index_error = func.lower(
         func.coalesce(
             _source_item_detail_text("index_error"),

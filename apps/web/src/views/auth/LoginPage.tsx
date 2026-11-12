@@ -303,7 +303,7 @@ export default function LoginPage() {
             activeSavedAccountId: savedAccountRegistry.activeAccountId,
             advancedOpen: advancedOptionsOpen,
             backendBaseUrl: extensionHandle
-              ? window.location.origin
+              ? getRuntimeOrigin()
               : backendBaseUrl,
             backendOverrideEnabled: extensionHandle
               ? false

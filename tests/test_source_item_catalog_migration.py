@@ -1,4 +1,4 @@
-"""Revision-32 SQLite restart and rollback with an actual retained schema."""
+"""Retained SQLite catalog upgrades roll back and reopen with their references."""
 
 import json
 
@@ -9,11 +9,14 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.db import local_schema
 from app.db.pragmas import install_sqlite_pragmas
 from app.db.source_item_catalog_v1 import downgrade_source_item_catalog_v1
+from app.db.source_item_catalog_v2 import downgrade_source_item_catalog_v2
+from app.db.sqlite_schema_transaction import sqlite_schema_transaction
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("retained_revision", [32, 33])
 async def test_catalog_revision_rolls_back_then_reopens_with_retained_references(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, retained_revision
 ):
     url = f"sqlite+aiosqlite:///{tmp_path / 'desktop.db'}"
     engine = create_async_engine(url)
@@ -23,11 +26,15 @@ async def test_catalog_revision_rolls_back_then_reopens_with_retained_references
             previous.setattr(
                 local_schema,
                 "LOCAL_SCHEMA_REVISIONS",
-                local_schema.LOCAL_SCHEMA_REVISIONS[:32],
+                local_schema.LOCAL_SCHEMA_REVISIONS[:retained_revision],
             )
             await local_schema.ensure_local_sqlite_schema(engine)
+        if retained_revision == 33:
+            async with sqlite_schema_transaction(engine) as conn:
+                await conn.run_sync(downgrade_source_item_catalog_v2)
         async with engine.begin() as conn:
-            await conn.run_sync(downgrade_source_item_catalog_v1)
+            if retained_revision == 32:
+                await conn.run_sync(downgrade_source_item_catalog_v1)
             await conn.execute(
                 sa.text(
                     "INSERT INTO content_sources (id, source_id, source_type, title, status, detail_json) "
@@ -42,7 +49,12 @@ async def test_catalog_revision_rolls_back_then_reopens_with_retained_references
                 ),
                 {
                     "detail": json.dumps(
-                        {"source_format": "epub", "local_book_id": "stable"}
+                        {
+                            "source_format": "epub",
+                            "local_book_id": "stable",
+                            "book_id": "legacy-stable",
+                            "text_hash": ["retained", False],
+                        }
                     )
                 },
             )
@@ -80,7 +92,7 @@ async def test_catalog_revision_rolls_back_then_reopens_with_retained_references
                 await conn.scalar(
                     sa.text("SELECT max(revision) FROM local_schema_migrations")
                 )
-                == 32
+                == retained_revision
             )
             assert (
                 await conn.execute(sa.text("SELECT * FROM source_items"))
@@ -101,17 +113,20 @@ async def test_catalog_revision_rolls_back_then_reopens_with_retained_references
                 await conn.scalar(
                     sa.text("SELECT max(revision) FROM local_schema_migrations")
                 )
-                == 33
+                == local_schema.LOCAL_SCHEMA_REVISIONS[-1][0]
             )
             row = (
                 (await conn.execute(sa.text("SELECT * FROM source_items")))
                 .mappings()
                 .one()
             )
-            assert {
-                k: v for k, v in row.items() if k != "catalog_metadata_json"
-            } == original[0]
-            assert json.loads(row["catalog_metadata_json"])["local_book_id"] == "stable"
+            assert {k: v for k, v in row.items() if k != "catalog_metadata_json"} == {
+                k: v for k, v in original[0].items() if k != "catalog_metadata_json"
+            }
+            catalog = json.loads(row["catalog_metadata_json"])
+            assert catalog["local_book_id"] == "stable"
+            assert catalog["book_id"] == "legacy-stable"
+            assert catalog["text_hash"] == ["retained", False]
             assert (
                 await conn.execute(sa.text("SELECT * FROM source_item_units"))
             ).all() == children

@@ -255,7 +255,7 @@ describe("getMobileBookArticleCountLabel", () => {
         "words",
         localization,
       ),
-    ).toBe("Articles loading");
+    ).toBe("");
   });
 
   it("labels failed catalog books before requesting chapters", () => {

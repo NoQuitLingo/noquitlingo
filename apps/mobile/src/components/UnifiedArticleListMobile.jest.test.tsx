@@ -347,11 +347,11 @@ describe("UnifiedArticleListMobile loading transitions", () => {
     ).toEqual(["book-a"]);
   });
 
-  it("loads missing article counts lazily after the book picker opens", async () => {
+  it("uses catalog counts when opening the picker without loading other books", async () => {
     mockSentenceStudyApi.getBooks.mockResolvedValue({
       items: [
         { id: "book-a", title: "Book A", article_count: 1 },
-        { id: "book-b", title: "Book B" },
+        { id: "book-b", title: "Book B", article_count: 7 },
       ],
     });
     mockSentenceStudyApi.getArticles.mockImplementation(
@@ -373,12 +373,10 @@ describe("UnifiedArticleListMobile loading transitions", () => {
 
     fireEvent.press(screen.getByText("Book A"));
 
-    await waitFor(() => {
-      expect(mockSentenceStudyApi.getArticles).toHaveBeenCalledWith("book-b");
-    });
-    await waitFor(() => {
-      expect(screen.getAllByText("1 article").length).toBeGreaterThanOrEqual(2);
-    });
+    expect(await screen.findByText("7 articles")).toBeTruthy();
+    expect(
+      mockSentenceStudyApi.getArticles.mock.calls.map(([bookId]) => bookId),
+    ).toEqual(["book-a"]);
   });
 
   it("hides previously loaded chapters immediately when the requested book changes", async () => {

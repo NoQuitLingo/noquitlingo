@@ -112,13 +112,18 @@ class PodcastEpisode(Base):
         Index("idx_podcast_episode_feed_published", "feed_id", "published_at"),
         Index("idx_podcast_episode_guid", "guid"),
         Index("idx_podcast_episode_pub", "published_at"),
+        Index(
+            "idx_podcast_episode_activity_identity",
+            text("CAST(id AS VARCHAR)"),
+            postgresql_include=["feed_id"],
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     feed_id: Mapped[int] = mapped_column(ForeignKey("podcast_feeds.id"))
 
     # Episode metadata
-    guid: Mapped[str] = mapped_column(Text, index=True)  # Unique ID from RSS
+    guid: Mapped[str] = mapped_column(Text)  # Unique ID from RSS
     title: Mapped[str] = mapped_column(Text)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     audio_url: Mapped[str] = mapped_column(Text)

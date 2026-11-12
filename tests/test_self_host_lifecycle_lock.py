@@ -35,8 +35,20 @@ def _wait_until_locked(lock_path: Path) -> None:
         ("cleanup",),
         ("update", "release-manifest.json", "--keep-maintenance"),
         ("resume",),
+        ("backup", "--scheduled"),
+        ("pgbackrest", "backup"),
+        ("pgbackrest", "restore", "--set", "fixture"),
+        ("pgbackrest", "enable", "--passphrase-escrowed"),
     ],
-    ids=["cleanup", "held-update", "resume"],
+    ids=[
+        "cleanup",
+        "held-update",
+        "resume",
+        "scheduled-backup",
+        "physical-backup",
+        "physical-export",
+        "physical-enable",
+    ],
 )
 def test_mutating_command_refuses_when_lifecycle_lock_is_held(
     tmp_path: Path, arguments: tuple[str, ...]
@@ -44,7 +56,9 @@ def test_mutating_command_refuses_when_lifecycle_lock_is_held(
     root = tmp_path / "lumora"
     root.mkdir()
     lock_path = root / ".lifecycle.lock"
-    holder = subprocess.Popen(["flock", "-n", str(lock_path), "sleep", "30"])
+    # A probe may briefly acquire the lock before the holder is scheduled.
+    # Let the holder wait for that probe instead of exiting on startup.
+    holder = subprocess.Popen(["flock", str(lock_path), "sleep", "30"])
     try:
         _wait_until_locked(lock_path)
 
@@ -73,11 +87,36 @@ def test_mutating_command_refuses_when_lifecycle_lock_is_held(
     os.name == "nt" or shutil.which("flock") is None,
     reason="Self-host lifecycle locking runs on Linux hosts with flock.",
 )
+def test_scheduled_online_backup_skips_busy_lifecycle_lock(tmp_path: Path) -> None:
+    root = tmp_path / "lumora"
+    root.mkdir()
+    lock_path = root / ".lifecycle.lock"
+    holder = subprocess.Popen(["flock", str(lock_path), "sleep", "30"])
+    try:
+        _wait_until_locked(lock_path)
+        result = subprocess.run(
+            ["bash", str(LUMORA), "pgbackrest", "backup", "--scheduled"],
+            env={**os.environ, "LUMORA_ROOT": str(root)},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        assert '"reason":"lifecycle_busy"' in result.stdout
+    finally:
+        holder.terminate()
+        holder.wait(timeout=5)
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or shutil.which("flock") is None,
+    reason="Self-host lifecycle locking runs on Linux hosts with flock.",
+)
 def test_tls_reload_waits_for_active_lifecycle_command(tmp_path: Path) -> None:
     root = tmp_path / "lumora"
     root.mkdir()
     lock_path = root / ".lifecycle.lock"
-    holder = subprocess.Popen(["flock", "-n", str(lock_path), "sleep", "1"])
+    holder = subprocess.Popen(["flock", str(lock_path), "sleep", "1"])
     try:
         _wait_until_locked(lock_path)
         started = time.monotonic()

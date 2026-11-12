@@ -111,6 +111,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("extension authorization", () => {
   it("retains only the opaque window marker during the initial request URL rewrite", async () => {
+    vi.stubGlobal("location", new URL("https://website.example/"));
+    mocks.backend = "https://other-backend.example";
     const marker = "#extension-window=6d51eeeb-6ee1-4774-9d26-b58f17c0370a";
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(context())));
     render(
@@ -131,7 +133,7 @@ describe("extension authorization", () => {
     expect(location).toMatch(/^\?transaction=[a-f0-9-]{36}#extension-window=/);
     expect(location.endsWith(marker)).toBe(true);
     expect(fetchMock).toHaveBeenCalledWith(
-      `/api/auth/extension/authorization-context?${params}`,
+      `https://website.example/api/auth/extension/authorization-context?${params}`,
       expect.anything(),
     );
     const handle = new URLSearchParams(location.split("#")[0]).get(
@@ -193,7 +195,7 @@ describe("extension authorization", () => {
       expect(mocks.leave).toHaveBeenCalledWith(result().redirect_url),
     );
     expect(fetchMock).toHaveBeenLastCalledWith(
-      "/api/auth/extension/authorize",
+      new URL("/api/auth/extension/authorize", globalThis.location.href).href,
       expect.objectContaining({
         credentials: "omit",
         redirect: "error",

@@ -3287,9 +3287,10 @@ const ScopedReadingMode = () => {
           ? { sourceId, fragment: normalizedFragment, depth }
           : null,
       );
+      if (!isContentReviewMode) openChapter(sourceId);
       void loadArticle(sourceId, { navigationIntent });
     },
-    [cache, isContentReviewMode, loadArticle],
+    [cache, isContentReviewMode, loadArticle, openChapter],
   );
 
   const initialTocFragment =

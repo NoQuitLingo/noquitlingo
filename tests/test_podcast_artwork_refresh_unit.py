@@ -111,6 +111,84 @@ async def test_origin_work_is_bounded_coalesced_and_survives_one_waiter_cancella
         await asyncio.gather(first, second, return_exceptions=True)
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("has_cached_cover", [False, True])
+async def test_nonblocking_refresh_returns_cache_and_coalesces_without_waiting(
+    monkeypatch, artwork_cache, has_cached_cover
+):
+    url = "https://8.8.8.8/nonblocking.jpg"
+    path = service._podcast_artwork_cache_path(url)
+    cached = None
+    if has_cached_cover:
+        service._publish_validated_artwork(path, b"old-cover")
+        path.with_suffix(".validated").write_text("1", encoding="utf-8")
+        cached = (b"old-cover", "image/webp")
+    monkeypatch.setattr(service, "PODCAST_ARTWORK_MAX_ACTIVE_REFRESHES", 1)
+    started = asyncio.Event()
+    release = asyncio.Event()
+    downloads = []
+
+    async def download(source_url):
+        downloads.append(source_url)
+        started.set()
+        await release.wait()
+        return b"new-cover", "image/jpeg"
+
+    monkeypatch.setattr(service, "download_artwork_bytes", download)
+    try:
+        for _ in range(2):
+            assert (
+                await asyncio.wait_for(
+                    service.get_or_create_podcast_artwork_variant(
+                        url, wait_for_refresh=False
+                    ),
+                    timeout=1,
+                )
+                == cached
+            )
+        await asyncio.wait_for(started.wait(), timeout=1)
+        assert (
+            await service.get_or_create_podcast_artwork_variant(
+                "https://8.8.8.8/not-admitted.jpg", wait_for_refresh=False
+            )
+            is None
+        )
+        assert downloads == [url]
+        assert not service._artwork_validation_is_fresh(path)
+    finally:
+        release.set()
+        refreshed = await service.get_or_create_podcast_artwork_variant(url)
+    assert refreshed == (b"webp:new-cover", "image/webp")
+    assert downloads == [url]
+    assert service._artwork_validation_is_fresh(path)
+
+
+@pytest.mark.asyncio
+async def test_refresh_published_during_cache_lookup_is_reused_without_download(
+    monkeypatch, artwork_cache
+):
+    url = "https://8.8.8.8/just-published.jpg"
+    path = service._podcast_artwork_cache_path(url)
+    published = False
+
+    def no_recent_failure(_path):
+        nonlocal published
+        if not published:
+            published = True
+            service._publish_validated_artwork(path, b"concurrent-cover")
+        return False
+
+    async def unexpected_download(_url):
+        pytest.fail("a just-published fresh cover must not be downloaded again")
+
+    monkeypatch.setattr(service, "_has_recent_generation_failure", no_recent_failure)
+    monkeypatch.setattr(service, "download_artwork_bytes", unexpected_download)
+    assert await service.get_or_create_podcast_artwork_variant(url) == (
+        b"concurrent-cover",
+        "image/webp",
+    )
+
+
 def test_cleanup_removes_orphan_validation_metadata(artwork_cache):
     shard = artwork_cache / "podcast" / "ab"
     shard.mkdir(parents=True)

@@ -9188,6 +9188,52 @@ export interface components {
             unfamiliar: components["schemas"]["HighlightEntries"];
             mastered: components["schemas"]["HighlightEntries"];
         };
+        /** IndexedEpubCatalogItem */
+        IndexedEpubCatalogItem: {
+            /** Id */
+            id: string;
+            /** Filename */
+            filename: string;
+            /** Title */
+            title: string;
+            /** Cover Url */
+            cover_url: string | null;
+            /** Thumbnail Url */
+            thumbnail_url: string | null;
+            /** Summary */
+            summary: string | null;
+            /** Size Bytes */
+            size_bytes: number | null;
+            /** Author */
+            author?: unknown;
+            /** Lang */
+            lang?: unknown;
+            /** Source Format */
+            source_format?: unknown;
+            /** Indexed Epub Book Id */
+            indexed_epub_book_id?: unknown;
+            /** Index Status */
+            index_status?: unknown;
+            /** Epub Parse Quality Status */
+            epub_parse_quality_status?: unknown;
+            /** Epub Parse Warning Count */
+            epub_parse_warning_count?: unknown;
+            /**
+             * Article Count
+             * @description Active indexed units, shared by Reading and Study; null when the index is not ready and Reading requires the legacy fallback.
+             */
+            article_count: number | null;
+        };
+        /** IndexedEpubCatalogResponse */
+        IndexedEpubCatalogResponse: {
+            /**
+             * Source Type
+             * @constant
+             */
+            source_type: "epub";
+            /** Items */
+            items: components["schemas"]["IndexedEpubCatalogItem"][];
+        };
         /** InteractiveTTSAudioSchema */
         InteractiveTTSAudioSchema: {
             /** Encoding */
@@ -10356,6 +10402,18 @@ export interface components {
             variant: string;
             /** Revision */
             revision?: string | null;
+        };
+        /** OtherContentCatalogResponse */
+        OtherContentCatalogResponse: {
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "comic" | "pdf" | "plain_text";
+            /** Items */
+            items: {
+                [key: string]: unknown;
+            }[];
         };
         /**
          * PageProgressSyncRequest
@@ -15838,7 +15896,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["IndexedEpubCatalogResponse"] | components["schemas"]["OtherContentCatalogResponse"];
                 };
             };
             /** @description Validation Error */

@@ -32,14 +32,14 @@ services:
   app:
     image: ${APP_IMAGE_REF:?APP_IMAGE_REF must come from the Release}
     pull_policy: never
-    # All backend settings, including server-only Podcast Index credentials, are
-    # loaded from the operator-owned env file. Do not mirror secrets as Compose
-    # interpolations because `docker compose config` would render their values.
+    # The CLI generates a backend-only environment with the runtime DB identity.
+    # Optional while bootstrapping PostgreSQL; application startup always renders
+    # and provisions it first. Treat expanded Compose output as secret-bearing.
     env_file:
-      - path: ${LUMORA_USER_ENV_PATH:?LUMORA_USER_ENV_PATH must be set}
-        required: true
+      - path: ${LUMORA_SERVICE_ENV_ROOT:?LUMORA_SERVICE_ENV_ROOT must be set}/app.env
+        required: false
+        format: raw
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}}
       USER_HOME: /var/lib/lumoralingo/user-home
       CONTENT_ROOT: /var/lib/lumoralingo/content
       DICTIONARY_QUERY_MODE: remote
@@ -81,6 +81,34 @@ services:
       start_period: 30s
     logging: *default-logging
     restart: unless-stopped
+
+  migrator:
+    image: ${APP_IMAGE_REF:?APP_IMAGE_REF must come from the Release}
+    pull_policy: never
+    profiles: [tools]
+    env_file:
+      - path: ${LUMORA_SERVICE_ENV_ROOT:?LUMORA_SERVICE_ENV_ROOT must be set}/migrator.env
+        required: false
+        format: raw
+    command: [alembic]
+    logging: *default-logging
+    restart: "no"
+
+  db-admin:
+    image: ${APP_IMAGE_REF:?APP_IMAGE_REF must come from the Release}
+    pull_policy: never
+    profiles: [tools]
+    env_file:
+      - path: ${LUMORA_SERVICE_ENV_ROOT:?LUMORA_SERVICE_ENV_ROOT must be set}/admin.env
+        required: false
+        format: raw
+    volumes:
+      - ./scripts/database.py:/runtime/database.py:ro
+      - ${LUMORA_SERVICE_ENV_ROOT:?LUMORA_SERVICE_ENV_ROOT must be set}:/runtime/service-envs:ro
+    entrypoint: [python, /runtime/database.py]
+    command: [provision, --roles, /runtime/service-envs/roles.json]
+    logging: *default-logging
+    restart: "no"
 
   dictionary-service:
     image: ${APP_IMAGE_REF:?APP_IMAGE_REF must come from the Release}
@@ -141,14 +169,47 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
+  content-export:
+    image: ${APP_IMAGE_REF:?APP_IMAGE_REF must come from the Release}
+    pull_policy: never
+    profiles: [tools]
+    env_file:
+      - path: ${LUMORA_SERVICE_ENV_ROOT:?LUMORA_SERVICE_ENV_ROOT must be set}/recovery.env
+        required: false
+        format: raw
+    volumes:
+      - ${DATA_ROOT:?DATA_ROOT must be configured}/app/content:/var/lib/lumoralingo/content:ro
+      - ${BACKUP_ROOT:?BACKUP_ROOT must be configured}:/backups
+      - ./scripts/recovery.py:/runtime/recovery.py:ro
+    entrypoint: [python, /runtime/recovery.py]
+    logging: *default-logging
+    restart: "no"
+
+  content-restore:
+    image: ${APP_IMAGE_REF:?APP_IMAGE_REF must come from the Release}
+    pull_policy: never
+    profiles: [tools]
+    env_file:
+      - path: ${LUMORA_SERVICE_ENV_ROOT:?LUMORA_SERVICE_ENV_ROOT must be set}/admin.env
+        required: false
+        format: raw
+    volumes:
+      - ${DATA_ROOT:?DATA_ROOT must be configured}/app:/var/lib/lumoralingo
+      - ./scripts/recovery.py:/runtime/recovery.py:ro
+    entrypoint: [python, /runtime/recovery.py]
+    logging: *default-logging
+    restart: "no"
+
+  # One-shot tool. Scheduling belongs to the host CLI and lifecycle lock.
   backup-cron:
     image: ${POSTGRES_IMAGE:?POSTGRES_IMAGE must come from runtime.env}
     pull_policy: never
+    profiles: [tools]
+    env_file:
+      - path: ${LUMORA_SERVICE_ENV_ROOT:?LUMORA_SERVICE_ENV_ROOT must be set}/backup.env
+        required: false
+        format: raw
     environment:
-      PGHOST: postgres
-      PGUSER: ${DB_USER}
-      PGPASSWORD: ${DB_PASSWORD}
-      PGDATABASE: ${DB_NAME}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
       RELEASE_VERSION: ${RELEASE_VERSION}
       EXPECTED_ALEMBIC_REVISION: ${ALEMBIC_REVISION}
@@ -156,14 +217,9 @@ services:
       - ${BACKUP_ROOT:?BACKUP_ROOT must be configured}:/backups
       - ${DATA_ROOT:?DATA_ROOT must be configured}/app/content/review/podcast-clips:/podcast-clips:ro
       - ./scripts/backup.sh:/usr/local/bin/lumoralingo-backup:ro
-    entrypoint:
-      - /bin/sh
-      - -c
-      - >-
-        echo "${BACKUP_SCHEDULE:-0 2 * * *} /bin/sh /usr/local/bin/lumoralingo-backup"
-        | crontab - && exec crond -f -l 2
+    entrypoint: [/bin/sh, /usr/local/bin/lumoralingo-backup]
     depends_on:
       postgres:
         condition: service_healthy
     logging: *default-logging
-    restart: unless-stopped
+    restart: "no"

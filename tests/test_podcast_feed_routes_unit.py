@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 from io import BytesIO
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -9,6 +10,7 @@ from fastapi import FastAPI, HTTPException
 from starlette.datastructures import UploadFile
 
 from app.api.routers.content_interfaces import podcast_feed_routes as router
+from app.services.content.podcast import podcast_artwork_cache_service as artwork
 
 
 async def _collect_streaming_response(response):
@@ -95,7 +97,9 @@ async def test_proxy_and_image_endpoints(monkeypatch):
         router.podcast_service, "get_episode_image_url", fake_episode_image_url
     )
 
-    async def fake_artwork_asset(db, *, scope, scope_id, variant):
+    async def fake_artwork_asset(
+        db, *, scope, scope_id, variant, wait_for_refresh=True
+    ):
         _ = db
         if scope == "feed" and scope_id == 1 and variant == "thumb":
             return b"feed-thumb", "image/webp"
@@ -184,18 +188,18 @@ async def test_proxy_and_image_endpoints(monkeypatch):
     )
     assert episode_large_artwork.body == b"episode-large"
 
-    for artwork, content_key in (
+    for artwork_response, content_key in (
         (feed_artwork, "podcast-artwork/feed/1/thumb"),
         (episode_artwork, "podcast-artwork/episode/2/thumb"),
         (episode_large_artwork, "podcast-artwork/episode/2/large"),
     ):
-        revision = hashlib.sha256(artwork.body).hexdigest()
-        assert artwork.headers["cache-control"] == "private, max-age=0"
-        assert artwork.headers["x-lumora-local-retention"] == "v1"
-        assert artwork.headers["x-lumora-content-key"] == content_key
-        assert artwork.headers["x-lumora-content-revision"] == revision
-        assert artwork.headers["etag"] == f'"{revision}"'
-        assert set(artwork.headers["vary"].split(", ")) == {
+        revision = hashlib.sha256(artwork_response.body).hexdigest()
+        assert artwork_response.headers["cache-control"] == "private, max-age=0"
+        assert artwork_response.headers["x-lumora-local-retention"] == "v1"
+        assert artwork_response.headers["x-lumora-content-key"] == content_key
+        assert artwork_response.headers["x-lumora-content-revision"] == revision
+        assert artwork_response.headers["etag"] == f'"{revision}"'
+        assert set(artwork_response.headers["vary"].split(", ")) == {
             "Authorization",
             "X-Lumora-Local-Profile-ID",
             "X-Lumora-Delivery-Capability",
@@ -249,53 +253,98 @@ async def test_discovery_artwork_query_validation_runs_before_loader(monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_episode_artwork_returns_cached_feed_cover_before_native_timeout(
-    monkeypatch,
+async def test_episode_artwork_returns_cached_feed_before_origin_and_then_promotes(
+    monkeypatch, tmp_path
 ):
-    cancelled = False
+    episode_url = "https://8.8.8.8/episode.jpg"
+    feed_url = "https://8.8.8.8/feed.jpg"
+    monkeypatch.setattr(artwork, "content_paths", SimpleNamespace(cover_cache=tmp_path))
+    feed_path = artwork._podcast_artwork_cache_path(feed_url)
+    feed_path.parent.mkdir(parents=True)
+    feed_path.write_bytes(b"feed-fallback")
+    monkeypatch.setattr(
+        artwork, "_build_variant_bytes", lambda *_args, **_kwargs: b"episode-cover"
+    )
 
-    async def slow_artwork(*_args, **_kwargs):
-        nonlocal cancelled
-        try:
-            await asyncio.sleep(60)
-        except asyncio.CancelledError:
-            cancelled = True
-            raise
+    async def resolve(_db, *, scope, scope_id):
+        return episode_url if scope == "episode" else feed_url
 
-    async def fallback_feed_id(_db, episode_id):
-        assert episode_id == 12
-        return 7
+    monkeypatch.setattr(artwork, "_resolve_artwork_url", resolve)
+    monkeypatch.setattr(
+        router, "get_episode_artwork_fallback_feed_id", AsyncMock(return_value=7)
+    )
+    release = asyncio.Event()
+    downloads = []
 
-    async def cached_feed_artwork(_db, *, scope, scope_id, variant):
-        assert scope == "feed"
-        assert scope_id == 7
-        assert variant == "thumb"
-        return b"feed-fallback", "image/webp"
+    async def download(url):
+        downloads.append(url)
+        await release.wait()
+        return b"origin-raster", "image/jpeg"
 
-    monkeypatch.setattr(router, "get_podcast_artwork_asset", slow_artwork)
+    monkeypatch.setattr(artwork, "download_artwork_bytes", download)
+    db = SimpleNamespace(rollback=AsyncMock())
+    try:
+        for _ in range(2):
+            response = await asyncio.wait_for(
+                router.get_episode_artwork(12, db=db, if_none_match="*"), timeout=1
+            )
+            assert response.status_code == 200
+            assert response.body == b"feed-fallback"
+            assert response.headers["cache-control"] == "no-store"
+            assert "etag" not in response.headers
+            assert not any(h.startswith("x-lumora-") for h in response.headers)
+        assert not release.is_set()
+        assert downloads == [episode_url]
+    finally:
+        release.set()
+        await artwork.get_or_create_podcast_artwork_variant(episode_url)
+    promoted = await router.get_episode_artwork(12, db=db)
+    assert promoted.status_code == 200
+    assert promoted.body == b"episode-cover"
+    assert promoted.headers["cache-control"] == "private, max-age=0"
+    unchanged = await router.get_episode_artwork(
+        12, db=db, if_none_match=promoted.headers["etag"]
+    )
+    assert unchanged.status_code == 304
+    assert unchanged.body == b""
+    assert downloads == [episode_url]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fallback_feed_id", [None, 7])
+@pytest.mark.parametrize("origin_ready", [False, True])
+async def test_episode_artwork_without_cached_fallback_retains_bounded_generation(
+    monkeypatch, fallback_feed_id, origin_ready
+):
+    async def asset(_db, *, wait_for_refresh=True, **_kwargs):
+        if not wait_for_refresh:
+            return None
+        if origin_ready:
+            return b"episode-cover", "image/webp"
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(router, "get_podcast_artwork_asset", asset)
     monkeypatch.setattr(
         router,
         "get_episode_artwork_fallback_feed_id",
-        fallback_feed_id,
+        AsyncMock(return_value=fallback_feed_id),
     )
     monkeypatch.setattr(
-        router,
-        "get_cached_podcast_artwork_asset",
-        cached_feed_artwork,
+        router, "get_cached_podcast_artwork_asset", AsyncMock(return_value=None)
     )
     monkeypatch.setattr(router, "PODCAST_ARTWORK_EPISODE_FALLBACK_BUDGET_SECONDS", 0.01)
-
-    response = await router.get_episode_artwork(12, db=object())
-
-    assert response.status_code == 200
-    assert response.body == b"feed-fallback"
-    assert response.media_type == "image/webp"
-    assert response.headers["cache-control"] == "no-store"
-    assert cancelled is True
-    assert (
-        router.PODCAST_ARTWORK_EPISODE_FALLBACK_BUDGET_SECONDS
-        < router.PODCAST_ARTWORK_NATIVE_REQUEST_TIMEOUT_SECONDS
-    )
+    response = await asyncio.wait_for(router.get_episode_artwork(12, db=object()), 1)
+    if origin_ready:
+        assert response.status_code == 200
+        assert response.body == b"episode-cover"
+    else:
+        assert response.status_code == (404 if fallback_feed_id is None else 307)
+        assert response.headers["cache-control"] == "no-store"
+        if fallback_feed_id is not None:
+            assert (
+                response.headers["location"]
+                == "/api/podcast/feed/7/artwork?variant=thumb"
+            )
 
 
 @pytest.mark.asyncio

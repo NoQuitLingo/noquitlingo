@@ -1617,6 +1617,46 @@ describe("ReadingMode behavior", () => {
     );
   });
 
+  it("reopens the chapter selected through the reader TOC", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(
+      { idx: 0 },
+      "",
+      "/reading?book_id=book-one&source_id=epub%3Abook-one%3A0",
+    );
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockImplementation(
+      async (sourceId: string) =>
+        sourceId.endsWith(":1")
+          ? readingBundle(1, "Chapter Two")
+          : readingBundle(0, "Chapter One"),
+    );
+    const mount = () =>
+      render(
+        <ToastProvider>
+          <BrowserRouter>
+            <ReadingMode />
+          </BrowserRouter>
+        </ToastProvider>,
+      );
+    const view = mount();
+    await screen.findByRole("heading", { name: "Chapter One" });
+    await user.click(
+      screen.getByRole("button", { name: "Navigate chapter two" }),
+    );
+    await screen.findByRole("heading", { name: "Chapter Two" });
+    expect(new URLSearchParams(window.location.search).get("source_id")).toBe(
+      "epub:book-one:1",
+    );
+    expect(new URLSearchParams(window.location.search).get("book_id")).toBe(
+      "book-one",
+    );
+    view.unmount();
+    mount();
+    await screen.findByRole("heading", { name: "Chapter Two" });
+    expect(screen.queryByRole("heading", { name: "Chapter One" })).toBeNull();
+  });
+
   it("disposes a tracker that fails to start without exposing it", async () => {
     const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });

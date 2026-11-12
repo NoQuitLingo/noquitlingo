@@ -14,10 +14,15 @@ from app.db.source_item_catalog_v1 import (
     downgrade_source_item_catalog_v1,
     upgrade_source_item_catalog_v1,
 )
+from app.db.source_item_catalog_v2 import (
+    downgrade_source_item_catalog_v2,
+    upgrade_source_item_catalog_v2,
+)
 from app.db.sqlite_schema_transaction import sqlite_schema_transaction
 from app.models.orm import ContentSource, LibraryEntry, SourceItem, SourceItemUnit
 from app.services.content.index.content_index_query_service import (
     list_indexed_epub_catalog,
+    list_indexed_units,
 )
 from tests.helpers.library_runtime import library_database  # noqa: F401
 
@@ -31,6 +36,7 @@ async def catalog_database(library_database):
         for table in (
             ContentSource.__table__,
             SourceItem.__table__,
+            SourceItemUnit.__table__,
             LibraryEntry.__table__,
         ):
             await conn.run_sync(table.create)
@@ -99,6 +105,18 @@ async def test_catalog_keeps_typed_metadata_covers_and_tied_order_without_large_
             LibraryEntry(user_id="alice", source_item_id=item.id, status="active")
             for item in (older, newer)
         )
+        db.add_all(
+            SourceItemUnit(
+                source_item_id=newer.id,
+                source_id=f"epub:newer@u8:{index}",
+                source_type="epub",
+                unit_index=index,
+                title=f"Chapter {index}",
+                progress_unit="sentence",
+                status=status,
+            )
+            for index, status in enumerate(("active", "active", "inactive"))
+        )
         await db.commit()
         newer_id = newer.id
 
@@ -134,6 +152,7 @@ async def test_catalog_keeps_typed_metadata_covers_and_tied_order_without_large_
             "thumbnail_url": f"/api/content/delivery/cover/{newer_id}/cover-thumb?v={'a' * 64}",
             "summary": "Summary",
             "size_bytes": 1234,
+            "article_count": 2,
             "author": {"names": ["作者", "Author"], "active": True},
             "lang": ["en", None, 4],
             "source_format": "epub",
@@ -150,6 +169,7 @@ async def test_catalog_keeps_typed_metadata_covers_and_tied_order_without_large_
             "thumbnail_url": None,
             "summary": None,
             "size_bytes": None,
+            "article_count": 0,
             "author": None,
             "lang": None,
             "source_format": " EPUB ",
@@ -162,9 +182,112 @@ async def test_catalog_keeps_typed_metadata_covers_and_tied_order_without_large_
     assert catalog[0]["epub_parse_warning_count"] is False
     # The actual read must use the stored small projection on both databases,
     # keeping the cold alias graph out of SQL evaluation and Python hydration.
-    assert len(statements) == 1
+    assert len(statements) == 2
+    assert "source_item_units" in statements[1]
     assert "source_items.catalog_metadata_json" in statements[0]
     assert "source_items.detail_json" not in statements[0]
+
+
+@pytest.mark.asyncio
+async def test_single_book_uses_canonical_identity_and_lightweight_unit_sql(
+    catalog_database,
+):
+    engine, sessions, source_id = catalog_database
+    async with sessions() as db:
+        target = SourceItem(
+            source_db_id=source_id,
+            item_id="canonical",
+            item_type="book",
+            title="Target",
+            active_epub_artifact_key="a" * 64,
+            detail_json={
+                "local_book_id": "canonical",
+                "source_format": "epub",
+                "filename": "target.epub",
+                "book_id": "legacy-target",
+                "toc": [{"title": "Part", "href": "part.xhtml"}],
+                "epub_unit_aliases": {"unused": "x" * 100_000},
+            },
+        )
+        collision = SourceItem(
+            source_db_id=source_id,
+            item_id="other",
+            item_type="book",
+            title="Alias collision",
+            detail_json={
+                "local_book_id": "other",
+                "source_format": "epub",
+                "filename": "canonical",
+            },
+        )
+        db.add_all([target, collision])
+        await db.flush()
+        db.add_all(
+            LibraryEntry(user_id="alice", source_item_id=item.id, status="active")
+            for item in (target, collision)
+        )
+        db.add(
+            SourceItemUnit(
+                source_item_id=target.id,
+                source_id="epub:target@u8:0",
+                source_type="epub",
+                unit_index=0,
+                title="Chapter",
+                preview="Preview",
+                progress_unit="sentence",
+                progress_total=3,
+                detail_json={
+                    "sentence_count": 3,
+                    "document_spans": [{"body": "x" * 100_000}],
+                },
+            )
+        )
+        await db.commit()
+
+    projections = []
+
+    def trace(_conn, _cursor, _sql, _params, context, _many):
+        if context.compiled is not None:
+            columns = list(context.compiled.statement.selected_columns)
+            projections.extend(columns)
+            assert not any(
+                column is SourceItem.__table__.c.detail_json
+                or column is SourceItemUnit.__table__.c.detail_json
+                for column in columns
+            )
+
+    def no_orm(_session, instance):
+        assert not isinstance(instance, (SourceItem, SourceItemUnit, ContentSource))
+
+    async with sessions() as db:
+        event.listen(engine.sync_engine, "before_cursor_execute", trace)
+        event.listen(db.sync_session, "loaded_as_persistent", no_orm)
+        try:
+            for reference in ("canonical", "legacy-target", "target.epub"):
+                payload = await list_indexed_units(
+                    db, "alice", "epub", reference, lightweight=True, limit=1
+                )
+                assert payload["item_id"] == "canonical"
+                assert payload["toc"] == [{"title": "Part", "href": "part.xhtml"}]
+                assert payload["total_units"] == 1
+                assert payload["units"] == [
+                    {
+                        "index": 0,
+                        "title": "Chapter",
+                        "preview": "Preview",
+                        "source_id": "epub:target@u8:0",
+                        "source_type": "epub",
+                        "sentence_count": 3,
+                        "progress_total": 3,
+                        "content_profile": None,
+                        "progress_unit": "sentence",
+                        "capabilities": {},
+                    }
+                ]
+        finally:
+            event.remove(engine.sync_engine, "before_cursor_execute", trace)
+            event.remove(db.sync_session, "loaded_as_persistent", no_orm)
+    assert projections
 
 
 @pytest.mark.asyncio
@@ -246,6 +369,9 @@ async def test_catalog_projection_tracks_orm_core_and_sql_writes(catalog_databas
         "document_revision": None,
         "epub_parse_quality_status": None,
         "epub_parse_warning_count": 2**60,
+        "book_id": 321,
+        "indexed_pdf_item_id": ["legacy", False],
+        "text_hash": "stable-text-hash",
     }
     detail = {**expected, "unused_aliases": {"cold": "x" * 100_000}}
     for writer in ("orm", "core", "sql"):
@@ -318,12 +444,16 @@ async def test_catalog_projection_tracks_orm_core_and_sql_writes(catalog_databas
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("catalog_version", [1, 2])
 async def test_catalog_migration_preserves_existing_generated_columns_and_children(
     catalog_database,
+    catalog_version,
 ):
     engine, sessions, source_id = catalog_database
     async with engine.begin() as conn:
-        await conn.run_sync(SourceItemUnit.__table__.create)
+        await conn.run_sync(
+            lambda c: SourceItemUnit.__table__.create(c, checkfirst=True)
+        )
     async with sessions() as db:
         item = SourceItem(
             id=51,
@@ -338,6 +468,9 @@ async def test_catalog_migration_preserves_existing_generated_columns_and_childr
                 "library_folder_key": "shelf",
                 "owner_user_id": "alice",
                 "author": {"name": "作者", "active": True},
+                "book_id": "legacy-book",
+                "indexed_pdf_item_id": False,
+                "text_hash": ["retained", 3],
                 "epub_unit_aliases": {"old": "x" * 100_000},
             },
         )
@@ -381,6 +514,9 @@ async def test_catalog_migration_preserves_existing_generated_columns_and_childr
     async with transaction as conn:
         await conn.run_sync(upgrade_source_item_catalog_v1)
         await conn.run_sync(upgrade_source_item_catalog_v1)
+        if catalog_version == 2:
+            await conn.run_sync(upgrade_source_item_catalog_v2)
+            await conn.run_sync(upgrade_source_item_catalog_v2)
         assert (await conn.execute(sa.select(*old_columns))).all() == original
         assert (
             await conn.execute(sa.select(SourceItemUnit.__table__))
@@ -405,9 +541,19 @@ async def test_catalog_migration_preserves_existing_generated_columns_and_childr
         projected = await conn.scalar(sa.select(SourceItem.catalog_metadata_json))
         assert projected["author"] == {"name": "作者", "active": True}
         assert "epub_unit_aliases" not in projected
+        if catalog_version == 2:
+            assert projected["book_id"] == "legacy-book"
+            assert projected["indexed_pdf_item_id"] is False
+            assert projected["text_hash"] == ["retained", 3]
+            await conn.run_sync(downgrade_source_item_catalog_v2)
+            assert "book_id" not in await conn.scalar(
+                sa.select(SourceItem.catalog_metadata_json)
+            )
         await conn.run_sync(downgrade_source_item_catalog_v1)
         assert (await conn.execute(sa.select(*old_columns))).all() == original
         await conn.run_sync(upgrade_source_item_catalog_v1)
+        if catalog_version == 2:
+            await conn.run_sync(upgrade_source_item_catalog_v2)
         assert (
             await conn.scalar(sa.select(SourceItem.catalog_metadata_json)) == projected
         )

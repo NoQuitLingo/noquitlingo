@@ -220,6 +220,88 @@ Recovery accepts genuine revision-32 archives without the new column and
 upgrades them through the normal owner after installation. Downgrade drops only
 the derived catalog column; authoritative metadata and references are retained.
 
+Alembic `b26ca34ef678` follows the already deployed extension authorization
+revision `f1a7c8e90b24` (itself after `a15b923de567`); Local-Only revision 35
+(`source-item-catalog-identities-v2`) runs `app/db/source_item_catalog_v2.py`.
+It extends that same column with `book_id`, `indexed_pdf_item_id` and `text_hash`
+so legacy identity predicates and ranking no longer parse large item metadata.
+Fresh ORM schemas use V2. Both versions preserve the original JSON value types;
+application writers still assign only `detail_json`.
+
+This is a stored-expression replacement: PostgreSQL holds an exclusive item-table
+lock while recomputing the column; SQLite uses the existing schema transaction
+and redeclares every generated column during the table copy. Downgrade rebuilds
+the V1 projection without removing authoritative identities. Rehearse upgrade,
+downgrade and re-upgrade on the retained database; compare original item fields,
+children, constraints and indexes. Existing revision-33 recovery archives remain
+valid and advance through the ordinary schema owner.
+
+Alembic `c37db45fa789` / Local-Only revision 36 adds the canonical text-ID
+expression index for podcast activity joins. PostgreSQL includes `feed_id` and
+runs `ANALYZE podcast_episodes` after creation; SQLite uses the same CAST key
+without INCLUDE. This index-only migration preserves episode identities and
+learning rows. Its downgrade removes only the new index. See the
+[Podcast aggregation contract](podcast-system-runtime.md#performance-aggregation-contracts).
+
+### Redundant automatically named indexes
+
+Alembic `d48ec560b89a` / Local-Only revision 37 removes six `ix_` indexes
+whose explicit `idx_` counterparts have the same keys and uniqueness:
+`aui_inputs.session_id`, `context_explanation_cache.cache_key`,
+`context_resources.word`, `podcast_episodes.guid`,
+`sentence_collocation_cache.sentence_hash`, and `users.email`. The explicit
+unique indexes remain the database authority for email and cache identities.
+ORM columns must not declare `index=True` or redundant `unique=True` for these
+keys, which would recreate the duplicates or add an unintended unique constraint.
+The frozen downgrade recreates only the removed indexes; neither direction
+rewrites tables or business rows. Verify index definitions and dependencies on
+the actual retained database before deployment.
+
+Snapshot artifact expiry creates index churn independently of duplicate indexes.
+A dump/restore repacks indexes, so restored size does not prove the live server's
+historical waste. Measure current relation sizes and row counts on the target,
+then use an explicit maintenance operation only when the space benefit warrants
+its work and temporary disk cost. `performance_snapshots_pkey` and child snapshot
+primary keys enforce constraints and foreign-key dependencies; retain them.
+
+Measure the event and feed artifacts separately: an empty event table can still
+retain a large primary-key index, while rebuilding the feed index says nothing
+about that event index. Neither child primary key is a duplicate to remove.
+
+For a PostgreSQL maintenance window, the schema owner can measure both targets
+and run the appropriate rebuild outside a transaction, after checking active work
+and free space:
+
+```sql
+SELECT 'events' AS artifact,
+       pg_relation_size('performance_snapshot_events_pkey') AS index_bytes,
+       pg_relation_size('performance_snapshot_events') AS table_bytes,
+       count(*) AS rows
+FROM performance_snapshot_events
+UNION ALL
+SELECT 'feeds' AS artifact,
+       pg_relation_size('performance_snapshot_feeds_pkey') AS index_bytes,
+       pg_relation_size('performance_snapshot_feeds') AS table_bytes,
+       count(*) AS rows
+FROM performance_snapshot_feeds;
+
+-- Choose each target independently from its measured space benefit.
+REINDEX INDEX CONCURRENTLY public.performance_snapshot_events_pkey;
+REINDEX INDEX CONCURRENTLY public.performance_snapshot_feeds_pkey;
+```
+
+A restored empty event index may already be only one page. Rebuilding that clone
+can verify the command, ordered-page results and retained constraints, but cannot
+reproduce the production index's historical allocation or prove a space saving.
+Measure allocation again on the actual maintenance target after rebuilding.
+
+Concurrent rebuild temporarily needs a second index and can wait for old
+transactions. Use the migration/maintenance identity and its separate time
+budgets; avoid a request-scoped runtime connection. Verify retained rows,
+constraint definitions, the new index's validity and actual allocated bytes
+before calling the maintenance complete. It does not compact the table heap
+and must not run automatically at application startup.
+
 ### Wordbook lifetime identities (pre-release)
 
 Revision `93fcf507213a` adds an immutable UUID `user_wordbooks.lifetime_id`,
