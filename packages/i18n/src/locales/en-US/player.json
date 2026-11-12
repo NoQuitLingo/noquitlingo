@@ -1,4 +1,12 @@
 {
+  "recentTranscription": {
+    "action": "Transcribe last 15 seconds",
+    "title": "Last 15 seconds",
+    "loading": "Transcribing…",
+    "notReady": "Play for at least 15 seconds, then try again.",
+    "empty": "No speech recognized. Try again during speech.",
+    "unavailable": "Recent audio transcription is unavailable for this playback source or service."
+  },
   "alignment": {
     "action": "Align subtitles",
     "busy": "Aligning…",

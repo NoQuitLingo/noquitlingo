@@ -299,3 +299,101 @@ async def test_http_bounds_and_safe_failure_without_echoing_audio(monkeypatch):
         monkeypatch.setattr(routes, "MAX_BODY_BYTES", 100)
         response = await client.post(path, content=b"x" * 101)
         assert response.status_code == 413
+
+
+@pytest.mark.asyncio
+async def test_recent_transcription_preserves_text_without_existing_subtitles(
+    tmp_path, monkeypatch
+):
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{tmp_path / 'recent.db'}", pool_size=1, max_overflow=0
+    )
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with engine.begin() as connection:
+        for table in (PodcastFeed.__table__, PodcastEpisode.__table__):
+            await connection.run_sync(table.create)
+    async with factory() as db:
+        db.add(PodcastFeed(id=1, rss_url="https://example.test/feed", title="Feed"))
+        db.add(
+            PodcastEpisode(
+                id=1,
+                feed_id=1,
+                guid="recent",
+                title="Recent",
+                audio_url="https://example.test/audio",
+            )
+        )
+        await db.commit()
+
+    class Session:
+        closed = False
+
+        async def send_audio(self, chunk):
+            pass
+
+        async def finish_input(self):
+            pass
+
+        async def events(self):
+            assert engine.pool.checkedout() == 0
+            # Standalone transcription must not require word timing or normalize
+            # away the provider's final punctuation and contractions.
+            yield CaptionTranscriptFinal("I'd listen again.")
+            yield CaptionTranscriptFinal("Wouldn't you?")
+            yield CaptionProviderTerminal()
+
+        async def close(self):
+            self.closed = True
+
+    session = Session()
+
+    class Adapter:
+        async def open(self, settings, metadata):
+            return session
+
+    service = PodcastAlignmentService(config=config(), adapter=Adapter())
+    monkeypatch.setattr(routes, "podcast_alignment_service", service)
+    app = FastAPI()
+    app.include_router(routes.router, prefix="/api/podcast")
+    app.dependency_overrides[get_current_user_id] = lambda: "u"
+    app.dependency_overrides[routes.get_async_session_factory] = lambda: factory
+    request = payload()
+    request.pop("transcript_revision")
+    path = "/api/podcast/episode/1/transcribe-recent"
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            with service.admission("u"):
+                assert (await client.post(path, json=request)).status_code == 429
+            response = await client.post(path, json=request)
+            assert response.status_code == 200
+            assert response.headers["cache-control"] == "private, no-store"
+            assert response.json() == {
+                "text": "I'd listen again. Wouldn't you?",
+                "media_start_seconds": 137,
+                "media_end_seconds": 152,
+            }
+            assert session.closed and not service._active_users
+            assert (
+                await client.post(path, json={**request, "audio_url": "private"})
+            ).status_code == 400
+            assert (
+                await client.post(path, json={**request, "media_end_seconds": 167})
+            ).status_code == 400
+            assert (
+                await client.post(path.replace("/1/", "/999/"), json=request)
+            ).status_code == 404
+        async with factory() as db:
+            row = (
+                await db.execute(
+                    select(
+                        PodcastEpisode.transcript_segments,
+                        PodcastEpisode.transcript_revision,
+                    )
+                )
+            ).one()
+            assert not row.transcript_segments
+            assert row.transcript_revision == "missing"
+    finally:
+        await engine.dispose()

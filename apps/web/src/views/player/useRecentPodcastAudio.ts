@@ -7,6 +7,7 @@ import {
 } from "react";
 import type { PodcastAlignmentWindow } from "@lumoralingo/shared";
 import { RecentPodcastAudio } from "./recentPodcastAudio";
+import { disposePodcastPlaybackAudioGraph } from "../../context/podcast/podcastPlaybackAudioGraph";
 
 /** Capture only the actual intensive player's source, never a second download. */
 export function useRecentPodcastAudio(
@@ -25,6 +26,8 @@ export function useRecentPodcastAudio(
   useEffect(() => {
     if (capturedElement.current !== audioRef.current) {
       captureRef.current?.dispose();
+      if (capturedElement.current)
+        disposePodcastPlaybackAudioGraph(capturedElement.current);
       captureRef.current = null;
       capturedElement.current = null;
     }
@@ -55,6 +58,8 @@ export function useRecentPodcastAudio(
       queueMicrotask(() => {
         if (generation !== state.generation) return;
         captureRef.current?.dispose();
+        if (capturedElement.current)
+          disposePodcastPlaybackAudioGraph(capturedElement.current);
         captureRef.current = null;
         capturedElement.current = null;
       });

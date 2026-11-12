@@ -449,7 +449,7 @@ describe("AudioService queue planning", () => {
       await playing;
       expect(createAudioPlayer).toHaveBeenCalledWith(
         { uri: "file:///downloads/current.mp3" },
-        { updateInterval: 500 },
+        expect.objectContaining({ updateInterval: 500 }),
       );
       expect(podcastApi.session.getCurrentList).toHaveBeenCalledOnce();
       expect(usePodcastStore.getState().currentEpisode).toMatchObject({

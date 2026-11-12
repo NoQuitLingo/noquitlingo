@@ -22,6 +22,7 @@ const native = vi.hoisted(() => ({
   appendQueue: vi.fn(async () => ({ appended: true })),
   resume: vi.fn(),
   pause: vi.fn(),
+  setPcmEnabled: vi.fn(),
 }));
 
 vi.mock("expo-modules-core", () => ({
@@ -47,7 +48,11 @@ vi.mock("../../utils/mobileActionFailure", () => ({
   reportMobileActionFailure: vi.fn(),
 }));
 
-import { bindMedia3PlaybackCacheOwner, startMedia3Audio } from "./media3Audio";
+import {
+  bindMedia3PlaybackCacheOwner,
+  startMedia3Audio,
+  startMedia3PcmTap,
+} from "./media3Audio";
 
 const scopeA = '["https://api.example/tenant-a","account-a"]';
 const scopeB = '["https://api.example/tenant-b","account-a"]';
@@ -70,6 +75,31 @@ beforeEach(() => {
 });
 
 describe("Media3 authenticated cache owner bridge", () => {
+  it("pauses and removes CC without disabling recent playback history, and fences retired taps", async () => {
+    await startMedia3Audio({ ...options, emitPcm: true });
+    const listener = vi.fn();
+    const tap = await startMedia3PcmTap(listener, { keepPcmEnabled: true });
+    const emit = native.addListener.mock.calls
+      .filter(([name]) => name === "onPcmChunk")
+      .at(-1)![1];
+    emit({ sequence: 1 });
+    expect(listener).toHaveBeenCalledOnce();
+    tap?.pause?.();
+    emit({ sequence: 2 });
+    expect(listener).toHaveBeenCalledOnce();
+    tap?.resume?.();
+    emit({ sequence: 3 });
+    expect(listener).toHaveBeenCalledTimes(2);
+    tap?.remove();
+    expect(native.setPcmEnabled).not.toHaveBeenCalledWith(false);
+    const oldTap = await startMedia3PcmTap(listener);
+    await startMedia3Audio(options);
+    native.setPcmEnabled.mockClear();
+    oldTap?.pause?.();
+    oldTap?.remove();
+    expect(native.setPcmEnabled).not.toHaveBeenCalled();
+  });
+
   it("passes the full backend/basepath/account scope independently of signed URLs", async () => {
     await startMedia3Audio(options);
     const first = native.start.mock.calls[0]?.[0] as any;

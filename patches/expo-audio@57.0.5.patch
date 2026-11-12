@@ -593,19 +593,21 @@ index 0000000000000000000000000000000000000000..40087388f2672802aadd75a804993346
 +  }
 +}
 diff --git a/build/Audio.types.d.ts b/build/Audio.types.d.ts
-index 25604783649fe9b64f6655172f08471a5efcbf45..cb7385d3939cd45592d2a7cef7b2d85f98d65f3a 100644
+index 25604783649fe9b64f6655172f08471a5efcbf45..2724011bd6c23ffcf8b6ed1d98992e44dcb68f3b 100644
 --- a/build/Audio.types.d.ts
 +++ b/build/Audio.types.d.ts
-@@ -39,6 +39,8 @@ export type AudioSource = string | number | null | {
+@@ -39,6 +39,10 @@ export type AudioSource = string | number | null | {
   * Options for configuring audio player behavior.
   */
  export type AudioPlayerOptions = {
 +  /** Lumora: opt-in native, pre-speed rolling history. Requires a rebuilt client. */
 +  enableRecentAudio?: boolean;
++  /** Lumora: enable history only on binaries that also support Live CC on its tap. */
++  enableRecentAudioWithSampling?: boolean;
      /**
       * How often (in milliseconds) to emit playback status updates. Defaults to 500ms.
       *
-@@ -187,6 +189,12 @@ export type PitchCorrectionQuality = 'low' | 'medium' | 'high';
+@@ -187,6 +191,12 @@ export type PitchCorrectionQuality = 'low' | 'medium' | 'high';
   * Used by `useAudioPlayerStatus()` to provide real-time status updates.
   */
  export type AudioStatus = {
@@ -618,7 +620,7 @@ index 25604783649fe9b64f6655172f08471a5efcbf45..cb7385d3939cd45592d2a7cef7b2d85f
      /** Unique identifier for the player instance. */
      id: string;
      /** Current playback position in seconds. */
-@@ -565,6 +573,14 @@ export type AudioMode = {
+@@ -565,6 +575,14 @@ export type AudioMode = {
       * @default false
       */
      shouldRouteThroughEarpiece: boolean;
@@ -634,10 +636,18 @@ index 25604783649fe9b64f6655172f08471a5efcbf45..cb7385d3939cd45592d2a7cef7b2d85f
       * Whether audio recording should continue when the app moves to the background.
       *
 diff --git a/build/AudioModule.types.d.ts b/build/AudioModule.types.d.ts
-index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..afb76664245466c21e39ca5785566bdd95d467e4 100644
+index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..8a21b3bf27dcf107755bb9106f05b53b830b3f19 100644
 --- a/build/AudioModule.types.d.ts
 +++ b/build/AudioModule.types.d.ts
-@@ -26,7 +26,15 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
+@@ -7,6 +7,7 @@ import type { AudioStream } from './AudioStream.types';
+  * @hidden
+  */
+ export declare class NativeAudioModule extends NativeModule {
++  readonly supportsRecentAudioSampling?: boolean;
+     setIsAudioActiveAsync(active: boolean): Promise<void>;
+     setAudioModeAsync(category: Partial<AudioMode>): Promise<void>;
+     requestRecordingPermissionsAsync(): Promise<PermissionResponse>;
+@@ -26,7 +27,15 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
       * Initializes a new audio player instance with the given source.
       * @hidden
       */
@@ -655,7 +665,7 @@ index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..afb76664245466c21e39ca5785566bdd
       * Unique identifier for the player object.
       */
 diff --git a/build/ExpoAudio.js b/build/ExpoAudio.js
-index 977ef78d69ddfa720f7897ee8f6392be9f33d988..0554ead85ebcc2837cf9bb0d30222b684d4e9d7b 100644
+index 977ef78d69ddfa720f7897ee8f6392be9f33d988..638a8ead36174a8ebf0ba406f22944090e0b03da 100644
 --- a/build/ExpoAudio.js
 +++ b/build/ExpoAudio.js
 @@ -68,18 +68,19 @@ if (!Platform.isTV || Platform.OS !== 'ios') {
@@ -663,7 +673,7 @@ index 977ef78d69ddfa720f7897ee8f6392be9f33d988..0554ead85ebcc2837cf9bb0d30222b68
   */
  export function useAudioPlayer(source = null, options = {}) {
 -    const { updateInterval = 500, downloadFirst = false, keepAudioSessionActive = false, preferredForwardBufferDuration = 0, } = options;
-+    const { updateInterval = 500, downloadFirst = false, keepAudioSessionActive = false, preferredForwardBufferDuration = 0, enableRecentAudio = false, } = options;
++    const { updateInterval = 500, downloadFirst = false, keepAudioSessionActive = false, preferredForwardBufferDuration = 0, enableRecentAudio = options.enableRecentAudioWithSampling === true && AudioModule.supportsRecentAudioSampling === true, } = options;
      // If downloadFirst is true, we don't need to resolve the source, because it will be resolved in the useEffect below.
      // If downloadFirst is false, we resolve the source here.
      // we call .replace() in the useEffect below to replace the source with the downloaded one.
@@ -685,7 +695,7 @@ index 977ef78d69ddfa720f7897ee8f6392be9f33d988..0554ead85ebcc2837cf9bb0d30222b68
   */
  export function createAudioPlayer(source = null, options = {}) {
 -    const { updateInterval = 500, downloadFirst = false, keepAudioSessionActive = false, preferredForwardBufferDuration = 0, } = options;
-+    const { updateInterval = 500, downloadFirst = false, keepAudioSessionActive = false, preferredForwardBufferDuration = 0, enableRecentAudio = false, } = options;
++    const { updateInterval = 500, downloadFirst = false, keepAudioSessionActive = false, preferredForwardBufferDuration = 0, enableRecentAudio = options.enableRecentAudioWithSampling === true && AudioModule.supportsRecentAudioSampling === true, } = options;
      const initialSource = downloadFirst ? null : resolveSource(source);
 -    const player = new AudioModule.AudioPlayer(initialSource, updateInterval, keepAudioSessionActive, preferredForwardBufferDuration);
 +    const player = new AudioModule.AudioPlayer(initialSource, updateInterval, keepAudioSessionActive, preferredForwardBufferDuration, enableRecentAudio);
@@ -818,10 +828,19 @@ index 0000000000000000000000000000000000000000..bb2054de3a35242cb8e96b3084327556
 +  }
 +}
 diff --git a/ios/AudioModule.swift b/ios/AudioModule.swift
-index d26560627c2dfa97370440ad28304617f3f9f0f7..fbf9eb78090b23696dd5f219759d17e32e02a0e7 100644
+index d26560627c2dfa97370440ad28304617f3f9f0f7..f07f8e908d7899eb7d2758c35e1b8852ca3e56c0 100644
 --- a/ios/AudioModule.swift
 +++ b/ios/AudioModule.swift
-@@ -119,7 +119,7 @@ public class AudioModule: Module {
+@@ -18,6 +18,8 @@ public class AudioModule: Module {
+   public func definition() -> ModuleDefinition {
+     Name("ExpoAudio")
+
++    Constant("supportsRecentAudioSampling") { true }
++
+     OnCreate {
+       #if os(iOS)
+       self.appContext?.permissions?.register([
+@@ -119,7 +121,7 @@ public class AudioModule: Module {
 
      // swiftlint:disable:next closure_body_length
      Class(AudioPlayer.self) {
@@ -830,7 +849,7 @@ index d26560627c2dfa97370440ad28304617f3f9f0f7..fbf9eb78090b23696dd5f219759d17e3
          let avPlayer: AVPlayer
          if let uri = source?.uri?.absoluteString, let cachedPlayer = self.registry.removePreloadedPlayer(forKey: uri) {
            avPlayer = cachedPlayer
-@@ -130,6 +130,7 @@ public class AudioModule: Module {
+@@ -130,6 +132,7 @@ public class AudioModule: Module {
            }
          }
          let player = AudioPlayer(avPlayer, interval: updateInterval, source: source)
@@ -838,7 +857,7 @@ index d26560627c2dfa97370440ad28304617f3f9f0f7..fbf9eb78090b23696dd5f219759d17e3
          player.owningRegistry = self.registry
          player.keepAudioSessionActive = keepAudioSessionActive
          player.onPlaybackComplete = { [weak self] in
-@@ -252,6 +253,21 @@ public class AudioModule: Module {
+@@ -252,6 +255,21 @@ public class AudioModule: Module {
          self.registry.remove(player)
        }
 
@@ -861,7 +880,7 @@ index d26560627c2dfa97370440ad28304617f3f9f0f7..fbf9eb78090b23696dd5f219759d17e3
          if player.samplingEnabled != enabled {
            player.setSamplingEnabled(enabled: enabled)
 diff --git a/ios/AudioPlayer.swift b/ios/AudioPlayer.swift
-index 074294321e872bb53c0b2d41044dac3c612f14f0..06acc6c3a20e62b7b0750f7787add1de24c47081 100644
+index 074294321e872bb53c0b2d41044dac3c612f14f0..d12c95e48d085358645b19c7114ce75844e8880d 100644
 --- a/ios/AudioPlayer.swift
 +++ b/ios/AudioPlayer.swift
 @@ -23,6 +23,12 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
@@ -885,17 +904,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..06acc6c3a20e62b7b0750f7787add1de
 
    // MARK: Observers
    private var timeToken: Any?
-@@ -114,6 +121,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
-   }
-
-   func setSamplingEnabled(enabled: Bool) {
-+    // The alignment tap owns this item's audio mix. Intensive playback does
-+    // not also run Live CC; do not replace its tap with a JS sample stream.
-+    if recentAudio != nil { return }
-     if samplingEnabled == enabled {
-       return
-     }
-@@ -150,7 +160,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -150,7 +157,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
        "isBuffering": isBuffering,
        "isLive": isLive,
        "currentOffsetFromLive": currentOffsetFromLive,
@@ -905,7 +914,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..06acc6c3a20e62b7b0750f7787add1de
      ]
    }
 
-@@ -177,6 +188,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -177,6 +185,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    func seekTo(seconds: Double, toleranceMillisBefore: Double? = nil, toleranceMillisAfter: Double? = nil) async {
@@ -913,7 +922,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..06acc6c3a20e62b7b0750f7787add1de
      let time = CMTime(seconds: seconds, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
      let toleranceBefore = toleranceMillisBefore.map {
        CMTime(seconds: $0 / 1000.0, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
-@@ -198,12 +210,29 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -198,12 +207,29 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    private func setupPublisher() {
@@ -943,7 +952,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..06acc6c3a20e62b7b0750f7787add1de
            self.updateStatus(with: [
              "isLoaded": true
            ])
-@@ -228,6 +257,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -228,6 +254,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
          guard let self else {
            return
          }
@@ -952,7 +961,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..06acc6c3a20e62b7b0750f7787add1de
          if self.isLooping {
            self.enqueueNextLoopItem()
            self.addPlaybackEndNotification()
-@@ -286,6 +317,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -286,6 +314,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    func handleMediaServicesReset() {
@@ -960,7 +969,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..06acc6c3a20e62b7b0750f7787add1de
      guard let source else {
        updateStatus(with: ["mediaServicesDidReset": true])
        return
-@@ -308,9 +340,11 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -308,9 +337,11 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    private func replacePlayer(with source: AudioSource, restoreSampling: Bool) {
@@ -972,7 +981,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..06acc6c3a20e62b7b0750f7787add1de
      setupPublisher()
 
      if restoreSampling {
-@@ -319,6 +353,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -319,6 +350,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    private func teardownPlayer() {
@@ -982,7 +991,40 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..06acc6c3a20e62b7b0750f7787add1de
      removeQueuedLoopItems()
      if samplingEnabled {
        uninstallTap()
-@@ -405,6 +442,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -358,6 +392,25 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+       return
+     }
+
++    // Normal playback and Live CC share the pre-effects history tap. Installing
++    // the legacy processor here would replace the item's audio mix and history.
++    if let recentAudio {
++      recentAudio.install()
++      recentAudio.sampleBufferCallback = { [weak self, weak recentAudio] data, sampleRate, timestamp in
++        guard let self, let recentAudio,
++          self.recentAudio === recentAudio, self.samplingEnabled else { return }
++        let frames = data.withUnsafeBytes { bytes in
++          bytes.bindMemory(to: Int16.self).map { Float($0) / 32768.0 }
++        }
++        self.emit(event: AudioConstants.audioSample, payload: [
++          "channels": [["frames": frames]],
++          "sampleRate": sampleRate,
++          "timestamp": timestamp
++        ])
++      }
++      return
++    }
++
+     guard audioProcessor?.isTapInstalled != true else {
+       tapInstalled = true
+       return
+@@ -399,12 +452,16 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+
+   private func uninstallTap() {
++    recentAudio?.sampleBufferCallback = nil
+     tapInstalled = false
+     audioProcessor?.uninstallTap()
+     audioProcessor?.sampleBufferCallback = nil
    }
 
    private func replacePlayerItem(with item: AVPlayerItem?) {
@@ -992,7 +1034,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..06acc6c3a20e62b7b0750f7787add1de
      if let queuePlayer = ref as? AVQueuePlayer {
        queuePlayer.removeAllItems()
        if let item {
-@@ -460,6 +500,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -460,6 +517,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
        }
 
        if !self.isLooping {
@@ -1001,7 +1043,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..06acc6c3a20e62b7b0750f7787add1de
          let currentTime = finishedItem.duration.seconds
          self.updateStatus(with: [
            "playing": false,
-@@ -496,6 +538,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -496,6 +555,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    func pause() {
@@ -1009,7 +1051,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..06acc6c3a20e62b7b0750f7787add1de
      ref.pause()
    }
 
-@@ -504,6 +547,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -504,6 +564,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    public override func sharedObjectWillRelease() {
@@ -1017,7 +1059,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..06acc6c3a20e62b7b0750f7787add1de
      ref.currentItem?.cancelPendingSeeks()
      owningRegistry?.remove(self)
 
-@@ -513,6 +557,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -513,6 +574,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
 
      teardownPlayer()
 
@@ -1094,16 +1136,18 @@ index e977f577cd2e16b194b56537ad76b423f40d2496..f49d463ed12c35f25b52708b92fd5882
      resetArtworkState()
 diff --git a/ios/RecentAudioTap.h b/ios/RecentAudioTap.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..94173a39518e093b5a8fd96162a673887ccc599e
+index 0000000000000000000000000000000000000000..9ddcc474a48d1d56725877a76e8ca349e3e203d6
 --- /dev/null
 +++ b/ios/RecentAudioTap.h
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,15 @@
 +#import <AVFoundation/AVFoundation.h>
 +
 +NS_ASSUME_NONNULL_BEGIN
 +/** Opt-in pre-effects PCM history for the currently played AVPlayer asset. */
 +@interface RecentAudioTap : NSObject
 +@property(nonatomic, readonly) double epoch;
++/** Optional mono PCM16 samples from the same tap; never installs a second mix. */
++@property(atomic, copy, nullable) void (^sampleBufferCallback)(NSData *pcm16, double sampleRate, double timestamp);
 +- (instancetype)initWithPlayer:(AVPlayer *)player;
 +- (void)install;
 +- (void)resetAt:(double)position NS_SWIFT_NAME(reset(at:));
@@ -1113,10 +1157,10 @@ index 0000000000000000000000000000000000000000..94173a39518e093b5a8fd96162a67388
 +NS_ASSUME_NONNULL_END
 diff --git a/ios/RecentAudioTap.m b/ios/RecentAudioTap.m
 new file mode 100644
-index 0000000000000000000000000000000000000000..3a07fac9714111806b6a9a8673557b3e8328d210
+index 0000000000000000000000000000000000000000..3fd7a8f13eedd64c2658697970a451d0a9b30bc3
 --- /dev/null
 +++ b/ios/RecentAudioTap.m
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,204 @@
 +#import "RecentAudioTap.h"
 +#import <MediaToolbox/MediaToolbox.h>
 +#import <os/lock.h>
@@ -1249,6 +1293,9 @@ index 0000000000000000000000000000000000000000..3a07fac9714111806b6a9a8673557b3e
 +  _rate = f.mSampleRate;
 +  while (_nextBlock > _firstBlock && (_nextBlock - _firstBlock >= BLOCK_CAPACITY || _frames + frames - _blocks[_firstBlock % BLOCK_CAPACITY].firstFrame > PCM_CAPACITY)) _firstBlock++;
 +  RecentBlock block = {_frames, (uint32_t)frames, start, duration};
++  void (^callback)(NSData *, double, double) = self.sampleBufferCallback;
++  NSMutableData *sampleData = callback ? [NSMutableData dataWithLength:(NSUInteger)frames * sizeof(int16_t)] : nil;
++  int16_t *sampleOutput = sampleData.mutableBytes;
 +  for (CMItemCount frame = 0; frame < frames; frame++) {
 +    double sum = 0; uint32_t channels = 0;
 +    for (uint32_t b = 0; b < buffers->mNumberBuffers; b++) {
@@ -1262,13 +1309,16 @@ index 0000000000000000000000000000000000000000..3a07fac9714111806b6a9a8673557b3e
 +      }
 +    }
 +    double value = channels ? sum / channels : 0;
-+    atomic_store_explicit(&_pcm[(_frames + frame) % PCM_CAPACITY], (int16_t)lrint(fmax(-1, fmin(1, value)) * 32767), memory_order_relaxed);
++    int16_t pcm = (int16_t)lrint(fmax(-1, fmin(1, value)) * 32767);
++    atomic_store_explicit(&_pcm[(_frames + frame) % PCM_CAPACITY], pcm, memory_order_relaxed);
++    if (sampleOutput) sampleOutput[frame] = pcm;
 +  }
 +  _frames += frames;
 +  _blocks[_nextBlock++ % BLOCK_CAPACITY] = block;
 +  _latestEnd = start + duration;
 +  while (_nextBlock > _firstBlock + 1 && _latestEnd - (_blocks[_firstBlock % BLOCK_CAPACITY].start + _blocks[_firstBlock % BLOCK_CAPACITY].duration) > 35) _firstBlock++;
 +  os_unfair_lock_unlock(&_lock);
++  if (callback && sampleData) callback(sampleData, f.mSampleRate, start);
 +}
 +- (NSDictionary *)snapshotAt:(double)playhead seconds:(NSInteger)seconds {
 +  if (!isfinite(playhead) || (seconds != 15 && seconds != 30)) return nil;
@@ -1365,19 +1415,21 @@ index 0000000000000000000000000000000000000000..c888c7aa57467ae75daadcb7d6003b49
 +  }
 +}
 diff --git a/src/Audio.types.ts b/src/Audio.types.ts
-index 906753fa4fcab4323c391bc71c77e7c9f39b7379..c7e94f3c26c6e35ecd79f32049ebc36e5cd3512e 100644
+index 906753fa4fcab4323c391bc71c77e7c9f39b7379..50a7fbd08860ab8a85ff5f2a0e272719b27c9b9c 100644
 --- a/src/Audio.types.ts
 +++ b/src/Audio.types.ts
-@@ -47,6 +47,8 @@ export type AudioSource =
+@@ -47,6 +47,10 @@ export type AudioSource =
   * Options for configuring audio player behavior.
   */
  export type AudioPlayerOptions = {
 +  /** Lumora: opt-in native, pre-speed rolling history. Requires a rebuilt client. */
 +  enableRecentAudio?: boolean;
++  /** Lumora: enable history only on binaries that also support Live CC on its tap. */
++  enableRecentAudioWithSampling?: boolean;
    /**
     * How often (in milliseconds) to emit playback status updates. Defaults to 500ms.
     *
-@@ -200,6 +202,12 @@ export type PitchCorrectionQuality = 'low' | 'medium' | 'high';
+@@ -200,6 +204,12 @@ export type PitchCorrectionQuality = 'low' | 'medium' | 'high';
   * Used by `useAudioPlayerStatus()` to provide real-time status updates.
   */
  export type AudioStatus = {
@@ -1390,7 +1442,7 @@ index 906753fa4fcab4323c391bc71c77e7c9f39b7379..c7e94f3c26c6e35ecd79f32049ebc36e
    /** Unique identifier for the player instance. */
    id: string;
    /** Current playback position in seconds. */
-@@ -598,6 +606,14 @@ export type AudioMode = {
+@@ -598,6 +608,14 @@ export type AudioMode = {
     * @default false
     */
    shouldRouteThroughEarpiece: boolean;
@@ -1406,10 +1458,18 @@ index 906753fa4fcab4323c391bc71c77e7c9f39b7379..c7e94f3c26c6e35ecd79f32049ebc36e
     * Whether audio recording should continue when the app moves to the background.
     *
 diff --git a/src/AudioModule.types.ts b/src/AudioModule.types.ts
-index 7e7537173d067fecef767a03dc0f1860c8aca7ac..07f1ca584f39294584cde0f2d3a2141e0988a9be 100644
+index 7e7537173d067fecef767a03dc0f1860c8aca7ac..381a51367f5e1718512a19aafe351ee4c2e5b1f8 100644
 --- a/src/AudioModule.types.ts
 +++ b/src/AudioModule.types.ts
-@@ -48,8 +48,17 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
+@@ -23,6 +23,7 @@ import type { AudioStream } from './AudioStream.types';
+  * @hidden
+  */
+ export declare class NativeAudioModule extends NativeModule {
++  readonly supportsRecentAudioSampling?: boolean;
+   setIsAudioActiveAsync(active: boolean): Promise<void>;
+   setAudioModeAsync(category: Partial<AudioMode>): Promise<void>;
+   requestRecordingPermissionsAsync(): Promise<PermissionResponse>;
+@@ -48,8 +49,17 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
      source: AudioSource,
      updateInterval: number,
      keepAudioSessionActive: boolean,
@@ -1429,14 +1489,14 @@ index 7e7537173d067fecef767a03dc0f1860c8aca7ac..07f1ca584f39294584cde0f2d3a2141e
    /**
     * Unique identifier for the player object.
 diff --git a/src/ExpoAudio.ts b/src/ExpoAudio.ts
-index af5998e20da101e74084baaf07f2ab1aa1ae0a00..7690d96916425e3d723ea4ab7e16e3d1ab6a03ae 100644
+index af5998e20da101e74084baaf07f2ab1aa1ae0a00..abcda1b0bb6c3a826a79675e96c0279f1d05c40a 100644
 --- a/src/ExpoAudio.ts
 +++ b/src/ExpoAudio.ts
 @@ -101,6 +101,7 @@ export function useAudioPlayer(
      downloadFirst = false,
      keepAudioSessionActive = false,
      preferredForwardBufferDuration = 0,
-+    enableRecentAudio = false,
++    enableRecentAudio = options.enableRecentAudioWithSampling === true && AudioModule.supportsRecentAudioSampling === true,
    } = options;
 
    // If downloadFirst is true, we don't need to resolve the source, because it will be resolved in the useEffect below.
@@ -1461,7 +1521,7 @@ index af5998e20da101e74084baaf07f2ab1aa1ae0a00..7690d96916425e3d723ea4ab7e16e3d1
      downloadFirst = false,
      keepAudioSessionActive = false,
      preferredForwardBufferDuration = 0,
-+    enableRecentAudio = false,
++    enableRecentAudio = options.enableRecentAudioWithSampling === true && AudioModule.supportsRecentAudioSampling === true,
    } = options;
    const initialSource = downloadFirst ? null : resolveSource(source);
    const player = new AudioModule.AudioPlayer(

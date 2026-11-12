@@ -13,6 +13,7 @@ from app.core.db import AsyncSessionFactory, open_async_session
 from app.models.content.podcast_alignment_schemas import (
     PodcastAlignmentRequest,
     PodcastAlignmentResponse,
+    PodcastRecentTranscriptionResponse,
 )
 from app.models.content.podcast_orm import PodcastEpisode
 from app.services.voice.realtime_caption.models import (
@@ -40,6 +41,7 @@ class PodcastAlignmentService:
     def __init__(self, *, config: Settings = settings, adapter=None) -> None:
         self.config = config
         self.adapter = adapter or FunAsrRealtimeCaptionAdapter(include_word_timing=True)
+        self.text_adapter = adapter or FunAsrRealtimeCaptionAdapter()
         self._active_users: set[str] = set()
 
     def available(self) -> bool:
@@ -53,7 +55,7 @@ class PodcastAlignmentService:
         )
 
     @contextmanager
-    def admission(self, user_id: str):
+    def admission(self, user_id: str, *, operation=None):
         """Reserve capacity before accepting any PCM (including HTTP upload)."""
         if not self.available():
             raise VoiceError("provider_disabled")
@@ -61,7 +63,7 @@ class PodcastAlignmentService:
             raise AlignmentBusy()
         self._active_users.add(user_id)
         try:
-            yield self._align
+            yield operation or self._align
         finally:
             self._active_users.discard(user_id)
 
@@ -142,7 +144,31 @@ class PodcastAlignmentService:
             return response("transcript_changed", current_revision)
         return response(result.status, revision, result.offset_seconds)
 
+    async def transcribe_recent(self, episode_id, request, session_factory):
+        # This read deliberately does not require or publish an episode transcript.
+        async with open_async_session(session_factory) as db:
+            exists = await db.scalar(
+                select(PodcastEpisode.id).where(PodcastEpisode.id == episode_id)
+            )
+        if exists is None:
+            raise EpisodeNotFound()
+        pcm = base64.b64decode(request.pcm_base64, validate=True)
+        text, _ = await self._recognize_audio(
+            pcm, len(pcm) / 32_000, require_word_timing=False
+        )
+        return PodcastRecentTranscriptionResponse(
+            text=text,
+            media_start_seconds=request.media_start_seconds,
+            media_end_seconds=request.media_end_seconds,
+        )
+
     async def _recognize(self, pcm: bytes, duration: float) -> list[TimedText]:
+        _, words = await self._recognize_audio(pcm, duration, require_word_timing=True)
+        return words
+
+    async def _recognize_audio(
+        self, pcm: bytes, duration: float, *, require_word_timing: bool
+    ) -> tuple[str, list[TimedText]]:
         config = self.config
         provider_settings = FunAsrCaptionSettings(
             api_key=config.DASHSCOPE_API_KEY.strip(),
@@ -162,10 +188,16 @@ class PodcastAlignmentService:
 
                 session = await open_metered_session(
                     "audio_transcription",
-                    self.adapter,
+                    self.adapter if require_word_timing else self.text_adapter,
                     provider_settings,
                     ProviderSessionMetadata(
-                        identity, identity, "", "podcast-alignment", "dashscope-api-key"
+                        identity,
+                        identity,
+                        "",
+                        "podcast-alignment"
+                        if require_word_timing
+                        else "podcast-recent-transcription",
+                        "dashscope-api-key",
                     ),
                     max_seconds=max(1, int(duration + 0.999)),
                 )
@@ -178,9 +210,15 @@ class PodcastAlignmentService:
 
                 sender = asyncio.create_task(send())
                 words = []
+                texts: list[str] = []
                 previous_end = 0.0
                 async for event in session.events():
                     if isinstance(event, CaptionTranscriptFinal):
+                        texts.append(event.text.strip())
+                        if len(texts) > 2048 or sum(map(len, texts)) > 20_000:
+                            raise ProviderProtocolError("Transcript too long")
+                        if not require_word_timing:
+                            continue
                         if not event.words:
                             raise ProviderProtocolError("Missing timing")
                         for word in event.words:
@@ -201,7 +239,7 @@ class PodcastAlignmentService:
                             raise ProviderProtocolError("Too many timing tokens")
                     elif isinstance(event, CaptionProviderTerminal):
                         await sender
-                        return words
+                        return " ".join(part for part in texts if part), words
                 raise ProviderProtocolError("Recognition did not finish")
         except TimeoutError as exc:
             raise VoiceError("provider_timeout") from exc

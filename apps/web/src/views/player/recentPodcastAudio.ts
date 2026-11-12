@@ -1,4 +1,5 @@
 import workletUrl from "./recentPodcastAudio.worklet.js?url";
+import { getPodcastPlaybackAudioGraph } from "../../context/podcast/podcastPlaybackAudioGraph";
 
 export type RecentPodcastWindow = {
   pcmBase64: string;
@@ -35,11 +36,9 @@ export class RecentPodcastAudio {
   readonly ready: Promise<void>;
 
   constructor(private readonly audio: HTMLAudioElement) {
-    this.context = new AudioContext();
-    this.source = this.context.createMediaElementSource(audio);
-    // Preserve playback at the device/context sample rate, independently of the
-    // silent capture branch. Only the requested window is converted to 16 kHz.
-    this.source.connect(this.context.destination);
+    const graph = getPodcastPlaybackAudioGraph(audio);
+    this.context = graph.context;
+    this.source = graph.source;
     this.ready = this.setup();
     this.listen("playing", () => {
       this.blocked = false;
@@ -205,8 +204,8 @@ export class RecentPodcastAudio {
     for (const [event, handler] of this.listeners)
       this.audio.removeEventListener(event, handler);
     this.node?.disconnect();
-    this.source.disconnect();
-    void this.context.close().catch(() => undefined);
+    if (this.node) this.source.disconnect(this.node);
+    // The shared playback path outlives individual capture/CC consumers.
   }
 }
 

@@ -1,4 +1,12 @@
 {
+  "recentTranscription": {
+    "action": "Chép lời 15 giây vừa nghe",
+    "title": "15 giây gần nhất",
+    "loading": "Đang chép lời…",
+    "notReady": "Hãy phát liên tục ít nhất 15 giây rồi thử lại.",
+    "empty": "Không nhận dạng được lời nói. Hãy thử lại khi có người nói.",
+    "unavailable": "Tính năng chép lời đoạn âm thanh không khả dụng với nguồn âm thanh hoặc dịch vụ này."
+  },
   "alignment": {
     "action": "Căn chỉnh phụ đề",
     "busy": "Đang căn chỉnh…",

@@ -614,7 +614,7 @@ describe("AudioService startup and commands", () => {
         {
           uri: "https://api.example.com/api/podcast/episode/42/download?media_token=media-token-42",
         },
-        { updateInterval: 500 },
+        expect.objectContaining({ updateInterval: 500 }),
       );
       expect(podcastApi.getPlaybackTokens).toHaveBeenCalledWith([42]);
       expect(authService.authFetch).not.toHaveBeenCalledWith(
@@ -675,7 +675,7 @@ describe("AudioService startup and commands", () => {
 
       expect(createAudioPlayer).toHaveBeenCalledWith(
         { uri: "https://cdn.example.com/audio.mp3" },
-        { updateInterval: 500 },
+        expect.objectContaining({ updateInterval: 500 }),
       );
     } finally {
       vi.useRealTimers();
@@ -742,7 +742,7 @@ describe("AudioService startup and commands", () => {
 
       expect(startMedia3Audio).toHaveBeenCalledWith(
         expect.objectContaining({
-          emitPcm: false,
+          emitPcm: true,
           isPlaying: true,
           startPositionSeconds: 0,
           syncScopeId: "test-native-scope",
@@ -1707,7 +1707,7 @@ describe("AudioService startup and commands", () => {
       expect(startMedia3Audio).toHaveBeenCalledOnce();
       expect(createAudioPlayer).toHaveBeenCalledWith(
         { uri: "https://cdn.example.com/android-fallback.mp3" },
-        { updateInterval: 500 },
+        expect.objectContaining({ updateInterval: 500 }),
       );
       expect(player.play).toHaveBeenCalledOnce();
       expect((audioService as any).media3PlaybackSession).toBeNull();
@@ -1949,12 +1949,12 @@ describe("AudioService startup and commands", () => {
         {
           uri: "https://api.example.com/api/podcast/episode/42/download?media_token=media-token-42",
         },
-        { updateInterval: 500 },
+        expect.objectContaining({ updateInterval: 500 }),
       );
       expect(createAudioPlayer).toHaveBeenNthCalledWith(
         2,
         { uri: "https://cdn.example.com/proxy-stall.mp3" },
-        { updateInterval: 500 },
+        expect.objectContaining({ updateInterval: 500 }),
       );
     } finally {
       vi.useRealTimers();

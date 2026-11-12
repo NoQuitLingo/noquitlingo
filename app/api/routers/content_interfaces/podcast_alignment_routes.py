@@ -12,6 +12,9 @@ from app.models.content.podcast_alignment_schemas import (
     PodcastAlignmentCapability,
     PodcastAlignmentRequest,
     PodcastAlignmentResponse,
+    PodcastRecentTranscriptionCapability,
+    PodcastRecentTranscriptionRequest,
+    PodcastRecentTranscriptionResponse,
 )
 from app.services.content.podcast.alignment_service import (
     AlignmentBusy,
@@ -74,7 +77,76 @@ async def align_transcript(
         raise HTTPException(503, exc.code) from exc
 
 
-async def _read_and_align(request, episode_id, session_factory, operation):
+@router.get(
+    "/recent-transcription/capability",
+    response_model=PodcastRecentTranscriptionCapability,
+)
+async def recent_transcription_capability(
+    response: Response,
+    user_id: str = Depends(get_current_user_id),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return PodcastRecentTranscriptionCapability(
+        available=podcast_alignment_service.available()
+    )
+
+
+@router.post(
+    "/episode/{episode_id}/transcribe-recent",
+    response_model=PodcastRecentTranscriptionResponse,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": PodcastRecentTranscriptionRequest.model_json_schema()
+                }
+            },
+        }
+    },
+)
+async def transcribe_recent_audio(
+    request: Request,
+    response: Response,
+    episode_id: int = Path(gt=0),
+    user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        # Share the bounded per-account/provider admission with alignment.
+        with podcast_alignment_service.admission(
+            user_id, operation=podcast_alignment_service.transcribe_recent
+        ) as operation:
+            return await _read_and_align(
+                request,
+                episode_id,
+                session_factory,
+                operation,
+                request_model=PodcastRecentTranscriptionRequest,
+            )
+    except EpisodeNotFound as exc:
+        raise HTTPException(404, "Episode not found") from exc
+    except AlignmentBusy as exc:
+        raise HTTPException(
+            429, "Transcription is busy", headers={"Retry-After": "5"}
+        ) from exc
+    except VoiceError as exc:
+        from app.services.usage.live import UsageVoiceError
+
+        if isinstance(exc, UsageVoiceError):
+            raise exc.error from exc
+        raise HTTPException(503, exc.code) from exc
+
+
+async def _read_and_align(
+    request,
+    episode_id,
+    session_factory,
+    operation,
+    *,
+    request_model=PodcastAlignmentRequest,
+):
     # Bound the stream before JSON parsing (including chunked requests). Never
     # echo Pydantic's input field, which could contain the entire private clip.
     body = bytearray()
@@ -87,7 +159,7 @@ async def _read_and_align(request, episode_id, session_factory, operation):
     except TimeoutError as exc:
         raise HTTPException(408, "Audio upload timed out") from exc
     try:
-        payload = PodcastAlignmentRequest.model_validate_json(body)
+        payload = request_model.model_validate_json(body)
     except ValidationError as exc:
         raise HTTPException(400, "Invalid audio window") from exc
     finally:

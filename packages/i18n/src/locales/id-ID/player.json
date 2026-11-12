@@ -1,4 +1,12 @@
 {
+  "recentTranscription": {
+    "action": "Transkripsikan 15 detik terakhir",
+    "title": "15 detik terakhir",
+    "loading": "Mentranskripsikan…",
+    "notReady": "Putar setidaknya 15 detik tanpa jeda, lalu coba lagi.",
+    "empty": "Tidak ada ucapan yang dikenali. Coba lagi saat ada percakapan.",
+    "unavailable": "Transkripsi cuplikan tidak tersedia untuk sumber audio atau layanan ini."
+  },
   "alignment": {
     "action": "Selaraskan subtitel",
     "busy": "Menyelaraskan…",

@@ -221,7 +221,7 @@ describe("ExpoAudioPodcastBackend", () => {
 
     expect(createAudioPlayerMock).toHaveBeenCalledWith(
       { uri: "https://cdn.example.test/episode.mp3" },
-      { updateInterval: 500 },
+      { updateInterval: 500, enableRecentAudioWithSampling: true },
     );
     expect(player.shouldCorrectPitch).toBe(true);
     expect(player.setPlaybackRate).toHaveBeenCalledWith(1.5, "medium");

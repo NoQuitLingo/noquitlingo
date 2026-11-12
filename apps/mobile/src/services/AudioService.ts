@@ -14,6 +14,7 @@ import {
   isPodcastPlaybackNearCompletion,
   notifyContentProgressChanged,
   PODCAST_SESSION_HEARTBEAT_MS,
+  type PodcastAlignmentWindow,
 } from "@lumoralingo/shared";
 import { isInsecurePodcastAudioError } from "@lumoralingo/shared/podcast-media";
 import {
@@ -60,8 +61,8 @@ import {
   ackMedia3Activity,
   ackMedia3PodcastProgressSnapshots,
   getPendingMedia3PodcastProgressSnapshots,
-  startMedia3PcmTap,
   startMedia3Audio,
+  startMedia3PcmTap,
   type Media3AudioEvent,
   type Media3PlaybackLedgerEvent,
   type Media3PcmPlaybackStatus,
@@ -104,6 +105,7 @@ import {
   resolvePodcastPlaybackSource,
   resolvePodcastPlaybackSourceMap,
 } from "./podcastPlaybackSourceResolver";
+import { RecentPodcastPcm } from "./recentPodcastPcm";
 import {
   getContiguousMedia3LedgerAckSeq,
   getMedia3LedgerEventEpisodeId,
@@ -244,6 +246,7 @@ class AudioService {
   } | null = null;
   private media3StatusUpdateSequence = 0;
   private media3PlaybackSession: Media3AudioSession | null = null;
+  private readonly recentPcm = new RecentPodcastPcm();
   private media3PlaybackSyncScopeId: string | null = null;
   private media3NativeQueueEpisodesById = new Map<number, PodcastEpisode>();
   private media3NativeQueueEpisodeIds: number[] = [];
@@ -369,6 +372,48 @@ class AudioService {
       };
     }
     return context;
+  }
+
+  async snapshotRecentAudio(
+    seconds: 15 | 30,
+  ): Promise<PodcastAlignmentWindow | null> {
+    if (!this.isLoaded || this.media3PendingSeek) return null;
+    const generation = this.playerGeneration;
+    if (this.media3PlaybackSession) {
+      const session = this.media3PlaybackSession;
+      const position = this.media3PlaybackPositionSeconds;
+      const window = this.recentPcm.snapshot(seconds, position);
+      if (!window) return null;
+      const same = () =>
+        this.media3PlaybackSession === session &&
+        this.playerGeneration === generation;
+      return {
+        ...window,
+        isCurrent: () => same() && window.isCurrent(),
+        isSameSource: () =>
+          same() && (window.isSameSource?.() ?? window.isCurrent()),
+      };
+    }
+    const player = this.player;
+    if (
+      !player ||
+      typeof player.snapshotRecentAudio !== "function" ||
+      player.recentAudioEpoch < 0 ||
+      this.media3TapLiveCaptionControls
+    ) {
+      throw new Error("capture_unavailable");
+    }
+    const window = await player.snapshotRecentAudio(seconds);
+    if (!window || this.player !== player) return null;
+    const same = () =>
+      this.player === player && this.playerGeneration === generation;
+    return {
+      pcmBase64: window.pcmBase64,
+      mediaStartSeconds: window.mediaStartSeconds,
+      mediaEndSeconds: window.mediaEndSeconds,
+      isCurrent: () => same() && player.recentAudioEpoch === window.epoch,
+      isSameSource: same,
+    };
   }
 
   async startLiveCaptionSampleStream(
@@ -623,15 +668,18 @@ class AudioService {
       return null;
     }
 
-    const tapSubscription = await startMedia3PcmTap((chunk) => {
-      listener({
-        channelCount: 1,
-        mediaEndTime: chunk.mediaEndTime,
-        mediaStartTime: chunk.mediaStartTime,
-        pcm16Base64: chunk.pcm16Base64,
-        sampleRate: 16000,
-      });
-    });
+    const tapSubscription = await startMedia3PcmTap(
+      (chunk) => {
+        listener({
+          channelCount: 1,
+          mediaEndTime: chunk.mediaEndTime,
+          mediaStartTime: chunk.mediaStartTime,
+          pcm16Base64: chunk.pcm16Base64,
+          sampleRate: 16000,
+        });
+      },
+      { keepPcmEnabled: true },
+    );
 
     if (tapSubscription) {
       return {
@@ -640,6 +688,7 @@ class AudioService {
         resume: () => tapSubscription.resume?.(),
         seek: (seconds) => {
           const safeSeconds = Math.max(0, seconds);
+          this.recentPcm.reset();
           this.media3PlaybackPositionSeconds = safeSeconds;
           tapSubscription.seek?.(safeSeconds);
         },
@@ -1364,6 +1413,10 @@ class AudioService {
         localActivityTracking: this.nativeActivityTracking,
         episode,
         initialFallbackUri,
+        onChunk: (chunk) => {
+          if (playbackGeneration !== this.playerGeneration) return;
+          this.recentPcm.push(chunk);
+        },
         onEvent: (event) => {
           this.onMedia3PlaybackEvent(event, playbackGeneration);
           if (this.isMedia3CacheProbeEvent(event.type)) {
@@ -2136,6 +2189,7 @@ class AudioService {
   }
 
   async seek(millis: number) {
+    this.recentPcm.reset();
     if (this.media3PlaybackSession) {
       const currentStore = usePodcastStore.getState();
       const durationMillis =
@@ -2243,6 +2297,7 @@ class AudioService {
   }
 
   async unload() {
+    this.recentPcm.reset();
     this.learningAttempt?.dispose();
     this.learningAttempt = null;
     this.invitationAudio?.dispose();

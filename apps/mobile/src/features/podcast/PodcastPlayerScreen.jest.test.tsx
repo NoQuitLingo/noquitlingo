@@ -107,7 +107,11 @@ jest.mock("expo-router", () => ({
 jest.mock("@lumoralingo/api", () => ({
   ...jest.requireActual("@lumoralingo/api"),
   authService: { captureRuntimeGuard: () => () => true },
-  podcastApi: { getEpisode: jest.fn() },
+  podcastApi: {
+    getEpisode: jest.fn(),
+    recentTranscriptionCapability: jest.fn(),
+    transcribeRecent: jest.fn(),
+  },
   buildPodcastEpisodeArtworkPath: (id: number, variant: string) =>
     `/api/podcast/episode/${id}/artwork?variant=${variant}`,
 }));
@@ -201,6 +205,7 @@ jest.mock("../../services/AudioService", () => ({
     isLiveCaptionSamplingAvailable: jest.fn(() => false),
     setRate: jest.fn(),
     startLiveCaptionSampleStream: jest.fn(),
+    snapshotRecentAudio: jest.fn(),
   },
 }));
 jest.mock("../../services/DownloadService", () => ({
@@ -399,6 +404,19 @@ describe("PodcastPlayerScreen", () => {
     mockCache.dispose();
     jest.useRealTimers();
     onlineManager.setOnline(true);
+  });
+
+  it("keeps the recent-transcription entry and processing state out of the player", async () => {
+    mockPodcastState.currentEpisode = episode;
+    renderPlayer();
+    await screen.findByRole("button", { name: "Favorite podcast episode" });
+    expect(
+      screen.queryByRole("button", { name: "Transcribe last 15 seconds" }),
+    ).toBeNull();
+    expect(screen.queryByText("Transcribing…")).toBeNull();
+    expect(podcastApi.recentTranscriptionCapability).not.toHaveBeenCalled();
+    expect(audioService.snapshotRecentAudio).not.toHaveBeenCalled();
+    expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
   });
 
   it("keeps fast favorites spinner-free but shows progress for a slow save", async () => {

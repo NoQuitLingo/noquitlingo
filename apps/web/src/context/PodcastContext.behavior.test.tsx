@@ -197,6 +197,7 @@ import {
 import * as podcastApi from "../api/podcast";
 import { AudiobookPlaybackProvider } from "./AudiobookPlaybackContext";
 import { webAudioOwnership } from "../services/WebAudioOwnership";
+import { getPodcastPlaybackAudioGraph } from "./podcast/podcastPlaybackAudioGraph";
 
 type Listener = {
   callback: EventListenerOrEventListenerObject;
@@ -610,6 +611,56 @@ describe("PodcastProvider playlist completion", () => {
         (tracker) => tracker.start.mock.calls.length === 0,
       ),
     ).toBe(true);
+  });
+
+  it("retires captured audio before switching to direct non-CORS playback", async () => {
+    vi.stubGlobal(
+      "Audio",
+      vi.fn(function () {
+        audio = new MockAudio();
+        return audio;
+      }),
+    );
+    mocks.resolvePodcastAudioSource
+      .mockResolvedValueOnce({
+        audioUrl: "blob:downloaded-episode",
+        source: "cache",
+      })
+      .mockResolvedValueOnce({
+        audioUrl: secondEpisode.audio_url,
+        source: "remote",
+      });
+    await startPlaylist();
+    const capturedAudio = audio;
+    const source = { connect: vi.fn(), disconnect: vi.fn() };
+    const close = vi.fn(async () => undefined);
+    class Context {
+      destination = {};
+      createMediaElementSource = () => source;
+      close = close;
+    }
+    getPodcastPlaybackAudioGraph(
+      capturedAudio as unknown as HTMLAudioElement,
+      Context as unknown as typeof AudioContext,
+    );
+    await act(async () => {
+      await latestPodcast?.playEpisode(secondEpisode, feed, 0);
+    });
+    await finishMetadataLoad();
+    expect(audio).not.toBe(capturedAudio);
+    expect(capturedAudio.src).toBe("");
+    expect(source.disconnect).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+    expect(audio.crossOriginWhenSrcSet).toBeNull();
+    expect(audio.src).toBe(secondEpisode.audio_url);
+    expect(audio.paused).toBe(false);
+    // Events already queued by the retired element cannot complete the new item.
+    await act(async () => {
+      capturedAudio.dispatch("ended");
+      await flushPromises();
+    });
+    expect(screen.getByTestId("current-episode")).toHaveTextContent("2");
+    expect(latestPodcast?.finishedEpisodes.has(2)).toBe(false);
   });
 
   it("loads a newly completed transcript when downloaded episode metadata is stale", async () => {

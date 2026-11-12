@@ -24,6 +24,7 @@ import {
   type Media3CurrentMetadata,
   type Media3CurrentMetadataUpdateResult,
   type Media3PcmPlaybackStatus,
+  type Media3PcmChunk,
 } from "../features/podcast/media3Audio";
 import {
   buildMedia3PodcastMetadata,
@@ -85,6 +86,7 @@ export type StartPodcastPlaybackOptions = {
   onAudioPlayerCreated?: (player: AudioPlayer) => void;
   onBeforeRemove?: (player: AudioPlayer) => void;
   onEvent?: (event: Media3AudioEvent) => void;
+  onChunk?: (chunk: Media3PcmChunk) => void;
   onStatus: (status: PodcastPlaybackStatus) => void;
   playbackRate: number;
   playbackGeneration?: number;
@@ -312,7 +314,10 @@ export class ExpoAudioPodcastBackend {
   }: StartPodcastPlaybackOptions): Promise<PodcastPlaybackHandle> {
     const player = createAudioPlayer(
       { uri },
-      { updateInterval: PODCAST_AUDIO_UPDATE_INTERVAL_MS },
+      {
+        updateInterval: PODCAST_AUDIO_UPDATE_INTERVAL_MS,
+        enableRecentAudioWithSampling: true,
+      },
     );
     onAudioPlayerCreated?.(player);
     const subscription = player.addListener(
@@ -383,6 +388,7 @@ export class Media3PodcastBackend {
     episode,
     initialFallbackUri,
     onEvent,
+    onChunk,
     onStatus,
     playbackRate,
     playbackGeneration,
@@ -397,7 +403,7 @@ export class Media3PodcastBackend {
       {
         ...buildMedia3PodcastMetadata(episode),
         cacheOwnerScope,
-        emitPcm: false,
+        emitPcm: Boolean(onChunk),
         localActivityTracking,
         episodeId: String(episode.id),
         initialFallbackUri,
@@ -420,6 +426,7 @@ export class Media3PodcastBackend {
       },
       {
         onEvent,
+        onChunk,
         onStatus: (status) => {
           onStatus(normalizeMedia3PlaybackStatus(status));
         },

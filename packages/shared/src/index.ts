@@ -122,6 +122,7 @@ export * from "./utils/readingProgressPreparation";
 export * from "./hooks/useSentenceExplainer";
 export * from "./hooks/useAudioPlayer";
 export * from "./hooks/usePodcastTranscriptAlignment";
+export * from "./hooks/usePodcastRecentTranscription";
 export * from "./hooks/useCollocationLoader";
 export * from "./hooks/useSyncedPreferences";
 export * from "./hooks/useSpeechSynthesisProviders";

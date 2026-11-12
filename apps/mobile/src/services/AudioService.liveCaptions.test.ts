@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Buffer } from "buffer";
 import {
   useDownloadStore,
   usePodcastStore,
@@ -447,6 +448,63 @@ describe("AudioService Live captions", () => {
     expect(tapSubscription.seek).toHaveBeenCalledWith(15);
     liveCaptionSubscription?.remove();
     expect(tapSubscription.remove).toHaveBeenCalledOnce();
+  });
+
+  it("captures the recent normal-playback window at the latest native position alongside CC", async () => {
+    (Platform as any).OS = "android";
+    vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+    vi.mocked(startMedia3PcmTap).mockResolvedValue({ remove: vi.fn() });
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).media3PlaybackPositionSeconds = 30.5;
+    // The backend handle can still hold its startup position.
+    (audioService as any).playbackHandle = { getPositionSeconds: () => 0 };
+    const pcm = Buffer.alloc(32000, 1).toString("base64");
+    for (let second = 0; second < 40; second++) {
+      (audioService as any).recentPcm.push({
+        channelCount: 1,
+        sampleRate: 16000,
+        pcm16Base64: pcm,
+        mediaStartTime: second,
+        mediaEndTime: second + 1,
+        sequence: second,
+        sourceGeneration: 1,
+        tapGeneration: 1,
+      });
+    }
+    const cc = await audioService.startLiveCaptionSampleStream(vi.fn());
+    expect(startMedia3PcmTap).toHaveBeenCalledWith(expect.any(Function), {
+      keepPcmEnabled: true,
+    });
+    cc?.remove();
+    const window = await audioService.snapshotRecentAudio(15);
+    expect(window).toMatchObject({
+      mediaStartSeconds: 15.5,
+      mediaEndSeconds: 30.5,
+    });
+    expect(Buffer.from(window!.pcmBase64, "base64").length).toBe(480000);
+    expect(window!.isCurrent()).toBe(true);
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    expect(window!.isSameSource?.()).toBe(false);
+  });
+
+  it("uses a compatible Expo snapshot without replacing the active player", async () => {
+    player.recentAudioEpoch = 4;
+    player.snapshotRecentAudio = vi.fn().mockResolvedValue({
+      pcmBase64: "AQABAA==",
+      mediaStartSeconds: 10,
+      mediaEndSeconds: 25,
+      epoch: 4,
+    });
+    const window = await audioService.snapshotRecentAudio(15);
+    expect(player.snapshotRecentAudio).toHaveBeenCalledWith(15);
+    expect(window!.isCurrent()).toBe(true);
+    player.recentAudioEpoch = 5;
+    expect(window!.isCurrent()).toBe(false);
+    expect(createAudioPlayer).not.toHaveBeenCalled();
+    player.recentAudioEpoch = -1;
+    await expect(audioService.snapshotRecentAudio(15)).rejects.toThrow(
+      "capture_unavailable",
+    );
   });
 
   it("does not fall back when the Media3 PCM tap is unavailable", async () => {

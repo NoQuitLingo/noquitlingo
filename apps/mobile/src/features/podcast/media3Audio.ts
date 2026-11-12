@@ -544,29 +544,48 @@ export async function startMedia3Audio(
 
 export async function startMedia3PcmTap(
   listener: (chunk: Media3PcmChunk) => void,
+  options: { keepPcmEnabled?: boolean } = {},
 ): Promise<MobilePcmTapSubscription | null> {
   if (!isMedia3AudioAvailable() || !nativeModule) return null;
+  const runtimeCurrent = authService.captureRuntimeGuard();
+  const sequence = nativeSessionSequence;
+  let removed = false;
+  let paused = false;
+  const current = () =>
+    !removed && sequence === nativeSessionSequence && runtimeCurrent();
 
   const chunkSubscription = nativeModule.addListener(
     PCM_CHUNK_EVENT,
     (event) => {
-      listener(event as Media3PcmChunk);
+      if (current() && !paused) listener(event as Media3PcmChunk);
     },
   );
   nativeModule.setPcmEnabled?.(true);
 
-  let removed = false;
   return {
-    pause: () => nativeModule.setPcmEnabled?.(false),
+    pause: () => {
+      paused = true;
+      if (current() && !options.keepPcmEnabled)
+        nativeModule.setPcmEnabled?.(false);
+    },
     remove: () => {
       if (removed) return;
+      const shouldDisable = current() && !options.keepPcmEnabled;
       removed = true;
       chunkSubscription.remove();
-      nativeModule.setPcmEnabled?.(false);
+      if (shouldDisable) nativeModule.setPcmEnabled?.(false);
     },
-    resume: () => nativeModule.setPcmEnabled?.(true),
-    seek: (seconds) => nativeModule.seekTo?.(seconds),
-    setPlaybackRate: (rate) => nativeModule.setPlaybackRate?.(rate),
+    resume: () => {
+      paused = false;
+      if (current() && !options.keepPcmEnabled)
+        nativeModule.setPcmEnabled?.(true);
+    },
+    seek: (seconds) => {
+      if (current()) nativeModule.seekTo?.(seconds);
+    },
+    setPlaybackRate: (rate) => {
+      if (current()) nativeModule.setPlaybackRate?.(rate);
+    },
   };
 }
 

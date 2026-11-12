@@ -7,10 +7,9 @@ from typing import Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-class PodcastAlignmentRequest(BaseModel):
+class PodcastAudioWindow(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    transcript_revision: str = Field(min_length=1, max_length=128)
     # Headerless PCM16 little-endian, mono, 16 kHz; no URL or local path input.
     pcm_base64: str = Field(min_length=1, max_length=2_560_000)
     media_start_seconds: float = Field(ge=0, le=604_800)
@@ -34,6 +33,29 @@ class PodcastAlignmentRequest(BaseModel):
         ):
             raise ValueError("Invalid audio window")
         return self
+
+
+class PodcastAlignmentRequest(PodcastAudioWindow):
+    transcript_revision: str = Field(min_length=1, max_length=128)
+
+
+class PodcastRecentTranscriptionRequest(PodcastAudioWindow):
+    @model_validator(mode="after")
+    def validate_recent_window(self) -> Self:
+        if self.media_end_seconds - self.media_start_seconds > 15.1:
+            raise ValueError("Recent transcription accepts a 15-second window")
+        return self
+
+
+class PodcastRecentTranscriptionResponse(BaseModel):
+    text: str
+    media_start_seconds: float
+    media_end_seconds: float
+
+
+class PodcastRecentTranscriptionCapability(BaseModel):
+    available: bool
+    window_seconds: Literal[15] = 15
 
 
 AlignmentStatus = Literal[

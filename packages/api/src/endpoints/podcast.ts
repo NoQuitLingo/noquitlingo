@@ -13,6 +13,10 @@ export type PodcastAlignmentRequest =
   operations["align_transcript_api_podcast_episode__episode_id__align_transcript_post"]["requestBody"]["content"]["application/json"];
 export type PodcastAlignmentResponse =
   components["schemas"]["PodcastAlignmentResponse"];
+export type PodcastRecentTranscriptionRequest =
+  operations["transcribe_recent_audio_api_podcast_episode__episode_id__transcribe_recent_post"]["requestBody"]["content"]["application/json"];
+export type PodcastRecentTranscriptionResponse =
+  components["schemas"]["PodcastRecentTranscriptionResponse"];
 
 export function resolveClientTimezone(): string {
   try {
@@ -581,6 +585,22 @@ function parseApiErrorMessage(text: string, fallback: string) {
 }
 
 export const podcastApi = {
+  recentTranscriptionCapability(options?: { signal?: AbortSignal }) {
+    return apiGet<
+      components["schemas"]["PodcastRecentTranscriptionCapability"]
+    >("/api/podcast/recent-transcription/capability", options);
+  },
+  transcribeRecent(
+    episodeId: number,
+    request: PodcastRecentTranscriptionRequest,
+    options?: { signal?: AbortSignal },
+  ) {
+    return apiPost<PodcastRecentTranscriptionResponse>(
+      `/api/podcast/episode/${episodeId}/transcribe-recent`,
+      request,
+      { ...options, mutationNotification: "none" },
+    );
+  },
   alignmentCapability(options?: { signal?: AbortSignal }) {
     return apiGet<components["schemas"]["PodcastAlignmentCapability"]>(
       "/api/podcast/alignment/capability",

@@ -1,4 +1,12 @@
 {
+  "recentTranscription": {
+    "action": "转录刚听过的 15 秒",
+    "title": "最近 15 秒",
+    "loading": "正在转录…",
+    "notReady": "请连续播放至少 15 秒后再试。",
+    "empty": "未识别到语音，请在有人声时再试。",
+    "unavailable": "当前音源或服务暂不支持片段转录。"
+  },
   "alignment": {
     "action": "对齐字幕",
     "busy": "正在对齐…",

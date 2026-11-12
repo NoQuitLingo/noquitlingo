@@ -1,4 +1,12 @@
 {
+  "recentTranscription": {
+    "action": "轉錄剛聽過的 15 秒",
+    "title": "最近 15 秒",
+    "loading": "正在轉錄…",
+    "notReady": "請連續播放至少 15 秒後再試。",
+    "empty": "未辨識到語音，請在有人聲時再試。",
+    "unavailable": "目前的音訊來源或服務暫不支援片段轉錄。"
+  },
   "alignment": {
     "action": "對齊字幕",
     "busy": "正在對齊…",

@@ -523,9 +523,10 @@ pnpm --filter @lumoralingo/mobile typecheck
   between clients. Source retirement, account changes, manual edits and seeks
   fence in-flight results; an ordinary seek does not itself erase an applied
   correction. A later ad can require another user-triggered alignment.
-- Mobile capture is an opt-in `expo-audio` native patch and requires a rebuilt
-  native binary; shipping only JavaScript is insufficient. Ordinary playback
-  outside Intensive does not enable this buffer.
+- Intensive and normal Expo Audio playback opt into the `expo-audio` recent-PCM
+  patch. The installed binary must contain that patch; shipping only JavaScript
+  cannot add the native snapshot method. Normal Android Media3 playback uses its
+  existing decoded-PCM tap and a bounded client history.
 - Desktop remote playback uses a renderer-owned `lumoralingo-podcast` capability:
   publisher bytes stream through the main-process transport with Range support,
   while playback and AudioWorklet capture remain in the renderer. Publisher
@@ -540,6 +541,48 @@ pnpm --filter @lumoralingo/mobile typecheck
 - Browser capture is limited to readable downloaded/cached/proxied sources.
   Direct publisher playback retains its existing non-CORS path and reports
   alignment unavailable rather than weakening browser security.
+
+## Recent-audio Transcription During Normal Playback
+
+- The recent-transcription entry is temporarily removed from Web/Desktop and
+  Mobile players: no transcription button, processing indicator, dialog, sheet,
+  or text panel is rendered. The bounded audio capture and transcription API
+  remain available for future integration. Recognition needs no existing episode
+  subtitles and does not publish, save, or change the episode transcript or
+  subtitle offset.
+- Authenticated `GET /api/podcast/recent-transcription/capability` and
+  `POST /api/podcast/episode/{id}/transcribe-recent` reuse alignment's Fun-ASR
+  configuration, metered provider sessions, admission limits, bounded PCM upload,
+  deadlines and disconnect cancellation. `PODCAST_ALIGNMENT_ENABLED` controls this
+  shared short-audio recognition capability. The response contains final text and
+  the submitted media interval; empty text means no speech was recognized. Unlike
+  alignment, this action does not require word timing or retry a 30-second window.
+- Capture belongs to the normal playback owner, so opening the full player does
+  not start the history from zero. Expo Audio normal playback requests
+  `enableRecentAudioWithSampling`; the native `supportsRecentAudioSampling`
+  capability gates the shared pre-effects tap used by both history and Live CC.
+  Older binaries keep the existing Live CC path and report recent capture
+  unavailable; install a rebuilt iOS client to enable it. Media3 retains at most
+  45 decoded seconds and crops at the latest reported native playhead to
+  exclude queued future audio. Media3's independently rounded resampling packets
+  can contain slightly fewer frames than their native media intervals imply;
+  recent snapshots regrid actual PCM through those intervals onto a 16 kHz
+  timeline instead of accumulating fractional-frame loss. Sequence gaps and
+  missing timeline intervals remain unavailable. Source/tap generations and seeks
+  fence the history. Closing Live CC must not disable the normal player's PCM
+  history.
+- Web/Desktop recent capture and Live CC's media-element fallback share one Web
+  Audio source per element. Retiring a captured element closes its graph; changing
+  transport uses a fresh element so ordinary cross-origin playback remains audible.
+- Desktop's own streaming transport and native Mobile support downloaded and
+  online sources. Browser capture requires readable download/cache/proxy playback;
+  direct `remote` sources remain unavailable, including when backend proxy playback
+  is disabled. Downloading audio does not make provider recognition offline.
+- The shared hook uploads only when its transcription operation is explicitly
+  invoked; duplicate submissions are blocked. Changing episode/source, unmounting
+  the owner, or retiring the account/runtime cancels or discards the request.
+  Text and its captured media interval remain transient hook state. With the
+  player entry removed, ordinary playback does not invoke recognition.
 
 ## Client Subtitle Read Ownership
 
