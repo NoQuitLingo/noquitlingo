@@ -491,21 +491,18 @@ export function BooksLibraryScreen({
       overlayShelfIdentity,
     };
   });
-  const closeOverlay = useCallback(
-    (exit: "return" | "fade" = "return") => {
-      openingIntent.current += 1;
-      pendingNavigation.current = null;
-      const current = sessionRef.current;
-      if (current && current.phase !== "closing")
-        publishSession({
-          ...current,
-          phase: "closing",
-          pendingMode: null,
-          exit,
-        });
-    },
-    [publishSession],
-  );
+  const fadeOverlay = useCallback(() => {
+    openingIntent.current += 1;
+    pendingNavigation.current = null;
+    const current = sessionRef.current;
+    if (current && current.phase !== "closing")
+      publishSession({
+        ...current,
+        phase: "closing",
+        pendingMode: null,
+        exit: "fade",
+      });
+  }, [publishSession]);
   useLayoutEffect(() => {
     const current = sessionRef.current;
     if (
@@ -656,13 +653,13 @@ export function BooksLibraryScreen({
       !removal.data.selection &&
       visibleSession.phase !== "closing"
     ) {
-      closeOverlay("fade");
+      fadeOverlay();
       showNativeNotice({
         message: describeMessage("sources:library.bookOverlay.unavailable"),
         tone: "info",
       });
     }
-  }, [closeOverlay, removal.data.selection, selectedItem, visibleSession]);
+  }, [fadeOverlay, removal.data.selection, selectedItem, visibleSession]);
 
   useEffect(() => {
     if (
@@ -1002,6 +999,17 @@ export function BooksLibraryScreen({
     [activeSource?.source_type, cache, disposeOverlay],
   );
 
+  const cancelOverlay = useCallback(
+    (sessionId: number) => {
+      if (sessionRef.current?.id !== sessionId) return;
+      // A cancelled native Modal must release its window and admission gate
+      // now; keeping it mounted for a panel exit swallows the next cover tap.
+      pendingNavigation.current = null;
+      handleOverlayHidden(sessionId);
+    },
+    [handleOverlayHidden],
+  );
+
   const handleOverlayBackground = useCallback(() => {
     openingIntent.current += 1;
     pendingNavigation.current = null;
@@ -1227,7 +1235,7 @@ export function BooksLibraryScreen({
             pendingMode={visibleSession.pendingMode}
             error={visibleSession.error}
             onOpen={(item, mode) => void openItem(item, mode)}
-            onRequestClose={() => closeOverlay()}
+            onRequestClose={() => cancelOverlay(visibleSession.id)}
             onHidden={() => handleOverlayHidden(visibleSession.id)}
             onBackground={handleOverlayBackground}
           />

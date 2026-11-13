@@ -1,5 +1,6 @@
 import React from "react";
-import { Pressable } from "react-native";
+import { AccessibilityInfo, Pressable } from "react-native";
+import * as Reanimated from "react-native-reanimated";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
@@ -1247,6 +1248,53 @@ describe("BooksLibraryScreen", () => {
         .getContext()
         .recent.filter((entry) => entry.type === "library.item_opened.v1"),
     ).toHaveLength(2);
+  });
+
+  it("reopens book details immediately after cancellation without waiting for exit completion", async () => {
+    const motionPreference = vi
+      .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
+      .mockResolvedValue(false);
+    // Hold native animation completions: cancellation must release input even
+    // before an outgoing panel or its Modal host can finish dismissing.
+    const completions: Array<(finished?: boolean) => void> = [];
+    const timing = vi
+      .spyOn(Reanimated, "withTiming")
+      .mockImplementation((target, _config, complete) => {
+        if (complete) completions.push(complete);
+        return target;
+      });
+    try {
+      await renderSourcesScreen();
+      await openBookDetails("Book One");
+      fireEvent.press(
+        screen.getByTestId("book-mode-backdrop", {
+          includeHiddenElements: true,
+        }),
+      );
+      fireEvent.press(
+        screen.getByLabelText("Open Book One details", {
+          includeHiddenElements: true,
+        }),
+      );
+      expect(sourcesScreenMocks.playMobileHaptic).toHaveBeenCalledTimes(2);
+      expect(
+        screen.getByRole("button", { name: "Reading" }).props.accessibilityState
+          .disabled,
+      ).toBe(false);
+      expect(sourcesScreenMocks.openItem).not.toHaveBeenCalled();
+      expect(sourcesScreenMocks.push).not.toHaveBeenCalled();
+      await act(async () => {
+        completions.forEach((complete) => complete(true));
+        await Promise.resolve();
+      });
+      expect(
+        screen.getByRole("button", { name: "Reading" }).props.accessibilityState
+          .disabled,
+      ).toBe(false);
+    } finally {
+      timing.mockRestore();
+      motionPreference.mockRestore();
+    }
   });
 
   it("reopens a prepared canonical book target from SQLite during an outage", async () => {
