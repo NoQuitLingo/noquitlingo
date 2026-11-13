@@ -321,9 +321,13 @@ export function PlayerBarView({
               />
             </Animated.View>
           ) : null}
+          {/* The moving surface must own pans while press controls are disabled.
+              Its native background is hittable by Android Gesture Handler; an
+              empty transparent View is skipped. The retained clip below stays
+              excluded while folded so touches beside the dock reach the page. */}
           <Animated.View
             testID="mini-player-surface"
-            pointerEvents="box-none"
+            pointerEvents="auto"
             style={[styles.surface, surfaceLayoutStyle, surfaceStyle]}
           >
             {/* Only the cover casts this shadow. Keep its soft edges outside

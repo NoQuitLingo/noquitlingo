@@ -30,11 +30,15 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 
 jest.mock("react-native-reanimated", () => {
+  const { useRef } = require("react");
   const mock = require("react-native-reanimated/mock");
   return {
     ...mock,
+    useSharedValue: (value: unknown) =>
+      useRef(mock.useSharedValue(value)).current,
     useReducedMotion: () => false,
     useAnimatedReaction: jest.fn(),
+    withSpring: jest.fn(mock.withSpring),
     withTiming: jest.fn(mock.withTiming),
   };
 });
@@ -99,7 +103,11 @@ import {
 } from "./ui/useMiniPlayerMotion";
 import * as coverTransition from "../features/podcast/PodcastCoverReturnTransition";
 import type { MiniPlayerDockPose } from "./ui/miniPlayerDockGeometry";
-import { useAnimatedReaction, withTiming } from "react-native-reanimated";
+import {
+  useAnimatedReaction,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { audiobookPlaybackService } from "../services/AudiobookPlaybackService";
 
 const mockAudioService = jest.mocked(audioService);
@@ -714,11 +722,11 @@ describe("folded progress dial", () => {
         expect(bar.paddingVertical ?? 0).toBe(padding);
         expect(bar.marginBottom ?? 0).toBe(padding ? -padding : 0);
         expect(target).toMatchObject({ top: inset, bottom: inset });
-        // Native hit testing uses these retained containers, not painted
-        // pixels. Blank space beside the dock must reach the screen below.
+        // Only the transformed surface owns input. Exclude the retained,
+        // counter-translated clip so blank space beside the dock hits the page.
         expect(screen.getByTestId("mini-player-surface")).toHaveProp(
           "pointerEvents",
-          "box-none",
+          "auto",
         );
         expect(screen.getByTestId("mini-player-expanded-content")).toHaveProp(
           "pointerEvents",
@@ -729,6 +737,38 @@ describe("folded progress dial", () => {
       }
     },
   );
+
+  it("keeps the moving surface hittable while its press controls are disabled", () => {
+    // Hold the release spring before settlement: the bar can already be on
+    // the left while React still acknowledges its previous folded mode.
+    jest.mocked(withSpring).mockImplementationOnce((target) => target);
+    render(
+      <PlayerBarView
+        title="Episode under test"
+        edgeDocking
+        collapsed
+        isPlaying={false}
+        isLoading={false}
+        shouldPauseOnToggle={false}
+        onPress={jest.fn()}
+        onTogglePlay={jest.fn()}
+        onClose={jest.fn()}
+      />,
+    );
+    fireEvent.press(screen.getByRole("button", { expanded: false }));
+    expect(screen.getByTestId("mini-player-docked-control")).toHaveProp(
+      "pointerEvents",
+      "none",
+    );
+    expect(screen.getByTestId("mini-player-expanded-content")).toHaveProp(
+      "pointerEvents",
+      "none",
+    );
+    expect(screen.getByTestId("mini-player-surface")).toHaveProp(
+      "pointerEvents",
+      "auto",
+    );
+  });
 
   it("expands on tap without changing playback and restores the expanded controls", () => {
     const onCollapsedChange = jest.fn();
