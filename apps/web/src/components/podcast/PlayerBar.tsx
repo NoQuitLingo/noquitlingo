@@ -4,6 +4,8 @@
  */
 
 import CachedImage from "../CachedImage";
+import type { PodcastRecentTranscription } from "@lumoralingo/shared";
+import { PodcastRecentClipPanel } from "./PodcastRecentClipPanel";
 import { MiniPlayerBloomSurface } from "./MiniPlayerBloomSurface";
 import {
   usePodcast,
@@ -22,6 +24,7 @@ import {
   Loader2,
   Gauge,
   Captions,
+  AudioLines,
   MessageCircle,
   ListMusic,
 } from "lucide-react";
@@ -192,6 +195,7 @@ export interface PlayerBarSurfaceProps {
   duration: number;
   playbackRate: number;
   liveCaptions: PlayerBarLiveCaptions;
+  recentTranscription?: PodcastRecentTranscription;
   togglePlayPause: () => void;
   skip: (seconds: number) => void;
   seek: (seconds: number) => void;
@@ -546,6 +550,7 @@ export default function PlayerBar() {
     setPlaybackRate,
     playEpisode,
     liveCaptions,
+    recentTranscription,
     startLiveCaptions,
     stopLiveCaptions,
   } = usePodcast();
@@ -574,6 +579,12 @@ export default function PlayerBar() {
     );
   };
 
+  const clearRecentTranscription = recentTranscription?.clear;
+  useEffect(() => {
+    if (audioOwnership.kind && audioOwnership.kind !== "podcast-normal")
+      clearRecentTranscription?.();
+  }, [audioOwnership.kind, clearRecentTranscription]);
+
   if (audioOwnership.kind && audioOwnership.kind !== "podcast-normal") {
     return null;
   }
@@ -591,6 +602,7 @@ export default function PlayerBar() {
       duration={duration}
       playbackRate={playbackRate}
       liveCaptions={liveCaptions}
+      recentTranscription={recentTranscription}
       togglePlayPause={togglePlayPause}
       skip={skip}
       seek={seek}
@@ -616,6 +628,7 @@ export function PlayerBarSurface({
   duration,
   playbackRate,
   liveCaptions,
+  recentTranscription,
   togglePlayPause,
   skip,
   seek,
@@ -683,6 +696,10 @@ export function PlayerBarSurface({
     showMobileHub,
     isUnifiedPlayerRoute,
   });
+  const clearRecentTranscription = recentTranscription?.clear;
+  useEffect(() => {
+    if (!shouldShowPlayerBar) clearRecentTranscription?.();
+  }, [shouldShowPlayerBar, clearRecentTranscription]);
   const reservePlayerNoticeClearance = shouldReservePlayerNoticeClearance({
     hasEpisode,
     playerBarVisible: shouldShowPlayerBar,
@@ -971,6 +988,7 @@ export function PlayerBarSurface({
     if (!hasEpisode || !shouldShowPlayerBar) return;
 
     const handleKeyDown = (event: WindowEventMap["keydown"]) => {
+      if (document.querySelector("[data-podcast-recent-clip-panel]")) return;
       const hasCommandModifier = event.altKey || event.ctrlKey || event.metaKey;
       const hasModifier = hasCommandModifier || event.shiftKey;
       const isBareSpace =
@@ -1072,6 +1090,14 @@ export function PlayerBarSurface({
 
   return (
     <>
+      {recentTranscription &&
+      recentTranscription.state.status !== "idle" &&
+      episode ? (
+        <PodcastRecentClipPanel
+          controller={recentTranscription}
+          title={episode.title}
+        />
+      ) : null}
       <LiveCaptionPanel
         status={liveCaptions.status}
         partialText={liveCaptions.partialText}
@@ -1168,6 +1194,17 @@ export function PlayerBarSurface({
               >
                 <Captions className="h-5 w-5" />
               </button>
+              {recentTranscription ? (
+                <button
+                  type="button"
+                  onClick={() => void recentTranscription.transcribe()}
+                  aria-label={t("player:recentTranscription.action")}
+                  title={t("player:recentTranscription.action")}
+                  className="shrink-0 rounded-full p-2 text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
+                >
+                  <AudioLines className="h-5 w-5" />
+                </button>
+              ) : null}
 
               <div className="hidden w-28 shrink-0 text-right font-mono text-xs text-text-muted sm:block">
                 <span className="text-action-primary-bg">
@@ -1401,6 +1438,16 @@ export function PlayerBarSurface({
                         ? t("podcast:player.liveCaptions.off")
                         : t("podcast:player.liveCaptions.label")}
                     </button>
+                    {recentTranscription ? (
+                      <button
+                        type="button"
+                        onClick={() => void recentTranscription.transcribe()}
+                        aria-label={t("player:recentTranscription.action")}
+                        className="rounded-full p-1.5 text-text-primary"
+                      >
+                        <AudioLines className="h-4 w-4" />
+                      </button>
+                    ) : null}
 
                     <button
                       onClick={stop}

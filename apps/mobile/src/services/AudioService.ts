@@ -379,6 +379,7 @@ class AudioService {
   ): Promise<PodcastAlignmentWindow | null> {
     if (!this.isLoaded || this.media3PendingSeek) return null;
     const generation = this.playerGeneration;
+    const playbackRate = this.getPreferredPlaybackRate();
     if (this.media3PlaybackSession) {
       const session = this.media3PlaybackSession;
       const position = this.media3PlaybackPositionSeconds;
@@ -389,6 +390,8 @@ class AudioService {
         this.playerGeneration === generation;
       return {
         ...window,
+        captureStage: "pre_speed",
+        playbackRate,
         isCurrent: () => same() && window.isCurrent(),
         isSameSource: () =>
           same() && (window.isSameSource?.() ?? window.isCurrent()),
@@ -411,6 +414,8 @@ class AudioService {
       pcmBase64: window.pcmBase64,
       mediaStartSeconds: window.mediaStartSeconds,
       mediaEndSeconds: window.mediaEndSeconds,
+      captureStage: "pre_speed",
+      playbackRate,
       isCurrent: () => same() && player.recentAudioEpoch === window.epoch,
       isSameSource: same,
     };
@@ -1418,6 +1423,10 @@ class AudioService {
           this.recentPcm.push(chunk);
         },
         onEvent: (event) => {
+          if (playbackGeneration !== this.playerGeneration) return;
+          // A native queue transition can reuse the same session and player.
+          if (event.type === "media_item_transition")
+            this.recentPcm.invalidateSource();
           this.onMedia3PlaybackEvent(event, playbackGeneration);
           if (this.isMedia3CacheProbeEvent(event.type)) {
             return;

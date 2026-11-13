@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import suppress
+import inspect
 import logging
 import time
 from typing import Any, AsyncIterator
@@ -59,31 +61,14 @@ class ContextualLookupService:
                 )
 
             messages = build_contextual_lookup_messages(request, evidence)
-            stream = await self.llm.create_primary_chat_completion(
-                model=self.llm.model_name,
-                messages=messages,
-                max_tokens=800,
-                temperature=0.25,
-                stream=True,
-                # This flow may contain target text, questions, scene snippets,
-                # and licensed evidence; keep only message roles/lengths in logs.
-                log_message_content=False,
-            )
-
-            async for chunk in stream:
-                content = _extract_stream_content(chunk)
-                if not content:
-                    continue
-                response_chars += len(content)
-                yield {"type": "chunk", "content": content}
-
-            if response_chars == 0:
-                error_code = "empty_response"
-                yield _error_event(
-                    code=error_code,
-                    message="AI follow-up returned no content. Please try again.",
-                    retryable=True,
-                )
+            async for event in stream_follow_up_messages(self.llm, messages):
+                if event["type"] == "chunk":
+                    response_chars += len(event["content"])
+                elif event["type"] == "error":
+                    error_code = event["code"]
+                # This service adds the terminal event after its timing log.
+                if event["type"] != "done":
+                    yield event
         except asyncio.CancelledError:
             logger.info(
                 "contextual_lookup_cancelled scene_kind=%s turn_count=%s duration_ms=%s response_chars=%s",
@@ -170,6 +155,59 @@ def _error_event(*, code: str, message: str, retryable: bool) -> dict[str, Any]:
 
 def _elapsed_ms(started: float) -> int:
     return max(0, round((time.perf_counter() - started) * 1000))
+
+
+async def stream_follow_up_messages(
+    llm: Any, messages: list[dict[str, str]]
+) -> AsyncIterator[ContextualLookupEvent]:
+    """Shared bounded SSE content/error contract, independent of lookup targets."""
+    response_chars = 0
+    stream = None
+    try:
+        async with asyncio.timeout(60):
+            stream = await llm.create_primary_chat_completion(
+                model=llm.model_name,
+                messages=messages,
+                max_tokens=800,
+                temperature=0.25,
+                stream=True,
+                log_message_content=False,
+            )
+            async for chunk in stream:
+                content = _extract_stream_content(chunk)
+                if not content:
+                    continue
+                response_chars += len(content)
+                if response_chars > 8000:
+                    raise RuntimeError("Follow-up response limit exceeded")
+                yield {"type": "chunk", "content": content}
+            if response_chars == 0:
+                yield _error_event(
+                    code="empty_response",
+                    message="AI follow-up returned no content. Please try again.",
+                    retryable=True,
+                )
+    except asyncio.CancelledError:
+        raise
+    except (asyncio.TimeoutError, TimeoutError):
+        yield _error_event(
+            code="provider_timeout",
+            message="AI follow-up timed out. Please try again.",
+            retryable=True,
+        )
+    except ApplicationError as exc:
+        yield usage_error_event(exc)
+    except Exception as exc:
+        code, message, retryable = _map_provider_error(exc)
+        yield _error_event(code=code, message=message, retryable=retryable)
+    finally:
+        close = getattr(stream, "close", None) or getattr(stream, "aclose", None)
+        if callable(close):
+            with suppress(Exception):
+                result = close()
+                if inspect.isawaitable(result):
+                    await result
+    yield {"type": "done"}
 
 
 contextual_lookup_service = ContextualLookupService()

@@ -653,6 +653,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     episodeId: recentAudioIdentity ? (currentEpisode?.id ?? null) : null,
     identity: recentAudioIdentity,
     snapshot: snapshotRecentAudio,
+    prepareAudio: true,
+    pause: () => pause(),
   });
 
   const revokeOwnedAudioObjectUrl = useCallback((objectUrl: string | null) => {

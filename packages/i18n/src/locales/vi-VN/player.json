@@ -1,5 +1,9 @@
 {
   "recentTranscription": {
+    "askPlaceholder": "Hỏi về đoạn này…",
+    "saved": "Đã lưu",
+    "pending": "Đã lưu trên thiết bị này. Đang chờ tải lên.",
+    "saveFailed": "Không thể lưu đoạn này. Hãy thử lại.",
     "action": "Chép lời 15 giây vừa nghe",
     "title": "15 giây gần nhất",
     "loading": "Đang chép lời…",

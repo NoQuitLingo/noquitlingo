@@ -17,6 +17,10 @@ export type PodcastRecentTranscriptionRequest =
   operations["transcribe_recent_audio_api_podcast_episode__episode_id__transcribe_recent_post"]["requestBody"]["content"]["application/json"];
 export type PodcastRecentTranscriptionResponse =
   components["schemas"]["PodcastRecentTranscriptionResponse"];
+export type PodcastPreparedAudio =
+  components["schemas"]["PodcastPreparedAudio"];
+export type PodcastRecentQuestionRequest =
+  components["schemas"]["PodcastRecentQuestionRequest"];
 
 export function resolveClientTimezone(): string {
   try {
@@ -585,6 +589,21 @@ function parseApiErrorMessage(text: string, fallback: string) {
 }
 
 export const podcastApi = {
+  streamRecentFollowUp(
+    episodeId: number,
+    request: PodcastRecentQuestionRequest,
+    signal?: AbortSignal,
+  ) {
+    return authFetch(`/api/podcast/episode/${episodeId}/recent-follow-up`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify(request),
+      signal,
+    });
+  },
   recentTranscriptionCapability(options?: { signal?: AbortSignal }) {
     return apiGet<
       components["schemas"]["PodcastRecentTranscriptionCapability"]

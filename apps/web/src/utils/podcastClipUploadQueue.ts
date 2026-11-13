@@ -1,13 +1,20 @@
 import {
   ApiError,
+  authService,
+  AuthRuntimeChangedError,
   podcastReviewApi,
+  type PodcastRecentClipRequest,
   type PodcastReviewClipResponse,
 } from "@lumoralingo/api";
 import {
   message as describeMessage,
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
-import { createStore, del, entries, set } from "idb-keyval";
+import { createStore, del, entries, get, set } from "idb-keyval";
+import type {
+  PreparedRecentPodcastClip,
+  RecentPodcastClipSaveResult,
+} from "@lumoralingo/shared";
 
 import { buildScopedStorageKey } from "./podcastOfflineScope";
 import { reportWebActionFailure } from "./actionFailureReporting";
@@ -74,7 +81,8 @@ export interface MaterializePodcastClipUploadsResult extends FlushPodcastClipUpl
 
 export interface PendingPodcastClipUpload {
   key: string;
-  clipId: number;
+  clipId: number | null;
+  recentRequest?: PodcastRecentClipRequest;
   episodeId: number;
   candidateKey: string;
   sourceSha256: string;
@@ -172,7 +180,9 @@ async function persistPendingUpload(
 ): Promise<PendingPodcastClipUpload> {
   const record = {
     ...value,
-    key: pendingKey(scopePrefix, value.clipId),
+    key: value.recentRequest
+      ? `${scopePrefix}recent:${value.recentRequest.capture_id}`
+      : pendingKey(scopePrefix, value.clipId!),
   };
   await set(record.key, record, pendingStore);
   notifyOutboxChanged();
@@ -233,16 +243,35 @@ async function uploadPendingRecord(
     };
   }
 
+  const runtimeCurrent = authService.captureRuntimeGuard();
   try {
+    if (record.recentRequest && record.clipId == null) {
+      const clip = await podcastReviewApi.createRecentClip(
+        record.episodeId,
+        record.recentRequest,
+      );
+      if (!runtimeCurrent()) throw new AuthRuntimeChangedError();
+      record = { ...record, clipId: clip.id };
+      await set(record.key, record, pendingStore);
+      if (!runtimeCurrent()) throw new AuthRuntimeChangedError();
+    }
+    if (record.clipId == null) throw new Error("Missing Clip identity");
     await podcastReviewApi.uploadClipAsset(
       record.clipId,
       record.audio,
       record.sourceSha256,
-      `podcast-clip-${record.clipId}.${PODCAST_CLIP_UPLOAD_EXTENSION}`,
+      `podcast-clip-${record.clipId}.${record.recentRequest ? "wav" : PODCAST_CLIP_UPLOAD_EXTENSION}`,
     );
+    if (!runtimeCurrent()) throw new AuthRuntimeChangedError();
   } catch (error) {
+    if (!runtimeCurrent())
+      return {
+        outcome: "paused",
+        pauseReason: "scope_changed",
+        message: describeMessage("podcast:clip.materialization.returnToScope"),
+      };
     const message = errorMessage(error);
-    if (isClipLocalUploadFailure(error)) {
+    if (isClipLocalUploadFailure(error) && !record.recentRequest) {
       const removalFailure = await removePendingRecord(record);
       return (
         removalFailure ?? {
@@ -449,7 +478,9 @@ async function materializePodcastClipUploadsNow({
         left.start_seconds - right.start_seconds || left.id - right.id,
     );
   const total = new Set([
-    ...existingPending.map((record) => record.clipId),
+    ...existingPending.map(
+      (record) => record.clipId ?? `recent:${record.recentRequest?.capture_id}`,
+    ),
     ...clipsToEncode.map((clip) => clip.id),
   ]).size;
   const progress: PodcastClipUploadProgress = {
@@ -599,6 +630,46 @@ async function materializePodcastClipUploadsNow({
     pauseReason: progress.pauseReason,
     lastError: progress.message,
   };
+}
+
+export function saveRecentPodcastClip(
+  clip: PreparedRecentPodcastClip,
+): Promise<RecentPodcastClipSaveResult> {
+  const scopePrefix = currentOutboxPrefix();
+  const runtimeCurrent = authService.captureRuntimeGuard();
+  const save = async (): Promise<RecentPodcastClipSaveResult> => {
+    if (!runtimeCurrent()) throw new AuthRuntimeChangedError();
+    const key = `${scopePrefix}recent:${clip.request.capture_id}`;
+    const existing = await get<PendingPodcastClipUpload>(key, pendingStore);
+    if (!runtimeCurrent()) throw new AuthRuntimeChangedError();
+    if (
+      existing &&
+      JSON.stringify(existing.recentRequest) !== JSON.stringify(clip.request)
+    )
+      throw new Error("Capture already queued with different content");
+    if (!existing)
+      await persistPendingUpload(scopePrefix, {
+        clipId: null,
+        episodeId: clip.episodeId,
+        candidateKey: `recent-capture:${clip.request.capture_id}`,
+        recentRequest: clip.request,
+        sourceSha256: clip.request.source_sha256,
+        audio: new Blob([clip.wav], { type: "audio/wav" }),
+        createdAt: new Date().toISOString(),
+        attemptCount: 0,
+        lastError: null,
+      });
+    if (!runtimeCurrent()) throw new AuthRuntimeChangedError();
+    await flushPendingPodcastClipUploads();
+    if (!runtimeCurrent()) throw new AuthRuntimeChangedError();
+    return { status: (await get(key, pendingStore)) ? "pending" : "saved" };
+  };
+  const operation = materializeTail.then(save, save);
+  materializeTail = operation.then(
+    () => undefined,
+    () => undefined,
+  );
+  return operation;
 }
 
 export function materializePodcastClipUploads(args: {

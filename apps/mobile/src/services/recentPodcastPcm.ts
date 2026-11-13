@@ -8,8 +8,15 @@ type Chunk = { start: number; end: number; bytes: Uint8Array };
 export class RecentPodcastPcm {
   private chunks: Chunk[] = [];
   private generation = "";
+  private sourceGeneration: number | null = null;
+  private sourceEpoch = 0;
   private sequence = -1;
   private epoch = 0;
+
+  invalidateSource() {
+    this.sourceEpoch++;
+    this.reset();
+  }
 
   reset() {
     this.chunks = [];
@@ -18,6 +25,10 @@ export class RecentPodcastPcm {
   }
 
   push(chunk: Media3PcmChunk) {
+    if (chunk.sourceGeneration !== this.sourceGeneration) {
+      this.sourceGeneration = chunk.sourceGeneration;
+      this.invalidateSource();
+    }
     const generation = `${chunk.sourceGeneration}:${chunk.tapGeneration}`;
     const previous = this.chunks.at(-1);
     if (
@@ -111,14 +122,14 @@ export class RecentPodcastPcm {
     }
     if (writtenFrames !== outputFrames) return null;
     const epoch = this.epoch;
-    const generation = this.generation;
+    const sourceEpoch = this.sourceEpoch;
     return {
       pcmBase64: output.toString("base64"),
       mediaStartSeconds: start,
       mediaEndSeconds: end,
       isCurrent: () => this.epoch === epoch,
-      isSameSource: () =>
-        this.generation === generation && this.epoch === epoch,
+      // Pause/seek/rate changes retire live history, not already copied audio.
+      isSameSource: () => this.sourceEpoch === sourceEpoch,
     };
   }
 }

@@ -317,6 +317,54 @@ async def test_equal_bytes_from_another_domain_keep_review_media_type(
     clean(runtime)
 
 
+async def test_recent_capture_upload_checks_frozen_hash_and_becomes_readable(runtime):
+    from app.models.learning.podcast_review_schemas import PodcastRecentClipRequest
+    from app.services.learning.podcast_review_service import create_recent_clip
+
+    source = b"frozen-recent-pcm-wav"
+    async with runtime.sessions() as db:
+        feed = PodcastFeed(rss_url="https://example.test/recent", title="Feed")
+        db.add(feed)
+        await db.flush()
+        episode = PodcastEpisode(
+            feed_id=feed.id, guid="recent", title="Episode", audio_url="unused"
+        )
+        db.add(episode)
+        await db.flush()
+        row = await create_recent_clip(
+            db,
+            user_id="alice",
+            episode_id=episode.id,
+            request=PodcastRecentClipRequest(
+                capture_id="recent-upload-test",
+                start_seconds=30,
+                end_seconds=45,
+                transcript="This is the frozen capture.",
+                source_sha256=sha(source),
+            ),
+        )
+        await db.commit()
+        clip_id = row.id
+    with pytest.raises(ApplicationError) as caught:
+        await save(runtime, clip_id, b"different-capture")
+    assert caught.value.code == "podcast.clip.upload.conflict"
+    assert (await state(runtime, clip_id))[0] is None
+    assert await save(runtime, clip_id, source) is False
+    ready = await state(runtime, clip_id)
+    assert ready[1:3] == (sha(source), "ready_new")
+    assert ready[4] is not None
+    admitted = await runtime.owner.resolve(asset_id=ready[0], user_id="alice")
+    assert (
+        await runtime.files.read_range(
+            admitted.object_id, start=0, end=admitted.size_bytes - 1
+        )
+        == b"canonical/" + source
+    )
+    assert await save(runtime, clip_id, source) is True
+    assert await state(runtime, clip_id) == ready
+    clean(runtime)
+
+
 async def test_source_precedes_canonical_and_second_source_does_not_replace_mapping(
     runtime,
 ):

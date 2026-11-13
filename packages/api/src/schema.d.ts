@@ -3065,6 +3065,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/podcast/episode/{episode_id}/recent-follow-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recent Segment Follow Up */
+        post: operations["recent_segment_follow_up_api_podcast_episode__episode_id__recent_follow_up_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/source-summary": {
         parameters: {
             query?: never;
@@ -4531,6 +4548,23 @@ export interface paths {
         post?: never;
         /** Delete Podcast Review Evidence */
         delete: operations["delete_podcast_review_evidence_api_podcast_review_episodes__episode_id__evidence__evidence_key__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast-review/episodes/{episode_id}/recent-clips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Podcast Recent Clip */
+        post: operations["create_podcast_recent_clip_api_podcast_review_episodes__episode_id__recent_clips_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -11405,6 +11439,31 @@ export interface components {
             /** Progress Percent */
             progress_percent?: number | null;
         };
+        /** PodcastPreparedAudio */
+        PodcastPreparedAudio: {
+            /** Pcm Base64 */
+            pcm_base64: string;
+            /** Duration Seconds */
+            duration_seconds: number;
+            /**
+             * Sample Rate Hz
+             * @default 16000
+             * @constant
+             */
+            sample_rate_hz: 16000;
+            /**
+             * Channels
+             * @default 1
+             * @constant
+             */
+            channels: 1;
+            /**
+             * Encoding
+             * @default pcm_s16le
+             * @constant
+             */
+            encoding: "pcm_s16le";
+        };
         /** PodcastProgress */
         PodcastProgress: {
             /**
@@ -11459,6 +11518,44 @@ export interface components {
             progress_update_policy: "repair_if_unchanged";
             expected: components["schemas"]["PodcastProgressRepairExpectedState"];
         };
+        /** PodcastRecentClipRequest */
+        PodcastRecentClipRequest: {
+            /** Capture Id */
+            capture_id: string;
+            /** Start Seconds */
+            start_seconds: number;
+            /** End Seconds */
+            end_seconds: number;
+            /** Transcript */
+            transcript: string;
+            /** Source Sha256 */
+            source_sha256: string;
+        };
+        /** PodcastRecentQuestionRequest */
+        PodcastRecentQuestionRequest: {
+            /** Capture Id */
+            capture_id: string;
+            /** Start Seconds */
+            start_seconds: number;
+            /** End Seconds */
+            end_seconds: number;
+            /** Transcript */
+            transcript: string;
+            /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
+            /**
+             * Explanation Locale
+             * @enum {string}
+             */
+            explanation_locale: "en-US" | "zh-CN" | "zh-TW" | "ja-JP" | "ko-KR" | "es-419" | "pt-BR" | "fr-FR" | "de-DE" | "ru-RU" | "ar-SA" | "hi-IN" | "id-ID" | "vi-VN" | "th-TH";
+            /** Question */
+            question: string;
+            /** History */
+            history?: components["schemas"]["ContextualLookupHistoryMessage"][];
+        };
         /** PodcastRecentTranscriptionCapability */
         PodcastRecentTranscriptionCapability: {
             /** Available */
@@ -11469,6 +11566,16 @@ export interface components {
              * @constant
              */
             window_seconds: 15;
+            /**
+             * Prepared Audio
+             * @default true
+             */
+            prepared_audio: boolean;
+            /**
+             * Tempo Restoration
+             * @default false
+             */
+            tempo_restoration: boolean;
         };
         /** PodcastRecentTranscriptionResponse */
         PodcastRecentTranscriptionResponse: {
@@ -11478,6 +11585,7 @@ export interface components {
             media_start_seconds: number;
             /** Media End Seconds */
             media_end_seconds: number;
+            prepared_audio?: components["schemas"]["PodcastPreparedAudio"] | null;
         };
         /** PodcastReviewAnswerRequest */
         PodcastReviewAnswerRequest: {
@@ -21182,6 +21290,15 @@ export interface operations {
                     media_start_seconds: number;
                     /** Media End Seconds */
                     media_end_seconds: number;
+                    /**
+                     * Prepare Audio
+                     * @default false
+                     */
+                    prepare_audio?: boolean;
+                    /** Capture Stage */
+                    capture_stage?: ("pre_speed" | "post_speed") | null;
+                    /** Capture Playback Rate */
+                    capture_playback_rate?: number | null;
                 };
             };
         };
@@ -21193,6 +21310,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PodcastRecentTranscriptionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recent_segment_follow_up_api_podcast_episode__episode_id__recent_follow_up_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PodcastRecentQuestionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -24093,6 +24247,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_podcast_recent_clip_api_podcast_review_episodes__episode_id__recent_clips_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PodcastRecentClipRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastReviewClipResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

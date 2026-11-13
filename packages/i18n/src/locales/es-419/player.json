@@ -1,5 +1,9 @@
 {
   "recentTranscription": {
+    "askPlaceholder": "Pregunta sobre este fragmento…",
+    "saved": "Guardado",
+    "pending": "Guardado en este dispositivo. Carga pendiente.",
+    "saveFailed": "No se pudo guardar este fragmento. Inténtalo de nuevo.",
     "action": "Transcribir los últimos 15 segundos",
     "title": "Últimos 15 segundos",
     "loading": "Transcribiendo…",

@@ -9,15 +9,34 @@ import {
   authService,
   podcastApi,
   runWithRequestDeadline,
+  type PodcastPreparedAudio,
   type PodcastRecentTranscriptionResponse,
 } from "@lumoralingo/api";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import type { PodcastAlignmentWindow } from "../utils/podcastTranscriptAlignment";
 import { getActionFailureFeedback } from "../utils/actionFailureFeedback";
+import { newLocalEvidenceId } from "../localData/identity";
+
+export type RecentPodcastSegment = Readonly<{
+  captureId: string;
+  episodeId: number;
+  startSeconds: number;
+  endSeconds: number;
+  transcript: string;
+  audio: PodcastPreparedAudio;
+}>;
 
 export type PodcastRecentTranscriptionState = {
-  status: "idle" | "loading" | "ready" | "notReady" | "empty" | "error";
+  status:
+    | "idle"
+    | "loading"
+    | "ready"
+    | "notReady"
+    | "empty"
+    | "error"
+    | "unavailable";
   result?: PodcastRecentTranscriptionResponse;
+  segment?: RecentPodcastSegment;
   message?: MessageDescriptor;
 };
 
@@ -25,28 +44,41 @@ type Options = {
   episodeId: number | null;
   identity: string | null;
   snapshot: (seconds: 15 | 30) => Promise<PodcastAlignmentWindow | null>;
+  prepareAudio?: boolean;
+  pause?: () => void | Promise<void>;
+};
+type FrozenCapture = {
+  captureId: string;
+  window: PodcastAlignmentWindow;
+  runtimeCurrent: () => boolean;
 };
 
-/** User-triggered, ephemeral text from the actual preceding playback window. */
+/** One explicit capture. Transcription retries never move its media interval. */
 export function usePodcastRecentTranscription(options: Options) {
   const latest = useRef(options);
   useLayoutEffect(() => {
     latest.current = options;
   });
   const active = useRef<AbortController | null>(null);
-  const [available, setAvailable] = useState(false);
+  const frozen = useRef<FrozenCapture | null>(null);
+  const [capability, setCapability] = useState({
+    available: false,
+    tempo: false,
+  });
   const [state, setState] = useState<PodcastRecentTranscriptionState>({
     status: "idle",
   });
   const clear = useCallback(() => {
     active.current?.abort();
     active.current = null;
+    frozen.current = null;
     setState({ status: "idle" });
   }, []);
+  const scope = authService.getSessionScope();
 
   useEffect(() => {
     clear();
-    setAvailable(false);
+    setCapability({ available: false, tempo: false });
     if (!options.episodeId || !options.identity) return;
     const controller = new AbortController();
     const runtimeCurrent = authService.captureRuntimeGuard();
@@ -55,20 +87,40 @@ export function usePodcastRecentTranscription(options: Options) {
       10_000,
       controller.signal,
     )
-      .then((capability) => {
+      .then((value) => {
         if (!controller.signal.aborted && runtimeCurrent())
-          setAvailable(capability.available);
+          setCapability({
+            available:
+              value.available &&
+              (!options.prepareAudio || value.prepared_audio === true),
+            tempo: value.tempo_restoration === true,
+          });
       })
       .catch(() => undefined);
     return () => {
       controller.abort();
       active.current?.abort();
       active.current = null;
+      frozen.current = null;
     };
-  }, [options.episodeId, options.identity, clear]);
+  }, [options.episodeId, options.identity, options.prepareAudio, scope, clear]);
+
+  // Also fence a source reload or A -> B -> A switch with equal visible IDs.
+  useEffect(() => {
+    const capture = frozen.current;
+    if (
+      capture &&
+      (!capture.runtimeCurrent() || !(capture.window.isSameSource?.() ?? true))
+    )
+      clear();
+  });
 
   const transcribe = useCallback(async () => {
-    if (active.current || !available) return;
+    if (active.current) return;
+    if (!capability.available) {
+      setState({ status: "unavailable" });
+      return;
+    }
     const captured = latest.current;
     if (!captured.episodeId || !captured.identity) return;
     const controller = new AbortController();
@@ -82,10 +134,41 @@ export function usePodcastRecentTranscription(options: Options) {
       latest.current.identity === captured.identity;
     setState({ status: "loading" });
     try {
-      const window = await captured.snapshot(15);
-      if (!current()) return;
-      if (!window || !window.isCurrent()) {
-        setState({ status: "notReady" });
+      let capture = frozen.current;
+      if (
+        capture &&
+        (!capture.runtimeCurrent() ||
+          !(capture.window.isSameSource?.() ?? capture.window.isCurrent()))
+      ) {
+        clear();
+        return;
+      }
+      if (!capture) {
+        // Invoke capture first to freeze the click-time clock; pause while its
+        // native/worklet reply is in flight, not after the ASR request returns.
+        const pending = captured.snapshot(15);
+        const [window] = await Promise.all([
+          pending,
+          Promise.resolve().then(() => captured.pause?.()),
+        ]);
+        if (!current()) return;
+        if (!window || !window.isCurrent()) {
+          setState({ status: "notReady" });
+          return;
+        }
+        capture = { captureId: newLocalEvidenceId(), window, runtimeCurrent };
+        frozen.current = capture;
+      }
+      const { window, captureId } = capture;
+      if (
+        captured.prepareAudio &&
+        (!window.captureStage ||
+          !window.playbackRate ||
+          (window.captureStage === "post_speed" &&
+            Math.abs(window.playbackRate - 1) > 0.001 &&
+            !capability.tempo))
+      ) {
+        setState({ status: "unavailable" });
         return;
       }
       const result = await runWithRequestDeadline(
@@ -96,6 +179,13 @@ export function usePodcastRecentTranscription(options: Options) {
               pcm_base64: window.pcmBase64,
               media_start_seconds: window.mediaStartSeconds,
               media_end_seconds: window.mediaEndSeconds,
+              ...(captured.prepareAudio
+                ? {
+                    prepare_audio: true,
+                    capture_stage: window.captureStage,
+                    capture_playback_rate: window.playbackRate,
+                  }
+                : {}),
             },
             { signal },
           ),
@@ -104,26 +194,51 @@ export function usePodcastRecentTranscription(options: Options) {
       );
       if (!current() || !(window.isSameSource?.() ?? window.isCurrent()))
         return;
-      setState({ status: result.text.trim() ? "ready" : "empty", result });
+      if (
+        captured.prepareAudio &&
+        (!result.prepared_audio ||
+          result.media_start_seconds !== window.mediaStartSeconds ||
+          result.media_end_seconds !== window.mediaEndSeconds)
+      )
+        throw new Error("Invalid prepared segment");
+      const segment =
+        captured.prepareAudio && result.prepared_audio && result.text.trim()
+          ? Object.freeze({
+              captureId,
+              episodeId: captured.episodeId,
+              startSeconds: window.mediaStartSeconds,
+              endSeconds: window.mediaEndSeconds,
+              transcript: result.text.trim(),
+              audio: result.prepared_audio,
+            })
+          : undefined;
+      setState({
+        status: result.text.trim() ? "ready" : "empty",
+        result,
+        ...(segment ? { segment } : {}),
+      });
     } catch (error) {
       if (current())
-        setState({
-          status: "error",
-          message: getActionFailureFeedback(error).messageDescriptor,
-        });
+        setState(
+          error instanceof Error && error.message === "capture_unavailable"
+            ? { status: "unavailable" }
+            : {
+                status: "error",
+                message: getActionFailureFeedback(error).messageDescriptor,
+              },
+        );
     } finally {
       if (active.current === controller) {
         active.current = null;
-        // A retired audio source cannot leave a permanent spinner.
         setState((previous) =>
           previous.status === "loading" ? { status: "idle" } : previous,
         );
       }
     }
-  }, [available]);
+  }, [capability, clear]);
 
   return {
-    available,
+    available: capability.available,
     state,
     transcribe,
     clear,

@@ -8,7 +8,7 @@ import {
 
 import { isUsageErrorCode } from "@lumoralingo/api";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
-import { getActionFailureFeedback } from "@lumoralingo/shared";
+import { claimShortAudio, getActionFailureFeedback } from "@lumoralingo/shared";
 import type {
   LookupPronunciationSource,
   LookupPronunciationServerProvider,
@@ -51,6 +51,7 @@ export function useLookupPronunciation({
   const localAutomaticOwner = useRef({ denied: false });
   const automatic = automaticOwner ?? localAutomaticOwner.current;
   const stopOwned = useRef<() => void>(() => undefined);
+  const releaseShortAudio = useRef<() => void>(() => undefined);
   const onStartedRef = useRef(onStarted);
   useLayoutEffect(() => {
     onStartedRef.current = onStarted;
@@ -63,7 +64,6 @@ export function useLookupPronunciation({
       if (!enabled || !term || document.hidden) return;
 
       stopOwned.current();
-      stopActivePronunciation?.();
       setFailed(false);
       setFailureDescriptor(null);
       const epoch = ++generation.current;
@@ -74,6 +74,7 @@ export function useLookupPronunciation({
       const stop = () => {
         if (generation.current !== epoch) return;
         generation.current += 1;
+        releaseShortAudio.current();
         if (utterance) {
           utterance.onstart = null;
           utterance.onend = null;
@@ -107,6 +108,7 @@ export function useLookupPronunciation({
         }
       };
       stopOwned.current = stop;
+      releaseShortAudio.current = claimShortAudio(stop).release;
 
       if (serverSession) {
         stopActivePronunciation = stop;

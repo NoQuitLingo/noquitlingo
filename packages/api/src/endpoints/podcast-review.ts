@@ -27,10 +27,23 @@ export type PodcastReviewAnswerResponse =
   components["schemas"]["PodcastReviewAnswerResponse"];
 export type PodcastReviewClipResponse =
   components["schemas"]["PodcastReviewClipResponse"];
+export type PodcastRecentClipRequest =
+  components["schemas"]["PodcastRecentClipRequest"];
 
 const encoded = (value: string | number) => encodeURIComponent(String(value));
 
 export const podcastReviewApi = {
+  createRecentClip(
+    episodeId: number,
+    payload: PodcastRecentClipRequest,
+    options?: { signal?: AbortSignal },
+  ): Promise<PodcastReviewClipResponse> {
+    return apiPost(
+      `/api/podcast-review/episodes/${encoded(episodeId)}/recent-clips`,
+      payload,
+      { ...options, mutationNotification: "none" },
+    );
+  },
   getEvidence(
     episodeId: string | number,
     sessionKey: string,

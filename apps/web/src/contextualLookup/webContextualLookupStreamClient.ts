@@ -1,5 +1,6 @@
 import {
   contextualLookupApi,
+  authService,
   apiErrorFromResponse,
   isUsageErrorCode,
   safeUsageParams,
@@ -122,11 +123,15 @@ export function createWebContextualLookupStreamClient(
   requestStream: WebContextualLookupRequest = (request, signal) =>
     contextualLookupApi.streamFollowUp(request, signal),
 ): ContextualLookupStreamClient {
+  return createWebFollowUpStreamClient(requestStream);
+}
+
+export function createWebFollowUpStreamClient<TRequest>(
+  requestStream: (request: TRequest, signal: AbortSignal) => Promise<Response>,
+) {
   return {
-    streamTurn(
-      request: ContextualLookupTurnRequest,
-      handlers: ContextualLookupStreamHandlers,
-    ) {
+    streamTurn(request: TRequest, handlers: ContextualLookupStreamHandlers) {
+      const runtimeCurrent = authService.captureRuntimeGuard();
       const controller = new AbortController();
       let closed = false;
       let sawDone = false;
@@ -140,7 +145,10 @@ export function createWebContextualLookupStreamClient(
       void (async () => {
         try {
           const response = await requestStream(request, controller.signal);
-          if (closed) return;
+          if (closed || !runtimeCurrent()) {
+            cleanup();
+            return;
+          }
           if (!response.ok) {
             closed = true;
             const failure = await apiErrorFromResponse(
@@ -162,7 +170,10 @@ export function createWebContextualLookupStreamClient(
           await readJsonSseResponse(response, {
             signal: controller.signal,
             onRecord(record) {
-              if (closed || sawDone) return false;
+              if (closed || sawDone || !runtimeCurrent()) {
+                cleanup();
+                return false;
+              }
               const event = parseContextualLookupSseEvent(record);
               handlers.onEvent(event);
               if (event.type === "done") {

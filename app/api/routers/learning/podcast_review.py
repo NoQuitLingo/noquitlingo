@@ -38,6 +38,8 @@ from app.models.learning.podcast_review_schemas import (
     PodcastReviewAnswerRequest,
     PodcastReviewAnswerResponse,
     PodcastReviewAssetUploadResponse,
+    PodcastRecentClipRequest,
+    PodcastReviewClipResponse,
     PodcastReviewEvidenceInput,
     PodcastReviewEvidenceResponse,
     PodcastReviewInventoryResponse,
@@ -73,6 +75,7 @@ from app.services.learning.podcast_review_service import (
     answer_session_item,
     build_plan,
     confirm_plan,
+    create_recent_clip,
     get_inventory,
     get_session,
     list_evidence,
@@ -209,6 +212,29 @@ async def delete_podcast_review_evidence(
     return Response(status_code=204)
 
 
+@router.post(
+    "/episodes/{episode_id}/recent-clips", response_model=PodcastReviewClipResponse
+)
+async def create_podcast_recent_clip(
+    episode_id: int,
+    payload: PodcastRecentClipRequest,
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
+):
+    try:
+        clip = await create_recent_clip(
+            db, user_id=user_id, episode_id=episode_id, request=payload
+        )
+        await db.commit()
+        await db.refresh(clip, ["asset"])
+        labels = await _episode_labels(db, {episode_id})
+        title, source_title = labels.get(episode_id, ("Podcast Clip", None))
+        return _clip_response(clip, title=title, source_title=source_title)
+    except (PodcastReviewNotFoundError, PodcastReviewConflictError) as exc:
+        await db.rollback()
+        raise _translate_error(exc) from exc
+
+
 @router.post("/episodes/{episode_id}/plans", response_model=PodcastClipPlanResponse)
 async def create_podcast_clip_plan(
     episode_id: int,
@@ -239,6 +265,7 @@ async def create_podcast_clip_plan(
                     .where(
                         PodcastReviewClip.user_id == user_id,
                         PodcastReviewClip.episode_id == episode_id,
+                        PodcastReviewClip.origin == "plan",
                         PodcastReviewClip.status.in_(
                             ("awaiting_upload", "upload_failed")
                         ),

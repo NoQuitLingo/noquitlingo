@@ -1,5 +1,9 @@
 {
   "recentTranscription": {
+    "askPlaceholder": "Pergunte sobre este trecho…",
+    "saved": "Salvo",
+    "pending": "Salvo neste dispositivo. Envio pendente.",
+    "saveFailed": "Não foi possível salvar este trecho. Tente novamente.",
     "action": "Transcrever os últimos 15 segundos",
     "title": "Últimos 15 segundos",
     "loading": "Transcrevendo…",

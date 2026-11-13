@@ -106,7 +106,10 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("@lumoralingo/api", () => ({
   ...jest.requireActual("@lumoralingo/api"),
-  authService: { captureRuntimeGuard: () => () => true },
+  authService: {
+    captureRuntimeGuard: () => () => true,
+    getSessionScope: () => mockScopeKey,
+  },
   podcastApi: {
     getEpisode: jest.fn(),
     recentTranscriptionCapability: jest.fn(),
@@ -192,6 +195,10 @@ jest.mock("lucide-react-native", () => {
         "Play",
         "Pause",
         "BookOpen",
+        "AudioLines",
+        "Check",
+        "Scissors",
+        "X",
       ].map((name) => [name, Icon]),
     ),
   };
@@ -396,6 +403,12 @@ describe("PodcastPlayerScreen", () => {
     const route = mapBackendRouteToMobile("/podcast/feed/7?resume_episode=42");
     mockParams = Object.fromEntries(new URLSearchParams(route.split("?")[1]));
     jest.mocked(podcastApi.getEpisode).mockResolvedValue(episode);
+    jest.mocked(podcastApi.recentTranscriptionCapability).mockResolvedValue({
+      available: true,
+      window_seconds: 15,
+      prepared_audio: true,
+      tempo_restoration: true,
+    });
   });
 
   afterEach(() => {
@@ -406,15 +419,16 @@ describe("PodcastPlayerScreen", () => {
     onlineManager.setOnline(true);
   });
 
-  it("keeps the recent-transcription entry and processing state out of the player", async () => {
+  it("offers recent capture without transcribing ordinary playback automatically", async () => {
     mockPodcastState.currentEpisode = episode;
     renderPlayer();
-    await screen.findByRole("button", { name: "Favorite podcast episode" });
     expect(
-      screen.queryByRole("button", { name: "Transcribe last 15 seconds" }),
-    ).toBeNull();
-    expect(screen.queryByText("Transcribing…")).toBeNull();
-    expect(podcastApi.recentTranscriptionCapability).not.toHaveBeenCalled();
+      await screen.findByRole("button", { name: "Transcribe last 15 seconds" }),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(podcastApi.recentTranscriptionCapability).toHaveBeenCalled(),
+    );
+    expect(screen.queryByTestId("podcast-recent-clip-sheet")).toBeNull();
     expect(audioService.snapshotRecentAudio).not.toHaveBeenCalled();
     expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
   });

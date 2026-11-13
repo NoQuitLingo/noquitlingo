@@ -1,5 +1,9 @@
 {
   "recentTranscription": {
+    "askPlaceholder": "このクリップについて質問…",
+    "saved": "保存済み",
+    "pending": "この端末に保存しました。アップロード待ちです。",
+    "saveFailed": "クリップを保存できませんでした。もう一度お試しください。",
     "action": "直前の15秒を書き起こす",
     "title": "直前の15秒",
     "loading": "文字起こし中…",

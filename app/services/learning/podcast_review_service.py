@@ -24,6 +24,7 @@ from app.models.learning.podcast_review_orm import (
     PodcastReviewSession,
     PodcastReviewSessionItem,
 )
+from app.models.learning.podcast_review_schemas import PodcastRecentClipRequest
 from app.models.learning.review_scheduling_orm import ReviewSchedule
 from app.services.learning.podcast_review_planner import (
     ALGORITHM_VERSION,
@@ -195,6 +196,76 @@ def _action_event_evidence(events: Iterable[UserActionEvent]) -> list[dict[str, 
             }
         )
     return values
+
+
+async def create_recent_clip(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    episode_id: int,
+    request: PodcastRecentClipRequest,
+) -> PodcastReviewClip:
+    # Shared Podcast episodes have the same authenticated access as normal
+    # playback. Do not require a published transcript or fabricate a Plan.
+    episode = await db.get(PodcastEpisode, episode_id)
+    if episode is None:
+        raise PodcastReviewNotFoundError("Podcast episode not found")
+    if episode.duration_seconds and request.end_seconds > episode.duration_seconds + 1:
+        raise PodcastReviewConflictError("Recent Clip exceeds the episode duration")
+    key = f"podcast-recent-v1:{request.capture_id}"
+    query = (
+        select(PodcastReviewClip)
+        .options(selectinload(PodcastReviewClip.asset))
+        .where(PodcastReviewClip.user_id == user_id, PodcastReviewClip.clip_key == key)
+    )
+
+    def validate_existing(clip: PodcastReviewClip) -> PodcastReviewClip:
+        if (
+            clip.origin != "recent_capture"
+            or clip.episode_id != episode_id
+            or clip.start_seconds != request.start_seconds
+            or clip.end_seconds != request.end_seconds
+            or clip.transcript != request.transcript
+            or clip.source_sha256 != request.source_sha256
+        ):
+            raise PodcastReviewConflictError(
+                "Capture already saved with different content"
+            )
+        return clip
+
+    existing = await db.scalar(query)
+    if existing is not None:
+        return validate_existing(existing)
+    clip = PodcastReviewClip(
+        origin="recent_capture",
+        plan_id=None,
+        user_id=user_id,
+        episode_id=episode_id,
+        clip_key=key,
+        candidate_key=f"recent-capture:{request.capture_id}",
+        start_seconds=request.start_seconds,
+        end_seconds=request.end_seconds,
+        transcript=request.transcript,
+        source_sha256=request.source_sha256,
+        previous_context=None,
+        next_context=None,
+        reasons=[],
+        score=0,
+        is_manual=True,
+        status="awaiting_upload",
+    )
+    try:
+        async with db.begin_nested():
+            db.add(clip)
+            await db.flush()
+    except IntegrityError:
+        # Another request can commit the same capture while this one is waiting.
+        existing = await db.scalar(query.execution_options(populate_existing=True))
+        if existing is None:
+            raise
+        return validate_existing(existing)
+    await db.refresh(clip, ["asset"])
+    return clip
 
 
 async def get_episode_for_review(

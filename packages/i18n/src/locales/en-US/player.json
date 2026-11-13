@@ -1,5 +1,9 @@
 {
   "recentTranscription": {
+    "askPlaceholder": "Ask about this clip…",
+    "saved": "Saved",
+    "pending": "Saved on this device. Upload pending.",
+    "saveFailed": "Couldn't save this clip. Try again.",
     "action": "Transcribe last 15 seconds",
     "title": "Last 15 seconds",
     "loading": "Transcribing…",

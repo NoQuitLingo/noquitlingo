@@ -10,7 +10,7 @@ import * as Speech from "expo-speech";
 
 import { isUsageErrorCode } from "@lumoralingo/api";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
-import { getActionFailureFeedback } from "@lumoralingo/shared";
+import { claimShortAudio, getActionFailureFeedback } from "@lumoralingo/shared";
 import type {
   LookupPronunciationSource,
   LookupPronunciationServerProvider,
@@ -59,6 +59,7 @@ export function useLookupPronunciation({
   const localAutomaticOwner = useRef({ denied: false });
   const automatic = automaticOwner ?? localAutomaticOwner.current;
   const stopOwned = useRef<() => void>(() => undefined);
+  const releaseShortAudio = useRef<() => void>(() => undefined);
   const onStartedRef = useRef(onStarted);
   useLayoutEffect(() => {
     onStartedRef.current = onStarted;
@@ -71,7 +72,6 @@ export function useLookupPronunciation({
       if (!enabled || !term || AppState.currentState !== "active") return;
 
       stopOwned.current();
-      stopActivePronunciation?.();
       setFailed(false);
       setFailureDescriptor(null);
       const epoch = ++generation.current;
@@ -80,23 +80,27 @@ export function useLookupPronunciation({
       const stop = () => {
         if (generation.current !== epoch) return;
         generation.current += 1;
+        releaseShortAudio.current();
         if (stopActivePronunciation === stop) {
           stopActivePronunciation = null;
           const stopped = serverSession
             ? serverSession.stop()
             : enqueueSpeech(() => Speech.stop());
-          void stopped.catch((error) => {
+          const settled = stopped.catch((error) => {
             reportMobileActionFailure(error, {
               operation: "lookup.pronunciation.stop",
               severity: "warning",
             });
           });
+          setIsPlaying(false);
+          return settled;
         }
         setIsPlaying(false);
       };
       const finish = (error?: unknown) => {
         if (generation.current !== epoch) return;
         generation.current += 1;
+        releaseShortAudio.current();
         if (stopActivePronunciation === stop) stopActivePronunciation = null;
         setIsPlaying(false);
         if (error) {
@@ -117,11 +121,14 @@ export function useLookupPronunciation({
         }
       };
       stopOwned.current = stop;
+      const lease = claimShortAudio(stop);
+      releaseShortAudio.current = lease.release;
       stopActivePronunciation = stop;
       setIsPlaying(true);
 
       if (serverSession) {
-        void speechWork
+        void lease.ready
+          .then(() => speechWork)
           .then(async () => {
             if (
               generation.current !== epoch ||
@@ -146,6 +153,7 @@ export function useLookupPronunciation({
       }
 
       void enqueueSpeech(async () => {
+        await lease.ready;
         await Speech.stop();
         if (
           generation.current !== epoch ||

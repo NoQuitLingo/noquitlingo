@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   records: new Map<string, unknown>(),
   scope: "test-account",
   upload: vi.fn(),
+  createRecent: vi.fn(),
 }));
 
 vi.mock("idb-keyval", () => ({
@@ -19,6 +20,7 @@ vi.mock("idb-keyval", () => ({
     mocks.records.delete(key);
   }),
   entries: vi.fn(async () => [...mocks.records.entries()]),
+  get: vi.fn(async (key: string) => mocks.records.get(key)),
   set: vi.fn(async (key: string, value: unknown) => {
     mocks.records.set(key, value);
     mocks.maxRecordCount = Math.max(mocks.maxRecordCount, mocks.records.size);
@@ -37,7 +39,15 @@ vi.mock("@lumoralingo/api", () => {
 
   return {
     ApiError,
+    AuthRuntimeChangedError: class extends Error {},
+    authService: {
+      captureRuntimeGuard: () => {
+        const scope = mocks.scope;
+        return () => scope === mocks.scope;
+      },
+    },
     podcastReviewApi: {
+      createRecentClip: mocks.createRecent,
       uploadClipAsset: mocks.upload,
     },
   };
@@ -71,6 +81,7 @@ import {
   flushPendingPodcastClipUploads,
   listPendingPodcastClipUploads,
   materializePodcastClipUploads,
+  saveRecentPodcastClip,
   type PendingPodcastClipUpload,
   type PodcastClipUploadProgress,
 } from "./podcastClipUploadQueue";
@@ -111,6 +122,7 @@ function pendingRecord(
 describe("podcastClipUploadQueue", () => {
   beforeEach(() => {
     mocks.records.clear();
+    mocks.createRecent.mockReset();
     mocks.maxRecordCount = 0;
     mocks.operationOrder.length = 0;
     mocks.scope = "test-account";
@@ -131,6 +143,41 @@ describe("podcastClipUploadQueue", () => {
       configurable: true,
       value: true,
     });
+  });
+
+  it("persists the WAV before creating a Clip and recovers both phases without a source cutter", async () => {
+    const request = {
+      capture_id: "recent-1",
+      start_seconds: 20,
+      end_seconds: 35,
+      transcript: "Frozen text",
+      source_sha256: "c".repeat(64),
+    };
+    const wav = new Uint8Array([82, 73, 70, 70, 1, 2]);
+    mocks.createRecent.mockImplementationOnce(async () => {
+      const record = [...mocks.records.values()][0] as PendingPodcastClipUpload;
+      expect(record.recentRequest).toEqual(request);
+      expect(record.audio.type).toBe("audio/wav");
+      expect(record.audio.size).toBe(wav.length);
+      throw new Error("offline");
+    });
+    expect(
+      await saveRecentPodcastClip({ episodeId: 42, request, wav }),
+    ).toEqual({ status: "pending" });
+    mocks.createRecent.mockResolvedValueOnce({ id: 99 });
+    mocks.upload.mockRejectedValueOnce(new Error("interrupted"));
+    await flushPendingPodcastClipUploads();
+    expect((await listPendingPodcastClipUploads())[0].clipId).toBe(99);
+    await flushPendingPodcastClipUploads();
+    expect(mocks.createRecent).toHaveBeenCalledTimes(2);
+    expect(mocks.upload).toHaveBeenLastCalledWith(
+      99,
+      expect.any(Blob),
+      request.source_sha256,
+      "podcast-clip-99.wav",
+    );
+    expect(mocks.records.size).toBe(0);
+    expect(mocks.createCutter).not.toHaveBeenCalled();
   });
 
   it("recovers the one prepared Clip before encoding anything again", async () => {

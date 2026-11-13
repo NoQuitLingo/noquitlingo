@@ -201,13 +201,21 @@ class PodcastReviewClip(Base):
             "end_seconds > start_seconds AND end_seconds - start_seconds <= 30.001",
             name="ck_podcast_review_clips_bounds",
         ),
+        CheckConstraint(
+            "(origin = 'plan' AND plan_id IS NOT NULL) OR "
+            "(origin = 'recent_capture' AND plan_id IS NULL)",
+            name="ck_podcast_review_clips_origin",
+        ),
         Index("idx_podcast_review_clips_inventory", "user_id", "status", "created_at"),
         Index("idx_podcast_review_clips_episode", "user_id", "episode_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    plan_id: Mapped[int] = mapped_column(
-        ForeignKey("podcast_clip_plans.id", ondelete="CASCADE"), nullable=False
+    plan_id: Mapped[int | None] = mapped_column(
+        ForeignKey("podcast_clip_plans.id", ondelete="CASCADE"), nullable=True
+    )
+    origin: Mapped[str] = mapped_column(
+        Text, nullable=False, default="plan", server_default=text("'plan'")
     )
     user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     episode_id: Mapped[int] = mapped_column(
@@ -244,7 +252,7 @@ class PodcastReviewClip(Base):
     )
     ready_at: Mapped[datetime | None] = mapped_column(AppDateTime(), nullable=True)
 
-    plan: Mapped[PodcastClipPlan] = relationship(back_populates="clips")
+    plan: Mapped[PodcastClipPlan | None] = relationship(back_populates="clips")
     asset: Mapped[PodcastReviewClipAsset | None] = relationship()
     review_item: Mapped["PodcastReviewItem | None"] = relationship(
         back_populates="clip", uselist=False

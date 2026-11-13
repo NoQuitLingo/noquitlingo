@@ -1,5 +1,9 @@
 {
   "recentTranscription": {
+    "askPlaceholder": "Tanyakan tentang cuplikan ini…",
+    "saved": "Tersimpan",
+    "pending": "Tersimpan di perangkat ini. Menunggu unggahan.",
+    "saveFailed": "Cuplikan ini tidak dapat disimpan. Coba lagi.",
     "action": "Transkripsikan 15 detik terakhir",
     "title": "15 detik terakhir",
     "loading": "Mentranskripsikan…",

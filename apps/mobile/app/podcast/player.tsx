@@ -90,6 +90,7 @@ import {
 import { usePodcastPlayerAdjustment } from "../../src/features/podcast/usePodcastPlayerAdjustment";
 import { PodcastPlaybackSpeedControl } from "../../src/features/podcast/PodcastPlaybackSpeedControl";
 import { PodcastLiveCaptionControl } from "../../src/features/podcast/PodcastLiveCaptionControl";
+import { PodcastRecentClip } from "../../src/features/podcast/PodcastRecentClip";
 import {
   getPodcastPlayerVisibleProgressSnapshot,
   PodcastPlayerPlayButton,
@@ -1678,6 +1679,14 @@ function PodcastPlayerScreen() {
                 onDecrease={() => stepCaptionLookahead(-1)}
                 onIncrease={() => stepCaptionLookahead(1)}
               />
+
+              {displayEpisode ? (
+                <PodcastRecentClip
+                  episodeId={displayEpisode.id}
+                  sourceIdentity={liveCaptionAudioUri}
+                  title={displayEpisode.title}
+                />
+              ) : null}
 
               <TouchableOpacity
                 accessibilityRole="button"

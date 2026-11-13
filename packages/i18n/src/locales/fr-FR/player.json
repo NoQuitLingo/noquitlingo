@@ -1,5 +1,9 @@
 {
   "recentTranscription": {
+    "askPlaceholder": "Posez une question sur cet extrait…",
+    "saved": "Enregistré",
+    "pending": "Enregistré sur cet appareil. Envoi en attente.",
+    "saveFailed": "Impossible d’enregistrer cet extrait. Réessayez.",
     "action": "Transcrire les 15 dernières secondes",
     "title": "15 dernières secondes",
     "loading": "Transcription en cours…",

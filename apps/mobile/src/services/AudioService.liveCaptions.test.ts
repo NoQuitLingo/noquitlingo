@@ -483,6 +483,9 @@ describe("AudioService Live captions", () => {
     });
     expect(Buffer.from(window!.pcmBase64, "base64").length).toBe(480000);
     expect(window!.isCurrent()).toBe(true);
+    (audioService as any).recentPcm.reset();
+    expect(window!.isCurrent()).toBe(false);
+    expect(window!.isSameSource?.()).toBe(true);
     (audioService as any).media3PlaybackSession = { remove: vi.fn() };
     expect(window!.isSameSource?.()).toBe(false);
   });

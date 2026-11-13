@@ -1,5 +1,9 @@
 {
   "recentTranscription": {
+    "askPlaceholder": "Frage zu diesem Ausschnitt stellen…",
+    "saved": "Gespeichert",
+    "pending": "Auf diesem Gerät gespeichert. Upload steht aus.",
+    "saveFailed": "Dieser Ausschnitt konnte nicht gespeichert werden. Versuche es erneut.",
     "action": "Letzte 15 Sekunden transkribieren",
     "title": "Letzte 15 Sekunden",
     "loading": "Transkription läuft…",

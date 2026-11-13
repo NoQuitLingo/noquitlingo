@@ -9,6 +9,60 @@ from app.models.learning.podcast_review_orm import (
 )
 
 
+@pytest.mark.asyncio
+async def test_recent_clip_without_transcript_is_idempotent_and_reviewable(
+    client, db_session
+):
+    episode = await _episode(db_session)
+    episode.transcript_status = "pending"
+    episode.transcript_segments = None
+    await db_session.flush()
+    payload = {
+        "capture_id": "capture-123",
+        "start_seconds": 21.25,
+        "end_seconds": 36.25,
+        "transcript": "The same frozen segment.",
+        "source_sha256": "7" * 64,
+    }
+    path = f"/api/podcast-review/episodes/{episode.id}/recent-clips"
+    first = await client.post(path, json=payload)
+    assert first.status_code == 200, first.text
+    clip_id = first.json()["id"]
+    assert first.json()["status"] == "awaiting_upload"
+    assert first.json()["is_manual"] is True
+    again = await client.post(path, json=payload)
+    assert again.json() == first.json()
+    assert (
+        await client.post(path, json={**payload, "transcript": "  "})
+    ).status_code == 422
+    assert (
+        await client.post(path, json={**payload, "end_seconds": 40})
+    ).status_code == 422
+    row = await db_session.get(PodcastReviewClip, clip_id)
+    assert row.plan_id is None and row.origin == "recent_capture"
+    assert row.transcript == payload["transcript"]
+    assert (await client.get("/api/podcast-review/inventory")).json()[
+        "pending_sync_count"
+    ] == 1
+    # Asset byte preparation is covered by the managed-asset integration lane.
+    # This proves ordinary inventory/session projections don't require a Plan.
+    row.status = "ready_new"
+    await db_session.commit()
+    assert (await client.get("/api/podcast-review/inventory")).json()["first_new_clip"][
+        "id"
+    ] == clip_id
+    session = await client.post(
+        "/api/podcast-review/sessions", json={"queue_kind": "new"}
+    )
+    assert session.status_code == 200, session.text
+    assert session.json()["items"][0]["clip"]["transcript"] == payload["transcript"]
+    # A rollback is terminal for this externally transacted fixture. Exercise
+    # the conflict last, after checking all persisted projections.
+    assert (
+        await client.post(path, json={**payload, "source_sha256": "8" * 64})
+    ).status_code == 409
+
+
 async def _episode(db_session) -> PodcastEpisode:
     feed = PodcastFeed(
         rss_url="https://example.com/review-feed.xml",

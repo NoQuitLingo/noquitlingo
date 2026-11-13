@@ -544,19 +544,23 @@ pnpm --filter @lumoralingo/mobile typecheck
 
 ## Recent-audio Transcription During Normal Playback
 
-- The recent-transcription entry is temporarily removed from Web/Desktop and
-  Mobile players: no transcription button, processing indicator, dialog, sheet,
-  or text panel is rendered. The bounded audio capture and transcription API
-  remain available for future integration. Recognition needs no existing episode
-  subtitles and does not publish, save, or change the episode transcript or
-  subtitle offset.
+- The ordinary Mobile player and Web/Desktop player bar expose an explicit recent
+  segment action. It freezes the latest 15 **media seconds**, pauses main playback,
+  and opens a Mobile Bottom Sheet or an 18rem Web/Desktop sidebar (a bottom sheet
+  on narrow screens). Normal playback maintains bounded PCM history without
+  polling recognition. No episode download or existing subtitles are required;
+  the action does not change episode transcripts or subtitle offsets.
 - Authenticated `GET /api/podcast/recent-transcription/capability` and
   `POST /api/podcast/episode/{id}/transcribe-recent` reuse alignment's Fun-ASR
   configuration, metered provider sessions, admission limits, bounded PCM upload,
   deadlines and disconnect cancellation. `PODCAST_ALIGNMENT_ENABLED` controls this
-  shared short-audio recognition capability. The response contains final text and
-  the submitted media interval; empty text means no speech was recognized. Unlike
-  alignment, this action does not require word timing or retry a 30-second window.
+  shared short-audio recognition capability. `prepare_audio=true` adds capture
+  stage/rate validation and returns the same normal-tempo PCM supplied to ASR.
+  Native pre-speed PCM passes through unchanged; post-speed Web/Desktop PCM uses
+  bounded inverse-tempo FFmpeg processing. Capability fields `prepared_audio` and
+  `tempo_restoration` distinguish the response contract and conversion support.
+  Legacy requests retain their interval/text contract. Empty text means no speech;
+  there is no word-timing requirement or automatic 30-second fallback.
 - Capture belongs to the normal playback owner, so opening the full player does
   not start the history from zero. Expo Audio normal playback requests
   `enableRecentAudioWithSampling`; the native `supportsRecentAudioSampling`
@@ -578,11 +582,27 @@ pnpm --filter @lumoralingo/mobile typecheck
   online sources. Browser capture requires readable download/cache/proxy playback;
   direct `remote` sources remain unavailable, including when backend proxy playback
   is disabled. Downloading audio does not make provider recognition offline.
-- The shared hook uploads only when its transcription operation is explicitly
-  invoked; duplicate submissions are blocked. Changing episode/source, unmounting
-  the owner, or retiring the account/runtime cancels or discards the request.
-  Text and its captured media interval remain transient hook state. With the
-  player entry removed, ordinary playback does not invoke recognition.
+- `usePodcastRecentTranscription` owns one frozen capture ID, media interval and
+  PCM payload. Recognition retries reuse it. A history discontinuity invalidates
+  the live ring, while already-copied audio survives pause/seek/rate changes within
+  the same source. Episode/source or account/runtime retirement cancels requests
+  and rejects late results. Closing releases temporary audio and the segment's
+  conversation; it leaves main playback paused at its original rate and source.
+- Explicit replay uses a separate 1× short-audio player and the shared playback
+  lease used by dictionary pronunciation. `DictionaryModal` / `WordInspector`
+  appear above the retained segment. Whole-segment questions use
+  `POST /api/podcast/episode/{id}/recent-follow-up`, bounded transcript/history and
+  the shared `llm_service`; their conversation is independent of word lookup.
+- Save requires nonempty text and replayable prepared audio. The account-scoped
+  Mobile Documents/MMKV or Web IndexedDB outbox first persists the prepared WAV
+  and frozen payload, then calls
+  `POST /api/podcast-review/episodes/{episode_id}/recent-clips` and the existing
+  Clip asset upload. `origin=recent_capture` permits a null `plan_id` under a
+  conditional constraint; Plan Clips still require a Plan. Capture keys are
+  idempotent, and `source_sha256` pins the uploaded WAV bytes. No Planner,
+  whole-episode cutter or subtitle publication is involved. `Saved` means the
+  managed asset is ready, not merely queued; failures retry the same scoped task.
+  Alembic `a53c81e7d902` and Desktop local schema 38 add this origin contract.
 
 ## Client Subtitle Read Ownership
 

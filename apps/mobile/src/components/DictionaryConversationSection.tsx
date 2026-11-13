@@ -342,12 +342,16 @@ export const DictionaryConversationSection = memo(
 
 interface ComposerProps extends ConversationProps {
   sessionKey: string;
+  placeholder?: string;
+  enableDictation?: boolean;
 }
 
 export const DictionaryConversationComposer = memo(
   function DictionaryConversationComposer({
     conversation,
     sessionKey,
+    placeholder,
+    enableDictation = true,
   }: ComposerProps) {
     const { t, formatter } = useI18n();
     const { colors } = useMobileTheme();
@@ -356,7 +360,7 @@ export const DictionaryConversationComposer = memo(
     useEffect(() => setQuestion(""), [sessionKey]);
 
     const dictation = useLookupDictation({
-      disabled: !conversation.data.canSubmit,
+      disabled: !enableDictation || !conversation.data.canSubmit,
       maxChars: MAX_QUESTION_CHARS,
       onChange: setQuestion,
       sessionKey,
@@ -394,7 +398,9 @@ export const DictionaryConversationComposer = memo(
         >
           <TextInput
             accessibilityLabel={t("dictionary:conversation.askLabel")}
-            placeholder={t("dictionary:conversation.askPlaceholder")}
+            placeholder={
+              placeholder ?? t("dictionary:conversation.askPlaceholder")
+            }
             placeholderTextColor={colors.text.muted}
             multiline
             maxLength={MAX_QUESTION_CHARS}
@@ -403,7 +409,7 @@ export const DictionaryConversationComposer = memo(
             editable={!dictation.isActive}
             style={themedStyles.input}
           />
-          {dictation.available ? (
+          {enableDictation && dictation.available ? (
             <StyledPressable
               accessibilityRole="button"
               accessibilityLabel={

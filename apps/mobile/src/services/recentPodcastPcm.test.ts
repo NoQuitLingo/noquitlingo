@@ -63,6 +63,29 @@ it("maps independently rounded native PCM frames onto their media intervals", ()
   expect(pcm.readInt16LE(pcm.length - 2)).toBe(374);
 });
 
+it("retains frozen audio across tap resets but retires it on source transitions", () => {
+  const history = new RecentPodcastPcm();
+  for (let second = 0; second < 20; second++) history.push(chunk(second));
+  const frozen = history.snapshot(15, 19)!;
+  const bytes = frozen.pcmBase64;
+
+  // Media3 bumps tapGeneration when pausing after the click-time capture.
+  history.push({ ...chunk(20), tapGeneration: 2 });
+  expect(frozen.isCurrent()).toBe(false);
+  expect(frozen.isSameSource?.()).toBe(true);
+  expect(frozen.pcmBase64).toBe(bytes);
+  expect(history.snapshot(15, 21)).toBeNull();
+
+  history.invalidateSource();
+  expect(frozen.isSameSource?.()).toBe(false);
+  for (let second = 0; second < 20; second++) history.push(chunk(second));
+  const next = history.snapshot(15, 19)!;
+  history.push(chunk(20, 2));
+  expect(next.isSameSource?.()).toBe(false);
+  history.push(chunk(21, 1));
+  expect(next.isSameSource?.()).toBe(false);
+});
+
 it("bounds history and refuses to join different episodes or missing packets", () => {
   const history = new RecentPodcastPcm();
   for (let second = 0; second < 100; second++) history.push(chunk(second));

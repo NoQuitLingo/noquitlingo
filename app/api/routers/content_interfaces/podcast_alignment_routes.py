@@ -1,13 +1,23 @@
 """Authenticated recent-audio alignment. Bodies and provider text stay ephemeral."""
 
 import asyncio
+import json
 from contextlib import suppress
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from pydantic import ValidationError
+from fastapi.responses import StreamingResponse
+from sqlalchemy import select
 
 from app.api.deps.auth import get_current_user_id
-from app.core.db import AsyncSessionFactory, get_async_session_factory
+from app.core.db import (
+    AsyncSessionFactory,
+    get_async_session_factory,
+    open_async_session,
+)
+from app.models.content.podcast_orm import PodcastEpisode
+from app.models.content.podcast_recent_schemas import PodcastRecentQuestionRequest
+from app.services.content.podcast.recent_questions import stream_segment_question
 from app.models.content.podcast_alignment_schemas import (
     PodcastAlignmentCapability,
     PodcastAlignmentRequest,
@@ -87,13 +97,15 @@ async def recent_transcription_capability(
 ):
     response.headers["Cache-Control"] = "private, no-store"
     return PodcastRecentTranscriptionCapability(
-        available=podcast_alignment_service.available()
+        available=podcast_alignment_service.available(),
+        tempo_restoration=bool(podcast_alignment_service.tempo_tool()),
     )
 
 
 @router.post(
     "/episode/{episode_id}/transcribe-recent",
     response_model=PodcastRecentTranscriptionResponse,
+    response_model_exclude_none=True,
     openapi_extra={
         "requestBody": {
             "required": True,
@@ -137,6 +149,31 @@ async def transcribe_recent_audio(
         if isinstance(exc, UsageVoiceError):
             raise exc.error from exc
         raise HTTPException(503, exc.code) from exc
+
+
+@router.post("/episode/{episode_id}/recent-follow-up")
+async def recent_segment_follow_up(
+    payload: PodcastRecentQuestionRequest,
+    episode_id: int = Path(gt=0),
+    user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+):
+    async with open_async_session(session_factory) as db:
+        title = await db.scalar(
+            select(PodcastEpisode.title).where(PodcastEpisode.id == episode_id)
+        )
+    if title is None:
+        raise HTTPException(404, "Episode not found")
+
+    async def generate():
+        async for event in stream_segment_question(payload, title=title):
+            yield f"data: {json.dumps(event, ensure_ascii=False, separators=(',', ':'))}\n\n"
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "private, no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 async def _read_and_align(

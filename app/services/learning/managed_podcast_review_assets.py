@@ -164,13 +164,20 @@ def _check_clip_state(clip: Clip, source_sha256: str) -> None:
             raise clip_asset_error("upload_conflict", 409)
         if clip.status not in {"ready_new", "scheduled"} or clip.ready_at is None:
             raise clip_asset_error("asset_not_ready", 409)
-    elif (
-        clip.source_sha256 is not None
-        or clip.ready_at is not None
-        or clip.status not in {"awaiting_upload", "upload_failed"}
-    ):
-        # A lost/incomplete managed link is repair work, not a new upload slot.
-        raise clip_asset_error("asset_not_ready", 409)
+    else:
+        if clip.ready_at is not None or clip.status not in {
+            "awaiting_upload",
+            "upload_failed",
+        }:
+            raise clip_asset_error("asset_not_ready", 409)
+        if clip.origin == "recent_capture":
+            # Recent captures freeze the expected source at creation, before
+            # any Asset exists. Only those exact bytes may fill the upload slot.
+            if clip.source_sha256 != source_sha256:
+                raise clip_asset_error("upload_conflict", 409)
+        elif clip.source_sha256 is not None:
+            # A lost/incomplete Plan asset link still requires repair.
+            raise clip_asset_error("asset_not_ready", 409)
 
 
 class ManagedPodcastReviewAssets:

@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import math
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -40,22 +41,49 @@ class PodcastAlignmentRequest(PodcastAudioWindow):
 
 
 class PodcastRecentTranscriptionRequest(PodcastAudioWindow):
+    prepare_audio: bool = False
+    capture_stage: Literal["pre_speed", "post_speed"] | None = None
+    capture_playback_rate: float | None = Field(default=None, ge=0.5, le=3)
+
     @model_validator(mode="after")
     def validate_recent_window(self) -> Self:
         if self.media_end_seconds - self.media_start_seconds > 15.1:
             raise ValueError("Recent transcription accepts a 15-second window")
+        if self.prepare_audio:
+            if self.capture_stage is None or self.capture_playback_rate is None:
+                raise ValueError("Prepared audio requires capture clock metadata")
+            duration = len(base64.b64decode(self.pcm_base64)) / 32_000
+            effective_rate = (
+                self.media_end_seconds - self.media_start_seconds
+            ) / duration
+            expected_rate = (
+                1 if self.capture_stage == "pre_speed" else self.capture_playback_rate
+            )
+            if not math.isclose(effective_rate, expected_rate, rel_tol=0.03):
+                raise ValueError("Capture clock does not match the PCM window")
         return self
+
+
+class PodcastPreparedAudio(BaseModel):
+    pcm_base64: str
+    duration_seconds: float
+    sample_rate_hz: Literal[16000] = 16000
+    channels: Literal[1] = 1
+    encoding: Literal["pcm_s16le"] = "pcm_s16le"
 
 
 class PodcastRecentTranscriptionResponse(BaseModel):
     text: str
     media_start_seconds: float
     media_end_seconds: float
+    prepared_audio: PodcastPreparedAudio | None = None
 
 
 class PodcastRecentTranscriptionCapability(BaseModel):
     available: bool
     window_seconds: Literal[15] = 15
+    prepared_audio: bool = True
+    tempo_restoration: bool = False
 
 
 AlignmentStatus = Literal[

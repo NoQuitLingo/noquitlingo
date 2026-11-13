@@ -5,6 +5,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.models.content.podcast_recent_schemas import PodcastRecentSegment
+
 
 PodcastEvidenceKind = Literal[
     "manual_clip",
@@ -92,6 +94,10 @@ class PodcastClipPlanConfirmRequest(BaseModel):
     plan_revision: int = Field(ge=1)
     idempotency_key: str = Field(min_length=1, max_length=200)
     selected_candidate_keys: list[str] = Field(min_length=1, max_length=1000)
+
+
+class PodcastRecentClipRequest(PodcastRecentSegment):
+    source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class PodcastReviewClipResponse(BaseModel):

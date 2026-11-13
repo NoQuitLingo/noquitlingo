@@ -214,18 +214,22 @@ ContextualLookupConversation.displayName = "ContextualLookupConversation";
 
 interface ComposerProps extends ConversationProps {
   sessionKey: string;
+  placeholder?: string;
+  enableDictation?: boolean;
 }
 
 export function ContextualLookupComposer({
   conversation,
   sessionKey,
+  placeholder,
+  enableDictation = true,
 }: ComposerProps) {
   const { t, formatter } = useI18n();
   const [question, setQuestion] = useState("");
   useEffect(() => setQuestion(""), [sessionKey]);
 
   const dictation = useRealtimeDictation({
-    disabled: !conversation.data.canSubmit,
+    disabled: !enableDictation || !conversation.data.canSubmit,
     maxChars: MAX_QUESTION_CHARS,
     onChange: setQuestion,
     sessionKey,
@@ -263,7 +267,9 @@ export function ContextualLookupComposer({
       <div className="flex items-end gap-2 rounded-xl border border-border-default bg-surface-card px-3 py-1.5 focus-within:border-action-primary-bg">
         <textarea
           aria-label={t("dictionary:conversation.askLabel")}
-          placeholder={t("dictionary:conversation.askPlaceholder")}
+          placeholder={
+            placeholder ?? t("dictionary:conversation.askPlaceholder")
+          }
           rows={1}
           maxLength={MAX_QUESTION_CHARS}
           value={question}
@@ -272,7 +278,7 @@ export function ContextualLookupComposer({
           readOnly={dictation.isActive}
           className="max-h-24 min-h-8 flex-1 resize-none bg-transparent py-1 text-base leading-6 text-text-primary outline-none placeholder:text-text-muted"
         />
-        {dictation.available ? (
+        {enableDictation && dictation.available ? (
           <button
             type="button"
             aria-label={

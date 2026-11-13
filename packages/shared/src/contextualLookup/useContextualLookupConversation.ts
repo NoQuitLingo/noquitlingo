@@ -7,6 +7,7 @@ import type {
   ContextualLookupSession,
   ContextualLookupSseEvent,
   ContextualLookupStreamClient,
+  ContextualLookupStreamHandlers,
   ContextualLookupTransportError,
   ContextualLookupTurnRequest,
 } from "./contracts";
@@ -132,7 +133,10 @@ function buildCompletedHistory(
       { role: "assistant", content: assistant.content },
     );
   }
-  return history.slice(-MAX_CONTEXTUAL_LOOKUP_HISTORY_MESSAGES);
+  const bounded = history.slice(-MAX_CONTEXTUAL_LOOKUP_HISTORY_MESSAGES);
+  while (bounded.reduce((total, item) => total + item.content.length, 0) > 8000)
+    bounded.splice(0, 2);
+  return bounded;
 }
 
 function normalizeDictionarySourceIds(sourceIds: string[]): string[] {
@@ -141,17 +145,72 @@ function normalizeDictionarySourceIds(sourceIds: string[]): string[] {
   ).slice(0, 4);
 }
 
-export function useContextualLookupConversation({
+export function useContextualLookupConversation(
+  options: UseContextualLookupConversationOptions,
+): ContextualLookupConversationViewModel {
+  return useFollowUpConversation({
+    session: options.session
+      ? {
+          key: options.session.key,
+          sceneKind: options.session.context.scene.kind,
+        }
+      : null,
+    ready: options.initialExplanationSettled,
+    maxTurns: options.maxTurns,
+    onTelemetry: options.onTelemetry,
+    streamClient:
+      options.streamClient && options.session
+        ? {
+            streamTurn(turn, handlers) {
+              return options.streamClient!.streamTurn(
+                {
+                  context: options.session!
+                    .context as unknown as ContextualLookupTurnRequest["context"],
+                  learning_language:
+                    options.learningLanguage as ContextualLookupTurnRequest["learning_language"],
+                  explanation_locale: options.explanationLocale,
+                  dictionary_source_ids: normalizeDictionarySourceIds(
+                    options.dictionarySourceIds ?? [],
+                  ),
+                  initial_explanation: options.initialExplanation,
+                  ...turn,
+                },
+                handlers,
+              );
+            },
+          }
+        : undefined,
+  });
+}
+
+export interface FollowUpTurn {
+  history: ContextualLookupHistoryMessage[];
+  question: string;
+}
+export interface FollowUpStreamClient {
+  streamTurn(
+    request: FollowUpTurn,
+    handlers: ContextualLookupStreamHandlers,
+  ): () => void;
+}
+
+/** Conversation lifecycle shared by word lookup and independent segment questions. */
+export function useFollowUpConversation({
   session,
   streamClient,
-  initialExplanation,
-  initialExplanationSettled,
-  dictionarySourceIds = [],
+  ready: initialExplanationSettled,
   maxTurns: requestedMaxTurns = DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
-  learningLanguage,
-  explanationLocale,
   onTelemetry,
-}: UseContextualLookupConversationOptions): ContextualLookupConversationViewModel {
+}: {
+  session: {
+    key: string;
+    sceneKind: ContextualLookupSession["context"]["scene"]["kind"];
+  } | null;
+  streamClient?: FollowUpStreamClient;
+  ready: boolean;
+  maxTurns?: number;
+  onTelemetry?: (event: ContextualLookupTelemetryEvent) => void;
+}): ContextualLookupConversationViewModel {
   const maxTurns = normalizeContextualLookupMaxTurns(requestedMaxTurns);
   const [state, setState] = useState<ContextualLookupConversationState>(
     INITIAL_CONTEXTUAL_LOOKUP_CONVERSATION_STATE,
@@ -159,10 +218,6 @@ export function useContextualLookupConversation({
   const stateRef = useRef(state);
   const sessionRef = useRef(session);
   const streamClientRef = useRef(streamClient);
-  const initialExplanationRef = useRef(initialExplanation);
-  const dictionarySourceIdsRef = useRef(dictionarySourceIds);
-  const learningLanguageRef = useRef(learningLanguage);
-  const explanationLocaleRef = useRef(explanationLocale);
   const telemetryRef = useRef(onTelemetry);
   const initialSettledRef = useRef(initialExplanationSettled);
   const maxTurnsRef = useRef(maxTurns);
@@ -173,10 +228,6 @@ export function useContextualLookupConversation({
 
   sessionRef.current = session;
   streamClientRef.current = streamClient;
-  initialExplanationRef.current = initialExplanation;
-  dictionarySourceIdsRef.current = dictionarySourceIds;
-  learningLanguageRef.current = learningLanguage;
-  explanationLocaleRef.current = explanationLocale;
   telemetryRef.current = onTelemetry;
   initialSettledRef.current = initialExplanationSettled;
   maxTurnsRef.current = maxTurns;
@@ -218,7 +269,7 @@ export function useContextualLookupConversation({
       if (outcome.type === "completed") {
         emitTelemetry({
           name: "contextual_lookup_follow_up_completed",
-          sceneKind: currentSession.context.scene.kind,
+          sceneKind: currentSession.sceneKind,
           turnIndex: active.turnIndex,
           isRetry: active.isRetry,
           durationMs,
@@ -227,7 +278,7 @@ export function useContextualLookupConversation({
       } else {
         emitTelemetry({
           name: "contextual_lookup_follow_up_failed",
-          sceneKind: currentSession.context.scene.kind,
+          sceneKind: currentSession.sceneKind,
           turnIndex: active.turnIndex,
           isRetry: active.isRetry,
           durationMs,
@@ -289,24 +340,12 @@ export function useContextualLookupConversation({
       activeTurnRef.current = active;
       emitTelemetry({
         name: "contextual_lookup_follow_up_submit",
-        sceneKind: currentSession.context.scene.kind,
+        sceneKind: currentSession.sceneKind,
         turnIndex,
         isRetry,
       });
 
-      const request: ContextualLookupTurnRequest = {
-        context:
-          currentSession.context as unknown as ContextualLookupTurnRequest["context"],
-        learning_language:
-          learningLanguageRef.current as ContextualLookupTurnRequest["learning_language"],
-        explanation_locale: explanationLocaleRef.current,
-        dictionary_source_ids: normalizeDictionarySourceIds(
-          dictionarySourceIdsRef.current,
-        ),
-        initial_explanation: initialExplanationRef.current,
-        history,
-        question,
-      };
+      const request: FollowUpTurn = { history, question };
 
       const fail = (
         error: ContextualLookupTransportError,

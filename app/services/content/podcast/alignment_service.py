@@ -14,6 +14,7 @@ from app.models.content.podcast_alignment_schemas import (
     PodcastAlignmentRequest,
     PodcastAlignmentResponse,
     PodcastRecentTranscriptionResponse,
+    PodcastPreparedAudio,
 )
 from app.models.content.podcast_orm import PodcastEpisode
 from app.services.voice.realtime_caption.models import (
@@ -27,6 +28,7 @@ from app.services.voice.realtime_caption.providers.fun_asr import (
 from app.services.voice.shared.errors import ProviderProtocolError, VoiceError
 from app.services.voice.shared.profiles import ProviderSessionMetadata
 from .alignment import TimedText, estimate_alignment
+from .recent_audio import prepare_recent_audio, resolve_tempo_tool
 
 
 class AlignmentBusy(Exception):
@@ -53,6 +55,9 @@ class PodcastAlignmentService:
             and self.config.FUN_ASR_REALTIME_FORMAT == "pcm"
             and self.config.FUN_ASR_REALTIME_SAMPLE_RATE == 16_000
         )
+
+    def tempo_tool(self) -> str | None:
+        return resolve_tempo_tool(self.config.TRANSCRIPTION_FFMPEG_PATH)
 
     @contextmanager
     def admission(self, user_id: str, *, operation=None):
@@ -153,13 +158,32 @@ class PodcastAlignmentService:
         if exists is None:
             raise EpisodeNotFound()
         pcm = base64.b64decode(request.pcm_base64, validate=True)
-        text, _ = await self._recognize_audio(
-            pcm, len(pcm) / 32_000, require_word_timing=False
-        )
+        try:
+            # Preparation and recognition share one deadline and admission slot.
+            async with asyncio.timeout(60):
+                if request.prepare_audio:
+                    pcm = await prepare_recent_audio(
+                        pcm,
+                        media_duration=request.media_end_seconds
+                        - request.media_start_seconds,
+                        capture_stage=request.capture_stage,
+                        ffmpeg=self.tempo_tool(),
+                    )
+                text, _ = await self._recognize_audio(
+                    pcm, len(pcm) / 32_000, require_word_timing=False
+                )
+        except TimeoutError as exc:
+            raise VoiceError("provider_timeout") from exc
         return PodcastRecentTranscriptionResponse(
             text=text,
             media_start_seconds=request.media_start_seconds,
             media_end_seconds=request.media_end_seconds,
+            prepared_audio=PodcastPreparedAudio(
+                pcm_base64=base64.b64encode(pcm).decode("ascii"),
+                duration_seconds=len(pcm) / 32_000,
+            )
+            if request.prepare_audio
+            else None,
         )
 
     async def _recognize(self, pcm: bytes, duration: float) -> list[TimedText]:

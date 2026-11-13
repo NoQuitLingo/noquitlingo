@@ -1,5 +1,9 @@
 {
   "recentTranscription": {
+    "askPlaceholder": "针对这段内容提问…",
+    "saved": "已保存",
+    "pending": "已存到此设备，等待上传。",
+    "saveFailed": "无法保存此片段，请重试。",
     "action": "转录刚听过的 15 秒",
     "title": "最近 15 秒",
     "loading": "正在转录…",

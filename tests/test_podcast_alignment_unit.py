@@ -145,6 +145,7 @@ def config():
         FUN_ASR_REALTIME_FORMAT="pcm",
         FUN_ASR_REALTIME_SAMPLE_RATE=16000,
         REALTIME_CAPTION_USE_PROXY=False,
+        TRANSCRIPTION_FFMPEG_PATH="",
     )
 
 
@@ -327,9 +328,10 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
 
     class Session:
         closed = False
+        received = bytearray()
 
         async def send_audio(self, chunk):
-            pass
+            self.received.extend(chunk)
 
         async def finish_input(self):
             pass
@@ -375,6 +377,22 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
                 "media_end_seconds": 152,
             }
             assert session.closed and not service._active_users
+            session.received.clear()
+            prepared = await client.post(
+                path,
+                json={
+                    **request,
+                    "prepare_audio": True,
+                    "capture_stage": "pre_speed",
+                    "capture_playback_rate": 1.5,
+                },
+            )
+            assert prepared.status_code == 200
+            audio = prepared.json()["prepared_audio"]
+            assert audio["pcm_base64"] == request["pcm_base64"]
+            assert base64.b64decode(audio["pcm_base64"]) == bytes(session.received)
+            assert audio["duration_seconds"] == 15
+            assert prepared.json()["text"] == response.json()["text"]
             assert (
                 await client.post(path, json={**request, "audio_url": "private"})
             ).status_code == 400

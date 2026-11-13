@@ -7,6 +7,8 @@ export type RecentPodcastWindow = {
   mediaEndSeconds: number;
   epoch: number;
   sourceEpoch: number;
+  captureStage: "post_speed";
+  playbackRate: number;
 };
 
 type Clock = { media: number; context: number; rate: number };
@@ -194,6 +196,8 @@ export class RecentPodcastAudio {
       mediaEndSeconds: mediaEnd,
       epoch,
       sourceEpoch: this.sourceEpoch,
+      captureStage: "post_speed",
+      playbackRate: clock.rate,
     };
   }
 
